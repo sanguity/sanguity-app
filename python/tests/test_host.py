@@ -237,6 +237,9 @@ class Reconnecting(InProcess):
             going.set()
             self.assertEqual(self.hear(), (1, {"event": "failed", "said": FAILED_SAID}, b""))
             host.restarted({"engine": 1})   # after it too
+            with self.assertRaises(queue.Empty):
+                self.sent.get(timeout=0.5)
+            self.assertEqual(len(loads), 1)
             host.restarted({"engine": 2})
             self.assertEqual(self.hear()[:2], (2, {"event": "ready", "engine": "made-up"}))
             self.assertEqual((len(loads), app.starts), (2, 1))
