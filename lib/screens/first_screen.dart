@@ -103,6 +103,8 @@ class _FirstScreenState extends State<FirstScreen> {
         textCapitalization: TextCapitalization.words,
         autocorrect: false,
         enableSuggestions: false,
+        enableIMEPersonalizedLearning: false,
+        autofillHints: null, // not left out: that's a field the autofill service is told of
         textInputAction: TextInputAction.done,
         onSubmitted: (_) => _start(),
         decoration: InputDecoration(

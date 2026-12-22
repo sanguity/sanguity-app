@@ -201,7 +201,7 @@ void main() {
     expect(find.text('Records kept on this phone'), findsNothing);
   });
 
-  testWidgets("the keyboard is a name's: capitals, nothing corrected or suggested", (tester) async {
+  testWidgets("the keyboard is a name's: capitals, nothing corrected, suggested, filled in or learned", (tester) async {
     await open(tester);
     await opened(tester, []);
     await tester.showKeyboard(find.byType(TextField));
@@ -209,6 +209,8 @@ void main() {
     expect(keyboard['textCapitalization'], 'TextCapitalization.words');
     expect(keyboard['autocorrect'], isFalse);
     expect(keyboard['enableSuggestions'], isFalse);
+    expect(keyboard['enableIMEPersonalizedLearning'], isFalse);
+    expect(keyboard['autofill'], isNull); // the phone's autofill service isn't told of the field
     expect(keyboard['inputAction'], 'TextInputAction.done');
   });
 
