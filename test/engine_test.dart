@@ -38,6 +38,7 @@ void main() {
 
     expect(python('BROKE_SAID'), brokeSaid);
     expect(python('FAILED_SAID'), failedSaid);
+    expect(python('NO_SPACE_SAID'), noSpaceSaid);
   });
 
   test('a request is sent as the host reads it, and its answer comes back', () async {

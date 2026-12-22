@@ -4,8 +4,11 @@ import '../engine/engine.dart';
 
 /// What the app opens on: the names of the profiles kept on this phone, or, when there's none, the making of the first.
 class FirstScreen extends StatefulWidget {
-  const FirstScreen({super.key, required this.engine});
+  const FirstScreen({super.key, required this.engine, required this.openAgain});
   final Engine engine;
+
+  /// Puts a new engine, and a new screen, in the place of these.
+  final VoidCallback openAgain;
 
   @override
   State<FirstScreen> createState() => _FirstScreenState();
@@ -86,7 +89,11 @@ class _FirstScreenState extends State<FirstScreen> {
   );
 
   List<Widget> _shown() => switch ((_broke, _profiles)) {
-    (final broke?, _) => [_heading("Sanguity couldn't open"), Text(broke)],
+    (final broke?, _) => [
+      _heading("Sanguity couldn't open"),
+      Text(broke),
+      FilledButton(onPressed: widget.openAgain, child: const Text('Try again')),
+    ],
     (_, null) => [const Text('Opening your records…'), const CircularProgressIndicator()],
     (_, []) => [
       _heading('Who are these records for?'),
@@ -96,6 +103,8 @@ class _FirstScreenState extends State<FirstScreen> {
         textCapitalization: TextCapitalization.words,
         autocorrect: false,
         enableSuggestions: false,
+        enableIMEPersonalizedLearning: false,
+        autofillHints: null, // not left out: that's a field the autofill service is told of
         textInputAction: TextInputAction.done,
         onSubmitted: (_) => _start(),
         decoration: InputDecoration(

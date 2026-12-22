@@ -7,13 +7,15 @@ import 'dart:typed_data';
 
 import 'frames.dart';
 
-const tooSlowSaid = 'Sanguity is taking too long to open. Close it and open it again.';
+const tooSlowSaid = "Sanguity is taking a long time to open. Try again, and if that doesn't help, restart your phone.";
 
-// The same words as BROKE_SAID and FAILED_SAID in python/phone_host/__init__.py.
+// The same words as BROKE_SAID, FAILED_SAID and NO_SPACE_SAID in python/phone_host/__init__.py.
 const brokeSaid =
     "Something went wrong inside the app. If you were saving something, check whether it's there before you try again.";
 const failedSaid =
-    "Something in the app went wrong as it opened. Your records haven't been changed. Close Sanguity and open it again.";
+    "Something in the app went wrong as it opened. Your records haven't been changed. Try again, and if that doesn't "
+    'help, restart your phone.';
+const noSpaceSaid = "This phone is out of space, so Sanguity can't open your records. Free some space, then try again.";
 
 abstract interface class Channel {
   /// Frames from the engine's side.

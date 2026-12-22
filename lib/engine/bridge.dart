@@ -3,6 +3,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:path_provider/path_provider.dart';
@@ -22,8 +23,8 @@ abstract interface class Python {
   /// Whether the app's process has a Python already: Android closed the screen and kept the process.
   bool get isRunning;
 
-  /// Starts python/start, which runs main.py. Returns as soon as its thread is up, long before the engine is; anything but null is what
-  /// went wrong.
+  /// Starts python/start, which runs main.py. Returns as soon as its thread is up, long before the engine is; anything
+  /// but null is what went wrong.
   Future<String?> start();
 
   /// Tells a running Python this bridge's port. It's lost if Python isn't listening yet, and does no harm if it knows.
@@ -88,11 +89,15 @@ class PythonChannel implements Channel {
       if (_heard || _closed) return;
       python.signal();
       _again = Timer.periodic(const Duration(seconds: 1), (_) => python.signal());
-    } catch (_) {
+    } catch (e) {
       // Its words may hold a path, so they go nowhere.
-      if (!_closed) _take(pack({'event': 'failed', 'said': failedSaid}));
+      if (!_closed) _take(pack({'event': 'failed', 'said': _noSpace(e) ? noSpaceSaid : failedSaid}));
     }
   }
+
+  /// Whether [error] is a full phone's: Dart's own, or, as Android unpacks Python, a PlatformException with Java's words.
+  bool _noSpace(Object error) =>
+      (error is FileSystemException && error.osError?.errorCode == 28) || '$error'.contains('No space left'); // ENOSPC
 
   void _take(Uint8List frame) {
     if (_closed) return;

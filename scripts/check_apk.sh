@@ -32,6 +32,18 @@ rules=$(sed -n 's/^ *A: .*:\(dataExtractionRules(.*\)/\1/p' <<<"$manifest")
 echo "  Move to a new phone: ${rules:-dataExtractionRules is not set (Android 12 and up then copies the data)}"
 if ! [[ $rules =~ ^dataExtractionRules\(0x0101063e\)=@0x[0-9a-f]+$ ]]; then
   echo "  FAIL: dataExtractionRules must name the app's rules"; bad=1
+else
+  # What they say, all of it, on one line. The build renames the file, so its name comes from the number in the manifest
+  file=$("$aapt2" dump resources "$apk" | sed -nE "/resource ${rules##*@} /,/ resource /s/.*\(file\) ([^ ]+) type=XML.*/\1/p")
+  said=$("$aapt2" dump xmltree --file "$file" "$apk" | sed -nE 's/^ *E: ([^ ]+).*/\1/p; s/^ *A: ([a-z]+="[^"]*").*/\1/p' | xargs) || true
+  want=data-extraction-rules
+  for part in cloud-backup device-transfer; do
+    want+=" $part"
+    for domain in root file database sharedpref external device_{root,file,database,sharedpref}; do want+=" exclude domain=$domain path=."; done
+  done
+  if [ "$said" != "$want" ]; then
+    echo "  FAIL: the rules must leave out every kind of data, but say: ${said:-nothing}"; bad=1
+  fi
 fi
 [ $bad = 0 ] && echo "  OK"
 exit $bad

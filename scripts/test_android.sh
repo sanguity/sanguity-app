@@ -20,10 +20,11 @@ fail() {
   grep -E " (flutter|flet.python|E AndroidRuntime|F libc|F DEBUG|ActivityManager) *: " "$log" 2>/dev/null | tail -40 >&2 || true
   exit 1
 }
-# Every adb command has a limit: $limit, or 60 s. One that's hung can't be waited for by until_so
+# Every adb command has a limit: $limit, or 60 s. One that's hung can't be waited for by until_so.
+# In the foreground: put behind, as timeout does by itself, adb stops where it reads the terminal
 adb() {
   local status=0
-  timeout "${limit:-60}" adb "$@" || status=$?
+  timeout --foreground "${limit:-60}" adb "$@" || status=$?
   [ $status != 124 ] || echo "FAIL: waited ${limit:-60} s for: adb $*" >&2
   return $status
 }

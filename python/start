@@ -1,4 +1,6 @@
 # The file the bridge runs. It reads it as source, so this one can't be compiled as the rest is, and has no .py to be
 # spared that by --compile-app (scripts/package_python.sh).
-import runpy
+import runpy, sys
+# Only the kind of error, if main can't be run: its words and its traceback hold paths. main.py sets its own.
+sys.excepthook = lambda kind, *_: print(f"Python didn't start: {kind.__name__}", file=sys.stderr, flush=True)
 runpy.run_module("main", run_name="__main__")

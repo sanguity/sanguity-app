@@ -11,7 +11,8 @@ const long = 'Bartholomew-Featherstonehaugh Wolfeschlegelsteinhausenbergerdorff 
 const refusal = 'Profile names are 1 to 80 characters.';
 
 void main() {
-  late FakeChannel channel;
+  final channels = <FakeChannel>[]; // one for each engine the app opened
+  late FakeChannel channel; // the last one's
 
   /// The app on a small phone, still opening.
   Future<void> open(WidgetTester tester, {Brightness brightness = Brightness.light, double text = 1}) async {
@@ -23,8 +24,15 @@ void main() {
       ..textScaleFactorTestValue = text;
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearAllTestValues);
-    channel = FakeChannel();
-    await tester.pumpWidget(SanguityApp(open: () => Engine(channel)));
+    channels.clear();
+    await tester.pumpWidget(
+      SanguityApp(
+        open: () {
+          channels.add(channel = FakeChannel());
+          return Engine(channel);
+        },
+      ),
+    );
     expect(Theme.of(tester.element(find.byType(FirstScreen))).brightness, brightness);
   }
 
@@ -124,6 +132,66 @@ void main() {
     }
   });
 
+  // Each way the opening can fail, by how to get there.
+  final failures = <String, Future<void> Function(WidgetTester)>{
+    tooSlowSaid: (tester) => tester.pump(const Duration(seconds: 60)),
+    failedSaid: (tester) async => channel.say({'event': 'failed', 'said': failedSaid}),
+    noSpaceSaid: (tester) async => channel.say({'event': 'failed', 'said': noSpaceSaid}),
+    brokeSaid: (tester) async {
+      channel.ready();
+      await tester.pump();
+      await answer(tester, 500, {'detail': brokeSaid});
+    },
+  };
+  for (final MapEntry(key: said, value: fail) in failures.entries) {
+    testWidgets('Try again after "$said"', (tester) async {
+      await open(tester);
+      await fail(tester);
+      await tester.pumpAndSettle();
+      expect(find.text(said), findsOneWidget);
+      final old = channel;
+      await tester.tap(find.widgetWithText(FilledButton, 'Try again'));
+      await tester.tap(find.text('Try again')); // before the screen is drawn again
+      expect((channels.length, old.closed, channel.closed), (2, true, false));
+      await tester.pump();
+      expect(find.text('Opening your records…'), findsOneWidget);
+      expect(find.text("Sanguity couldn't open"), findsNothing);
+
+      old.ready(); // late words of the engine that was given up
+      old.say({'event': 'failed', 'said': 'Too late.'});
+      await tester.pump();
+      expect(find.text('Opening your records…'), findsOneWidget);
+      expect(channel.sent, isEmpty);
+
+      await opened(tester, ['Zoë']);
+      expect(find.text('Records kept on this phone'), findsOneWidget);
+      expect(find.text('Zoë'), findsOneWidget);
+      expect(channels, hasLength(2));
+      await tester.pumpWidget(const SizedBox());
+      expect(channel.closed, isTrue);
+    });
+
+    for (final brightness in Brightness.values) {
+      testWidgets('"$said", ${brightness.name}, text at 200%: Try again can be reached, and everyone can use it', (
+        tester,
+      ) async {
+        final semantics = tester.ensureSemantics();
+        await open(tester, brightness: brightness, text: 2);
+        await fail(tester);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull); // an overflow is one
+        // The tests' letters are twice as wide as a phone's, so here it's below the words' end: scrolled to
+        await tester.ensureVisible(find.text('Try again'));
+        await tester.pump();
+        expect(find.widgetWithText(FilledButton, 'Try again').hitTestable(), findsOneWidget);
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+        semantics.dispose();
+      });
+    }
+  }
+
   testWidgets('no profile: it asks for a name', (tester) async {
     await open(tester);
     await opened(tester, []);
@@ -133,7 +201,7 @@ void main() {
     expect(find.text('Records kept on this phone'), findsNothing);
   });
 
-  testWidgets("the keyboard is a name's: capitals, nothing corrected or suggested", (tester) async {
+  testWidgets("the keyboard is a name's: capitals, nothing corrected, suggested, filled in or learned", (tester) async {
     await open(tester);
     await opened(tester, []);
     await tester.showKeyboard(find.byType(TextField));
@@ -141,6 +209,8 @@ void main() {
     expect(keyboard['textCapitalization'], 'TextCapitalization.words');
     expect(keyboard['autocorrect'], isFalse);
     expect(keyboard['enableSuggestions'], isFalse);
+    expect(keyboard['enableIMEPersonalizedLearning'], isFalse);
+    expect(keyboard['autofill'], isNull); // the phone's autofill service isn't told of the field
     expect(keyboard['inputAction'], 'TextInputAction.done');
   });
 
