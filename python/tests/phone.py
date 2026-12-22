@@ -65,17 +65,13 @@ class Phone:
         self.port = port
         self._tell(session={"engine": port})
 
-    def stop(self):
-        """As SeriousPython.terminate() does. The exit code."""
-        import signal
-        self.process.send_signal(signal.SIGINT)
-        return self.end()
-
     def kill(self):
+        """As a phone ends an app: at once, with no warning."""
         self.process.kill()
-        return self.end()
+        self.end()
 
     def end(self):
+        """Wait for its end, however it comes: its exit code."""
         code = self.process.wait(WAIT)
         for t in self.readers:
             t.join(WAIT)
