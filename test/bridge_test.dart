@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sanguity_app/engine/bridge.dart';
 import 'package:sanguity_app/engine/engine.dart';
@@ -109,6 +112,31 @@ void main() {
     await tester.pump(second * 5);
     expect(python.signals, 0);
     engine.close();
+  });
+
+  testWidgets('a start that fails for lack of space says so, in our words', (tester) async {
+    const full = 'write failed: ENOSPC (No space left on device)', path = '/data/user/0/flet/stdlib.zip';
+    final log = <String?>[], before = debugPrint;
+    debugPrint = (line, {wrapWidth}) => log.add(line);
+    for (final (error, said) in [
+      (PlatformException(code: 'extractAsset', message: full), noSpaceSaid), // Android's part, unpacking
+      (PlatformException(code: 'unzipAsset', message: '$path: $full'), noSpaceSaid),
+      (const FileSystemException('Creation failed', path, OSError('in other words', 28)), noSpaceSaid), // Dart's
+      (const FileSystemException('Creation failed', path, OSError('Permission denied', 13)), failedSaid),
+      (PlatformException(code: 'extractAsset', message: '$path: open failed: EACCES'), failedSaid),
+      (PlatformException(code: 'extractAsset'), failedSaid),
+    ]) {
+      final python = FakePython();
+      final engine = Engine(PythonChannel(() => python, Starts()));
+      final came = outcome(engine);
+      await tester.pump();
+      python.started.completeError(error);
+      await tester.pump();
+      expect(came(), said, reason: '$error');
+      engine.close();
+    }
+    debugPrint = before;
+    expect(log, isEmpty);
   });
 
   testWidgets('a start that says what went wrong fails at once, in our words', (tester) async {
