@@ -17,7 +17,7 @@ fail() {
   echo "FAIL: $*" >&2
   adb exec-out screencap -p > $out/failed.png || true
   echo "The app's last lines in the phone's log:" >&2
-  grep -E " (flutter|flet.python|AndroidRuntime|libc|DEBUG|ActivityManager) *: " "$log" 2>/dev/null | tail -40 >&2 || true
+  grep -E " (flutter|flet.python|E AndroidRuntime|F libc|F DEBUG|ActivityManager) *: " "$log" 2>/dev/null | tail -40 >&2 || true
   exit 1
 }
 # until_so <seconds> <what for> <command...>: waits until the command succeeds
@@ -79,6 +79,8 @@ same_process() { [ "$(process)" = "$pid" ] || fail "the process was $pid and is 
 
 adb shell cmd connectivity airplane-mode enable
 [ "$(adb shell cmd connectivity airplane-mode | tr -d '\r')" = enabled ] || fail "the phone isn't in flight mode"
+# A busy emulator's other apps get "isn't responding" boxes, which would cover ours. Our own faults are in the log
+adb shell settings put global hide_error_dialogs 1
 adb uninstall $app >/dev/null 2>&1 || true
 adb logcat -c
 adb logcat -v epoch > "$log" & logging=$!
