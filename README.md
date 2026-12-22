@@ -12,7 +12,7 @@ through a small host (`python/phone_host/`) inside the app's own process: no por
 here: it comes from [sanguity/sanguity](https://github.com/sanguity/sanguity), at the commit in `engine.txt`.
 
 Android 9 and up, iOS 15 and up. The Android app people install has no internet permission, and keeps its data out of
-Android's backups; `scripts/check_apk.sh <apk>` checks both.
+Android's backups and its transfers to a new phone; `scripts/check_apk.sh <apk>` checks all three.
 
 ## Building it
 
