@@ -61,7 +61,7 @@ until_so 200 "its checks to end" said 'walled *: TRIAL DONE noperm'
 adb root >/dev/null; adb wait-for-device
 adb shell dmesg 2>/dev/null | grep avc > $out/dmesg-avc.txt
 kill $logging $server 2>/dev/null
-grep -E " walled *: " "$log" | sed -E 's/^ *([0-9.]+) .* walled *: /\1 /' > $out/walled.txt
+grep -E "^ *[0-9.]+ +[0-9]+ +[0-9]+ I walled *: " "$log" | sed -E 's/^ *([0-9.]+) +[0-9]+ +[0-9]+ I walled *: /\1 /' > $out/walled.txt
 grep -E "avc: +denied" "$log" | grep -E "isolated_app|sanguity|reader|walled" > $out/avc.txt
 grep -E "am_kill|Killing [0-9]+:com.sanguity|isolated not needed|Process com.sanguity.* (has died|exited)|F DEBUG|F libc|AndroidRuntime|lowmemorykiller.*sanguity|flet.python" "$log" > $out/system.txt
 echo "== Everything the trial said"; cut -c1-1500 $out/walled.txt

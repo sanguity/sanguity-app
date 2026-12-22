@@ -19,6 +19,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.security.KeyStore
 
 /** android/app/src/main/cpp/reader.c */
@@ -91,13 +92,21 @@ private class Work(
 
     /** A copy in memory of every file, and what that costs. */
     private fun copy() {
-        say("before" to memory())
+        say("before" to memory(), "phone" to phone())
         for (file in files) {
             val at = SystemClock.elapsedRealtimeNanos()
             val made = Shim.inMemory(file)
-            say("copied" to made, "ms" to (SystemClock.elapsedRealtimeNanos() - at) / 1_000_000, "after" to memory())
+            say("copied" to made, "ms" to (SystemClock.elapsedRealtimeNanos() - at) / 1_000_000, "after" to memory(), "phone" to phone())
         }
         say("end" to 0)
+    }
+
+    /** The whole phone's files in memory: a copy doesn't count as this process's own until it's read as memory. */
+    private fun phone(): String = try {
+        File("/proc/meminfo").readLines().filter { it.startsWith("Shmem:") || it.startsWith("MemAvailable:") }
+            .joinToString(", ") { it.replace(Regex("\\s+"), " ") }
+    } catch (e: IOException) {
+        "$e"
     }
 
     private fun python() {
@@ -105,7 +114,7 @@ private class Work(
         val how = job.getString("library")
         val paths: List<String> = when (how) {
             "paths" -> job.getJSONArray("paths").let { a -> List(a.length()) { a.getString(it) } }
-            "package" -> listOf("app", "site", "lib").map { "${app.sourceDir}/assets/py/$it" }
+            "py", "pyc" -> listOf("app", "site", "lib").map { "${app.sourceDir}/assets/$how/$it" }
             else -> List(3) { i ->
                 val fd = if (how == "memory") inMemory(files[i], "library $i") else files[i]
                 say("library" to i, "how" to how, "tried" to Shim.tryFile(fd))

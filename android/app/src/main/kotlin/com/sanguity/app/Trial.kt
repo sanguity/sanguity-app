@@ -102,6 +102,7 @@ private class Trial(private val context: Context) {
         for (i in 1..3) {
             ask("again $i, separate process", separate().also { read(it, "paths", "mychart", "quest") })
             ask("again $i, walled", walled().also { read(it, "handed", "mychart", "quest") })
+            ask("again $i, walled, compiled", walled("pyc").also { read(it, "handed", "mychart", "quest") })
         }
         if (big == null) return log("app: no big file to try")
         ask("big, copied in memory", walled().also { it.file(big); it.all.put("copy", true) })
@@ -128,7 +129,8 @@ private class Trial(private val context: Context) {
         it.all.put("home", base).put("tmp", context.cacheDir.path)
     }
 
-    private fun walled() = Job(Walled2::class.java, "package")
+    /** Python straight from the app package: "py" as it is, "pyc" compiled beforehand. */
+    private fun walled(python: String = "py") = Job(Walled2::class.java, python)
 
     private fun zips(service: Class<*>, how: String) = Job(service, how).also {
         for (f in listOf(File(own, "app.zip"), File(flet, "sitepackages.zip"), File(flet, "stdlib.zip"))) it.file(f)
