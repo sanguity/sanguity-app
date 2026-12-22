@@ -15,7 +15,7 @@ Engine saysReady(Engine engine) {
 class SanguityApp extends StatefulWidget {
   const SanguityApp({super.key, required this.open});
 
-  /// Called once; the engine is closed with the app's screen.
+  /// Called once, and again for each Try again; the engine is closed first, and with the app's screen.
   final Engine Function() open;
 
   @override
@@ -23,7 +23,13 @@ class SanguityApp extends StatefulWidget {
 }
 
 class _SanguityAppState extends State<SanguityApp> {
-  late final Engine _engine = widget.open();
+  late Engine _engine = widget.open();
+
+  void _openAgain(Engine failed) {
+    if (failed != _engine) return; // a second tap, before the screen is drawn again
+    failed.close();
+    setState(() => _engine = widget.open());
+  }
 
   @override
   void dispose() {
@@ -36,6 +42,10 @@ class _SanguityAppState extends State<SanguityApp> {
     title: 'Sanguity',
     theme: ThemeData.light(),
     darkTheme: ThemeData.dark(),
-    home: FirstScreen(engine: _engine),
+    home: _screen(_engine),
   );
+
+  /// The key makes it a new screen for a new engine.
+  Widget _screen(Engine engine) =>
+      FirstScreen(key: ObjectKey(engine), engine: engine, openAgain: () => _openAgain(engine));
 }

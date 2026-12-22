@@ -7,5 +7,6 @@ What it logs never holds an exception's words, only its type: they can quote a n
 # main.py has them even when host.py can't be imported.
 BROKE_SAID = ("Something went wrong inside the app. If you were saving something, check whether it's there before you try "
               "again.")
-NO_SPACE_SAID = "This phone is out of space, so Sanguity can't open your records. Free some space, then open Sanguity again."
-FAILED_SAID = "Something in the app went wrong as it opened. Your records haven't been changed. Close Sanguity and open it again."
+NO_SPACE_SAID = "This phone is out of space, so Sanguity can't open your records. Free some space, then try again."
+FAILED_SAID = ("Something in the app went wrong as it opened. Your records haven't been changed. Try again, and if that doesn't "
+               "help, restart your phone.")

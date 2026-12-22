@@ -462,7 +462,11 @@ sys.meta_path.insert(0, Missing())
     def test_no_space_says_so(self):
         for error in (f"OSError({errno.ENOSPC}, {WORDS!r})",
                       f"SystemExit({WORDS!r}) from OSError({errno.ENOSPC}, {WORDS!r})"):
-            self.failed(error, NO_SPACE_SAID)
+            phone = self.failed(error, NO_SPACE_SAID)
+            phone.reopen(202)   # Try again, once there's space
+            port, news, _ = phone.hear()
+            self.assertEqual((port, news["event"]), (202, "ready"))
+            self.assertEqual(self.names(phone), [])
 
     def test_no_space_in_sqlites_words_says_so(self):
         full = f"type('OperationalError', (Exception,), {{'sqlite_errorcode': {sqlite3.SQLITE_FULL}}})({WORDS!r})"
