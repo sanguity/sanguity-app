@@ -39,7 +39,14 @@ behind() { ! in_front; }
 # What the screen says, as a screen reader gets it, on one line per part
 look() { adb shell "uiautomator dump /sdcard/screen.xml >/dev/null 2>&1 && cat /sdcard/screen.xml" 2>/dev/null \
   | sed 's/></>\n</g' > $out/screen.xml || true; }
-says() { look; local text; for text in "$@"; do grep -qF "\"$text\"" $out/screen.xml || return 1; done; }
+says() {
+  look
+  if grep -q 'id/aerr_close' $out/screen.xml; then   # a box from before they were hidden (below), so not about our app
+    tap 'id/aerr_close' || true
+    return 1
+  fi
+  local text; for text in "$@"; do grep -qF "\"$text\"" $out/screen.xml || return 1; done
+}
 # tap <pattern>: the middle of the first part of the screen that has it
 tap() {
   local box
