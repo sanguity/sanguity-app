@@ -10,7 +10,8 @@ The screens are [Flutter](https://flutter.dev) (`lib/`). Behind them Sanguity's 
 inside the app (`python/`), through [serious_python](https://pub.dev/packages/serious_python). The engine isn't kept
 here: it comes from [sanguity/sanguity](https://github.com/sanguity/sanguity), at the commit in `engine.txt`.
 
-Android 9 and up, iOS 15 and up.
+Android 9 and up, iOS 15 and up. The Android app people install has no internet permission, and keeps its data out of
+Android's backups; `scripts/check_apk.sh <apk>` checks both.
 
 ## Building it
 
