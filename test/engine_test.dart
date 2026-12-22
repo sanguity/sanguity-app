@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -27,6 +28,17 @@ void main() {
     await engine.ready;
     await pumpEventQueue();
   }
+
+  test("the words are the same as Python's", () {
+    final source = File('python/phone_host/__init__.py').readAsStringSync();
+    String? python(String name) {
+      final strings = RegExp('^$name = \\(?((?:\\s*"[^"]*")+)', multiLine: true).firstMatch(source)?[1];
+      return strings == null ? null : RegExp('"([^"]*)"').allMatches(strings).map((m) => m[1]).join();
+    }
+
+    expect(python('BROKE_SAID'), brokeSaid);
+    expect(python('FAILED_SAID'), failedSaid);
+  });
 
   test('a request is sent as the host reads it, and its answer comes back', () async {
     final asked = [
@@ -170,6 +182,27 @@ void main() {
     await opened();
     channel.delivers = false;
     await expectLater(engine.get('/api/me'), refused(500, brokeSaid));
+  });
+
+  test('a send that throws is brokeSaid, and leaves nothing waiting', () async {
+    final unhandled = <Object>[];
+    await runZonedGuarded(() async {
+      final channel = FakeChannel()..breaks = true;
+      final engine = Engine(channel);
+      channel.ready();
+      await expectLater(engine.get('/api/me'), refused(500, brokeSaid));
+      engine.close();
+      await pumpEventQueue();
+    }, (error, _) => unhandled.add(error));
+    expect(unhandled, isEmpty);
+  });
+
+  test('what cannot be JSON fails through the future', () async {
+    await opened();
+    late final Future<Object?> asked;
+    expect(() => asked = engine.post('/api/profiles', Object()), returnsNormally);
+    await expectLater(asked, throwsA(isA<JsonUnsupportedObjectError>()));
+    expect(channel.sent, isEmpty);
   });
 
   test('close: everything still waiting throws, nothing is sent after', () async {

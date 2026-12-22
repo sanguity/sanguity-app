@@ -9,7 +9,7 @@ import 'frames.dart';
 
 const tooSlowSaid = 'Sanguity is taking too long to open. Close it and open it again.';
 
-// The same words as in python/phone_host/host.py: BROKE_SAID and FAILED_SAID.
+// The same words as BROKE_SAID and FAILED_SAID in python/phone_host/__init__.py.
 const brokeSaid =
     "Something went wrong inside the app. If you were saving something, check whether it's there before you try again.";
 const failedSaid =
@@ -60,11 +60,12 @@ class Engine {
   Future<void> get ready => _ready.future;
 
   /// The answer's JSON, or null when it has no body. Asked before [ready], it waits for it, and throws what it throws.
+  /// Once the engine is open, a request has no time limit.
   Future<Object?> get(String path, {Map<String, String> query = const {}}) =>
       _ask('GET', path, query: Uri(queryParameters: query).query);
 
   /// As [get].
-  Future<Object?> post(String path, Object? json) => _ask('POST', path, body: utf8.encode(jsonEncode(json)));
+  Future<Object?> post(String path, Object? json) async => _ask('POST', path, body: utf8.encode(jsonEncode(json)));
 
   void close() {
     if (_closed) return;
@@ -84,7 +85,13 @@ class Engine {
     final id = ++_lastId;
     final head = {'id': id, 'method': method, 'path': path, 'query': query, 'type': 'application/json'};
     final asked = _waiting[id] = Completer();
-    if (!_channel.send(pack(head, body))) {
+    bool sent;
+    try {
+      sent = _channel.send(pack(head, body));
+    } catch (_) {
+      sent = false; // its words aren't for a person
+    }
+    if (!sent) {
       _waiting.remove(id);
       throw EngineRefused(500, brokeSaid);
     }

@@ -1,6 +1,6 @@
 """The host: answers over a small made-up ASGI app, then main.py with the real engine, each time in a process and
 folder of its own (phone.py). Fictional names only."""
-import asyncio, contextlib, errno, hashlib, io, json, os, queue, shutil, sqlite3, sys, tempfile, threading, time, unittest
+import asyncio, contextlib, errno, hashlib, io, json, os, queue, shutil, signal, sqlite3, sys, tempfile, threading, time, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -94,6 +94,21 @@ class Answers(InProcess):
         self.assertIn("SystemExit", err.getvalue())
         self.assertNotIn("Ben", err.getvalue())
         self.assertNotIn("Traceback", err.getvalue())
+
+    def test_a_request_the_engine_cancels_answers_500(self):   # taken for the host's own stop, it was never answered
+        async def answer(body):
+            if body == b"self":   # the whole task, not only an exception
+                asyncio.current_task().cancel()
+                await asyncio.sleep(0)
+            if body:
+                raise asyncio.CancelledError(WORDS)
+            return b"whole"
+        with contextlib.redirect_stderr(io.StringIO()):
+            host = self.ready(answer)
+            for n, (body, status) in enumerate(((b"error", 500), (b"self", 500), (b"", 200))):
+                self.ask(host, n, body)
+                head = self.hear()[1]
+                self.assertEqual((head["id"], head["status"]), (n, status))
 
     def test_handle_returns_at_once(self):   # Dart's own thread calls it
         async def answer(body):
@@ -204,6 +219,22 @@ class Reconnecting(InProcess):
         self.assertEqual((len(tries), app.starts), (2, 1))
         self.assertNotIn("Ben", err.getvalue())
 
+    def test_after_a_start_the_engine_cancels_a_new_session_tries_again(self):
+        async def cancels(scope, receive, send):
+            raise asyncio.CancelledError(WORDS)
+
+        async def cancels_itself(scope, receive, send):
+            asyncio.current_task().cancel()
+            await asyncio.sleep(0)
+        apps = [cancels, cancels_itself, MadeUp()]
+        with contextlib.redirect_stderr(io.StringIO()):
+            host = self.open(lambda: apps.pop(0))
+            for port, event in ((1, "failed"), (2, "failed"), (3, "ready")):
+                if port > 1:
+                    host.restarted({"engine": port})
+                got = self.hear()
+                self.assertEqual((got[0], got[1]["event"]), (port, event))
+
     def test_a_port_nobody_listens_on_stops_nothing(self):   # send_bytes raises once Dart is gone
         heard = queue.Queue()
 
@@ -234,6 +265,17 @@ import sys
 def hook(event, args):
     if event in ("socket.connect", "socket.bind", "socket.getaddrinfo"):
         print("NETWORK", event, file=sys.stderr, flush=True)
+sys.addaudithook(hook)
+"""
+# The process kills itself the times-th time the start does event to a path ending so.
+KILLS = """
+import os, signal, sys
+left = [{times}]
+def hook(event, args):
+    if event == {event!r} and str(args[0]).endswith({path!r}):
+        left[0] -= 1
+        if not left[0]:
+            os.kill(os.getpid(), signal.SIGKILL)
 sys.addaudithook(hook)
 """
 
@@ -282,17 +324,17 @@ class Opening(unittest.TestCase):
         self.assertEqual(self.names(phone), [])
         self.assertEqual(phone.ask("POST", "/api/profiles", {"name": "Ben"})[0], 200)
         self.assertEqual(self.names(phone), ["Ben"])
-        self.assertEqual(phone.stop(), 0)
+        phone.kill()
         self.quiet(phone)
 
-    def test_the_profile_is_there_after_a_stop_and_a_second_start(self):
+    def test_the_profile_is_there_after_a_stop_and_a_second_start(self):   # stopped as a phone does: killed
         home = self.folder()
         phone = self.ready(home)
         phone.ask("POST", "/api/profiles", {"name": "Ben"})
-        self.assertEqual(phone.stop(), 0)
+        phone.kill()
         phone = self.ready(home)
         self.assertEqual(self.names(phone), ["Ben"])
-        self.assertEqual(phone.stop(), 0)
+        phone.kill()
         self.assertEqual(os.listdir(home), ["sanguity"])
 
     def test_names_are_kept_exactly(self):
@@ -300,7 +342,7 @@ class Opening(unittest.TestCase):
         for name in names:
             self.assertEqual(phone.ask("POST", "/api/profiles", {"name": name})[0], 200)
         self.assertEqual(sorted(self.names(phone)), sorted(names))
-        phone.stop()
+        phone.kill()
         self.quiet(phone)
 
     def test_a_blank_or_200_letter_name_is_refused_in_the_engines_words(self):
@@ -317,17 +359,68 @@ class Opening(unittest.TestCase):
             self.assertTrue(phone.loaded.wait(60))
             time.sleep(ms / 1000)
             phone.kill()
-            phone = self.ready(home)
-            self.assertEqual(self.names(phone), [], ms)
-            phone.stop()
-            with contextlib.closing(sqlite3.connect(os.path.join(home, "sanguity", "data", "sanguity.db"))) as db:
-                self.assertEqual(db.execute("SELECT username, is_admin FROM users").fetchall(), [("phone", 0)], ms)
+            self.opens(home, ms)
+
+    def test_killed_at_known_steps_of_the_first_start_the_next_one_opens(self):   # each surely before "ready"
+        for step in (("sqlite3.connect", "sanguity.db", 1),   # no database yet
+                     ("sqlite3.connect", "sanguity.db", 2),   # its tables made, no key
+                     ("open", "data_key", 3),   # the key just made, nothing encrypted with it
+                     ("os.rename", "", 1)):   # the pepper made, the settings file not in place, no person
+            home = self.folder()
+            phone = self.phone(home, KILLS.format(event=step[0], path=step[1], times=step[2]))
+            self.assertEqual(phone.end(), -signal.SIGKILL, step)
+            self.assertTrue(phone.news.empty(), step)
+            self.assertTrue(phone.loaded.is_set(), step)
+            self.opens(home, step)
+
+    def opens(self, home, after):
+        """The folder of a start cut short opens: no profile, and one built-in person."""
+        phone = self.ready(home)
+        self.assertEqual(self.names(phone), [], after)
+        phone.kill()
+        with contextlib.closing(sqlite3.connect(os.path.join(home, "sanguity", "data", "sanguity.db"))) as db:
+            self.assertEqual(db.execute("SELECT username, is_admin FROM users").fetchall(), [("phone", 0)], after)
 
     def test_a_key_file_left_empty_is_made_again(self):   # stopped between making the file and writing the key in it
         home = self.folder()
         os.makedirs(os.path.join(home, "sanguity", "keys"))
         open(os.path.join(home, "sanguity", "keys", "data_key"), "w").close()
         self.ready(home)
+
+    def test_an_empty_key_file_beside_records_is_not_made_again(self):   # a new key would shut the records for good
+        home = self.folder()
+        phone, path = self.ready(home), os.path.join(home, "sanguity", "keys", "data_key")
+        phone.ask("POST", "/api/profiles", {"name": "Ben"})
+        phone.kill()
+        with open(path, "rb") as f:
+            key = f.read()
+        open(path, "w").close()
+        phone = self.phone(home)
+        self.assertEqual(phone.hear()[1], {"event": "failed", "said": FAILED_SAID})
+        phone.kill()
+        self.assertFalse(os.path.exists(path))
+        with open(path, "wb") as f:
+            f.write(key)
+        self.assertEqual(self.names(self.ready(home)), ["Ben"])
+
+    def test_a_failure_before_the_host_says_so(self):   # once at a native part that can't be loaded, then all is well
+        phone = self.phone(self.folder(), f"""
+import sys
+class Missing:
+    left = 1
+    def find_spec(self, name, *_):
+        if name == "sqlite3" and self.left:
+            self.left -= 1
+            raise ImportError({WORDS!r})
+sys.meta_path.insert(0, Missing())
+""")
+        self.assertEqual(phone.hear(), (phone.port, {"event": "failed", "said": FAILED_SAID}, b""))
+        phone.reopen(202)
+        port, news, _ = phone.hear()
+        self.assertEqual((port, news["event"]), (202, "ready"))
+        self.assertEqual(self.names(phone), [])
+        phone.kill()
+        self.assertEqual("".join(phone.err), "The host didn't start: ImportError\n")
 
     def failed(self, error, said):
         phone = self.phone(self.folder(), BREAKS.format(times=1, error=error))
@@ -349,7 +442,7 @@ class Opening(unittest.TestCase):
             phone.reopen(202)   # and a new screen tries again
             self.assertEqual(phone.hear()[:2][0], 202)
             self.assertEqual(self.names(phone), [])
-            self.assertEqual(phone.stop(), 0)
+            phone.kill()
             self.assertEqual("".join(phone.err), f"The engine didn't start: {kind}\n")
             self.assertEqual(len(phone.out), 1)
 
@@ -362,7 +455,7 @@ class Opening(unittest.TestCase):
         self.assertEqual(phone.ask("GET", "/api/me"), (500, {"detail": BROKE_SAID}))
         os.remove(stop)
         self.assertEqual(self.names(phone), [])
-        phone.stop()
+        phone.kill()
         self.assertEqual("".join(phone.err), "A request failed: ValueError\n")
 
     def test_the_engines_own_log_says_only_where_and_what_kind(self):
@@ -380,7 +473,10 @@ def later():
     raise KeyError({WORDS!r})
 threading.Thread(target=later).start()
 """)
-        phone.stop()
+        end = time.monotonic() + WAIT
+        while "KeyError" not in "".join(phone.err) and time.monotonic() < end:   # its last line
+            time.sleep(0.01)
+        phone.kill()
         said = "".join(phone.err)
         self.assertNotIn("Ben", said + "".join(phone.out))
         self.assertNotIn("/", said)
@@ -391,7 +487,7 @@ threading.Thread(target=later).start()
         phone = self.ready(self.folder(), WATCH)
         phone.ask("POST", "/api/profiles", {"name": "Ben"})
         self.assertEqual(self.names(phone), ["Ben"])
-        phone.stop()
+        phone.kill()
         self.quiet(phone)
 
     def test_the_network_watch_sees_each_way(self):   # so the test above can fail
@@ -402,7 +498,7 @@ with socket.socket() as s, socket.socket() as t:
     t.connect_ex(s.getsockname())
 socket.getaddrinfo("localhost", 1)
 """)
-        phone.stop()
+        phone.kill()
         self.assertEqual("".join(phone.err), "NETWORK socket.bind\nNETWORK socket.connect\nNETWORK socket.getaddrinfo\n")
 
     def test_a_new_screen_reaches_the_same_engine(self):   # Android keeps the process when Back closes the screen
@@ -412,7 +508,7 @@ socket.getaddrinfo("localhost", 1)
         port, news, _ = phone.hear()
         self.assertEqual((port, news["event"]), (202, "ready"))
         self.assertEqual(self.names(phone), ["Ben"])
-        phone.stop()
+        phone.kill()
         self.quiet(phone)   # one line of versions: one start
 
 

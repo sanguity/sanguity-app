@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +14,7 @@ class FakePython implements Python {
   final _messages = StreamController<Uint8List>.broadcast(sync: true);
   final started = Completer<String?>();
   int starts = 0, signals = 0;
+  final sent = <(Map<String, Object?>, Uint8List)>[];
   bool closed = false;
 
   @override
@@ -31,12 +33,16 @@ class FakePython implements Python {
   void signal() => signals++;
 
   @override
-  bool send(Uint8List bytes) => true;
+  bool send(Uint8List bytes) {
+    sent.add(unpack(bytes));
+    return true;
+  }
 
   @override
   void close() => closed = true;
 
-  void ready() => _messages.add(pack({'event': 'ready', 'engine': 'abc'}));
+  void say(Map<String, Object?> head, [List<int> body = const []]) => _messages.add(pack(head, body));
+  void ready() => say({'event': 'ready', 'engine': 'abc'});
 }
 
 const second = Duration(seconds: 1);
@@ -51,7 +57,7 @@ void main() {
 
   testWidgets('a running Python is told the new port every second until it answers', (tester) async {
     final python = FakePython(isRunning: true);
-    final engine = Engine(PythonChannel(() => python));
+    final engine = Engine(PythonChannel(() => python, Starts()));
     final came = outcome(engine);
     await tester.pump();
     expect((python.starts, python.signals), (0, 1));
@@ -66,7 +72,7 @@ void main() {
 
   testWidgets('closed before it answers: it is told no more', (tester) async {
     final python = FakePython(isRunning: true);
-    final engine = Engine(PythonChannel(() => python));
+    final engine = Engine(PythonChannel(() => python, Starts()));
     await tester.pump();
     engine.close();
     await tester.pump(second * 5);
@@ -75,7 +81,7 @@ void main() {
 
   testWidgets('Python is started once, and its thread being up is not yet ready', (tester) async {
     final python = FakePython();
-    final engine = Engine(PythonChannel(() => python));
+    final engine = Engine(PythonChannel(() => python, Starts()));
     final came = outcome(engine);
     await tester.pump(second);
     expect((python.starts, python.signals), (1, 0));
@@ -92,7 +98,7 @@ void main() {
 
   testWidgets('a start that throws fails at once, in our words', (tester) async {
     final python = FakePython();
-    final engine = Engine(PythonChannel(() => python));
+    final engine = Engine(PythonChannel(() => python, Starts()));
     final came = outcome(engine);
     await tester.pump();
     python.started.completeError(Exception('/data/user/0 is full'));
@@ -105,7 +111,7 @@ void main() {
 
   testWidgets('a start that says what went wrong fails at once, in our words', (tester) async {
     final python = FakePython();
-    final engine = Engine(PythonChannel(() => python));
+    final engine = Engine(PythonChannel(() => python, Starts()));
     final came = outcome(engine);
     await tester.pump();
     python.started.complete('Python exited with code -1');
@@ -115,7 +121,7 @@ void main() {
   });
 
   testWidgets('no bridge at all fails at once, in our words', (tester) async {
-    final engine = Engine(PythonChannel(() => throw ArgumentError('libdart_bridge.so')));
+    final engine = Engine(PythonChannel(() => throw ArgumentError('libdart_bridge.so'), Starts()));
     final came = outcome(engine);
     await tester.pump();
     expect(came(), failedSaid);
@@ -128,7 +134,7 @@ void main() {
       (python) => python.started.completeError(Exception('x')),
     ]) {
       final python = FakePython();
-      final engine = Engine(PythonChannel(() => python));
+      final engine = Engine(PythonChannel(() => python, Starts()));
       await tester.pump();
       engine.close();
       ends(python);
@@ -139,12 +145,75 @@ void main() {
 
   testWidgets('a word before the start returns: it is not told again', (tester) async {
     final python = FakePython();
-    final engine = Engine(PythonChannel(() => python));
+    final engine = Engine(PythonChannel(() => python, Starts()));
     await tester.pump();
     python.ready();
     python.started.complete(null);
     await tester.pump(second * 5);
     expect(python.signals, 0);
     engine.close();
+  });
+
+  testWidgets('a request goes out over the bridge and its answer comes back', (tester) async {
+    final python = FakePython(isRunning: true);
+    final engine = Engine(PythonChannel(() => python, Starts()));
+    Object? came;
+    unawaited(engine.get('/api/me').then((json) => came = json));
+    await tester.pump();
+    python.ready();
+    await tester.pump();
+    final (head, _) = python.sent.single;
+    expect((head['method'], head['path']), ('GET', '/api/me'));
+    python.say({'id': head['id'], 'status': 200, 'type': 'application/json'}, utf8.encode('{"name": "Zoë"}'));
+    await tester.pump();
+    expect(came, {'name': 'Zoë'});
+    engine.close();
+  });
+
+  testWidgets('opened again while Python starts: one start, and the new port is told after it', (tester) async {
+    final starts = Starts();
+    final first = FakePython(), second = FakePython();
+    final closed = Engine(PythonChannel(() => first, starts));
+    await tester.pump();
+    closed.close();
+    final engine = Engine(PythonChannel(() => second, starts));
+    final came = outcome(engine);
+    await tester.pump();
+    expect((first.starts, second.starts, second.signals), (1, 0, 0));
+    first.started.complete(null);
+    await tester.pump();
+    expect((second.starts, first.signals, second.signals), (0, 0, 1));
+    second.ready();
+    await tester.pump();
+    expect(came(), 'ready');
+    engine.close();
+
+    // its thread is up, though Python may not say it's running yet
+    final third = FakePython();
+    final again = Engine(PythonChannel(() => third, starts));
+    await tester.pump();
+    expect((third.starts, third.signals), (0, 1));
+    again.close();
+  });
+
+  testWidgets('a start that failed is tried again by the next open', (tester) async {
+    for (final fails in <void Function(FakePython)>[
+      (python) => python.started.complete('Python exited with code -1'),
+      (python) => python.started.completeError(Exception('x')),
+    ]) {
+      final starts = Starts();
+      final first = FakePython(), next = FakePython();
+      final failed = Engine(PythonChannel(() => first, starts));
+      final came = outcome(failed);
+      await tester.pump();
+      fails(first);
+      await tester.pump();
+      expect(came(), failedSaid);
+      failed.close();
+      final engine = Engine(PythonChannel(() => next, starts));
+      await tester.pump();
+      expect(next.starts, 1);
+      engine.close();
+    }
   });
 }

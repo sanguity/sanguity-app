@@ -9,7 +9,7 @@ import 'package:sanguity_app/engine/frames.dart';
 class FakeChannel implements Channel {
   final _messages = StreamController<Uint8List>(sync: true);
   final sent = <(Map<String, Object?>, Uint8List)>[];
-  bool delivers = true, closed = false;
+  bool delivers = true, breaks = false, closed = false;
 
   @override
   Stream<Uint8List> get messages => _messages.stream;
@@ -17,6 +17,7 @@ class FakeChannel implements Channel {
   @override
   bool send(Uint8List bytes) {
     if (closed) throw StateError('sent after close');
+    if (breaks) throw ArgumentError('/data/user/0');
     if (delivers) sent.add(unpack(bytes));
     return delivers;
   }
