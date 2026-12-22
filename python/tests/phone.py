@@ -1,0 +1,137 @@
+"""python/main.py run as the app runs it, for test_host.py: in a process and folder of its own, by the same bridge.
+
+Phone(home) starts it and speaks Dart's part. Run as a script, this file is that process: a stand-in for dart_bridge
+(each call as serious_python 6.1.4's C code does it), then main.py in __main__, with no __file__, as the bridge runs it.
+"""
+import json, os, queue, subprocess, sys, threading
+from base64 import b64decode, b64encode
+
+PYTHON = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WAIT = 60   # seconds: longer than any of this takes, so a hang fails
+
+
+class Phone:
+    def __init__(self, home, first="", port=101):
+        """first: Python the process runs before main.py."""
+        mine, theirs = os.pipe()
+        env = {k: v for k, v in os.environ.items() if not k.startswith("SANGUITY_")}
+        self.port, self.next_id, self.news, self.lines = port, 0, queue.Queue(), []
+        self.process = subprocess.Popen(
+            [sys.executable, os.path.abspath(__file__), str(theirs), first], pass_fds=[theirs], stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
+            env={**env, "SANGUITY_APP_PORT": str(port), "SANGUITY_APP_HOME": home, "PYTHONPATH": PYTHON})
+        os.close(theirs)
+        self.out, self.err, self.loaded = [], [], threading.Event()
+        self.readers = [threading.Thread(target=self._read, args=a, daemon=True)
+                        for a in ((self.process.stdout, self.out), (self.process.stderr, self.err))]
+        self.readers.append(threading.Thread(target=self._hear, args=(mine,), daemon=True))
+        for t in self.readers:
+            t.start()
+
+    def _read(self, pipe, lines):
+        with pipe:
+            for line in pipe:
+                lines.append(line)
+                if line.startswith("Python "):   # main.py's one line, once the engine is loaded and before it starts
+                    self.loaded.set()
+
+    def _hear(self, fd):
+        from phone_host.frames import unpack
+        with open(fd, encoding="utf-8") as f:
+            for line in f:
+                port, data = json.loads(line)
+                self.news.put((port, *unpack(b64decode(data))))
+
+    def hear(self, timeout=WAIT):
+        """The next (port, head, body) Dart gets. queue.Empty after timeout seconds."""
+        return self.news.get(timeout=timeout)
+
+    def _tell(self, **what):
+        self.process.stdin.write(json.dumps(what) + "\n")
+        self.process.stdin.flush()
+
+    def ask(self, method, path, body=None):
+        """(status, the answer's JSON)"""
+        from phone_host.frames import pack
+        self.next_id += 1
+        head = {"id": self.next_id, "method": method, "path": path, "query": "", "type": "application/json"}
+        self._tell(port=self.port, data=b64encode(pack(head, b"" if body is None else json.dumps(body).encode())).decode())
+        port, head, said = self.hear()
+        assert (port, head["id"], head["type"]) == (self.port, self.next_id, "application/json"), (port, head)
+        return head["status"], json.loads(said)
+
+    def reopen(self, port):
+        """The screen closed and opened again with the process kept: a new Dart, on a new port."""
+        self.port = port
+        self._tell(session={"engine": port})
+
+    def stop(self):
+        """As SeriousPython.terminate() does. The exit code."""
+        import signal
+        self.process.send_signal(signal.SIGINT)
+        return self.end()
+
+    def kill(self):
+        self.process.kill()
+        return self.end()
+
+    def end(self):
+        code = self.process.wait(WAIT)
+        for t in self.readers:
+            t.join(WAIT)
+        self.process.stdin.close()
+        return code
+
+
+def bridge(out):
+    """The module dart_bridge, its ports' other side being Phone: out is the pipe to it."""
+    import traceback, types
+    handlers, sessions, alive, lock = {}, [], {int(os.environ["SANGUITY_APP_PORT"])}, threading.Lock()
+
+    def set_enqueue_handler_func(port, handler):
+        handlers.pop(port, None)
+        if handler is not None:
+            handlers[port] = handler
+
+    def send_bytes(port, data):
+        if type(data) is not bytes:
+            raise TypeError("a bytes-like object is required")
+        if port not in alive:
+            raise RuntimeError("Dart_PostCObject_DL failed")
+        with lock:
+            out.write(json.dumps([port, b64encode(data).decode()]) + "\n")
+            out.flush()
+        return True
+
+    def call(handler, arg):
+        try:
+            handler(arg)
+        except BaseException:   # noqa: B036  (PyErr_Print)
+            traceback.print_exc()
+
+    def dart():   # Dart's thread
+        for line in sys.stdin:
+            m = json.loads(line)
+            if "session" in m:
+                alive.clear()
+                alive.update(m["session"].values())
+                for handler in reversed(sessions):
+                    call(handler, dict(m["session"]))
+            elif m["port"] in handlers:
+                call(handlers[m["port"]], b64decode(m["data"]))
+            else:
+                print("no handler for the port", file=sys.stderr)
+    threading.Thread(target=dart, daemon=True).start()
+    module = types.ModuleType("dart_bridge")
+    module.set_enqueue_handler_func, module.send_bytes = set_enqueue_handler_func, send_bytes
+    module.add_session_restart_handler = sessions.append
+    return module
+
+
+if __name__ == "__main__":
+    sys.path.remove(os.path.dirname(os.path.abspath(__file__)))
+    sys.modules["dart_bridge"] = bridge(open(int(sys.argv[1]), "w", encoding="utf-8"))
+    exec(sys.argv[2], {"__name__": "first"})
+    with open(os.path.join(PYTHON, "main.py"), encoding="utf-8") as f:
+        source = f.read()
+    exec(compile(source, "main.py", "exec"), {"__name__": "__main__"})

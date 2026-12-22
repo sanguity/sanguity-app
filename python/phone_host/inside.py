@@ -1,0 +1,83 @@
+"""The engine called from inside its own process, through ASGI: no port is opened."""
+import asyncio, logging
+from urllib.parse import quote
+
+log = logging.getLogger(__name__)
+ASGI = {"version": "3.0"}
+STOP_SECONDS = 30
+
+
+class Inside:
+    def __init__(self, app):
+        self.app = app
+
+    async def start(self):
+        """Run the engine's start and keep it running. Raises what the engine raised; a start it refuses is a
+        SystemExit."""
+        self._inbox, up = asyncio.Queue(), asyncio.get_running_loop().create_future()
+
+        async def send(message):
+            if not up.done():
+                up.set_result(message["type"])
+
+        async def live():   # returns the error: a SystemExit raised out of a task would end the event loop
+            try:
+                await self.app({"type": "lifespan", "asgi": ASGI, "state": {}}, self._inbox.get, send)
+            except asyncio.CancelledError:
+                raise
+            except BaseException as e:
+                return e
+        self._life = asyncio.create_task(live())
+        await self._inbox.put({"type": "lifespan.startup"})
+        await asyncio.wait({up, self._life}, return_when=asyncio.FIRST_COMPLETED)
+        if up.done() and up.result() == "lifespan.startup.complete":
+            return
+        # it said it failed (in words that hold the traceback, so they aren't used), and raises next
+        await asyncio.wait({self._life}, timeout=STOP_SECONDS)
+        raise (self._life.result() if self._life.done() else None) or RuntimeError("the engine ended as it started")
+
+    async def stop(self):
+        await self._inbox.put({"type": "lifespan.shutdown"})
+        await asyncio.wait({self._life}, timeout=STOP_SECONDS)
+        if self._life.done() and (error := self._life.result()):
+            log.error("The engine's stop failed: %s", type(error).__name__)
+
+    async def ask(self, method, path, query="", body=b"", type="application/json") -> tuple[int, str, bytes]:
+        """(status, content type, body). path is plain text, query as in a URL. RuntimeError, from what the engine
+        raised, when it didn't answer whole."""
+        headers = {"host": "localhost", "x-sanguity": "1", "content-type": type, "content-length": str(len(body))}
+        scope = {"type": "http", "asgi": ASGI, "http_version": "1.1", "method": method, "scheme": "http", "path": path,
+                 "raw_path": quote(path).encode(), "query_string": query.encode(), "root_path": "",
+                 "headers": [(k.encode(), v.encode()) for k, v in headers.items()], "client": None, "server": None,
+                 "sanguity.listener": "phone"}   # the mark phone mode answers to; nothing from a network can set it
+        asked, over, status, kind, parts = False, asyncio.Event(), 0, "", []
+
+        async def receive():
+            nonlocal asked
+            if not asked:
+                asked = True
+                return {"type": "http.request", "body": body, "more_body": False}
+            await over.wait()
+            return {"type": "http.disconnect"}
+
+        async def send(message):
+            nonlocal status, kind
+            if message["type"] == "http.response.start":
+                status = message["status"]
+                kind = next((v.decode("latin-1") for k, v in message.get("headers", ()) if k.lower() == b"content-type"), "")
+            elif message["type"] == "http.response.body" and not over.is_set():
+                parts.append(message.get("body", b""))
+                if not message.get("more_body"):
+                    over.set()
+        error = None
+        try:
+            await self.app(scope, receive, send)
+        except asyncio.CancelledError:
+            raise
+        except BaseException as e:   # SystemExit too: it may end one request, not the app
+            error = e
+        if not over.is_set():
+            raise RuntimeError("the engine didn't answer whole") from error
+        if error:   # raised once the answer was sent, as Starlette does with an error's 500: the answer stands
+            log.error("A request failed: %s", error.__class__.__name__)
+        return status, kind, b"".join(parts)
