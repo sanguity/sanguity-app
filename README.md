@@ -7,7 +7,8 @@ builds and opens, and can't do anything yet. The self-hosted app it grows from i
 ## How it's made
 
 The screens are [Flutter](https://flutter.dev) (`lib/`). Behind them Sanguity's own engine, written in Python, will run
-inside the app (`python/`), through [serious_python](https://pub.dev/packages/serious_python). The engine isn't kept
+inside the app (`python/`), through [serious_python](https://pub.dev/packages/serious_python). The screens will reach it
+through a small host (`python/phone_host/`) inside the app's own process: no port is opened. The engine isn't kept
 here: it comes from [sanguity/sanguity](https://github.com/sanguity/sanguity), at the commit in `engine.txt`.
 
 Android 9 and up, iOS 15 and up. The Android app people install has no internet permission, and keeps its data out of
@@ -30,6 +31,8 @@ flutter build ios --simulator --debug    # on a Mac, after packaging for iOS
 ```bash
 flutter analyze
 flutter test
+bash scripts/fetch_engine.sh             # once, and when engine.txt changes
+uv run --no-project --python 3.14 --with-requirements python/requirements.txt python -m unittest discover -s python/tests
 ```
 
 Every pull request also builds both apps on GitHub (`.github/workflows/check.yml`).
