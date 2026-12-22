@@ -13,7 +13,9 @@ import 'engine.dart';
 import 'frames.dart';
 
 /// Opens the engine, or joins the one that is running since an earlier screen. Close it with the screen.
-Engine openEngine() => Engine(PythonChannel(_PhonePython.new));
+Engine openEngine() => Engine(PythonChannel(_PhonePython.new, _starts));
+
+final _starts = Starts();
 
 /// Python and a bridge of one's own to it.
 abstract interface class Python {
@@ -31,11 +33,31 @@ abstract interface class Python {
   void close();
 }
 
+/// The starts of Python in this process: one, unless it fails. Two at once could delete each other's files as they
+/// unpack, and Python takes a moment after its start to say that it's running.
+class Starts {
+  Future<String?>? _start;
+
+  /// What the start that's under way or done came to, or [start]'s if there's none.
+  Future<String?> once(Future<String?> Function() start) => _start ??= _run(start);
+
+  Future<String?> _run(Future<String?> Function() start) async {
+    var up = false;
+    try {
+      final wrong = await start();
+      up = wrong == null;
+      return wrong;
+    } finally {
+      if (!up) _start = null; // the next one tries again
+    }
+  }
+}
+
 /// Starts Python if there's none, and tells it the port until it's heard from. If that goes wrong, a "failed" of its
 /// own is among the [messages].
 class PythonChannel implements Channel {
-  PythonChannel(Python Function() reach) {
-    _open(reach);
+  PythonChannel(Python Function() reach, Starts starts) {
+    _open(reach, starts);
   }
 
   final _messages = StreamController<Uint8List>();
@@ -57,11 +79,11 @@ class PythonChannel implements Channel {
     _messages.close();
   }
 
-  Future<void> _open(Python Function() reach) async {
+  Future<void> _open(Python Function() reach, Starts starts) async {
     try {
       final python = _python = reach();
       python.messages.listen(_take); // before Python starts: its first word may come at once
-      if (!python.isRunning && await python.start() != null) throw StateError("Python didn't start");
+      if (!python.isRunning && await starts.once(python.start) != null) throw StateError("Python didn't start");
       // After a start too: an earlier screen, closed as it opened, may have got its Python up first.
       if (_heard || _closed) return;
       python.signal();

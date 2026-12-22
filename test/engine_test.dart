@@ -10,7 +10,7 @@ import 'package:sanguity_app/engine/frames.dart';
 class FakeChannel implements Channel {
   final _messages = StreamController<Uint8List>(sync: true);
   final sent = <(Map<String, Object?>, Uint8List)>[];
-  bool delivers = true, closed = false;
+  bool delivers = true, breaks = false, closed = false;
 
   @override
   Stream<Uint8List> get messages => _messages.stream;
@@ -18,6 +18,7 @@ class FakeChannel implements Channel {
   @override
   bool send(Uint8List bytes) {
     if (closed) throw StateError('sent after close');
+    if (breaks) throw ArgumentError('/data/user/0');
     if (delivers) sent.add(unpack(bytes));
     return delivers;
   }
@@ -194,6 +195,27 @@ void main() {
     await opened();
     channel.delivers = false;
     await expectLater(engine.get('/api/me'), refused(500, brokeSaid));
+  });
+
+  test('a send that throws is brokeSaid, and leaves nothing waiting', () async {
+    final unhandled = <Object>[];
+    await runZonedGuarded(() async {
+      final channel = FakeChannel()..breaks = true;
+      final engine = Engine(channel);
+      channel.ready();
+      await expectLater(engine.get('/api/me'), refused(500, brokeSaid));
+      engine.close();
+      await pumpEventQueue();
+    }, (error, _) => unhandled.add(error));
+    expect(unhandled, isEmpty);
+  });
+
+  test('what cannot be JSON fails through the future', () async {
+    await opened();
+    late final Future<Object?> asked;
+    expect(() => asked = engine.post('/api/profiles', Object()), returnsNormally);
+    await expectLater(asked, throwsA(isA<JsonUnsupportedObjectError>()));
+    expect(channel.sent, isEmpty);
   });
 
   test('close: everything still waiting throws, nothing is sent after', () async {
