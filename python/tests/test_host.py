@@ -470,6 +470,17 @@ sys.meta_path.insert(0, Missing())
         phone.kill()
         self.assertEqual("".join(phone.err), "The host didn't start: ImportError\n")
 
+    def test_a_main_that_cannot_run_logs_only_what_kind(self):   # missing, or damaged as it was unpacked
+        for damaged in (False, True):
+            app = self.folder()
+            if damaged:
+                with open(os.path.join(app, "main.pyc"), "wb") as f:
+                    f.write(WORDS.encode())
+            elsewhere = f"import sys\nsys.path[:] = [{app!r}, *(p for p in sys.path if p != {PYTHON!r})]"
+            phone = self.phone(self.folder(), elsewhere)
+            self.assertEqual(phone.end(), 1)
+            self.assertEqual("".join(phone.err), "Python didn't start: ImportError\n")
+
     def failed(self, error, said):
         phone = self.phone(self.folder(), BREAKS.format(times=1, error=error))
         self.assertEqual(phone.hear(), (phone.port, {"event": "failed", "said": said}, b""))

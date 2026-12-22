@@ -23,8 +23,8 @@ abstract interface class Python {
   /// Whether the app's process has a Python already: Android closed the screen and kept the process.
   bool get isRunning;
 
-  /// Starts python/start, which runs main.py. Returns as soon as its thread is up, long before the engine is; anything but null is what
-  /// went wrong.
+  /// Starts python/start, which runs main.py. Returns as soon as its thread is up, long before the engine is; anything
+  /// but null is what went wrong.
   Future<String?> start();
 
   /// Tells a running Python this bridge's port. It's lost if Python isn't listening yet, and does no harm if it knows.
