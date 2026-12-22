@@ -1,4 +1,6 @@
 python/engine/
+python/samples/
+android/app/src/main/jniLibs/
 src/engine/
 src/samples/
 build/

@@ -23,6 +23,12 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- The trial: readers in processes of their own, the last three walled off, and what adb starts it with -->
+        <service android:name=".ReaderProcess" android:process=":reader" android:exported="false"/>
+        <service android:name=".Walled1" android:process=":walled1" android:isolatedProcess="true" android:exported="false"/>
+        <service android:name=".Walled2" android:process=":walled2" android:isolatedProcess="true" android:exported="false"/>
+        <service android:name=".Walled3" android:process=":walled3" android:isolatedProcess="true" android:exported="false"/>
+        <receiver android:name=".TrialReceiver" android:exported="true"/>
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
