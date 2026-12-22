@@ -6,12 +6,10 @@ hands the work over. An answer goes to the port its request came from, or, once 
 import asyncio, contextlib, errno, json, logging, sqlite3, threading
 from collections.abc import Callable
 
+from . import BROKE_SAID, FAILED_SAID, NO_SPACE_SAID
 from .frames import pack, unpack
 from .inside import STOP_SECONDS, Inside
 
-BROKE_SAID = "Something went wrong inside the app. Nothing was changed by this."
-NO_SPACE_SAID = "This phone is out of space, so Sanguity can't open your records. Free some space, then open Sanguity again."
-FAILED_SAID = "Something in the app went wrong as it opened. Your records haven't been changed. Close Sanguity and open it again."
 SESSION = "engine"   # this host's label among a new Dart session's ports
 log = logging.getLogger(__name__)
 
@@ -35,7 +33,7 @@ class Host:
 
     def __init__(self, port: int, send: Callable[[int, bytes], None], load: Callable, engine: str):
         self._port, self._send, self._load, self._engine = port, send, load, engine
-        self._inside, self._opening, self._tasks = None, False, set()
+        self._inside, self._opening, self._ending, self._tasks = None, False, False, set()
         self._loop = asyncio.new_event_loop()
         self._loop.set_exception_handler(
             lambda loop, about: log.error("Left over in the event loop: %s", type(about.get("exception")).__name__))
@@ -57,7 +55,8 @@ class Host:
             self._soon(self._move, ports[SESSION])
 
     def stop(self):
-        """Stop the engine and the thread. This one waits."""
+        """Stop the engine and the thread, and wait for both. For the tests, which open many: a phone ends the app's
+        process instead, and the engine's next start copes with that."""
         if self._thread.is_alive():
             if self._inside:
                 with contextlib.suppress(TimeoutError):
@@ -78,6 +77,7 @@ class Host:
                 break
             except BaseException as e:   # a SystemExit out of a task of the engine's own
                 log.error("The event loop goes on after: %s", type(e).__name__)
+        self._ending = True
         for task in asyncio.all_tasks(self._loop):
             task.cancel()
         self._loop.run_until_complete(asyncio.sleep(0))
@@ -96,14 +96,15 @@ class Host:
         try:
             inside = Inside(self._load())
             await inside.start()
-        except asyncio.CancelledError:
-            raise
         except BaseException as e:   # SystemExit: the engine refuses to start
+            if self._ending:
+                raise
             log.error("The engine didn't start: %s", type(e).__name__)
             news = {"event": "failed", "said": NO_SPACE_SAID if _no_space(e) else FAILED_SAID}
         else:
             self._inside, news = inside, self._ready()
-        self._opening = False
+        finally:
+            self._opening = False
         self._tell(self._port, news)
 
     def _ready(self):
@@ -133,7 +134,9 @@ class Host:
                 raise ValueError("not a request, or too early for one")
             method, path, query, kind = asked
             status, kind, said = await self._inside.ask(method, path, query, body, kind)
-        except Exception as e:
+        except BaseException as e:   # a CancelledError of the engine's own too: someone waits for an answer
+            if self._ending:
+                raise
             log.error("A request failed: %s", type(e.__cause__ or e).__name__)
             status, kind, said = 500, "", b""
         if status >= 500 and not kind.startswith("application/json"):   # "Internal Server Error" isn't for a person
