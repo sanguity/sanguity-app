@@ -1,0 +1,68 @@
+name: Check
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  FLUTTER_VERSION: 3.50.3
+  FLUTTER_COMMIT: 493b58a7f990b9f69491a0116208c713946ece77
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - &flutter
+        name: Install Flutter
+        run: |
+          git clone -q -c advice.detachedHead=false --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = "$FLUTTER_COMMIT"
+          export PATH="$RUNNER_TEMP/flutter/bin:$PATH"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          flutter --disable-analytics
+          flutter config --enable-swift-package-manager
+          flutter --version
+          flutter pub get --enforce-lockfile
+      - run: flutter analyze
+      - run: flutter test
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - *flutter
+      - run: bash scripts/fetch_engine.sh
+      - run: bash scripts/package_python.sh Android
+      - name: Build the app
+        run: |
+          source scripts/env.sh
+          flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64
+      - name: No permissions, no backups
+        run: |
+          bash scripts/check_apk.sh build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          bash scripts/check_apk.sh build/app/outputs/flutter-apk/app-x86_64-release.apk
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-apks
+          path: build/app/outputs/flutter-apk/app-*-release.apk
+          if-no-files-found: error
+  iphone:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - *flutter
+      - run: bash scripts/fetch_engine.sh
+      - run: bash scripts/package_python.sh iOS
+      - name: Build the app
+        run: |
+          source scripts/env.sh
+          flutter build ios --simulator --debug
