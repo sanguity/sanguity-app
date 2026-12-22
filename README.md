@@ -1,13 +1,13 @@
 # Sanguity for Android and iPhone
 
-A self-contained health records app: everything stays on the phone, no server needed. It's at its very start: it
-builds and opens, and can't do anything yet. The self-hosted app it grows from is
+A self-contained health records app: everything stays on the phone, no server needed. It's at its very start: it opens,
+asks whose records it will hold, and keeps that. The self-hosted app it grows from is
 [sanguity/sanguity](https://github.com/sanguity/sanguity).
 
 ## How it's made
 
-The screens are [Flutter](https://flutter.dev) (`lib/`). Behind them Sanguity's own engine, written in Python, will run
-inside the app (`python/`), through [serious_python](https://pub.dev/packages/serious_python). The screens will reach it
+The screens are [Flutter](https://flutter.dev) (`lib/`). Behind them Sanguity's own engine, written in Python, runs
+inside the app (`python/`), through [serious_python](https://pub.dev/packages/serious_python). The screens reach it
 through a small host (`python/phone_host/`) inside the app's own process: no port is opened. The engine isn't kept
 here: it comes from [sanguity/sanguity](https://github.com/sanguity/sanguity), at the commit in `engine.txt`.
 
@@ -35,7 +35,13 @@ bash scripts/fetch_engine.sh             # once, and when engine.txt changes
 uv run --no-project --python 3.14 --with-requirements python/requirements.txt python -m unittest discover -s python/tests
 ```
 
-Every pull request also builds both apps on GitHub (`.github/workflows/check.yml`).
+Every pull request also builds both apps on GitHub and opens them on a simulated Android phone and a simulated iPhone
+(`.github/workflows/check.yml`). With a phone or emulator of your own, after the steps under "Building it":
+
+```bash
+bash scripts/test_android.sh build/app/outputs/flutter-apk/app-x86_64-release.apk   # removes the app and its records first
+bash scripts/test_iphone.sh                                                         # on a Mac
+```
 
 ## License
 
