@@ -25,6 +25,9 @@ until_so() {
     sleep 0.5
   done
 }
+# within <seconds> <command...>: a Mac has no timeout command
+within() { perl -e 'alarm shift; exec @ARGV or exit 127' "$@"; }
+
 readies() { grep -c 'sanguity: ready' "$log" || true; }
 more_readies_than() { [ "$(readies)" -gt "$1" ]; }
 
@@ -42,7 +45,7 @@ print(name, 'with iOS', '.'.join(map(str, ios)), file=sys.stderr)
 print(udid)")
 xcrun simctl boot "$phone"
 until_so 300 "the simulated iPhone to start" sh -c "xcrun simctl list devices booted | grep -q $phone"
-xcrun simctl bootstatus "$phone" >/dev/null
+within 300 xcrun simctl bootstatus "$phone" >/dev/null || fail "waited 300 s for the simulated iPhone to be ready"
 xcrun simctl spawn "$phone" log stream --style compact --predicate 'process == "Runner"' > "$log" 2>&1 & logging=$!
 trap 'kill $logging 2>/dev/null || true' EXIT
 until_so 60 "the simulated iPhone's log" test -s "$log"
@@ -51,8 +54,8 @@ echo "== The test in integration_test/"
 # shellcheck source=scripts/env.sh
 source scripts/env.sh
 # The app and its records stay, so the openings below show the profile the test made
-flutter test integration_test/first_opening_test.dart --reporter expanded -d "$phone" --no-uninstall | tee $out/integration_test.txt \
-  || fail "the test in integration_test/"
+within 1200 flutter test integration_test/first_opening_test.dart --reporter expanded -d "$phone" --no-uninstall | tee $out/integration_test.txt \
+  || fail "the test in integration_test/ failed, or took over 20 minutes"
 grep -q 'All tests passed!' $out/integration_test.txt || fail "the test in integration_test/ didn't run"
 
 echo "== The app itself"

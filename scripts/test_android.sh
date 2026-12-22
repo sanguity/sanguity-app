@@ -90,7 +90,7 @@ echo "== The test in integration_test/"
 # shellcheck source=scripts/env.sh
 source scripts/env.sh
 timeout 1500 flutter test integration_test/first_opening_test.dart --reporter expanded | tee $out/integration_test.txt \
-  || fail "the test in integration_test/"
+  || fail "the test in integration_test/ failed, or took over 25 minutes"
 grep -q 'All tests passed!' $out/integration_test.txt || fail "the test in integration_test/ didn't run"
 
 echo "== The release app"
