@@ -51,7 +51,7 @@ echo "== The test in integration_test/"
 # shellcheck source=scripts/env.sh
 source scripts/env.sh
 # The app and its records stay, so the openings below show the profile the test made
-flutter test integration_test/first_opening_test.dart -d "$phone" --no-uninstall | tee $out/integration_test.txt \
+flutter test integration_test/first_opening_test.dart --reporter expanded -d "$phone" --no-uninstall | tee $out/integration_test.txt \
   || fail "the test in integration_test/"
 grep -q 'All tests passed!' $out/integration_test.txt || fail "the test in integration_test/ didn't run"
 

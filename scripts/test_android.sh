@@ -17,7 +17,7 @@ fail() {
   echo "FAIL: $*" >&2
   adb exec-out screencap -p > $out/failed.png || true
   echo "The app's last lines in the phone's log:" >&2
-  grep -E " (flutter|python[^ ]*|AndroidRuntime|libc|DEBUG|ActivityManager) *: " "$log" 2>/dev/null | tail -40 >&2 || true
+  grep -E " (flutter|flet.python|AndroidRuntime|libc|DEBUG|ActivityManager) *: " "$log" 2>/dev/null | tail -40 >&2 || true
   exit 1
 }
 # until_so <seconds> <what for> <command...>: waits until the command succeeds
@@ -87,7 +87,7 @@ trap 'kill $logging 2>/dev/null || true' EXIT
 echo "== The test in integration_test/"
 # shellcheck source=scripts/env.sh
 source scripts/env.sh
-timeout 1500 flutter test integration_test/first_opening_test.dart | tee $out/integration_test.txt \
+timeout 1500 flutter test integration_test/first_opening_test.dart --reporter expanded | tee $out/integration_test.txt \
   || fail "the test in integration_test/"
 grep -q 'All tests passed!' $out/integration_test.txt || fail "the test in integration_test/ didn't run"
 
