@@ -219,6 +219,34 @@ class Reconnecting(InProcess):
         self.assertEqual((len(tries), app.starts), (2, 1))
         self.assertNotIn("Ben", err.getvalue())
 
+    def test_a_repeated_signal_never_starts_the_engine_again(self):   # Dart repeats it until it hears something
+        app, loading, going, loads = MadeUp(), threading.Event(), threading.Event(), []
+
+        def load():
+            loads.append(1)
+            loading.set()
+            if len(loads) == 1:
+                going.wait(WAIT)
+                raise ValueError(WORDS)
+            return app
+        with contextlib.redirect_stderr(io.StringIO()):
+            host = self.open(load)
+            self.assertTrue(loading.wait(WAIT))   # it keeps the event loop, so the signals wait until it has failed
+            for _ in range(3):
+                host.restarted({"engine": 1})
+            going.set()
+            self.assertEqual(self.hear(), (1, {"event": "failed", "said": FAILED_SAID}, b""))
+            host.restarted({"engine": 1})   # after it too
+            with self.assertRaises(queue.Empty):
+                self.sent.get(timeout=0.5)
+            self.assertEqual(len(loads), 1)
+            host.restarted({"engine": 2})
+            self.assertEqual(self.hear()[:2], (2, {"event": "ready", "engine": "made-up"}))
+            self.assertEqual((len(loads), app.starts), (2, 1))
+            host.restarted({"engine": 2})
+            self.assertEqual(self.hear()[:2], (2, {"event": "ready", "engine": "made-up"}))
+        self.assertTrue(self.sent.empty())
+
     def test_after_a_start_the_engine_cancels_a_new_session_tries_again(self):
         async def cancels(scope, receive, send):
             raise asyncio.CancelledError(WORDS)
@@ -415,6 +443,10 @@ class Missing:
 sys.meta_path.insert(0, Missing())
 """)
         self.assertEqual(phone.hear(), (phone.port, {"event": "failed", "said": FAILED_SAID}, b""))
+        for _ in range(3):   # the same screen's signal, repeated, is no new try
+            phone.reopen(phone.port)
+        with self.assertRaises(queue.Empty):
+            phone.hear(timeout=1)
         phone.reopen(202)
         port, news, _ = phone.hear()
         self.assertEqual((port, news["event"]), (202, "ready"))
@@ -504,9 +536,10 @@ socket.getaddrinfo("localhost", 1)
     def test_a_new_screen_reaches_the_same_engine(self):   # Android keeps the process when Back closes the screen
         phone = self.ready(self.folder())
         phone.ask("POST", "/api/profiles", {"name": "Ben"})
-        phone.reopen(202)
-        port, news, _ = phone.hear()
-        self.assertEqual((port, news["event"]), (202, "ready"))
+        for _ in range(2):   # the second repeats "ready", and the port is still listened to
+            phone.reopen(202)
+            port, news, _ = phone.hear()
+            self.assertEqual((port, news["event"]), (202, "ready"))
         self.assertEqual(self.names(phone), ["Ben"])
         phone.kill()
         self.quiet(phone)   # one line of versions: one start
