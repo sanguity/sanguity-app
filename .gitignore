@@ -1,6 +1,11 @@
+python/engine/
 src/engine/
 src/samples/
 build/
+.dart_tool/
+.flutter-plugins-dependencies
+.idea/
+*.iml
 .venv/
 .flet/
 __pycache__/
