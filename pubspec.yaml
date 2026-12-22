@@ -10,6 +10,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  path_provider: ^2.1.7
   serious_python: 6.1.4
 
 dev_dependencies:
