@@ -1,0 +1,6 @@
+src/engine/
+src/samples/
+build/
+.venv/
+.flet/
+__pycache__/
