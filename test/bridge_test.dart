@@ -14,6 +14,7 @@ class FakePython implements Python {
   final _messages = StreamController<Uint8List>.broadcast(sync: true);
   final started = Completer<String?>();
   int starts = 0, signals = 0;
+  bool throwsAtOnce = false;
   final sent = <(Map<String, Object?>, Uint8List)>[];
   bool closed = false;
 
@@ -26,6 +27,7 @@ class FakePython implements Python {
   @override
   Future<String?> start() {
     starts++;
+    if (throwsAtOnce) throw Exception('x');
     return started.future;
   }
 
@@ -197,16 +199,17 @@ void main() {
   });
 
   testWidgets('a start that failed is tried again by the next open', (tester) async {
-    for (final fails in <void Function(FakePython)>[
+    for (final fails in <void Function(FakePython)?>[
       (python) => python.started.complete('Python exited with code -1'),
       (python) => python.started.completeError(Exception('x')),
+      null, // it throws before it returns a future
     ]) {
       final starts = Starts();
-      final first = FakePython(), next = FakePython();
+      final first = FakePython()..throwsAtOnce = fails == null, next = FakePython();
       final failed = Engine(PythonChannel(() => first, starts));
       final came = outcome(failed);
       await tester.pump();
-      fails(first);
+      fails?.call(first);
       await tester.pump();
       expect(came(), failedSaid);
       failed.close();

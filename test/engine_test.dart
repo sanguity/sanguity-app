@@ -5,33 +5,8 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sanguity_app/engine/engine.dart';
-import 'package:sanguity_app/engine/frames.dart';
 
-/// Python's side, played by the test.
-class FakeChannel implements Channel {
-  final _messages = StreamController<Uint8List>(sync: true);
-  final sent = <(Map<String, Object?>, Uint8List)>[];
-  bool delivers = true, breaks = false, closed = false;
-
-  @override
-  Stream<Uint8List> get messages => _messages.stream;
-
-  @override
-  bool send(Uint8List bytes) {
-    if (closed) throw StateError('sent after close');
-    if (breaks) throw ArgumentError('/data/user/0');
-    if (delivers) sent.add(unpack(bytes));
-    return delivers;
-  }
-
-  @override
-  void close() => closed = true;
-
-  void say(Map<String, Object?> head, [List<int> body = const []]) => _messages.add(pack(head, body));
-  void ready() => say({'event': 'ready', 'engine': 'abc'});
-  void answer(Object? id, int status, Object? json) =>
-      say({'id': id, 'status': status, 'type': 'application/json'}, utf8.encode(jsonEncode(json)));
-}
+import 'fake_channel.dart';
 
 Matcher failed(String said) => throwsA(isA<EngineFailed>().having((e) => e.said, 'said', said));
 Matcher refused(int status, String said) =>
@@ -255,7 +230,7 @@ void main() {
     final asked = engine.get('/api/me');
     channel.say({'event': 'news', 'said': 'x'});
     channel.say({});
-    channel._messages.add(Uint8List.fromList([1, 2, 3]));
+    channel.sayBytes(Uint8List.fromList([1, 2, 3]));
     await pumpEventQueue();
     expect(channel.sent, isEmpty);
     await opened();

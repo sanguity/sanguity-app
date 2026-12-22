@@ -1,6 +1,6 @@
 """Where Python starts inside the app: the engine's folders and phone mode, the log, and the host (phone_host/) on the
 bridge. The app sets SANGUITY_APP_PORT (the bridge's port) and SANGUITY_APP_HOME (its private folder: everything is kept
-in sanguity/ there). The bridge runs this file as __main__, with no __file__."""
+in sanguity/ there). The bridge runs the file `start`, which runs this one as __main__."""
 import dart_bridge
 import sys, threading
 

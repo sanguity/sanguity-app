@@ -28,5 +28,10 @@ echo "  Backup: ${backup:-allowBackup is not set (Android then allows it)}"
 if ! [[ $backup =~ ^allowBackup\(0x01010280\)=(false|\(type\ 0x12\)0x0)$ ]]; then
   echo "  FAIL: allowBackup must be false"; bad=1
 fi
+rules=$(sed -n 's/^ *A: .*:\(dataExtractionRules(.*\)/\1/p' <<<"$manifest")
+echo "  Move to a new phone: ${rules:-dataExtractionRules is not set (Android 12 and up then copies the data)}"
+if ! [[ $rules =~ ^dataExtractionRules\(0x0101063e\)=@0x[0-9a-f]+$ ]]; then
+  echo "  FAIL: dataExtractionRules must name the app's rules"; bad=1
+fi
 [ $bad = 0 ] && echo "  OK"
 exit $bad

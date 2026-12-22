@@ -22,7 +22,7 @@ abstract interface class Python {
   /// Whether the app's process has a Python already: Android closed the screen and kept the process.
   bool get isRunning;
 
-  /// Starts python/main.py. Returns as soon as its thread is up, long before the engine is; anything but null is what
+  /// Starts python/start, which runs main.py. Returns as soon as its thread is up, long before the engine is; anything but null is what
   /// went wrong.
   Future<String?> start();
 
@@ -33,7 +33,7 @@ abstract interface class Python {
   void close();
 }
 
-/// The starts of Python in this process: one, unless it fails. Two at once could delete each other's files as they
+/// The starts of Python in this Dart session: one, unless it fails. Two at once could delete each other's files as they
 /// unpack, and Python takes a moment after its start to say that it's running.
 class Starts {
   Future<String?>? _start;
@@ -44,7 +44,7 @@ class Starts {
   Future<String?> _run(Future<String?> Function() start) async {
     var up = false;
     try {
-      final wrong = await start();
+      final wrong = await Future.sync(start); // one that throws at once too
       up = wrong == null;
       return wrong;
     } finally {
@@ -110,6 +110,7 @@ class _PhonePython implements Python {
 
   @override
   Future<String?> start() async => SeriousPython.run(
+    appFileName: 'start',
     environmentVariables: {
       'SANGUITY_APP_PORT': '${_bridge.port}',
       'SANGUITY_APP_HOME': (await getApplicationSupportDirectory()).path,
