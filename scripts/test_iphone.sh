@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Runs the app on the newest simulated iPhone: first the test in integration_test/, then the app itself, opened twice.
+# Any copy of the app on it goes first, with its records.
 # Usage, on a Mac: bash scripts/test_iphone.sh     (after `flutter build ios --simulator --debug`)
 # Leaves the app's log and a picture of each opening in out/, and the figures in $GITHUB_STEP_SUMMARY.
 set -euo pipefail
@@ -27,11 +28,18 @@ until_so() {
 }
 # within <seconds> <command...>: a Mac has no timeout command
 within() { perl -e 'alarm shift; exec @ARGV or exit 127' "$@"; }
+# Every xcrun command has a limit: $limit, or 180 s
+xcrun() {
+  local status=0
+  within "${limit:-180}" xcrun "$@" || status=$?
+  [ $status != 142 ] || echo "FAIL: waited ${limit:-180} s for: xcrun $*" >&2   # 142: stopped by perl's alarm
+  return $status
+}
 
 readies() { grep -c 'sanguity: ready' "$log" || true; }
 more_readies_than() { [ "$(readies)" -gt "$1" ]; }
 
-# The test's build takes the place of this one
+# The test's build takes the place of this one, which is put back at the end, for the next run
 built=$(mktemp -d)/Runner.app
 cp -R build/ios/iphonesimulator/Runner.app "$built"
 
@@ -43,11 +51,13 @@ phones = [([int(n) for n in re.findall(r'\d+', runtime.split('.')[-1])], i, d['u
 ios, _, udid, name = max(phones)
 print(name, 'with iOS', '.'.join(map(str, ios)), file=sys.stderr)
 print(udid)")
-xcrun simctl boot "$phone"
-until_so 300 "the simulated iPhone to start" sh -c "xcrun simctl list devices booted | grep -q $phone"
-within 300 xcrun simctl bootstatus "$phone" >/dev/null || fail "waited 300 s for the simulated iPhone to be ready"
-xcrun simctl spawn "$phone" log stream --style compact --predicate 'process == "Runner"' > "$log" 2>&1 & logging=$!
-trap 'kill $logging 2>/dev/null || true' EXIT
+on() { xcrun simctl list devices booted | grep "$phone" >/dev/null; }
+on || xcrun simctl boot "$phone"
+until_so 300 "the simulated iPhone to start" on
+limit=300 xcrun simctl bootstatus "$phone" >/dev/null || fail "the simulated iPhone isn't ready"
+xcrun simctl uninstall "$phone" $app || true   # with its records, from another run
+(exec xcrun simctl spawn "$phone" log stream --style compact --predicate 'process == "Runner"') > "$log" 2>&1 & logging=$!
+trap 'kill $logging 2>/dev/null || true; rm -rf build/ios/iphonesimulator/Runner.app; cp -R "$built" build/ios/iphonesimulator/' EXIT
 until_so 60 "the simulated iPhone's log" test -s "$log"
 
 echo "== The test in integration_test/"
@@ -62,7 +72,7 @@ echo "== The app itself"
 xcrun simctl install "$phone" "$built"
 opened=$(readies)
 { echo; echo "| Opening | Seconds to ready |"; echo "|---|---|"; } >> "$summary"
-for what in "the first" "after the app was stopped"; do
+for what in "with the records the test made" "after the app was stopped"; do
   since=$(python3 -c 'import datetime; print(datetime.datetime.now())')
   xcrun simctl launch "$phone" $app
   until_so 90 "\"sanguity: ready\" ($what)" more_readies_than "$opened"
@@ -76,5 +86,5 @@ for what in "the first" "after the app was stopped"; do
 done
 
 versions=$(grep -oE 'Python 3\.[0-9.]+, SQLite .*' "$log" | tail -1) || fail "the engine's versions aren't in the log"
-{ echo; echo "$versions"; } | tee -a "$summary"
+{ echo; echo "$versions"; echo; echo "Nothing checks what the iPhone's pictures show: look at them (iphone-run)."; } | tee -a "$summary"
 echo OK

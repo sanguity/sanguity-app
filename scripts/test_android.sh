@@ -20,6 +20,13 @@ fail() {
   grep -E " (flutter|flet.python|E AndroidRuntime|F libc|F DEBUG|ActivityManager) *: " "$log" 2>/dev/null | tail -40 >&2 || true
   exit 1
 }
+# Every adb command has a limit: $limit, or 60 s. One that's hung can't be waited for by until_so
+adb() {
+  local status=0
+  timeout "${limit:-60}" adb "$@" || status=$?
+  [ $status != 124 ] || echo "FAIL: waited ${limit:-60} s for: adb $*" >&2
+  return $status
+}
 # until_so <seconds> <what for> <command...>: waits until the command succeeds
 until_so() {
   local end=$((SECONDS + $1)) seconds=$1 what=$2; shift 2
@@ -31,13 +38,14 @@ until_so() {
 
 readies() { grep -c 'flutter *: sanguity: ready' "$log" || true; }
 more_readies_than() { [ "$(readies)" -gt "$1" ]; }
-process() { adb shell pidof $app | tr -d '\r' || true; }
-gone() { [ -z "$(process)" ]; }
+process() { adb shell "pidof $app || true" | tr -d '\r'; }
+gone() { local now; now=$(process) && [ -z "$now" ]; }
 # (No grep -q at the end of a pipe: it stops reading early, and pipefail then calls that a failure.)
 in_front() { adb shell dumpsys activity activities | grep "ResumedActivity.* $app/" >/dev/null; }
-behind() { ! in_front; }
-# What the screen says, as a screen reader gets it, on one line per part
-look() { adb shell "uiautomator dump /sdcard/screen.xml >/dev/null 2>&1 && cat /sdcard/screen.xml" 2>/dev/null \
+behind() { local now; now=$(adb shell dumpsys activity activities) && ! grep -q "ResumedActivity.* $app/" <<<"$now"; }
+# What the screen says, as a screen reader gets it, on one line per part. The last one goes first: uiautomator says it's
+# done when it isn't, and that one would be read again
+look() { adb shell "rm -f /sdcard/screen.xml; uiautomator dump /sdcard/screen.xml >/dev/null 2>&1 && cat /sdcard/screen.xml" 2>/dev/null \
   | sed 's/></>\n</g' > $out/screen.xml || true; }
 says() {
   look
@@ -90,7 +98,7 @@ adb shell cmd connectivity airplane-mode enable
 adb shell settings put global hide_error_dialogs 1
 adb uninstall $app >/dev/null 2>&1 || true
 adb logcat -c
-adb logcat -v epoch > "$log" & logging=$!
+(exec adb logcat -v epoch) > "$log" & logging=$!
 trap 'kill $logging 2>/dev/null || true' EXIT
 
 echo "== The test in integration_test/"
@@ -102,7 +110,7 @@ grep -q 'All tests passed!' $out/integration_test.txt || fail "the test in integ
 
 echo "== The release app"
 adb uninstall $app >/dev/null 2>&1 || true   # the test's build is another app to Android: another key
-adb install "$apk"
+limit=300 adb install "$apk"
 opened=$(readies)
 { echo; echo "| Opening | Seconds to ready | Memory (PSS), MB |"; echo "|---|---|---|"; } >> "$summary"
 
