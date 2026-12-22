@@ -33,7 +33,7 @@ abstract interface class Python {
   void close();
 }
 
-/// The starts of Python in this process: one, unless it fails. Two at once could delete each other's files as they
+/// The starts of Python in this Dart session: one, unless it fails. Two at once could delete each other's files as they
 /// unpack, and Python takes a moment after its start to say that it's running.
 class Starts {
   Future<String?>? _start;
@@ -44,7 +44,7 @@ class Starts {
   Future<String?> _run(Future<String?> Function() start) async {
     var up = false;
     try {
-      final wrong = await start();
+      final wrong = await Future.sync(start); // one that throws at once too
       up = wrong == null;
       return wrong;
     } finally {
