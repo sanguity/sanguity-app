@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Fails unless the app asks for no permission but its own internal one, and keeps its data out of Android's backups.
+# Usage: bash scripts/check_apk.sh <apk>     (aapt2 comes from $AAPT2, the PATH or the newest Android build tools)
+set -euo pipefail
+apk=${1:?Usage: $0 <apk>}
+allowed=com.sanguity.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION   # AndroidX adds it; only the app itself can use it
+
+aapt2=${AAPT2:-$(command -v aapt2 || true)}
+if [ -z "$aapt2" ] && [ -n "${ANDROID_HOME:-}" ]; then
+  aapt2=$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort -V | tail -1)
+fi
+[ -n "$aapt2" ] || { echo "aapt2 not found: set AAPT2 or ANDROID_HOME" >&2; exit 2; }
+
+echo "$apk"
+bad=0
+# Every line but the package's name is a permission asked for or defined: uses-permission, uses-permission-sdk-23, ...
+permissions=$("$aapt2" dump permissions "$apk")
+permissions=$(sed -e '/^package: /d' -e '/^$/d' <<<"$permissions")
+echo "  Permissions:"; sed 's/^/    /' <<<"${permissions:-none}"
+names=$(sed -E "s/^[^:]*: *//; s/^name='([^']*)'.*/\1/" <<<"$permissions" | sort -u)
+if [ "$names" != "$allowed" ]; then
+  echo "  FAIL: the only permission must be $allowed"; bad=1
+fi
+
+manifest=$("$aapt2" dump xmltree --file AndroidManifest.xml "$apk")
+backup=$(sed -n 's/^ *A: .*:\(allowBackup(.*\)/\1/p' <<<"$manifest")
+echo "  Backup: ${backup:-allowBackup is not set (Android then allows it)}"
+if ! [[ $backup =~ ^allowBackup\(0x01010280\)=(false|\(type\ 0x12\)0x0)$ ]]; then
+  echo "  FAIL: allowBackup must be false"; bad=1
+fi
+[ $bad = 0 ] && echo "  OK"
+exit $bad
