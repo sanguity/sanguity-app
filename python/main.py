@@ -107,23 +107,30 @@ def say_failed(port):
         broke("Nobody could be told", type(e))
 
 
+def set_up_or_say(port):
+    try:
+        return set_up(port)
+    except Exception as e:
+        broke("The host didn't start", type(e))
+        say_failed(port)
+
+
 def serve(port):
     """For as long as the app's process lives. A new screen gets the host there is, or, if there's none, another try."""
-    host = None
+    host = set_up_or_say(port)
     while True:
-        if host is None:
-            try:
-                host = set_up(port)
-            except Exception as e:
-                broke("The host didn't start", type(e))
-                say_failed(port)
         ports = sessions.get()
-        if "engine" in ports:   # phone_host.host's SESSION
-            old, port = port, ports["engine"]
-            if host:   # the bridge passes on what Dart sends only for a port that has a handler
-                dart_bridge.set_enqueue_handler_func(old, None)
-                dart_bridge.set_enqueue_handler_func(port, host.handle)
-                host.restarted(ports)
+        if "engine" not in ports:   # phone_host.host's SESSION
+            continue
+        old, port = port, ports["engine"]
+        if host is None:
+            if port != old:   # else the same screen's signal again: it has been told
+                host = set_up_or_say(port)
+            continue
+        if port != old:   # the bridge passes on what Dart sends only for a port that has a handler
+            dart_bridge.set_enqueue_handler_func(old, None)
+            dart_bridge.set_enqueue_handler_func(port, host.handle)
+        host.restarted(ports)
 
 
 serve(int(os.environ["SANGUITY_APP_PORT"]))

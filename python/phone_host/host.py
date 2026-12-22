@@ -50,7 +50,8 @@ class Host:
 
     def restarted(self, ports: dict[str, int]):
         """A new Dart session (Android closed the screen but kept the process): its ports, by label. It's told "ready"
-        at once if the engine is up; if the last start failed, there's another."""
+        at once if the engine is up; if the last start failed, there's another. Dart may repeat the signal: on a port
+        that isn't new it only repeats "ready", and never starts the engine."""
         if SESSION in ports:
             self._soon(self._move, ports[SESSION])
 
@@ -111,10 +112,10 @@ class Host:
         return {"event": "ready", "engine": self._engine}
 
     def _move(self, port):
-        self._port = port
+        new, self._port = port != self._port, port
         if self._inside:
             self._tell(port, self._ready())
-        elif not self._opening:
+        elif new and not self._opening:
             self._open()
 
     def _take(self, data):
