@@ -22,7 +22,7 @@ abstract interface class Python {
   /// Whether the app's process has a Python already: Android closed the screen and kept the process.
   bool get isRunning;
 
-  /// Starts python/main.py. Returns as soon as its thread is up, long before the engine is; anything but null is what
+  /// Starts python/start, which runs main.py. Returns as soon as its thread is up, long before the engine is; anything but null is what
   /// went wrong.
   Future<String?> start();
 
@@ -110,6 +110,7 @@ class _PhonePython implements Python {
 
   @override
   Future<String?> start() async => SeriousPython.run(
+    appFileName: 'start',
     environmentVariables: {
       'SANGUITY_APP_PORT': '${_bridge.port}',
       'SANGUITY_APP_HOME': (await getApplicationSupportDirectory()).path,

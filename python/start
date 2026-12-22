@@ -1,0 +1,4 @@
+# The file the bridge runs. It reads it as source, so this one can't be compiled as the rest is, and has no .py to be
+# spared that by --compile-app (scripts/package_python.sh).
+import runpy
+runpy.run_module("main", run_name="__main__")

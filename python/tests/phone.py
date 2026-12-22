@@ -1,7 +1,7 @@
 """python/main.py run as the app runs it, for test_host.py: in a process and folder of its own, by the same bridge.
 
 Phone(home) starts it and speaks Dart's part. Run as a script, this file is that process: a stand-in for dart_bridge
-(each call as serious_python 6.1.4's C code does it), then main.py in __main__, with no __file__, as the bridge runs it.
+(each call as serious_python 6.1.4's C code does it), then the file start in __main__, as the bridge runs it.
 """
 import json, os, queue, subprocess, sys, threading
 from base64 import b64decode, b64encode
@@ -128,6 +128,6 @@ if __name__ == "__main__":
     sys.path.remove(os.path.dirname(os.path.abspath(__file__)))
     sys.modules["dart_bridge"] = bridge(open(int(sys.argv[1]), "w", encoding="utf-8"))
     exec(sys.argv[2], {"__name__": "first"})
-    with open(os.path.join(PYTHON, "main.py"), encoding="utf-8") as f:
+    with open(os.path.join(PYTHON, "start"), encoding="utf-8") as f:
         source = f.read()
-    exec(compile(source, "main.py", "exec"), {"__name__": "__main__"})
+    exec(compile(source, "start", "exec"), {"__name__": "__main__"})
