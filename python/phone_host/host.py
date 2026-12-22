@@ -45,8 +45,9 @@ class Host:
         self._thread.start()
         self._soon(self._open)
 
-    def handle(self, data: bytes):
-        self._soon(self._take, data)
+    def handle(self, port: int, data: bytes):
+        """One frame, from the screen on port."""
+        self._soon(self._take, port, data)
 
     def restarted(self, ports: dict[str, int]):
         """A new Dart session (Android closed the screen but kept the process): its ports, by label. It's told "ready"
@@ -118,7 +119,9 @@ class Host:
         elif new and not self._opening:
             self._open()
 
-    def _take(self, data):
+    def _take(self, port, data):
+        if port != self._port:
+            return   # the screen that asked is gone
         try:
             head, body = unpack(data)
             if type(head.get("id")) is not int:
@@ -126,7 +129,7 @@ class Host:
         except (ValueError, RecursionError):   # nobody to answer
             log.error("A damaged frame was dropped")
             return
-        self._task(self._answer(self._port, head, body))
+        self._task(self._answer(port, head, body))
 
     async def _answer(self, port, head, body):
         try:

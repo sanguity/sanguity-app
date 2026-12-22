@@ -47,8 +47,8 @@ class InProcess(unittest.TestCase):
         self.assertEqual(self.hear(), (1, {"event": "ready", "engine": "made-up"}, b""))
         return host
 
-    def ask(self, host, id, body=b""):
-        host.handle(pack({"id": id, "method": "POST", "path": "/", "query": "", "type": "text/plain"}, body))
+    def ask(self, host, id, body=b"", port=1):
+        host.handle(port, pack({"id": id, "method": "POST", "path": "/", "query": "", "type": "text/plain"}, body))
 
 
 class Answers(InProcess):
@@ -128,7 +128,7 @@ class Answers(InProcess):
         with contextlib.redirect_stderr(io.StringIO()) as err:
             host = self.ready(answer)
             for bad in (b"", b"\0\0\0\x02{{Ben", pack({"id": "Ben"}), pack({"id": True}), pack({"event": "Ben"})):
-                host.handle(bad)
+                host.handle(1, bad)
             self.ask(host, 7, b"whole")
             self.assertEqual(self.hear(), (1, {"id": 7, "status": 200, "type": "text/plain"}, b"whole"))
         self.assertNotIn("Ben", err.getvalue())
@@ -137,7 +137,7 @@ class Answers(InProcess):
         async def answer(body):
             return body
         with contextlib.redirect_stderr(io.StringIO()):
-            self.ready(answer).handle(pack({"id": 8, "method": "GET"}))
+            self.ready(answer).handle(1, pack({"id": 8, "method": "GET"}))
             self.assertEqual(self.hear()[1]["status"], 500)
 
     def test_a_request_before_the_engine_is_open_is_answered(self):
@@ -198,10 +198,26 @@ class Reconnecting(InProcess):
         self.assertEqual(self.hear()[:2], (2, {"event": "ready", "engine": "made-up"}))
         going.set()
         self.assertTrue(over.wait(WAIT))
-        self.ask(host, 1, b"new")   # the new Dart counts from 1 again
+        self.ask(host, 1, b"new", port=2)   # the new Dart counts from 1 again
         self.assertEqual(self.hear(), (2, {"id": 1, "status": 200, "type": "text/plain"}, b"new"))
         host.stop()
         self.assertTrue(self.sent.empty())
+
+    def test_a_request_of_the_old_port_taken_after_the_move_is_not_run(self):
+        ran = []
+
+        async def answer(body):
+            ran.append(body)
+            return body
+        host = self.ready(answer)
+        host.restarted({"engine": 2})
+        self.assertEqual(self.hear()[:2], (2, {"event": "ready", "engine": "made-up"}))
+        self.ask(host, 1, b"old", port=1)   # it was on its way
+        self.ask(host, 1, b"new", port=2)   # the new Dart counts from 1 again
+        self.assertEqual(self.hear(), (2, {"id": 1, "status": 200, "type": "text/plain"}, b"new"))
+        host.stop()
+        self.assertTrue(self.sent.empty())
+        self.assertEqual(ran, [b"new"])
 
     def test_after_a_failure_a_new_session_tries_again(self):
         app, tries = MadeUp(), []

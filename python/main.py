@@ -83,6 +83,11 @@ def commit(engine):
         return "unknown"
 
 
+def listen(host, port):
+    """What the screen on port sends goes to the host, with the port: the host may have another screen when it takes it."""
+    dart_bridge.set_enqueue_handler_func(port, functools.partial(host.handle, port))
+
+
 def set_up(port):
     """The host, started, with the screen on port."""
     keep_the_log_quiet()
@@ -92,7 +97,7 @@ def set_up(port):
     home = os.path.join(os.environ["SANGUITY_APP_HOME"], "sanguity")
     os.environ.update({name: os.path.join(home, path) for name, path in (FOLDERS | FILES).items()}, SANGUITY_PHONE="1")
     host = Host(port, dart_bridge.send_bytes, functools.partial(load, home, engine), commit(engine))
-    dart_bridge.set_enqueue_handler_func(port, host.handle)
+    listen(host, port)
     host.start()
     return host
 
@@ -129,7 +134,7 @@ def serve(port):
             continue
         if port != old:   # the bridge passes on what Dart sends only for a port that has a handler
             dart_bridge.set_enqueue_handler_func(old, None)
-            dart_bridge.set_enqueue_handler_func(port, host.handle)
+            listen(host, port)
         host.restarted(ports)
 
 
