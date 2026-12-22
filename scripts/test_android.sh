@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Runs the app on the Android phone (or emulator) adb is connected to, in flight mode: first the test in
-# integration_test/, then the release app, opened in the ways a person opens it. Any copy of the app on it goes first,
-# with its records.
+# Runs the app on the simulated Android phone adb is connected to, in flight mode: first the test in integration_test/,
+# then the release app, opened in the ways a person opens it. Not for a phone of your own: any copy of the app on it goes
+# first, with its records, and flight mode and a few settings stay changed.
 # Usage: bash scripts/test_android.sh <release apk>     (the engine fetched, and packaged for Android)
 # Leaves the phone's log and a picture of each opening in out/, and the figures in $GITHUB_STEP_SUMMARY.
 set -euo pipefail
@@ -108,15 +108,16 @@ until_so 30 "the Start button" tap '"Start"'
 on_screen "the profile is made" "Records kept on this phone" "$name"
 pid=$(process)
 
-# Android closes the screen as soon as it's left, and keeps the process
-adb shell settings put global always_finish_activities 1
+# Bold text is turned on or off while the app is behind: Android then closes the app's screen and makes it anew when it's
+# opened, and keeps the process
+bold=$(adb shell settings get secure font_weight_adjustment | tr -d '\r')
 adb shell input keyevent KEYCODE_HOME
 until_so 30 "the app to go behind" behind
+adb shell settings put secure font_weight_adjustment "$([ "$bold" = 300 ] && echo 0 || echo 300)"
 sleep 3
 tap_icon
 opening "Android had closed the screen, not the process" "Records kept on this phone" "$name"
 same_process "after Android closed the screen"
-adb shell settings put global always_finish_activities 0
 
 # Back. Newer Androids only hide the screen then, so no other "ready" is due
 adb shell input keyevent KEYCODE_BACK

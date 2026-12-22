@@ -36,10 +36,10 @@ uv run --no-project --python 3.14 --with-requirements python/requirements.txt py
 ```
 
 Every pull request also builds both apps on GitHub and opens them on a simulated Android phone and a simulated iPhone
-(`.github/workflows/check.yml`). With a phone or emulator of your own, after the steps under "Building it":
+(`.github/workflows/check.yml`). With an emulator of your own, after the steps under "Building it":
 
 ```bash
-bash scripts/test_android.sh build/app/outputs/flutter-apk/app-x86_64-release.apk   # removes the app and its records first
+bash scripts/test_android.sh build/app/outputs/flutter-apk/app-x86_64-release.apk   # not on your own phone: it removes the app and its records
 bash scripts/test_iphone.sh                                                         # on a Mac
 ```
 
