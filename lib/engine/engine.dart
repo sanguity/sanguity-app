@@ -9,7 +9,7 @@ import 'frames.dart';
 
 const tooSlowSaid = 'Sanguity is taking too long to open. Close it and open it again.';
 
-// The same words as in python/phone_host/host.py: BROKE_SAID and FAILED_SAID.
+// The same words as BROKE_SAID and FAILED_SAID in python/phone_host/__init__.py.
 const brokeSaid =
     "Something went wrong inside the app. If you were saving something, check whether it's there before you try again.";
 const failedSaid =
