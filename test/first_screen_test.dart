@@ -5,6 +5,7 @@ import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/main.dart';
 import 'package:sanguity_app/screens/first_screen.dart';
 
+import 'fake_asker.dart';
 import 'fake_channel.dart';
 
 const long = 'Bartholomew-Featherstonehaugh Wolfeschlegelsteinhausenbergerdorff of Lower Slaughter'; // 85 letters
@@ -27,6 +28,7 @@ void main() {
     channels.clear();
     await tester.pumpWidget(
       SanguityApp(
+        lock: openLock(),
         open: () {
           channels.add(channel = FakeChannel());
           return Engine(channel);
