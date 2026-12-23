@@ -19,8 +19,10 @@ import 'phone/phone.dart';
 
 const unfinishedSaid =
     'Your last backup may not have been saved. If you find a file from it, delete it and make a new one.';
-const stillSavingSaid = "Your last save hasn't ended yet. To make another backup, close Sanguity, then open it again.";
-const newWordsSaid = "These are new words. The ones you wrote down before don't count.";
+const stillSavingSaid =
+    "Your last save hasn't ended yet. Wait a little. If it doesn't end, close Sanguity and open it again to make another "
+    'backup.';
+const newWordsSaid = "These words are new. If you wrote down others before, they don't count.";
 const oldFilesSaid = 'These are new words. Backups you saved before still open only with the old ones.';
 
 /// What the engine knows of backups.
@@ -81,8 +83,8 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
   /// How long a save may take, in front, before there's a way out.
   static const _patience = Duration(seconds: 20);
 
-  /// How long the way back from the phone's prompt may take, where that's a screen of its own.
-  static const _backFromPrompt = Duration(seconds: 5);
+  /// How long ago the app may have been left for the phone's prompt, where that's a screen of its own.
+  static const _promptTakes = Duration(minutes: 1);
 
   final Engine _engine;
   final Phone _phone;
@@ -98,7 +100,6 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
   bool _disposed = false;
 
   ShowsPhrase? _unconfirmed; // while its two words are asked for, to be shown again
-  bool _shown = false; // new words were shown, so any after them make those useless
 
   (String, bool)? _untold; // the file the engine waits to hear of, and whether it was saved
   bool _saving = false; // until the phone has answered, also after nobody waits for it any more
@@ -109,6 +110,7 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
 
   late bool _inFront, _away; // [_away]: hidden, and not back in front since
   int _leaves = 0;
+  Future<Duration?>? _leftAt; // the first time since the phone was asked for the words
   Completer<void>? _change;
 
   BackupStep get step => _step;
@@ -147,7 +149,8 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> make() => _alone(() async {
     if (_saving) return; // the phone has one sheet at a time
     _unfinished = false;
-    if (!(_status?.phrase ?? false) && await _newPhrase()) return;
+    final now = _status ??= _readStatus(await _engine.get(_path)); // new words aren't shown without it
+    if (!now.phrase && await _newPhrase()) return;
     await _makeFile();
   });
 
@@ -186,7 +189,9 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
 
   /// "Show my recovery phrase".
   Future<void> showPhrase() => _alone(() async {
-    if (!await _lock.askAgain() || !await _isBack()) return;
+    final before = _leaves;
+    _leftAt = null;
+    if (!await _lock.askAgain() || before != _leaves && !await _isBackSoon()) return;
     final leaves = _leaves;
     final words = _readWords(await _engine.get('$_path/phrase'));
     if (!_away && leaves == _leaves) _step = ShowsPhrase(words);
@@ -235,6 +240,7 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
 
   void _left() {
     _leaves++;
+    _leftAt ??= _lock.clock();
     _waited?.cancel(); // the save sheet may be in front
     _unconfirmed = null;
     switch (_step) {
@@ -305,9 +311,9 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
     _step = ShowsPhrase(
       words,
       positions: positions,
-      said: hasFiles ? oldFilesSaid : (_shown ? newWordsSaid : null), // the old files' words are never called useless
+      // Words from before may be on paper, even from before the app was ended. Old files' words are never called useless
+      said: hasFiles ? oldFilesSaid : newWordsSaid,
     );
-    _shown = true;
     return true;
   }
 
@@ -398,13 +404,13 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
 
   bool get _isOpen => _inFront && _lock.state == LockState.open;
 
-  /// Whether the app is in front after the phone's yes. Until Android 11 its prompt can be a screen of its own, so the app
-  /// comes back a moment later. A yes from longer ago doesn't count: the phone may be in other hands.
-  Future<bool> _isBack() async {
-    if (!_away) return true;
-    final answered = await _phone.sinceStart();
+  /// Whether the app, left while the phone was asked, is in front again within [_promptTakes] of that. Until Android 11 the
+  /// passcode is asked for on a screen of its own, which counts as leaving. The time isn't taken from the yes: Android holds
+  /// that back until the return, so it may be an old one, and the phone in other hands by now.
+  Future<bool> _isBackSoon() async {
     await _untilOpen();
-    return !_disposed && await _phone.sinceStart() - answered < _backFromPrompt;
+    final left = await _leftAt, now = await _lock.clock();
+    return !_disposed && left != null && now != null && now >= left && now - left < _promptTakes;
   }
 
   /// The app or its lock isn't as it was.

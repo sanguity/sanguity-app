@@ -216,7 +216,7 @@ class Lock extends ChangeNotifier with WidgetsBindingObserver {
       _hides++;
       _due = true;
       if (_left == null) {
-        _left = _clock();
+        _left = clock();
         _answeredAway = false;
       }
       if (_state == LockState.open) _show(LockState.covered); // so the first frame on the return is blank
@@ -313,7 +313,7 @@ class Lock extends ChangeNotifier with WidgetsBindingObserver {
       _decided(opens ? LockState.open : LockState.locked);
     } else {
       // Hidden, or not quite back: that's decided in front, by how long after this answer it is
-      _left = _clock();
+      _left = clock();
       _answeredAway = true;
       if (!opens) _show(LockState.locked);
     }
@@ -333,13 +333,14 @@ class Lock extends ChangeNotifier with WidgetsBindingObserver {
   Future<Duration?> _away() async {
     final left = await _left;
     if (left == null) return null;
-    final now = await _clock();
+    final now = await clock();
     return now == null || now < left ? null : now - left;
   }
 
   /// The phone's clock, or null. Also when it took over a second: the phone may have stopped the app meanwhile, and the
-  /// time would be that of the return. Only for this is the time of day good enough.
-  Future<Duration?> _clock() async {
+  /// time would be that of the return. Only for this is the time of day good enough. For anything else that goes by how
+  /// long the app was away, too.
+  Future<Duration?> clock() async {
     final asked = DateTime.now();
     try {
       final time = await _sinceStart().timeout(const Duration(seconds: 2));

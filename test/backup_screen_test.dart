@@ -21,10 +21,13 @@ const savedSaid =
 const make = 'Make a backup', show = 'Show my recovery phrase', making = 'Making your backup…';
 const written = "I've written them down", again = 'Show the words again', stop = 'Stop waiting';
 const wrong = "Those aren't the two words. Look at what you wrote down and try again.";
-const newWords = "These are new words. The ones you wrote down before don't count.";
+const newWords = "These words are new. If you wrote down others before, they don't count.";
+const oldFiles = 'These are new words. Backups you saved before still open only with the old ones.';
 const unfinished =
     'Your last backup may not have been saved. If you find a file from it, delete it and make a new one.';
-const stillSaving = "Your last save hasn't ended yet. To make another backup, close Sanguity, then open it again.";
+const stillSaving =
+    "Your last save hasn't ended yet. Wait a little. If it doesn't end, close Sanguity and open it again to make another "
+    'backup.';
 const name = 'Sanguity-backup-2026-12-23.sanguity';
 
 void main() {
@@ -152,7 +155,7 @@ void main() {
         findsOneWidget,
       );
       expectWords(1);
-      expect([asker.asked, has(newWords)], [0, false]); // the lock has just been passed
+      expect([asker.asked, has(newWords)], [0, true]); // the lock has just been passed
       await tap(tester, written);
       expect(find.text('Type words 3 and 7'), findsOneWidget);
       expectNoWords();
@@ -180,21 +183,59 @@ void main() {
       expect(has(savedSaid), isTrue);
     });
 
-    testWidgets('Back: from the two words to the ten, then Home; the next time it says that the words are new', (
-      tester,
-    ) async {
+    testWidgets('Back: from the two words to the ten, then Home', (tester) async {
       await open(tester);
       await tap(tester, make);
       await tap(tester, written);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expectWords(1);
-      await tester.tap(find.byType(BackButton)); // an iPhone has no other
+      await tester.tap(find.byTooltip('Back')); // an iPhone has no other
       await tester.pumpAndSettle();
       expect(has(none), isTrue);
       await tap(tester, make);
       expect(has(newWords), isTrue);
       expectWords(2);
+    });
+
+    testWidgets('the app ended at the ten words: the next ones are new, and it says so', (tester) async {
+      await open(tester);
+      await tap(tester, make);
+      world
+        ..unconfirmed = null
+        ..restart();
+      await open(tester);
+      await tap(tester, make);
+      expect(has(newWords), isTrue);
+      expectWords(2);
+    });
+
+    testWidgets('the engine did not say at first whether there are old files: it is asked before new words are shown', (
+      tester,
+    ) async {
+      world
+        ..savedDay = '2026-12-20'
+        ..refuses['GET '] = (500, {'detail': brokeSaid});
+      await open(tester);
+      await tap(tester, make);
+      expect([has(oldFiles), has(newWords)], [true, false]);
+    });
+
+    testWidgets('while the two words are checked: Back stays where it is, and is off', (tester) async {
+      await open(tester);
+      await tap(tester, make);
+      await tap(tester, written);
+      final title = tester.getTopLeft(find.text('Type words 3 and 7'));
+      final hold = world.holds['POST /phrase/confirm'] = Completer();
+      await type(tester, 'stone', 'house');
+      expect(tester.getTopLeft(find.text('Type words 3 and 7')), title);
+      expect(tester.widget<IconButton>(find.byType(IconButton)).onPressed, isNull);
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(has('Type words 3 and 7'), isTrue);
+      hold.complete();
+      await tester.pumpAndSettle();
+      expect(tester.widget<IconButton>(find.byType(IconButton)).onPressed, isNotNull);
     });
 
     testWidgets('the engine forgot the words: new ones, and it says so', (tester) async {
@@ -225,7 +266,7 @@ void main() {
       await open(tester);
       for (var i = 0; i < 2; i++) {
         await tap(tester, make);
-        expect(has('These are new words. Backups you saved before still open only with the old ones.'), isTrue);
+        expect(has(oldFiles), isTrue);
         expect(has(newWords), isFalse); // the old ones do count
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
@@ -311,7 +352,7 @@ void main() {
       for (final asked in [2, 3]) {
         await tap(tester, show);
         expectWords(1);
-        expect([asker.asked, has(written)], [asked, false]);
+        expect([asker.asked, has(written), has(newWords), has(oldFiles)], [asked, false, false, false]);
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
         expectNoWords();
@@ -352,20 +393,33 @@ void main() {
       expectNoWords();
     });
 
-    for (final (after, shows) in [(const Duration(seconds: 1), true), (const Duration(seconds: 30), false)]) {
-      testWidgets('a prompt that is a screen of its own, and back ${after.inSeconds} s after the yes: '
-          '${shows ? 'the words' : 'Home'}', (tester) async {
-        await open(tester);
-        final up = asker.up = Completer();
-        await tap(tester, show);
-        await leave(tester);
-        up.complete(Asked.yes);
-        await tester.pumpAndSettle();
-        expectNoWords(); // not while it's away
-        await comeBack(tester, after: after);
-        shows ? expectWords(1) : expectNoWords();
-        expect(has(show), !shows);
-      });
+    for (final held in [false, true]) {
+      for (final (away, shows) in [
+        (const Duration(seconds: 1), true),
+        (const Duration(seconds: 59), true),
+        (const Duration(seconds: 60), false),
+        (const Duration(minutes: 4), false),
+      ]) {
+        testWidgets('a prompt that is a screen of its own, back after ${away.inSeconds} s, the yes '
+            '${held ? 'held back until then' : 'given at once'}: ${shows ? 'the words' : 'Home'}', (tester) async {
+          await open(tester);
+          final up = asker.up = Completer();
+          await tap(tester, show);
+          await leave(tester);
+          if (!held) up.complete(Asked.yes);
+          await tester.pumpAndSettle();
+          expect(world.backupAsked.contains('GET /phrase'), isFalse); // not while it's away
+          world.now += away;
+          await appIs(AppLifecycleState.inactive);
+          if (held) up.complete(Asked.yes);
+          await tester.pump();
+          await appIs(AppLifecycleState.resumed);
+          await tester.pumpAndSettle();
+          expect(lock.state, LockState.open);
+          shows ? expectWords(1) : expectNoWords();
+          expect(has(show), !shows);
+        });
+      }
     }
 
     testWidgets('they cannot be read: said', (tester) async {

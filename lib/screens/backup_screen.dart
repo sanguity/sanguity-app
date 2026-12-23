@@ -71,6 +71,7 @@ class _BackupScreenState extends State<BackupScreen> {
           Making(:final canStop) => _Page(
             title: 'Making your backup…',
             live: true,
+            hasBack: false,
             children: [if (canStop) OutlinedButton(onPressed: _backup.stopWaiting, child: const Text('Stop waiting'))],
           ),
         },
@@ -81,13 +82,16 @@ class _BackupScreenState extends State<BackupScreen> {
 
 /// Named as a page is, so a screen reader says it when it comes.
 class _Page extends StatelessWidget {
-  const _Page({required this.title, this.live = false, this.back, required this.children});
+  const _Page({required this.title, this.live = false, this.hasBack = true, this.back, required this.children});
   final String title;
 
   /// Whether it's news, to be read out as it comes.
   final bool live;
 
-  /// null: there's no way back. An iPhone has no Back of its own.
+  /// Whether there's a way back: an iPhone has no Back of its own.
+  final bool hasBack;
+
+  /// null: not just now.
   final VoidCallback? back;
   final List<Widget> children;
 
@@ -98,7 +102,16 @@ class _Page extends StatelessWidget {
     explicitChildNodes: true,
     label: title,
     child: PlainPage(
-      bar: back == null ? null : AppBar(leading: BackButton(onPressed: back)),
+      bar: hasBack
+          ? AppBar(
+              // Not a BackButton: without onPressed that goes back by itself
+              leading: IconButton(
+                onPressed: back,
+                icon: const BackButtonIcon(),
+                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+              ),
+            )
+          : null,
       children: [
         Semantics(liveRegion: live, child: Heading(title)),
         ...children,
