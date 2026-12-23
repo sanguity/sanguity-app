@@ -132,8 +132,10 @@ tap_file() {
   echo "The picker is still there, $n looks after the tap"
   return 1
 }
-# From Home: until Android's save sheet is in front
+# From Home: until Android's save sheet is in front. Where Home doesn't know who can open a new backup, the first tap only
+# makes it say so
 to_sheet() {
+  until_so 30 "Home to say who can open a new backup, before one is made" mentions "\"($anyone|$only_with)\""
   press '"Make a backup"'
   until_so 90 "Android's save sheet" mentions 'package="[^"]*documentsui"' "$save_button"
 }
