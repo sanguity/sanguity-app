@@ -9,13 +9,15 @@ import 'frames.dart';
 
 const tooSlowSaid = "Sanguity is taking a long time to open. Try again, and if that doesn't help, restart your phone.";
 
-// The same words as BROKE_SAID, FAILED_SAID and NO_SPACE_SAID in python/phone_host/__init__.py.
+// The same words as BROKE_SAID and so on in python/phone_host/__init__.py.
 const brokeSaid =
     "Something went wrong inside the app. If you were saving something, check whether it's there before you try again.";
 const failedSaid =
     "Something in the app went wrong as it opened. Your records haven't been changed. Try again, and if that doesn't "
     'help, restart your phone.';
 const noSpaceSaid = "This phone is out of space, so Sanguity can't open your records. Free some space, then try again.";
+const noKeySaid = "The key to these records isn't on this phone.";
+const newerRecordsSaid = 'These records were made by a newer version of Sanguity. Update the app to open them.';
 
 abstract interface class Channel {
   /// Frames from the engine's side.
@@ -26,7 +28,21 @@ abstract interface class Channel {
   void close();
 }
 
-/// The engine couldn't open, or was closed before it answered.
+/// What the engine found on the phone, before it's open.
+class Loaded {
+  const Loaded({required this.records, required this.restored, required this.open});
+
+  /// Whether there are records, or may be: never make a new key then.
+  final bool records;
+
+  /// Whether a backup was brought back and hasn't been opened yet.
+  final bool restored;
+
+  /// Whether the engine is open already, since an earlier screen.
+  final bool open;
+}
+
+/// The engine couldn't be loaded, or was closed before it answered.
 class EngineFailed implements Exception {
   EngineFailed(this.said);
 
@@ -36,8 +52,11 @@ class EngineFailed implements Exception {
 
 /// The engine said no, or gave no answer that can be used.
 class EngineRefused implements Exception {
-  EngineRefused(this.status, this.said);
+  EngineRefused(this.status, this.said, [this.why]);
   final int status;
+
+  /// The reason in one word, where the app may do something about it (python/phone_host/opening.py has them all).
+  final String? why;
 
   /// For the person to read.
   final String said;
@@ -45,24 +64,47 @@ class EngineRefused implements Exception {
 
 class Engine {
   Engine(this._channel, {Duration openWithin = const Duration(seconds: 60)}) {
-    _ready.future.ignore(); // whoever asks for it still gets its error
+    _loaded.future.ignore(); // whoever asks for it still gets its error
+    _ready.future.ignore();
     _tooSlow = Timer(openWithin, () => _fail(tooSlowSaid));
     _listening = _channel.messages.listen(_take);
   }
 
   final Channel _channel;
-  final _ready = Completer<void>();
+  var _loaded = Completer<Loaded>();
+  var _ready = Completer<void>();
   final _waiting = <int, Completer<Object?>>{}; // by the request's id
   late final Timer _tooSlow;
   late final StreamSubscription<Uint8List> _listening;
   int _lastId = 0;
-  bool _closed = false;
+  bool _failed = false, _closed = false;
 
-  /// Completes once the engine is open, or throws [EngineFailed].
+  /// What's on the phone, as last told, once the engine is in memory; or throws [EngineFailed], as it does when that
+  /// takes too long. After it nothing here has a time limit.
+  Future<Loaded> get loaded => _loaded.future;
+
+  /// Completes once the engine is open ([open]), or throws [EngineFailed] if it couldn't even be loaded.
   Future<void> get ready => _ready.future;
 
+  /// Opens the records with [keys], in base64: the first encrypts, any of them opens what was written with it. Throws
+  /// [EngineRefused] if they don't open, and may then be tried again.
+  Future<void> open(List<String> keys) async {
+    await loaded;
+    await _send('POST', '/host/open', body: utf8.encode(jsonEncode({'keys': keys})));
+  }
+
+  /// Brings back the backup at sanguity/tmp/incoming.sanguity with its ten [words]: its keys, for [open] once they're
+  /// kept. The engine isn't open after it, nor after most refusals; what was on the phone is as it was until [open].
+  Future<List<String>> restore(String words) async {
+    await loaded;
+    final answer = await _send('POST', '/host/restore', body: utf8.encode(jsonEncode({'words': words})));
+    if (answer case {'keys': final List<Object?> keys} when keys.isNotEmpty && keys.every((key) => key is String)) {
+      return keys.cast<String>();
+    }
+    throw EngineRefused(200, brokeSaid);
+  }
+
   /// The answer's JSON, or null when it has no body. Asked before [ready], it waits for it, and throws what it throws.
-  /// Once the engine is open, a request has no time limit.
   Future<Object?> get(String path, {Map<String, String> query = const {}}) =>
       _ask('GET', path, query: Uri(queryParameters: query).query);
 
@@ -83,6 +125,10 @@ class Engine {
 
   Future<Object?> _ask(String method, String path, {String query = '', List<int> body = const []}) async {
     await ready;
+    return _send(method, path, query: query, body: body);
+  }
+
+  Future<Object?> _send(String method, String path, {String query = '', List<int> body = const []}) async {
     if (_closed) throw EngineFailed(brokeSaid);
     final id = ++_lastId;
     final head = {'id': id, 'method': method, 'path': path, 'query': query, 'type': 'application/json'};
@@ -100,10 +146,21 @@ class Engine {
     return asked.future;
   }
 
-  /// Not open, for good. Once [ready] is settled this changes nothing.
+  /// Given up, for good. What's settled already stays as it is.
   void _fail(String said) {
     _tooSlow.cancel();
+    _failed = true;
+    if (!_loaded.isCompleted) _loaded.completeError(EngineFailed(said));
     if (!_ready.isCompleted) _ready.completeError(EngineFailed(said));
+  }
+
+  /// It's said again when a new screen asks, and when the engine is no longer open, as before a restore.
+  void _tell(Loaded news) {
+    if (_failed) return;
+    _tooSlow.cancel();
+    if (_loaded.isCompleted) _loaded = Completer();
+    _loaded.complete(news);
+    if (!news.open && _ready.isCompleted) _ready = Completer()..future.ignore();
   }
 
   void _take(Uint8List frame) {
@@ -115,8 +172,9 @@ class Engine {
       return; // no telling whose it is
     }
     switch (head) {
+      case {'event': 'loaded', 'records': final bool records, 'restored': final bool restored, 'open': final bool open}:
+        _tell(Loaded(records: records, restored: restored, open: open));
       case {'event': 'ready'}:
-        _tooSlow.cancel();
         if (!_ready.isCompleted) _ready.complete(); // it's said again when a new screen asks
       case {'event': 'failed'}:
         final said = head['said'];
@@ -139,8 +197,9 @@ class Engine {
     if (readable && code >= 200 && code < 300) {
       asked.complete(json);
     } else {
-      final detail = code >= 400 && json is Map ? json['detail'] : null;
-      asked.completeError(EngineRefused(code, detail is String ? detail : brokeSaid));
+      final Map<Object?, Object?> no = code >= 400 && json is Map ? json : const {};
+      final detail = no['detail'], why = no['why'];
+      asked.completeError(EngineRefused(code, detail is String ? detail : brokeSaid, why is String ? why : null));
     }
   }
 }

@@ -29,6 +29,9 @@ abstract interface class Python {
 
   /// Tells a running Python this bridge's port. It's lost if Python isn't listening yet, and does no harm if it knows.
   void signal();
+
+  /// Has Python unpacked anew when it's next started, for what's unpacked now may be damaged.
+  Future<void> unpackAgain();
   Stream<Uint8List> get messages;
   bool send(Uint8List bytes);
   void close();
@@ -38,6 +41,17 @@ abstract interface class Python {
 /// unpack, and Python takes a moment after its start to say that it's running.
 class Starts {
   Future<String?>? _start;
+  bool _spoke = false, _gaveUp = false;
+
+  /// Python said something, so it was unpacked whole.
+  void spoke() => _spoke = true;
+
+  /// Python has said nothing for a minute: once, it's to be unpacked again.
+  void gaveUp(Future<void> Function() unpackAgain) {
+    if (_spoke || _gaveUp) return;
+    _gaveUp = true;
+    unpackAgain().ignore();
+  }
 
   /// What the start that's under way or done came to, or [start]'s if there's none.
   Future<String?> once(Future<String?> Function() start) => _start ??= _run(start);
@@ -63,7 +77,7 @@ class PythonChannel implements Channel {
 
   final _messages = StreamController<Uint8List>();
   Python? _python;
-  Timer? _again;
+  Timer? _again, _silent;
   bool _heard = false, _closed = false;
 
   @override
@@ -76,6 +90,7 @@ class PythonChannel implements Channel {
   void close() {
     _closed = true;
     _again?.cancel();
+    _silent?.cancel();
     _python?.close();
     _messages.close();
   }
@@ -83,10 +98,15 @@ class PythonChannel implements Channel {
   Future<void> _open(Python Function() reach, Starts starts) async {
     try {
       final python = _python = reach();
-      python.messages.listen(_take); // before Python starts: its first word may come at once
+      // Before Python starts: its first word may come at once
+      python.messages.listen((frame) {
+        starts.spoke();
+        _take(frame);
+      });
       if (!python.isRunning && await starts.once(python.start) != null) throw StateError("Python didn't start");
       // After a start too: an earlier screen, closed as it opened, may have got its Python up first.
       if (_heard || _closed) return;
+      _silent = Timer(const Duration(seconds: 60), () => starts.gaveUp(python.unpackAgain));
       python.signal();
       _again = Timer.periodic(const Duration(seconds: 1), (_) => python.signal());
     } catch (e) {
@@ -103,7 +123,18 @@ class PythonChannel implements Channel {
     if (_closed) return;
     _heard = true;
     _again?.cancel();
+    _silent?.cancel();
     _messages.add(frame);
+  }
+}
+
+/// Removes the mark serious_python leaves in [support], the app's own folder, once it has unpacked Python. Only Android
+/// has one. The other half is unpack_again in python/main.py, for a Python that runs well enough to know.
+Future<void> unpackNextTime(Directory support) async {
+  try {
+    await File('${support.path}/flet/.key').delete();
+  } on FileSystemException {
+    return; // none there
   }
 }
 
@@ -124,6 +155,9 @@ class _PhonePython implements Python {
 
   @override
   void signal() => DartBridge.instance.signalDartSession({'engine': _bridge.port});
+
+  @override
+  Future<void> unpackAgain() async => unpackNextTime(await getApplicationSupportDirectory());
 
   @override
   Stream<Uint8List> get messages => _bridge.messages;

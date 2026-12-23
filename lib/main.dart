@@ -2,9 +2,11 @@ import 'package:material_ui/material_ui.dart';
 
 import 'engine/bridge.dart';
 import 'engine/engine.dart';
+import 'opening.dart';
+import 'phone/phone.dart';
 import 'screens/first_screen.dart';
 
-void main() => runApp(SanguityApp(open: () => saysReady(openEngine())));
+void main() => runApp(SanguityApp(open: () => saysReady(openEngine()), phone: const RealPhone()));
 
 /// All the app ever logs of what it does; the tests on simulated phones wait for it.
 Engine saysReady(Engine engine) {
@@ -13,10 +15,11 @@ Engine saysReady(Engine engine) {
 }
 
 class SanguityApp extends StatefulWidget {
-  const SanguityApp({super.key, required this.open});
+  const SanguityApp({super.key, required this.open, required this.phone});
 
   /// Called once, and again for each Try again; the engine is closed first, and with the app's screen.
   final Engine Function() open;
+  final Phone phone;
 
   @override
   State<SanguityApp> createState() => _SanguityAppState();
@@ -46,6 +49,10 @@ class _SanguityAppState extends State<SanguityApp> {
   );
 
   /// The key makes it a new screen for a new engine.
-  Widget _screen(Engine engine) =>
-      FirstScreen(key: ObjectKey(engine), engine: engine, openAgain: () => _openAgain(engine));
+  Widget _screen(Engine engine) => FirstScreen(
+    key: ObjectKey(engine),
+    engine: engine,
+    open: () => openRecords(engine, widget.phone),
+    openAgain: () => _openAgain(engine),
+  );
 }

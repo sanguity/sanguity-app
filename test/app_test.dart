@@ -4,6 +4,7 @@ import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/main.dart';
 
 import 'fake_channel.dart';
+import 'fake_phone.dart';
 
 void main() {
   testWidgets('the app opens one engine, and closes it with the screen', (tester) async {
@@ -14,9 +15,9 @@ void main() {
       return Engine(channel);
     }
 
-    await tester.pumpWidget(SanguityApp(open: open));
+    await tester.pumpWidget(SanguityApp(open: open, phone: FakePhone()));
     expect(find.text('Opening your records…'), findsOneWidget);
-    await tester.pumpWidget(SanguityApp(open: open)); // drawn again
+    await tester.pumpWidget(SanguityApp(open: open, phone: FakePhone())); // drawn again
     expect((opened, channel.closed), (1, false));
     await tester.pumpWidget(const SizedBox());
     expect(channel.closed, isTrue);
