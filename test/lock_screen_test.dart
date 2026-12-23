@@ -188,6 +188,40 @@ void main() {
     expect(tapped, 1);
   });
 
+  testWidgets('at a first opening a real keyboard reaches Unlock, and after it the page', (tester) async {
+    await show(tester);
+    asker.answer = Asked.no;
+    unawaited(lock.start(needed: true));
+    await tester.pumpAndSettle();
+    expect(asker.asked, 1);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(asker.asked, 2);
+    asker.answer = Asked.yes;
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(lock.state, LockState.open);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    expect(focus.hasFocus, isTrue);
+  });
+
+  testWidgets('a screen reader is told that it is locked, as of a new page', (tester) async {
+    await show(tester);
+    final page = find.semantics.byPredicate(
+      (node) => node.flagsCollection.namesRoute && node.flagsCollection.scopesRoute && node.label == 'Sanguity is locked',
+    );
+    expect(page, findsNothing);
+    asker.answer = Asked.no;
+    unawaited(lock.start(needed: true));
+    await tester.pumpAndSettle();
+    expect(page, findsOneWidget);
+    expect(find.semantics.byLabel('Unlock'), findsOneWidget);
+    await unlocks(tester);
+    expect(page, findsNothing);
+  });
+
   testWidgets('locked: Back leaves the app, and what was under it stays where it was', (tester) async {
     await show(tester);
     await open(tester);
