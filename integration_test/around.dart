@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sanguity_app/engine/bridge.dart';
+import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/main.dart';
 import 'package:sanguity_app/phone/phone.dart';
@@ -58,6 +59,9 @@ class SaysYes implements Asker {
   Future<void> stop() async {}
 }
 
+/// The app's engine: the last one it made.
+late Engine engine;
+
 /// Starts the app; the folder the files are in.
 Future<String> startApp(WidgetTester tester, Asker asker) async {
   final documents = (await getApplicationDocumentsDirectory()).path;
@@ -65,7 +69,7 @@ Future<String> startApp(WidgetTester tester, Asker asker) async {
   final phone = CopyingPhone(documents);
   await tester.pumpWidget(
     SanguityApp(
-      open: () => saysReady(openEngine()),
+      open: () => engine = saysReady(openEngine()),
       phone: phone,
       lock: Lock(asker, phone.sinceStart, File('$folder/lock.json')),
       folder: folder,

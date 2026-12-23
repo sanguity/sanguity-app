@@ -75,7 +75,13 @@ unlock() {
   at_home "after the PIN"
 }
 at_home() { until_so 90 "$home, $name ($1)" says "$home" "$name"; }
-own_lines() { grep -E ' (flutter|flet\.python) *: ' "$log"; }
+# The app's own lines in the phone's log, Kotlin's too: by its processes, which Android names as it starts them. Not
+# Android's one about slow frames
+own_lines() {
+  awk -v app="$app/" '
+    match($0, "Start proc [0-9]+:") && index($0, ":" app) {ours[substr($0, RSTART + 11, RLENGTH - 12)] = 1}
+    ($2 in ours) && $5 !~ /^Choreographer/' "$log"
+}
 stop() {
   adb shell am force-stop $app
   until_so 30 "the process to stop" gone
@@ -226,9 +232,11 @@ private=
 picture save-sheet
 echo "Android's save sheet says:"; on_the_screen
 today=$(adb shell "date '+%-d %B'" | tr -d '\r')
+# As the app says it: with the year once that's over, as when this runs on 31 December
+day="$today( $(adb shell date +%Y | tr -d '\r'))?"
 file=Sanguity-backup-$(adb shell date +%Y-%m-%d | tr -d '\r').sanguity
 press "$save_button"
-until_so 60 "\"Backup: saved on $today\", and \"Saved on\"" mentions "\"Backup: saved on $today\"" "\"Saved on $today\\."
+until_so 60 "\"Backup: saved on $today\", and \"Saved on\"" mentions "\"Backup: saved on $day\"" "\"Saved on $day\\."
 saved=$(files)
 echo "In Downloads: $saved"
 [[ "$saved" =~ ^[1-9][0-9]*\ $file$ ]] || fail "in Downloads there isn't just $file with something in it"
@@ -250,7 +258,7 @@ echo "What Android put there, and how often it was seen: ${seen:-nothing}"
 not_saved() {
   at_home "$1"
   until_so 30 "Home to say that the last backup may not have been saved, and still the first one's day, $today ($1)" \
-    mentions "\"Backup: saved on $today\"" '"Your last backup may not have been saved\.'
+    mentions "\"Backup: saved on $day\"" '"Your last backup may not have been saved\.'
   ! grep -q '"Saved on' "$screen" || fail "Home says that a backup was saved ($1)"
 }
 locked "ended behind the sheet, then Save"
@@ -307,7 +315,7 @@ private=
 until_so 30 "\"sanguity: ready\"" more_readies_than "$opened"
 ready=$(grep 'flutter *: sanguity: ready' "$log" | tail -1 | awk '{print $1}')
 awk -v a="$from" -v b="$ready" 'BEGIN {printf "Brought back in %.1f s\n", b - a}' | tee -a "$summary"
-until_so 30 "the day of the backup it came from, $today" mentions "\"Backup: saved on $today\""
+until_so 30 "the day of the backup it came from, $today" mentions "\"Backup: saved on $day\""
 stop
 tap_icon
 locked "the records that were brought back"
@@ -331,9 +339,21 @@ in_time() {
     *) [[ "$2" == *key* && ("$2" == *whole* || "$2" == *"in place"*) ]] ;;
   esac
 }
+# next_opening: whatever a stop left, what's there next is the welcome or, once the key is kept, all of the records, locked
+next_opening() {
+  if there $key; then
+    tap_icon
+    locked "ended while a backup was brought back"
+    unlock
+  else
+    tap_icon
+    until_so 90 "the welcome, as no key was kept" ask_welcome
+  fi
+}
 adb shell pm clear $app
 tap_icon
-# Half made; whole, but its key not kept; its key kept. Each is over in a moment, so one that's missed is tried again
+# Half made; whole, but its key not kept; its key kept. Each is over in a moment, so one that's missed is tried again, but
+# what the stop left has to be right all the same
 for when in "-e $kept/data.restoring" "-e $kept/data.restoring/ready.json" "-e $key"; do
   for try in 1 2 3 4; do
     until_so 90 "the welcome" ask_welcome
@@ -346,21 +366,15 @@ for when in "-e $kept/data.restoring" "-e $kept/data.restoring/ready.json" "-e $
     private=
     found=$(left_behind)
     echo "Ended as soon as [ $when ], it left:$found"
+    next_opening
     ! in_time "$when" "$found" || break
     [ $try != 4 ] || fail "it was ended too late, four times"
     adb shell pm clear $app
     tap_icon
   done
-  tap_icon
-  if there $key; then
-    locked "ended while a backup was brought back"
-    unlock
-  else
-    until_so 90 "the welcome" ask_welcome
-  fi
 done
 at_home "brought back in the end"
-until_so 30 "the day of the backup it came from, $today" mentions "\"Backup: saved on $today\""
+until_so 30 "the day of the backup it came from, $today" mentions "\"Backup: saved on $day\""
 
 step "Without a screen lock"
 stop
@@ -372,15 +386,28 @@ until_so 30 "the line about the phone without a screen lock" \
 picture no-screen-lock
 
 step "The phone's log"
+# phrase_in_log: says which of the words are there, by number. A single word can be anyone's ("window"). The app's own lines
+# have none that wasn't there before the phrase was; the others no two of them in a row, nor one with its number
+phrase_in_log() {
+  local own n found=1
+  own=$(own_lines)
+  grep -q 'sanguity: ready' <<<"$own" || fail "the app's own lines weren't found in the log"
+  for n in 0 1 2 3 4 5 6 7 8 9; do
+    if grep -qiwF -- "${words[n]}" <<<"$own" && ! grep -qiwF -- "${words[n]}" <<<"$own_before"; then
+      found=0; echo "word $((n + 1)), in the app's lines"
+    fi
+    if grep -qiE -- "\b$((n + 1))\. ?${words[n]}\b" "$log"; then found=0; echo "word $((n + 1)), with its number"; fi
+    if [ $n != 9 ] && grep -qiE -- "\b${words[n]}([^a-z]{1,4}|%s)${words[n + 1]}\b" "$log"; then
+      found=0; echo "words $((n + 1)) and $((n + 2))"
+    fi
+  done
+  return $found
+}
+if phrase_in_log; then
+  rm "$log"   # out/ goes to GitHub, whatever became of this
+  fail "the phone's log has words of the recovery phrase, so it was deleted"
+fi
 if grep -E 'REQUEST_PERMISSIONS|GrantPermissionsActivity' "$log" | grep START; then fail "Android asked whether to allow something"; fi
-! grep -qwE "$name" "$log" || fail "the log has the name"
-# A single word can be anyone's ("window"). The app's own lines have none that wasn't there before the phrase was; the
-# others no two of them in a row, nor one with its number
-own=$(own_lines)
-for n in 0 1 2 3 4 5 6 7 8 9; do
-  grep -qiwF -- "${words[n]}" <<<"$own_before" || ! grep -qiwF -- "${words[n]}" <<<"$own" || fail "the app's lines in the log have word $((n + 1)) of the phrase"
-  ! grep -qiE -- "\b$((n + 1))\. ?${words[n]}\b" "$log" || fail "the log has word $((n + 1)) of the phrase, with its number"
-  [ $n = 9 ] || ! grep -qiE -- "\b${words[n]}([^a-z]{1,4}|%s)${words[n + 1]}\b" "$log" || fail "the log has words $((n + 1)) and $((n + 2)) of the phrase"
-done
 no_crash
+! grep -qiwF "$name" "$log" || fail "the log has the name"
 echo OK

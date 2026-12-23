@@ -65,8 +65,9 @@ bash scripts/test_iphone.sh                                                     
 ```
 
 `test_android_backup.sh` uses the release app as a person does, by what the screen says and by taps: the lock with a PIN, a
-backup through Android's own file sheets, everything wiped and brought back, and the app ended at bad moments. It needs an
-emulator without Google Play. For another Android, 9 for example:
+backup through Android's own file sheets, everything wiped and brought back, and the app ended at bad moments. That a backup
+file cut short is refused as damaged isn't tried on a phone, only in the engine's own tests. The script needs an emulator
+without Google Play. For another Android, 9 for example:
 `gh workflow run check.yml --ref <branch> -f api-level=28`.
 
 On the iPhone nothing can tap the system's own screens, so two parts of the app are replaced there, in the tests' code only:

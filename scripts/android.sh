@@ -16,7 +16,7 @@ fail() {
   on_the_screen >&2
   [ -n "$private" ] || adb exec-out screencap -p > $out/failed.png || true
   echo "The app's last lines in the phone's log:" >&2
-  grep -E " (flutter|flet.python|E AndroidRuntime|F libc|F DEBUG|ActivityManager) *: " "$log" 2>/dev/null | tail -40 >&2 || true
+  grep -E " (flutter|flet.python|E AndroidRuntime|F libc|F DEBUG|ActivityManager) *: " "$log" 2>/dev/null | tail -40 | without_words >&2 || true
   exit 1
 }
 # Every adb command has a limit: $limit, or 60 s. One that's hung can't be waited for by until_so.
@@ -54,11 +54,15 @@ look() {
     fail "Android asks whether to allow the app something"
   fi
 }
-# What the last look saw, for people to read, without the words of a recovery phrase
-on_the_screen() {
+# What comes in, without the words of a recovery phrase
+without_words() {
   local hide='s/^((10|[1-9])\. ).+/\1(a word)/' word
-  for word in ${words[@]+"${words[@]}"}; do hide="$hide; s/\b$word\b/(a word)/g"; done
-  sed -nE 's/.* text="([^"]*)".* content-desc="([^"]*)".*/\1\n\2/p' "$screen" | sed '/^$/d' | sed -E "$hide" | sed 's/^/  /'
+  for word in ${words[@]+"${words[@]}"}; do hide="$hide; s/\b$word\b/(a word)/gI"; done
+  sed -E "$hide"
+}
+# What the last look saw, for people to read
+on_the_screen() {
+  sed -nE 's/.* text="([^"]*)".* content-desc="([^"]*)".*/\1\n\2/p' "$screen" | sed '/^$/d' | without_words | sed 's/^/  /'
 }
 says() {
   look
