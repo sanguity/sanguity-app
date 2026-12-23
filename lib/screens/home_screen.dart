@@ -5,7 +5,8 @@ import '../phone/phone.dart' show PhoneFailed;
 import 'page.dart';
 
 const keptSaid =
-    "Your recovery phrase opened the records that were already on this phone, so the backup didn't replace them.";
+    "Your recovery phrase opened the records that were already on this phone, so the backup didn't replace them. To use "
+    'the backup instead, remove Sanguity from this phone, install it again, and bring the backup back.';
 
 /// Whose records are on this phone, and when it locks them again.
 class HomeScreen extends StatelessWidget {
