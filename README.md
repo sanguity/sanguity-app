@@ -1,7 +1,7 @@
 # Sanguity for Android and iPhone
 
 A self-contained health records app: everything stays on the phone, no server needed. It's at its very start: it opens,
-asks whose records it will hold, and keeps that. The self-hosted app it grows from is
+asks whose records it will hold or brings a backup back, and keeps that. The self-hosted app it grows from is
 [sanguity/sanguity](https://github.com/sanguity/sanguity).
 
 ## How it's made
@@ -11,6 +11,9 @@ inside the app (`python/`), through [serious_python](https://pub.dev/packages/se
 through a small host (`python/phone_host/`) inside the app's own process: no port is opened. The engine isn't kept
 here: it comes from [sanguity/sanguity](https://github.com/sanguity/sanguity), at the commit in `engine.txt`. The key to
 the records is in the phone's own secure storage, and the app hands it to the engine at each opening.
+
+`lib/opening.dart` decides at each opening what a person sees: a welcome where there are no records, the records, or that
+their key isn't there. It alone makes a key, keeps one, or has a backup brought back, and says at its top by which rules.
 
 It opens with the phone's own lock, and locks again after it was away for a while (`lib/lock/`).
 
