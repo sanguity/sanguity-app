@@ -64,22 +64,32 @@ void main() {
       });
     });
 
-    test("at any step of a restore over records whose key is gone: they're there until the backup's have opened", () async {
-      await atEachStep(
-        () => holds(['Zoë'], read: KeyThere([other])),
-        () {
-          world.incoming = true; // the opening cleared any before
-          return usesBackup();
-        },
-        (step, log) async {
-          if (log.contains('kept')) return expect(opening.stage, home(['Ben']), reason: step);
-          expect([opening.stage, world.data!.names], [isA<NoKey>(), ['Zoë']], reason: step);
-          world.incoming = true;
-          expect(await usesBackup(), isNull, reason: step);
-          expect(opening.stage, home(['Ben']), reason: step);
-        },
-      );
-    });
+    test(
+      "at any step of a restore over records whose key is gone: they're there until the backup's have opened",
+      () async {
+        await atEachStep(
+          () => holds(['Zoë'], read: KeyThere([other])),
+          () {
+            world.incoming = true; // the opening cleared any before
+            return usesBackup();
+          },
+          (step, log) async {
+            if (log.contains('kept')) return expect(opening.stage, home(['Ben']), reason: step);
+            expect(
+              [opening.stage, world.data!.names],
+              [
+                isA<NoKey>(),
+                ['Zoë'],
+              ],
+              reason: step,
+            );
+            world.incoming = true;
+            expect(await usesBackup(), isNull, reason: step);
+            expect(opening.stage, home(['Ben']), reason: step);
+          },
+        );
+      },
+    );
 
     test("at any step of a restore whose keys open the records on the phone: those stay, and open", () async {
       await atEachStep(

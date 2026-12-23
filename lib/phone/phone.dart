@@ -112,8 +112,7 @@ class RealPhone implements Phone {
       await _ask<bool>('pickFile', {'to': to}, pickSaid) ?? (throw PhoneFailed(pickSaid));
 
   @override
-  Future<Duration> sinceStart() async =>
-      Duration(milliseconds: (await _channel.invokeMethod<int>('sinceStart'))!);
+  Future<Duration> sinceStart() async => Duration(milliseconds: (await _channel.invokeMethod<int>('sinceStart'))!);
 
   @override
   Future<void> keepOutOfBackups() => _ask<void>('keepOutOfBackups', null, failedSaid, within: _keepOutWithin);

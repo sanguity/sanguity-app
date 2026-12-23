@@ -49,7 +49,9 @@ void everyoneCanUse(
 }) {
   for (final brightness in Brightness.values) {
     for (final text in [1.0, 2.0]) {
-      testWidgets('$name, ${brightness.name}, text at ${text * 100}%: it fits, and everyone can use it', (tester) async {
+      testWidgets('$name, ${brightness.name}, text at ${text * 100}%: it fits, and everyone can use it', (
+        tester,
+      ) async {
         smallPhone(tester, brightness: brightness, text: text);
         await show(tester);
         await tester.pumpAndSettle();

@@ -53,5 +53,9 @@ void main() {
     last: 'I have a backup',
     show: (tester) => show(tester, said: [tooSlowSaid], backup: true),
   );
-  everyoneCanUse("the key can't be read", last: 'Try again', show: (tester) => show(tester, said: keyUnreadSaid));
+  everyoneCanUse(
+    "the key can't be read",
+    last: 'Try again',
+    show: (tester) => show(tester, said: keyUnreadSaid),
+  );
 }

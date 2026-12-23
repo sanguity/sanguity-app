@@ -38,11 +38,7 @@ final noFile = File('/nowhere/lock.json');
 
 /// A lock that nobody started yet. Dispose it in the body of a widget test that leaves a prompt up.
 Lock newLock([FakeAsker? asker, Future<Duration> Function()? sinceStart, File? settings]) {
-  final lock = Lock(
-    asker ?? FakeAsker(),
-    sinceStart ?? () async => Duration.zero,
-    settings ?? noFile,
-  );
+  final lock = Lock(asker ?? FakeAsker(), sinceStart ?? () async => Duration.zero, settings ?? noFile);
   addTearDown(lock.dispose);
   return lock;
 }

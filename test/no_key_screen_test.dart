@@ -18,9 +18,7 @@ void main() {
     answers.clear();
     await tester.pumpWidget(
       alone(
-        Builder(
-          builder: (context) => NoKeyScreen(useBackup: () async => answers.add(await sureToUseBackup(context))),
-        ),
+        Builder(builder: (context) => NoKeyScreen(useBackup: () async => answers.add(await sureToUseBackup(context)))),
       ),
     );
     await tester.ensureVisible(find.text('I have a backup'));
