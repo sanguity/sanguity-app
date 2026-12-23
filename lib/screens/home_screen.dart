@@ -4,14 +4,21 @@ import '../lock/lock.dart';
 import '../phone/phone.dart' show PhoneFailed;
 import 'page.dart';
 
+const keptSaid =
+    "Your recovery phrase opened the records that were already on this phone, so the backup didn't replace them. To use "
+    'the backup instead, remove Sanguity from this phone, install it again, and bring the backup back.';
+
 /// Whose records are on this phone, and when it locks them again.
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key, required this.names, required this.lock, this.backup});
+  const HomeScreen({super.key, required this.names, required this.lock, this.backup, this.kept = false});
   final List<String> names;
   final Lock lock;
 
   /// The part about backups.
   final Widget? backup;
+
+  /// Whether to say that a backup was not put in these records' place.
+  final bool kept;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -19,6 +26,7 @@ class HomeScreen extends StatelessWidget {
     builder: (context, _) => PlainPage(
       children: [
         const Heading('Records kept on this phone'),
+        if (kept) const Text(keptSaid),
         for (final name in names) Text(name),
         ?backup,
         if (!lock.phoneHasLock) const Text(noLockSaid),

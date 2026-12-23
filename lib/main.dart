@@ -98,13 +98,13 @@ class _SanguityAppState extends State<SanguityApp> {
   Widget _screen(BuildContext context, Stage stage) => switch (stage) {
     StillOpening() => const PlainPage(children: [Text('Opening your records…'), CircularProgressIndicator()]),
     Welcome() => WelcomeScreen(start: _opening.start, useBackup: () => _useBackup(context)),
-    Home(:final names) => BackupScreen(
+    Home(:final names, :final kept) => BackupScreen(
       engine: _opening.engine!,
       phone: widget.phone,
       lock: widget.lock,
       folder: widget.folder,
       cache: widget.cache,
-      home: (backup) => HomeScreen(names: names, lock: widget.lock, backup: backup),
+      home: (backup) => HomeScreen(names: names, lock: widget.lock, kept: kept, backup: backup),
     ),
     NoKey() => NoKeyScreen(useBackup: () => _useBackup(context, instead: true)),
     KeyUnread() => CouldntOpenScreen(said: keyUnreadSaid, tryAgain: _opening.tryAgain),
