@@ -62,12 +62,40 @@ until_so 60 "the simulated iPhone's log" test -s "$log"
 
 # shellcheck source=scripts/env.sh
 source scripts/env.sh
-# in_the_app <test> <flutter's options...>: one test in integration_test/, in a build of its own. The app and its data stay
+# begun <what flutter said>: a test has begun ("00:05 +2: its name"), not only been loaded
+begun() { [ -n "$(grep -E '^[0-9:]+ \+[0-9]+.*: ' "$1" | grep -v ': loading ')" ]; }
+# in_the_app <test> <flutter's options...>: one test in integration_test/, in a build of its own. The app and its data stay.
+# Flutter finds the opened test by one line of the phone's log. On a slow Mac it can start reading after that line, and
+# then waits for good. So a test that hasn't begun 4 minutes after its build is started again, twice at most; one that has
+# begun never is
 in_the_app() {
-  local test=$1 said=$out/$1.txt; shift
-  echo "== integration_test/$test.dart $*"
-  within 1200 flutter test "integration_test/$test.dart" --reporter expanded -d "$phone" --no-uninstall "$@" | tee "$said" \
-    || fail "integration_test/$test.dart failed, or took over 20 minutes"
+  local test=$1 said=$out/$1.txt try run shown built_at status; shift
+  for try in 1 2 3; do
+    echo "== integration_test/$test.dart $*"
+    : > "$said"
+    tail -f "$said" & shown=$!
+    # (within, but not as a function: kill would stop that and leave flutter)
+    perl -e 'alarm shift; exec @ARGV or exit 127' 1200 \
+      flutter test "integration_test/$test.dart" --reporter expanded -d "$phone" --no-uninstall "$@" > "$said" & run=$!
+    built_at=
+    while kill -0 $run 2>/dev/null && ! begun "$said"; do
+      if [ -z "$built_at" ]; then
+        ! grep -q 'Xcode build done' "$said" || built_at=$SECONDS
+      elif [ $((SECONDS - built_at)) -ge "${begins_in:-240}" ]; then
+        kill $run
+        break
+      fi
+      sleep 1
+    done
+    status=0; wait $run || status=$?
+    sleep 1; kill $shown; wait $shown 2>/dev/null || true
+    [ $status != 0 ] || break
+    if begun "$said" || [ -z "$built_at" ] || [ $try = 3 ]; then
+      fail "integration_test/$test.dart failed, never began, or took over 20 minutes"
+    fi
+    echo "It never began, so it's started again"
+    xcrun simctl terminate "$phone" $app || true
+  done
   grep -q 'All tests passed!' "$said" || fail "integration_test/$test.dart didn't run"
 }
 xcrun simctl keychain "$phone" reset   # a key outlives the app, so one from another run may be there
