@@ -102,11 +102,21 @@ extension OnThePhone on WidgetTester {
     }
   }
 
+  /// Taps it once it takes a tap and has stayed in its place for a second: a page that scrolls by itself, as it does when the
+  /// keyboard comes, takes none.
   Future<void> tapOn(String text) async {
-    await shown(find.text(text));
-    await ensureVisible(find.text(text));
-    await pump(const Duration(seconds: 1)); // the page may still be moving, or the keyboard with it
-    await tap(find.text(text));
+    final it = find.text(text), waited = Stopwatch()..start();
+    await shown(it);
+    await ensureVisible(it);
+    Offset? was;
+    for (var still = 0; still < 10;) {
+      if (waited.elapsed.inSeconds >= 60) fail('"$text" takes no tap, or never stays in its place');
+      await pump(const Duration(milliseconds: 100));
+      final at = it.hitTestable().evaluate().isEmpty ? null : getCenter(it);
+      still = at != null && at == was ? still + 1 : 0;
+      was = at;
+    }
+    await tap(it);
     await pump();
   }
 
