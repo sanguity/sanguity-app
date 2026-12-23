@@ -5,9 +5,9 @@ app=com.sanguity.app
 out=out; log=$out/logcat.txt
 summary=${GITHUB_STEP_SUMMARY:-/dev/null}
 mkdir -p $out
-screen=$(mktemp)      # what the screen says. Not in out/, which anyone can get from GitHub: it may be the recovery phrase
-words=()              # the recovery phrase, once it was read off the screen: never in what's printed
-private=              # set while the screen may show the phrase: no picture is taken then
+screen=$(mktemp)      # what the screen says. Not in out/, which anyone can get from GitHub: it may be the backup's password
+secret=               # a pattern for the parts of the backup's password, where a script has one: never in what's printed
+private=              # set while the screen may show the password: no picture is taken then
 
 fail() {
   echo "FAIL: $*" >&2
@@ -16,7 +16,7 @@ fail() {
   on_the_screen >&2
   [ -n "$private" ] || adb exec-out screencap -p > $out/failed.png || true
   echo "The app's last lines in the phone's log:" >&2
-  grep -E " (flutter|flet.python|E AndroidRuntime|F libc|F DEBUG|ActivityManager) *: " "$log" 2>/dev/null | tail -40 | without_words >&2 || true
+  grep -E " (flutter|flet.python|E AndroidRuntime|F libc|F DEBUG|ActivityManager) *: " "$log" 2>/dev/null | tail -40 | without_secret >&2 || true
   exit 1
 }
 # Every adb command has a limit: $limit, or 60 s. One that's hung can't be waited for by until_so.
@@ -47,22 +47,23 @@ behind() { local now; now=$(adb shell dumpsys activity activities) && ! grep -q 
 # done when it isn't, and that one would be read again
 look() {
   adb shell "rm -f /sdcard/screen.xml; uiautomator dump /sdcard/screen.xml >/dev/null 2>&1 && cat /sdcard/screen.xml" 2>/dev/null \
-    | sed 's/></>\n</g' > "$screen" || true
+    | tr '\n' ' ' | sed 's/></>\n</g' > "$screen" || true
   # The app never needs any. Said once: fail looks at the screen again
   if [ -z "${asked:-}" ] && grep -qE 'package="[^"]*(permissioncontroller|packageinstaller)"' "$screen"; then
     asked=yes
     fail "Android asks whether to allow the app something"
   fi
+  # A password manager's offer to save the password is turned down, and whoever looked looks again
+  if grep -q 'id/autofill_save_no"' "$screen"; then
+    ! place 'id/autofill_save_no"' || adb shell input tap "$x" "$y" || true
+    : > "$screen"
+  fi
 }
-# What comes in, without the words of a recovery phrase
-without_words() {
-  local hide='s/^((10|[1-9])\. ).+/\1(a word)/' word
-  for word in ${words[@]+"${words[@]}"}; do hide="$hide; s/$word/(a word)/gI"; done
-  sed -E "$hide"
-}
+# What comes in, without the parts of the password
+without_secret() { if [ -n "$secret" ]; then sed -E "s/($secret)[0-9]*/(the password)/gI"; else cat; fi; }
 # What the last look saw, for people to read
 on_the_screen() {
-  sed -nE 's/.* text="([^"]*)".* content-desc="([^"]*)".*/\1\n\2/p' "$screen" | sed '/^$/d' | without_words | sed 's/^/  /'
+  sed -nE 's/.* text="([^"]*)".* content-desc="([^"]*)".*/\1\n\2/p' "$screen" | sed '/^$/d' | without_secret | sed 's/^/  /'
 }
 says() {
   look
@@ -73,9 +74,10 @@ says() {
   local text; for text in "$@"; do grep -qF "\"$text\"" "$screen" || return 1; done
 }
 # find_part <pattern> [which]: $x and $y are the middle of the first part of the screen that has it, or of the second...
-find_part() {
+find_part() { look; place "$@"; }
+# place: as find_part, on the screen as it was at the last look
+place() {
   local box
-  look
   box=$(grep -E "$1" "$screen" | sed -n "${2:-1}p" | sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p')
   [ -n "$box" ] || return 1
   # shellcheck disable=SC2086

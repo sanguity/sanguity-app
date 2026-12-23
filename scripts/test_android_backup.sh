@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # On the simulated Android phone adb is connected to, in flight mode: makes a profile in the release app, checks the lock,
-# saves a backup, wipes the app and brings it all back, with the app ended at the worst moments. From outside, as a person
-# would: by what the screen says, and by taps. Not for a phone of your own: any copy of the app on it goes first, with its
-# records and all of Downloads, and its PIN, its clock and a few settings are changed. It needs an emulator without
-# Google Play, whose shell can be root.
+# saves a backup, wipes the app and brings it all back, with the app ended at the worst moments, and once more with a password
+# on the backup. From outside, as a person would: by what the screen says, and by taps. Not for a phone of your own: any copy
+# of the app on it goes first, with its records and all of Downloads, and its PIN, its clock and a few settings are changed.
+# It needs an emulator without Google Play, whose shell can be root.
 # Usage: bash scripts/test_android_backup.sh <release apk>
-# Leaves the phone's log and pictures in out/, but none of the recovery phrase.
+# Leaves the phone's log and pictures in out/, but the password in none of them.
 set -euo pipefail
 apk=${1:?Usage: $0 <release apk>}
 cd "$(dirname "$0")/.."
@@ -13,7 +13,11 @@ cd "$(dirname "$0")/.."
 source scripts/android.sh
 name=Ben              # adb can't type an accent
 pin=1234
+password=snorvik47quelbast83dromple   # words that no line of Android's own has
+secret=$(sed -E 's/[0-9]+/|/g' <<<"$password")
 home="Records kept on this phone"
+anyone="Anyone with this file can read your records. Save it where only you can get to it."
+only_with="New backups open only with your password."
 kept=/data/data/$app/files/sanguity          # the engine's folders
 key=/data/data/$app/no_backup/data-key       # the key to them, wrapped
 
@@ -38,7 +42,7 @@ press_now() {
   if keyboard_up; then hide_keyboard; else adb shell input swipe 500 1500 500 900 300; fi
   return 1
 }
-# type_in <which field> <text, spaces as %s>: the text is never said, not even by an adb that hangs
+# type_in <which field> <text without spaces>: the text is never said, not even by an adb that hangs
 type_in() {
   until_so 30 "text field $1" tap 'class="android.widget.EditText"' "$1"
   sleep 1
@@ -47,15 +51,20 @@ type_in() {
 
 # ---------------------------------------------------------------- the lock
 
-# The phone's own, where the PIN goes: a field, or, in Android 17, only keys under the words the app gives it
+# The phone's own, where the PIN goes: a field, or, in Android 17, only keys under the words the app gives it. Never one of
+# the app's own parts, whose fields for a password look the same
 prompt='password="true"|"Unlock Sanguity"'
-no_prompt() { look; [ -s "$screen" ] && ! grep -qE "$prompt" "$screen"; }
+# on_theirs <pattern>: whether a part of the screen that isn't the app's had it at the last look
+on_theirs() { grep -vF "package=\"$app\"" "$screen" | grep -E "$1" >/dev/null; }
+asks_pin() { look; on_theirs "$prompt"; }
+no_prompt() { look; [ -s "$screen" ] && ! on_theirs "$prompt"; }
+pin_goes_in() { look; on_theirs 'password="true"|(text|content-desc)="1"'; }
 type_pin() {
   local digit
-  until_so 60 "Android to ask for the PIN" mentions "$prompt"
-  until_so 30 "a field or keys for the PIN" mentions 'password="true"|(text|content-desc)="1"'
+  until_so 60 "Android to ask for the PIN" asks_pin
+  until_so 30 "a field or keys for the PIN" pin_goes_in
   sleep 1
-  if grep -q 'password="true"' "$screen"; then
+  if on_theirs 'password="true"'; then
     adb shell input text $pin
     adb shell input keyevent KEYCODE_ENTER
   else
@@ -65,13 +74,12 @@ type_pin() {
 }
 # Locked, as a screen reader gets it: Android's prompt is cancelled, as only the window in front is read
 cancel() {
-  look
-  if grep -qE "$prompt" "$screen"; then adb shell input keyevent KEYCODE_BACK; sleep 1; return 1; fi
+  if asks_pin; then adb shell input keyevent KEYCODE_BACK; sleep 1; return 1; fi
   grep -q '"Sanguity is locked"' "$screen" && grep -q '"Unlock"' "$screen"
 }
 # locked <what it is>: it asks, and without the PIN it shows nothing; with it, the records
 locked() {
-  until_so 90 "Android to ask for the PIN ($1)" mentions "$prompt"
+  until_so 90 "Android to ask for the PIN ($1)" asks_pin
   until_so 30 "the lock without Android's prompt ($1)" cancel
   ! grep -qE "\b$name\b|$home|[Bb]ackup" "$screen" || fail "locked, and yet a screen reader gets the records ($1)"
   echo "Locked: $1"
@@ -82,13 +90,6 @@ unlock() {
   at_home "after the PIN"
 }
 at_home() { until_so 90 "$home, $name ($1)" says "$home" "$name"; }
-# The app's own lines in the phone's log, Kotlin's too: by its processes, which Android names as it starts them. Not
-# Android's one about slow frames
-own_lines() {
-  awk -v app="$app/" '
-    match($0, "Start proc [0-9]+:") && index($0, ":" app) {ours[substr($0, RSTART + 11, RLENGTH - 12)] = 1}
-    ($2 in ours) && $5 !~ /^Choreographer/' "$log"
-}
 stop() {
   adb shell am force-stop $app
   until_so 30 "the process to stop" gone
@@ -107,53 +108,82 @@ remove_task() {
 files() { adb shell "cd /sdcard/Download && stat -c '%s %n' * 2>/dev/null || true" | tr -d '\r'; }
 same_files() { [ "$(files)" = "$1" ]; }
 save_button='resource-id="android:id/button1"[^>]*enabled="true"'
+# Where <file> is in the picker, once it's in the same place twice, so that no list moves under the tap: $x and $y
+find_file() {
+  local was
+  if ! find_part "text=\"$1\""; then
+    tap 'text="Downloads"' || tap 'content-desc="Show roots"' || true
+    sleep 1
+    return 1
+  fi
+  was="$x $y"
+  find_part "text=\"$1\"" && [ "$x $y" = "$was" ]
+}
+# Only a picker that goes has taken the tap. One that stays is tapped again, but not before it had time to go: a second tap
+# would land in the app. $from is the phone's own time at the last tap
 tap_file() {
-  tap "text=\"$1\"" && return
-  tap 'text="Downloads"' || tap 'content-desc="Show roots"' || true
-  sleep 1
+  local n
+  find_file "$1" || return 1
+  from=$(adb shell "date +%s.%N; input tap $x $y" | tr -d '\r')
+  for n in 1 2 3 4 5 6 7 8; do
+    ! no_sheet || return 0
+    sleep 1
+  done
+  echo "The picker is still there, $n looks after the tap"
   return 1
 }
-# At Home, with the phrase kept: until Android's save sheet is in front
+# From Home: until Android's save sheet is in front
 to_sheet() {
   press '"Make a backup"'
   until_so 90 "Android's save sheet" mentions 'package="[^"]*documentsui"' "$save_button"
 }
+# From the save sheet: Save, and what has to come of it. $file is the backup's name, and $today its day; $day is that as the
+# app says it: with the year once that's over, as when this runs on 31 December
+save_there() {
+  local before new
+  before=$(files)
+  today=$(adb shell "date '+%-d %B'" | tr -d '\r')
+  day="$today( $(adb shell date +%Y | tr -d '\r'))?"
+  file=Sanguity-backup-$(adb shell date +%Y-%m-%d | tr -d '\r').sanguity
+  press "$save_button"
+  until_so 60 "\"Backup: saved on $today\", and \"Saved on\"" mentions "\"Backup: saved on $day\"" "\"Saved on $day\\."
+  saved=$(files)
+  echo "In Downloads: $saved"
+  new=$(grep -vxF -- "$before" <<<"$saved" || true)
+  [[ "$new" =~ ^[1-9][0-9]*\ $file$ ]] || fail "what's new in Downloads isn't just $file with something in it"
+  [ "$(adb shell "tail -c 8 /sdcard/Download/$file")" = SGPHONE2 ] || fail "$file isn't a whole backup"
+}
 
 # ---------------------------------------------------------------- bringing a backup back
 
-read_words() {
-  look
-  mapfile -t words < <(for n in 1 2 3 4 5 6 7 8 9 10; do sed -nE "s/.*\"$n\. ([a-z-]+)\".*/\1/p" "$screen" | head -1; done)
-  [ ${#words[@]} = 10 ]
-}
-no_words() { look; [ -s "$screen" ] && ! grep -qE '"(10|[1-9])\. ' "$screen"; }
-# From Welcome: the file through Android's own picker
-pick_file() {
+# From Welcome: one tap, and Android's own picker is there
+to_picker() {
   press '"I have a backup"'
-  press '"Choose the file"'
   until_so 60 "Android's file picker" in_sheet
-  until_so 60 "$1 in Android's file picker" tap_file "$1"
-  until_so 60 "the field for the words" mentions '"Bring them back"'
-}
-typed_is() { says "$1"; }
-bring_back() {
-  hide_keyboard
-  until_so 30 "Bring them back" find_part '"Bring them back"'
 }
 ask_welcome() { says "Welcome to Sanguity" "I have a backup"; }
 
-# The app ended as a phone short on memory does it, the moment <condition> is true. $x and $y: where "Bring them back" is.
-# The phone itself watches for it, as root: adb is too slow
+ended_or_picking() { gone || in_sheet; }
+# The app ended as a phone short on memory does it, the moment <condition> is true after the tap on the file. $x and $y: where
+# the file is. The phone itself watches for it, as root: adb is too slow. The app's process is known before the tap, for it's
+# there behind the picker, and another one would be too late
 cut_when() {
+  local pid
+  pid=$(process)
+  [ -n "$pid" ] || fail "Android ended the app behind the picker by itself"
   limit=120 adb shell "su 0 sh -c '
-    pid=\$(pidof $app)
     cut() {
       until [ $1 ]; do [ \$SECONDS -lt 90 ] || exit 1; done
-      kill -9 \$pid
+      kill -9 $pid
       am force-stop $app
     }
     cut & input tap $x $y; wait'"
-  until_so 30 "the process to stop" gone
+  until_so 30 "the app to be ended, or the picker to be there still" ended_or_picking
+  gone && return
+  echo "The tap on the file did nothing"
+  remove_task                  # stopping the app would leave the picker in front
+  until_so 30 "the picker to go" no_sheet
+  stop
 }
 there() { [ "$(adb shell "su 0 sh -c '[ -e $1 ] && echo yes || echo no'" | tr -d '\r')" = yes ]; }
 left_behind() {
@@ -188,7 +218,7 @@ at_home "just made"
 until_so 30 "\"Backup: none yet\"" mentions '"Backup: none yet"'
 stop
 tap_icon
-until_so 90 "Android to ask for the PIN" mentions "$prompt"
+until_so 90 "Android to ask for the PIN" asks_pin
 picture prompt
 echo "Android's prompt says:"; on_the_screen
 locked "a new opening"
@@ -223,31 +253,11 @@ tap_icon
 at_home "after the app switcher"
 
 step "A backup"
-own_before=$(own_lines)
-private=yes
-press '"Make a backup"'
-until_so 60 "the ten words" read_words
-press 'I.{1,6}ve written them down'
-until_so 30 "two words to be asked for" mentions '"Type words [0-9]+ and [0-9]+"'
-read -r one two < <(sed -nE 's/.*"Type words ([0-9]+) and ([0-9]+)".*/\1 \2/p' "$screen" | head -1)
-type_in 1 "${words[one - 1]}"
-hide_keyboard
-type_in 2 "${words[two - 1]}"
-press '"Check"'
-until_so 90 "Android's save sheet" mentions 'package="[^"]*documentsui"' "$save_button"
-private=
+until_so 30 "Home to say who can read a backup" says "$anyone"
+to_sheet
 picture save-sheet
 echo "Android's save sheet says:"; on_the_screen
-today=$(adb shell "date '+%-d %B'" | tr -d '\r')
-# As the app says it: with the year once that's over, as when this runs on 31 December
-day="$today( $(adb shell date +%Y | tr -d '\r'))?"
-file=Sanguity-backup-$(adb shell date +%Y-%m-%d | tr -d '\r').sanguity
-press "$save_button"
-until_so 60 "\"Backup: saved on $today\", and \"Saved on\"" mentions "\"Backup: saved on $day\"" "\"Saved on $day\\."
-saved=$(files)
-echo "In Downloads: $saved"
-[[ "$saved" =~ ^[1-9][0-9]*\ $file$ ]] || fail "in Downloads there isn't just $file with something in it"
-[ "$(adb shell "tail -c 8 /sdcard/Download/$file")" = SGPHONE1 ] || fail "$file isn't a whole backup"
+save_there
 
 step "The app ended while Android's save sheet is open, a day later"
 adb shell su 0 date "@$(($(adb shell date +%s | tr -d '\r') + 86400))"
@@ -288,54 +298,24 @@ adb shell pm clear $app
 tap_icon
 until_so 90 "the welcome" ask_welcome
 # The same with the file picker: the app is ended behind it, and nobody waits for the file that's picked
-press '"I have a backup"'
-press '"Choose the file"'
-until_so 60 "Android's file picker" in_sheet
+to_picker
 adb shell am kill $app
 until_so 30 "the app to be ended behind the picker" gone
-until_so 60 "$file in Android's file picker" tap_file "$file"
+until_so 120 "$file to be picked" tap_file "$file"
 until_so 90 "the welcome, after the app was ended behind the picker" ask_welcome
-private=yes
-right=$(IFS=' '; echo "${words[*]}")
-last=${words[9]}
-other=zoom; [ "$last" != zoom ] || other=abacus
-wrong="${right% *} $other"
-pick_file "$file"
-type_in 1 "${wrong// /%s}"
-until_so 30 "the words in the field" typed_is "$wrong"
-bring_back
-adb shell input tap "$x" "$y"
-until_so 90 "the wrong word to be refused" mentions "\"Those words don.{1,6}t open this backup\."
-until_so 30 "the refused words to be in the field still" typed_is "$wrong"
-until_so 30 "the field for the words" tap 'class="android.widget.EditText"'
-sleep 1
-# To the end, and only the last word anew
-# shellcheck disable=SC2046
-adb shell input keyevent $(printf 'KEYCODE_DPAD_DOWN %.0s' 1 2 3 4 5 6) KEYCODE_MOVE_END $(printf 'KEYCODE_DEL %.0s' $(seq ${#other}))
-adb shell input text "$last" 2>/dev/null || fail "couldn't type the last word"
-until_so 30 "the mended words in the field" typed_is "$right"
-bring_back
 opened=$(readies)
-from=$(adb shell "date +%s.%N; input tap $x $y" | tr -d '\r')
-at_home "brought back"
-private=
+to_picker
+until_so 120 "$file to be picked" tap_file "$file"
+at_home "brought back"   # with nothing asked
 until_so 30 "\"sanguity: ready\"" more_readies_than "$opened"
 ready=$(grep 'flutter *: sanguity: ready' "$log" | tail -1 | awk '{print $1}')
-awk -v a="$from" -v b="$ready" 'BEGIN {printf "Brought back in %.1f s\n", b - a}' | tee -a "$summary"
+awk -v a="$from" -v b="$ready" 'BEGIN {printf "Brought back in %.1f s, from the tap on the file\n", b - a}' | tee -a "$summary"
 until_so 30 "the day of the backup it came from, $today" mentions "\"Backup: saved on $day\""
+until_so 30 "Home to say who can read a backup, as there's no password" says "$anyone"
 stop
 tap_icon
 locked "the records that were brought back"
 unlock
-press '"Show my recovery phrase"'
-private=yes
-type_pin
-first=("${words[@]}")
-until_so 30 "the recovery phrase" read_words
-[ "${first[*]}" = "${words[*]}" ] || { words+=("${first[@]}"); fail "the phrase isn't the one from before"; }
-adb shell input keyevent KEYCODE_BACK
-until_so 30 "the phrase to go" no_words
-private=
 
 step "The app ended while its backup is brought back"
 # in_time <condition> <what it left>: whether it left what it should, or got further before it was ended
@@ -364,13 +344,9 @@ tap_icon
 for when in "-e $kept/data.restoring" "-e $kept/data.restoring/ready.json" "-e $key"; do
   for try in 1 2 3 4; do
     until_so 90 "the welcome" ask_welcome
-    private=yes
-    pick_file "$file"
-    type_in 1 "${right// /%s}"
-    until_so 30 "the words in the field" typed_is "$right"
-    bring_back
+    to_picker
+    until_so 60 "$file in Android's file picker" find_file "$file"
     cut_when "$when"
-    private=
     found=$(left_behind)
     echo "Ended as soon as [ $when ], it left:$found"
     next_opening
@@ -383,44 +359,81 @@ done
 at_home "brought back in the end"
 until_so 30 "the day of the backup it came from, $today" mentions "\"Backup: saved on $day\""
 
+step "A password for the backups"
+private=yes
+press 'content-desc="Add a password'
+type_in 1 "$password"
+hide_keyboard
+type_in 2 "$password"
+hide_keyboard
+until_so 30 "the page with the fields" mentions 'EditText' '"Save"'
+! grep -qiE "$secret" "$screen" || fail "the password can be read while it's typed"
+press '"Save"'
+until_so 90 "Home to say that new backups open only with the password" says "$home" "$only_with"
+until_so 30 "the switch to be on" mentions 'content-desc="Add a password"[^>]* checked="true"'
+private=
+picture password-on
+open_file=$file
+to_sheet
+save_there
+[ "$file" != "$open_file" ] || fail "the backup with a password has the other one's name"
+
+step "Wiped, and brought back with the password"
+adb shell pm clear $app
+tap_icon
+until_so 90 "the welcome" ask_welcome
+to_picker
+until_so 120 "$file to be picked" tap_file "$file"
+until_so 60 "the app to ask for the password" says "This backup has a password" "Open the backup"
+picture password-asked
+private=yes
+wrong=${password}x
+type_in 1 "$wrong"
+hide_keyboard
+press '"Open the backup"'
+until_so 90 "the wrong password to be refused" mentions '"That password doesn.{1,6}t open this backup\.'
+! grep -qiE "$secret" "$screen" || fail "the password can be read while it's hidden"
+press '"Show what you typed"'
+until_so 30 "the refused password to be in the field still" says "$wrong"
+until_so 30 "the field for the password" tap 'class="android.widget.EditText"'
+sleep 1
+adb shell input keyevent KEYCODE_MOVE_END KEYCODE_DEL
+until_so 30 "the mended password in the field" says "$password"
+hide_keyboard
+opened=$(readies)
+press '"Open the backup"'
+at_home "brought back with the password"
+until_so 30 "\"sanguity: ready\"" more_readies_than "$opened"
+until_so 30 "the day of the backup it came from, $today" mentions "\"Backup: saved on $day\""
+until_so 30 "Home to say that new backups open only with the password" says "$only_with"
+press '"Show my password"'
+type_pin
+until_so 30 "the password that opened the backup" says "$password"
+adb shell input keyevent KEYCODE_HOME
+until_so 30 "the app to go behind" behind
+sleep 1
+tap_icon
+at_home "after leaving the password"
+! grep -qiE "$secret" "$screen" || fail "the password is still there after leaving it"
+private=
+
 step "Without a screen lock"
 stop
+opened=$(readies)
 adb shell locksettings clear --old $pin
 tap_icon
 at_home "without a PIN"
+until_so 30 "\"sanguity: ready\"" more_readies_than "$opened"   # so the log goes on after all that was typed
 until_so 30 "the line about the phone without a screen lock" \
   mentions '"This phone has no screen lock, so anyone holding it can open these records\.'
 picture no-screen-lock
 
 step "The phone's log"
-# phrase_in_log: says which of the words are there, by number, and whose lines have them, without the words. A single word
-# can be anyone's ("window"). The app's own lines have none that wasn't there before the phrase was; the others no two of
-# them in a row, nor one with its number
-phrase_in_log() {
-  local own n found=1
-  own=$(own_lines)
-  grep -q 'sanguity: ready' <<<"$own" || fail "the app's own lines weren't found in the log"
-  for n in 0 1 2 3 4 5 6 7 8 9; do
-    if grep -qiwF -- "${words[n]}" <<<"$own" && ! grep -qiwF -- "${words[n]}" <<<"$own_before"; then
-      found=0; echo "word $((n + 1)), in the app's lines"
-    fi
-    if in_log "\b$((n + 1))\. ?${words[n]}\b"; then found=0; echo "word $((n + 1)), with its number"; fi
-    if [ $n != 9 ] && in_log "\b${words[n]}([^a-z]{1,4}|%s)${words[n + 1]}\b"; then
-      found=0; echo "words $((n + 1)) and $((n + 2))"
-    fi
-  done
-  return $found
-}
-# in_log <pattern>: whether any line of the log has it, and up to three of them
-in_log() {
-  local lines
-  lines=$(grep -iE -m 3 -- "$1" "$log") || return 1
-  without_words <<<"$lines" | cut -c1-400
-  return 0   # it's there, whatever became of saying so
-}
-if phrase_in_log; then
+# The password, in one piece or in parts, is in nobody's lines
+if lines=$(grep -aiE -m 3 "$secret" "$log"); then
+  without_secret <<<"$lines" | cut -c1-400 || true
   rm "$log"   # out/ goes to GitHub, whatever became of this
-  fail "the phone's log has words of the recovery phrase, so it was deleted"
+  fail "the phone's log has the backup's password, so it was deleted"
 fi
 if grep -E 'REQUEST_PERMISSIONS|GrantPermissionsActivity' "$log" | grep START; then fail "Android asked whether to allow something"; fi
 no_crash
