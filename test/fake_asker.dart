@@ -15,7 +15,7 @@ class FakeAsker implements Asker {
 
   /// While this is set the prompt is up: complete it to answer.
   Completer<Asked>? up;
-  int asked = 0;
+  int asked = 0, stopped = 0;
 
   @override
   Future<bool> get phoneHasLock async => hasLock;
@@ -27,6 +27,10 @@ class FakeAsker implements Asker {
     if (!hasLock) return Asked.noLock;
     return answer ?? (throw StateError('/data/user/0'));
   }
+
+  /// The prompt that's up stays unanswered, as on a phone that lost it.
+  @override
+  Future<void> stop() async => stopped++;
 }
 
 /// A lock that's open, for tests of what's under it.

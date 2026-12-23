@@ -13,6 +13,7 @@ import 'package:local_auth/local_auth.dart';
 import '../phone/phone.dart' show PhoneFailed;
 
 const couldntSaid = "Your phone couldn't check that it's you. Try again.";
+const didntAnswerSaid = "Your phone didn't answer. Close Sanguity, then open it again.";
 const tooManySaid = 'Too many tries. Lock your phone, unlock it with its passcode, then try again.';
 const noLockSaid =
     'This phone has no screen lock, so anyone holding it can open these records. You can set one up in the '
@@ -50,6 +51,9 @@ abstract interface class Asker {
 
   /// Shows the phone's prompt. An error is thrown, and is a no that the person is told of.
   Future<Asked> ask();
+
+  /// Takes the prompt away, if it can: an iPhone has no way to.
+  Future<void> stop();
 }
 
 class PhoneAsker implements Asker {
@@ -78,6 +82,9 @@ class PhoneAsker implements Asker {
       };
     }
   }
+
+  @override
+  Future<void> stop() => _phone.stopAuthentication();
 }
 
 /// Make it before the app's screens: it's told of Back in the order of making, and must be first.
@@ -91,6 +98,9 @@ class Lock extends ChangeNotifier with WidgetsBindingObserver {
   /// How long the way back from the phone's prompt may take. Until Android 11 it's a screen of its own, so the app was
   /// away behind it, and with "Right away" would lock again at every yes.
   static const _backFromPrompt = Duration(seconds: 5);
+
+  /// After this a prompt that's up is over the app, so whoever reaches Unlock sees none.
+  static const _promptIsUp = Duration(seconds: 2);
 
   final Asker _asker;
   final Future<Duration> Function() _sinceStart;
@@ -106,6 +116,13 @@ class Lock extends ChangeNotifier with WidgetsBindingObserver {
   Future<Duration?>? _left; // when it was hidden, or answered while it was; null in it: the clock couldn't be read
   bool _answeredAway = false; // [_left] is the time of an answer
   int _hides = 0;
+
+  int _prompt = 0; // the last one's number: an answer to any other is ignored
+  Completer<Asked>? _dropped; // ends the wait for it
+  Future<void> _over = Future.value(); // when the phone is done with it
+  Timer? _upBy;
+  bool _slow = false; // it's been up for [_promptIsUp]
+  int _unanswered = 0; // how many were given up since the last answer
 
   bool _started = false, _inFront = false, _deciding = false, _asking = false, _disposed = false;
 
@@ -156,11 +173,31 @@ class Lock extends ChangeNotifier with WidgetsBindingObserver {
     await _look();
   }
 
-  /// Shows the phone's prompt again, unless it's up.
+  /// Shows the phone's prompt, unless it's up. One the phone lost, as Android does with a prompt begun while it closes
+  /// the screen, is given up for a new one.
   Future<void> unlock() async {
-    if (_state != LockState.locked || _asking) return;
+    if (_state != LockState.locked || _deciding) return;
+    if (_asking) {
+      if (!_inFront || !(_due || _slow)) return; // [_due]: the app was hidden since
+      await _giveUp();
+    }
     _due = true;
     await _decide();
+  }
+
+  Future<void> _giveUp() async {
+    const within = Duration(seconds: 1);
+    _prompt++;
+    _unanswered++;
+    _upBy?.cancel();
+    _asking = false;
+    _deciding = true;
+    _dropped?.complete(Asked.no);
+    try {
+      await _asker.stop().timeout(within);
+      await _over.timeout(within); // the phone refuses a new one before
+    } catch (_) {} // then the new one says so
+    _deciding = false;
   }
 
   /// Whether the phone says yes once more, or has no lock: before showing the recovery phrase. A no leaves it open.
@@ -173,6 +210,7 @@ class Lock extends ChangeNotifier with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _inFront = state == AppLifecycleState.resumed;
     if (_inFront) {
+      if (_asking) _notBlankForLong();
       _decide();
     } else if (state != AppLifecycleState.inactive) {
       _hides++;
@@ -213,7 +251,7 @@ class Lock extends ChangeNotifier with WidgetsBindingObserver {
         final hasLock = await _look();
         if (hides != _hides || !_inFront) continue;
         ask = true;
-        _said = null;
+        _said = _unanswered > 1 ? didntAnswerSaid : null;
         _decided(hasLock ? LockState.locked : LockState.covered); // without a lock the answer comes at once
       }
     }
@@ -227,28 +265,47 @@ class Lock extends ChangeNotifier with WidgetsBindingObserver {
     _show(state);
   }
 
+  /// A lost prompt leaves no blank screen: after a while there's Unlock.
+  void _notBlankForLong() {
+    _upBy?.cancel();
+    _upBy = Timer(_promptIsUp, () {
+      _slow = true;
+      if (!_inFront || _state != LockState.covered) return;
+      _unlocked = false;
+      _show(LockState.locked);
+    });
+  }
+
   /// Whether that opens it.
   Future<bool> _ask() async {
-    final again = _unlocked;
+    final again = _unlocked, mine = ++_prompt, dropped = _dropped = Completer();
     Asked? asked; // null: it went wrong
     _asking = true;
+    _slow = false;
+    _notBlankForLong();
+    final prompt = Future.sync(_asker.ask);
+    _over = prompt.then((_) {}, onError: (_) {});
     try {
-      asked = await _asker.ask();
+      asked = await Future.any([prompt, dropped.future]);
     } catch (_) {
       // Its words may be anything, so they go nowhere
     }
+    // Android holds an answer back while the app is hidden, so it may be hours old
+    final counts = !_due || await _isFresh();
+    if (mine != _prompt) return false;
+    _upBy?.cancel();
     _asking = false;
-    if (_disposed) return false;
     _phoneHasLock = asked != Asked.noLock;
-    final opens = asked == Asked.yes || asked == Asked.noLock;
-    if (again && !opens) {
+    if (asked != null) _unanswered = 0;
+    final opens = counts && (asked == Asked.yes || asked == Asked.noLock);
+    if (!counts || again && !opens) {
       _tell();
-      unawaited(_decide()); // it may have been away meanwhile
+      unawaited(_decide()); // by how long it was away; an answer that doesn't count is asked for again
       return false;
     }
     _unlocked = opens;
     _said = switch (asked) {
-      null => couldntSaid,
+      null => _unanswered > 0 ? didntAnswerSaid : couldntSaid,
       Asked.tooMany => tooManySaid,
       _ => null,
     };
@@ -261,6 +318,13 @@ class Lock extends ChangeNotifier with WidgetsBindingObserver {
       if (!opens) _show(LockState.locked);
     }
     return opens;
+  }
+
+  /// Whether it was first hidden during this prompt less than [after], or a minute, ago.
+  Future<bool> _isFresh() async {
+    const least = Duration(minutes: 1);
+    final hides = _hides, away = await _away();
+    return hides == _hides && away != null && away < (_after > least ? _after : least);
   }
 
   /// Since it was hidden; null when that can't be told.
@@ -308,6 +372,8 @@ class Lock extends ChangeNotifier with WidgetsBindingObserver {
   void dispose() {
     _disposed = true;
     _inFront = false;
+    _prompt++;
+    _upBy?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

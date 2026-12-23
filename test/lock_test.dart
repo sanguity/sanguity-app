@@ -28,11 +28,15 @@ void main() {
     clock = () async => now;
     await appIs(resumed);
   });
-  tearDown(() {
+  void drop() {
     for (final lock in locks) {
       lock.dispose();
     }
     locks.clear();
+  }
+
+  tearDown(() {
+    drop();
     folder.deleteSync(recursive: true);
   });
 
@@ -181,7 +185,7 @@ void main() {
       await away(Duration.zero);
       expect((lock.state, asker.asked), (LockState.locked, before + 1));
       await goes(paused);
-      now += const Duration(minutes: 5);
+      now += const Duration(seconds: 50);
       if (answerFirst) {
         await goes(inactive);
         up.complete(Asked.yes);
@@ -252,6 +256,186 @@ void main() {
     asker.answer = Asked.yes;
     await lock.unlock();
     expect(lock.state, LockState.open);
+  });
+
+  // Android holds an answer back once the app is hidden, until it's seen again: a finger accepted just as they left
+  for (final after in [Duration.zero, const Duration(minutes: 1), const Duration(minutes: 5)]) {
+    final limit = after > const Duration(minutes: 1) ? after : const Duration(minutes: 1);
+    for (final answer in [Asked.yes, Asked.no]) {
+      for (final comes in [resumed, inactive, paused]) {
+        test('${answer.name}, held back, comes ${comes.name}, away for ${limit.inMinutes} min, lock after ${after.inMinutes}',
+            () async {
+          for (final (away, counts) in [(limit - const Duration(milliseconds: 1), true), (limit, false)]) {
+            drop();
+            final up = asker.up = Completer();
+            asker.asked = 0;
+            final lock = make();
+            await lock.setAfter(after);
+            unawaited(lock.start(needed: true));
+            await pumpEventQueue();
+            await goes(paused);
+            now += away;
+            await goes(comes);
+            asker
+              ..up = null
+              ..answer = Asked.no;
+            up.complete(answer);
+            await pumpEventQueue();
+            if (!counts && comes != resumed) expect(asker.asked, 1); // only in front
+            await goes(resumed);
+            final opens = counts && answer == Asked.yes;
+            expect((lock.state, asker.asked), (opens ? LockState.open : LockState.locked, counts ? 1 : 2));
+          }
+        });
+      }
+    }
+  }
+
+  test("an answer after it was hidden doesn't count when the time can't be told", () async {
+    final up = asker.up = Completer();
+    final lock = make();
+    unawaited(lock.start(needed: true));
+    await pumpEventQueue();
+    clock = () async => throw StateError('/data/user/0');
+    await goes(paused);
+    clock = () async => now;
+    await goes(resumed);
+    asker
+      ..up = null
+      ..answer = Asked.no;
+    up.complete(Asked.yes);
+    await pumpEventQueue();
+    expect((lock.state, asker.asked), (LockState.locked, 2));
+  });
+
+  test('asking again: a yes that comes late is none', () async {
+    for (final (away, counts) in [(const Duration(milliseconds: 59999), true), (const Duration(minutes: 1), false)]) {
+      drop();
+      asker.answer = Asked.yes;
+      final lock = await started();
+      asker.asked = 0;
+      final up = asker.up = Completer();
+      final again = lock.askAgain();
+      await goes(paused);
+      now += away;
+      await goes(resumed);
+      asker
+        ..up = null
+        ..answer = Asked.no;
+      up.complete(Asked.yes);
+      expect(await again, counts);
+      await pumpEventQueue();
+      expect((lock.state, asker.asked), (counts ? LockState.open : LockState.locked, counts ? 1 : 2));
+    }
+  });
+
+  for (final answer in [Asked.yes, Asked.no]) {
+    test('${answer.name} while hidden goes for 5 seconds after it', () async {
+      for (final (back, counts) in [(const Duration(milliseconds: 4999), true), (const Duration(seconds: 5), false)]) {
+        drop();
+        final up = asker.up = Completer();
+        asker.asked = 0;
+        final lock = make();
+        await lock.setAfter(Duration.zero);
+        unawaited(lock.start(needed: true));
+        await pumpEventQueue();
+        await goes(paused);
+        asker
+          ..up = null
+          ..answer = Asked.no;
+        up.complete(answer);
+        await pumpEventQueue();
+        now += back;
+        await goes(resumed);
+        final opens = counts && answer == Asked.yes;
+        expect((lock.state, asker.asked), (opens ? LockState.open : LockState.locked, counts ? 1 : 2));
+      }
+    });
+  }
+
+  test('a prompt lost while it was hidden: Unlock stops it and asks again, and its answer is ignored', () async {
+    final lost = asker.up = Completer();
+    final lock = make();
+    unawaited(lock.start(needed: true));
+    await pumpEventQueue();
+    await goes(paused);
+    await lock.unlock(); // hidden: nothing to tap
+    await goes(resumed);
+    expect((lock.state, asker.asked, asker.stopped), (LockState.locked, 1, 0));
+    final up = asker.up = Completer();
+    unawaited(lock.unlock());
+    await Future<void>.delayed(const Duration(milliseconds: 1100)); // it's given a second to end
+    expect((lock.state, lock.said, asker.asked, asker.stopped), (LockState.locked, null, 2, 1));
+    lost.complete(Asked.yes);
+    await pumpEventQueue();
+    expect(lock.state, LockState.locked);
+    up.complete(Asked.yes);
+    await pumpEventQueue();
+    expect((lock.state, lock.said), (LockState.open, null));
+  });
+
+  test('the new prompt fails too: it says to close the app, until the phone answers', () async {
+    asker.up = Completer();
+    final lock = make();
+    unawaited(lock.start(needed: true));
+    await pumpEventQueue();
+    await away(Duration.zero);
+    asker
+      ..up = null
+      ..answer = null;
+    await lock.unlock();
+    expect((lock.state, lock.said), (LockState.locked, didntAnswerSaid));
+    await lock.unlock();
+    expect((lock.state, lock.said, asker.asked), (LockState.locked, didntAnswerSaid, 3));
+    asker.answer = Asked.no;
+    await lock.unlock();
+    asker.answer = null;
+    await lock.unlock();
+    expect((lock.state, lock.said), (LockState.locked, couldntSaid));
+  });
+
+  test('the new prompt is lost too: it says to close the app, and still asks', () async {
+    asker.up = Completer();
+    final lock = make();
+    unawaited(lock.start(needed: true));
+    await pumpEventQueue();
+    await away(Duration.zero);
+    await lock.unlock().timeout(const Duration(milliseconds: 1500), onTimeout: () {});
+    expect((lock.said, asker.asked), (null, 2));
+    await lock.unlock(); // at once, a second tap: the prompt may still be coming
+    expect((lock.said, asker.asked), (null, 2));
+    await Future<void>.delayed(const Duration(milliseconds: 2100));
+    await lock.unlock().timeout(const Duration(milliseconds: 1500), onTimeout: () {});
+    expect((lock.state, lock.said, asker.asked), (LockState.locked, didntAnswerSaid, 3));
+  });
+
+  test('no lock, says the phone, and then nothing: not blank for long', () async {
+    asker
+      ..hasLock = false
+      ..up = Completer();
+    final lock = make();
+    unawaited(lock.start(needed: true));
+    await pumpEventQueue();
+    expect(lock.state, LockState.covered);
+    await Future<void>.delayed(const Duration(milliseconds: 2100));
+    expect(lock.state, LockState.locked);
+    asker.up = null;
+    await lock.unlock();
+    expect(lock.state, LockState.open);
+  });
+
+  test('asking again, and that prompt is lost: not blank for long, and Unlock asks', () async {
+    final lock = await started();
+    asker.up = Completer();
+    final again = lock.askAgain();
+    await away(Duration.zero);
+    expect(lock.state, LockState.covered);
+    await Future<void>.delayed(const Duration(milliseconds: 2100));
+    expect((lock.state, asker.asked), (LockState.locked, 2));
+    asker.up = null;
+    await lock.unlock();
+    expect((lock.state, asker.asked), (LockState.open, 3));
+    expect(await again, isFalse);
   });
 
   test('left with the prompt up, it asks again on the return', () async {
@@ -383,6 +567,8 @@ void main() {
       phone.supported = has;
       expect(await real.phoneHasLock, has);
     }
+    await real.stop();
+    expect(phone.stopped, 1);
     phone.answer = () => true;
     expect(await real.ask(), Asked.yes);
     expect(phone.asked, ('Unlock Sanguity', false, false));
@@ -409,6 +595,13 @@ class FakeAuthentication implements LocalAuthentication {
   bool supported = true;
   bool Function() answer = () => true;
   Object? asked;
+  int stopped = 0;
+
+  @override
+  Future<bool> stopAuthentication() async {
+    stopped++;
+    return true;
+  }
 
   @override
   Future<bool> isDeviceSupported() async => supported;
