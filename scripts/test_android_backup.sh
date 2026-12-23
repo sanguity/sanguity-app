@@ -211,6 +211,17 @@ left_behind() {
   echo "${what:- nothing}"
 }
 
+# An Android that's still starting, whatever it says, brings up its lock screen once there's a PIN, and that covers the app.
+# The PIN is then taken away and set again
+has_pin() {
+  settled || return 1
+  adb shell locksettings set-pin $pin
+  sleep 5
+  if no_lock_screen; then return 0; fi
+  adb shell locksettings clear --old $pin
+  return 1
+}
+
 # ================================================================
 
 begin
@@ -219,7 +230,7 @@ adb shell svc power stayon true
 adb shell settings put system screen_off_timeout 1800000
 adb shell settings put global auto_time 0
 adb shell "rm -rf /sdcard/Download/*"
-adb shell locksettings set-pin $pin
+until_so 120 "a PIN, without Android's own lock screen" has_pin
 limit=300 adb install "$apk"
 echo "Android $(adb shell getprop ro.build.version.release | tr -d '\r')"
 

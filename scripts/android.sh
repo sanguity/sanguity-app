@@ -124,12 +124,12 @@ on_screen() {
 }
 
 offline() { local net; net=$(adb shell dumpsys connectivity) && grep -q 'Active default network: none' <<<"$net"; }
+no_lock_screen() { local now; now=$(adb shell dumpsys activity activities) && ! grep -q 'mKeyguardShowing=true' <<<"$now"; }
 # Whether the phone is done starting, and its own lock screen gone. That one can come up late, and would cover the app
 settled() {
-  local now
   [ "$(adb shell am get-started-user-state 0 | tr -d '\r')" = RUNNING_UNLOCKED ] || return 1
   adb shell wm dismiss-keyguard
-  now=$(adb shell dumpsys activity activities) && ! grep -q 'mKeyguardShowing=true' <<<"$now"
+  no_lock_screen
 }
 # Flight mode, no copy of the app, and the phone's log on its way to out/
 begin() {
