@@ -245,22 +245,23 @@ void main() {
     channel.loaded(records: true);
     final early = expectLater(engine.get('/api/early'), failed('No space.')); // still waits for ready
     final opening = expectLater(engine.open(['a2V5']), failed('No space.'));
+    final restoring = expectLater(engine.restore('Ten words'), failed('No space.'));
     await pumpEventQueue();
     channel.say({'event': 'failed', 'said': 'No space.'});
-    await Future.wait([early, opening]);
-    channel.answer(channel.sent.single.$1['id'], 200, {}); // too late
+    await Future.wait([early, opening, restoring]);
+    channel.answer(channel.sent.first.$1['id'], 200, {}); // too late
     await expectLater(engine.open(['a2V5']), failed('No space.'));
     await expectLater(engine.restore('Ten words'), failed('No space.'));
-    expect(channel.sent, hasLength(1));
+    expect(channel.sent, hasLength(2));
   });
 
-  test('failed once open: a request under way throws it', () async {
+  test('failed once open: a request under way may have been done, so it says to look', () async {
     await opened();
-    final asked = expectLater(engine.get('/api/me'), failed('No space.'));
+    final asked = expectLater(engine.post('/api/profiles', {'name': 'Zoë'}), failed(brokeSaid));
     await pumpEventQueue();
-    channel.say({'event': 'failed', 'said': 'No space.'});
+    channel.say({'event': 'failed', 'said': failedSaid});
     await asked;
-    await expectLater(engine.get('/api/me'), failed('No space.'));
+    await expectLater(engine.get('/api/me'), failed(failedSaid));
   });
 
   test('failed without words: ready throws failedSaid', () async {

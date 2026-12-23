@@ -73,7 +73,7 @@ class Engine {
   final Channel _channel;
   var _loaded = Completer<Loaded>();
   var _ready = Completer<void>();
-  final _waiting = <int, Completer<Object?>>{}; // by the request's id
+  final _waiting = <int, (String, Completer<Object?>)>{}; // the path and who waits, by the request's id
   late final Timer _tooSlow;
   late final StreamSubscription<Uint8List> _listening;
   int _lastId = 0;
@@ -133,7 +133,8 @@ class Engine {
     if (_failed case final said?) throw EngineFailed(said);
     final id = ++_lastId;
     final head = {'id': id, 'method': method, 'path': path, 'query': query, 'type': 'application/json'};
-    final asked = _waiting[id] = Completer();
+    final asked = Completer<Object?>();
+    _waiting[id] = (path, asked);
     bool sent;
     try {
       sent = _channel.send(pack(head, body));
@@ -147,12 +148,13 @@ class Engine {
     return asked.future;
   }
 
-  /// Given up, for good: whoever waits is told, and whoever asks later.
+  /// Given up, for good: whoever waits is told, and whoever asks later. A request to the engine may have been done all the
+  /// same, so [said], which may say that nothing was changed, isn't for that. Opening and restoring change no record.
   void _fail(String said) {
     _tooSlow.cancel();
     _failed ??= said;
-    for (final asked in _waiting.values) {
-      asked.completeError(EngineFailed(said));
+    for (final (path, asked) in _waiting.values) {
+      asked.completeError(EngineFailed(path.startsWith('/host/') ? said : brokeSaid));
     }
     _waiting.clear();
     if (!_loaded.isCompleted) _loaded.completeError(EngineFailed(said));
@@ -186,7 +188,7 @@ class Engine {
         final said = head['said'];
         _fail(said is String ? said : failedSaid);
       case {'id': final int id}:
-        final asked = _waiting.remove(id);
+        final asked = _waiting.remove(id)?.$2;
         if (asked != null) _answer(asked, head['status'], body);
     }
   }
