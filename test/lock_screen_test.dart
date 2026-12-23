@@ -58,9 +58,7 @@ void main() {
       toPhone.add(call);
       return null;
     });
-    addTearDown(
-      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null),
-    );
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
   }
 
   Future<void> open(WidgetTester tester) async {
@@ -210,7 +208,8 @@ void main() {
   testWidgets('a screen reader is told that it is locked, as of a new page', (tester) async {
     await show(tester);
     final page = find.semantics.byPredicate(
-      (node) => node.flagsCollection.namesRoute && node.flagsCollection.scopesRoute && node.label == 'Sanguity is locked',
+      (node) =>
+          node.flagsCollection.namesRoute && node.flagsCollection.scopesRoute && node.label == 'Sanguity is locked',
     );
     expect(page, findsNothing);
     asker.answer = Asked.no;
@@ -226,9 +225,9 @@ void main() {
     await show(tester);
     await open(tester);
     unawaited(
-      tester.state<NavigatorState>(find.byType(Navigator)).push(
-        MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('Results'))),
-      ),
+      tester
+          .state<NavigatorState>(find.byType(Navigator))
+          .push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('Results')))),
     );
     await tester.pumpAndSettle();
     expect(phoneHandsOverBack(), isTrue);
@@ -237,9 +236,9 @@ void main() {
     // tell the page under the lock
     expect(phoneHandsOverBack(), isFalse);
     unawaited(
-      tester.state<NavigatorState>(find.byType(Navigator, skipOffstage: false)).push(
-        MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('Ferritin, by year'))),
-      ),
+      tester
+          .state<NavigatorState>(find.byType(Navigator, skipOffstage: false))
+          .push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('Ferritin, by year')))),
     );
     await tester.pump();
     expect(phoneHandsOverBack(), isFalse); // still, when a page opens under it
@@ -269,7 +268,10 @@ void main() {
     unawaited(
       showDialog<void>(
         context: tester.element(find.text('Ferritin 12')),
-        builder: (_) => const AlertDialog(title: Text('Note'), content: Material(child: TextField())),
+        builder: (_) => const AlertDialog(
+          title: Text('Note'),
+          content: Material(child: TextField()),
+        ),
       ),
     );
     await tester.pumpAndSettle();

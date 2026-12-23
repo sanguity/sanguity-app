@@ -13,8 +13,16 @@ import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/main.dart';
 import 'package:sanguity_app/phone/phone.dart';
 
-/// scripts/test_iphone.sh takes both out of the app's Documents folder, and puts them back.
-const backupFile = 'backup.sanguity', wordsFile = 'words';
+/// Two backups, the first of which has no password. scripts/test_iphone.sh takes both out of the app's Documents folder, and
+/// puts them back.
+const openFile = 'open.sanguity', lockedFile = 'locked.sanguity';
+
+/// The one that's saved or picked next.
+var backupFile = openFile;
+
+/// Words that no line of an iPhone's own has. scripts/test_iphone.sh reads it here, and looks for its parts in what a run
+/// leaves.
+const password = 'snorvik47quelbast83dromple';
 
 class CopyingPhone implements Phone {
   CopyingPhone(this._documents);
@@ -79,41 +87,44 @@ Future<String> startApp(WidgetTester tester, Asker asker) async {
   return documents;
 }
 
-final _numbered = RegExp(r'^(10|[1-9])\. (.+)$');
-
 extension OnThePhone on WidgetTester {
   Iterable<String> get _texts => widgetList<Text>(find.byType(Text)).map((text) => text.data ?? '');
 
-  /// Waits until the screen has what [finder] looks for, or says what it has instead, but for the ten words.
+  /// Waits until the screen has what [finder] looks for, or says what it has instead, but for the password.
   Future<void> shown(Finder finder, {int seconds = 60}) async {
     final waited = Stopwatch()..start();
     while (finder.evaluate().isEmpty) {
       if (waited.elapsed.inSeconds >= seconds) {
-        final has = _texts.map((text) => text.replaceFirstMapped(_numbered, (at) => '${at[1]}. (a word)'));
-        fail('No ${finder.describeMatch(Plurality.one)} after $seconds s. On the screen: ${has.join(' | ')}');
+        final said = 'No ${finder.describeMatch(Plurality.one)} after $seconds s. On the screen: ${_texts.join(' | ')}';
+        fail(said.replaceAll(password, '(the password)'));
       }
       await pump(const Duration(milliseconds: 100));
     }
   }
 
+  /// Taps it once it takes a tap and has stayed in its place for a second: a page that scrolls by itself, as it does when the
+  /// keyboard comes, takes none.
   Future<void> tapOn(String text) async {
-    await shown(find.text(text));
-    await ensureVisible(find.text(text));
-    await pump(const Duration(seconds: 1)); // the page may still be moving, or the keyboard with it
-    await tap(find.text(text));
+    final it = find.text(text), waited = Stopwatch()..start();
+    await shown(it);
+    await ensureVisible(it);
+    Offset? was;
+    for (var still = 0; still < 10;) {
+      if (waited.elapsed.inSeconds >= 60) fail('"$text" takes no tap, or never stays in its place');
+      await pump(const Duration(milliseconds: 100));
+      final at = it.hitTestable().evaluate().isEmpty ? null : getCenter(it);
+      still = at != null && at == was ? still + 1 : 0;
+      was = at;
+    }
+    await tap(it);
     await pump();
-  }
-
-  /// The ten words on the screen.
-  Future<List<String>> tenWords() async {
-    await shown(find.textContaining(RegExp(r'^10\. ')));
-    return [for (final text in _texts) ?_numbered.firstMatch(text)?[2]];
   }
 
   Future<void> shownHome(String name) async {
     await shown(find.text('Records kept on this phone'), seconds: 120);
     await pump(const Duration(seconds: 1)); // the page over it may still be going
     expect(find.text(name), findsOneWidget);
-    expect(find.byType(TextField), findsNothing); // so the name is the list's
+    // So the name is the list's. Not findsNothing, which says what's in a field
+    expect(find.byType(TextField).evaluate().isEmpty, isTrue, reason: 'there is a text field');
   }
 }

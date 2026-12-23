@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -31,10 +32,17 @@ void main() {
     now = const Duration(hours: 1);
   });
 
-  Future<void> open(WidgetTester tester) async {
+  Future<void> open(WidgetTester tester, {String folder = '/app', bool newProcess = false}) async {
     lock = newLock(asker, () async => now);
     await tester.pumpWidget(
-      SanguityApp(open: world.engine, phone: world, lock: lock, folder: '/app', cache: '/nowhere'),
+      SanguityApp(
+        open: world.engine,
+        phone: world,
+        lock: lock,
+        folder: folder,
+        cache: '/nowhere',
+        newProcess: newProcess,
+      ),
     );
     await tester.pumpAndSettle();
   }
@@ -102,18 +110,148 @@ void main() {
     expect([find.byType(TextField).evaluate(), asker.asked], [isEmpty, 0]);
   });
 
-  testWidgets('a new phone: a backup brought back, without a question', (tester) async {
+  testWidgets('a new phone: I have a backup, and the file: that is all', (tester) async {
     await open(tester);
     await tap(tester, 'I have a backup');
-    expect(find.text('Use the backup instead?'), findsNothing);
-    await tap(tester, 'Choose the file');
     expect(world.pickedTo, '/app/sanguity/tmp/incoming.sanguity');
-    await tester.enterText(find.byType(TextField), 'wrong');
-    await tap(tester, 'Bring them back');
-    expect(find.text('Word 3 is not one.'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'right');
-    await tap(tester, 'Bring them back');
     expect([find.byType(RestoreScreen).evaluate(), find.text('Ben').evaluate().length], [isEmpty, 1]);
+  });
+
+  testWidgets('a backup with a password: asked for once the file is picked', (tester) async {
+    world.filePassword = 'right';
+    await open(tester);
+    await tap(tester, 'I have a backup');
+    expect(find.text('This backup has a password'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'wrong');
+    await tap(tester, 'Open the backup');
+    expect(find.text(wrongSaid), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'right');
+    await tap(tester, 'Open the backup');
+    expect([find.byType(RestoreScreen).evaluate(), find.text('Ben').evaluate().length], [isEmpty, 1]);
+  });
+
+  testWidgets('the file sheet cancelled: Welcome, as it was left, and it can be opened again', (tester) async {
+    world.picks = false;
+    await open(tester);
+    await tester.enterText(find.byType(TextField), 'Zo');
+    await tap(tester, 'I have a backup');
+    expect([find.byType(RestoreScreen).evaluate(), find.text('Zo').evaluate().length], [isEmpty, 1]);
+    expect(world.log.contains('/host/restore'), isFalse);
+    world.picks = true;
+    await tap(tester, 'I have a backup');
+    expect(find.text('Ben'), findsOneWidget);
+  });
+
+  group("the app's copy of the file", () {
+    late File copy;
+    late String folder;
+    setUp(() {
+      final made = Directory.systemTemp.createTempSync('sanguity-app-test-');
+      addTearDown(() => made.deleteSync(recursive: true));
+      folder = made.path;
+      copy = File('$folder/sanguity/tmp/incoming.sanguity')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('Ben');
+    });
+
+    Future<void> back(WidgetTester tester) async {
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(find.byType(RestoreScreen), findsNothing);
+    }
+
+    testWidgets("an ended run's is gone before the engine starts; one picked after that stays", (tester) async {
+      final lock = newLock();
+      final there = <bool>[];
+      Engine engine() {
+        there.add(copy.existsSync());
+        return Engine(FakeChannel());
+      }
+
+      Widget app() => SanguityApp(
+        open: engine,
+        phone: FakePhone(),
+        lock: lock,
+        folder: folder,
+        cache: '/nowhere',
+        newProcess: true,
+      );
+      await tester.pumpWidget(app());
+      expect(copy.existsSync(), isFalse); // on the first screen
+      await tester.pump();
+      expect(there, [false]);
+      copy.writeAsStringSync('Zoë');
+      await tester.pumpWidget(app()); // drawn again
+      await tester.pump();
+      expect(copy.existsSync(), isTrue);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a new screen where the process was kept: it stays, as the engine may be reading it', (tester) async {
+      await open(tester, folder: folder);
+      expect([find.text('I have a backup').evaluate().length, copy.existsSync()], [1, true]);
+    });
+
+    testWidgets("an ended run's that can't be deleted: the app opens", (tester) async {
+      copy.deleteSync();
+      File('${copy.path}/in the way').createSync(recursive: true); // a folder that isn't empty
+      await open(tester, folder: folder, newProcess: true);
+      expect(find.text('I have a backup'), findsOneWidget);
+    });
+
+    testWidgets('refused, and Back: it is there until then, and gone after', (tester) async {
+      world.foreign = true;
+      await open(tester, folder: folder);
+      await tap(tester, 'I have a backup');
+      expect([find.text('Choose another file').evaluate().length, copy.existsSync()], [1, true]);
+      await back(tester);
+      expect(copy.existsSync(), isFalse);
+    });
+
+    testWidgets('the sheet cancelled: one that is there is an earlier screen\'s, which the engine may be reading', (
+      tester,
+    ) async {
+      world.picks = false;
+      await open(tester, folder: folder);
+      await tap(tester, 'I have a backup');
+      expect([find.byType(RestoreScreen).evaluate(), copy.existsSync()], [isEmpty, true]);
+    });
+
+    testWidgets('its password is not typed after all: gone', (tester) async {
+      world.filePassword = 'right';
+      await open(tester, folder: folder);
+      await tap(tester, 'I have a backup');
+      expect(copy.existsSync(), isTrue);
+      await back(tester);
+      expect(copy.existsSync(), isFalse);
+    });
+
+    testWidgets('busy to the end: the engine may be reading it for an earlier screen, so it stays, also after another '
+        'visit', (tester) async {
+      world.noRestore = (409, {'detail': 'Busy.', 'why': 'busy'});
+      await open(tester, folder: folder);
+      await tap(tester, 'I have a backup');
+      await tester.pump(const Duration(seconds: 61));
+      await tester.pumpAndSettle();
+      expect(find.text('Try again'), findsOneWidget);
+      await back(tester);
+      expect(copy.existsSync(), isTrue);
+      world.picks = false;
+      await tap(tester, 'I have a backup');
+      expect([find.byType(RestoreScreen).evaluate(), copy.existsSync()], [isEmpty, true]);
+    });
+
+    testWidgets('the engine says that it failed in the middle: it may still be at it, so it stays', (tester) async {
+      world.restoring = Completer();
+      await open(tester, folder: folder);
+      await tester.ensureVisible(find.text('I have a backup'));
+      await tester.tap(find.text('I have a backup'));
+      await tester.pumpAndSettle();
+      expect(copy.existsSync(), isTrue);
+      world.fail();
+      await tester.pumpAndSettle();
+      expect([find.byType(CouldntOpenScreen).evaluate().length, copy.existsSync()], [1, true]);
+    });
   });
 
   testWidgets('no key: the question first, and a no changes nothing', (tester) async {
@@ -122,25 +260,28 @@ void main() {
     expect(find.text("The key to your records isn't on this phone"), findsOneWidget);
     await tap(tester, 'I have a backup');
     await tap(tester, 'Cancel');
-    expect([find.byType(RestoreScreen).evaluate(), world.data!.names], [isEmpty, ['Zoë']]);
+    expect(
+      [world.pickedTo, find.byType(RestoreScreen).evaluate(), world.data!.names],
+      [
+        null,
+        isEmpty,
+        ['Zoë'],
+      ],
+    );
     await tap(tester, 'I have a backup');
     await tap(tester, 'Use the backup');
-    await tap(tester, 'Choose the file');
-    await tester.enterText(find.byType(TextField), 'right');
-    await tap(tester, 'Bring them back');
     expect(find.text('Ben'), findsOneWidget);
   });
 
-  testWidgets('no key, and a backup whose keys open the records here: they show, and Home says why, once', (tester) async {
+  testWidgets('no key, and a backup whose keys open the records here: they show, and Home says why, once', (
+    tester,
+  ) async {
     world
       ..data = Kept(key, ['Zoë'])
       ..fileKeys = [key];
     await open(tester);
     await tap(tester, 'I have a backup');
     await tap(tester, 'Use the backup');
-    await tap(tester, 'Choose the file');
-    await tester.enterText(find.byType(TextField), 'right');
-    await tap(tester, 'Bring them back');
     expect([find.text('Zoë').evaluate().length, find.text(keptSaid).evaluate().length, asker.asked], [1, 1, 0]);
     expect(
       tester.getTopLeft(find.text('Make a backup')).dy, // the part about backups is there too
@@ -195,6 +336,7 @@ void main() {
   });
 
   testWidgets('two quick taps on "I have a backup" open one screen', (tester) async {
+    world.picking = Completer();
     await open(tester);
     await tester.ensureVisible(find.text('I have a backup'));
     await tester.pump();
@@ -251,48 +393,49 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Zo'), findsOneWidget);
 
+    world.filePassword = 'right';
     await tap(tester, 'I have a backup');
-    await tap(tester, 'Choose the file');
     await tester.enterText(find.byType(TextField), 'right');
     await away(tester);
     expect(find.text('right'), findsOneWidget);
-    await tap(tester, 'Bring them back');
+    await tap(tester, 'Open the backup');
     expect(find.text('Ben'), findsOneWidget);
   });
 
-  testWidgets('locked while the file is picked: Unlock first, then the same screen with the file and what was typed', (
-    tester,
-  ) async {
-    await open(tester);
-    await tap(tester, 'I have a backup');
-    await tap(tester, 'Choose the file');
-    await tester.enterText(find.byType(TextField), 'right');
-    final picking = world.picking = Completer();
-    await tap(tester, 'Choose the file');
-    asker.answer = Asked.no;
-    await away(tester);
-    picking.complete();
-    await tester.pumpAndSettle();
-    expect([lock.state, find.text('right').evaluate()], [LockState.locked, isEmpty]);
-    asker.answer = Asked.yes;
-    await tap(tester, 'Unlock');
-    expect(find.text('right'), findsOneWidget);
-    await tap(tester, 'Bring them back');
-    expect(find.text('Ben'), findsOneWidget);
-  });
+  testWidgets(
+    'locked while the file is picked: it is brought back once it is unlocked, with nothing said to be wrong',
+    (tester) async {
+      await open(tester);
+      final picking = world.picking = Completer();
+      await tester.ensureVisible(find.text('I have a backup'));
+      await tester.pump();
+      await tester.tap(find.text('I have a backup'));
+      await tester.tap(find.text('I have a backup')); // twice is once
+      await tester.pumpAndSettle();
+      asker.answer = Asked.no;
+      await appIs(AppLifecycleState.paused);
+      now += const Duration(hours: 1);
+      world.unreadable = true; // as an iPhone's key is, to an app that isn't in front
+      picking.complete();
+      await tester.pump();
+      world.unreadable = false;
+      await appIs(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect([lock.state, world.log.contains('/host/restore')], [LockState.locked, false]);
+      asker.answer = Asked.yes;
+      await tap(tester, 'Unlock');
+      expect([find.byType(RestoreScreen).evaluate(), find.text('Ben').evaluate().length], [isEmpty, 1]);
+      expect(world.log.where((step) => step == '/host/restore'), hasLength(1));
+    },
+  );
 
-  testWidgets('Home: a backup is made from there, and the phone behind it is asked for the words', (tester) async {
+  testWidgets('Home: a backup is made from there, with one tap', (tester) async {
     world
       ..data = Kept(key, ['Ben'])
       ..keys = KeyThere([key]);
     await open(tester);
     expect(find.text('Backup: none yet'), findsOneWidget);
     await tap(tester, 'Make a backup');
-    expect(find.text('1. apple'), findsOneWidget);
-    await tap(tester, "I've written them down");
-    await tester.enterText(find.byType(TextField).first, 'stone');
-    await tester.enterText(find.byType(TextField).last, 'horse');
-    await tap(tester, 'Check');
     expect(find.textContaining('Saved on 23 December'), findsOneWidget);
     expect(
       [world.savedFrom.single, find.text('Ben').evaluate().length],

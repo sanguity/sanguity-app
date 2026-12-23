@@ -40,7 +40,12 @@ void main() {
   test("only the phone's own word is taken for no key", () async {
     answers(() => null);
     expect(await phone.readKeys(), isA<KeyNone>());
-    for (final odd in ['', 'not a key', '$one\n', base64.encode([1, 2, 3])]) {
+    for (final odd in [
+      '',
+      'not a key',
+      '$one\n',
+      base64.encode([1, 2, 3]),
+    ]) {
       answers(() => odd);
       expect(await phone.readKeys(), isA<KeyUnreadable>());
     }
@@ -54,7 +59,12 @@ void main() {
     answers(() => null);
     await phone.keepKeys([one, two]);
     expect(asked.single.arguments, {'text': '$one\n$two'});
-    for (final odd in [<String>[], [''], [one, 'not a key'], ['$one\n$two']]) {
+    for (final odd in [
+      <String>[],
+      [''],
+      [one, 'not a key'],
+      ['$one\n$two'],
+    ]) {
       await expectLater(phone.keepKeys(odd), throwsArgumentError);
     }
     expect(asked, hasLength(1));

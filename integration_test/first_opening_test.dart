@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sanguity_app/main.dart' as app;
 import 'package:sanguity_app/phone/phone.dart';
 
+import 'around.dart' show OnThePhone;
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -35,9 +37,7 @@ void main() {
     await shown('Who are these records for?', const Duration(seconds: 90));
     expect(find.text('Welcome to Sanguity'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'Zoë 🌻');
-    await tester.ensureVisible(find.text('Start'));
-    await tester.pump(const Duration(seconds: 1)); // the keyboard may come up, and the page with it
-    await tester.tap(find.text('Start'));
+    await tester.tapOn('Start');
     await shown('Records kept on this phone', const Duration(seconds: 30));
     expect(find.byType(TextField), findsNothing); // so the name is the list's, not the field's
     expect(

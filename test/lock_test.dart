@@ -263,9 +263,43 @@ void main() {
     final limit = Duration(minutes: after.inMinutes == 15 ? 15 : 5);
     for (final answer in [Asked.yes, Asked.no]) {
       for (final comes in [resumed, inactive, paused]) {
-        test('${answer.name}, held back, comes ${comes.name}, away for ${limit.inMinutes} min, lock after ${after.inMinutes}',
-            () async {
-          for (final (away, counts) in [(limit - const Duration(milliseconds: 1), true), (limit, false)]) {
+        test(
+          '${answer.name}, held back, comes ${comes.name}, away for ${limit.inMinutes} min, lock after ${after.inMinutes}',
+          () async {
+            for (final (away, counts) in [(limit - const Duration(milliseconds: 1), true), (limit, false)]) {
+              drop();
+              final up = asker.up = Completer();
+              asker.asked = 0;
+              final lock = make();
+              await lock.setAfter(after);
+              unawaited(lock.start(needed: true));
+              await pumpEventQueue();
+              await goes(paused);
+              now += away;
+              await goes(comes);
+              asker
+                ..up = null
+                ..answer = Asked.no;
+              up.complete(answer);
+              await pumpEventQueue();
+              if (!counts && comes != resumed) expect(asker.asked, 1); // only in front
+              await goes(resumed);
+              final opens = counts && answer == Asked.yes;
+              expect((lock.state, asker.asked), (opens ? LockState.open : LockState.locked, counts ? 1 : 2));
+            }
+          },
+        );
+      }
+    }
+  }
+
+  for (final after in [Duration.zero, const Duration(minutes: 1)]) {
+    for (final typing in [const Duration(seconds: 70), const Duration(minutes: 4)]) {
+      test(
+        '${typing.inSeconds} s on the passcode screen, lock after ${after.inMinutes}: in at the first try',
+        () async {
+          // Android 9 and 10: the screen hides the app, and the answer comes after the return or just before it
+          for (final comes in [resumed, inactive]) {
             drop();
             final up = asker.up = Completer();
             asker.asked = 0;
@@ -274,44 +308,15 @@ void main() {
             unawaited(lock.start(needed: true));
             await pumpEventQueue();
             await goes(paused);
-            now += away;
+            now += typing;
             await goes(comes);
-            asker
-              ..up = null
-              ..answer = Asked.no;
-            up.complete(answer);
+            up.complete(Asked.yes);
             await pumpEventQueue();
-            if (!counts && comes != resumed) expect(asker.asked, 1); // only in front
             await goes(resumed);
-            final opens = counts && answer == Asked.yes;
-            expect((lock.state, asker.asked), (opens ? LockState.open : LockState.locked, counts ? 1 : 2));
+            expect((lock.state, asker.asked), (LockState.open, 1));
           }
-        });
-      }
-    }
-  }
-
-  for (final after in [Duration.zero, const Duration(minutes: 1)]) {
-    for (final typing in [const Duration(seconds: 70), const Duration(minutes: 4)]) {
-      test('${typing.inSeconds} s on the passcode screen, lock after ${after.inMinutes}: in at the first try', () async {
-        // Android 9 and 10: the screen hides the app, and the answer comes after the return or just before it
-        for (final comes in [resumed, inactive]) {
-          drop();
-          final up = asker.up = Completer();
-          asker.asked = 0;
-          final lock = make();
-          await lock.setAfter(after);
-          unawaited(lock.start(needed: true));
-          await pumpEventQueue();
-          await goes(paused);
-          now += typing;
-          await goes(comes);
-          up.complete(Asked.yes);
-          await pumpEventQueue();
-          await goes(resumed);
-          expect((lock.state, asker.asked), (LockState.open, 1));
-        }
-      });
+        },
+      );
     }
   }
 
@@ -333,7 +338,10 @@ void main() {
   });
 
   test('asking again: a yes that comes late is none', () async {
-    for (final (away, counts) in [(const Duration(minutes: 4, seconds: 59), true), (const Duration(minutes: 5), false)]) {
+    for (final (away, counts) in [
+      (const Duration(minutes: 4, seconds: 59), true),
+      (const Duration(minutes: 5), false),
+    ]) {
       drop();
       asker.answer = Asked.yes;
       final lock = await started();
@@ -509,7 +517,9 @@ void main() {
     asker
       ..hasLock = true
       ..answer = Asked.no;
-    await away(const Duration(seconds: 10)); // set up in the phone's settings: the home screen no longer says there's none
+    await away(
+      const Duration(seconds: 10),
+    ); // set up in the phone's settings: the home screen no longer says there's none
     expect((lock.state, lock.phoneHasLock), (LockState.open, true));
     expect((await started()).state, LockState.locked);
   });
@@ -575,7 +585,16 @@ void main() {
   });
 
   test('a damaged settings file means 1 minute', () {
-    for (final text in ['', '{', '[]', '{}', '{"after": "0"}', '{"after": -1}', '{"after": 999999}', '{"after": null}']) {
+    for (final text in [
+      '',
+      '{',
+      '[]',
+      '{}',
+      '{"after": "0"}',
+      '{"after": -1}',
+      '{"after": 999999}',
+      '{"after": null}',
+    ]) {
       settings.writeAsStringSync(text);
       expect(make().after, const Duration(minutes: 1), reason: text);
     }

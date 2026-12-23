@@ -100,12 +100,12 @@ class Engine {
     await _send('POST', '/host/open', body: utf8.encode(jsonEncode({'keys': keys})));
   }
 
-  /// Brings back the backup at sanguity/tmp/incoming.sanguity with its ten [words]: its keys, for [open] once they're
-  /// kept, and whether they open the records on the phone already, which were then kept in the backup's place. The engine
-  /// isn't open after it, nor after most refusals; what was on the phone is as it was until [open].
-  Future<({List<String> keys, bool kept})> restore(String words) async {
+  /// Brings back the backup at sanguity/tmp/incoming.sanguity, with the [password] typed if it has one: its keys, for
+  /// [open] once they're kept, and whether they open the records on the phone already, which were then kept in the backup's
+  /// place. The engine isn't open after it, nor after most refusals; what was on the phone is as it was until [open].
+  Future<({List<String> keys, bool kept})> restore([String? password]) async {
     await loaded;
-    final answer = await _send('POST', '/host/restore', body: utf8.encode(jsonEncode({'words': words})));
+    final answer = await _send('POST', '/host/restore', body: utf8.encode(jsonEncode({'password': password})));
     if (answer case {'keys': final List<Object?> keys, 'kept': final bool kept}
         when keys.isNotEmpty && keys.every((key) => key is String)) {
       return (keys: keys.cast<String>(), kept: kept);
@@ -119,6 +119,9 @@ class Engine {
 
   /// As [get].
   Future<Object?> post(String path, Object? json) async => _ask('POST', path, body: utf8.encode(jsonEncode(json)));
+
+  /// As [get].
+  Future<Object?> delete(String path) => _ask('DELETE', path);
 
   void close() {
     if (_closed) return;

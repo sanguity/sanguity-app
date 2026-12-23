@@ -29,7 +29,8 @@ Future<bool> sureToUseBackup(BuildContext context) async =>
         scrollable: true,
         title: const Text('Use the backup instead?'),
         content: const Text(
-          "The records on this phone can't be opened. The backup takes their place, and they're deleted.",
+          "The records on this phone can't be opened. A backup of them opens them again. Any other backup takes their "
+          "place, and they're deleted.",
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),

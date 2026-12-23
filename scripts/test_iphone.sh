@@ -10,15 +10,19 @@ out=out; log=$out/iphone-log.txt
 summary=${GITHUB_STEP_SUMMARY:-/dev/null}
 mkdir -p $out
 phone=
-private=   # set while the screen may show the recovery phrase: no picture is taken then
+private=   # set while the screen may show the backup's password: no picture is taken then
+# The parts of that password, as a pattern
+secret=$(sed -nE "s/^const password = '([a-z0-9]+)';$/\1/p" integration_test/around.dart | sed -E 's/[0-9]+/|/g')
 
 fail() {
   echo "FAIL: $*" >&2
   [ -z "$phone" ] || [ -n "$private" ] || xcrun simctl io "$phone" screenshot $out/failed.png || true
   echo "The app's last lines in the log:" >&2
-  tail -40 "$log" >&2 || true
+  tail -40 "$log" | without_secret >&2 || true
   exit 1
 }
+# (By bytes, as every search here: a Mac's sed and grep can give up on some that are no text)
+without_secret() { LC_ALL=C perl -pe "s/(?:$secret)/(the password)/gi"; }
 # until_so <seconds> <what for> <command...>: waits until the command succeeds
 until_so() {
   local end=$((SECONDS + $1)) seconds=$1 what=$2; shift 2
@@ -37,12 +41,33 @@ xcrun() {
   return $status
 }
 
+# search <limit in s> <grep's options, pattern and files...>: grep's own answer. Only 1 says that it isn't there; more than
+# that is a file that couldn't be read, or 142, the limit
+search() { local limit=$1; shift; within "$limit" env LC_ALL=C grep -a "$@"; }
+# drop <pattern>: deletes what out/ has with it, or what can't be searched for it, as out/ goes to GitHub. False if there was any
+drop() {
+  local said status bad=
+  for said in "$out"/*.txt; do
+    [ -e "$said" ] || continue
+    status=0; search 120 -qiE "$1" "$said" || status=$?
+    case $status in
+      1) continue ;;
+      0) echo "$said had the password or a profile's name. It was deleted" ;;
+      *) echo "$said couldn't be searched for the password. It was deleted" ;;
+    esac
+    rm -f "$said"; bad=yes
+  done
+  [ -z "$bad" ]
+}
+
 readies() { grep -c 'sanguity: ready' "$log" || true; }
 more_readies_than() { [ "$(readies)" -gt "$1" ]; }
 
 # The test's build takes the place of this one, which is put back at the end, for the next run
 built=$(mktemp -d)/Runner.app
 cp -R build/ios/iphonesimulator/Runner.app "$built"
+
+[[ "$secret" =~ ^[a-z]+(\|[a-z]+)+$ ]] || fail "the backup's password isn't where it's looked for"
 
 phone=$(xcrun simctl list devices available -j | python3 -c "
 import json, re, sys
@@ -60,8 +85,18 @@ xcrun simctl uninstall "$phone" $app || true   # with its records, from another 
 follow_log() { (exec xcrun simctl spawn "$phone" log stream --style compact --predicate 'process == "Runner"') >> "$log" 2>&1 & logging=$!; }
 : > "$log"
 follow_log
-carried=$(mktemp -d)   # a backup and its ten words. Not in out/, which anyone can get from GitHub
-trap 'kill $logging 2>/dev/null || true; rm -rf "$carried" build/ios/iphonesimulator/Runner.app; cp -R "$built" build/ios/iphonesimulator/' EXIT
+carried=$(mktemp -d)   # the two backups. Not in out/, which anyone can get from GitHub
+# However the script ends, unless it's killed outright, what it leaves was searched
+ended() {
+  local clean=0
+  kill "$logging" 2>/dev/null || true
+  for _ in {1..20}; do kill -0 "$logging" 2>/dev/null || break; sleep 0.5; done   # it may still write
+  drop "$secret" >&2 || clean=1   # first: the rest can fail
+  rm -rf "$carried" build/ios/iphonesimulator/Runner.app || true
+  cp -R "$built" build/ios/iphonesimulator/ || true
+  [ $clean = 0 ] || exit 1
+}
+trap ended EXIT
 until_so 60 "the simulated iPhone's log" test -s "$log"
 
 # shellcheck source=scripts/env.sh
@@ -114,27 +149,57 @@ xcrun simctl uninstall "$phone" $app
 xcrun simctl keychain "$phone" reset
 in_the_app first_opening_test   # its records stay, so the openings below show the profile it made
 
+# kept_in <what> <folder>: fails if the password can be read in a file there, or if one couldn't be searched. False if the
+# folder isn't there, or has no file of SQLite's, so that nothing was searched. A file may go away meanwhile, so an error is
+# tried again
+kept_in() {
+  local what=$1 folder=$2 try status has
+  [ -d "$folder" ] || return 1
+  for try in 1 2 3; do
+    status=0; has=$(search 120 -rlF -D skip 'SQLite format 3' "$folder" 2>&1) || status=$?
+    [ $status != 1 ] || return 1
+    if [ $status = 0 ]; then
+      has=$(search 120 -rliE -D skip "$secret" "$folder" 2>&1) || status=$?
+      [ $status != 0 ] || fail "the password can be read in $what: $has"
+      [ $status != 1 ] || { echo "The password can't be read in $what"; return 0; }
+    fi
+    echo "Try $try to search $what ended with $status: $has"
+    sleep 2
+  done
+  fail "$what couldn't be searched for the password"
+}
+search_kept() {
+  xcrun simctl terminate "$phone" $app 2>/dev/null || true   # so that its files stand still
+  kept_in "the app's files" "$(xcrun simctl get_app_container "$phone" $app data)" || fail "the app's files weren't found"
+  # Where they are is Xcode's own affair, so it's only said if they aren't there
+  kept_in "the keychain's files" "$HOME/Library/Developer/CoreSimulator/Devices/$phone/data/Library/Keychains" \
+    || echo "The simulated iPhone's keychain has no files where they were looked for, so nobody searched them" | tee -a "$summary"
+}
+
 echo "== A backup, and the app removed and installed again"
 documents() { echo "$(xcrun simctl get_app_container "$phone" $app data)/Documents"; }
 xcrun simctl uninstall "$phone" $app
 xcrun simctl keychain "$phone" reset
-before_phrase=$(wc -c < "$log" | tr -d ' ')
 private=yes
 in_the_app backup_make_test
 from=$(documents)
-cp "$from/backup.sanguity" "$from/words" "$carried/"
-[ "$(tail -c 8 "$carried/backup.sanguity")" = SGPHONE1 ] || fail "what was saved isn't a whole backup"
+cp "$from/open.sanguity" "$from/locked.sanguity" "$carried/"
+for file in open locked; do
+  [ "$(tail -c 8 "$carried/$file.sanguity")" = SGPHONE2 ] || fail "$file.sanguity isn't a whole backup"
+done
+search_kept   # the records and one of the backups have it now, sealed
 xcrun simctl uninstall "$phone" $app
 xcrun simctl install "$phone" "$built"
 to=$(documents)
-[ ! -e "$to/words" ] || fail "the app's folder wasn't removed with it"
+[ ! -e "$to/open.sanguity" ] || fail "the app's folder wasn't removed with it"
 mkdir -p "$to"
-cp "$carried/backup.sanguity" "$carried/words" "$to/"
+cp "$carried"/*.sanguity "$to/"
 in_the_app backup_restore_test
 xcrun simctl keychain "$phone" reset   # the records stay, and nothing on the phone opens them
 called=backup_restore_test-records-there in_the_app backup_restore_test --dart-define=RECORDS_THERE=true
 private=
-rm "$(documents)/words" "$(documents)/backup.sanguity"
+rm "$(documents)"/*.sanguity
+search_kept
 
 echo "== The app itself, with the records that were brought back"
 xcrun simctl install "$phone" "$built"
@@ -183,9 +248,12 @@ with_a_face() {
 }
 with_a_face || fail "the simulated iPhone couldn't be given a face"
 
-python3 scripts/find_phrase.py "$carried/words" "$log" "$before_phrase" $out/first_opening_test.txt $out/backup_make_test.txt \
-  $out/backup_restore_test.txt $out/backup_restore_test-records-there.txt \
-  || fail "the recovery phrase or a name was logged, or it can't be told"
+echo "== The password and the names, in what's kept of this run"
+# The phone's log, and what flutter said during each test, where the app's own prints go meanwhile
+for said in "$log" $out/{first_opening_test,backup_make_test,backup_restore_test,backup_restore_test-records-there}.txt; do
+  grep -q 'sanguity: ready' "$said" || fail "$said doesn't have the app's own lines, so looking in it shows nothing"
+done
+drop "$secret|zoë|ada test" || fail "the password or a name was logged, or it can't be told"
 
 versions=$(grep -oE 'Python 3\.[0-9.]+, SQLite .*' "$log" | tail -1) || fail "the engine's versions aren't in the log"
 { echo; echo "$versions"; echo; echo "Nothing checks what the iPhone's pictures show: look at them (iphone-run)."; } | tee -a "$summary"

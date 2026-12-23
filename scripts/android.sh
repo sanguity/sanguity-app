@@ -5,9 +5,9 @@ app=com.sanguity.app
 out=out; log=$out/logcat.txt
 summary=${GITHUB_STEP_SUMMARY:-/dev/null}
 mkdir -p $out
-screen=$(mktemp)      # what the screen says. Not in out/, which anyone can get from GitHub: it may be the recovery phrase
-words=()              # the recovery phrase, once it was read off the screen: never in what's printed
-private=              # set while the screen may show the phrase: no picture is taken then
+screen=$(mktemp)      # what the screen says. Not in out/, which anyone can get from GitHub: it may be the backup's password
+secret=               # a pattern for the parts of the backup's password, where a script has one: never in what's printed
+private=              # set while the screen may show the password: no picture is taken then
 
 fail() {
   echo "FAIL: $*" >&2
@@ -16,7 +16,7 @@ fail() {
   on_the_screen >&2
   [ -n "$private" ] || adb exec-out screencap -p > $out/failed.png || true
   echo "The app's last lines in the phone's log:" >&2
-  grep -E " (flutter|flet.python|E AndroidRuntime|F libc|F DEBUG|ActivityManager) *: " "$log" 2>/dev/null | tail -40 | without_words >&2 || true
+  grep -E " (flutter|flet.python|E AndroidRuntime|F libc|F DEBUG|ActivityManager) *: " "$log" 2>/dev/null | tail -40 | without_secret >&2 || true
   exit 1
 }
 # Every adb command has a limit: $limit, or 60 s. One that's hung can't be waited for by until_so.
@@ -47,22 +47,31 @@ behind() { local now; now=$(adb shell dumpsys activity activities) && ! grep -q 
 # done when it isn't, and that one would be read again
 look() {
   adb shell "rm -f /sdcard/screen.xml; uiautomator dump /sdcard/screen.xml >/dev/null 2>&1 && cat /sdcard/screen.xml" 2>/dev/null \
-    | sed 's/></>\n</g' > "$screen" || true
+    | tr '\n' ' ' | sed 's/></>\n</g' > "$screen" || true
   # The app never needs any. Said once: fail looks at the screen again
   if [ -z "${asked:-}" ] && grep -qE 'package="[^"]*(permissioncontroller|packageinstaller)"' "$screen"; then
     asked=yes
     fail "Android asks whether to allow the app something"
   fi
+  # A password manager's offer to save the password is turned down, and whoever looked looks again
+  if grep -q 'id/autofill_save_no"' "$screen"; then
+    ! place 'id/autofill_save_no"' || adb shell input tap "$x" "$y" || true
+    : > "$screen"
+  fi
 }
-# What comes in, without the words of a recovery phrase
-without_words() {
-  local hide='s/^((10|[1-9])\. ).+/\1(a word)/' word
-  for word in ${words[@]+"${words[@]}"}; do hide="$hide; s/$word/(a word)/gI"; done
-  sed -E "$hide"
+# What comes in, without the parts of the password
+without_secret() { if [ -n "$secret" ]; then LC_ALL=C sed -E "s/($secret)[0-9]*/(the password)/gI"; else cat; fi; }
+# lacks <file> <grep's options and pattern...>: whether none of it is there. Only grep's own 1 says so: a file that couldn't be
+# searched fails. (By bytes, as a log can hold some that are no text)
+lacks() {
+  local file=$1 status=0; shift
+  LC_ALL=C grep -qa "$@" "$file" || status=$?
+  [ $status -le 1 ] || fail "$file couldn't be searched"
+  [ $status = 1 ]
 }
 # What the last look saw, for people to read
 on_the_screen() {
-  sed -nE 's/.* text="([^"]*)".* content-desc="([^"]*)".*/\1\n\2/p' "$screen" | sed '/^$/d' | without_words | sed 's/^/  /'
+  sed -nE 's/.* text="([^"]*)".* content-desc="([^"]*)".*/\1\n\2/p' "$screen" | sed '/^$/d' | without_secret | sed 's/^/  /'
 }
 says() {
   look
@@ -73,9 +82,10 @@ says() {
   local text; for text in "$@"; do grep -qF "\"$text\"" "$screen" || return 1; done
 }
 # find_part <pattern> [which]: $x and $y are the middle of the first part of the screen that has it, or of the second...
-find_part() {
+find_part() { look; place "$@"; }
+# place: as find_part, on the screen as it was at the last look
+place() {
   local box
-  look
   box=$(grep -E "$1" "$screen" | sed -n "${2:-1}p" | sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p')
   [ -n "$box" ] || return 1
   # shellcheck disable=SC2086
@@ -114,12 +124,12 @@ on_screen() {
 }
 
 offline() { local net; net=$(adb shell dumpsys connectivity) && grep -q 'Active default network: none' <<<"$net"; }
+no_lock_screen() { local now; now=$(adb shell dumpsys activity activities) && ! grep -q 'mKeyguardShowing=true' <<<"$now"; }
 # Whether the phone is done starting, and its own lock screen gone. That one can come up late, and would cover the app
 settled() {
-  local now
   [ "$(adb shell am get-started-user-state 0 | tr -d '\r')" = RUNNING_UNLOCKED ] || return 1
   adb shell wm dismiss-keyguard
-  now=$(adb shell dumpsys activity activities) && ! grep -q 'mKeyguardShowing=true' <<<"$now"
+  no_lock_screen
 }
 # Flight mode, no copy of the app, and the phone's log on its way to out/
 begin() {
@@ -139,7 +149,22 @@ begin() {
   # Without the lines this script causes itself: uiautomator logs parts of the screen, whatever they say, and Android 17's
   # adbd each command it's sent, with what it types
   (exec adb logcat -v epoch '*:V' AccessibilityNodeInfoDumper:S adbd:S) > "$log" & logging=$!
-  trap 'kill $logging 2>/dev/null || true; rm -f "$screen"' EXIT
+  trap ended EXIT
+}
+# However the script ends, unless it's killed outright, out/ goes to GitHub: never with a log that has the password, or
+# that couldn't be searched for it
+ended() {
+  local status=0 why="has the backup's password"
+  kill "$logging" 2>/dev/null || true
+  for _ in {1..20}; do kill -0 "$logging" 2>/dev/null || break; sleep 0.5; done   # it may still write
+  rm -f "$screen"
+  [ -n "$secret" ] && [ -e "$log" ] || return 0
+  LC_ALL=C grep -qaiE "$secret" "$log" || status=$?
+  [ $status != 1 ] || return 0
+  [ $status = 0 ] || why="couldn't be searched for the backup's password"
+  rm -f "$log"
+  echo "FAIL: the phone's log $why, so it was deleted" >&2
+  exit 1
 }
 
 no_crash() {

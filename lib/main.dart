@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:serious_python/bridge.dart';
 
 import 'engine/bridge.dart';
 import 'engine/engine.dart';
@@ -23,7 +24,16 @@ void main() async {
   const phone = RealPhone();
   final folder = await _path(getApplicationSupportDirectory), cache = await _path(getTemporaryDirectory);
   final lock = Lock(PhoneAsker(), phone.sinceStart, File('$folder/lock.json'));
-  runApp(SanguityApp(open: () => saysReady(openEngine()), phone: phone, lock: lock, folder: folder, cache: cache));
+  runApp(
+    SanguityApp(
+      open: () => saysReady(openEngine()),
+      phone: phone,
+      lock: lock,
+      folder: folder,
+      cache: cache,
+      newProcess: _noPythonYet(),
+    ),
+  );
 }
 
 /// Where a folder of the app's own is. Without its main one the app still opens, and says what's wrong: the lock then goes
@@ -33,6 +43,14 @@ Future<String> _path(Future<Directory> Function() folder) async {
     return (await folder()).path;
   } catch (_) {
     return ''; // its words may hold a path
+  }
+}
+
+bool _noPythonYet() {
+  try {
+    return !DartBridge.instance.isPythonInitialized;
+  } catch (_) {
+    return false; // the engine won't open either, and says so
   }
 }
 
@@ -50,6 +68,7 @@ class SanguityApp extends StatefulWidget {
     required this.lock,
     required this.folder,
     required this.cache,
+    this.newProcess = false,
   });
 
   /// Called once, and again for each new try; the engine is closed first, and with the app's screen.
@@ -66,6 +85,10 @@ class SanguityApp extends StatefulWidget {
   /// Another of its own, which no phone puts in a backup; the phone may empty it.
   final String cache;
 
+  /// Whether no Python runs yet in the app's process: no engine reads a file then, and none was picked. Android can close
+  /// the screen and keep the process.
+  final bool newProcess;
+
   @override
   State<SanguityApp> createState() => _SanguityAppState();
 }
@@ -73,10 +96,14 @@ class SanguityApp extends StatefulWidget {
 class _SanguityAppState extends State<SanguityApp> {
   late final _opening = Opening(widget.open, widget.phone, widget.lock);
   bool _backupAsked = false;
+  bool _copyIsDone = false; // the file to bring back was tried from here, and the engine doesn't read it any more
 
   @override
   void initState() {
     super.initState();
+    // Left by a run that ended. Here, as some screens come without the engine's start, which deletes it too, and as a file
+    // can only be picked once Python runs
+    if (widget.newProcess) _deleteCopy();
     _opening.begin();
   }
 
@@ -115,6 +142,9 @@ class _SanguityAppState extends State<SanguityApp> {
     ),
   };
 
+  /// The app's copy of the backup picked.
+  String get _copy => '${widget.folder}/sanguity/tmp/incoming.sanguity';
+
   /// "I have a backup", wherever it's offered. [instead]: of records that are on the phone.
   Future<void> _useBackup(BuildContext context, {bool instead = false}) async {
     if (_backupAsked) return; // a second tap, before the first one's screen is there
@@ -123,14 +153,35 @@ class _SanguityAppState extends State<SanguityApp> {
       if (instead && !await sureToUseBackup(context) || !context.mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => RestoreScreen(
-            pickFile: () => widget.phone.pickFile('${widget.folder}/sanguity/tmp/incoming.sanguity'),
-            useBackup: _opening.useBackup,
-          ),
+          builder: (_) => RestoreScreen(pickFile: () => widget.phone.pickFile(_copy), useBackup: _bringBack),
         ),
       );
+      if (_copyIsDone) _deleteCopy();
     } finally {
       _backupAsked = false;
     }
+  }
+
+  Future<bool> _bringBack(String? password) async {
+    _copyIsDone = false;
+    try {
+      final opened = await _opening.useBackup(password);
+      _copyIsDone = _opening.stage is! CouldntOpen; // else the engine may have been given up on in the middle
+      return opened;
+    } on EngineRefused catch (e) {
+      _copyIsDone = e.why != 'busy'; // that's perhaps with an earlier screen's
+      rethrow;
+    } on PhoneFailed {
+      _copyIsDone = true;
+      rethrow;
+    }
+  }
+
+  /// It holds someone's records, and may hold their key. One that stays is deleted as the app or the engine next starts.
+  void _deleteCopy() {
+    _copyIsDone = false;
+    try {
+      File(_copy).deleteSync();
+    } catch (_) {} // the engine has, there was none, or the phone won't
   }
 }

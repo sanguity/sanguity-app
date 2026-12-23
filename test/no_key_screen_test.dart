@@ -18,9 +18,7 @@ void main() {
     answers.clear();
     await tester.pumpWidget(
       alone(
-        Builder(
-          builder: (context) => NoKeyScreen(useBackup: () async => answers.add(await sureToUseBackup(context))),
-        ),
+        Builder(builder: (context) => NoKeyScreen(useBackup: () async => answers.add(await sureToUseBackup(context)))),
       ),
     );
     await tester.ensureVisible(find.text('I have a backup'));
@@ -47,7 +45,10 @@ void main() {
     await ask(tester);
     expect(find.text('Use the backup instead?'), findsOneWidget);
     expect(
-      find.text("The records on this phone can't be opened. The backup takes their place, and they're deleted."),
+      find.text(
+        "The records on this phone can't be opened. A backup of them opens them again. Any other backup takes their place, "
+        "and they're deleted.",
+      ),
       findsOneWidget,
     );
     await tester.tap(find.text('Use the backup'));

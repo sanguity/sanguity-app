@@ -101,19 +101,32 @@ void main() {
     await engine.ready;
   });
 
-  test("restore gives the backup's keys", () async {
+  test("restore gives the backup's keys, and passes on the password as typed", () async {
     channel.loaded();
-    final restoring = engine.restore('Ten words');
+    final restoring = engine.restore(' Ten  words ');
     await pumpEventQueue();
     final (head, body) = channel.sent.single;
     expect((head['method'], head['path']), ('POST', '/host/restore'));
-    expect(jsonDecode(utf8.decode(body)), {'words': 'Ten words'});
+    expect(jsonDecode(utf8.decode(body)), {'password': ' Ten  words '});
     channel.answer(head['id'], 200, {
       'keys': ['a2V5', 'b2xk'],
       'kept': true,
     });
     final (:keys, :kept) = await restoring;
-    expect([keys, kept], [['a2V5', 'b2xk'], true]);
+    expect(
+      [keys, kept],
+      [
+        ['a2V5', 'b2xk'],
+        true,
+      ],
+    );
+  });
+
+  test('restore without a password says that there is none', () async {
+    channel.loaded();
+    engine.restore().ignore();
+    await pumpEventQueue();
+    expect(jsonDecode(utf8.decode(channel.sent.single.$2)), {'password': null});
   });
 
   test('refused to open: whether a restore is there; not if it does not say', () async {
@@ -132,7 +145,7 @@ void main() {
   test('restore refused, or answered with no keys', () async {
     channel.loaded();
     for (final (status, answer, refusal) in [
-      (400, {'detail': 'Word 3.', 'why': 'words'}, refused(400, 'Word 3.', 'words')),
+      (400, {'detail': 'Not that.', 'why': 'password'}, refused(400, 'Not that.', 'password')),
       (409, {'detail': 'There are records.'}, refused(409, 'There are records.')),
       (507, {'detail': 'No room.'}, refused(507, 'No room.')),
       (200, {'keys': <String>[], 'kept': false}, refused(200, brokeSaid)),
@@ -146,7 +159,7 @@ void main() {
       ),
       (200, null, refused(200, brokeSaid)),
     ]) {
-      final asked = expectLater(engine.restore('Ten words'), refusal, reason: '$answer');
+      final asked = expectLater(engine.restore(), refusal, reason: '$answer');
       await pumpEventQueue();
       channel.answer(channel.sent.last.$1['id'], status, answer);
       await asked;
@@ -195,6 +208,15 @@ void main() {
       ['é'],
       null,
     ]);
+  });
+
+  test('delete: no body, and the answer comes back', () async {
+    final asked = engine.delete('/api/phone/backup/password');
+    await opened();
+    final (head, body) = channel.sent.single;
+    expect([head['method'], head['path'], body], ['DELETE', '/api/phone/backup/password', isEmpty]);
+    channel.answer(head['id'], 200, {'password': false});
+    expect(await asked, {'password': false});
   });
 
   test('answers reach their own askers in any order', () async {
@@ -246,7 +268,7 @@ void main() {
         engine.loaded,
         engine.ready,
         engine.open(['a2V5']),
-        engine.restore('x'),
+        engine.restore(),
       ])
         expectLater(future, failed('No space.')),
     ];
@@ -261,13 +283,13 @@ void main() {
     channel.loaded(records: true);
     final early = expectLater(engine.get('/api/early'), failed('No space.')); // still waits for ready
     final opening = expectLater(engine.open(['a2V5']), failed('No space.'));
-    final restoring = expectLater(engine.restore('Ten words'), failed('No space.'));
+    final restoring = expectLater(engine.restore(), failed('No space.'));
     await pumpEventQueue();
     channel.say({'event': 'failed', 'said': 'No space.'});
     await Future.wait([early, opening, restoring]);
     channel.answer(channel.sent.first.$1['id'], 200, {}); // too late
     await expectLater(engine.open(['a2V5']), failed('No space.'));
-    await expectLater(engine.restore('Ten words'), failed('No space.'));
+    await expectLater(engine.restore(), failed('No space.'));
     expect(channel.sent, hasLength(2));
   });
 

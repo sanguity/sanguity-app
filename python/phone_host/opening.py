@@ -3,17 +3,18 @@
   POST /host/open      {"keys": [base64, the current one first]}; {} once it's open, or 503 with why: "space", "key" (not on
                        this phone, or not these records'), "newer" (records a newer version made) or "failed"; and with
                        restored: whether a backup brought back is there now that hasn't opened yet
-  POST /host/restore   {"words"}, with the file in its place (main.py); {"keys", "kept"}, kept being whether those keys open
-                       the records already here, which then stay; or 400 with why: "words", "file" or "newer"; 409 while the
-                       phone holds records that are open, or, with why "busy", while the engine opens or another restore
-                       runs; 507 with too little room
+  POST /host/restore   {"password": what was typed, or null}, with the file in its place (main.py); {"keys", "kept"}, kept
+                       being whether those keys open the records already here, which then stay; or 400 with why:
+                       "password" (it has one, and this isn't it), "file" or "newer"; 409 while the phone holds records
+                       that are open, or, with why "busy", while the engine opens or another restore runs; 507 with too
+                       little room
 
 One engine runs at a time, and nothing is restored while one opens or runs. An open asked for meanwhile waits its turn, and
 then goes by what it finds: an engine that's open with the same current key is what it asked for. One that's open with
 another key is refused, since the app would take its own for the one the records are kept with. A restore never waits: a
 second one would clear what the first has just brought back.
 
-No key is kept here, and nothing here logs more than an error's type.
+No key or password is kept here, and nothing here logs more than an error's type.
 """
 import asyncio, errno, json, logging, sqlite3
 from base64 import b64decode, b64encode
@@ -54,7 +55,7 @@ def _why_not_open(error):
 def _why_not_restored(error):
     """(status, answer). The engine's own refusals have words for the person."""
     why, said = getattr(error, "why", None), getattr(error, "said", None)
-    if said and why in ("words", "file", "newer"):
+    if said and why in ("password", "file", "newer"):
         return 400, {"detail": said, "why": why}
     if said and getattr(error, "status", None) == 507:
         return 507, {"detail": said}
@@ -166,13 +167,13 @@ class Opening:
 
     async def _restore(self, body):
         try:
-            words = json.loads(body)["words"]
-            if not isinstance(words, str):
-                raise TypeError("the words aren't text")
+            password = json.loads(body)["password"]
+            if not isinstance(password, str | None):
+                raise TypeError("the password isn't text")
             if self._is_open and not await self._put_away():
                 return 409, {"detail": OPEN_RECORDS_SAID}
             self._none_runs()
-            keys, kept = await asyncio.to_thread(self._engine.restore, words)
+            keys, kept = await asyncio.to_thread(self._engine.restore, password)
             return 200, {"keys": [b64encode(k).decode() for k in keys], "kept": kept}
         except BaseException as e:
             if stopping(e):

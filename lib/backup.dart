@@ -1,11 +1,13 @@
-/// Making a backup, from the tap to what came of it, and the recovery phrase on the way. The engine makes the file and keeps
-/// the phrase (server/routes_phone.py); the phone's sheet saves a copy where the person wants it.
+/// Making a backup, from the tap to what came of it, and the password a person may give them. The engine makes the file and
+/// keeps the password (server/routes_phone.py); the phone's sheet saves a copy where the person wants it.
 ///
 ///   - "Saved" is said only if the phone says that the copy was saved, and then the engine that it noted the day.
 ///   - The engine is told what came of one file before it's asked for the next: two of one day have the same name.
+///   - Whether new backups have a password is said before one is made. Where that isn't known, nothing is said of it.
 ///   - The save sheet opens only in front and unlocked, one at a time. Until its answer is in, a note is kept that a save
 ///     was begun, for the next opening to say if the app ends meanwhile.
-///   - The ten words are here only while they show, or while two of them are asked for. Once the app is left they're gone.
+///   - The password is here only while it shows. Once the app is left it's gone. One that's being typed stays in its fields,
+///     as the person may be fetching it from another app.
 library;
 
 import 'dart:async';
@@ -22,15 +24,16 @@ const unfinishedSaid =
 const stillSavingSaid =
     "Your last save hasn't ended yet. Wait a little. If it doesn't end, close Sanguity and open it again to make another "
     'backup.';
-const newWordsSaid = "These words are new. If you wrote down others before, they don't count.";
-const oldFilesSaid = 'These are new words. Backups you saved before still open only with the old ones.';
+const anyoneSaid = 'Anyone with this file can read your records. Save it where only you can get to it.';
+const onlyWithSaid = 'New backups open only with your password.';
+const differSaid = "Those two aren't the same.";
 
 /// What the engine knows of backups.
 class BackupStatus {
-  const BackupStatus({required this.phrase, required this.saved, required this.asks});
+  const BackupStatus({required this.password, required this.saved, required this.asks});
 
-  /// Whether a recovery phrase is kept.
-  final bool phrase;
+  /// Whether a password is kept, so that each new backup opens only with it. It may be one that can't be read.
+  final bool password;
 
   /// The day the last saved one was made.
   final DateTime? saved;
@@ -44,20 +47,15 @@ sealed class BackupStep {}
 
 class AtHome extends BackupStep {}
 
-class ShowsPhrase extends BackupStep {
-  ShowsPhrase(this.words, {this.positions, this.said});
-  final List<String> words;
-
-  /// The two to type back, from 1, of a phrase that isn't kept yet.
-  final List<int>? positions;
-
-  /// What's to be known of these words.
-  final String? said;
+class ShowsPassword extends BackupStep {
+  ShowsPassword(this.password);
+  final String password;
 }
 
-class AsksWords extends BackupStep {
-  AsksWords(this.positions);
-  final List<int> positions;
+/// Takes a new password, the first or another one.
+class SetsPassword extends BackupStep {
+  SetsPassword({required this.another});
+  final bool another;
 }
 
 class Making extends BackupStep {
@@ -93,13 +91,13 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
   final File _note;
 
   BackupStep _step = AtHome();
-  BackupStatus? _status;
+  BackupStatus? _lastStatus;
+  int _statuses = 0; // how many there were, the unknown ones too
   String? _said;
   DateTime? _justSaved;
+  bool _openingIsNews = false;
   bool _busy = false; // one thing at a time
   bool _disposed = false;
-
-  ShowsPhrase? _unconfirmed; // while its two words are asked for, to be shown again
 
   (String, bool)? _untold; // the file the engine waits to hear of, and whether it was saved
   bool _saving = false; // until the phone has answered, also after nobody waits for it any more
@@ -110,7 +108,7 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
 
   late bool _inFront, _away; // [_away]: hidden, and not back in front since
   int _leaves = 0;
-  Future<Duration?>? _leftAt; // the first time since the phone was asked for the words
+  Future<Duration?>? _leftAt; // the first time since the phone was asked for the password
   Completer<void>? _change;
 
   BackupStep get step => _step;
@@ -118,11 +116,20 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
   /// null while the engine hasn't said.
   BackupStatus? get status => _status;
 
+  BackupStatus? get _status => _lastStatus;
+  set _status(BackupStatus? status) {
+    _lastStatus = status;
+    _statuses++;
+  }
+
   /// What went wrong, for the person to read.
   String? get said => _said;
 
   /// The day of the backup that was just saved.
   DateTime? get justSaved => _justSaved;
+
+  /// Whether who can open a new backup has just changed, or wasn't known before.
+  bool get openingIsNews => _openingIsNews;
 
   /// Whether to say that an earlier opening's save may have been cut short.
   bool get unfinished => _unfinished && _noteSeen;
@@ -142,60 +149,92 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
       }
     } catch (_) {} // its words may hold a path
     _changed();
-    return _alone(() async => _status = _readStatus(await _engine.get(_path)));
+    return _alone(() async {
+      try {
+        await _tellDone(); // at once: the file holds the records and their key. Its answer is the status too
+      } catch (_) {} // then before the next one
+      _status ??= _readStatus(await _engine.get(_path));
+    });
   }
 
   /// "Make a backup".
   Future<void> make() => _alone(() async {
     if (_saving) return; // the phone has one sheet at a time
+    if (_status == null) {
+      final now = _status = _readStatus(await _engine.get(_path));
+      if (!now.password) {
+        _openingIsNews = true; // that anyone can: they haven't been told, so the next tap makes it
+        return;
+      }
+    }
     _unfinished = false;
-    final now = _status ??= _readStatus(await _engine.get(_path)); // new words aren't shown without it
-    if (!now.phrase && await _newPhrase()) return;
     await _makeFile();
   });
 
-  /// "I've written them down".
-  void written() {
-    if (_step case ShowsPhrase(:final words, :final positions?, :final said)) {
-      // Not called new once more: they've just been written down, and would seem not to count
-      _unconfirmed = ShowsPhrase(words, positions: positions, said: said == newWordsSaid ? null : said);
-      _show(AsksWords(positions));
+  /// The switch turned on: nothing is set until it's typed.
+  void addPassword() => _setPassword(another: false);
+
+  /// "Change it", from the password shown.
+  void changePassword() {
+    if (_step is ShowsPassword) _setPassword(another: true);
+  }
+
+  void _setPassword({required bool another}) {
+    if (_busy) return;
+    _said = null;
+    _justSaved = null;
+    _openingIsNews = false;
+    _show(SetsPassword(another: another));
+  }
+
+  /// "Save", with what was typed in the two fields. [taken] is called once the engine has it, before the page goes.
+  Future<void> savePassword(String one, String two, {required void Function() taken}) => _alone(() async {
+    if (_step is! SetsPassword) return;
+    if (_trimmed(one) != _trimmed(two)) {
+      _said = differSaid;
+      return;
+    }
+    await _changePassword(() => _engine.post(_passwordPath, {'password': one}));
+    taken();
+    _step = AtHome();
+  });
+
+  /// The engine leaves these spaces out, so they make no difference.
+  static String _trimmed(String typed) => typed.replaceAll(RegExp('^ +| +\$'), '');
+
+  /// "Turn it off".
+  Future<void> dropPassword() => _alone(() => _changePassword(() => _engine.delete(_passwordPath)));
+
+  /// The engine makes the change first and its answer after, so an error may follow a change that was made. Only a 400 says
+  /// that there was none; after any other the status is asked for, and isn't known if that fails too.
+  Future<void> _changePassword(Future<Object?> Function() change) async {
+    final before = _status?.password;
+    try {
+      _status = _readStatus(await change());
+      _openingIsNews = true;
+    } catch (e) {
+      if (e is EngineRefused && e.status == 400) rethrow;
+      try {
+        final now = _status = _readStatus(await _engine.get(_path));
+        _openingIsNews = now.password != before;
+      } catch (_) {
+        _status = null;
+      }
+      rethrow;
     }
   }
 
-  /// "Show the words again": the same, unless the app was left since.
-  Future<void> showAgain() => _alone(() async {
-    if (_step is! AsksWords) return;
-    if (_unconfirmed case final phrase?) {
-      _unconfirmed = null;
-      _step = phrase;
-    } else if (!await _newPhrase()) {
-      _step = AtHome();
-    }
-  });
-
-  /// "Check", with the words typed for the two positions.
-  Future<void> confirm(String w1, String w2) => _alone(() async {
-    if (_step is! AsksWords) return;
-    try {
-      await _engine.post('$_path/phrase/confirm', {'w1': w1, 'w2': w2});
-    } on EngineRefused catch (e) {
-      if (e.status != 409) rethrow;
-      if (await _newPhrase()) return; // it had forgotten them; else they're kept already
-    }
-    _unconfirmed = null;
-    if (_status case final now?) _status = BackupStatus(phrase: true, saved: now.saved, asks: now.asks);
-    await _makeFile();
-  });
-
-  /// "Show my recovery phrase".
-  Future<void> showPhrase() => _alone(() async {
+  /// "Show my password".
+  Future<void> showPassword() => _alone(() async {
     final before = _leaves;
     _leftAt = null;
     if (!await _lock.askAgain() || before != _leaves && !await _isBackSoon()) return;
     final leaves = _leaves;
-    final words = _readWords(await _engine.get('$_path/phrase'));
-    if (!_away && leaves == _leaves) _step = ShowsPhrase(words);
+    final password = switch (await _engine.get(_passwordPath)) {
+      {'password': final String password} => password,
+      _ => throw EngineRefused(200, brokeSaid),
+    };
+    if (!_away && leaves == _leaves) _step = ShowsPassword(password);
   });
 
   /// "Stop waiting": the backup counts as not saved, whatever the phone says after this.
@@ -208,15 +247,7 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
   void back() {
     if (_busy) return;
     _said = null;
-    switch (_step) {
-      case AsksWords() when _unconfirmed != null:
-        final phrase = _unconfirmed!;
-        _unconfirmed = null;
-        _show(phrase);
-      case AsksWords() || ShowsPhrase():
-        _show(AtHome());
-      case AtHome() || Making():
-    }
+    if (_step is! Making) _show(AtHome());
   }
 
   @override
@@ -243,14 +274,7 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
     _leaves++;
     _leftAt ??= _lock.clock();
     _waited?.cancel(); // the save sheet may be in front
-    _unconfirmed = null;
-    switch (_step) {
-      case ShowsPhrase():
-        _show(AtHome());
-      case AsksWords(:final positions):
-        _show(AsksWords(positions)); // a new one, so what was typed is gone too
-      case AtHome() || Making():
-    }
+    if (_step is ShowsPassword) _show(AtHome());
   }
 
   /// Nothing while something else goes on: a second tap. What goes wrong is [said].
@@ -259,6 +283,7 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
     _busy = true;
     _said = null;
     _justSaved = null;
+    _openingIsNews = false;
     _tell();
     try {
       await what();
@@ -277,60 +302,20 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
 
   /// What the engine says by now, on the return. If it doesn't, what it said last stays.
   Future<void> _look() async {
-    final last = _status;
+    final asked = _statuses;
     try {
       final now = _readStatus(await _engine.get(_path));
-      if (!identical(last, _status)) return; // there's a newer one
+      if (asked != _statuses) return; // there's a newer one
+      if (_status == null) _openingIsNews = true;
       _status = now;
       _tell();
     } catch (_) {}
   }
 
-  /// Has new words made, and shows them. False if a phrase is kept already.
-  Future<bool> _newPhrase() async {
-    final leaves = _leaves, hasFiles = _status?.saved != null;
-    final Object? answer;
-    try {
-      answer = await _engine.post('$_path/phrase', const <String, Object?>{});
-    } on EngineRefused catch (e) {
-      if (e.status == 409) return false;
-      rethrow;
-    }
-    final words = _readWords(answer);
-    final positions = switch (answer) {
-      {'positions': [final int one, final int two]} when [one, two].every((n) => n >= 1 && n <= words.length) => [
-        one,
-        two,
-      ],
-      _ => throw EngineRefused(200, brokeSaid),
-    };
-    _unconfirmed = null;
-    if (_away || leaves != _leaves) {
-      _step = AtHome();
-      return true;
-    }
-    _step = ShowsPhrase(
-      words,
-      positions: positions,
-      // Words from before may be on paper, even from before the app was ended. Old files' words are never called useless
-      said: hasFiles ? oldFilesSaid : newWordsSaid,
-    );
-    return true;
-  }
-
   Future<void> _makeFile() async {
     _show(Making());
     await _tellDone();
-    final Object? answer;
-    try {
-      answer = await _engine.post(_path, const <String, Object?>{});
-    } on EngineRefused catch (e) {
-      if (e.status != 409) rethrow;
-      _status = _readStatus(await _engine.get(_path));
-      if (_status!.phrase || !await _newPhrase()) rethrow; // another one is being made
-      return;
-    }
-    final name = switch (answer) {
+    final name = switch (await _engine.post(_path, const <String, Object?>{})) {
       {'name': final String name} when !name.contains('/') => name,
       _ => throw EngineRefused(200, brokeSaid),
     };
@@ -438,7 +423,6 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
   void dispose() {
     _disposed = true;
     _waited?.cancel();
-    _unconfirmed = null;
     _step = AtHome();
     _lock.removeListener(_changed);
     WidgetsBinding.instance.removeObserver(this);
@@ -447,17 +431,12 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
   }
 }
 
-const _path = '/api/phone/backup';
+const _path = '/api/phone/backup', _passwordPath = '$_path/password';
 
 BackupStatus _readStatus(Object? answer) {
-  if (answer case {'phrase': final bool phrase, 'saved': final String? saved, 'ask': final bool asks}) {
+  if (answer case {'password': final bool password, 'saved': final String? saved, 'ask': final bool asks}) {
     final day = saved == null ? null : DateTime.tryParse(saved);
-    if ((saved == null) == (day == null)) return BackupStatus(phrase: phrase, saved: day, asks: asks);
+    if ((saved == null) == (day == null)) return BackupStatus(password: password, saved: day, asks: asks);
   }
   throw EngineRefused(200, brokeSaid);
 }
-
-List<String> _readWords(Object? answer) => switch (answer) {
-  {'words': final List<Object?> words} when words.length == 10 && words.every((word) => word is String) => words.cast(),
-  _ => throw EngineRefused(200, brokeSaid),
-};

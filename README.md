@@ -15,8 +15,8 @@ the records is in the phone's own secure storage, and the app hands it to the en
 `lib/opening.dart` decides at each opening what a person sees: a welcome where there are no records, the records, or that
 their key isn't there. It alone makes a key, keeps one, or has a backup brought back, and says at its top by which rules.
 
-`lib/backup.dart` makes a backup: one encrypted file, saved where the person wants it, that only their ten recovery words
-open. It says at its top when a backup counts as saved, and where the words are kept meanwhile.
+`lib/backup.dart` makes a backup: one file, saved where the person wants it, that opens on its own, or only with a password
+if they add one. It says at its top when a backup counts as saved, and how long the password is on the screen's side.
 
 It opens with the phone's own lock, and locks again after it was away for a while (`lib/lock/`).
 
@@ -26,8 +26,10 @@ So three things guard the records:
   without a screen lock the app opens for anyone, and says so.
 - **The key** encrypts the records. The app makes it, nobody sees it, and it never leaves the phone but inside a backup.
   Android deletes it with the app. An iPhone keeps it when the app is removed, though not the records.
-- **A backup** is one file with the records and their key, and opens only with the ten recovery words. Without the file and
-  its words nothing brings the records back from a lost phone.
+- **A backup** is one file with the records and their key. On its own it's all that's needed to bring them back, on Android
+  or an iPhone, so whoever has the file can read them: it belongs where only its owner can get to it. With a password, which
+  is off by default, it opens only with that. The app keeps the password and shows it after the phone's lock; nobody can
+  reset it. Without the file nothing brings the records back from a lost phone.
 
 Android 9 and up, iOS 15 and up. The Android app people install has no internet permission, only the two for the phone's
 lock, and keeps its data out of Android's backups and its transfers to a new phone; `scripts/check_apk.sh <apk>` checks

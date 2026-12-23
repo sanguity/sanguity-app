@@ -42,21 +42,25 @@ void eachOnANewPhone() {
 /// Opens the app, in a process of its own if it ran before.
 Future<Stage> opens() async {
   if (openings.isNotEmpty) world.restart();
-  locks.add(lock = Lock(asker, () async => Duration.zero, noFile));
+  locks.add(lock = Lock(asker, world.sinceStart, noFile));
   openings.add(opening = Opening(world.engine, world, lock));
   unawaited(opening.begin());
   await pumpEventQueue();
   return opening.stage;
 }
 
+/// Whether the last [usesBackup] said that the backup was brought back; null if it threw.
+bool? brought;
+
 /// What the call threw, for the person to read; null when it came to an end.
-Future<String?> usesBackup([String words = 'right']) async {
+Future<String?> usesBackup([String? password]) async {
   String? said;
+  brought = null;
   unawaited(
     opening
-        .useBackup(words)
+        .useBackup(password)
         .then(
-          (_) {},
+          (it) => brought = it,
           onError: (Object e) => said = switch (e) {
             EngineRefused() => e.said,
             PhoneFailed() => e.said,
