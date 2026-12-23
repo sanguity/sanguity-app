@@ -11,8 +11,11 @@ inside the app (`python/`), through [serious_python](https://pub.dev/packages/se
 through a small host (`python/phone_host/`) inside the app's own process: no port is opened. The engine isn't kept
 here: it comes from [sanguity/sanguity](https://github.com/sanguity/sanguity), at the commit in `engine.txt`.
 
-Android 9 and up, iOS 15 and up. The Android app people install has no internet permission, and keeps its data out of
-Android's backups and its transfers to a new phone; `scripts/check_apk.sh <apk>` checks all three.
+It opens with the phone's own lock, and locks again after it was away for a while (`lib/lock/`).
+
+Android 9 and up, iOS 15 and up. The Android app people install has no internet permission, only the two for the phone's
+lock, and keeps its data out of Android's backups and its transfers to a new phone; `scripts/check_apk.sh <apk>` checks
+all of that.
 
 ## Building it
 
