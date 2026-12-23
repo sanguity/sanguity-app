@@ -175,7 +175,7 @@ with_a_face() {
   sleep 5
   xcrun simctl io "$phone" screenshot $out/iphone-face-seen.png
 }
-with_a_face || echo "The simulated face didn't take"
+with_a_face || fail "the simulated iPhone couldn't be given a face"
 
 # A single word can be anyone's; two in a row, or one with its number, can only be the phrase's
 python3 - "$carried/words" "$log" <<'EOF' || fail "the phone's log has words of the recovery phrase, or the name"

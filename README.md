@@ -70,8 +70,9 @@ emulator without Google Play. For another Android, 9 for example:
 `gh workflow run check.yml --ref <branch> -f api-level=28`.
 
 On the iPhone nothing can tap the system's own screens, so two parts of the app are replaced there, in the tests' code only:
-the file sheets by a copy to and from the app's folder, and the lock's prompt by a yes. That the lock asks, and what it
-looks like after another app, is in the pictures the script takes (`iphone-run`). Nothing checks those: look at them.
+the file sheets by a copy to and from the app's folder, and the lock's prompt by a yes. The lock itself is in the pictures the
+script takes of the app as it is (`iphone-run`): it asks for the passcode, stays locked after another app, and opens for a
+simulated face. Nothing checks those pictures: look at them.
 
 ## License
 

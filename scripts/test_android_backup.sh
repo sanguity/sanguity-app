@@ -2,7 +2,7 @@
 # On the simulated Android phone adb is connected to, in flight mode: makes a profile in the release app, checks the lock,
 # saves a backup, wipes the app and brings it all back, with the app ended at the worst moments. From outside, as a person
 # would: by what the screen says, and by taps. Not for a phone of your own: any copy of the app on it goes first, with its
-# records, and its PIN, its clock and a few settings are changed. It needs an emulator without Google Play, whose shell
+# records, and everything in Downloads, and its PIN, its clock and a few settings are changed. It needs an emulator without Google Play, whose shell
 # can be root.
 # Usage: bash scripts/test_android_backup.sh <release apk>
 # Leaves the phone's log and pictures in out/, but none of the recovery phrase.
