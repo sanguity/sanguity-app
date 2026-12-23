@@ -85,6 +85,9 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
 
   Stage get stage => _stage;
 
+  /// Open while the stage is [Home], for its screens.
+  Engine? get engine => _engine;
+
   /// Once, as the app starts. It starts the lock too, and doesn't wait for it.
   Future<void> begin() => _alone(() async {
     _unasked = await _phone.readKeys() is KeyNone;

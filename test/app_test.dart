@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart';
@@ -28,7 +30,9 @@ void main() {
 
   Future<void> open(WidgetTester tester) async {
     lock = newLock(asker, () async => now);
-    await tester.pumpWidget(SanguityApp(open: world.engine, phone: world, lock: lock, folder: '/app'));
+    await tester.pumpWidget(
+      SanguityApp(open: world.engine, phone: world, lock: lock, folder: '/app', cache: '/nowhere'),
+    );
     await tester.pumpAndSettle();
   }
 
@@ -56,12 +60,14 @@ void main() {
     }
 
     final lock = newLock();
-    final app = SanguityApp(open: engine, phone: FakePhone(), lock: lock, folder: '/app');
+    final app = SanguityApp(open: engine, phone: FakePhone(), lock: lock, folder: '/app', cache: '/nowhere');
     await tester.pumpWidget(app);
     await tester.pump();
     expect(find.text('Opening your records…'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    await tester.pumpWidget(SanguityApp(open: engine, phone: FakePhone(), lock: lock, folder: '/app')); // drawn again
+    await tester.pumpWidget(
+      SanguityApp(open: engine, phone: FakePhone(), lock: lock, folder: '/app', cache: '/nowhere'),
+    ); // drawn again
     expect([opened, channel.closed], [1, false]);
     await tester.pumpWidget(const SizedBox());
     expect(channel.closed, isTrue);
@@ -69,7 +75,13 @@ void main() {
 
   testWidgets('an engine that says nothing for a minute: it says so', (tester) async {
     await tester.pumpWidget(
-      SanguityApp(open: () => Engine(FakeChannel()), phone: FakePhone(), lock: newLock(), folder: '/app'),
+      SanguityApp(
+        open: () => Engine(FakeChannel()),
+        phone: FakePhone(),
+        lock: newLock(),
+        folder: '/app',
+        cache: '/nowhere',
+      ),
     );
     await tester.pump();
     await tester.pump(const Duration(seconds: 60));
@@ -191,6 +203,46 @@ void main() {
     expect(find.text('right'), findsOneWidget);
     await tap(tester, 'Bring them back');
     expect(find.text('Ben'), findsOneWidget);
+  });
+
+  testWidgets('locked while the file is picked: Unlock first, then the same screen with the file and what was typed', (
+    tester,
+  ) async {
+    await open(tester);
+    await tap(tester, 'I have a backup');
+    await tap(tester, 'Choose the file');
+    await tester.enterText(find.byType(TextField), 'right');
+    final picking = world.picking = Completer();
+    await tap(tester, 'Choose the file');
+    asker.answer = Asked.no;
+    await away(tester);
+    picking.complete();
+    await tester.pumpAndSettle();
+    expect([lock.state, find.text('right').evaluate()], [LockState.locked, isEmpty]);
+    asker.answer = Asked.yes;
+    await tap(tester, 'Unlock');
+    expect(find.text('right'), findsOneWidget);
+    await tap(tester, 'Bring them back');
+    expect(find.text('Ben'), findsOneWidget);
+  });
+
+  testWidgets('Home: a backup is made from there, and the phone behind it is asked for the words', (tester) async {
+    world
+      ..data = Kept(key, ['Ben'])
+      ..keys = KeyThere([key]);
+    await open(tester);
+    expect(find.text('Backup: none yet'), findsOneWidget);
+    await tap(tester, 'Make a backup');
+    expect(find.text('1. apple'), findsOneWidget);
+    await tap(tester, "I've written them down");
+    await tester.enterText(find.byType(TextField).first, 'stone');
+    await tester.enterText(find.byType(TextField).last, 'horse');
+    await tap(tester, 'Check');
+    expect(find.textContaining('Saved on 23 December'), findsOneWidget);
+    expect(
+      [world.savedFrom.single, find.text('Ben').evaluate().length],
+      ['/app/sanguity/tmp/backup/Sanguity-backup-2026-12-23.sanguity', 1],
+    );
   });
 
   everyoneCanUse(
