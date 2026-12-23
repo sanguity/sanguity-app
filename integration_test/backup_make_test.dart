@@ -23,17 +23,18 @@ void main() {
     await tester.shownHome('Zoë 🌻');
     expect(find.text('Backup: none yet'), findsOneWidget);
 
-    /// One tap, as the sheet is a copy here.
-    Future<void> makes(String file) async {
+    /// One tap, as the sheet is a copy here. Home [says] first who can open it: where it doesn't know, a tap only makes it
+    /// say so.
+    Future<void> makes(String file, {required String says}) async {
       backupFile = file;
+      await tester.shown(find.text(says));
       await tester.tapOn('Make a backup');
       await tester.shown(find.textContaining(RegExp('^Saved on ')));
       expect(find.textContaining('Backup: saved on '), findsOneWidget);
       expect(File('$documents/$file').lengthSync(), greaterThan(0));
     }
 
-    expect(find.text(anyoneSaid), findsOneWidget);
-    await makes(openFile);
+    await makes(openFile, says: anyoneSaid);
 
     await tester.tapOn('Add a password');
     await tester.shown(find.text('The same again'));
@@ -41,7 +42,6 @@ void main() {
       await tester.enterText(find.widgetWithText(TextField, label), password);
     }
     await tester.tapOn('Save');
-    await tester.shown(find.text(onlyWithSaid));
-    await makes(lockedFile);
+    await makes(lockedFile, says: onlyWithSaid);
   });
 }

@@ -1,10 +1,10 @@
 /// On a simulated iPhone, with the real engine and key storage: brings back what backup_make_test.dart saved, from the app's
 /// Documents folder, where scripts/test_iphone.sh put it. In one of two states:
-///   - the app was removed and installed again, so there are no records, but an iPhone keeps the app's key. The backup with a
-///     password takes their place
-///   - with --dart-define=RECORDS_THERE=true the records are still there and their key is gone. The backup without a password
-///     gives it back, from the file alone. Its keys open the records, so they're kept. A profile the backup doesn't have,
-///     which the first run added, and the password, show that they weren't replaced
+///   - the app was removed and installed again, so there are no records, but an iPhone keeps the app's key. The backup without
+///     a password is brought back, from the file alone
+///   - with --dart-define=RECORDS_THERE=true the records are still there and their key is gone. The backup with a password
+///     gives it back. Its keys open the records, so they're kept. A profile the backup doesn't have, which the first run
+///     added, and that they have no password, show that they weren't replaced
 library;
 
 import 'dart:convert';
@@ -27,7 +27,17 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   const phone = RealPhone();
 
-  testWidgets('no records and an old key: the welcome, then the backup with a password, and its key', (tester) async {
+  /// Home, where backups have no password, and one was saved.
+  Future<void> noPassword(WidgetTester tester) async {
+    await tester.shown(find.textContaining('Backup: saved on '));
+    expect(find.text(anyoneSaid), findsOneWidget);
+    expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value, isFalse);
+    expect(find.text('Show my password'), findsNothing);
+  }
+
+  testWidgets('no records and an old key: the welcome, then the backup from its file alone, and its key', (
+    tester,
+  ) async {
     final before = await phone.readKeys();
     expect(before, isA<KeyThere>(), reason: "an iPhone keeps an app's key when the app is removed");
     // It's the backup's own, so bringing it back would show nothing of the key. Another takes its place, as after a start
@@ -36,23 +46,13 @@ void main() {
     await phone.keepKeys([other]);
 
     final asker = SaysYes();
-    backupFile = lockedFile;
+    backupFile = openFile;
     await startApp(tester, asker);
     await tester.shown(find.text('Welcome to Sanguity'), seconds: 90);
     expect(asker.asked, 1); // there's a key, so the lock comes first
     await tester.tapOn('I have a backup');
-    await tester.shown(find.text('This backup has a password'));
-    final field = find.widgetWithText(TextField, 'Password'); // the welcome's may still be going
-    await tester.enterText(field, '${password}x');
-    await tester.tapOn('Open the backup');
-    await tester.shown(find.textContaining("That password doesn't open this backup."));
-    final typed = tester.widget<TextField>(field).controller!.text;
-    expect(typed == '${password}x', isTrue, reason: 'what was typed is in the field still'); // never said here
-    await tester.enterText(field, password);
-    await tester.tapOn('Open the backup');
-    await tester.shownHome('Zoë 🌻');
-    await tester.shown(find.textContaining('Backup: saved on '));
-    expect(find.text(onlyWithSaid), findsOneWidget);
+    await tester.shownHome('Zoë 🌻'); // nothing was asked
+    await noPassword(tester);
 
     final after = await phone.readKeys();
     expect(
@@ -60,9 +60,7 @@ void main() {
       isTrue,
       reason: "the backup's key alone",
     );
-    await tester.tapOn('Show my password');
-    await tester.shown(find.text(password)); // the one that opened the backup
-    expect(asker.asked, 2);
+    expect(asker.asked, 1); // not again
 
     // For the next run. The app has no screen for it yet
     await engine.post('/api/profiles', {'name': added});
@@ -72,17 +70,28 @@ void main() {
     ], unorderedEquals(['Zoë 🌻', added]));
   }, skip: recordsThere);
 
-  testWidgets('records without their key: their own backup gives it back, and they stay', (tester) async {
+  testWidgets('records without their key: their own backup, with a password, gives it back, and they stay', (
+    tester,
+  ) async {
     expect(await phone.readKeys(), isA<KeyNone>());
-    backupFile = openFile;
+    backupFile = lockedFile;
     await startApp(tester, SaysYes());
     await tester.shown(find.text("The key to your records isn't on this phone"), seconds: 90);
     await tester.tapOn('I have a backup');
     await tester.tapOn('Use the backup');
-    await tester.shownHome('Zoë 🌻'); // nothing was asked
+    await tester.shown(find.text('This backup has a password'));
+    final field = find.byType(TextField);
+    await tester.enterText(field, '${password}x');
+    await tester.tapOn('Open the backup');
+    await tester.shown(find.textContaining("That password doesn't open this backup."));
+    final typed = tester.widget<TextField>(field).controller!.text;
+    expect(typed == '${password}x', isTrue, reason: 'what was typed is in the field still'); // never said here
+    await tester.enterText(field, password);
+    await tester.tapOn('Open the backup');
+    await tester.shownHome('Zoë 🌻');
     expect(find.text(keptSaid), findsOneWidget);
     expect(find.text(added), findsOneWidget); // so they're the phone's, not the backup's
-    await tester.shown(find.text(onlyWithSaid)); // theirs too
+    await noPassword(tester); // as they had none
     expect(await phone.readKeys(), isA<KeyThere>());
   }, skip: !recordsThere);
 }

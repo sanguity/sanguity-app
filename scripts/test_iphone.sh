@@ -119,6 +119,22 @@ xcrun simctl uninstall "$phone" $app
 xcrun simctl keychain "$phone" reset
 in_the_app first_opening_test   # its records stay, so the openings below show the profile it made
 
+# kept_in <what> <folder>: fails if a file there has the password that can be read. A file of SQLite's has to be there too, or
+# nothing was searched
+kept_in() {
+  local what=$1 folder=$2 has
+  within 120 grep -rqaF -D skip 'SQLite format 3' "$folder" 2>/dev/null || return 1
+  has=$(within 120 grep -rlaiE -D skip "$secret" "$folder" 2>/dev/null || true)
+  [ -z "$has" ] || fail "the password can be read in $what: $has"
+  echo "The password isn't in $what"
+}
+search_kept() {
+  kept_in "the app's files" "$(xcrun simctl get_app_container "$phone" $app data)" || fail "the app's files weren't found"
+  # Where they are is Xcode's own affair, so it's only said if they aren't there
+  kept_in "the phone's keychain" "$HOME/Library/Developer/CoreSimulator/Devices/$phone/data/Library/Keychains" \
+    || echo "The simulated iPhone's keychain wasn't found, so nobody looked for the password in it" | tee -a "$summary"
+}
+
 echo "== A backup, and the app removed and installed again"
 documents() { echo "$(xcrun simctl get_app_container "$phone" $app data)/Documents"; }
 xcrun simctl uninstall "$phone" $app
@@ -130,6 +146,7 @@ cp "$from/open.sanguity" "$from/locked.sanguity" "$carried/"
 for file in open locked; do
   [ "$(tail -c 8 "$carried/$file.sanguity")" = SGPHONE2 ] || fail "$file.sanguity isn't a whole backup"
 done
+search_kept   # the records and one of the backups have it now, sealed
 xcrun simctl uninstall "$phone" $app
 xcrun simctl install "$phone" "$built"
 to=$(documents)
@@ -141,21 +158,7 @@ xcrun simctl keychain "$phone" reset   # the records stay, and nothing on the ph
 called=backup_restore_test-records-there in_the_app backup_restore_test --dart-define=RECORDS_THERE=true
 private=
 rm "$(documents)"/*.sanguity
-
-echo "== The password, in what the app and the phone keep"
-# kept_in <what> <folder>: fails if a file there has it. The records do, sealed. A file of SQLite's has to be there too, or
-# nothing was searched
-kept_in() {
-  local what=$1 folder=$2 has
-  within 120 grep -rqaF -D skip 'SQLite format 3' "$folder" 2>/dev/null || return 1
-  has=$(within 120 grep -rlaiE -D skip "$secret" "$folder" 2>/dev/null || true)
-  [ -z "$has" ] || fail "the password can be read in $what: $has"
-  echo "Not in $what"
-}
-kept_in "the app's files" "$(xcrun simctl get_app_container "$phone" $app data)" || fail "the app's files weren't found"
-# Where they are is Xcode's own affair, so it's only said if they aren't there
-kept_in "the phone's keychain" "$HOME/Library/Developer/CoreSimulator/Devices/$phone/data/Library/Keychains" \
-  || echo "The simulated iPhone's keychain wasn't found, so nobody looked for the password in it" | tee -a "$summary"
+search_kept
 
 echo "== The app itself, with the records that were brought back"
 xcrun simctl install "$phone" "$built"
