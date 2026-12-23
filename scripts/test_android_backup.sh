@@ -47,19 +47,26 @@ type_in() {
 
 # ---------------------------------------------------------------- the lock
 
-prompt='password="true"'   # the phone's own, where the PIN goes
-no_prompt() { look; [ -s "$screen" ] && ! grep -q "$prompt" "$screen"; }
+# The phone's own, where the PIN goes: a field, or, in Android 17, only keys under the words the app gives it
+prompt='password="true"|"Unlock Sanguity"'
+no_prompt() { look; [ -s "$screen" ] && ! grep -qE "$prompt" "$screen"; }
 type_pin() {
+  local digit
   until_so 60 "Android to ask for the PIN" mentions "$prompt"
+  until_so 30 "a field or keys for the PIN" mentions 'password="true"|(text|content-desc)="1"'
   sleep 1
-  adb shell input text $pin
-  adb shell input keyevent KEYCODE_ENTER
+  if grep -q 'password="true"' "$screen"; then
+    adb shell input text $pin
+    adb shell input keyevent KEYCODE_ENTER
+  else
+    for digit in $(fold -w1 <<<$pin) Enter; do until_so 30 "the PIN's key $digit" tap "(text|content-desc)=\"$digit\""; done
+  fi
   until_so 30 "Android's prompt to go" no_prompt
 }
 # Locked, as a screen reader gets it: Android's prompt is cancelled, as only the window in front is read
 cancel() {
   look
-  if grep -q "$prompt" "$screen"; then adb shell input keyevent KEYCODE_BACK; sleep 1; return 1; fi
+  if grep -qE "$prompt" "$screen"; then adb shell input keyevent KEYCODE_BACK; sleep 1; return 1; fi
   grep -q '"Sanguity is locked"' "$screen" && grep -q '"Unlock"' "$screen"
 }
 # locked <what it is>: it asks, and without the PIN it shows nothing; with it, the records
