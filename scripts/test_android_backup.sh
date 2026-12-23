@@ -133,9 +133,10 @@ ask_welcome() { says "Welcome to Sanguity" "I have a backup"; }
 # The phone itself watches for it, as root: adb is too slow
 cut_when() {
   limit=120 adb shell "su 0 sh -c '
+    pid=\$(pidof $app)
     cut() {
       until [ $1 ]; do [ \$SECONDS -lt 90 ] || exit 1; done
-      kill -9 \$(pidof $app)
+      kill -9 \$pid
       am force-stop $app
     }
     cut & input tap $x $y; wait'"
@@ -322,24 +323,34 @@ until_so 30 "the phrase to go" no_words
 private=
 
 step "The app ended while its backup is brought back"
-# half made; whole, but its key not kept; its key kept
+# in_time <condition> <what it left>: whether it left what it should, or got further before it was ended
+in_time() {
+  case $1 in
+    *restoring) [[ "$2" == *"under way"* && "$2" != *whole* ]] ;;
+    *json) [[ "$2" == *whole* && "$2" != *key* ]] ;;
+    *) [[ "$2" == *key* && ("$2" == *whole* || "$2" == *"in place"*) ]] ;;
+  esac
+}
+adb shell pm clear $app
+tap_icon
+# Half made; whole, but its key not kept; its key kept. Each is over in a moment, so one that's missed is tried again
 for when in "-e $kept/data.restoring" "-e $kept/data.restoring/ready.json" "-e $key"; do
-  if [ "$when" = "-e $kept/data.restoring" ]; then adb shell pm clear $app; tap_icon; fi
-  until_so 90 "the welcome" ask_welcome
-  private=yes
-  pick_file "$file"
-  type_in 1 "${right// /%s}"
-  until_so 30 "the words in the field" typed_is "$right"
-  bring_back
-  cut_when "$when"
-  private=
-  found=$(left_behind)
-  echo "Ended as soon as [ $when ], it left:$found"
-  case $when in
-    *restoring) [[ "$found" == *"under way"* && "$found" != *whole* ]] ;;
-    *json) [[ "$found" == *whole* && "$found" != *key* ]] ;;
-    *) [[ "$found" == *key* && ("$found" == *whole* || "$found" == *"in place"*) ]] ;;
-  esac || fail "it was ended too late"
+  for try in 1 2 3 4; do
+    until_so 90 "the welcome" ask_welcome
+    private=yes
+    pick_file "$file"
+    type_in 1 "${right// /%s}"
+    until_so 30 "the words in the field" typed_is "$right"
+    bring_back
+    cut_when "$when"
+    private=
+    found=$(left_behind)
+    echo "Ended as soon as [ $when ], it left:$found"
+    ! in_time "$when" "$found" || break
+    [ $try != 4 ] || fail "it was ended too late, four times"
+    adb shell pm clear $app
+    tap_icon
+  done
   tap_icon
   if there $key; then
     locked "ended while a backup was brought back"
