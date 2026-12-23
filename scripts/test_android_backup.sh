@@ -415,7 +415,8 @@ phrase_in_log() {
 in_log() {
   local lines
   lines=$(grep -iE -m 3 -- "$1" "$log") || return 1
-  sed 's/%s/ /g' <<<"$lines" | without_words | cut -c1-400
+  without_words <<<"$lines" | cut -c1-400
+  return 0   # it's there, whatever became of saying so
 }
 if phrase_in_log; then
   rm "$log"   # out/ goes to GitHub, whatever became of this

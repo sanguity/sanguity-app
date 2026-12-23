@@ -57,7 +57,7 @@ look() {
 # What comes in, without the words of a recovery phrase
 without_words() {
   local hide='s/^((10|[1-9])\. ).+/\1(a word)/' word
-  for word in ${words[@]+"${words[@]}"}; do hide="$hide; s/\b$word\b/(a word)/gI"; done
+  for word in ${words[@]+"${words[@]}"}; do hide="$hide; s/$word/(a word)/gI"; done
   sed -E "$hide"
 }
 # What the last look saw, for people to read
