@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -57,6 +58,30 @@ void main() {
       await expectLater(phone.keepKeys(odd), throwsArgumentError);
     }
     expect(asked, hasLength(1));
+  });
+
+  /// What [asked] came to after [wait], while the phone doesn't answer; null is nothing yet.
+  Future<List<Object?>> silent(WidgetTester tester, Future<Object?> Function() ask, Duration limit) async {
+    messenger.setMockMethodCallHandler(channel, (_) => Completer<Object?>().future);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final came = <Object?>[];
+    unawaited(ask().then(came.add, onError: came.add));
+    await tester.pump(limit - const Duration(milliseconds: 1));
+    expect(came, isEmpty);
+    await tester.pump(const Duration(milliseconds: 1));
+    return came;
+  }
+
+  testWidgets("a phone that doesn't answer: after 10 seconds the key can't be read, and that isn't none", (
+    tester,
+  ) async {
+    expect(await silent(tester, phone.readKeys, const Duration(seconds: 10)), [isA<KeyUnreadable>()]);
+  });
+
+  testWidgets("a phone that doesn't answer: after 20 seconds the keys weren't kept", (tester) async {
+    expect(await silent(tester, () => phone.keepKeys([one]), const Duration(seconds: 20)), [
+      isA<PhoneFailed>().having((e) => e.said, 'said', keepSaid),
+    ]);
   });
 
   test('a sheet: done, or cancelled', () async {
