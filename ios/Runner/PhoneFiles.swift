@@ -1,0 +1,134 @@
+import Flutter
+import UIKit
+import UniformTypeIdentifiers
+
+/// The iPhone's save sheet and its file picker, one at a time. If the iPhone ends the app while one is in front, the
+/// sheet goes with it.
+final class PhoneFiles: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate {
+  private struct Asked {
+    let file: URL
+    let saves: Bool
+    let answer: FlutterResult
+  }
+
+  private var asked: Asked?  // until it's answered, so the copying is part of it
+  private var sheet: UIDocumentPickerViewController?  // until it's closed: what an older one says later isn't heard
+
+  func save(_ path: String, as name: String, answer: @escaping FlutterResult) {
+    let file = URL(fileURLWithPath: path)
+    guard begin(Asked(file: file, saves: true, answer: answer)) else { return }
+    aside(files, { try named(file, name) }) { copy in
+      guard let copy = try? copy.get() else { return self.finish(nil) }
+      self.show(UIDocumentPickerViewController(forExporting: [copy], asCopy: true))
+    }
+  }
+
+  func pick(_ to: String, answer: @escaping FlutterResult) {
+    guard begin(Asked(file: URL(fileURLWithPath: to), saves: false, answer: answer)) else { return }
+    show(UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true))
+  }
+
+  private func begin(_ new: Asked) -> Bool {
+    guard asked == nil else {
+      new.answer(failed)
+      return false
+    }
+    asked = new
+    return true
+  }
+
+  private func show(_ picker: UIDocumentPickerViewController) {
+    let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
+    var top = (windows.first { $0.isKeyWindow } ?? windows.first)?.rootViewController
+    while let above = top?.presentedViewController { top = above }
+    picker.delegate = self
+    picker.presentationController?.delegate = self
+    sheet = picker
+    top?.present(picker, animated: true)
+    if picker.presentingViewController == nil { finish(nil) }  // it won't be shown, so nothing would ever answer
+  }
+
+  func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    guard controller === sheet, let asked else { return }
+    sheet = nil
+    guard let url = urls.first else { return finish(nil) }
+    let file = asked.file, saves = asked.saves
+    aside(files, { try saves ? check(url, against: file) : take(url, to: file) }) { done in
+      if case .success = done { self.finish(true) } else { self.finish(nil) }
+    }
+  }
+
+  func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+    if controller === sheet { finish(false) }
+  }
+
+  /// Swiped away: not every iOS calls that cancelled.
+  func presentationControllerDidDismiss(_ controller: UIPresentationController) {
+    if controller.presentedViewController === sheet { finish(false) }
+  }
+
+  /// nil: it failed.
+  private func finish(_ done: Bool?) {
+    sheet = nil
+    guard let asked else { return }
+    self.asked = nil
+    if asked.saves { files.async { try? FileManager.default.removeItem(at: saving) } }
+    if let done { asked.answer(done) } else { asked.answer(failed) }
+  }
+}
+
+/// All a failure ever says: an error's own words may hold a path.
+let failed = FlutterError(code: "failed", message: nil, details: nil)
+
+/// Runs the work on the queue, then hands what came of it to `then` on the main thread.
+func aside<T>(
+  _ queue: DispatchQueue, _ work: @escaping @Sendable () throws -> T, then: @escaping (Result<T, Error>) -> Void
+) {
+  queue.async {
+    let done = Result { try work() }
+    DispatchQueue.main.async { then(done) }
+  }
+}
+
+/// Makes the records' folder if there's none, and has the iPhone leave it out of its backups.
+func keepOutOfBackups() throws {
+  let support = try FileManager.default.url(
+    for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+  var folder = support.appendingPathComponent("sanguity", isDirectory: true)
+  try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+  var kept = URLResourceValues()
+  kept.isExcludedFromBackup = true
+  try folder.setResourceValues(kept)
+}
+
+private let files = DispatchQueue(label: "com.sanguity.app.files", qos: .userInitiated)
+private let saving = FileManager.default.temporaryDirectory.appendingPathComponent("saving", isDirectory: true)
+
+/// The file under another name, which the save sheet takes over: a second link to it where that works, to need no room.
+private func named(_ file: URL, _ name: String) throws -> URL {
+  try? FileManager.default.removeItem(at: saving)  // left when the app was ended
+  try FileManager.default.createDirectory(at: saving, withIntermediateDirectories: true)
+  let copy = saving.appendingPathComponent(name)
+  do {
+    try FileManager.default.linkItem(at: file, to: copy)
+  } catch {
+    try FileManager.default.copyItem(at: file, to: copy)
+  }
+  return copy
+}
+
+/// Throws if the saved file isn't as long as ours. Where the place doesn't tell, the sheet's word counts.
+private func check(_ saved: URL, against file: URL) throws {
+  let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize
+  let ours = saved.startAccessingSecurityScopedResource()
+  defer { if ours { saved.stopAccessingSecurityScopedResource() } }
+  if let there = try? saved.resourceValues(forKeys: [.fileSizeKey]).fileSize, there != size { throw PhoneError() }
+}
+
+/// Moves the picker's copy, which is in the app's own temporary folder, in place of what's at `to`.
+private func take(_ picked: URL, to: URL) throws {
+  defer { try? FileManager.default.removeItem(at: picked) }
+  // A folder can look like a file here
+  guard try picked.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { throw PhoneError() }
+  guard rename(picked.path, to.path) == 0 else { throw PhoneError() }
+}

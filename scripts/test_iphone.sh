@@ -72,6 +72,9 @@ in_the_app() {
 }
 xcrun simctl keychain "$phone" reset   # a key outlives the app, so one from another run may be there
 in_the_app phone_test
+records="$(xcrun simctl get_app_container "$phone" $app data)/Library/Application Support/sanguity"
+xattr "$records" | tee $out/marks.txt
+grep -q com_apple_backup_excludeItem $out/marks.txt || fail "the records' folder isn't kept out of backups"
 xcrun simctl uninstall "$phone" $app
 in_the_app phone_test --dart-define=INSTALLED_AGAIN=true
 xcrun simctl uninstall "$phone" $app
