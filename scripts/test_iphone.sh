@@ -10,10 +10,11 @@ out=out; log=$out/iphone-log.txt
 summary=${GITHUB_STEP_SUMMARY:-/dev/null}
 mkdir -p $out
 phone=
+private=   # set while the screen may show the recovery phrase: no picture is taken then
 
 fail() {
   echo "FAIL: $*" >&2
-  [ -z "$phone" ] || xcrun simctl io "$phone" screenshot $out/failed.png || true
+  [ -z "$phone" ] || [ -n "$private" ] || xcrun simctl io "$phone" screenshot $out/failed.png || true
   echo "The app's last lines in the log:" >&2
   tail -40 "$log" >&2 || true
   exit 1
@@ -56,8 +57,11 @@ on || xcrun simctl boot "$phone"
 until_so 300 "the simulated iPhone to start" on
 limit=300 xcrun simctl bootstatus "$phone" >/dev/null || fail "the simulated iPhone isn't ready"
 xcrun simctl uninstall "$phone" $app || true   # with its records, from another run
-(exec xcrun simctl spawn "$phone" log stream --style compact --predicate 'process == "Runner"') > "$log" 2>&1 & logging=$!
-trap 'kill $logging 2>/dev/null || true; rm -rf build/ios/iphonesimulator/Runner.app; cp -R "$built" build/ios/iphonesimulator/' EXIT
+follow_log() { (exec xcrun simctl spawn "$phone" log stream --style compact --predicate 'process == "Runner"') >> "$log" 2>&1 & logging=$!; }
+: > "$log"
+follow_log
+carried=$(mktemp -d)   # a backup and its ten words. Not in out/, which anyone can get from GitHub
+trap 'kill $logging 2>/dev/null || true; rm -rf "$carried" build/ios/iphonesimulator/Runner.app; cp -R "$built" build/ios/iphonesimulator/' EXIT
 until_so 60 "the simulated iPhone's log" test -s "$log"
 
 # shellcheck source=scripts/env.sh
@@ -65,11 +69,12 @@ source scripts/env.sh
 # begun <what flutter said>: a test has begun ("00:05 +2: its name"), not only been loaded
 begun() { [ -n "$(grep -E '^[0-9:]+ \+[0-9]+.*: ' "$1" | grep -v ': loading ')" ]; }
 # in_the_app <test> <flutter's options...>: one test in integration_test/, in a build of its own. The app and its data stay.
+# What flutter says goes to out/, under the test's name or $called.
 # Flutter finds the opened test by one line of the phone's log. On a slow Mac it can start reading after that line, and
 # then waits for good. So a test that hasn't begun 4 minutes after its build is started again, twice at most; one that has
 # begun never is
 in_the_app() {
-  local test=$1 said=$out/$1.txt try run shown built_at status; shift
+  local test=$1 said=$out/${called:-$1}.txt try run shown built_at status; shift
   for try in 1 2 3; do
     echo "== integration_test/$test.dart $*"
     : > "$said"
@@ -109,11 +114,33 @@ xcrun simctl uninstall "$phone" $app
 xcrun simctl keychain "$phone" reset
 in_the_app first_opening_test   # its records stay, so the openings below show the profile it made
 
-echo "== The app itself"
+echo "== A backup, and the app removed and installed again"
+documents() { echo "$(xcrun simctl get_app_container "$phone" $app data)/Documents"; }
+xcrun simctl uninstall "$phone" $app
+xcrun simctl keychain "$phone" reset
+before_phrase=$(wc -c < "$log" | tr -d ' ')
+private=yes
+in_the_app backup_make_test
+from=$(documents)
+cp "$from/backup.sanguity" "$from/words" "$carried/"
+[ "$(tail -c 8 "$carried/backup.sanguity")" = SGPHONE1 ] || fail "what was saved isn't a whole backup"
+xcrun simctl uninstall "$phone" $app
+xcrun simctl install "$phone" "$built"
+to=$(documents)
+[ ! -e "$to/words" ] || fail "the app's folder wasn't removed with it"
+mkdir -p "$to"
+cp "$carried/backup.sanguity" "$carried/words" "$to/"
+in_the_app backup_restore_test
+xcrun simctl keychain "$phone" reset   # the records stay, and nothing on the phone opens them
+called=backup_restore_test-records-there in_the_app backup_restore_test --dart-define=RECORDS_THERE=true
+private=
+rm "$(documents)/words" "$(documents)/backup.sanguity"
+
+echo "== The app itself, with the records that were brought back"
 xcrun simctl install "$phone" "$built"
 opened=$(readies)
 { echo; echo "| Opening | Seconds to ready |"; echo "|---|---|"; } >> "$summary"
-for what in "with the records the test made" "after the app was stopped"; do
+for what in "with the records brought back" "after the app was stopped"; do
   since=$(python3 -c 'import datetime; print(datetime.datetime.now())')
   xcrun simctl launch "$phone" $app
   until_so 90 "\"sanguity: ready\" ($what)" more_readies_than "$opened"
@@ -123,7 +150,7 @@ for what in "with the records the test made" "after the app was stopped"; do
   echo "| iPhone: $what | $seconds |" | tee -a "$summary"
   sleep 3   # for the names to be on the screen
   xcrun simctl io "$phone" screenshot "$out/iphone-$opened.png"
-  if [ "$what" = "with the records the test made" ]; then   # behind another app and back: the cover must come off
+  if [ "$what" = "with the records brought back" ]; then   # behind another app and back: the cover must come off
     xcrun simctl launch "$phone" com.apple.Preferences
     sleep 3
     xcrun simctl launch "$phone" $app
@@ -132,6 +159,33 @@ for what in "with the records the test made" "after the app was stopped"; do
   fi
   xcrun simctl terminate "$phone" $app
 done
+
+echo "== With a face"
+# with_a_face: the phone is given one, and the app leave to use it, which iOS asks for only once. Then the app is opened, and
+# the face held in front of it. What comes of it is only in the pictures. (bash doesn't stop at an error in a function that
+# has || behind it, so each command says so itself)
+with_a_face() {
+  local allowed="$HOME/Library/Developer/CoreSimulator/Devices/$phone/data/Library/TCC/TCC.db"
+  kill $logging 2>/dev/null || true
+  xcrun simctl shutdown "$phone" && sqlite3 "$allowed" "REPLACE INTO access (service, client, client_type, auth_value, \
+    auth_reason, auth_version, flags) VALUES ('kTCCServiceFaceID', '$app', 0, 2, 2, 1, 0)" || return 1
+  xcrun simctl boot "$phone" && limit=300 xcrun simctl bootstatus "$phone" >/dev/null || return 1
+  follow_log || return 1
+  xcrun simctl spawn "$phone" notifyutil -s com.apple.BiometricKit.enrollmentChanged 1 || return 1
+  xcrun simctl spawn "$phone" notifyutil -p com.apple.BiometricKit.enrollmentChanged || return 1
+  sleep 5
+  xcrun simctl launch "$phone" $app || return 1
+  sleep 15
+  xcrun simctl io "$phone" screenshot $out/iphone-face-asked.png || return 1
+  xcrun simctl spawn "$phone" notifyutil -p com.apple.BiometricKit_Sim.pearl.match || return 1
+  sleep 5
+  xcrun simctl io "$phone" screenshot $out/iphone-face-seen.png || return 1
+}
+with_a_face || fail "the simulated iPhone couldn't be given a face"
+
+python3 scripts/find_phrase.py "$carried/words" "$log" "$before_phrase" $out/first_opening_test.txt $out/backup_make_test.txt \
+  $out/backup_restore_test.txt $out/backup_restore_test-records-there.txt \
+  || fail "the recovery phrase or a name was logged, or it can't be told"
 
 versions=$(grep -oE 'Python 3\.[0-9.]+, SQLite .*' "$log" | tail -1) || fail "the engine's versions aren't in the log"
 { echo; echo "$versions"; echo; echo "Nothing checks what the iPhone's pictures show: look at them (iphone-run)."; } | tee -a "$summary"
