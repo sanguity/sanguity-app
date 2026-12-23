@@ -14,6 +14,11 @@ final class PhoneFiles: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentati
   private var asked: Asked?  // until it's answered, so the copying is part of it
   private var sheet: UIDocumentPickerViewController?  // until it's closed: what an older one says later isn't heard
 
+  override init() {
+    super.init()
+    files.async { try? FileManager.default.removeItem(at: saving) }  // the last run's
+  }
+
   func save(_ path: String, as name: String, answer: @escaping FlutterResult) {
     let file = URL(fileURLWithPath: path)
     guard begin(Asked(file: file, saves: true, answer: answer)) else { return }
@@ -40,7 +45,7 @@ final class PhoneFiles: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentati
   private func show(_ picker: UIDocumentPickerViewController) {
     let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
     var top = (windows.first { $0.isKeyWindow } ?? windows.first)?.rootViewController
-    while let above = top?.presentedViewController { top = above }
+    while let above = top?.presentedViewController, !above.isBeingDismissed { top = above }
     picker.delegate = self
     picker.presentationController?.delegate = self
     sheet = picker
@@ -72,7 +77,6 @@ final class PhoneFiles: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentati
     sheet = nil
     guard let asked else { return }
     self.asked = nil
-    if asked.saves { files.async { try? FileManager.default.removeItem(at: saving) } }
     if let done { asked.answer(done) } else { asked.answer(failed) }
   }
 }
@@ -104,9 +108,10 @@ func keepOutOfBackups() throws {
 private let files = DispatchQueue(label: "com.sanguity.app.files", qos: .userInitiated)
 private let saving = FileManager.default.temporaryDirectory.appendingPathComponent("saving", isDirectory: true)
 
-/// The file under another name, which the save sheet takes over: a second link to it where that works, to need no room.
+/// The file under another name, for the save sheet: a second link to it where that works, to need no room. It stays
+/// until the next one, or the app's next start: Apple doesn't say that the sheet is done copying when it answers.
 private func named(_ file: URL, _ name: String) throws -> URL {
-  try? FileManager.default.removeItem(at: saving)  // left when the app was ended
+  try? FileManager.default.removeItem(at: saving)
   try FileManager.default.createDirectory(at: saving, withIntermediateDirectories: true)
   let copy = saving.appendingPathComponent(name)
   do {

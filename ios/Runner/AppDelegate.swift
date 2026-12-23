@@ -3,7 +3,6 @@ import UIKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
-  private let phoneFiles = PhoneFiles()
   private let keyQueue = DispatchQueue(label: "com.sanguity.app.key", qos: .userInitiated)
 
   override func application(
@@ -16,17 +15,23 @@ import UIKit
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     FlutterMethodChannel(name: "sanguity/phone", binaryMessenger: engineBridge.applicationRegistrar.messenger())
-      .setMethodCallHandler { [weak self] call, answer in self?.phone(call, answer) }
+      .setMethodCallHandler { [weak self, files = PhoneFiles()] call, answer in self?.phone(call, files, answer) }
   }
 
-  /// The phone's side of lib/phone/phone.dart.
-  private func phone(_ call: FlutterMethodCall, _ answer: @escaping FlutterResult) {
+  /// The phone's side of lib/phone/phone.dart. The files are the engine's own: a sheet that went with an older engine's
+  /// screen, never answered, mustn't keep this one's from opening.
+  private func phone(_ call: FlutterMethodCall, _ files: PhoneFiles, _ answer: @escaping FlutterResult) {
     let about = call.arguments as? [String: String] ?? [:]
     let unlocked = UIApplication.shared.isProtectedDataAvailable
     switch call.method {
     case "readKey":
       aside(keyQueue, { try PhoneKey.read(unlocked: unlocked) }) { read in
-        if case .success(let text) = read { answer(text) } else { answer(failed) }
+        // Looked at again: the phone may have locked just before it said "none"
+        if case .success(let text) = read, text != nil || UIApplication.shared.isProtectedDataAvailable {
+          answer(text)
+        } else {
+          answer(failed)
+        }
       }
     case "keepKey":
       guard let text = about["text"] else { return answer(failed) }
@@ -35,12 +40,13 @@ import UIKit
       }
     case "saveFile":
       guard let path = about["path"], let name = about["name"] else { return answer(failed) }
-      phoneFiles.save(path, as: name, answer: answer)
+      files.save(path, as: name, answer: answer)
     case "pickFile":
       guard let to = about["to"] else { return answer(failed) }
-      phoneFiles.pick(to, answer: answer)
+      files.pick(to, answer: answer)
     case "sinceStart":
-      answer(Int(clock_gettime_nsec_np(CLOCK_MONOTONIC) / 1_000_000))
+      // Not CLOCK_MONOTONIC, which the iPhone works out from the time of day
+      answer(Int(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1_000_000))
     case "keepOutOfBackups":
       aside(keyQueue, { try keepOutOfBackups() }) { done in
         if case .success = done { answer(nil) } else { answer(failed) }
