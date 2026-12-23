@@ -66,15 +66,24 @@ class Opening:
 
     def __init__(self, engine, commit: str, tell: Callable[[dict], None]):
         self._engine, self._commit, self._tell = engine, commit, tell
-        self._inside = None   # the engine while it's open
+        self._inside, self._up = None, False   # the last engine started; it was told to run, and not yet to stop
         self._there = None   # what was there as an opening began, until it ends
         self._turn, self._under_way = asyncio.Lock(), 0   # opens and restores, those that wait included
         self._asking = set()   # the tasks that wait for the engine's answer
 
     def news(self) -> list[dict]:
         """For a new screen. An opening moves the records' folders about, so meanwhile it's what was there before."""
-        there, opened = self._there or self._look(), self._inside is not None
-        return [{"event": "loaded", **there, "open": opened}, *([self._ready()] if opened else [])]
+        there = self._there or self._look()
+        return [{"event": "loaded", **there, "open": self._is_open}, *([self._ready()] if self._is_open else [])]
+
+    @property
+    def _is_open(self):
+        return self._up and not self._inside.ended
+
+    def _none_runs(self):
+        """Raises unless the last engine has ended. One that failed to start, or was told to stop, may take its time."""
+        if self._inside and not self._inside.ended:
+            raise RuntimeError("the last engine goes on")
 
     def _look(self):
         return {"records": self._engine.holds_records(), "restored": self._engine.restored_waiting()}
@@ -84,7 +93,7 @@ class Opening:
 
     async def ask(self, *request):
         """The engine's answer (Inside.ask)."""
-        if not self._inside:
+        if not self._is_open:
             raise RuntimeError("the engine isn't open")
         task = asyncio.current_task()
         self._asking.add(task)
@@ -109,7 +118,7 @@ class Opening:
             self._under_way -= 1
 
     async def stop(self):
-        if self._inside:
+        if self._is_open:
             await self._inside.stop()
 
     # with the turn
@@ -119,10 +128,11 @@ class Opening:
             keys = [b64decode(k, validate=True) for k in json.loads(body)["keys"]]
             if not keys:
                 raise NoKeys
-            if not self._inside:
+            if not self._is_open:
                 await self._start(keys)
             elif not self._engine.opened_with(keys[0]):
-                raise ValueError("it's open with another key")
+                log.error("An open was refused: the engine is open with another key")
+                return 503, {"detail": FAILED_SAID, "why": "failed"}
         except BaseException as e:   # SystemExit: the engine refuses to start
             if stopping(e):
                 raise
@@ -132,12 +142,14 @@ class Opening:
         return 200, {}
 
     async def _start(self, keys):
+        self._none_runs()
+        self._up = False
         self._there = self._look()
         try:
             await asyncio.to_thread(self._engine.before_start, keys)
-            inside = Inside(self._engine.app)
-            await inside.start()
-            self._inside = inside
+            self._inside = Inside(self._engine.app)
+            await self._inside.start()
+            self._up = True
         finally:
             self._there = None
 
@@ -146,8 +158,9 @@ class Opening:
             words = json.loads(body)["words"]
             if not isinstance(words, str):
                 raise TypeError("the words aren't text")
-            if self._inside and not await self._put_away():
+            if self._is_open and not await self._put_away():
                 return 409, {"detail": OPEN_RECORDS_SAID}
+            self._none_runs()
             keys = await asyncio.to_thread(self._engine.restore, words)
             return 200, {"keys": [b64encode(k).decode() for k in keys]}
         except BaseException as e:
@@ -156,21 +169,19 @@ class Opening:
             return _why_not_restored(e)
 
     async def _put_away(self):
-        """Stop the engine, unless someone's records are open in it: whether it was stopped. What's being asked is answered
-        first, as it may be making the first profile."""
+        """Tell the engine to stop, unless someone's records are open in it: whether it was told. From then on it isn't
+        open, even if it takes longer to end than this waits. What's being asked is answered first, as it may be making
+        the first profile."""
         if await asyncio.to_thread(self._engine.folder_holds):
             return False
-        inside, self._inside = self._inside, None   # nothing new is asked of it
+        self._up, stops = False, False   # nothing new is asked of it
         try:
             if self._asking and (await asyncio.wait(self._asking, timeout=STOP_SECONDS))[1]:
                 raise TimeoutError("a request goes on")
-            if await asyncio.to_thread(self._engine.folder_holds):
-                return False
-            await inside.stop()
-            if not inside.ended:
-                raise TimeoutError("the engine goes on")
+            stops = not await asyncio.to_thread(self._engine.folder_holds)
         finally:
-            if not inside.ended:
-                self._inside = inside
-        self._tell(self.news()[0])   # not open any more
-        return True
+            self._up = not stops
+        if stops:
+            await self._inside.stop()
+            self._tell(self.news()[0])   # not open any more
+        return stops

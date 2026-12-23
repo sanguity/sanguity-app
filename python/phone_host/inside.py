@@ -15,7 +15,7 @@ def stopping(error):
 
 class Inside:
     def __init__(self, app):
-        self.app = app
+        self.app, self._life = app, None
 
     async def start(self):
         """Run the engine's start and keep it running. Raises what the engine raised; a start it refuses is a
@@ -44,7 +44,8 @@ class Inside:
 
     @property
     def ended(self):
-        return self._life.done()
+        """Whether nothing of it runs any more: its start failed whole, or its stop is done."""
+        return self._life is None or self._life.done()
 
     def _error(self):
         """What the engine's life ended with: an error, or None (none, cancelled, or not ended yet)."""

@@ -8,6 +8,7 @@ from test_host import KEY, OTHER, READY, WAIT, WORDS, Engine, InProcess, MadeUp,
 from phone_host import (BROKE_SAID, FAILED_SAID, NEWER_RECORDS_SAID, NO_KEY_SAID, NO_ROOM_SAID, NO_SPACE_SAID,
                         NOT_RESTORED_SAID, OPEN_RECORDS_SAID, RESTORE_BUSY_SAID)
 
+
 class OneAtATime(InProcess):
     """Opens and restores that come together. Each needs the others' folders to stay as they are."""
     def setUp(self):
@@ -106,25 +107,102 @@ class OneAtATime(InProcess):
         self.assertEqual(self.hear()[1]["status"], 200)
         self.assertEqual(engine.app.starts, 1)
 
-    def test_an_engine_that_does_not_stop_is_not_restored_over(self):
-        class Stays(MadeUp):
+    def test_an_engine_that_is_slow_to_stop_is_neither_open_nor_run_beside_another(self):
+        ending = threading.Event()
+        self.addCleanup(ending.set)
+
+        class Slow(MadeUp):
             async def __call__(self, scope, receive, send):
-                if scope["type"] == "lifespan":
-                    await receive()
-                    self.starts += 1
-                    await send({"type": "lifespan.startup.complete"})
-                    await asyncio.Event().wait()
-        engine = Engine(Stays())
+                if scope["type"] != "lifespan":
+                    return await super().__call__(scope, receive, send)
+                await receive()
+                self.starts += 1
+                await send({"type": "lifespan.startup.complete"})
+                await receive()
+                while not ending.is_set():
+                    await asyncio.sleep(0.01)
+        failed = 503, {"detail": FAILED_SAID, "why": "failed"}
+        engine = Engine(Slow())
         with mock.patch("phone_host.inside.STOP_SECONDS", 0.1):
             host = self.loaded(engine)
             self.opens(host, 0)
             self.answers(1)
             self.restores(host, 1)
-            self.assertEqual(self.answers(1), ({1: (500, {"detail": NOT_RESTORED_SAID})}, []))
-            self.opens(host, 2)
-            self.assertEqual(self.answers(1)[0], {2: (200, {})})
-            host.stop()
-        self.assertEqual((engine.restores, engine.app.starts), (0, 1))
+            self.assertEqual(self.answers(1), ({1: (500, {"detail": NOT_RESTORED_SAID})}, [loaded()]))
+            for id in (2, 4):   # before it has ended, a new screen's too
+                self.opens(host, id)
+                self.assertEqual(self.answers(1), ({id: failed}, []))
+                self.restores(host, id + 1)
+                self.assertEqual(self.answers(1), ({id + 1: (500, {"detail": NOT_RESTORED_SAID})}, []))
+            self.assertEqual((engine.restores, engine.app.starts), (0, 1))
+            ending.set()
+            time.sleep(0.1)
+            self.ask(host, 6)
+            self.assertEqual(self.answers(1)[0], {6: (500, {"detail": BROKE_SAID})})
+            self.opens(host, 7)   # a new one
+            self.assertEqual(self.answers(1), ({7: (200, {})}, [READY]))
+            self.assertEqual(engine.app.starts, 2)
+
+    def test_an_engine_that_ended_by_itself_is_not_open(self):
+        end = threading.Event()
+
+        class Ends(MadeUp):
+            async def __call__(self, scope, receive, send):
+                await receive()
+                self.starts += 1
+                await send({"type": "lifespan.startup.complete"})
+                while not end.is_set():
+                    await asyncio.sleep(0.01)
+        engine = Engine(Ends())
+        host = self.loaded(engine)
+        self.opens(host, 0)
+        self.answers(1)
+        end.set()
+        time.sleep(0.1)
+        host.restarted({"engine": 2})
+        self.assertEqual(self.hear()[:2], (2, loaded()))
+        self.ask(host, 1, port=2)
+        self.assertEqual(self.answers(1), ({1: (500, {"detail": BROKE_SAID})}, []))
+        end.clear()
+        self.opens(host, 2, port=2)
+        self.assertEqual(self.answers(1), ({2: (200, {})}, [READY]))
+        self.assertEqual(engine.app.starts, 2)
+        end.set()
+
+    def test_a_start_that_failed_but_goes_on_has_none_beside_it(self):
+        ending = threading.Event()
+        self.addCleanup(ending.set)
+
+        class Lingers(MadeUp):
+            alive = most = 0
+
+            async def __call__(self, scope, receive, send):
+                await receive()
+                self.alive += 1
+                self.most = max(self.most, self.alive)
+                self.starts += 1
+                if self.starts == 1:
+                    await send({"type": "lifespan.startup.failed"})
+                    while not ending.is_set():
+                        await asyncio.sleep(0.01)
+                else:
+                    await send({"type": "lifespan.startup.complete"})
+                    await receive()
+                self.alive -= 1
+        engine = Engine(Lingers())
+        with mock.patch("phone_host.inside.STOP_SECONDS", 0.1):
+            host = self.loaded(engine)
+            for id in (0, 1):
+                self.opens(host, id)
+                self.assertEqual(self.answers(1)[0], {id: (503, {"detail": FAILED_SAID, "why": "failed"})})
+            self.restores(host, 2)
+            self.assertEqual(self.answers(1)[0], {2: (500, {"detail": NOT_RESTORED_SAID})})
+            self.assertEqual((engine.app.starts, engine.restores), (1, 0))
+            ending.set()
+            time.sleep(0.1)
+            self.opens(host, 3)
+            self.assertEqual(self.answers(1)[0], {3: (200, {})})
+        self.assertEqual((engine.app.starts, engine.app.most), (2, 1))
 
     def test_a_new_screen_while_it_opens_is_told_what_was_there_then_ready(self):
         engine = Engine()
@@ -329,7 +407,7 @@ class Opening(unittest.TestCase):
         phone.kill()
         self.assertEqual(os.listdir(home), ["sanguity"])
         self.assertEqual("".join(phone.err), "The engine didn't start: NoKeys\nThe engine didn't start: NoKey\n"
-                                             "The engine didn't start: ValueError\n")
+                                             "An open was refused: the engine is open with another key\n")
 
     def test_a_new_first_key_then_opens_what_is_there(self):   # as after a restore: the new one, then the old
         home = self.folder()
