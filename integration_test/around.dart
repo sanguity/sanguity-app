@@ -114,6 +114,7 @@ extension OnThePhone on WidgetTester {
     await shown(find.text('Records kept on this phone'), seconds: 120);
     await pump(const Duration(seconds: 1)); // the page over it may still be going
     expect(find.text(name), findsOneWidget);
-    expect(find.byType(TextField), findsNothing); // so the name is the list's
+    // So the name is the list's. Not findsNothing, which says what's in a field
+    expect(find.byType(TextField).evaluate().isEmpty, isTrue, reason: 'there is a text field');
   }
 }

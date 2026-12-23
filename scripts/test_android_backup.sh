@@ -81,7 +81,7 @@ cancel() {
 locked() {
   until_so 90 "Android to ask for the PIN ($1)" asks_pin
   until_so 30 "the lock without Android's prompt ($1)" cancel
-  ! grep -qE "\b$name\b|$home|[Bb]ackup" "$screen" || fail "locked, and yet a screen reader gets the records ($1)"
+  lacks "$screen" -E "\b$name\b|$home|[Bb]ackup" || fail "locked, and yet a screen reader gets the records ($1)"
   echo "Locked: $1"
 }
 unlock() {
@@ -168,7 +168,7 @@ ask_welcome() { says "Welcome to Sanguity" "I have a backup"; }
 ended_or_picking() { gone || in_sheet; }
 # The app ended as a phone short on memory does it, the moment <condition> is true after the tap on the file. $x and $y: where
 # the file is. The phone itself watches for it, as root: adb is too slow. The app's process is known before the tap, for it's
-# there behind the picker, and another one would be too late
+# there behind the picker, and another one would be too late. False if the tap did nothing, and so nothing was ended
 cut_when() {
   local pid
   pid=$(process)
@@ -182,10 +182,23 @@ cut_when() {
     cut & input tap $x $y; wait'"
   until_so 30 "the app to be ended, or the picker to be there still" ended_or_picking
   gone && return
-  echo "The tap on the file did nothing"
   remove_task                  # stopping the app would leave the picker in front
   until_so 30 "the picker to go" no_sheet
   stop
+  return 1
+}
+# cut_short <condition>: the same, from the welcome on. A tap that did nothing shows nothing of the moment, so it's made again
+cut_short() {
+  local n
+  for n in 1 2 3; do
+    until_so 90 "the welcome" ask_welcome
+    to_picker
+    until_so 60 "$file in Android's file picker" find_file "$file"
+    ! cut_when "$1" || return 0
+    echo "Tap $n on the file did nothing, and nothing was ended"
+    tap_icon
+  done
+  fail "three taps on the file in Android's picker did nothing"
 }
 there() { [ "$(adb shell "su 0 sh -c '[ -e $1 ] && echo yes || echo no'" | tr -d '\r')" = yes ]; }
 left_behind() {
@@ -278,7 +291,7 @@ not_saved() {
   at_home "$1"
   until_so 30 "Home to say that the last backup may not have been saved, and still the first one's day, $today ($1)" \
     mentions "\"Backup: saved on $day\"" '"Your last backup may not have been saved\.'
-  ! grep -q '"Saved on' "$screen" || fail "Home says that a backup was saved ($1)"
+  lacks "$screen" -F '"Saved on' || fail "Home says that a backup was saved ($1)"
 }
 locked "ended behind the sheet, then Save"
 unlock
@@ -345,10 +358,7 @@ tap_icon
 # what the stop left has to be right all the same
 for when in "-e $kept/data.restoring" "-e $kept/data.restoring/ready.json" "-e $key"; do
   for try in 1 2 3 4; do
-    until_so 90 "the welcome" ask_welcome
-    to_picker
-    until_so 60 "$file in Android's file picker" find_file "$file"
-    cut_when "$when"
+    cut_short "$when"
     found=$(left_behind)
     echo "Ended as soon as [ $when ], it left:$found"
     next_opening
@@ -369,7 +379,7 @@ hide_keyboard
 type_in 2 "$password"
 hide_keyboard
 until_so 30 "the page with the fields" mentions 'EditText' '"Save"'
-! grep -qiE "$secret" "$screen" || fail "the password can be read while it's typed"
+lacks "$screen" -iE "$secret" || fail "the password can be read while it's typed"
 press '"Save"'
 until_so 90 "Home to say that new backups open only with the password" says "$home" "$only_with"
 until_so 30 "the switch to be on" mentions 'content-desc="Add a password"[^>]* checked="true"'
@@ -394,7 +404,7 @@ type_in 1 "$wrong"
 hide_keyboard
 press '"Open the backup"'
 until_so 90 "the wrong password to be refused" mentions '"That password doesn.{1,6}t open this backup\.'
-! grep -qiE "$secret" "$screen" || fail "the password can be read while it's hidden"
+lacks "$screen" -iE "$secret" || fail "the password can be read while it's hidden"
 press '"Show what you typed"'
 until_so 30 "the refused password to be in the field still" says "$wrong"
 until_so 30 "the field for the password" tap 'class="android.widget.EditText"'
@@ -416,7 +426,7 @@ until_so 30 "the app to go behind" behind
 sleep 1
 tap_icon
 at_home "after leaving the password"
-! grep -qiE "$secret" "$screen" || fail "the password is still there after leaving it"
+lacks "$screen" -iE "$secret" || fail "the password is still there after leaving it"
 private=
 
 step "Without a screen lock"
@@ -432,12 +442,11 @@ picture no-screen-lock
 
 step "The phone's log"
 # The password, in one piece or in parts, is in nobody's lines
-if lines=$(grep -aiE -m 3 "$secret" "$log"); then
-  without_secret <<<"$lines" | cut -c1-400 || true
-  rm "$log"   # out/ goes to GitHub, whatever became of this
-  fail "the phone's log has the backup's password, so it was deleted"
+if ! lacks "$log" -iE "$secret"; then
+  LC_ALL=C grep -aiE -m 3 "$secret" "$log" | without_secret | cut -c1-400 || true
+  fail "the phone's log has the backup's password"   # ended deletes it
 fi
 if grep -E 'REQUEST_PERMISSIONS|GrantPermissionsActivity' "$log" | grep START; then fail "Android asked whether to allow something"; fi
 no_crash
-! grep -qiwF "$name" "$log" || fail "the log has the name"
+lacks "$log" -iwF "$name" || fail "the log has the name"
 echo OK

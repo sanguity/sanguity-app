@@ -21,7 +21,8 @@ fail() {
   tail -40 "$log" | without_secret >&2 || true
   exit 1
 }
-without_secret() { sed -E "s/$secret/(the password)/g"; }
+# (By bytes, as every search here: a Mac's sed and grep can give up on some that are no text)
+without_secret() { LC_ALL=C perl -pe "s/(?:$secret)/(the password)/gi"; }
 # until_so <seconds> <what for> <command...>: waits until the command succeeds
 until_so() {
   local end=$((SECONDS + $1)) seconds=$1 what=$2; shift 2
@@ -38,6 +39,25 @@ xcrun() {
   within "${limit:-180}" xcrun "$@" || status=$?
   [ $status != 142 ] || echo "FAIL: waited ${limit:-180} s for: xcrun $*" >&2   # 142: stopped by perl's alarm
   return $status
+}
+
+# search <limit in s> <grep's options, pattern and files...>: grep's own answer. Only 1 says that it isn't there; more than
+# that is a file that couldn't be read, or 142, the limit
+search() { local limit=$1; shift; within "$limit" env LC_ALL=C grep -a "$@"; }
+# drop <pattern>: deletes what out/ has with it, or what can't be searched for it, as out/ goes to GitHub. False if there was any
+drop() {
+  local said status bad=
+  for said in "$out"/*.txt; do
+    [ -e "$said" ] || continue
+    status=0; search 120 -qiE "$1" "$said" || status=$?
+    case $status in
+      1) continue ;;
+      0) echo "$said had the password or a profile's name. It was deleted" ;;
+      *) echo "$said couldn't be searched for the password. It was deleted" ;;
+    esac
+    rm -f "$said"; bad=yes
+  done
+  [ -z "$bad" ]
 }
 
 readies() { grep -c 'sanguity: ready' "$log" || true; }
@@ -66,7 +86,15 @@ follow_log() { (exec xcrun simctl spawn "$phone" log stream --style compact --pr
 : > "$log"
 follow_log
 carried=$(mktemp -d)   # the two backups. Not in out/, which anyone can get from GitHub
-trap 'kill $logging 2>/dev/null || true; rm -rf "$carried" build/ios/iphonesimulator/Runner.app; cp -R "$built" build/ios/iphonesimulator/' EXIT
+# However the script ends, what it leaves was searched
+ended() {
+  kill "$logging" 2>/dev/null || true
+  for _ in {1..20}; do kill -0 "$logging" 2>/dev/null || break; sleep 0.5; done   # it may still write
+  rm -rf "$carried" build/ios/iphonesimulator/Runner.app
+  cp -R "$built" build/ios/iphonesimulator/ || true
+  drop "$secret" >&2 || exit 1
+}
+trap ended EXIT
 until_so 60 "the simulated iPhone's log" test -s "$log"
 
 # shellcheck source=scripts/env.sh
@@ -119,20 +147,31 @@ xcrun simctl uninstall "$phone" $app
 xcrun simctl keychain "$phone" reset
 in_the_app first_opening_test   # its records stay, so the openings below show the profile it made
 
-# kept_in <what> <folder>: fails if a file there has the password that can be read. A file of SQLite's has to be there too, or
-# nothing was searched
+# kept_in <what> <folder>: fails if the password can be read in a file there, or if one couldn't be searched. False if the
+# folder isn't there, or has no file of SQLite's, so that nothing was searched. A file may go away meanwhile, so an error is
+# tried again
 kept_in() {
-  local what=$1 folder=$2 has
-  within 120 grep -rqaF -D skip 'SQLite format 3' "$folder" 2>/dev/null || return 1
-  has=$(within 120 grep -rlaiE -D skip "$secret" "$folder" 2>/dev/null || true)
-  [ -z "$has" ] || fail "the password can be read in $what: $has"
-  echo "The password isn't in $what"
+  local what=$1 folder=$2 try status has
+  [ -d "$folder" ] || return 1
+  for try in 1 2 3; do
+    status=0; has=$(search 120 -rlF -D skip 'SQLite format 3' "$folder" 2>&1) || status=$?
+    [ $status != 1 ] || return 1
+    if [ $status = 0 ]; then
+      has=$(search 120 -rliE -D skip "$secret" "$folder" 2>&1) || status=$?
+      [ $status != 0 ] || fail "the password can be read in $what: $has"
+      [ $status != 1 ] || { echo "The password can't be read in $what"; return 0; }
+    fi
+    echo "Try $try to search $what ended with $status: $has"
+    sleep 2
+  done
+  fail "$what couldn't be searched for the password"
 }
 search_kept() {
+  xcrun simctl terminate "$phone" $app 2>/dev/null || true   # so that its files stand still
   kept_in "the app's files" "$(xcrun simctl get_app_container "$phone" $app data)" || fail "the app's files weren't found"
   # Where they are is Xcode's own affair, so it's only said if they aren't there
-  kept_in "the phone's keychain" "$HOME/Library/Developer/CoreSimulator/Devices/$phone/data/Library/Keychains" \
-    || echo "The simulated iPhone's keychain wasn't found, so nobody looked for the password in it" | tee -a "$summary"
+  kept_in "the keychain's files" "$HOME/Library/Developer/CoreSimulator/Devices/$phone/data/Library/Keychains" \
+    || echo "The simulated iPhone's keychain has no files where they were looked for, so nobody searched them" | tee -a "$summary"
 }
 
 echo "== A backup, and the app removed and installed again"
@@ -208,19 +247,11 @@ with_a_face() {
 with_a_face || fail "the simulated iPhone couldn't be given a face"
 
 echo "== The password and the names, in what's kept of this run"
-# The phone's log, and what flutter said during each test, where the app's own prints go meanwhile. One that has any is
-# deleted, as out/ goes to GitHub
-bad=
+# The phone's log, and what flutter said during each test, where the app's own prints go meanwhile
 for said in "$log" $out/{first_opening_test,backup_make_test,backup_restore_test,backup_restore_test-records-there}.txt; do
-  if ! grep -q 'sanguity: ready' "$said"; then
-    echo "$said doesn't have the app's own lines, so looking in it shows nothing"; bad=yes
-  fi
-  if grep -qaiE "$secret|zoë|ada test" "$said"; then
-    echo "$said had the password or a profile's name. It was deleted"; bad=yes
-    rm "$said"
-  fi
+  grep -q 'sanguity: ready' "$said" || fail "$said doesn't have the app's own lines, so looking in it shows nothing"
 done
-[ -z "$bad" ] || fail "the password or a name was logged, or it can't be told"
+drop "$secret|zoë|ada test" || fail "the password or a name was logged, or it can't be told"
 
 versions=$(grep -oE 'Python 3\.[0-9.]+, SQLite .*' "$log" | tail -1) || fail "the engine's versions aren't in the log"
 { echo; echo "$versions"; echo; echo "Nothing checks what the iPhone's pictures show: look at them (iphone-run)."; } | tee -a "$summary"

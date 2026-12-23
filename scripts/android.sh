@@ -60,7 +60,15 @@ look() {
   fi
 }
 # What comes in, without the parts of the password
-without_secret() { if [ -n "$secret" ]; then sed -E "s/($secret)[0-9]*/(the password)/gI"; else cat; fi; }
+without_secret() { if [ -n "$secret" ]; then LC_ALL=C sed -E "s/($secret)[0-9]*/(the password)/gI"; else cat; fi; }
+# lacks <file> <grep's options and pattern...>: whether none of it is there. Only grep's own 1 says so: a file that couldn't be
+# searched fails. (By bytes, as a log can hold some that are no text)
+lacks() {
+  local file=$1 status=0; shift
+  LC_ALL=C grep -qa "$@" "$file" || status=$?
+  [ $status -le 1 ] || fail "$file couldn't be searched"
+  [ $status = 1 ]
+}
 # What the last look saw, for people to read
 on_the_screen() {
   sed -nE 's/.* text="([^"]*)".* content-desc="([^"]*)".*/\1\n\2/p' "$screen" | sed '/^$/d' | without_secret | sed 's/^/  /'
@@ -141,7 +149,21 @@ begin() {
   # Without the lines this script causes itself: uiautomator logs parts of the screen, whatever they say, and Android 17's
   # adbd each command it's sent, with what it types
   (exec adb logcat -v epoch '*:V' AccessibilityNodeInfoDumper:S adbd:S) > "$log" & logging=$!
-  trap 'kill $logging 2>/dev/null || true; rm -f "$screen"' EXIT
+  trap ended EXIT
+}
+# However the script ends, out/ goes to GitHub: never with a log that has the password, or that couldn't be searched for it
+ended() {
+  local status=0 why="has the backup's password"
+  kill "$logging" 2>/dev/null || true
+  for _ in {1..20}; do kill -0 "$logging" 2>/dev/null || break; sleep 0.5; done   # it may still write
+  rm -f "$screen"
+  [ -n "$secret" ] && [ -e "$log" ] || return 0
+  LC_ALL=C grep -qaiE "$secret" "$log" || status=$?
+  [ $status != 1 ] || return 0
+  [ $status = 0 ] || why="couldn't be searched for the backup's password"
+  rm -f "$log"
+  echo "FAIL: the phone's log $why, so it was deleted" >&2
+  exit 1
 }
 
 no_crash() {
