@@ -96,7 +96,16 @@ class _RestoreScreenState extends State<RestoreScreen> {
           WordsField(label: 'Recovery phrase', controller: _words, readOnly: _busy, maxLines: 5),
           FilledButton(onPressed: _busy ? null : _bring, child: const Text('Bring them back')),
         ],
-        if (_bringing) Semantics(liveRegion: true, child: const Text('Bringing back your records…')),
+        // Back would be no way out of a copy that stalls: Android still counts the file as being picked, and takes no other
+        if (_busy)
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              _bringing
+                  ? 'Bringing back your records…'
+                  : "Copying the file… If it doesn't end, close Sanguity and open it again.",
+            ),
+          ),
       ],
     ),
   );
