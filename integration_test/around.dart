@@ -1,0 +1,119 @@
+/// What the backup's tests share: the app as main.dart starts it, with the real engine and the phone's real key storage. Only
+/// the two file sheets, which no test can tap, are copies to and from the app's Documents folder.
+library;
+
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:sanguity_app/engine/bridge.dart';
+import 'package:sanguity_app/engine/engine.dart';
+import 'package:sanguity_app/lock/lock.dart';
+import 'package:sanguity_app/main.dart';
+import 'package:sanguity_app/phone/phone.dart';
+
+/// scripts/test_iphone.sh takes both out of the app's Documents folder, and puts them back.
+const backupFile = 'backup.sanguity', wordsFile = 'words';
+
+class CopyingPhone implements Phone {
+  CopyingPhone(this._documents);
+  final String _documents;
+  static const _real = RealPhone();
+
+  @override
+  Future<bool> saveFile(String path, String name) async {
+    await File(path).copy('$_documents/$backupFile');
+    return true;
+  }
+
+  @override
+  Future<bool> pickFile(String to) async {
+    await File('$_documents/$backupFile').copy(to);
+    return true;
+  }
+
+  @override
+  Future<KeyRead> readKeys() => _real.readKeys();
+  @override
+  Future<void> keepKeys(List<String> keys) => _real.keepKeys(keys);
+  @override
+  Future<Duration> sinceStart() => _real.sinceStart();
+  @override
+  Future<void> keepOutOfBackups() => _real.keepOutOfBackups();
+}
+
+/// In the place of the phone's prompt, which nothing can answer on a simulated iPhone.
+class SaysYes implements Asker {
+  int asked = 0;
+
+  @override
+  Future<bool> get phoneHasLock async => true;
+  @override
+  Future<Asked> ask() async {
+    asked++;
+    return Asked.yes;
+  }
+
+  @override
+  Future<void> stop() async {}
+}
+
+/// The app's engine: the last one it made.
+late Engine engine;
+
+/// Starts the app; the folder the files are in.
+Future<String> startApp(WidgetTester tester, Asker asker) async {
+  final documents = (await getApplicationDocumentsDirectory()).path;
+  final folder = (await getApplicationSupportDirectory()).path, cache = (await getTemporaryDirectory()).path;
+  final phone = CopyingPhone(documents);
+  await tester.pumpWidget(
+    SanguityApp(
+      open: () => engine = saysReady(openEngine()),
+      phone: phone,
+      lock: Lock(asker, phone.sinceStart, File('$folder/lock.json')),
+      folder: folder,
+      cache: cache,
+    ),
+  );
+  return documents;
+}
+
+final _numbered = RegExp(r'^(10|[1-9])\. (.+)$');
+
+extension OnThePhone on WidgetTester {
+  Iterable<String> get _texts => widgetList<Text>(find.byType(Text)).map((text) => text.data ?? '');
+
+  /// Waits until the screen has what [finder] looks for, or says what it has instead, but for the ten words.
+  Future<void> shown(Finder finder, {int seconds = 60}) async {
+    final waited = Stopwatch()..start();
+    while (finder.evaluate().isEmpty) {
+      if (waited.elapsed.inSeconds >= seconds) {
+        final has = _texts.map((text) => text.replaceFirstMapped(_numbered, (at) => '${at[1]}. (a word)'));
+        fail('No ${finder.describeMatch(Plurality.one)} after $seconds s. On the screen: ${has.join(' | ')}');
+      }
+      await pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  Future<void> tapOn(String text) async {
+    await shown(find.text(text));
+    await ensureVisible(find.text(text));
+    await pump(const Duration(seconds: 1)); // the page may still be moving, or the keyboard with it
+    await tap(find.text(text));
+    await pump();
+  }
+
+  /// The ten words on the screen.
+  Future<List<String>> tenWords() async {
+    await shown(find.textContaining(RegExp(r'^10\. ')));
+    return [for (final text in _texts) ?_numbered.firstMatch(text)?[2]];
+  }
+
+  Future<void> shownHome(String name) async {
+    await shown(find.text('Records kept on this phone'), seconds: 120);
+    await pump(const Duration(seconds: 1)); // the page over it may still be going
+    expect(find.text(name), findsOneWidget);
+    expect(find.byType(TextField), findsNothing); // so the name is the list's
+  }
+}
