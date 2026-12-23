@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/main.dart';
 
+import 'fake_asker.dart';
 import 'fake_channel.dart';
 
 void main() {
@@ -14,9 +15,10 @@ void main() {
       return Engine(channel);
     }
 
-    await tester.pumpWidget(SanguityApp(open: open));
+    final lock = openLock();
+    await tester.pumpWidget(SanguityApp(open: open, lock: lock));
     expect(find.text('Opening your records…'), findsOneWidget);
-    await tester.pumpWidget(SanguityApp(open: open)); // drawn again
+    await tester.pumpWidget(SanguityApp(open: open, lock: lock)); // drawn again
     expect((opened, channel.closed), (1, false));
     await tester.pumpWidget(const SizedBox());
     expect(channel.closed, isTrue);

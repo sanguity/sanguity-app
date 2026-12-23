@@ -123,6 +123,13 @@ for what in "with the records the test made" "after the app was stopped"; do
   echo "| iPhone: $what | $seconds |" | tee -a "$summary"
   sleep 3   # for the names to be on the screen
   xcrun simctl io "$phone" screenshot "$out/iphone-$opened.png"
+  if [ "$what" = "with the records the test made" ]; then   # behind another app and back: the cover must come off
+    xcrun simctl launch "$phone" com.apple.Preferences
+    sleep 3
+    xcrun simctl launch "$phone" $app
+    sleep 3
+    xcrun simctl io "$phone" screenshot "$out/iphone-back.png"
+  fi
   xcrun simctl terminate "$phone" $app
 done
 
