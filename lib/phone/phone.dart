@@ -1,0 +1,124 @@
+/// What only the phone itself can do: keep the key to the records, open its file sheets, tell a time nobody can set.
+/// The other side is PhoneKey and PhoneFiles, in Kotlin and in Swift.
+library;
+
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:flutter/services.dart';
+
+import '../engine/engine.dart' show failedSaid;
+
+const saveSaid = "Sanguity couldn't save the file there. Try again, or choose another place.";
+const pickSaid = "Sanguity couldn't read that file. Try again, or choose another copy.";
+const keepSaid =
+    "Your phone couldn't keep the key to your records, so nothing was changed. Try again, and if that doesn't help, "
+    'restart your phone.';
+
+/// What came of reading the key.
+sealed class KeyRead {}
+
+class KeyThere extends KeyRead {
+  KeyThere(this.keys);
+
+  /// In base64. The first encrypts; any of them opens what was written with it.
+  final List<String> keys;
+}
+
+/// The phone says it holds none.
+class KeyNone extends KeyRead {}
+
+/// Any other answer. There may well be a key, so never make a new one now.
+class KeyUnreadable extends KeyRead {}
+
+abstract interface class Phone {
+  Future<KeyRead> readKeys();
+
+  /// In place of the ones kept now, all or nothing: read back and compared, or [PhoneFailed].
+  Future<void> keepKeys(List<String> keys);
+
+  /// The phone's save sheet, for a copy of the file at [path], with [name] filled in. Whether it was saved: false is
+  /// cancelled, and [PhoneFailed] is anything else. One sheet at a time: a second call fails, and the first goes on.
+  Future<bool> saveFile(String path, String name);
+
+  /// The phone's file picker; a copy of the file picked is put at [to], whole or not at all. Otherwise as [saveFile].
+  Future<bool> pickFile(String to);
+
+  /// Since the phone was started, its sleep included. Nobody can set it, as they can the time of day.
+  Future<Duration> sinceStart();
+
+  /// Makes the records' folder if there's none, and has the phone leave it out of its backups. At every opening, before
+  /// Python starts.
+  Future<void> keepOutOfBackups();
+}
+
+/// The phone couldn't.
+class PhoneFailed implements Exception {
+  PhoneFailed(this.said);
+
+  /// For the person to read.
+  final String said;
+}
+
+/// A new key to the records: 32 bytes from the phone's own source of secrets.
+String newKey() {
+  final random = Random.secure();
+  return base64.encode(List.generate(32, (_) => random.nextInt(256)));
+}
+
+/// The phone the app runs on. An error's own words may hold a path, so they go nowhere.
+class RealPhone implements Phone {
+  const RealPhone();
+
+  static const _channel = MethodChannel('sanguity/phone');
+
+  @override
+  Future<KeyRead> readKeys() async {
+    final String? text;
+    try {
+      text = await _channel.invokeMethod<String>('readKey');
+    } catch (_) {
+      return KeyUnreadable();
+    }
+    if (text == null) return KeyNone();
+    final keys = text.split('\n');
+    return keys.every(_isKey) ? KeyThere(keys) : KeyUnreadable();
+  }
+
+  @override
+  Future<void> keepKeys(List<String> keys) async {
+    if (keys.isEmpty || !keys.every(_isKey)) throw ArgumentError('Not 32 bytes in base64'); // never which
+    await _ask<void>('keepKey', {'text': keys.join('\n')}, keepSaid);
+  }
+
+  @override
+  Future<bool> saveFile(String path, String name) async =>
+      await _ask<bool>('saveFile', {'path': path, 'name': name}, saveSaid) ?? (throw PhoneFailed(saveSaid));
+
+  @override
+  Future<bool> pickFile(String to) async =>
+      await _ask<bool>('pickFile', {'to': to}, pickSaid) ?? (throw PhoneFailed(pickSaid));
+
+  @override
+  Future<Duration> sinceStart() async =>
+      Duration(milliseconds: (await _channel.invokeMethod<int>('sinceStart'))!);
+
+  @override
+  Future<void> keepOutOfBackups() => _ask<void>('keepOutOfBackups', null, failedSaid);
+
+  Future<T?> _ask<T>(String what, Object? about, String said) async {
+    try {
+      return await _channel.invokeMethod<T>(what, about);
+    } catch (_) {
+      throw PhoneFailed(said);
+    }
+  }
+}
+
+bool _isKey(String text) {
+  try {
+    return base64.decode(text).length == 32;
+  } on FormatException {
+    return false; // its words would hold the key
+  }
+}

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs the app on the newest simulated iPhone: first the test in integration_test/, then the app itself, opened twice.
-# Any copy of the app on it goes first, with its records.
+# Runs the app on the newest simulated iPhone: first the tests in integration_test/, then the app itself, opened
+# twice. Any copy of the app on it goes first, with its records, and so does everything in the phone's keychain.
 # Usage, on a Mac: bash scripts/test_iphone.sh     (after `flutter build ios --simulator --debug`)
 # Leaves the app's log and a picture of each opening in out/, and the figures in $GITHUB_STEP_SUMMARY.
 set -euo pipefail
@@ -60,13 +60,26 @@ xcrun simctl uninstall "$phone" $app || true   # with its records, from another 
 trap 'kill $logging 2>/dev/null || true; rm -rf build/ios/iphonesimulator/Runner.app; cp -R "$built" build/ios/iphonesimulator/' EXIT
 until_so 60 "the simulated iPhone's log" test -s "$log"
 
-echo "== The test in integration_test/"
 # shellcheck source=scripts/env.sh
 source scripts/env.sh
-# The app and its records stay, so the openings below show the profile the test made
-within 1200 flutter test integration_test/first_opening_test.dart --reporter expanded -d "$phone" --no-uninstall | tee $out/integration_test.txt \
-  || fail "the test in integration_test/ failed, or took over 20 minutes"
-grep -q 'All tests passed!' $out/integration_test.txt || fail "the test in integration_test/ didn't run"
+# in_the_app <test> <flutter's options...>: one test in integration_test/, in a build of its own. The app and its data stay
+in_the_app() {
+  local test=$1 said=$out/$1.txt; shift
+  echo "== integration_test/$test.dart $*"
+  within 1200 flutter test "integration_test/$test.dart" --reporter expanded -d "$phone" --no-uninstall "$@" | tee "$said" \
+    || fail "integration_test/$test.dart failed, or took over 20 minutes"
+  grep -q 'All tests passed!' "$said" || fail "integration_test/$test.dart didn't run"
+}
+xcrun simctl keychain "$phone" reset   # a key outlives the app, so one from another run may be there
+in_the_app phone_test
+records="$(xcrun simctl get_app_container "$phone" $app data)/Library/Application Support/sanguity"
+xattr "$records" | tee $out/marks.txt
+grep -q com_apple_backup_excludeItem $out/marks.txt || fail "the records' folder isn't kept out of backups"
+xcrun simctl uninstall "$phone" $app
+in_the_app phone_test --dart-define=INSTALLED_AGAIN=true
+xcrun simctl uninstall "$phone" $app
+xcrun simctl keychain "$phone" reset
+in_the_app first_opening_test   # its records stay, so the openings below show the profile it made
 
 echo "== The app itself"
 xcrun simctl install "$phone" "$built"

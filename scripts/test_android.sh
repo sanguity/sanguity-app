@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the app on the simulated Android phone adb is connected to, in flight mode: first the test in integration_test/,
+# Runs the app on the simulated Android phone adb is connected to, in flight mode: first the tests in integration_test/,
 # then the release app, opened in the ways a person opens it. Not for a phone of your own: any copy of the app on it goes
 # first, with its records, and flight mode and a few settings stay changed.
 # Usage: bash scripts/test_android.sh <release apk>     (the engine fetched, and packaged for Android)
@@ -102,12 +102,19 @@ adb logcat -c
 (exec adb logcat -v epoch) > "$log" & logging=$!
 trap 'kill $logging 2>/dev/null || true' EXIT
 
-echo "== The test in integration_test/"
 # shellcheck source=scripts/env.sh
 source scripts/env.sh
-timeout 1500 flutter test integration_test/first_opening_test.dart --reporter expanded | tee $out/integration_test.txt \
-  || fail "the test in integration_test/ failed, or took over 25 minutes"
-grep -q 'All tests passed!' $out/integration_test.txt || fail "the test in integration_test/ didn't run"
+# in_the_app <test>: one test in integration_test/, in a build of its own, on a phone without the app
+in_the_app() {
+  local said=$out/$1.txt
+  echo "== integration_test/$1.dart"
+  adb uninstall $app >/dev/null 2>&1 || true
+  timeout 1500 flutter test "integration_test/$1.dart" --reporter expanded | tee "$said" \
+    || fail "integration_test/$1.dart failed, or took over 25 minutes"
+  grep -q 'All tests passed!' "$said" || fail "integration_test/$1.dart didn't run"
+}
+in_the_app phone_test
+in_the_app first_opening_test
 
 echo "== The release app"
 adb uninstall $app >/dev/null 2>&1 || true   # the test's build is another app to Android: another key
