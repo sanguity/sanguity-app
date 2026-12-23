@@ -3,11 +3,13 @@
 ///
 /// Records sealed with a key the phone doesn't hold are lost for good, so:
 ///   - A key is made only once a person taps Start, where the phone says that it has none, and the engine that there are
-///     no records and no backup that waits. It's kept before the engine gets it.
+///     no records. A backup that waits without its key isn't one: the person has the file. It's kept before the engine
+///     gets it.
 ///   - The first profile is made only after the key was read back from the phone, and is the one the engine has.
 ///   - "Can't be read" is never taken for "there's none", and what keeping a key came to is never guessed: it's read again.
 ///   - A backup is brought back only where there are no records, or none that can be opened. Its keys are kept in front of
-///     the ones there were, until its records have opened. The engine holds on to the old records just as long.
+///     the ones there were, until its records have opened. The engine holds on to the old records just as long, and for
+///     good if the backup's keys open them.
 /// So the app may be stopped at any moment: the next opening goes by what was kept until then.
 library;
 
@@ -38,8 +40,11 @@ class Welcome extends Stage {
 
 /// The records are open.
 class Home extends Stage {
-  Home(this.names);
+  Home(this.names, {this.kept = false});
   final List<String> names;
+
+  /// A backup was to take these records' place, and its keys opened them instead. Said once.
+  final bool kept;
 }
 
 /// There are records, and the phone's keys don't open them.
@@ -78,6 +83,9 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
   Loaded? _loaded; // what the stage goes by
   List<String>? _openWith; // the keys, once the engine has opened with them
   List<String> _unfit = const []; // the ones that opened nothing
+  KeyRead? _read; // the key, as the stage goes by it; null until then
+  String? _backupKey; // the first of a backup's that the person had the words for
+  bool _kept = false; // and it opens the records that were here: to be said
   bool _unasked = false; // the lock is open without having asked, as there was no key
   bool _busy = false; // one thing at a time
   bool _cameBack = false; // to the front, meanwhile
@@ -153,7 +161,7 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> _openAnew() async {
     _show(StillOpening());
     _engine?.close();
-    _engine = _loaded = _openWith = null;
+    _engine = _loaded = _openWith = _read = null;
     try {
       await _phone.keepOutOfBackups(); // before Python starts, which writes there
     } on PhoneFailed catch (e) {
@@ -179,9 +187,9 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
     _openWith = null;
     try {
       await engine.loaded; // it can take a minute, so the key is read after it
-      final read = await _phone.readKeys();
+      final read = _read = await _phone.readKeys();
       final loaded = _loaded = await engine.loaded; // it may have said it again
-      if (!loaded.records && !loaded.restored) return _show(Welcome());
+      if (!loaded.records && (!loaded.restored || read is KeyNone)) return _show(Welcome());
       switch (read) {
         case KeyNone():
           _show(NoKey());
@@ -203,7 +211,7 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
       return true;
     } on EngineRefused catch (e) {
       if (e.why == 'key') _unfit = keys;
-      _show(e.why == 'key' ? NoKey() : CouldntOpen(e.said, takesBackup: _loaded!.restored));
+      _show(e.why == 'key' ? NoKey() : CouldntOpen(e.said, takesBackup: e.restored));
       return false;
     }
   }
@@ -220,30 +228,33 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> _showNames(List<String> names) async {
+    final theirs = _openWith!.first == _backupKey, kept = theirs && _kept;
+    _kept = false;
     if (names.isEmpty) return _show(Welcome());
-    if (_unasked && !await _lock.askAgain()) return _show(CouldntOpen(couldntSaid));
+    if (_unasked && !theirs && !await _lock.askAgain()) return _show(CouldntOpen(couldntSaid));
     _unasked = false;
-    _show(Home(names));
+    _show(Home(names, kept: kept));
   }
 
   Future<String?> _start(String name) async {
     final loaded = _loaded = await _engine!.loaded;
-    final read = await _phone.readKeys();
-    final List<String> keys;
-    switch (read) {
-      case KeyThere():
-        keys = read.keys;
-      case KeyUnreadable():
-        return keepSaid;
-      case KeyNone() when loaded.records || loaded.restored:
+    var read = await _phone.readKeys();
+    if (read is KeyNone) {
+      if (loaded.records) {
         _show(NoKey());
         return null;
-      case KeyNone():
-        if (_disposed) return null;
-        final kept = await _keep([newKey()]);
-        if (kept is! KeyThere) return keepSaid;
-        keys = kept.keys;
+      }
+      if (_disposed) return null;
+      final made = [newKey()];
+      try {
+        await _phone.keepKeys(made);
+        read = KeyThere(made);
+      } on PhoneFailed {
+        read = await _phone.readKeys(); // an iPhone can have it though it says that it failed
+      }
     }
+    if (read is! KeyThere) return keepSaid;
+    final keys = read.keys;
     if (!await _opens(keys)) return null;
     final now = await _phone.readKeys();
     if (now is! KeyThere || now.keys.first != keys.first) {
@@ -264,16 +275,6 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
     return null;
   }
 
-  /// What the phone holds after it was to keep [keys]. An iPhone can have them though it says that it failed.
-  Future<KeyRead> _keep(List<String> keys) async {
-    try {
-      await _phone.keepKeys(keys);
-      return KeyThere(keys);
-    } on PhoneFailed {
-      return _phone.readKeys();
-    }
-  }
-
   Future<void> _useBackup(String words) async {
     if (!_stage.takesBackup) return;
     final read = await _phone.readKeys();
@@ -284,20 +285,35 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
     if (read is KeyUnreadable) throw PhoneFailed(keepSaid); // it wouldn't keep the backup's either
 
     final List<String> keys;
+    final bool kept;
     try {
       _openWith = null; // the engine is stopped for it
-      keys = await _engine!.restore(words);
+      (:keys, :kept) = await _engine!.restore(words);
     } on EngineFailed catch (e) {
       return _show(CouldntOpen(e.said));
     }
+    _backupKey = keys.first;
+    _kept = kept;
     final both = {...keys, ...old}.take(64).toList(); // more the engine doesn't take
-    final kept = await _keep(both);
-    final areKept = kept is KeyThere && listEquals(kept.keys, both);
-    if (areKept) _unasked = false; // they had its words
-    // As at any opening: with its keys kept its records are opened, without them the old ones, if they can be
+    PhoneFailed? failed;
+    try {
+      await _phone.keepKeys(both);
+    } on PhoneFailed catch (e) {
+      failed = e;
+    }
+    // As at any opening: with its keys there its records are opened, without them the old ones, if they can be. What
+    // keeping them came to is known only from the key it reads, as an iPhone can have them though it says that it failed
     await _openAnew();
-    if (!areKept) throw PhoneFailed(keepSaid);
-    if (_openWith != null && _loaded!.restored && both.length > keys.length) await _keep(keys);
+    final now = _read;
+    final there = now is KeyThere && now.keys.first == keys.first;
+    if (failed != null && !there && (now is KeyThere || now is KeyNone)) throw failed; // else the stage says enough
+    // Not if the records here were kept, for then none is restored: nothing says that they never need an old key
+    if (!there || _openWith == null || !_loaded!.restored || both.length == keys.length) return;
+    try {
+      await _phone.keepKeys(keys);
+    } on PhoneFailed {
+      return; // it has them all, and those open everything too
+    }
   }
 
   void _show(Stage stage) {

@@ -1,11 +1,14 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/main.dart';
 import 'package:sanguity_app/phone/phone.dart';
+import 'package:sanguity_app/screens/couldnt_open_screen.dart';
+import 'package:sanguity_app/screens/home_screen.dart';
 import 'package:sanguity_app/screens/restore_screen.dart';
 
 import 'fake_asker.dart';
@@ -127,6 +130,58 @@ void main() {
     await tap(tester, 'Bring them back');
     expect(find.text('Ben'), findsOneWidget);
   });
+
+  testWidgets('no key, and a backup whose keys open the records here: they show, and Home says why, once', (tester) async {
+    world
+      ..data = Kept(key, ['Zoë'])
+      ..fileKeys = [key];
+    await open(tester);
+    await tap(tester, 'I have a backup');
+    await tap(tester, 'Use the backup');
+    await tap(tester, 'Choose the file');
+    await tester.enterText(find.byType(TextField), 'right');
+    await tap(tester, 'Bring them back');
+    expect([find.text('Zoë').evaluate().length, find.text(keptSaid).evaluate().length, asker.asked], [1, 1, 0]);
+    expect(
+      tester.getTopLeft(find.text('Make a backup')).dy, // the part about backups is there too
+      greaterThan(tester.getBottomLeft(find.text(keptSaid)).dy),
+    );
+    await tester.pumpWidget(const SizedBox());
+    world.restart();
+    await open(tester);
+    expect([find.text('Zoë').evaluate().length, find.text(keptSaid).evaluate().length], [1, 0]);
+  });
+
+  for (final iphone in [false, true]) {
+    testWidgets("${iphone ? 'an iPhone' : 'an Android phone'} silent about the key: not blank, and Try again once it "
+        'answers', (tester) async {
+      final messenger = tester.binding.defaultBinaryMessenger;
+      const channel = MethodChannel('sanguity/phone');
+      final silent = Completer<void>();
+      var queue = Future<void>.value(); // one after the other, so that the first holds up the rest
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'readKey' || iphone && call.method == 'keepOutOfBackups') {
+          await (queue = queue.then((_) => silent.future));
+        }
+        return call.method == 'readKey' ? key : null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      world.data = Kept(key, ['Zoë']);
+      lock = newLock(asker, () async => now);
+      await tester.pumpWidget(
+        SanguityApp(open: world.engine, phone: const RealPhone(), lock: lock, folder: '/app', cache: '/nowhere'),
+      );
+      await tester.pump(const Duration(seconds: 10)); // for the lock
+      expect([lock.state, asker.asked], [LockState.open, 1]);
+      await tester.pump(const Duration(seconds: 10)); // for what comes next
+      await tester.pump();
+      expect(find.text(iphone ? failedSaid : keyUnreadSaid.first), findsOneWidget);
+      expect(world.channels, iphone ? 0 : 1); // Python isn't started before the folder is out of backups
+      silent.complete();
+      await tap(tester, 'Try again');
+      expect(find.text('Zoë'), findsOneWidget);
+    });
+  }
 
   testWidgets('restored records that do not open: the question comes there too', (tester) async {
     world

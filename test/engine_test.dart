@@ -110,8 +110,23 @@ void main() {
     expect(jsonDecode(utf8.decode(body)), {'words': 'Ten words'});
     channel.answer(head['id'], 200, {
       'keys': ['a2V5', 'b2xk'],
+      'kept': true,
     });
-    expect(await restoring, ['a2V5', 'b2xk']);
+    final (:keys, :kept) = await restoring;
+    expect([keys, kept], [['a2V5', 'b2xk'], true]);
+  });
+
+  test('refused to open: whether a restore is there; not if it does not say', () async {
+    channel.loaded(restored: true);
+    for (final (restored, expected) in [(true, true), (false, false), (null, false), ('yes', false)]) {
+      final opening = expectLater(
+        engine.open(['a2V5']),
+        throwsA(isA<EngineRefused>().having((e) => e.restored, 'restored', expected)),
+      );
+      await pumpEventQueue();
+      channel.answer(channel.sent.last.$1['id'], 503, {'detail': 'No.', 'why': 'failed', 'restored': ?restored});
+      await opening;
+    }
   });
 
   test('restore refused, or answered with no keys', () async {
@@ -120,11 +135,12 @@ void main() {
       (400, {'detail': 'Word 3.', 'why': 'words'}, refused(400, 'Word 3.', 'words')),
       (409, {'detail': 'There are records.'}, refused(409, 'There are records.')),
       (507, {'detail': 'No room.'}, refused(507, 'No room.')),
-      (200, {'keys': <String>[]}, refused(200, brokeSaid)),
+      (200, {'keys': <String>[], 'kept': false}, refused(200, brokeSaid)),
       (
         200,
         {
           'keys': [3],
+          'kept': false,
         },
         refused(200, brokeSaid),
       ),
