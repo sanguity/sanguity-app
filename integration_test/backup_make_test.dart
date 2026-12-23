@@ -1,5 +1,5 @@
-/// On a simulated iPhone, with the real engine and key storage: a profile, and a backup of it. scripts/test_iphone.sh takes
-/// the file and its ten words out of the app's Documents folder, for backup_restore_test.dart.
+/// On a simulated iPhone, with the real engine and key storage: a profile, and two backups of it, without a password and with
+/// one. scripts/test_iphone.sh takes them out of the app's Documents folder, for backup_restore_test.dart.
 library;
 
 import 'dart:io';
@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sanguity_app/backup.dart';
 import 'package:sanguity_app/lock/lock.dart';
 
 import 'around.dart';
@@ -14,7 +15,7 @@ import 'around.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('a profile is made, and a backup saved', (tester) async {
+  testWidgets('a profile is made, and a backup saved, then one with a password', (tester) async {
     final documents = await startApp(tester, PhoneAsker()); // the phone's own: without a key it isn't asked
     await tester.shown(find.text('Who are these records for?'), seconds: 90);
     await tester.enterText(find.byType(TextField), 'Zoë 🌻');
@@ -22,20 +23,25 @@ void main() {
     await tester.shownHome('Zoë 🌻');
     expect(find.text('Backup: none yet'), findsOneWidget);
 
-    await tester.tapOn('Make a backup');
-    final words = await tester.tenWords();
-    expect(words.length, 10);
-    await tester.tapOn("I've written them down");
-    await tester.shown(find.textContaining('Type words '));
-    for (final field in find.byType(TextField).evaluate().toList()) {
-      final label = (field.widget as TextField).decoration!.labelText!; // "Word 3"
-      await tester.enterText(find.widgetWithText(TextField, label), words[int.parse(label.split(' ').last) - 1]);
+    /// One tap, as the sheet is a copy here.
+    Future<void> makes(String file) async {
+      backupFile = file;
+      await tester.tapOn('Make a backup');
+      await tester.shown(find.textContaining(RegExp('^Saved on ')));
+      expect(find.textContaining('Backup: saved on '), findsOneWidget);
+      expect(File('$documents/$file').lengthSync(), greaterThan(0));
     }
-    await tester.tapOn('Check');
-    await tester.shown(find.textContaining('Backup: saved on '));
-    expect(find.textContaining(RegExp('^Saved on ')), findsOneWidget);
 
-    expect(File('$documents/$backupFile').lengthSync(), greaterThan(0));
-    File('$documents/$wordsFile').writeAsStringSync(words.join(' '), flush: true);
+    expect(find.text(anyoneSaid), findsOneWidget);
+    await makes(openFile);
+
+    await tester.tapOn('Add a password');
+    await tester.shown(find.text('The same again'));
+    for (final label in ['Password', 'The same again']) {
+      await tester.enterText(find.widgetWithText(TextField, label), password);
+    }
+    await tester.tapOn('Save');
+    await tester.shown(find.text(onlyWithSaid));
+    await makes(lockedFile);
   });
 }

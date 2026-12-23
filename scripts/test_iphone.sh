@@ -10,15 +10,18 @@ out=out; log=$out/iphone-log.txt
 summary=${GITHUB_STEP_SUMMARY:-/dev/null}
 mkdir -p $out
 phone=
-private=   # set while the screen may show the recovery phrase: no picture is taken then
+private=   # set while the screen may show the backup's password: no picture is taken then
+# The parts of that password, as a pattern
+secret=$(sed -nE "s/^const password = '([a-z0-9]+)';$/\1/p" integration_test/around.dart | sed -E 's/[0-9]+/|/g')
 
 fail() {
   echo "FAIL: $*" >&2
   [ -z "$phone" ] || [ -n "$private" ] || xcrun simctl io "$phone" screenshot $out/failed.png || true
   echo "The app's last lines in the log:" >&2
-  tail -40 "$log" >&2 || true
+  tail -40 "$log" | without_secret >&2 || true
   exit 1
 }
+without_secret() { sed -E "s/$secret/(the password)/g"; }
 # until_so <seconds> <what for> <command...>: waits until the command succeeds
 until_so() {
   local end=$((SECONDS + $1)) seconds=$1 what=$2; shift 2
@@ -44,6 +47,8 @@ more_readies_than() { [ "$(readies)" -gt "$1" ]; }
 built=$(mktemp -d)/Runner.app
 cp -R build/ios/iphonesimulator/Runner.app "$built"
 
+[[ "$secret" =~ ^[a-z]+(\|[a-z]+)+$ ]] || fail "the backup's password isn't where it's looked for"
+
 phone=$(xcrun simctl list devices available -j | python3 -c "
 import json, re, sys
 phones = [([int(n) for n in re.findall(r'\d+', runtime.split('.')[-1])], i, d['udid'], d['name'])
@@ -60,7 +65,7 @@ xcrun simctl uninstall "$phone" $app || true   # with its records, from another 
 follow_log() { (exec xcrun simctl spawn "$phone" log stream --style compact --predicate 'process == "Runner"') >> "$log" 2>&1 & logging=$!; }
 : > "$log"
 follow_log
-carried=$(mktemp -d)   # a backup and its ten words. Not in out/, which anyone can get from GitHub
+carried=$(mktemp -d)   # the two backups. Not in out/, which anyone can get from GitHub
 trap 'kill $logging 2>/dev/null || true; rm -rf "$carried" build/ios/iphonesimulator/Runner.app; cp -R "$built" build/ios/iphonesimulator/' EXIT
 until_so 60 "the simulated iPhone's log" test -s "$log"
 
@@ -118,23 +123,39 @@ echo "== A backup, and the app removed and installed again"
 documents() { echo "$(xcrun simctl get_app_container "$phone" $app data)/Documents"; }
 xcrun simctl uninstall "$phone" $app
 xcrun simctl keychain "$phone" reset
-before_phrase=$(wc -c < "$log" | tr -d ' ')
 private=yes
 in_the_app backup_make_test
 from=$(documents)
-cp "$from/backup.sanguity" "$from/words" "$carried/"
-[ "$(tail -c 8 "$carried/backup.sanguity")" = SGPHONE1 ] || fail "what was saved isn't a whole backup"
+cp "$from/open.sanguity" "$from/locked.sanguity" "$carried/"
+for file in open locked; do
+  [ "$(tail -c 8 "$carried/$file.sanguity")" = SGPHONE2 ] || fail "$file.sanguity isn't a whole backup"
+done
 xcrun simctl uninstall "$phone" $app
 xcrun simctl install "$phone" "$built"
 to=$(documents)
-[ ! -e "$to/words" ] || fail "the app's folder wasn't removed with it"
+[ ! -e "$to/open.sanguity" ] || fail "the app's folder wasn't removed with it"
 mkdir -p "$to"
-cp "$carried/backup.sanguity" "$carried/words" "$to/"
+cp "$carried"/*.sanguity "$to/"
 in_the_app backup_restore_test
 xcrun simctl keychain "$phone" reset   # the records stay, and nothing on the phone opens them
 called=backup_restore_test-records-there in_the_app backup_restore_test --dart-define=RECORDS_THERE=true
 private=
-rm "$(documents)/words" "$(documents)/backup.sanguity"
+rm "$(documents)"/*.sanguity
+
+echo "== The password, in what the app and the phone keep"
+# kept_in <what> <folder>: fails if a file there has it. The records do, sealed. A file of SQLite's has to be there too, or
+# nothing was searched
+kept_in() {
+  local what=$1 folder=$2 has
+  within 120 grep -rqaF -D skip 'SQLite format 3' "$folder" 2>/dev/null || return 1
+  has=$(within 120 grep -rlaiE -D skip "$secret" "$folder" 2>/dev/null || true)
+  [ -z "$has" ] || fail "the password can be read in $what: $has"
+  echo "Not in $what"
+}
+kept_in "the app's files" "$(xcrun simctl get_app_container "$phone" $app data)" || fail "the app's files weren't found"
+# Where they are is Xcode's own affair, so it's only said if they aren't there
+kept_in "the phone's keychain" "$HOME/Library/Developer/CoreSimulator/Devices/$phone/data/Library/Keychains" \
+  || echo "The simulated iPhone's keychain wasn't found, so nobody looked for the password in it" | tee -a "$summary"
 
 echo "== The app itself, with the records that were brought back"
 xcrun simctl install "$phone" "$built"
@@ -183,9 +204,20 @@ with_a_face() {
 }
 with_a_face || fail "the simulated iPhone couldn't be given a face"
 
-python3 scripts/find_phrase.py "$carried/words" "$log" "$before_phrase" $out/first_opening_test.txt $out/backup_make_test.txt \
-  $out/backup_restore_test.txt $out/backup_restore_test-records-there.txt \
-  || fail "the recovery phrase or a name was logged, or it can't be told"
+echo "== The password and the names, in what's kept of this run"
+# The phone's log, and what flutter said during each test, where the app's own prints go meanwhile. One that has any is
+# deleted, as out/ goes to GitHub
+bad=
+for said in "$log" $out/{first_opening_test,backup_make_test,backup_restore_test,backup_restore_test-records-there}.txt; do
+  if ! grep -q 'sanguity: ready' "$said"; then
+    echo "$said doesn't have the app's own lines, so looking in it shows nothing"; bad=yes
+  fi
+  if grep -qaiE "$secret|zoë|ada test" "$said"; then
+    echo "$said had the password or a profile's name. It was deleted"; bad=yes
+    rm "$said"
+  fi
+done
+[ -z "$bad" ] || fail "the password or a name was logged, or it can't be told"
 
 versions=$(grep -oE 'Python 3\.[0-9.]+, SQLite .*' "$log" | tail -1) || fail "the engine's versions aren't in the log"
 { echo; echo "$versions"; echo; echo "Nothing checks what the iPhone's pictures show: look at them (iphone-run)."; } | tee -a "$summary"
