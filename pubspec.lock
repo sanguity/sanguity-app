@@ -467,50 +467,50 @@ packages:
     dependency: "direct main"
     description:
       name: serious_python
-      sha256: "592fedd15475c45ec492c8e17f7be41176e16b5f250e29447f20100643fc4ffa"
+      sha256: f6151f351f88cb2b9ef4c5d1cab65aae583dee26e7116ae6472545ab5ab00ee6
       url: "https://pub.dev"
     source: hosted
-    version: "6.1.4"
+    version: "6.2.0"
   serious_python_android:
     dependency: transitive
     description:
       name: serious_python_android
-      sha256: fddbb57ba0cc95f05720d23138e35ec5ab618bbd79dac6d00b0820d368d3288b
+      sha256: "600553e00c85c4e7669c6549c1221408c6206a3e090b6df9403212e4ad0632ce"
       url: "https://pub.dev"
     source: hosted
-    version: "6.1.4"
+    version: "6.2.0"
   serious_python_darwin:
     dependency: transitive
     description:
       name: serious_python_darwin
-      sha256: "3306363d82945154aba897586723240800774a5e24ccef78815972aaa1ac76bf"
+      sha256: "876db130a16822c60cf7f4eb9707384802412ebe789b47403876667622a778f2"
       url: "https://pub.dev"
     source: hosted
-    version: "6.1.4"
+    version: "6.2.0"
   serious_python_linux:
     dependency: transitive
     description:
       name: serious_python_linux
-      sha256: "53eaaf1e7a98b61d383fcaa7417a1f8b463c15c5525583722fa0e2c0d32f89a8"
+      sha256: "0eba2fb70091457e109bda38022ca694b16e76bd293aaff48faa1d2d10a42155"
       url: "https://pub.dev"
     source: hosted
-    version: "6.1.4"
+    version: "6.2.0"
   serious_python_platform_interface:
     dependency: transitive
     description:
       name: serious_python_platform_interface
-      sha256: c8b586ba3e911ede24c4d815e812b505a86c5586b9d457e8e3d3ec0c5c669a33
+      sha256: "4e17b9189bd5aff786c914873ec00e6de36284e80d89b7b2ea81995a7ce3309f"
       url: "https://pub.dev"
     source: hosted
-    version: "6.1.4"
+    version: "6.2.0"
   serious_python_windows:
     dependency: transitive
     description:
       name: serious_python_windows
-      sha256: a9ec03ea896442a1a4cea763c70f94506d9468d1d6f465e24aab0d56d2f426e0
+      sha256: "621f7721c4ad3bc645d15b3f5225a2beed0832a3f1201e8cb106cbcbcc3f56a1"
       url: "https://pub.dev"
     source: hosted
-    version: "6.1.4"
+    version: "6.2.0"
   shelf:
     dependency: transitive
     description:
