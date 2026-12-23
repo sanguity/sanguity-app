@@ -171,7 +171,7 @@ type_in 1 $name
 until_so 30 "the name in the field" says "$name"
 press '"Start"'
 at_home "just made"
-mentions '"Backup: none yet"' || fail "no \"Backup: none yet\""
+until_so 30 "\"Backup: none yet\"" mentions '"Backup: none yet"'
 stop
 tap_icon
 until_so 90 "Android to ask for the PIN" mentions "$prompt"
@@ -240,15 +240,16 @@ tomorrow=$(adb shell date +%Y-%m-%d | tr -d '\r')
 to_sheet
 adb shell am kill $app
 until_so 30 "the app to be ended behind the sheet" gone
-in_sheet || fail "the sheet went with the app"
+until_so 30 "the sheet to stay, though the app is gone" in_sheet
 # Android makes the file, starts the app anew and hands it over, and nobody waits for it any more
-find_part "$save_button"
+until_so 30 "Save in the sheet" find_part "$save_button"
 seen=$(adb shell "input tap $x $y; n=0; while [ \$n -lt 200 ]; do stat -c '%s %n' /sdcard/Download/*$tomorrow* 2>/dev/null; n=\$((n+1)); sleep 0.05; done" | tr -d '\r' | sort | uniq -c)
 echo "What Android put there, and how often it was seen: ${seen:-nothing}"
 [ -n "$seen" ] || fail "Android never made the file, so this shows nothing"
 not_saved() {
   at_home "$1"
-  mentions "\"Backup: saved on $today\"" '"Your last backup may not have been saved\.' || fail "Home doesn't say that the last backup may not have been saved, or not the first one's day ($1)"
+  until_so 30 "Home to say that the last backup may not have been saved, and still the first one's day, $today ($1)" \
+    mentions "\"Backup: saved on $today\"" '"Your last backup may not have been saved\.'
   ! grep -q '"Saved on' "$screen" || fail "Home says that a backup was saved ($1)"
 }
 locked "ended behind the sheet, then Save"
@@ -270,6 +271,14 @@ step "Wiped, and brought back"
 adb shell pm clear $app
 tap_icon
 until_so 90 "the welcome" ask_welcome
+# The same with the file picker: the app is ended behind it, and nobody waits for the file that's picked
+press '"I have a backup"'
+press '"Choose the file"'
+until_so 60 "Android's file picker" in_sheet
+adb shell am kill $app
+until_so 30 "the app to be ended behind the picker" gone
+until_so 60 "$file in Android's file picker" tap_file "$file"
+until_so 90 "the welcome, after the app was ended behind the picker" ask_welcome
 private=yes
 right=$(IFS=' '; echo "${words[*]}")
 last=${words[9]}
@@ -281,8 +290,8 @@ until_so 30 "the words in the field" typed_is "$wrong"
 bring_back
 adb shell input tap "$x" "$y"
 until_so 90 "the wrong word to be refused" mentions "\"Those words don.{1,6}t open this backup\."
-typed_is "$wrong" || fail "the words aren't in the field any more"
-tap 'class="android.widget.EditText"'
+until_so 30 "the refused words to be in the field still" typed_is "$wrong"
+until_so 30 "the field for the words" tap 'class="android.widget.EditText"'
 sleep 1
 # To the end, and only the last word anew
 # shellcheck disable=SC2046
@@ -297,7 +306,7 @@ private=
 until_so 30 "\"sanguity: ready\"" more_readies_than "$opened"
 ready=$(grep 'flutter *: sanguity: ready' "$log" | tail -1 | awk '{print $1}')
 awk -v a="$from" -v b="$ready" 'BEGIN {printf "Brought back in %.1f s\n", b - a}' | tee -a "$summary"
-mentions "\"Backup: saved on $today\"" || fail "it doesn't say the day of the backup it came from"
+until_so 30 "the day of the backup it came from, $today" mentions "\"Backup: saved on $today\""
 stop
 tap_icon
 locked "the records that were brought back"
@@ -326,7 +335,11 @@ for when in "-e $kept/data.restoring" "-e $kept/data.restoring/ready.json" "-e $
   private=
   found=$(left_behind)
   echo "Ended as soon as [ $when ], it left:$found"
-  [[ "$found" == *"under way"* || "$found" == *"in place"* ]] || fail "it was ended too late to be under way"
+  case $when in
+    *restoring) [[ "$found" == *"under way"* && "$found" != *whole* ]] ;;
+    *json) [[ "$found" == *whole* && "$found" != *key* ]] ;;
+    *) [[ "$found" == *key* && ("$found" == *whole* || "$found" == *"in place"*) ]] ;;
+  esac || fail "it was ended too late"
   tap_icon
   if there $key; then
     locked "ended while a backup was brought back"
@@ -336,14 +349,15 @@ for when in "-e $kept/data.restoring" "-e $kept/data.restoring/ready.json" "-e $
   fi
 done
 at_home "brought back in the end"
-mentions "\"Backup: saved on $today\"" || fail "it doesn't say the day of the backup it came from"
+until_so 30 "the day of the backup it came from, $today" mentions "\"Backup: saved on $today\""
 
 step "Without a screen lock"
 stop
 adb shell locksettings clear --old $pin
 tap_icon
 at_home "without a PIN"
-mentions '"This phone has no screen lock, so anyone holding it can open these records\.' || fail "it doesn't say that the phone has no screen lock"
+until_so 30 "the line about the phone without a screen lock" \
+  mentions '"This phone has no screen lock, so anyone holding it can open these records\.'
 picture no-screen-lock
 
 step "The phone's log"

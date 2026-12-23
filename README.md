@@ -20,6 +20,15 @@ open. It says at its top when a backup counts as saved, and where the words are 
 
 It opens with the phone's own lock, and locks again after it was away for a while (`lib/lock/`).
 
+So three things guard the records:
+
+- **The lock** is the phone's: a finger, a face or its passcode. It keeps out whoever holds the unlocked phone. On a phone
+  without a screen lock the app opens for anyone, and says so.
+- **The key** encrypts the records. The app makes it, nobody sees it, and it never leaves the phone but inside a backup.
+  Android deletes it with the app. An iPhone keeps it when the app is removed, though not the records.
+- **A backup** is one file with the records and their key, and opens only with the ten recovery words. Without the file and
+  its words nothing brings the records back from a lost phone.
+
 Android 9 and up, iOS 15 and up. The Android app people install has no internet permission, only the two for the phone's
 lock, and keeps its data out of Android's backups and its transfers to a new phone; `scripts/check_apk.sh <apk>` checks
 all of that.
@@ -45,13 +54,24 @@ bash scripts/fetch_engine.sh             # once, and when engine.txt changes
 uv run --no-project --python 3.14 --with-requirements python/requirements.txt python -m unittest discover -s python/tests
 ```
 
-Every pull request also builds both apps on GitHub and opens them on a simulated Android phone and a simulated iPhone
+Every pull request also builds both apps on GitHub and runs them on a simulated Android phone and a simulated iPhone
 (`.github/workflows/check.yml`). With an emulator of your own, after the steps under "Building it":
 
 ```bash
-bash scripts/test_android.sh build/app/outputs/flutter-apk/app-x86_64-release.apk   # not on your own phone: it removes the app and its records
-bash scripts/test_iphone.sh                                                         # on a Mac
+# Not on your own phone: they remove the app and its records
+bash scripts/test_android.sh build/app/outputs/flutter-apk/app-x86_64-release.apk
+bash scripts/test_android_backup.sh build/app/outputs/flutter-apk/app-x86_64-release.apk   # sets a PIN, moves the clock
+bash scripts/test_iphone.sh                                                                # on a Mac
 ```
+
+`test_android_backup.sh` uses the release app as a person does, by what the screen says and by taps: the lock with a PIN, a
+backup through Android's own file sheets, everything wiped and brought back, and the app ended at bad moments. It needs an
+emulator without Google Play. For another Android, 9 for example:
+`gh workflow run check.yml --ref <branch> -f api-level=28`.
+
+On the iPhone nothing can tap the system's own screens, so two parts of the app are replaced there, in the tests' code only:
+the file sheets by a copy to and from the app's folder, and the lock's prompt by a yes. That the lock asks, and what it
+looks like after another app, is in the pictures the script takes (`iphone-run`). Nothing checks those: look at them.
 
 ## License
 
