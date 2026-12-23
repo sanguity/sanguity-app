@@ -156,8 +156,9 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
 
   /// "I've written them down".
   void written() {
-    if (_step case ShowsPhrase(:final positions?) && final phrase) {
-      _unconfirmed = phrase;
+    if (_step case ShowsPhrase(:final words, :final positions?, :final said)) {
+      // Not called new once more: they've just been written down, and would seem not to count
+      _unconfirmed = ShowsPhrase(words, positions: positions, said: said == newWordsSaid ? null : said);
       _show(AsksWords(positions));
     }
   }

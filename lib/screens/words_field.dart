@@ -1,12 +1,44 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Nobody can copy or cut, from the field's menu or with a screen reader's own actions.
-class _NoCopying extends MaterialTextSelectionControls {
+/// Nobody can copy, cut or share, from the field's menu or with a screen reader's own actions: with controls of this older
+/// kind Flutter builds the menu from them, and leaves out what they can't do. It doesn't ask a contextMenuBuilder then.
+class _Menu extends MaterialTextSelectionControls {
   @override
   bool canCopy(TextSelectionDelegate delegate) => false;
 
   @override
   bool canCut(TextSelectionDelegate delegate) => false;
+}
+
+/// For a screen reader's Paste the field calls [handlePaste] and then pastes by itself, so here that does nothing: the words
+/// would be there twice. The menu's Paste is only [handlePaste], so the menu is a [_Menu]'s.
+class _NoCopying extends _Menu {
+  @override
+  Future<void> handlePaste(TextSelectionDelegate delegate) async {}
+
+  @override
+  Widget buildToolbar(
+    BuildContext context,
+    Rect globalEditableRegion,
+    double textLineHeight,
+    Offset selectionMidpoint,
+    List<TextSelectionPoint> endpoints,
+    TextSelectionDelegate delegate,
+    ValueListenable<ClipboardStatus>? clipboardStatus,
+    Offset? lastSecondaryTapDownPosition,
+  ) =>
+      // ignore: deprecated_member_use, the one way that also takes a screen reader's Copy and Cut away
+      _Menu().buildToolbar(
+        context,
+        globalEditableRegion,
+        textLineHeight,
+        selectionMidpoint,
+        endpoints,
+        delegate,
+        clipboardStatus,
+        lastSecondaryTapDownPosition,
+      );
 }
 
 final _noCopying = _NoCopying();
@@ -47,13 +79,6 @@ class WordsField extends StatelessWidget {
       textInputAction: maxLines > 1 ? null : (last ? TextInputAction.done : TextInputAction.next),
       onSubmitted: onDone == null ? null : (_) => onDone!(),
       selectionControls: _noCopying,
-      contextMenuBuilder: (context, field) => AdaptiveTextSelectionToolbar.buttonItems(
-        anchors: field.contextMenuAnchors,
-        buttonItems: [
-          for (final item in field.contextMenuButtonItems)
-            if (item.type == ContextMenuButtonType.paste || item.type == ContextMenuButtonType.selectAll) item,
-        ],
-      ),
       decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
     ),
   );
