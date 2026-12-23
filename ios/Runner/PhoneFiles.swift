@@ -12,7 +12,7 @@ final class PhoneFiles: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentati
   }
 
   private var asked: Asked?  // until it's answered, so the copying is part of it
-  private var copy: URL?  // what the save sheet was given, until it's answered
+  private var given: URL?  // the save sheet's copy, until it's answered
   private var sheet: UIDocumentPickerViewController?  // until it's closed: what an older one says later isn't heard
 
   override init() {
@@ -25,7 +25,7 @@ final class PhoneFiles: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentati
     guard begin(Asked(file: file, saves: true, answer: answer)) else { return }
     aside(files, { try named(file, name) }) { copy in
       guard let copy = try? copy.get() else { return self.finish(nil) }
-      self.copy = copy
+      self.given = copy
       self.show(UIDocumentPickerViewController(forExporting: [copy], asCopy: true))
     }
   }
@@ -77,10 +77,10 @@ final class PhoneFiles: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentati
   /// nil: it failed.
   private func finish(_ done: Bool?) {
     sheet = nil
-    if let copy {
-      self.copy = nil
+    if let given {
+      self.given = nil
       // Apple doesn't say that the sheet is done copying when it answers. The folder is this save's own
-      let folder = copy.deletingLastPathComponent(), seconds: Double = done == false ? 0 : 120
+      let folder = given.deletingLastPathComponent(), seconds: Double = done == false ? 0 : 120
       files.asyncAfter(deadline: .now() + seconds) {
         try? FileManager.default.removeItem(at: folder)
       }
