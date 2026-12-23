@@ -91,7 +91,8 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
   final File _note;
 
   BackupStep _step = AtHome();
-  BackupStatus? _status;
+  BackupStatus? _lastStatus;
+  int _statuses = 0; // how many there were, the unknown ones too
   String? _said;
   DateTime? _justSaved;
   bool _openingIsNews = false;
@@ -114,6 +115,12 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
 
   /// null while the engine hasn't said.
   BackupStatus? get status => _status;
+
+  BackupStatus? get _status => _lastStatus;
+  set _status(BackupStatus? status) {
+    _lastStatus = status;
+    _statuses++;
+  }
 
   /// What went wrong, for the person to read.
   String? get said => _said;
@@ -290,10 +297,11 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
 
   /// What the engine says by now, on the return. If it doesn't, what it said last stays.
   Future<void> _look() async {
-    final last = _status;
+    final asked = _statuses;
     try {
       final now = _readStatus(await _engine.get(_path));
-      if (!identical(last, _status)) return; // there's a newer one
+      if (asked != _statuses) return; // there's a newer one
+      if (_status == null) _openingIsNews = true;
       _status = now;
       _tell();
     } catch (_) {}

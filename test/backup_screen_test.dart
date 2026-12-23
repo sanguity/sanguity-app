@@ -452,6 +452,30 @@ void main() {
       expect([has(anyone), has(onlyWith), switchIsOn(tester)], [true, false, false]);
     });
 
+    testWidgets('an answer from before it was turned off, with nothing known then nor now: it changes nothing', (
+      tester,
+    ) async {
+      world.refuses['GET '] = (500, {});
+      await open(tester);
+      final hold = world.holds['GET '] = Completer();
+      await leave(tester);
+      await comeBack(tester);
+      world.holds.clear(); // only that one takes long
+      await tap(tester, make);
+      world
+        ..breaks.add('DELETE /password')
+        ..refuses['GET '] = (500, {});
+      await tapSwitch(tester);
+      await tester.tap(find.text('Turn it off'));
+      await tester.pumpAndSettle();
+      expect(find.byType(Switch), findsNothing);
+      world.refuses['GET '] = (200, {'password': true, 'saved': null, 'ask': false});
+      hold.complete();
+      await tester.pumpAndSettle();
+      expect(world.refuses, isEmpty); // it came
+      expect([has(onlyWith), has(anyone), find.byType(Switch).evaluate()], [false, false, isEmpty]);
+    });
+
     testWidgets('one that cannot be read: said for a backup and for showing it, and it can be turned off', (
       tester,
     ) async {
@@ -837,6 +861,20 @@ void main() {
       await leave(tester);
       await comeBack(tester);
       expect(has("You have records that aren't in any backup."), isTrue);
+      expectNotLive(tester, anyone); // it was there before
+    });
+
+    testWidgets('known only on the return: who can open a backup is read out, and the next tap makes one', (
+      tester,
+    ) async {
+      world.refuses['GET '] = (500, {});
+      await open(tester);
+      expect(has(anyone), isFalse);
+      await leave(tester);
+      await comeBack(tester);
+      expectLive(tester, anyone);
+      await tap(tester, make);
+      expect(has(savedSaid), isTrue);
     });
 
     testWidgets('an answer from before a backup was saved comes after it: it changes nothing', (tester) async {
