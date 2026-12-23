@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Fails unless the app asks for exactly its three permissions, none of them the internet, and keeps its data out of
-# Android's backups.
+# Fails unless the app asks for exactly its three permissions, none of them the internet, doesn't look for apps
+# to hand selected text to, and keeps its data out of Android's backups.
 # Usage: bash scripts/check_apk.sh <apk>     (aapt2 comes from $AAPT2, the PATH or the newest Android build tools)
 set -euo pipefail
 apk=${1:?Usage: $0 <apk>}
@@ -31,6 +31,7 @@ if [ "$names" != "$allowed" ]; then
 fi
 
 manifest=$("$aapt2" dump xmltree --file AndroidManifest.xml "$apk")
+[[ $manifest != *PROCESS_TEXT* ]] || { echo "  FAIL: other apps can offer themselves for selected text (PROCESS_TEXT)"; bad=1; }
 backup=$(sed -n 's/^ *A: .*:\(allowBackup(.*\)/\1/p' <<<"$manifest")
 echo "  Backup: ${backup:-allowBackup is not set (Android then allows it)}"
 if ! [[ $backup =~ ^allowBackup\(0x01010280\)=(false|\(type\ 0x12\)0x0)$ ]]; then
