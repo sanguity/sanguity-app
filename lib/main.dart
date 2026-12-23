@@ -10,6 +10,7 @@ import 'lock/lock.dart';
 import 'lock/lock_screen.dart';
 import 'opening.dart';
 import 'phone/phone.dart';
+import 'screens/backup_screen.dart';
 import 'screens/couldnt_open_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/no_key_screen.dart';
@@ -20,15 +21,16 @@ import 'screens/welcome_screen.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   const phone = RealPhone();
-  final folder = await _folder();
+  final folder = await _path(getApplicationSupportDirectory), cache = await _path(getTemporaryDirectory);
   final lock = Lock(PhoneAsker(), phone.sinceStart, File('$folder/lock.json'));
-  runApp(SanguityApp(open: () => saysReady(openEngine()), phone: phone, lock: lock, folder: folder));
+  runApp(SanguityApp(open: () => saysReady(openEngine()), phone: phone, lock: lock, folder: folder, cache: cache));
 }
 
-/// The app's own. Without it the app still opens, and says what's wrong: the lock then goes by its usual minute.
-Future<String> _folder() async {
+/// Where a folder of the app's own is. Without its main one the app still opens, and says what's wrong: the lock then goes
+/// by its usual minute.
+Future<String> _path(Future<Directory> Function() folder) async {
   try {
-    return (await getApplicationSupportDirectory()).path;
+    return (await folder()).path;
   } catch (_) {
     return ''; // its words may hold a path
   }
@@ -41,7 +43,14 @@ Engine saysReady(Engine engine) {
 }
 
 class SanguityApp extends StatefulWidget {
-  const SanguityApp({super.key, required this.open, required this.phone, required this.lock, required this.folder});
+  const SanguityApp({
+    super.key,
+    required this.open,
+    required this.phone,
+    required this.lock,
+    required this.folder,
+    required this.cache,
+  });
 
   /// Called once, and again for each new try; the engine is closed first, and with the app's screen.
   final Engine Function() open;
@@ -53,6 +62,9 @@ class SanguityApp extends StatefulWidget {
 
   /// The app's own folder on the phone.
   final String folder;
+
+  /// Another of its own, which no phone puts in a backup; the phone may empty it.
+  final String cache;
 
   @override
   State<SanguityApp> createState() => _SanguityAppState();
@@ -86,7 +98,14 @@ class _SanguityAppState extends State<SanguityApp> {
   Widget _screen(BuildContext context, Stage stage) => switch (stage) {
     StillOpening() => const PlainPage(children: [Text('Opening your records…'), CircularProgressIndicator()]),
     Welcome() => WelcomeScreen(start: _opening.start, useBackup: () => _useBackup(context)),
-    Home(:final names, :final kept) => HomeScreen(names: names, lock: widget.lock, kept: kept),
+    Home(:final names, :final kept) => BackupScreen(
+      engine: _opening.engine!,
+      phone: widget.phone,
+      lock: widget.lock,
+      folder: widget.folder,
+      cache: widget.cache,
+      home: (backup) => HomeScreen(names: names, lock: widget.lock, kept: kept, backup: backup),
+    ),
     NoKey() => NoKeyScreen(useBackup: () => _useBackup(context, instead: true)),
     KeyUnread() => CouldntOpenScreen(said: keyUnreadSaid, tryAgain: _opening.tryAgain),
     CouldntOpen(:final said, :final takesBackup) => CouldntOpenScreen(

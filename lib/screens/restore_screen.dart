@@ -3,8 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../engine/engine.dart';
 import '../phone/phone.dart';
 import 'page.dart';
+import 'words_field.dart';
 
-/// Brings a backup back: the file, then its ten words. The plainest that works.
+/// Brings a backup back: the file, then its ten words.
 class RestoreScreen extends StatefulWidget {
   const RestoreScreen({super.key, required this.pickFile, required this.useBackup});
 
@@ -19,8 +20,11 @@ class RestoreScreen extends StatefulWidget {
 }
 
 class _RestoreScreenState extends State<RestoreScreen> {
+  /// How often to ask again while the engine is busy, a second apart.
+  static const _tries = 60;
+
   final _words = TextEditingController();
-  bool _picked = false, _busy = false;
+  bool _picked = false, _busy = false, _bringing = false;
   String? _said; // what went wrong
 
   @override
@@ -57,9 +61,26 @@ class _RestoreScreenState extends State<RestoreScreen> {
   });
 
   Future<void> _bring() => _do(() async {
-    await widget.useBackup(_words.text);
+    setState(() => _bringing = true);
+    try {
+      await _useBackup(_words.text);
+    } finally {
+      _bringing = false;
+    }
     if (mounted) Navigator.pop(context);
   });
+
+  /// The engine may still be opening, or stopping: that's no error, so it's asked again.
+  Future<void> _useBackup(String words) async {
+    for (var tries = 1; ; tries++) {
+      try {
+        return await widget.useBackup(words);
+      } on EngineRefused catch (e) {
+        if (e.why != 'busy' || tries >= _tries || !mounted) rethrow;
+      }
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
+  }
 
   @override
   Widget build(BuildContext context) => PopScope(
@@ -72,20 +93,10 @@ class _RestoreScreenState extends State<RestoreScreen> {
         if (_said case final said?) Semantics(liveRegion: true, child: Text(said)),
         OutlinedButton(onPressed: _busy ? null : _pick, child: const Text('Choose the file')),
         if (_picked) ...[
-          TextField(
-            controller: _words,
-            readOnly: _busy,
-            minLines: 1,
-            maxLines: 5,
-            autocorrect: false,
-            enableSuggestions: false,
-            enableIMEPersonalizedLearning: false,
-            autofillHints: null, // not left out: that's a field the autofill service is told of
-            decoration: const InputDecoration(labelText: 'Recovery phrase', border: OutlineInputBorder()),
-          ),
+          WordsField(label: 'Recovery phrase', controller: _words, readOnly: _busy, maxLines: 5),
           FilledButton(onPressed: _busy ? null : _bring, child: const Text('Bring them back')),
         ],
-        if (_picked && _busy) const Text('Bringing back your records…'),
+        if (_bringing) Semantics(liveRegion: true, child: const Text('Bringing back your records…')),
       ],
     ),
   );

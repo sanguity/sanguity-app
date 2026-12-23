@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/phone/phone.dart';
 
+import 'fake_backups.dart';
 import 'fake_channel.dart';
 import 'fake_phone.dart';
 
@@ -19,7 +20,7 @@ class Kept {
 /// A phone and the engine on it, with what each keeps, as python/phone_host/opening.py and the engine's phone_backup.py
 /// treat it. Everything either is asked is a step in [log]. The app can be stopped at any of them ([stopAt]) and opened
 /// again ([restart]), and then goes by what was kept until there.
-class World extends FakePhone {
+class World extends FakePhone with FakeBackups {
   final log = <String>[];
 
   /// The records' folder, a backup brought back that waits to be opened, and what was moved aside for it.
@@ -120,10 +121,12 @@ class World extends FakePhone {
   }
 
   String? pickedTo;
+  Completer<void>? picking; // while it's set the picker is up
 
   @override
   Future<bool> pickFile(String to) async {
     pickedTo = to;
+    await picking?.future;
     return incoming = picks;
   }
 
@@ -141,6 +144,8 @@ class World extends FakePhone {
         return answer;
     }
     if (openKey == null) return (500, {'detail': brokeSaid});
+    const backup = '/api/phone/backup';
+    if (path.startsWith(backup)) return answerBackup('${post ? 'POST' : 'GET'} ${path.substring(backup.length)}', asked);
     if (post) {
       if (noProfile case final no?) {
         noProfile = null;
