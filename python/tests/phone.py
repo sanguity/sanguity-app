@@ -1,7 +1,7 @@
 """python/main.py run as the app runs it, for test_host.py: in a process and folder of its own, by the same bridge.
 
 Phone(home) starts it and speaks Dart's part. Run as a script, this file is that process: a stand-in for dart_bridge
-(each call as serious_python 6.1.4's C code does it), then the file start in __main__, as the bridge runs it.
+(each call as serious_python 6.2.0's C code does it), then the file start in __main__, as the bridge runs it.
 """
 import json, os, queue, subprocess, sys, threading
 from base64 import b64decode, b64encode
