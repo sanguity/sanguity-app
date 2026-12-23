@@ -59,14 +59,16 @@ class PhoneKey(context: Context) {
 
     private fun unwrap(wrapped: ByteArray): String? {
         if (wrapped.size < IV_BYTES + TAG_BYTES) return null // cut short: it can't pass its check
-        val cipher = Cipher.getInstance(CIPHER)
-        val key = wrapper() ?: return null
-        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BYTES * 8, wrapped, 0, IV_BYTES))
-        return try {
-            String(cipher.doFinal(wrapped, IV_BYTES, wrapped.size - IV_BYTES))
-        } catch (e: AEADBadTagException) {
-            null
+        repeat(2) { // a failed check means the key is gone for good, so it's not believed the first time
+            val cipher = Cipher.getInstance(CIPHER)
+            val key = wrapper() ?: return null
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BYTES * 8, wrapped, 0, IV_BYTES))
+            try {
+                return String(cipher.doFinal(wrapped, IV_BYTES, wrapped.size - IV_BYTES))
+            } catch (e: AEADBadTagException) {
+            }
         }
+        return null
     }
 
     /** The Keystore's key, or null when there's none. */
