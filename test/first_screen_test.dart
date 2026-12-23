@@ -7,6 +7,7 @@ import 'package:sanguity_app/screens/first_screen.dart';
 
 import 'fake_asker.dart';
 import 'fake_channel.dart';
+import 'fake_phone.dart';
 
 const long = 'Bartholomew-Featherstonehaugh Wolfeschlegelsteinhausenbergerdorff of Lower Slaughter'; // 85 letters
 const refusal = 'Profile names are 1 to 80 characters.';
@@ -33,6 +34,7 @@ void main() {
           channels.add(channel = FakeChannel());
           return Engine(channel);
         },
+        phone: FakePhone(),
       ),
     );
     expect(Theme.of(tester.element(find.byType(FirstScreen))).brightness, brightness);

@@ -3,4 +3,27 @@
 import runpy, sys
 # Only the kind of error, if main can't be run: its words and its traceback hold paths. main.py sets its own.
 sys.excepthook = lambda kind, *_: print(f"Python didn't start: {kind.__name__}", file=sys.stderr, flush=True)
-runpy.run_module("main", run_name="__main__")
+
+
+def unpack_again():
+    """As main.py's, which may be what's damaged."""
+    import os
+    os.remove(os.path.join(os.environ["SANGUITY_APP_HOME"], "flet", ".key"))
+
+
+def say_failed():
+    """A frame (phone_host/frames.py) made by hand, as that may be damaged too. The app has the words for it."""
+    import os, dart_bridge
+    head = b'{"event":"failed"}'
+    dart_bridge.send_bytes(int(os.environ["SANGUITY_APP_PORT"]), len(head).to_bytes(4, "big") + head)
+
+
+try:
+    runpy.run_module("main", run_name="__main__")
+except BaseException:
+    for do in (unpack_again, say_failed):
+        try:
+            do()
+        except Exception:   # nobody to tell, or no mark, as on an iPhone
+            pass
+    raise

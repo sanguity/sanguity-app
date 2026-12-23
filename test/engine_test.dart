@@ -9,8 +9,12 @@ import 'package:sanguity_app/engine/engine.dart';
 import 'fake_channel.dart';
 
 Matcher failed(String said) => throwsA(isA<EngineFailed>().having((e) => e.said, 'said', said));
-Matcher refused(int status, String said) =>
-    throwsA(isA<EngineRefused>().having((e) => e.status, 'status', status).having((e) => e.said, 'said', said));
+Matcher refused(int status, String said, [String? why]) => throwsA(
+  isA<EngineRefused>()
+      .having((e) => e.status, 'status', status)
+      .having((e) => e.said, 'said', said)
+      .having((e) => e.why, 'why', why),
+);
 
 void main() {
   late FakeChannel channel;
@@ -39,6 +43,111 @@ void main() {
     expect(python('BROKE_SAID'), brokeSaid);
     expect(python('FAILED_SAID'), failedSaid);
     expect(python('NO_SPACE_SAID'), noSpaceSaid);
+    expect(python('NO_KEY_SAID'), noKeySaid);
+    expect(python('NEWER_RECORDS_SAID'), newerRecordsSaid);
+  });
+
+  /// What [engine]'s futures came to so far, in order.
+  List<String> heard() {
+    final heard = <String>[];
+    engine.loaded.then((it) => heard.add('loaded ${it.records} ${it.restored} ${it.open}'), onError: (_) {});
+    engine.ready.then((_) => heard.add('ready'), onError: (_) {});
+    return heard;
+  }
+
+  test('loaded, then open, then ready; what was asked before waits until then', () async {
+    final came = heard();
+    final me = engine.get('/api/me');
+    final opening = engine.open(['a2V5', 'b2xk']);
+    await pumpEventQueue();
+    expect([came, channel.sent], [isEmpty, isEmpty]);
+    channel.loaded(records: true, restored: true);
+    await pumpEventQueue();
+    expect(came, ['loaded true true false']);
+    final (head, body) = channel.sent.single;
+    expect((head['method'], head['path']), ('POST', '/host/open'));
+    expect(jsonDecode(utf8.decode(body)), {
+      'keys': ['a2V5', 'b2xk'],
+    });
+    channel.say({'event': 'ready', 'engine': 'abc'});
+    channel.answer(head['id'], 200, {});
+    await opening;
+    expect(came, ['loaded true true false', 'ready']);
+    await pumpEventQueue();
+    expect(channel.sent.last.$1['path'], '/api/me');
+    channel.answer(channel.sent.last.$1['id'], 200, 'me');
+    expect(await me, 'me');
+  });
+
+  test('open refused, with why, can be done again', () async {
+    channel.loaded(records: true);
+    final came = heard();
+    for (final why in ['space', 'key', 'newer', 'failed']) {
+      final refusal = expectLater(engine.open(['a2V5']), refused(503, 'No.', why));
+      await pumpEventQueue();
+      channel.answer(channel.sent.last.$1['id'], 503, {'detail': 'No.', 'why': why});
+      await refusal;
+    }
+    final odd = expectLater(engine.open(['a2V5']), refused(503, 'No.'));
+    await pumpEventQueue();
+    channel.answer(channel.sent.last.$1['id'], 503, {'detail': 'No.', 'why': 3});
+    await odd;
+    expect(came, ['loaded true false false']);
+    final opening = engine.open(['a2V5']);
+    await pumpEventQueue();
+    channel.say({'event': 'ready', 'engine': 'abc'});
+    channel.answer(channel.sent.last.$1['id'], 200, {});
+    await opening;
+    await engine.ready;
+  });
+
+  test("restore gives the backup's keys", () async {
+    channel.loaded();
+    final restoring = engine.restore('Ten words');
+    await pumpEventQueue();
+    final (head, body) = channel.sent.single;
+    expect((head['method'], head['path']), ('POST', '/host/restore'));
+    expect(jsonDecode(utf8.decode(body)), {'words': 'Ten words'});
+    channel.answer(head['id'], 200, {
+      'keys': ['a2V5', 'b2xk'],
+    });
+    expect(await restoring, ['a2V5', 'b2xk']);
+  });
+
+  test('restore refused, or answered with no keys', () async {
+    channel.loaded();
+    for (final (status, answer, refusal) in [
+      (400, {'detail': 'Word 3.', 'why': 'words'}, refused(400, 'Word 3.', 'words')),
+      (409, {'detail': 'There are records.'}, refused(409, 'There are records.')),
+      (507, {'detail': 'No room.'}, refused(507, 'No room.')),
+      (200, {'keys': <String>[]}, refused(200, brokeSaid)),
+      (
+        200,
+        {
+          'keys': [3],
+        },
+        refused(200, brokeSaid),
+      ),
+      (200, null, refused(200, brokeSaid)),
+    ]) {
+      final asked = expectLater(engine.restore('Ten words'), refusal, reason: '$answer');
+      await pumpEventQueue();
+      channel.answer(channel.sent.last.$1['id'], status, answer);
+      await asked;
+    }
+  });
+
+  test('closed for a restore: what is asked waits until it is open again', () async {
+    await opened();
+    channel.loaded();
+    final me = engine.get('/api/me');
+    await pumpEventQueue();
+    expect((await engine.loaded).open, isFalse);
+    expect(channel.sent, isEmpty);
+    channel.ready();
+    await pumpEventQueue();
+    channel.answer(channel.sent.single.$1['id'], 200, 'me');
+    expect(await me, 'me');
   });
 
   test('a request is sent as the host reads it, and its answer comes back', () async {
@@ -48,9 +157,21 @@ void main() {
     ];
     await opened();
     final [(get, nothing), (post, body)] = channel.sent;
-    expect(get, {'id': get['id'], 'method': 'GET', 'path': '/api/é', 'query': 'q=a+b%26c&n=1', 'type': 'application/json'});
+    expect(get, {
+      'id': get['id'],
+      'method': 'GET',
+      'path': '/api/é',
+      'query': 'q=a+b%26c&n=1',
+      'type': 'application/json',
+    });
     expect(nothing, isEmpty);
-    expect(post, {'id': post['id'], 'method': 'POST', 'path': '/api/profiles', 'query': '', 'type': 'application/json'});
+    expect(post, {
+      'id': post['id'],
+      'method': 'POST',
+      'path': '/api/profiles',
+      'query': '',
+      'type': 'application/json',
+    });
     expect(jsonDecode(utf8.decode(body)), {'name': 'Zoë 🌻'});
     channel.answer(get['id'], 200, ['é']);
     channel.say({'id': post['id'], 'status': 204, 'type': ''});
@@ -102,13 +223,45 @@ void main() {
     expect(await asked, 'me');
   });
 
-  test('failed: ready throws what the engine said', () async {
-    final asked = expectLater(engine.get('/api/me'), failed('No space.'));
-    final ready = expectLater(engine.ready, failed('No space.'));
+  test('failed: everything throws what the engine said', () async {
+    final asked = [
+      for (final future in [
+        engine.get('/api/me'),
+        engine.loaded,
+        engine.ready,
+        engine.open(['a2V5']),
+        engine.restore('x'),
+      ])
+        expectLater(future, failed('No space.')),
+    ];
     channel.say({'event': 'failed', 'said': 'No space.'});
-    await Future.wait([asked, ready]);
+    await Future.wait(asked);
+    channel.ready(); // too late: the screen has said that it failed
     await expectLater(engine.get('/api/me'), failed('No space.'));
     expect(channel.sent, isEmpty);
+  });
+
+  test('failed after loaded: what waits throws it, and so does what is asked after', () async {
+    channel.loaded(records: true);
+    final early = expectLater(engine.get('/api/early'), failed('No space.')); // still waits for ready
+    final opening = expectLater(engine.open(['a2V5']), failed('No space.'));
+    final restoring = expectLater(engine.restore('Ten words'), failed('No space.'));
+    await pumpEventQueue();
+    channel.say({'event': 'failed', 'said': 'No space.'});
+    await Future.wait([early, opening, restoring]);
+    channel.answer(channel.sent.first.$1['id'], 200, {}); // too late
+    await expectLater(engine.open(['a2V5']), failed('No space.'));
+    await expectLater(engine.restore('Ten words'), failed('No space.'));
+    expect(channel.sent, hasLength(2));
+  });
+
+  test('failed once open: a request under way may have been done, so it says to look', () async {
+    await opened();
+    final asked = expectLater(engine.post('/api/profiles', {'name': 'Zoë'}), failed(brokeSaid));
+    await pumpEventQueue();
+    channel.say({'event': 'failed', 'said': failedSaid});
+    await asked;
+    await expectLater(engine.get('/api/me'), failed(failedSaid));
   });
 
   test('failed without words: ready throws failedSaid', () async {
@@ -130,12 +283,15 @@ void main() {
     expect(unhandled, isEmpty);
   });
 
-  testWidgets('no word within openWithin: ready throws', (tester) async {
+  testWidgets('no word within openWithin: loaded throws, and so does the rest', (tester) async {
     final late = Engine(FakeChannel());
     Object? thrown;
-    late.ready.then((_) {}, onError: (Object e) {
-      thrown = e;
-    });
+    late.loaded.then<void>(
+      (_) {},
+      onError: (Object e) {
+        thrown = e;
+      },
+    );
     final asked = expectLater(late.get('/api/me'), failed(tooSlowSaid));
     await tester.pump(const Duration(seconds: 59));
     expect(thrown, isNull);
@@ -143,6 +299,14 @@ void main() {
     expect((thrown! as EngineFailed).said, tooSlowSaid);
     await asked;
     late.close();
+
+    final slow = FakeChannel(), opening = Engine(slow);
+    var gaveUp = false;
+    opening.ready.catchError((_) => gaveUp = true);
+    slow.loaded(records: true);
+    await tester.pump(const Duration(hours: 1)); // an update of the records may take long
+    expect(gaveUp, isFalse);
+    opening.close();
     engine.close(); // setUp's: no timer may be left
   });
 
@@ -158,7 +322,11 @@ void main() {
     await opened();
     final asked = expectLater(engine.get('/api/me'), refused(500, brokeSaid));
     await pumpEventQueue();
-    channel.say({'id': channel.sent.single.$1['id'], 'status': 500, 'type': 'text/plain'}, utf8.encode('Internal Server Error'));
+    channel.say({
+      'id': channel.sent.single.$1['id'],
+      'status': 500,
+      'type': 'text/plain',
+    }, utf8.encode('Internal Server Error'));
     await asked;
   });
 
@@ -231,6 +399,7 @@ void main() {
     final asked = engine.get('/api/me');
     channel.say({'event': 'news', 'said': 'x'});
     channel.say({});
+    channel.say({'event': 'loaded', 'records': 'yes', 'restored': false, 'open': false});
     channel.sayBytes(Uint8List.fromList([1, 2, 3]));
     await pumpEventQueue();
     expect(channel.sent, isEmpty);
@@ -238,7 +407,6 @@ void main() {
     final id = channel.sent.single.$1['id'];
     channel.answer(99, 200, 'not asked');
     channel.answer('$id', 200, 'no id of ours');
-    channel.say({'event': 'failed', 'said': 'too late'});
     channel.answer(id, 200, 'me');
     channel.answer(id, 200, 'twice');
     expect(await asked, 'me');

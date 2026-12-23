@@ -16,7 +16,7 @@ class FakePython implements Python {
 
   final _messages = StreamController<Uint8List>.broadcast(sync: true);
   final started = Completer<String?>();
-  int starts = 0, signals = 0;
+  int starts = 0, signals = 0, unpacksAgain = 0;
   bool throwsAtOnce = false;
   final sent = <(Map<String, Object?>, Uint8List)>[];
   bool closed = false;
@@ -38,6 +38,12 @@ class FakePython implements Python {
   void signal() => signals++;
 
   @override
+  Future<void> unpackAgain() async {
+    unpacksAgain++;
+    throw const FileSystemException('x');
+  }
+
+  @override
   bool send(Uint8List bytes) {
     sent.add(unpack(bytes));
     return true;
@@ -47,7 +53,10 @@ class FakePython implements Python {
   void close() => closed = true;
 
   void say(Map<String, Object?> head, [List<int> body = const []]) => _messages.add(pack(head, body));
-  void ready() => say({'event': 'ready', 'engine': 'abc'});
+  void ready() {
+    say({'event': 'loaded', 'records': true, 'restored': false, 'open': true});
+    say({'event': 'ready', 'engine': 'abc'});
+  }
 }
 
 const second = Duration(seconds: 1);
@@ -168,7 +177,7 @@ void main() {
       await tester.pump();
       engine.close();
       ends(python);
-      await tester.pump(second * 5);
+      await tester.pump(second * 60);
       expect((python.signals, python.closed), (0, true));
     }
   });
@@ -246,5 +255,102 @@ void main() {
       expect(next.starts, 1);
       engine.close();
     }
+  });
+
+  testWidgets('a start that says nothing for a minute: Python is unpacked again, once', (tester) async {
+    final starts = Starts();
+    final first = FakePython()..started.complete(null), next = FakePython();
+    final silent = Engine(PythonChannel(() => first, starts));
+    final came = outcome(silent);
+    await tester.pump(second * 59);
+    expect(first.unpacksAgain, 0);
+    await tester.pump(second);
+    expect((came(), first.unpacksAgain), (tooSlowSaid, 1));
+    silent.close();
+    final again = Engine(PythonChannel(() => next, starts));
+    await tester.pump();
+    await tester.pump(second * 120);
+    expect((first.unpacksAgain, next.unpacksAgain), (1, 0));
+    again.close();
+  });
+
+  testWidgets('a quick Try again changes nothing of that: the minute is from when it was unpacked', (tester) async {
+    final starts = Starts(), first = FakePython(), next = FakePython(isRunning: true);
+    final slow = Engine(PythonChannel(() => first, starts));
+    final came = outcome(slow);
+    await tester.pump(second * 5);
+    first.started.complete(null);
+    await tester.pump(second * 55);
+    expect((came(), first.unpacksAgain), (tooSlowSaid, 0));
+    slow.close();
+    final again = Engine(PythonChannel(() => next, starts));
+    await tester.pump(second * 5);
+    expect((first.unpacksAgain, next.unpacksAgain), (1, 0));
+    again.close();
+  });
+
+  testWidgets('one heard only by the screen of a Try again was whole', (tester) async {
+    final starts = Starts(), first = FakePython(), next = FakePython(isRunning: true);
+    final slow = Engine(PythonChannel(() => first, starts));
+    await tester.pump(second * 30);
+    first.started.complete(null);
+    await tester.pump(second * 30);
+    slow.close();
+    final again = Engine(PythonChannel(() => next, starts));
+    await tester.pump(second);
+    next.ready();
+    await tester.pump(second * 120);
+    expect((first.unpacksAgain, next.unpacksAgain), (0, 0));
+    again.close();
+  });
+
+  testWidgets('a start that spoke or is still unpacking: nothing is unpacked again', (tester) async {
+    for (final (what, does) in <(String, void Function(FakePython))>[
+      ('spoke', (python) => python.ready()),
+      ('failed', (python) => python.say({'event': 'failed'})),
+      (
+        'spoke before the start returned',
+        (python) {
+          python.ready();
+          python.started.complete(null);
+        },
+      ),
+    ]) {
+      final python = FakePython(), starts = Starts(), engine = Engine(PythonChannel(() => python, starts));
+      if (!what.contains('before')) python.started.complete(null);
+      await tester.pump(second);
+      does(python);
+      await tester.pump(second * 120);
+      engine.close();
+      expect(python.unpacksAgain, 0, reason: what);
+      final silent = FakePython(isRunning: true), later = Engine(PythonChannel(() => silent, starts));
+      await tester.pump(second * 120); // it was whole, whatever keeps it quiet now
+      later.close();
+      expect(silent.unpacksAgain, 0, reason: what);
+    }
+    final python = FakePython(), engine = Engine(PythonChannel(() => python, Starts()));
+    await tester.pump(second * 120);
+    engine.close();
+    expect(python.unpacksAgain, 0);
+  });
+
+  testWidgets('a Python that ran before this Dart session is only busy, however long it is silent', (tester) async {
+    final busy = FakePython(isRunning: true), engine = Engine(PythonChannel(() => busy, Starts()));
+    await tester.pump(second * 300);
+    expect(busy.unpacksAgain, 0);
+    engine.close();
+  });
+
+  test("unpacking again takes serious_python's mark away, and nothing else", () async {
+    final support = Directory.systemTemp.createTempSync('sanguity-app-test-');
+    addTearDown(() => support.deleteSync(recursive: true));
+    await unpackNextTime(support); // an iPhone has none
+    Directory('${support.path}/flet/app').createSync(recursive: true);
+    File('${support.path}/flet/.key').writeAsStringSync('app:1');
+    await unpackNextTime(support);
+    expect([for (final it in support.listSync(recursive: true)) it.path.substring(support.path.length)]..sort(), [
+      '/flet',
+      '/flet/app',
+    ]);
   });
 }

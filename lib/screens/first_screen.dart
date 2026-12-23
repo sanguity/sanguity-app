@@ -4,8 +4,11 @@ import '../engine/engine.dart';
 
 /// What the app opens on: the names of the profiles kept on this phone, or, when there's none, the making of the first.
 class FirstScreen extends StatefulWidget {
-  const FirstScreen({super.key, required this.engine, required this.openAgain});
+  const FirstScreen({super.key, required this.engine, required this.open, required this.openAgain});
   final Engine engine;
+
+  /// Opens the records. Called once; it throws as the engine does.
+  final Future<void> Function() open;
 
   /// Puts a new engine, and a new screen, in the place of these.
   final VoidCallback openAgain;
@@ -24,7 +27,7 @@ class _FirstScreenState extends State<FirstScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _load(widget.open);
   }
 
   @override
@@ -33,10 +36,12 @@ class _FirstScreenState extends State<FirstScreen> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  /// Shows the profiles there are, once [first] is done.
+  Future<void> _load([Future<void> Function()? first]) async {
     List<String>? profiles;
     String? broke;
     try {
+      await first?.call();
       final me = await widget.engine.get('/api/me');
       profiles = [for (final profile in (me as Map)['profiles'] as List) (profile as Map)['name'] as String];
     } on EngineFailed catch (e) {

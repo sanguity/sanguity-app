@@ -8,13 +8,15 @@ import 'engine/bridge.dart';
 import 'engine/engine.dart';
 import 'lock/lock.dart';
 import 'lock/lock_screen.dart';
+import 'opening.dart';
 import 'phone/phone.dart';
 import 'screens/first_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final lock = Lock(PhoneAsker(), const RealPhone().sinceStart, await _lockSettings());
-  runApp(SanguityApp(open: () => saysReady(openEngine()), lock: lock));
+  const phone = RealPhone();
+  final lock = Lock(PhoneAsker(), phone.sinceStart, await _lockSettings());
+  runApp(SanguityApp(open: () => saysReady(openEngine()), phone: phone, lock: lock));
   unawaited(lock.start(needed: true));
 }
 
@@ -34,10 +36,13 @@ Engine saysReady(Engine engine) {
 }
 
 class SanguityApp extends StatefulWidget {
-  const SanguityApp({super.key, required this.open, required this.lock});
+  const SanguityApp({super.key, required this.open, required this.phone, required this.lock});
 
   /// Called once, and again for each Try again; the engine is closed first, and with the app's screen.
   final Engine Function() open;
+  final Phone phone;
+
+  /// In front of everything. The records are opened behind it meanwhile, so that they're there once it's open.
   final Lock lock;
 
   @override
@@ -69,6 +74,10 @@ class _SanguityAppState extends State<SanguityApp> {
   );
 
   /// The key makes it a new screen for a new engine.
-  Widget _screen(Engine engine) =>
-      FirstScreen(key: ObjectKey(engine), engine: engine, openAgain: () => _openAgain(engine));
+  Widget _screen(Engine engine) => FirstScreen(
+    key: ObjectKey(engine),
+    engine: engine,
+    open: () => openRecords(engine, widget.phone),
+    openAgain: () => _openAgain(engine),
+  );
 }

@@ -14,14 +14,14 @@ sys.excepthook = lambda kind, *_: broke("Python stopped", kind)   # before anyth
 threading.excepthook = lambda e: broke("A thread stopped", e.exc_type)
 sys.unraisablehook = lambda e: broke("Python went on after", e.exc_type)
 
-import functools, logging, os, platform, queue   # noqa: E402
+import contextlib, functools, logging, os, platform, queue, types   # noqa: E402
 
 sessions = queue.SimpleQueue()   # each new screen's ports, by label. Dart's thread only leaves them here
 dart_bridge.add_session_restart_handler(sessions.put)
 
-FOLDERS = {"SANGUITY_DATA": "data", "SANGUITY_RECORDS": "records", "TMPDIR": "tmp"}   # the engine needs these to be there
+FOLDERS = {"SANGUITY_DATA": "data", "SANGUITY_RECORDS": "records", "TMPDIR": "tmp"}
 FILES = {"SANGUITY_BUILD": "build", "SANGUITY_WATCH_FILE": "watch/daily.json", "SANGUITY_WATCH_KEYS": "watch-keys/keys.json",
-         "SANGUITY_LEGACY_WWW": "www", "SANGUITY_KEY_FILE": "keys/data_key"}
+         "SANGUITY_LEGACY_WWW": "www"}
 out = sys.stdout
 
 
@@ -54,7 +54,7 @@ def keep_the_log_quiet():
     sys.stdout = open(os.devnull, "w", encoding="utf-8")   # the engine prints for a server's log, folders and all
 
 
-@functools.cache   # once, however often the engine is started
+@functools.cache   # once, however often the engine is loaded
 def say_versions():
     import sqlite3, cryptography
     from cryptography.hazmat.backends.openssl import backend
@@ -62,17 +62,35 @@ def say_versions():
           f"{backend.openssl_version_text()}", file=out, flush=True)
 
 
+def unpack_again():
+    """What Android unpacked may be damaged: without this mark serious_python unpacks it anew as the app's next process
+    starts. An iPhone has none. The file start does the same."""
+    with contextlib.suppress(OSError):
+        os.remove(os.path.join(os.environ["SANGUITY_APP_HOME"], "flet", ".key"))
+
+
 def load(home, engine):
-    for path in [*FOLDERS.values(), "keys"]:
-        os.makedirs(os.path.join(home, path), mode=0o700, exist_ok=True)
-    key = os.environ["SANGUITY_KEY_FILE"]
-    if os.path.exists(key) and not os.path.getsize(key):
-        os.remove(key)   # stopped between making it and writing the key: the engine makes one only where there's none
+    """The engine in memory, not started, and what the host asks of it (phone_host/opening.py). It makes no data folder:
+    before_start does."""
+    for name in ("SANGUITY_RECORDS", "TMPDIR"):   # the engine needs these to be there
+        os.makedirs(os.path.join(home, FOLDERS[name]), mode=0o700, exist_ok=True)
     if engine not in sys.path:
         sys.path.insert(0, engine)
-    from server import main
-    say_versions()
-    return main.app
+    try:
+        from server import crypto, main, phone, phone_backup
+        say_versions()
+    except Exception:
+        unpack_again()
+        raise
+    incoming = os.path.join(home, FOLDERS["TMPDIR"], phone_backup.INCOMING)
+
+    def restore(words):
+        os.stat(incoming)   # first: without a file the engine would clear a restore that waits to be opened
+        return phone_backup.restore(incoming, words)
+    return types.SimpleNamespace(
+        app=main.app, holds_records=phone.holds_records, folder_holds=phone.folder_holds,
+        restored_waiting=phone_backup.restored_waiting, before_start=phone_backup.before_start, restore=restore,
+        opened_with=lambda key: crypto.keyring.load()[0] == key)
 
 
 def commit(engine):
@@ -103,7 +121,7 @@ def set_up(port):
 
 
 def say_failed(port):
-    """What the host says of a start that failed, when there's no host to say it."""
+    """What the host says of a load that failed, when there's no host to say it."""
     try:
         from phone_host import FAILED_SAID
         from phone_host.frames import pack
@@ -117,6 +135,7 @@ def set_up_or_say(port):
         return set_up(port)
     except Exception as e:
         broke("The host didn't start", type(e))
+        unpack_again()
         say_failed(port)
 
 
