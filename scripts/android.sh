@@ -128,8 +128,9 @@ begin() {
   adb shell settings put global hide_error_dialogs 1
   adb uninstall $app >/dev/null 2>&1 || true
   adb logcat -c
-  # Without uiautomator's own lines: it logs parts of the screen, whatever they say
-  (exec adb logcat -v epoch '*:V' AccessibilityNodeInfoDumper:S) > "$log" & logging=$!
+  # Without the lines this script causes itself: uiautomator logs parts of the screen, whatever they say, and Android 17's
+  # adbd each command it's sent, with what it types
+  (exec adb logcat -v epoch '*:V' AccessibilityNodeInfoDumper:S adbd:S) > "$log" & logging=$!
   trap 'kill $logging 2>/dev/null || true; rm -f "$screen"' EXIT
 }
 
