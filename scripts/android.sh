@@ -5,10 +5,16 @@ app=com.sanguity.app
 out=out; log=$out/logcat.txt
 summary=${GITHUB_STEP_SUMMARY:-/dev/null}
 mkdir -p $out
+screen=$(mktemp)      # what the screen says. Not in out/, which anyone can get from GitHub: it may be the recovery phrase
+words=()              # the recovery phrase, once it was read off the screen: never in what's printed
+private=              # set while the screen may show the phrase: no picture is taken then
 
 fail() {
   echo "FAIL: $*" >&2
-  adb exec-out screencap -p > $out/failed.png || true
+  echo "The screen says:" >&2
+  look
+  on_the_screen >&2
+  [ -n "$private" ] || adb exec-out screencap -p > $out/failed.png || true
   echo "The app's last lines in the phone's log:" >&2
   grep -E " (flutter|flet.python|E AndroidRuntime|F libc|F DEBUG|ActivityManager) *: " "$log" 2>/dev/null | tail -40 >&2 || true
   exit 1
@@ -39,26 +45,40 @@ in_front() { adb shell dumpsys activity activities | grep "ResumedActivity.* $ap
 behind() { local now; now=$(adb shell dumpsys activity activities) && ! grep -q "ResumedActivity.* $app/" <<<"$now"; }
 # What the screen says, as a screen reader gets it, on one line per part. The last one goes first: uiautomator says it's
 # done when it isn't, and that one would be read again
-look() { adb shell "rm -f /sdcard/screen.xml; uiautomator dump /sdcard/screen.xml >/dev/null 2>&1 && cat /sdcard/screen.xml" 2>/dev/null \
-  | sed 's/></>\n</g' > $out/screen.xml || true; }
+look() {
+  adb shell "rm -f /sdcard/screen.xml; uiautomator dump /sdcard/screen.xml >/dev/null 2>&1 && cat /sdcard/screen.xml" 2>/dev/null \
+    | sed 's/></>\n</g' > "$screen" || true
+  # The app never needs any. Said once: fail looks at the screen again
+  if [ -z "${asked:-}" ] && grep -qE 'package="[^"]*(permissioncontroller|packageinstaller)"' "$screen"; then
+    asked=yes
+    fail "Android asks whether to allow the app something"
+  fi
+}
+# What the last look saw, for people to read, without the words of a recovery phrase
+on_the_screen() {
+  local hide='s/^((10|[1-9])\. ).+/\1(a word)/' word
+  for word in ${words[@]+"${words[@]}"}; do hide="$hide; s/\b$word\b/(a word)/g"; done
+  sed -nE 's/.* text="([^"]*)".* content-desc="([^"]*)".*/\1\n\2/p' "$screen" | sed '/^$/d' | sed -E "$hide" | sed 's/^/  /'
+}
 says() {
   look
-  if grep -q 'id/aerr_close' $out/screen.xml; then   # a box from before they were hidden (below), so not about our app
+  if grep -q 'id/aerr_close' "$screen"; then   # a box from before they were hidden (below), so not about our app
     tap 'id/aerr_close' || true
     return 1
   fi
-  local text; for text in "$@"; do grep -qF "\"$text\"" $out/screen.xml || return 1; done
+  local text; for text in "$@"; do grep -qF "\"$text\"" "$screen" || return 1; done
 }
-# tap <pattern>: the middle of the first part of the screen that has it
-tap() {
+# find_part <pattern> [which]: $x and $y are the middle of the first part of the screen that has it, or of the second...
+find_part() {
   local box
   look
-  box=$(grep -m1 -E "$1" $out/screen.xml | sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p')
+  box=$(grep -E "$1" "$screen" | sed -n "${2:-1}p" | sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p')
   [ -n "$box" ] || return 1
   # shellcheck disable=SC2086
   set -- $box
-  adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
+  x=$((($1 + $3) / 2)) y=$((($2 + $4) / 2))
 }
+tap() { find_part "$@" && adb shell input tap "$x" "$y"; }
 
 opened=0
 # The app's icon is tapped; $since is the phone's own time then
@@ -89,16 +109,24 @@ on_screen() {
   adb exec-out screencap -p > "$out/$pictures.png"
 }
 
+offline() { local net; net=$(adb shell dumpsys connectivity) && grep -q 'Active default network: none' <<<"$net"; }
 # Flight mode, no copy of the app, and the phone's log on its way to out/
 begin() {
-  adb shell cmd connectivity airplane-mode enable
-  [ "$(adb shell cmd connectivity airplane-mode | tr -d '\r')" = enabled ] || fail "the phone isn't in flight mode"
+  if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 30 ]; then
+    adb shell cmd connectivity airplane-mode enable
+    [ "$(adb shell cmd connectivity airplane-mode | tr -d '\r')" = enabled ] || fail "the phone isn't in flight mode"
+  else   # it has no such command
+    adb shell settings put global airplane_mode_on 1
+    adb shell su 0 am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true >/dev/null
+    until_so 30 "flight mode" offline
+  fi
   # A busy emulator's other apps get "isn't responding" boxes, which would cover ours. Our own faults are in the log
   adb shell settings put global hide_error_dialogs 1
   adb uninstall $app >/dev/null 2>&1 || true
   adb logcat -c
-  (exec adb logcat -v epoch) > "$log" & logging=$!
-  trap 'kill $logging 2>/dev/null || true' EXIT
+  # Without uiautomator's own lines: it logs parts of the screen, whatever they say
+  (exec adb logcat -v epoch '*:V' AccessibilityNodeInfoDumper:S) > "$log" & logging=$!
+  trap 'kill $logging 2>/dev/null || true; rm -f "$screen"' EXIT
 }
 
 no_crash() {
