@@ -108,7 +108,7 @@ class OneAtATime(InProcess):
         self.assertEqual(engine.app.starts, 1)
 
     def test_an_engine_that_is_slow_to_stop_is_neither_open_nor_run_beside_another(self):
-        ending = threading.Event()
+        ending, ended = threading.Event(), threading.Event()
         self.addCleanup(ending.set)
 
         class Slow(MadeUp):
@@ -121,6 +121,7 @@ class OneAtATime(InProcess):
                 await receive()
                 while not ending.is_set():
                     await asyncio.sleep(0.01)
+                ended.set()
         failed = 503, {"detail": FAILED_SAID, "why": "failed"}
         engine = Engine(Slow())
         with mock.patch("phone_host.inside.STOP_SECONDS", 0.1):
@@ -136,7 +137,7 @@ class OneAtATime(InProcess):
                 self.assertEqual(self.answers(1), ({id + 1: (500, {"detail": NOT_RESTORED_SAID})}, []))
             self.assertEqual((engine.restores, engine.app.starts), (0, 1))
             ending.set()
-            time.sleep(0.1)
+            self.assertTrue(ended.wait(WAIT))
             self.ask(host, 6)
             self.assertEqual(self.answers(1)[0], {6: (500, {"detail": BROKE_SAID})})
             self.opens(host, 7)   # a new one
@@ -144,7 +145,7 @@ class OneAtATime(InProcess):
             self.assertEqual(engine.app.starts, 2)
 
     def test_an_engine_that_ended_by_itself_is_not_open(self):
-        end = threading.Event()
+        end, ended = threading.Event(), threading.Event()
 
         class Ends(MadeUp):
             async def __call__(self, scope, receive, send):
@@ -153,12 +154,13 @@ class OneAtATime(InProcess):
                 await send({"type": "lifespan.startup.complete"})
                 while not end.is_set():
                     await asyncio.sleep(0.01)
+                ended.set()
         engine = Engine(Ends())
         host = self.loaded(engine)
         self.opens(host, 0)
         self.answers(1)
         end.set()
-        time.sleep(0.1)
+        self.assertTrue(ended.wait(WAIT))
         host.restarted({"engine": 2})
         self.assertEqual(self.hear()[:2], (2, loaded()))
         self.ask(host, 1, port=2)
@@ -170,7 +172,7 @@ class OneAtATime(InProcess):
         end.set()
 
     def test_a_start_that_failed_but_goes_on_has_none_beside_it(self):
-        ending = threading.Event()
+        ending, ended = threading.Event(), threading.Event()
         self.addCleanup(ending.set)
 
         class Lingers(MadeUp):
@@ -189,6 +191,7 @@ class OneAtATime(InProcess):
                     await send({"type": "lifespan.startup.complete"})
                     await receive()
                 self.alive -= 1
+                ended.set()
         engine = Engine(Lingers())
         with mock.patch("phone_host.inside.STOP_SECONDS", 0.1):
             host = self.loaded(engine)
@@ -199,7 +202,7 @@ class OneAtATime(InProcess):
             self.assertEqual(self.answers(1)[0], {2: (500, {"detail": NOT_RESTORED_SAID})})
             self.assertEqual((engine.app.starts, engine.restores), (1, 0))
             ending.set()
-            time.sleep(0.1)
+            self.assertTrue(ended.wait(WAIT))
             self.opens(host, 3)
             self.assertEqual(self.answers(1)[0], {3: (200, {})})
         self.assertEqual((engine.app.starts, engine.app.most), (2, 1))
