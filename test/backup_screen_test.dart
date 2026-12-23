@@ -210,6 +210,29 @@ void main() {
       expectWords(2);
     });
 
+    testWidgets('the same words shown again: not called new over the paper they were just written on', (tester) async {
+      await open(tester);
+      await tap(tester, make);
+      expect(has(newWords), isTrue);
+      await tap(tester, written);
+      await tap(tester, again);
+      expectWords(1);
+      expect(has(newWords), isFalse);
+      await tap(tester, written);
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expectWords(1);
+      expect(has(newWords), isFalse);
+
+      world.savedDay = '2026-12-20'; // and a phrase that can't be read any more
+      await open(tester);
+      await tap(tester, make);
+      await tap(tester, written);
+      await tap(tester, again);
+      expectWords(2);
+      expect(has(oldFiles), isTrue); // still so
+    });
+
     testWidgets('the engine did not say at first whether there are old files: it is asked before new words are shown', (
       tester,
     ) async {
