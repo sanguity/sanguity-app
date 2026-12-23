@@ -185,7 +185,7 @@ void main() {
       await away(Duration.zero);
       expect((lock.state, asker.asked), (LockState.locked, before + 1));
       await goes(paused);
-      now += const Duration(seconds: 50);
+      now += const Duration(minutes: 4);
       if (answerFirst) {
         await goes(inactive);
         up.complete(Asked.yes);
@@ -259,8 +259,8 @@ void main() {
   });
 
   // Android holds an answer back once the app is hidden, until it's seen again: a finger accepted just as they left
-  for (final after in [Duration.zero, const Duration(minutes: 1), const Duration(minutes: 5)]) {
-    final limit = after > const Duration(minutes: 1) ? after : const Duration(minutes: 1);
+  for (final after in [Duration.zero, const Duration(minutes: 1), const Duration(minutes: 15)]) {
+    final limit = Duration(minutes: after.inMinutes == 15 ? 15 : 5);
     for (final answer in [Asked.yes, Asked.no]) {
       for (final comes in [resumed, inactive, paused]) {
         test('${answer.name}, held back, comes ${comes.name}, away for ${limit.inMinutes} min, lock after ${after.inMinutes}',
@@ -291,6 +291,30 @@ void main() {
     }
   }
 
+  for (final after in [Duration.zero, const Duration(minutes: 1)]) {
+    for (final typing in [const Duration(seconds: 70), const Duration(minutes: 4)]) {
+      test('${typing.inSeconds} s on the passcode screen, lock after ${after.inMinutes}: in at the first try', () async {
+        // Android 9 and 10: the screen hides the app, and the answer comes after the return or just before it
+        for (final comes in [resumed, inactive]) {
+          drop();
+          final up = asker.up = Completer();
+          asker.asked = 0;
+          final lock = make();
+          await lock.setAfter(after);
+          unawaited(lock.start(needed: true));
+          await pumpEventQueue();
+          await goes(paused);
+          now += typing;
+          await goes(comes);
+          up.complete(Asked.yes);
+          await pumpEventQueue();
+          await goes(resumed);
+          expect((lock.state, asker.asked), (LockState.open, 1));
+        }
+      });
+    }
+  }
+
   test("an answer after it was hidden doesn't count when the time can't be told", () async {
     final up = asker.up = Completer();
     final lock = make();
@@ -309,7 +333,7 @@ void main() {
   });
 
   test('asking again: a yes that comes late is none', () async {
-    for (final (away, counts) in [(const Duration(milliseconds: 59999), true), (const Duration(minutes: 1), false)]) {
+    for (final (away, counts) in [(const Duration(minutes: 4, seconds: 59), true), (const Duration(minutes: 5), false)]) {
       drop();
       asker.answer = Asked.yes;
       final lock = await started();

@@ -320,9 +320,11 @@ class Lock extends ChangeNotifier with WidgetsBindingObserver {
     return opens;
   }
 
-  /// Whether it was first hidden during this prompt less than [after], or a minute, ago.
+  /// Whether it was first hidden during this prompt less than [after], or 5 minutes, ago. That long because Android 9 and
+  /// 10 ask for the passcode on a screen of their own: typing it there counts as away, and a long one takes time. It's
+  /// only for how old an answer to a prompt may be, never for how long the app may be away and stay open.
   Future<bool> _isFresh() async {
-    const least = Duration(minutes: 1);
+    const least = Duration(minutes: 5);
     final hides = _hides, away = await _away();
     return hides == _hides && away != null && away < (_after > least ? _after : least);
   }
