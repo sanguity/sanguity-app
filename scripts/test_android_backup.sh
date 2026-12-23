@@ -87,7 +87,7 @@ in_sheet() { mentions 'package="[^"]*documentsui"'; }
 no_sheet() { look; [ -s "$screen" ] && ! grep -qE 'package="[^"]*documentsui"' "$screen"; }
 remove_task() {
   local id
-  id=$(adb shell am stack list | tr -d '\r' | awk -v app="$app/" '/tack id=/ {split($2, part, "="); id = part[2]} index($0, app) {print id; exit}')
+  id=$(adb shell am stack list | tr -d '\r' | awk -v app="$app/" '/(Stack|Task) id=/ {split($2, part, "="); id = part[2]} index($0, app) {print id}')
   [ -n "$id" ] || fail "no task of the app"
   adb shell am stack remove "$id"
 }
