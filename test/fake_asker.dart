@@ -47,9 +47,6 @@ Lock newLock([FakeAsker? asker, Future<Duration> Function()? sinceStart, File? s
   return lock;
 }
 
-/// A lock that's open, for tests of what's under it.
-Lock openLock() => newLock()..start(needed: false);
-
 /// As the phone says it, so the states between are gone through too.
 Future<void> appIs(AppLifecycleState state) => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
     .handlePlatformMessage('flutter/lifecycle', const StringCodec().encodeMessage('$state'), (_) {});

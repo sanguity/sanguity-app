@@ -1,0 +1,226 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:sanguity_app/engine/engine.dart';
+import 'package:sanguity_app/phone/phone.dart';
+
+import 'fake_channel.dart';
+import 'fake_phone.dart';
+
+/// Records in one folder on the phone, sealed with [key]. A restored backup's are [unopened] until a start finished.
+class Kept {
+  Kept(this.key, this.names, {this.unopened = false});
+  String key;
+  final List<String> names;
+  bool unopened;
+}
+
+/// A phone and the engine on it, with what each keeps, as python/phone_host/opening.py and the engine's phone_backup.py
+/// treat it. Everything either is asked is a step in [log]. The app can be stopped at any of them ([stopAt]) and opened
+/// again ([restart]), and then goes by what was kept until there.
+class World extends FakePhone {
+  final log = <String>[];
+
+  /// The records' folder, a backup brought back that waits to be opened, and what was moved aside for it.
+  Kept? data, waiting, replaced;
+
+  /// The app's copy of the file to restore; [fileNames] and [fileKeys] are what's in it, and "right" are its words.
+  bool incoming = false;
+  List<String> fileNames = ['Ben'], fileKeys = [newKey()];
+
+  /// Why the next opening fails, each once: before anything is moved, or, with a "!", once a restore is in its place.
+  final opensFail = <String>[];
+
+  /// The next keepKeys fails; with [keepsAnyway] the keys are in place though it did.
+  bool keepFailsOnce = false, keepsAnyway = false;
+
+  /// The key is there or not, but the phone doesn't say: it can't be read, nor another one kept.
+  bool unreadable = false;
+
+  /// What reading the key comes to instead of the truth, each once.
+  final readsAs = <KeyRead>[];
+
+  /// The answer to the next profile, for a refusal.
+  (int, Object)? noProfile;
+
+  /// The names come as something that isn't a list.
+  bool noNames = false;
+
+  /// More files than the profiles', so the engine says there may be records.
+  bool leftovers = false;
+
+  int channels = 0;
+  String? openKey; // while the engine is open, the first key it was opened with
+  _WorldChannel? _screen;
+
+  /// The step at which the app is stopped, counted from now; null is never.
+  int? stopAt;
+  int _life = 0;
+
+  /// What the step is for happens only if the app is still there after it.
+  Future<void> step(String what) async {
+    final life = _life;
+    log.add(what);
+    if (stopAt case final left?) stopAt = left - 1;
+    if (stopAt == 0) _life++;
+    if (life != _life) await Completer<void>().future; // never
+  }
+
+  bool get stopped => stopAt == 0;
+
+  /// The app's process is gone, and what's on the phone is as it was then.
+  void restart() {
+    _life++;
+    stopAt = openKey = _screen = null;
+  }
+
+  Engine engine() {
+    log.add('engine');
+    channels++;
+    final channel = _screen = _WorldChannel(this);
+    scheduleMicrotask(() => channel.tell());
+    return Engine(channel);
+  }
+
+  /// The engine says again what's there.
+  void tellAgain() => _screen!.tell();
+
+  Map<String, Object?> get loaded => {
+    'event': 'loaded',
+    'records': leftovers || replaced != null || (data?.names.isNotEmpty ?? false),
+    'restored': waiting != null,
+    'open': openKey != null,
+  };
+
+  @override
+  Future<KeyRead> readKeys() async {
+    await step('read');
+    if (readsAs.isNotEmpty) return readsAs.removeAt(0);
+    return unreadable ? KeyUnreadable() : keys;
+  }
+
+  @override
+  Future<void> keepKeys(List<String> keys) async {
+    await step('keep ${keys.length}');
+    final fails = keepFailsOnce || unreadable;
+    keepFailsOnce = false;
+    if (!fails || keepsAnyway && !unreadable) this.keys = KeyThere([...keys]);
+    await step('kept');
+    if (fails) throw PhoneFailed(keepSaid);
+  }
+
+  @override
+  Future<void> keepOutOfBackups() async {
+    await step('keepOut');
+    return super.keepOutOfBackups();
+  }
+
+  String? pickedTo;
+
+  @override
+  Future<bool> pickFile(String to) async {
+    pickedTo = to;
+    return incoming = picks;
+  }
+
+  Future<(int, Object?)> _answer(_WorldChannel screen, String path, bool post, Object? asked) async {
+    await step('$path${post ? '' : '?'}');
+    switch (path) {
+      case '/host/open':
+        final answer = _open(((asked as Map)['keys'] as List).cast<String>());
+        await step('open: ${answer.$1}');
+        if (answer.$1 == 200) screen.say({'event': 'ready', 'engine': 'abc'});
+        return answer;
+      case '/host/restore':
+        final answer = _restore(screen, (asked as Map)['words'] as String);
+        await step('restore: ${answer.$1}');
+        return answer;
+    }
+    if (openKey == null) return (500, {'detail': brokeSaid});
+    if (post) {
+      if (noProfile case final no?) {
+        noProfile = null;
+        return no;
+      }
+      data!.names.add((asked as Map)['name'] as String);
+      await step('profile');
+    }
+    if (noNames) return (200, {'profiles': 'none'});
+    return (
+      200,
+      {
+        'profiles': [
+          for (final name in data!.names) {'name': name},
+        ],
+      },
+    );
+  }
+
+  (int, Object?) _open(List<String> keys) {
+    (int, Object?) no(String why) => (
+      503,
+      {'detail': {'space': noSpaceSaid, 'key': noKeySaid, 'newer': newerRecordsSaid}[why] ?? failedSaid, 'why': why},
+    );
+    if (openKey != null) return openKey == keys.first ? (200, {}) : no('failed');
+    final fails = opensFail.isEmpty ? '' : opensFail.removeAt(0);
+    if (fails.isNotEmpty && !fails.endsWith('!')) return no(fails);
+    incoming = false;
+    if (waiting?.key == keys.first) {
+      replaced ??= data;
+      data = waiting;
+    } else {
+      if (data != null && data!.names.isEmpty && !data!.unopened && !keys.contains(data!.key)) data = null;
+      if (replaced != null && (data == null || (data!.unopened ? !keys.contains(data!.key) : data!.names.isEmpty))) {
+        data = replaced;
+        replaced = null;
+      }
+    }
+    waiting = null;
+    final opened = data ??= Kept(keys.first, []);
+    if (!keys.contains(opened.key)) return no('key');
+    if (fails.isNotEmpty) return no(fails.replaceAll('!', ''));
+    opened.key = openKey = keys.first;
+    if (opened.unopened) replaced = null;
+    opened.unopened = false;
+    return (200, {});
+  }
+
+  (int, Object?) _restore(_WorldChannel screen, String words) {
+    if (openKey != null) {
+      if (data!.names.isNotEmpty) return (409, {'detail': 'This phone already has records.'});
+      openKey = null;
+      screen.tell();
+    }
+    if (!incoming) return (500, {'detail': 'The backup could not be brought back.'});
+    if (words != 'right') return (400, {'detail': 'Word 3 is not one.', 'why': 'words'});
+    waiting = Kept(fileKeys.first, [...fileNames], unopened: true);
+    incoming = false;
+    return (200, {'keys': fileKeys});
+  }
+}
+
+class _WorldChannel extends FakeChannel {
+  _WorldChannel(this.world);
+  final World world;
+
+  void tell() {
+    if (closed) return;
+    say(world.loaded);
+    if (world.openKey != null) say({'event': 'ready', 'engine': 'abc'});
+  }
+
+  @override
+  bool send(Uint8List bytes) {
+    super.send(bytes);
+    unawaited(_answer(sent.last));
+    return true;
+  }
+
+  Future<void> _answer((Map<String, Object?>, Uint8List) request) async {
+    final (head, body) = request;
+    final asked = body.isEmpty ? null : jsonDecode(utf8.decode(body));
+    final (status, said) = await world._answer(this, head['path'] as String, head['method'] == 'POST', asked);
+    if (!closed) answer(head['id'], status, said);
+  }
+}

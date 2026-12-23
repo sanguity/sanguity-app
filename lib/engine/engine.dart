@@ -84,6 +84,9 @@ class Engine {
   /// takes too long. After it nothing here has a time limit.
   Future<Loaded> get loaded => _loaded.future;
 
+  /// Told each time the engine says what's on the phone.
+  void Function(Loaded)? onLoaded;
+
   /// Completes once the engine is open ([open]), or throws [EngineFailed] if it couldn't even be loaded.
   Future<void> get ready => _ready.future;
 
@@ -163,6 +166,7 @@ class Engine {
     if (_loaded.isCompleted) _loaded = Completer();
     _loaded.complete(news);
     if (!news.open && _ready.isCompleted) _ready = Completer()..future.ignore();
+    onLoaded?.call(news);
   }
 
   void _take(Uint8List frame) {
