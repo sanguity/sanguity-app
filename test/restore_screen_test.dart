@@ -8,7 +8,7 @@ import 'package:sanguity_app/screens/restore_screen.dart';
 
 import 'small_phone.dart';
 
-const copying = "Copying the file… If it doesn't end, close Sanguity and open it again.";
+const copying = "Waiting for the file… If it doesn't come, close Sanguity and open it again.";
 
 void main() {
   late List<String> used;

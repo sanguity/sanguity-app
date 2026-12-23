@@ -103,7 +103,7 @@ class _RestoreScreenState extends State<RestoreScreen> {
             child: Text(
               _bringing
                   ? 'Bringing back your records…'
-                  : "Copying the file… If it doesn't end, close Sanguity and open it again.",
+                  : "Waiting for the file… If it doesn't come, close Sanguity and open it again.",
             ),
           ),
       ],
