@@ -56,8 +56,11 @@ on || xcrun simctl boot "$phone"
 until_so 300 "the simulated iPhone to start" on
 limit=300 xcrun simctl bootstatus "$phone" >/dev/null || fail "the simulated iPhone isn't ready"
 xcrun simctl uninstall "$phone" $app || true   # with its records, from another run
-(exec xcrun simctl spawn "$phone" log stream --style compact --predicate 'process == "Runner"') > "$log" 2>&1 & logging=$!
-trap 'kill $logging 2>/dev/null || true; rm -rf build/ios/iphonesimulator/Runner.app; cp -R "$built" build/ios/iphonesimulator/' EXIT
+follow_log() { (exec xcrun simctl spawn "$phone" log stream --style compact --predicate 'process == "Runner"') >> "$log" 2>&1 & logging=$!; }
+: > "$log"
+follow_log
+carried=$(mktemp -d)   # a backup and its ten words. Not in out/, which anyone can get from GitHub
+trap 'kill $logging 2>/dev/null || true; rm -rf "$carried" build/ios/iphonesimulator/Runner.app; cp -R "$built" build/ios/iphonesimulator/' EXIT
 until_so 60 "the simulated iPhone's log" test -s "$log"
 
 # shellcheck source=scripts/env.sh
@@ -109,11 +112,30 @@ xcrun simctl uninstall "$phone" $app
 xcrun simctl keychain "$phone" reset
 in_the_app first_opening_test   # its records stay, so the openings below show the profile it made
 
-echo "== The app itself"
+echo "== A backup, and the app removed and installed again"
+documents() { echo "$(xcrun simctl get_app_container "$phone" $app data)/Documents"; }
+xcrun simctl uninstall "$phone" $app
+xcrun simctl keychain "$phone" reset
+in_the_app backup_make_test
+from=$(documents)
+cp "$from/backup.sanguity" "$from/words" "$carried/"
+[ "$(tail -c 8 "$carried/backup.sanguity")" = SGPHONE1 ] || fail "what was saved isn't a whole backup"
+xcrun simctl uninstall "$phone" $app
+xcrun simctl install "$phone" "$built"
+to=$(documents)
+[ ! -e "$to/words" ] || fail "the app's folder wasn't removed with it"
+mkdir -p "$to"
+cp "$carried/backup.sanguity" "$carried/words" "$to/"
+in_the_app backup_restore_test
+xcrun simctl keychain "$phone" reset   # the records stay, and nothing on the phone opens them
+in_the_app backup_restore_test --dart-define=RECORDS_THERE=true
+rm "$(documents)/words" "$(documents)/backup.sanguity"
+
+echo "== The app itself, with the records that were brought back"
 xcrun simctl install "$phone" "$built"
 opened=$(readies)
 { echo; echo "| Opening | Seconds to ready |"; echo "|---|---|"; } >> "$summary"
-for what in "with the records the test made" "after the app was stopped"; do
+for what in "with the records brought back" "after the app was stopped"; do
   since=$(python3 -c 'import datetime; print(datetime.datetime.now())')
   xcrun simctl launch "$phone" $app
   until_so 90 "\"sanguity: ready\" ($what)" more_readies_than "$opened"
@@ -123,7 +145,7 @@ for what in "with the records the test made" "after the app was stopped"; do
   echo "| iPhone: $what | $seconds |" | tee -a "$summary"
   sleep 3   # for the names to be on the screen
   xcrun simctl io "$phone" screenshot "$out/iphone-$opened.png"
-  if [ "$what" = "with the records the test made" ]; then   # behind another app and back: the cover must come off
+  if [ "$what" = "with the records brought back" ]; then   # behind another app and back: the cover must come off
     xcrun simctl launch "$phone" com.apple.Preferences
     sleep 3
     xcrun simctl launch "$phone" $app
@@ -132,6 +154,38 @@ for what in "with the records the test made" "after the app was stopped"; do
   fi
   xcrun simctl terminate "$phone" $app
 done
+
+echo "== With a face"
+# with_a_face: the phone is given one, and the app leave to use it, which iOS asks for only once. Then the app is opened, and
+# the face held in front of it. What comes of it is only in the pictures
+with_a_face() {
+  local allowed="$HOME/Library/Developer/CoreSimulator/Devices/$phone/data/Library/TCC/TCC.db"
+  kill $logging 2>/dev/null
+  xcrun simctl shutdown "$phone" && sqlite3 "$allowed" "REPLACE INTO access (service, client, client_type, auth_value, \
+    auth_reason, auth_version, flags) VALUES ('kTCCServiceFaceID', '$app', 0, 2, 2, 1, 0)" || return 1
+  xcrun simctl boot "$phone" && limit=300 xcrun simctl bootstatus "$phone" >/dev/null || return 1
+  follow_log
+  xcrun simctl spawn "$phone" notifyutil -s com.apple.BiometricKit.enrollmentChanged 1 || return 1
+  xcrun simctl spawn "$phone" notifyutil -p com.apple.BiometricKit.enrollmentChanged || return 1
+  sleep 5
+  xcrun simctl launch "$phone" $app || return 1
+  sleep 15
+  xcrun simctl io "$phone" screenshot $out/iphone-face-asked.png
+  xcrun simctl spawn "$phone" notifyutil -p com.apple.BiometricKit_Sim.pearl.match || return 1
+  sleep 5
+  xcrun simctl io "$phone" screenshot $out/iphone-face-seen.png
+}
+with_a_face || echo "The simulated face didn't take"
+
+# A single word can be anyone's; two in a row, or one with its number, can only be the phrase's
+python3 - "$carried/words" "$log" <<'EOF' || fail "the phone's log has words of the recovery phrase, or the name"
+import re, sys
+words, log = open(sys.argv[1]).read().split(), open(sys.argv[2], errors="replace").read()
+assert len(words) == 10
+pairs = [rf"\b{a}(?:[^a-z]{{1,4}}|%20){b}\b" for a, b in zip(words, words[1:])]
+numbered = [rf"\b{n}\. ?{word}\b" for n, word in enumerate(words, 1)]
+sys.exit(any(re.search(p, log, re.I) for p in [*pairs, *numbered, "Zoë"]))
+EOF
 
 versions=$(grep -oE 'Python 3\.[0-9.]+, SQLite .*' "$log" | tail -1) || fail "the engine's versions aren't in the log"
 { echo; echo "$versions"; echo; echo "Nothing checks what the iPhone's pictures show: look at them (iphone-run)."; } | tee -a "$summary"

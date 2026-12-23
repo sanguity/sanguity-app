@@ -84,6 +84,13 @@ stop() {
 # ---------------------------------------------------------------- Android's own sheets
 
 in_sheet() { mentions 'package="[^"]*documentsui"'; }
+no_sheet() { look; [ -s "$screen" ] && ! grep -qE 'package="[^"]*documentsui"' "$screen"; }
+remove_task() {
+  local id
+  id=$(adb shell am stack list | tr -d '\r' | awk -v app="$app/" '/tack id=/ {split($2, part, "="); id = part[2]} index($0, app) {print id; exit}')
+  [ -n "$id" ] || fail "no task of the app"
+  adb shell am stack remove "$id"
+}
 files() { adb shell "cd /sdcard/Download && stat -c '%s %n' * 2>/dev/null || true" | tr -d '\r'; }
 same_files() { [ "$(files)" = "$1" ]; }
 save_button='resource-id="android:id/button1"[^>]*enabled="true"'
@@ -251,7 +258,8 @@ until_so 30 "the empty file to go" same_files "$saved"
 to_sheet
 adb shell am kill $app
 until_so 30 "the app to be ended behind the sheet" gone
-adb shell am force-stop $app   # and the sheet with it
+remove_task                    # as by a swipe in the app switcher, and the sheet with it
+until_so 30 "the sheet to go" no_sheet
 tap_icon
 locked "ended, and its sheet too"
 unlock
