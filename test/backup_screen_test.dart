@@ -20,7 +20,7 @@ const savedSaid =
     "Saved on 23 December. Sanguity can't see whether the file is still there, so keep it somewhere safe.";
 const make = 'Make a backup', show = 'Show my password', making = 'Making your backup…', stop = 'Stop waiting';
 const anyone = 'Anyone with this file can read your records. Save it where only you can get to it.';
-const onlyWith = 'Your backups open only with your password.';
+const onlyWith = 'New backups open only with your password.';
 const addIt = 'Add a password', its = 'Off by default. Your backups then open only with it.';
 const about =
     "You'll type it to open a backup on another phone. It can't be reset: if you forget it and lose this phone, nobody "
@@ -28,7 +28,7 @@ const about =
 const without = "Backups you've already saved still open without it.";
 const change = 'Change your password';
 const withTheirs = "Backups you've already saved still open only with the one they were made with.";
-const differ = "Those two aren't the same.", kept = 'New backups open only with your password.';
+const differ = "Those two aren't the same.";
 const right = 'three blue spoons';
 const unfinished =
     'Your last backup may not have been saved. If you find a file from it, delete it and make a new one.';
@@ -162,6 +162,9 @@ void main() {
   void expectLive(WidgetTester tester, String text) =>
       expect(tester.getSemantics(find.text(text)), isSemantics(isLiveRegion: true), reason: text);
 
+  void expectNotLive(WidgetTester tester, String text) =>
+      expect(tester.getSemantics(find.text(text)), isSemantics(isLiveRegion: false), reason: text);
+
   group('the first backup', () {
     for (final password in [null, right]) {
       testWidgets('${password == null ? 'no' : 'a'} password: one tap and the sheet; then it says saved', (
@@ -173,7 +176,11 @@ void main() {
         await open(tester);
         expect([has(none), has("You have records that aren't in any backup.")], [true, true]);
         expect([has(anyone), has(onlyWith)], [password == null, password != null]);
-        expect([has(addIt), has(its), switchIsOn(tester), has(show)], [true, true, password != null, password != null]);
+        expect(
+          [has(addIt), has(its), switchIsOn(tester), has(show)],
+          [true, password == null, password != null, password != null],
+        );
+        expectNotLive(tester, password == null ? anyone : onlyWith); // nothing has changed
         await tap(tester, make);
         expect(world.backupAsked, ['GET ', 'POST ', 'sheet', 'POST /done']);
         expect([has(savedSaid), has(saved), asker.asked], [true, true, 0]);
@@ -195,11 +202,12 @@ void main() {
       tester.testTextInput.log.clear();
       await tap(tester, 'Save');
       expectSet(right);
-      expect([has(kept), has(onlyWith), has(anyone), switchIsOn(tester), has(show)], [true, true, false, true, true]);
-      expectLive(tester, kept);
+      expect([has(onlyWith), has(anyone), switchIsOn(tester), has(show)], [true, false, true, true]); // once
+      expectLive(tester, onlyWith);
       expect(autofillEnds(tester).first, isTrue); // the password manager may offer to keep it
       await tap(tester, make);
-      expect([has(savedSaid), has(kept)], [true, false]);
+      expect(has(savedSaid), isTrue);
+      expectNotLive(tester, onlyWith);
     });
 
     testWidgets('a backup was saved before: it says that that one still opens without it', (tester) async {
@@ -219,7 +227,7 @@ void main() {
       expect(world.backupAsked, ['GET ']);
       await type(tester, '$right ', right); // the engine leaves a space at the end out
       await tap(tester, 'Save');
-      expect([has(kept), world.password], [true, right]);
+      expect([has(onlyWith), world.password], [true, right]);
     });
 
     testWidgets("the engine's no: said on this page, what was typed stays, and another can be tried", (tester) async {
@@ -236,7 +244,7 @@ void main() {
       await tap(tester, 'Save');
       expect([has(brokeSaid), has(shortSaid), typedIn(tester, 'Password')], [true, false, right]);
       await tap(tester, 'Save');
-      expect(has(kept), isTrue);
+      expect(has(onlyWith), isTrue);
     });
 
     testWidgets("Done on the keyboard is Save; two at once are one, and until the answer it's all off", (tester) async {
@@ -257,7 +265,7 @@ void main() {
       hold.complete();
       await tester.pumpAndSettle();
       expect(world.backupAsked.where((asked) => asked == 'POST /password'), hasLength(1));
-      expect(has(kept), isTrue);
+      expect(has(onlyWith), isTrue);
     });
 
     testWidgets('Back: Home, no password, and nothing for the password manager to keep', (tester) async {
@@ -299,7 +307,7 @@ void main() {
         expect([isHidden(tester, 'Password'), world.password], [true, null]);
         await type(tester, right);
         await tap(tester, 'Save');
-        expect(has(kept), isTrue);
+        expect(has(onlyWith), isTrue);
       });
     }
   });
@@ -329,6 +337,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(world.backupAsked, ['GET ', 'DELETE /password']);
       expect([switchIsOn(tester), has(anyone), has(onlyWith), has(show)], [false, true, false, false]);
+      expect(has(its), isTrue);
+      expectLive(tester, anyone);
     });
 
     testWidgets('two quick taps on the switch ask once', (tester) async {
@@ -484,7 +494,8 @@ void main() {
       expect(typedIn(tester, 'Password'), '');
       await type(tester, 'four green spoons');
       await tap(tester, 'Save');
-      expect([has(kept), world.password, asker.asked], [true, 'four green spoons', 1]);
+      expect([has(onlyWith), world.password, asker.asked], [true, 'four green spoons', 1]);
+      expectLive(tester, onlyWith);
     });
 
     testWidgets('Change it, with no backup saved: nothing is said of any', (tester) async {

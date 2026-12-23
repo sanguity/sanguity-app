@@ -24,7 +24,7 @@ const stillSavingSaid =
     "Your last save hasn't ended yet. Wait a little. If it doesn't end, close Sanguity and open it again to make another "
     'backup.';
 const anyoneSaid = 'Anyone with this file can read your records. Save it where only you can get to it.';
-const onlyWithSaid = 'Your backups open only with your password.';
+const onlyWithSaid = 'New backups open only with your password.';
 const differSaid = "Those two aren't the same.";
 
 /// What the engine knows of backups.
@@ -93,7 +93,7 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
   BackupStatus? _status;
   String? _said;
   DateTime? _justSaved;
-  bool _justSet = false; // a password
+  bool _passwordChanged = false; // just now
   bool _busy = false; // one thing at a time
   bool _disposed = false;
 
@@ -120,8 +120,8 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
   /// The day of the backup that was just saved.
   DateTime? get justSaved => _justSaved;
 
-  /// Whether a password was just set.
-  bool get justSet => _justSet;
+  /// Whether a password was just set, changed or turned off.
+  bool get passwordChanged => _passwordChanged;
 
   /// Whether to say that an earlier opening's save may have been cut short.
   bool get unfinished => _unfinished && _noteSeen;
@@ -163,7 +163,7 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
     if (_busy) return;
     _said = null;
     _justSaved = null;
-    _justSet = false;
+    _passwordChanged = false;
     _show(SetsPassword(another: another));
   }
 
@@ -176,7 +176,7 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
     }
     _status = _readStatus(await _engine.post(_passwordPath, {'password': one}));
     taken();
-    _justSet = true;
+    _passwordChanged = true;
     _step = AtHome();
   });
 
@@ -184,7 +184,10 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
   static String _trimmed(String typed) => typed.replaceAll(RegExp('^ +| +\$'), '');
 
   /// "Turn it off".
-  Future<void> dropPassword() => _alone(() async => _status = _readStatus(await _engine.delete(_passwordPath)));
+  Future<void> dropPassword() => _alone(() async {
+    _status = _readStatus(await _engine.delete(_passwordPath));
+    _passwordChanged = true;
+  });
 
   /// "Show my password".
   Future<void> showPassword() => _alone(() async {
@@ -245,7 +248,7 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
     _busy = true;
     _said = null;
     _justSaved = null;
-    _justSet = false;
+    _passwordChanged = false;
     _tell();
     try {
       await what();

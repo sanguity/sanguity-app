@@ -135,17 +135,20 @@ class _AtHome extends StatelessWidget {
             "Saved on ${_said(day, today)}. Sanguity can't see whether the file is still there, so keep it somewhere "
             'safe.',
           ),
-        if (status != null) Text(status.password ? onlyWithSaid : anyoneSaid),
+        if (status != null)
+          Semantics(
+            liveRegion: backup.passwordChanged, // else it would be read out each time Home shows
+            child: Text(status.password ? onlyWithSaid : anyoneSaid),
+          ),
         FilledButton(onPressed: free && !backup.stillSaving ? backup.make : null, child: const Text('Make a backup')),
         if (status != null)
           SwitchListTile(
             value: status.password,
             onChanged: free ? (on) => on ? backup.addPassword() : turnOff() : null,
             title: const Text('Add a password'),
-            subtitle: const Text('Off by default. Your backups then open only with it.'),
+            subtitle: status.password ? null : const Text('Off by default. Your backups then open only with it.'),
             contentPadding: EdgeInsets.zero,
           ),
-        if (backup.justSet) const Said('New backups open only with your password.'),
         if (status?.password ?? false)
           OutlinedButton(onPressed: free ? backup.showPassword : null, child: const Text('Show my password')),
       ],

@@ -7,7 +7,7 @@ import 'fake_phone.dart';
 
 const shortSaid = 'Use at least 12 characters. A few unrelated words are easy to remember.';
 const unreadableSaid =
-    "The password kept on this phone can't be read, so no backup was made. Set it again, or turn it off.";
+    "The password kept on this phone can't be read, and backups need it. Turn it off, then add one again.";
 
 /// The engine's backups, as its routes_phone.py and phone_backup.py treat them, and the phone's save sheet.
 mixin FakeBackups on FakePhone {
