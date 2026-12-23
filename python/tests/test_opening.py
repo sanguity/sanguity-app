@@ -40,7 +40,8 @@ class OneAtATime(InProcess):
         self.assertEqual(self.hear()[1], self.said(9, 500))
         self.going.set()
         # not the key it's open with: the app would keep only that one
-        self.assertEqual(self.answers(3)[0], {0: (200, {}), 1: (200, {}), 2: (503, {"detail": FAILED_SAID, "why": "failed"})})
+        self.assertEqual(self.answers(3)[0], {0: (200, {}), 1: (200, {}),
+                                              2: (503, {"detail": FAILED_SAID, "why": "failed", "restored": False})})
         self.assertEqual(engine.app.starts, 1)
 
     def test_after_an_open_that_failed_the_one_that_waited_has_its_try(self):
@@ -53,7 +54,8 @@ class OneAtATime(InProcess):
         self.opens(host, 0)
         self.opens(host, 1, OTHER)
         self.going.set()
-        self.assertEqual(self.answers(2), ({0: (503, {"detail": NO_SPACE_SAID, "why": "space"}), 1: (200, {})}, [READY]))
+        no = 503, {"detail": NO_SPACE_SAID, "why": "space", "restored": False}
+        self.assertEqual(self.answers(2), ({0: no, 1: (200, {})}, [READY]))
         self.assertEqual(engine.app.starts, 1)
 
     def test_a_restore_while_it_opens_is_refused(self):
@@ -68,7 +70,7 @@ class OneAtATime(InProcess):
         self.assertEqual(engine.restores, 0)
 
     def test_during_a_restore_another_is_refused_and_an_open_waits(self):
-        engine = Engine(restore=self.slow([OTHER, KEY]))
+        engine = Engine(restore=self.slow(([OTHER, KEY], False)))
         host = self.loaded(engine)
         self.restores(host, 0)
         self.begins()
@@ -77,7 +79,7 @@ class OneAtATime(InProcess):
         self.assertEqual(self.answers(1)[0], {2: (409, {"detail": RESTORE_BUSY_SAID, "why": "busy"})})
         self.assertEqual(engine.app.starts, 0)
         self.going.set()
-        self.assertEqual(self.answers(2), ({0: (200, {"keys": b64(OTHER, KEY)}), 1: (200, {})}, [READY]))
+        self.assertEqual(self.answers(2), ({0: (200, {"keys": b64(OTHER, KEY), "kept": False}), 1: (200, {})}, [READY]))
         self.assertEqual(engine.app.starts, 1)
 
     def test_a_profile_being_made_as_a_restore_is_asked_for_is_not_lost(self):
@@ -122,7 +124,7 @@ class OneAtATime(InProcess):
                 while not ending.is_set():
                     await asyncio.sleep(0.01)
                 ended.set()
-        failed = 503, {"detail": FAILED_SAID, "why": "failed"}
+        failed = 503, {"detail": FAILED_SAID, "why": "failed", "restored": False}
         engine = Engine(Slow())
         with mock.patch("phone_host.inside.STOP_SECONDS", 0.1):
             host = self.loaded(engine)
@@ -197,7 +199,7 @@ class OneAtATime(InProcess):
             host = self.loaded(engine)
             for id in (0, 1):
                 self.opens(host, id)
-                self.assertEqual(self.answers(1)[0], {id: (503, {"detail": FAILED_SAID, "why": "failed"})})
+                self.assertEqual(self.answers(1)[0], {id: (503, {"detail": FAILED_SAID, "why": "failed", "restored": False})})
             self.restores(host, 2)
             self.assertEqual(self.answers(1)[0], {2: (500, {"detail": NOT_RESTORED_SAID})})
             self.assertEqual((engine.app.starts, engine.restores), (1, 0))
@@ -227,7 +229,7 @@ class OneAtATime(InProcess):
         self.assertEqual(engine.app.starts, 1)
 
     def test_an_open_whose_screen_is_gone_when_its_turn_comes_is_not_run(self):   # it may have an older key
-        engine = Engine(restore=self.slow([OTHER]))
+        engine = Engine(restore=self.slow(([OTHER], False)))
         host = self.loaded(engine)
         self.restores(host, 0)
         self.begins()
@@ -247,7 +249,7 @@ class OneAtATime(InProcess):
                b'{"keys": ["\\ud800"]}', b'{"words": 3}', b'{"words": ["Ben"]}', b'{"words": null}']
         for n, body in enumerate(bad):
             self.ask(host, n, body, path="/host/open")
-            self.assertEqual(self.answers(1)[0], {n: (503, {"detail": FAILED_SAID, "why": "failed"})}, body[:20])
+            self.assertEqual(self.answers(1)[0], {n: (503, {"detail": FAILED_SAID, "why": "failed", "restored": False})}, body[:20])
             self.ask(host, n, body, path="/host/restore")
             self.assertEqual(self.answers(1)[0], {n: (500, {"detail": NOT_RESTORED_SAID})}, body[:20])
         for path in ("/host/", "/host/close", "/host/open/"):   # none of the engine's
@@ -272,6 +274,27 @@ class OneAtATime(InProcess):
                 raise error
             self.restores(self.loaded(Engine(restore=restore)), 1)
             self.assertEqual(self.answers(1)[0], {1: (status, answer)})
+
+    def test_a_restore_says_whether_the_records_here_were_kept(self):
+        for kept in (True, False):
+            self.restores(self.loaded(Engine(restore=lambda words: ([OTHER, KEY], kept))), 1)
+            self.assertEqual(self.answers(1)[0], {1: (200, {"keys": b64(OTHER, KEY), "kept": kept})})
+
+    def test_a_refused_open_says_whether_a_restore_is_there_now(self):   # not as it was before
+        for before, after in ((True, False), (False, True)):
+            def before_start(keys, after=after):
+                engine.restored = after
+                raise OSError(errno.EIO, WORDS)
+            engine = Engine(before_start=before_start)
+            engine.restored = before
+            self.opens(self.loaded(engine), 1)
+            self.assertEqual(self.answers(1)[0], {1: (503, {"detail": FAILED_SAID, "why": "failed", "restored": after})})
+
+    def test_a_refused_open_is_answered_though_that_cannot_be_told(self):
+        engine = Engine(before_start=mock.Mock(side_effect=OSError(errno.ENOSPC, WORDS)),
+                        restored_waiting=mock.Mock(side_effect=[False, False, OSError(errno.EIO, WORDS)]))
+        self.opens(self.loaded(engine), 1)
+        self.assertEqual(self.answers(1)[0], {1: (503, {"detail": NO_SPACE_SAID, "why": "space", "restored": False})})
 
     def test_what_is_there_cannot_be_told(self):   # and the next screen is told
         engine = Engine(restored_waiting=mock.Mock(side_effect=[OSError(errno.EIO, WORDS), False]))
@@ -360,8 +383,8 @@ class Opening(unittest.TestCase):
         self.assertEqual([news["event"] for news in phone.told], ["ready"])
         return phone
 
-    def refused(self, phone, said, why, *keys):
-        self.assertEqual(phone.open(*keys), (503, {"detail": said, "why": why}), "".join(phone.err))
+    def refused(self, phone, said, why, *keys, restored=False):
+        self.assertEqual(phone.open(*keys), (503, {"detail": said, "why": why, "restored": restored}), "".join(phone.err))
 
     def names(self, phone):
         status, me = phone.ask("GET", "/api/me")
@@ -471,7 +494,7 @@ class Opening(unittest.TestCase):
         (file, words), home = self.backed_up(), self.folder()
         phone = self.loaded(home)
         self.incoming(home, file)
-        self.assertEqual(self.restore(phone, words), (200, {"keys": b64(OTHER)}))
+        self.assertEqual(self.restore(phone, words), (200, {"keys": b64(OTHER), "kept": False}))
         self.assertEqual(phone.told, [])   # it was never open
         # the same again, with the file gone, takes nothing back
         self.assertEqual(self.restore(phone, words), (500, {"detail": NOT_RESTORED_SAID}))
@@ -492,7 +515,7 @@ class Opening(unittest.TestCase):
         self.assertEqual(self.restore(phone, words[1:] + words[:1])[0], 400)   # wrong words, and it's still there
         self.assertEqual(phone.told, [loaded()])
         self.assertEqual(phone.ask("GET", "/api/me")[0], 500)   # so it isn't open
-        self.assertEqual(self.restore(phone, words), (200, {"keys": b64(OTHER)}))
+        self.assertEqual(self.restore(phone, words), (200, {"keys": b64(OTHER), "kept": False}))
         self.assertEqual(phone.open(OTHER, KEY), (200, {}))   # the same process, started again
         self.assertEqual(self.names(phone), ["Zoë"])
         self.assertEqual(phone.ask("POST", "/api/profiles", {"name": "Ben"})[0], 200)
@@ -507,7 +530,7 @@ class Opening(unittest.TestCase):
         self.assertEqual(self.restore(phone, words)[0], 409)
         with contextlib.closing(sqlite3.connect(self.database(home), isolation_level=None)) as db:
             db.execute("DELETE FROM profiles")   # its folder stays, as when a deletion is stopped part-way
-        self.assertEqual(self.restore(phone, words), (200, {"keys": b64(OTHER)}))
+        self.assertEqual(self.restore(phone, words), (200, {"keys": b64(OTHER), "kept": False}))
         self.assertEqual(phone.open(OTHER, KEY), (200, {}))
         self.assertEqual(self.names(phone), ["Zoë"])
 
@@ -531,7 +554,7 @@ class Opening(unittest.TestCase):
         phone = self.loaded(home, records=True)
         self.refused(phone, NO_KEY_SAID, "key", OTHER)
         self.incoming(home, file)
-        self.assertEqual(self.restore(phone, words), (200, {"keys": b64(OTHER)}))
+        self.assertEqual(self.restore(phone, words), (200, {"keys": b64(OTHER), "kept": False}))
         self.assertEqual(phone.open(OTHER), (200, {}))
         self.assertEqual(self.names(phone), ["Zoë"])
 
@@ -595,7 +618,7 @@ class Opening(unittest.TestCase):
         opening = phone.send("POST", "/host/open", {"keys": b64(OTHER)})   # waits
         self.assertEqual(self.restore(phone, words), (409, {"detail": RESTORE_BUSY_SAID, "why": "busy"}))
         open(go, "w").close()
-        self.assertEqual(phone.answer(restoring), (200, {"keys": b64(OTHER)}))
+        self.assertEqual(phone.answer(restoring), (200, {"keys": b64(OTHER), "kept": False}))
         self.assertEqual(phone.answer(opening), (200, {}))
         self.assertEqual(self.names(phone), ["Zoë"])
 
