@@ -75,6 +75,52 @@ void main() {
     expect(find.text('apple'), findsOneWidget);
   }, variant: both);
 
+  for (final way in ["a screen reader's action", 'the menu', 'the keys']) {
+    testWidgets('pasted by $way: the words are there once', (tester) async {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        return switch (call.method) {
+          'Clipboard.hasStrings' => {'value': true},
+          'Clipboard.getData' => {'text': 'apple pear'},
+          _ => null,
+        };
+      });
+      final semantics = tester.ensureSemantics(), text = TextEditingController();
+      addTearDown(text.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(100),
+              child: WordsField(label: 'Words', controller: text),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byType(TextField));
+      await tester.pumpAndSettle();
+      switch (way) {
+        case 'the menu':
+          tester.state<EditableTextState>(find.byType(EditableText)).showToolbar();
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Paste'));
+        case 'the keys':
+          final command = defaultTargetPlatform == TargetPlatform.iOS
+              ? LogicalKeyboardKey.metaLeft
+              : LogicalKeyboardKey.controlLeft;
+          await tester.sendKeyDownEvent(command);
+          await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+          await tester.sendKeyUpEvent(command);
+        default:
+          final node = tester.getSemantics(find.byType(EditableText));
+          expect(node.getSemanticsData().hasAction(SemanticsAction.paste), isTrue);
+          node.owner!.performAction(node.id, SemanticsAction.paste);
+      }
+      await tester.pumpAndSettle();
+      expect(text.text, 'apple pear');
+      semantics.dispose();
+    }, variant: both);
+  }
+
   testWidgets('(from any other field they can be copied, so the test above would see it)', (tester) async {
     final (clipboard, menu) = await copying(tester, (text) => TextField(controller: text));
     expect(clipboard, isNotEmpty);
