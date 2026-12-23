@@ -393,8 +393,9 @@ until_so 30 "the line about the phone without a screen lock" \
 picture no-screen-lock
 
 step "The phone's log"
-# phrase_in_log: says which of the words are there, by number. A single word can be anyone's ("window"). The app's own lines
-# have none that wasn't there before the phrase was; the others no two of them in a row, nor one with its number
+# phrase_in_log: says which of the words are there, by number, and whose lines have them, without the words. A single word
+# can be anyone's ("window"). The app's own lines have none that wasn't there before the phrase was; the others no two of
+# them in a row, nor one with its number
 phrase_in_log() {
   local own n found=1
   own=$(own_lines)
@@ -403,12 +404,18 @@ phrase_in_log() {
     if grep -qiwF -- "${words[n]}" <<<"$own" && ! grep -qiwF -- "${words[n]}" <<<"$own_before"; then
       found=0; echo "word $((n + 1)), in the app's lines"
     fi
-    if grep -qiE -- "\b$((n + 1))\. ?${words[n]}\b" "$log"; then found=0; echo "word $((n + 1)), with its number"; fi
-    if [ $n != 9 ] && grep -qiE -- "\b${words[n]}([^a-z]{1,4}|%s)${words[n + 1]}\b" "$log"; then
+    if in_log "\b$((n + 1))\. ?${words[n]}\b"; then found=0; echo "word $((n + 1)), with its number"; fi
+    if [ $n != 9 ] && in_log "\b${words[n]}([^a-z]{1,4}|%s)${words[n + 1]}\b"; then
       found=0; echo "words $((n + 1)) and $((n + 2))"
     fi
   done
   return $found
+}
+# in_log <pattern>: whether any line of the log has it, and up to three of them
+in_log() {
+  local lines
+  lines=$(grep -iE -m 3 -- "$1" "$log") || return 1
+  sed 's/%s/ /g' <<<"$lines" | without_words | cut -c1-400
 }
 if phrase_in_log; then
   rm "$log"   # out/ goes to GitHub, whatever became of this
