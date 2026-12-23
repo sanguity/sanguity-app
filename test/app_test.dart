@@ -32,10 +32,17 @@ void main() {
     now = const Duration(hours: 1);
   });
 
-  Future<void> open(WidgetTester tester, {String folder = '/app'}) async {
+  Future<void> open(WidgetTester tester, {String folder = '/app', bool newProcess = false}) async {
     lock = newLock(asker, () async => now);
     await tester.pumpWidget(
-      SanguityApp(open: world.engine, phone: world, lock: lock, folder: folder, cache: '/nowhere'),
+      SanguityApp(
+        open: world.engine,
+        phone: world,
+        lock: lock,
+        folder: folder,
+        cache: '/nowhere',
+        newProcess: newProcess,
+      ),
     );
     await tester.pumpAndSettle();
   }
@@ -152,6 +159,45 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(RestoreScreen), findsNothing);
     }
+
+    testWidgets("an ended run's is gone before the engine starts; one picked after that stays", (tester) async {
+      final lock = newLock();
+      final there = <bool>[];
+      Engine engine() {
+        there.add(copy.existsSync());
+        return Engine(FakeChannel());
+      }
+
+      Widget app() => SanguityApp(
+        open: engine,
+        phone: FakePhone(),
+        lock: lock,
+        folder: folder,
+        cache: '/nowhere',
+        newProcess: true,
+      );
+      await tester.pumpWidget(app());
+      expect(copy.existsSync(), isFalse); // on the first screen
+      await tester.pump();
+      expect(there, [false]);
+      copy.writeAsStringSync('Zoë');
+      await tester.pumpWidget(app()); // drawn again
+      await tester.pump();
+      expect(copy.existsSync(), isTrue);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a new screen where the process was kept: it stays, as the engine may be reading it', (tester) async {
+      await open(tester, folder: folder);
+      expect([find.text('I have a backup').evaluate().length, copy.existsSync()], [1, true]);
+    });
+
+    testWidgets("an ended run's that can't be deleted: the app opens", (tester) async {
+      copy.deleteSync();
+      File('${copy.path}/in the way').createSync(recursive: true); // a folder that isn't empty
+      await open(tester, folder: folder, newProcess: true);
+      expect(find.text('I have a backup'), findsOneWidget);
+    });
 
     testWidgets('refused, and Back: it is there until then, and gone after', (tester) async {
       world.foreign = true;
