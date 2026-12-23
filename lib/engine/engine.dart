@@ -101,7 +101,8 @@ class Engine {
   }
 
   /// Brings back the backup at sanguity/tmp/incoming.sanguity with its ten [words]: its keys, for [open] once they're
-  /// kept, and whether they open the records on the phone already, which were then kept in the backup's place. The engine isn't open after it, nor after most refusals; what was on the phone is as it was until [open].
+  /// kept, and whether they open the records on the phone already, which were then kept in the backup's place. The engine
+  /// isn't open after it, nor after most refusals; what was on the phone is as it was until [open].
   Future<({List<String> keys, bool kept})> restore(String words) async {
     await loaded;
     final answer = await _send('POST', '/host/restore', body: utf8.encode(jsonEncode({'words': words})));

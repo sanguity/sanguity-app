@@ -77,7 +77,12 @@ class RealPhone implements Phone {
   /// after the other (keyQueue in AppDelegate.swift, keyThread in MainActivity.kt), so a keeping that ends after its limit
   /// is still seen by the next reading. It has to stay so: a reading that overtook it could say "none", and a new key made
   /// then would take the place of the records' own.
-  static const _readWithin = Duration(seconds: 10), _keepWithin = Duration(seconds: 20);
+  ///
+  /// On an iPhone the folder is taken out of the backups in that same queue, so a silent store holds that up too. If it's
+  /// done after its limit that does no harm: it makes the folder if there's none, and marks it.
+  static const _readWithin = Duration(seconds: 10),
+      _keepWithin = Duration(seconds: 20),
+      _keepOutWithin = Duration(seconds: 10);
 
   @override
   Future<KeyRead> readKeys() async {
@@ -111,7 +116,7 @@ class RealPhone implements Phone {
       Duration(milliseconds: (await _channel.invokeMethod<int>('sinceStart'))!);
 
   @override
-  Future<void> keepOutOfBackups() => _ask<void>('keepOutOfBackups', null, failedSaid);
+  Future<void> keepOutOfBackups() => _ask<void>('keepOutOfBackups', null, failedSaid, within: _keepOutWithin);
 
   Future<T?> _ask<T>(String what, Object? about, String said, {Duration? within}) async {
     try {

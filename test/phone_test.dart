@@ -84,6 +84,12 @@ void main() {
     ]);
   });
 
+  testWidgets("a phone that doesn't answer: after 10 seconds the folder isn't out of its backups", (tester) async {
+    expect(await silent(tester, () => phone.keepOutOfBackups().then((_) => 'done'), const Duration(seconds: 10)), [
+      isA<PhoneFailed>().having((e) => e.said, 'said', failedSaid),
+    ]);
+  });
+
   test('a sheet: done, or cancelled', () async {
     for (final done in [true, false]) {
       answers(() => done);
