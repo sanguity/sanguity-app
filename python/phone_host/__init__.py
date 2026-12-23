@@ -1,12 +1,20 @@
 """Between the app's screens (Dart) and Sanguity's engine: requests come in as frames (frames.py) over the bridge inside
-the process, go to the engine through ASGI (inside.py), and the answers go back (host.py). No port is opened.
+the process, go to the engine through ASGI (inside.py), and the answers go back (host.py). Opening the engine and bringing
+a backup back are the host's own part (opening.py). No port is opened.
 
 What it logs never holds an exception's words, only its type: they can quote a name, a value or a path.
 """
-# What a person may read when something goes wrong; the app's screens (Dart) have the same words. They're here so that
-# main.py has them even when host.py can't be imported.
+# What a person may read when something goes wrong. They're here so that main.py has them even when host.py can't be
+# imported. The app's screens (Dart) have the same words, but for the restore's, which only come with an answer.
 BROKE_SAID = ("Something went wrong inside the app. If you were saving something, check whether it's there before you try "
               "again.")
 NO_SPACE_SAID = "This phone is out of space, so Sanguity can't open your records. Free some space, then try again."
 FAILED_SAID = ("Something in the app went wrong as it opened. Your records haven't been changed. Try again, and if that doesn't "
                "help, restart your phone.")
+NO_KEY_SAID = "The key to these records isn't on this phone."
+NEWER_RECORDS_SAID = "These records were made by a newer version of Sanguity. Update the app to open them."
+OPEN_RECORDS_SAID = "This phone already has records, so a backup can't be brought back here."
+RESTORE_BUSY_SAID = "Sanguity is still busy with your records. Wait a moment, then try again."
+NO_ROOM_SAID = "There isn't enough space on this phone. Free some space and try again."
+NOT_RESTORED_SAID = ("The backup couldn't be brought back. Nothing on this phone was changed. Try again, and if that doesn't "
+                     "help, restart your phone.")

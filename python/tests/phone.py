@@ -15,13 +15,13 @@ class Phone:
         """first: Python the process runs before main.py."""
         mine, theirs = os.pipe()
         env = {k: v for k, v in os.environ.items() if not k.startswith("SANGUITY_")}
-        self.port, self.next_id, self.news, self.lines = port, 0, queue.Queue(), []
+        self.port, self.next_id, self.news, self.told = port, 0, queue.Queue(), []   # told: the news that came before answers
         self.process = subprocess.Popen(
             [sys.executable, os.path.abspath(__file__), str(theirs), first], pass_fds=[theirs], stdin=subprocess.PIPE,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
             env={**env, "SANGUITY_APP_PORT": str(port), "SANGUITY_APP_HOME": home, "PYTHONPATH": PYTHON})
         os.close(theirs)
-        self.out, self.err, self.loaded = [], [], threading.Event()
+        self.out, self.err = [], []
         self.readers = [threading.Thread(target=self._read, args=a, daemon=True)
                         for a in ((self.process.stdout, self.out), (self.process.stderr, self.err))]
         self.readers.append(threading.Thread(target=self._hear, args=(mine,), daemon=True))
@@ -32,8 +32,6 @@ class Phone:
         with pipe:
             for line in pipe:
                 lines.append(line)
-                if line.startswith("Python "):   # main.py's one line, once the engine is loaded and before it starts
-                    self.loaded.set()
 
     def _hear(self, fd):
         from phone_host.frames import unpack
@@ -50,15 +48,30 @@ class Phone:
         self.process.stdin.write(json.dumps(what) + "\n")
         self.process.stdin.flush()
 
-    def ask(self, method, path, body=None):
-        """(status, the answer's JSON)"""
+    def send(self, method, path, body=None):
+        """A request, its body JSON or bytes as they are: its id."""
         from phone_host.frames import pack
         self.next_id += 1
         head = {"id": self.next_id, "method": method, "path": path, "query": "", "type": "application/json"}
-        self._tell(port=self.port, data=b64encode(pack(head, b"" if body is None else json.dumps(body).encode())).decode())
+        raw = b"" if body is None else body if isinstance(body, bytes) else json.dumps(body).encode()
+        self._tell(port=self.port, data=b64encode(pack(head, raw)).decode())
+        return self.next_id
+
+    def answer(self, id):
+        """(status, the answer's JSON) to request id, which is the next to be answered. News before it goes to told."""
         port, head, said = self.hear()
-        assert (port, head["id"], head["type"]) == (self.port, self.next_id, "application/json"), (port, head)
+        while "event" in head:
+            self.told.append(head)
+            port, head, said = self.hear()
+        assert (port, head["id"], head["type"]) == (self.port, id, "application/json"), (port, head)
         return head["status"], json.loads(said)
+
+    def ask(self, method, path, body=None):
+        return self.answer(self.send(method, path, body))
+
+    def open(self, *keys):
+        """The app hands these keys, bytes, over: (status, answer)."""
+        return self.ask("POST", "/host/open", {"keys": [b64encode(k).decode() for k in keys]})
 
     def reopen(self, port):
         """The screen closed and opened again with the process kept: a new Dart, on a new port."""

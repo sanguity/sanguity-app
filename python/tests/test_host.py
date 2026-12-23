@@ -1,15 +1,29 @@
 """The host: answers over a small made-up ASGI app, then main.py with the real engine, each time in a process and
 folder of its own (phone.py). Fictional names only."""
-import asyncio, contextlib, errno, hashlib, io, json, os, queue, shutil, signal, sqlite3, sys, tempfile, threading, time, unittest
+import asyncio, base64, contextlib, errno, hashlib, io, json, os, queue, shutil, signal, sqlite3, sys, tempfile, threading
+import time, unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from phone import PYTHON, Phone   # noqa: E402
 from phone_host.frames import pack, unpack   # noqa: E402
-from phone_host.host import BROKE_SAID, FAILED_SAID, NO_SPACE_SAID, Host   # noqa: E402
+from phone_host import (BROKE_SAID, FAILED_SAID, NEWER_RECORDS_SAID, NO_KEY_SAID, NO_ROOM_SAID, NO_SPACE_SAID,   # noqa: E402
+                        NOT_RESTORED_SAID, OPEN_RECORDS_SAID, RESTORE_BUSY_SAID)
+from phone_host.host import Host   # noqa: E402
 
 WORDS = "Ben's words in /data/ben"   # what an exception says, and nobody may repeat
 WAIT = 10
+KEY, OTHER = b"k" * 32, b"o" * 32   # nobody's
+READY = {"event": "ready", "engine": "made-up"}
+
+
+def loaded(records=False, restored=False, open=False):
+    return {"event": "loaded", "records": records, "restored": restored, "open": open}
+
+
+def b64(*keys):
+    return [base64.b64encode(k).decode() for k in keys]
 
 
 class MadeUp:
@@ -29,8 +43,36 @@ class MadeUp:
         await send({"type": "http.response.body", "body": said})
 
 
+class Engine:
+    """What main.py's load returns, made up. what: "before_start" and so on; each can be given, and may raise or wait."""
+    def __init__(self, app=None, **what):
+        self.app, self.keys, self.restores = app or MadeUp(), [], 0
+        self.records = self.restored = False
+        for name, do in what.items():
+            setattr(self, name, do)
+
+    def holds_records(self):
+        return self.records
+
+    def folder_holds(self):
+        return self.records
+
+    def restored_waiting(self):
+        return self.restored
+
+    def before_start(self, keys):
+        self.keys = keys
+
+    def opened_with(self, key):
+        return self.keys[0] == key
+
+    def restore(self, words):
+        self.restores += 1
+        return [OTHER]
+
+
 class InProcess(unittest.TestCase):
-    def open(self, load, port=1):
+    def host(self, load, port=1):
         """A Host started over load; what it sends is in self.sent."""
         self.sent = queue.Queue()
         host = Host(port, lambda port, data: self.sent.put((port, *unpack(data))), load, "made-up")
@@ -41,14 +83,39 @@ class InProcess(unittest.TestCase):
     def hear(self):
         return self.sent.get(timeout=WAIT)
 
-    def ready(self, answer):
-        app = MadeUp(answer)
-        host = self.open(lambda: app)
-        self.assertEqual(self.hear(), (1, {"event": "ready", "engine": "made-up"}, b""))
+    def loaded(self, engine):
+        host = self.host(lambda: engine)
+        self.assertEqual(self.hear(), (1, loaded(engine.records, engine.restored), b""))
         return host
 
-    def ask(self, host, id, body=b"", port=1):
-        host.handle(port, pack({"id": id, "method": "POST", "path": "/", "query": "", "type": "text/plain"}, body))
+    def ready(self, answer=None, **what):
+        host = self.loaded(Engine(MadeUp(answer), **what))
+        self.opens(host, 0)
+        self.assertEqual([self.hear()[1] for _ in range(2)], [READY, self.said(0, 200)])
+        return host
+
+    def ask(self, host, id, body=b"", port=1, path="/"):
+        host.handle(port, pack({"id": id, "method": "POST", "path": path, "query": "", "type": "text/plain"}, body))
+
+    def opens(self, host, id, *keys, port=1):
+        self.ask(host, id, json.dumps({"keys": b64(*(keys or [KEY]))}).encode(), port, "/host/open")
+
+    def restores(self, host, id, port=1):
+        self.ask(host, id, json.dumps({"words": WORDS}).encode(), port, "/host/restore")
+
+    def said(self, id, status):
+        return {"id": id, "status": status, "type": "application/json"}
+
+    def answers(self, count):
+        """The next count answers, {id: (status, JSON)}, and the news among them."""
+        got, news = {}, []
+        while len(got) < count:
+            _, head, body = self.hear()
+            if "event" in head:
+                news.append(head)
+            else:
+                got[head["id"]] = head["status"], json.loads(body)
+        return got, news
 
 
 class Answers(InProcess):
@@ -141,46 +208,246 @@ class Answers(InProcess):
             self.assertEqual(self.hear()[1]["status"], 500)
 
     def test_a_request_before_the_engine_is_open_is_answered(self):
-        going = threading.Event()
-
-        def load():
-            going.wait(WAIT)
-            raise ValueError(WORDS)
         with contextlib.redirect_stderr(io.StringIO()):
-            host = self.open(load)
+            host = self.loaded(Engine())
             self.ask(host, 9)
-            going.set()
-            self.assertEqual({self.hear()[1].get("id") for _ in range(2)}, {None, 9})
+            self.assertEqual(self.hear()[1], self.said(9, 500))
+
+            def load():
+                raise ValueError(WORDS)
+            host = self.host(load)
+            self.assertEqual(self.hear()[1]["event"], "failed")
+            for id, path in ((1, "/"), (2, "/host/open"), (3, "/host/restore")):
+                self.ask(host, id, path=path)
+                self.assertEqual(self.hear()[1], self.said(id, 500))
+
+
+class OneAtATime(InProcess):
+    """Opens and restores that come together. Each needs the others' folders to stay as they are."""
+    def setUp(self):
+        self.going, self.begun = threading.Event(), threading.Event()
+        self.addCleanup(self.going.set)
+        self.err = io.StringIO()
+        self.enterContext(contextlib.redirect_stderr(self.err))
+        self.addCleanup(lambda: self.assertNotIn("Ben", self.err.getvalue()))
+
+    def slow(self, result=None):
+        """The engine's work, which lasts until going is set."""
+        def do(*_):
+            self.begun.set()
+            self.going.wait(WAIT)
+            return result
+        return do
+
+    def begins(self):
+        self.assertTrue(self.begun.wait(WAIT))
+        self.begun.clear()
+
+    def test_a_second_open_waits_and_the_engine_starts_once(self):
+        engine = Engine(before_start=self.slow(), opened_with=lambda key: key == KEY)
+        host = self.loaded(engine)
+        for id, key in enumerate((KEY, KEY, OTHER)):
+            self.opens(host, id, key)
+        self.begins()
+        self.ask(host, 9)   # the bridge isn't held up
+        self.assertEqual(self.hear()[1], self.said(9, 500))
+        self.going.set()
+        # not the key it's open with: the app would keep only that one
+        self.assertEqual(self.answers(3)[0], {0: (200, {}), 1: (200, {}), 2: (503, {"detail": FAILED_SAID, "why": "failed"})})
+        self.assertEqual(engine.app.starts, 1)
+
+    def test_after_an_open_that_failed_the_one_that_waited_has_its_try(self):
+        def before_start(keys):
+            self.slow()()
+            if keys == [KEY]:
+                raise OSError(errno.ENOSPC, WORDS)
+        engine = Engine(before_start=before_start)
+        host = self.loaded(engine)
+        self.opens(host, 0)
+        self.opens(host, 1, OTHER)
+        self.going.set()
+        self.assertEqual(self.answers(2), ({0: (503, {"detail": NO_SPACE_SAID, "why": "space"}), 1: (200, {})}, [READY]))
+        self.assertEqual(engine.app.starts, 1)
+
+    def test_a_restore_while_it_opens_is_refused(self):
+        engine = Engine(before_start=self.slow())
+        host = self.loaded(engine)
+        self.opens(host, 0)
+        self.begins()
+        self.restores(host, 1)
+        self.assertEqual(self.answers(1)[0], {1: (409, {"detail": RESTORE_BUSY_SAID, "why": "busy"})})
+        self.going.set()
+        self.assertEqual(self.answers(1)[0], {0: (200, {})})
+        self.assertEqual(engine.restores, 0)
+
+    def test_during_a_restore_another_is_refused_and_an_open_waits(self):
+        engine = Engine(restore=self.slow([OTHER, KEY]))
+        host = self.loaded(engine)
+        self.restores(host, 0)
+        self.begins()
+        self.opens(host, 1, OTHER)
+        self.restores(host, 2)
+        self.assertEqual(self.answers(1)[0], {2: (409, {"detail": RESTORE_BUSY_SAID, "why": "busy"})})
+        self.assertEqual(engine.app.starts, 0)
+        self.going.set()
+        self.assertEqual(self.answers(2), ({0: (200, {"keys": b64(OTHER, KEY)}), 1: (200, {})}, [READY]))
+        self.assertEqual(engine.app.starts, 1)
+
+    def test_a_profile_being_made_as_a_restore_is_asked_for_is_not_lost(self):
+        asked, going = threading.Event(), threading.Event()
+
+        async def answer(body):
+            asked.set()
+            while not going.is_set():
+                await asyncio.sleep(0.01)
+            engine.records = True
+            return b""
+        engine = Engine(MadeUp(answer))
+        host = self.loaded(engine)
+        self.opens(host, 0)
+        self.answers(1)
+        self.ask(host, 1)
+        self.assertTrue(asked.wait(WAIT))
+        self.restores(host, 2)
+        time.sleep(0.1)
+        self.ask(host, 3)   # nothing new gets in
+        self.assertEqual(self.hear()[1], self.said(3, 500))
+        going.set()
+        self.assertEqual(self.hear()[1], {"id": 1, "status": 200, "type": "text/plain"})
+        self.assertEqual(self.answers(1), ({2: (409, {"detail": OPEN_RECORDS_SAID})}, []))
+        self.assertEqual(engine.restores, 0)
+        self.ask(host, 4)   # still open, and started once
+        self.assertEqual(self.hear()[1]["status"], 200)
+        self.assertEqual(engine.app.starts, 1)
+
+    def test_an_engine_that_does_not_stop_is_not_restored_over(self):
+        class Stays(MadeUp):
+            async def __call__(self, scope, receive, send):
+                if scope["type"] == "lifespan":
+                    await receive()
+                    self.starts += 1
+                    await send({"type": "lifespan.startup.complete"})
+                    await asyncio.Event().wait()
+        engine = Engine(Stays())
+        with mock.patch("phone_host.inside.STOP_SECONDS", 0.1):
+            host = self.loaded(engine)
+            self.opens(host, 0)
+            self.answers(1)
+            self.restores(host, 1)
+            self.assertEqual(self.answers(1), ({1: (500, {"detail": NOT_RESTORED_SAID})}, []))
+            self.opens(host, 2)
+            self.assertEqual(self.answers(1)[0], {2: (200, {})})
+            host.stop()
+        self.assertEqual((engine.restores, engine.app.starts), (0, 1))
+
+    def test_a_new_screen_while_it_opens_is_told_what_was_there_then_ready(self):
+        engine = Engine()
+        engine.records = True
+
+        def before_start(keys):
+            engine.keys, engine.records = keys, False   # its folders are being moved
+            self.slow()()
+            engine.records = True
+        engine.before_start = before_start
+        host = self.loaded(engine)
+        self.opens(host, 0)
+        self.begins()
+        host.restarted({"engine": 2})
+        self.assertEqual(self.hear()[:2], (2, loaded(records=True)))
+        self.opens(host, 1, port=2)
+        self.going.set()
+        self.assertEqual(self.answers(1)[0], {1: (200, {})})
+        self.assertEqual(engine.app.starts, 1)
+
+    def test_an_open_whose_screen_is_gone_when_its_turn_comes_is_not_run(self):   # it may have an older key
+        engine = Engine(restore=self.slow([OTHER]))
+        host = self.loaded(engine)
+        self.restores(host, 0)
+        self.begins()
+        self.opens(host, 1)
+        host.restarted({"engine": 2})
+        self.assertEqual(self.hear()[:2], (2, loaded()))
+        self.opens(host, 1, OTHER, port=2)
+        self.going.set()
+        self.assertEqual(self.answers(1)[0], {1: (200, {})})
+        self.assertEqual((engine.app.starts, engine.keys), (1, [OTHER]))
+
+    def test_a_body_that_is_not_what_it_should_be(self):
+        engine = Engine()
+        host = self.loaded(engine)
+        self.addCleanup(lambda: self.assertNotIn(b64(KEY)[0][:8], self.err.getvalue()))
+        bad = [b"", b"Ben {", b"[1]", b"\xff", b"[" * 100000, b'{"keys": 3}', b'{"keys": [3]}', b'{"keys": ["Ben"]}',
+               b'{"keys": ["\\ud800"]}', b'{"words": 3}', b'{"words": ["Ben"]}', b'{"words": null}']
+        for n, body in enumerate(bad):
+            self.ask(host, n, body, path="/host/open")
+            self.assertEqual(self.answers(1)[0], {n: (503, {"detail": FAILED_SAID, "why": "failed"})}, body[:20])
+            self.ask(host, n, body, path="/host/restore")
+            self.assertEqual(self.answers(1)[0], {n: (500, {"detail": NOT_RESTORED_SAID})}, body[:20])
+        for path in ("/host/", "/host/close", "/host/open/"):   # none of the engine's
+            self.ask(host, 99, path=path)
+            self.assertEqual(self.answers(1)[0], {99: (404, {"detail": BROKE_SAID})})
+        self.assertEqual((engine.app.starts, engine.restores), (0, 0))
+
+    def test_why_a_restore_was_refused(self):
+        class Said(Exception):   # as the engine's CannotRestore and NoRoom are
+            def __init__(self, said, **has):
+                self.said = said
+                self.__dict__.update(has)
+        for error, status, answer in (
+                (Said("Word 3.", why="words"), 400, {"detail": "Word 3.", "why": "words"}),
+                (Said("Not one.", why="file"), 400, {"detail": "Not one.", "why": "file"}),
+                (Said("Newer.", why="newer"), 400, {"detail": "Newer.", "why": "newer"}),
+                (Said("3 GB.", status=507), 507, {"detail": "3 GB."}),
+                (OSError(errno.ENOSPC, WORDS), 507, {"detail": NO_ROOM_SAID}),
+                (OSError(errno.EIO, WORDS), 500, {"detail": NOT_RESTORED_SAID}),
+                (SystemExit(WORDS), 500, {"detail": NOT_RESTORED_SAID})):
+            def restore(words, error=error):
+                raise error
+            self.restores(self.loaded(Engine(restore=restore)), 1)
+            self.assertEqual(self.answers(1)[0], {1: (status, answer)})
+
+    def test_what_is_there_cannot_be_told(self):   # and the next screen is told
+        engine = Engine(restored_waiting=mock.Mock(side_effect=[OSError(errno.EIO, WORDS), False]))
+        host = self.host(lambda: engine)
+        self.assertEqual(self.hear()[:2], (1, {"event": "failed", "said": FAILED_SAID}))
+        host.restarted({"engine": 2})
+        self.assertEqual(self.hear()[:2], (2, loaded()))
 
 
 class Reconnecting(InProcess):
-    def test_a_new_session_gets_ready_on_its_new_port_and_the_engine_starts_once(self):
-        app = MadeUp()
-        host = self.open(lambda: app)
-        self.assertEqual(self.hear()[0], 1)
-        for port in (2, 3):
+    def told_open(self, port):
+        self.assertEqual([self.hear()[:2] for _ in range(2)], [(port, loaded(open=True)), (port, READY)])
+
+    def test_a_new_session_is_told_on_its_new_port_and_the_engine_starts_once(self):
+        engine = Engine()
+        host = self.loaded(engine)
+        host.restarted({"engine": 2})
+        self.assertEqual(self.hear()[:2], (2, loaded()))   # not open: only this
+        self.opens(host, 1, port=2)
+        self.assertEqual([self.hear()[0] for _ in range(2)], [2, 2])
+        for port in (3, 4):
             host.restarted({"engine": port})
-            self.assertEqual(self.hear(), (port, {"event": "ready", "engine": "made-up"}, b""))
-        host.restarted({"another": 4})   # not for this host
+            self.told_open(port)
+        host.restarted({"another": 5})   # not for this host
         host.stop()
         self.assertTrue(self.sent.empty())
-        self.assertEqual(app.starts, 1)
+        self.assertEqual(engine.app.starts, 1)
 
-    def test_a_new_session_while_it_opens_gets_ready_once_it_has(self):
-        app, going, loads = MadeUp(), threading.Event(), []
+    def test_a_new_session_while_it_loads_is_told_once_it_has(self):
+        going, loads = threading.Event(), []
 
         def load():
             loads.append(1)
             going.wait(WAIT)
-            return app
-        host = self.open(load)
+            return Engine()
+        host = self.host(load)
         host.restarted({"engine": 2})
         going.set()
         ports = [self.hear()[0]]
         while ports[-1] != 2:   # the first may have been told just before
             ports.append(self.hear()[0])
         self.assertLessEqual(len(ports), 2)
-        self.assertEqual((len(loads), app.starts), (1, 1))
+        self.assertEqual(len(loads), 1)
 
     def test_an_answer_for_the_old_port_does_not_reach_the_new_one(self):
         asked, going, over = threading.Event(), threading.Event(), threading.Event()
@@ -195,7 +462,7 @@ class Reconnecting(InProcess):
         self.ask(host, 1, b"old")
         self.assertTrue(asked.wait(WAIT))
         host.restarted({"engine": 2})
-        self.assertEqual(self.hear()[:2], (2, {"event": "ready", "engine": "made-up"}))
+        self.told_open(2)
         going.set()
         self.assertTrue(over.wait(WAIT))
         self.ask(host, 1, b"new", port=2)   # the new Dart counts from 1 again
@@ -211,7 +478,7 @@ class Reconnecting(InProcess):
             return body
         host = self.ready(answer)
         host.restarted({"engine": 2})
-        self.assertEqual(self.hear()[:2], (2, {"event": "ready", "engine": "made-up"}))
+        self.told_open(2)
         self.ask(host, 1, b"old", port=1)   # it was on its way
         self.ask(host, 1, b"new", port=2)   # the new Dart counts from 1 again
         self.assertEqual(self.hear(), (2, {"id": 1, "status": 200, "type": "text/plain"}, b"new"))
@@ -219,24 +486,24 @@ class Reconnecting(InProcess):
         self.assertTrue(self.sent.empty())
         self.assertEqual(ran, [b"new"])
 
-    def test_after_a_failure_a_new_session_tries_again(self):
-        app, tries = MadeUp(), []
+    def test_after_a_failed_load_a_new_session_tries_again(self):
+        engine, tries = Engine(), []
 
         def load():
             tries.append(1)
             if len(tries) == 1:
                 raise ValueError(WORDS)
-            return app
+            return engine
         with contextlib.redirect_stderr(io.StringIO()) as err:
-            host = self.open(load)
+            host = self.host(load)
             self.assertEqual(self.hear(), (1, {"event": "failed", "said": FAILED_SAID}, b""))
             host.restarted({"engine": 2})
-            self.assertEqual(self.hear(), (2, {"event": "ready", "engine": "made-up"}, b""))
-        self.assertEqual((len(tries), app.starts), (2, 1))
+            self.assertEqual(self.hear(), (2, loaded(), b""))
+        self.assertEqual((len(tries), engine.app.starts), (2, 0))
         self.assertNotIn("Ben", err.getvalue())
 
-    def test_a_repeated_signal_never_starts_the_engine_again(self):   # Dart repeats it until it hears something
-        app, loading, going, loads = MadeUp(), threading.Event(), threading.Event(), []
+    def test_a_repeated_signal_never_loads_the_engine_again(self):   # Dart repeats it until it hears something
+        loading, going, loads = threading.Event(), threading.Event(), []
 
         def load():
             loads.append(1)
@@ -244,9 +511,9 @@ class Reconnecting(InProcess):
             if len(loads) == 1:
                 going.wait(WAIT)
                 raise ValueError(WORDS)
-            return app
+            return Engine()
         with contextlib.redirect_stderr(io.StringIO()):
-            host = self.open(load)
+            host = self.host(load)
             self.assertTrue(loading.wait(WAIT))   # it keeps the event loop, so the signals wait until it has failed
             for _ in range(3):
                 host.restarted({"engine": 1})
@@ -256,28 +523,26 @@ class Reconnecting(InProcess):
             with self.assertRaises(queue.Empty):
                 self.sent.get(timeout=0.5)
             self.assertEqual(len(loads), 1)
-            host.restarted({"engine": 2})
-            self.assertEqual(self.hear()[:2], (2, {"event": "ready", "engine": "made-up"}))
-            self.assertEqual((len(loads), app.starts), (2, 1))
-            host.restarted({"engine": 2})
-            self.assertEqual(self.hear()[:2], (2, {"event": "ready", "engine": "made-up"}))
+            for _ in range(2):
+                host.restarted({"engine": 2})
+                self.assertEqual(self.hear()[:2], (2, loaded()))
+            self.assertEqual(len(loads), 2)
         self.assertTrue(self.sent.empty())
 
-    def test_after_a_start_the_engine_cancels_a_new_session_tries_again(self):
+    def test_after_a_start_the_engine_cancels_another_open_tries_again(self):
         async def cancels(scope, receive, send):
             raise asyncio.CancelledError(WORDS)
 
         async def cancels_itself(scope, receive, send):
             asyncio.current_task().cancel()
             await asyncio.sleep(0)
-        apps = [cancels, cancels_itself, MadeUp()]
+        engine = Engine()
         with contextlib.redirect_stderr(io.StringIO()):
-            host = self.open(lambda: apps.pop(0))
-            for port, event in ((1, "failed"), (2, "failed"), (3, "ready")):
-                if port > 1:
-                    host.restarted({"engine": port})
-                got = self.hear()
-                self.assertEqual((got[0], got[1]["event"]), (port, event))
+            host = self.loaded(engine)
+            for n, (app, status) in enumerate(((cancels, 503), (cancels_itself, 503), (MadeUp(), 200))):
+                engine.app = app
+                self.opens(host, n)
+                self.assertEqual(self.answers(1)[0][n][0], status)
 
     def test_a_port_nobody_listens_on_stops_nothing(self):   # send_bytes raises once Dart is gone
         heard = queue.Queue()
@@ -287,11 +552,11 @@ class Reconnecting(InProcess):
                 raise RuntimeError("Dart_PostCObject_DL failed")
             heard.put((port, unpack(data)[0]))
         with contextlib.redirect_stderr(io.StringIO()):
-            host = Host(1, send, MadeUp, "made-up")
+            host = Host(1, send, Engine, "made-up")
             self.addCleanup(host.stop)
             host.start()
             host.restarted({"engine": 2})
-            self.assertEqual(heard.get(timeout=WAIT), (2, {"event": "ready", "engine": "made-up"}))
+            self.assertEqual(heard.get(timeout=WAIT), (2, loaded()))
 
 
 # Run in the engine's process before main.py. An audit hook sees every database opened, and one that raises stops it.
@@ -322,6 +587,16 @@ def hook(event, args):
             os.kill(os.getpid(), signal.SIGKILL)
 sys.addaudithook(hook)
 """
+# A restore stops as it writes the unpacked archive, until there's a file at {go}.
+WAITS = """
+import os, sys, time
+def hook(event, args):
+    if event == "open" and str(args[0]).endswith("/archive"):
+        open({begun!r}, "w").close()
+        while not os.path.exists({go!r}):
+            time.sleep(0.01)
+sys.addaudithook(hook)
+"""
 
 
 class Opening(unittest.TestCase):
@@ -340,14 +615,31 @@ class Opening(unittest.TestCase):
 
     def phone(self, home, first=""):
         phone = Phone(home, first)
-        self.addCleanup(lambda: phone.process.poll() is None and phone.kill())
+        self.addCleanup(self.over, phone, home)
         return phone
 
-    def ready(self, home, first=""):
+    def over(self, phone, home):
+        """Whatever the test did, no key, name or path is in the log."""
+        if phone.process.poll() is None:
+            phone.kill()
+        said = "".join(phone.err + phone.out)
+        for secret in (home, "Ben", *b64(KEY, OTHER), KEY.decode(), OTHER.decode(), KEY.hex(), "Traceback"):
+            self.assertNotIn(secret, said)
+
+    def loaded(self, home, first="", **there):
+        """A phone whose engine is in memory, not open, with there on it (loaded)."""
         phone = self.phone(home, first)
-        port, news, _ = phone.hear()
-        self.assertEqual((port, news.get("event")), (phone.port, "ready"), "".join(phone.err))
+        self.assertEqual(phone.hear(), (phone.port, loaded(**there), b""), "".join(phone.err))
         return phone
+
+    def ready(self, home, first="", keys=(KEY,), **there):
+        phone = self.loaded(home, first, **there)
+        self.assertEqual(phone.open(*keys), (200, {}), "".join(phone.err))
+        self.assertEqual([news["event"] for news in phone.told], ["ready"])
+        return phone
+
+    def refused(self, phone, said, why, *keys):
+        self.assertEqual(phone.open(*keys), (503, {"detail": said, "why": why}), "".join(phone.err))
 
     def names(self, phone):
         status, me = phone.ask("GET", "/api/me")
@@ -360,26 +652,269 @@ class Opening(unittest.TestCase):
         self.assertEqual(len(phone.out), 1, phone.out)
         self.assertRegex(phone.out[0], r"^Python 3\.14\.\S+, SQLite \S+, cryptography 48\.0\.0, OpenSSL \d\S+ .*\n$")
 
-    def test_ready_then_a_profile_is_made_and_listed(self):
-        phone = self.phone(self.folder())
-        port, news, _ = phone.hear()
+    def test_loaded_says_what_is_there_and_nothing_is_made_before_open(self):
+        home = self.folder()
+        phone = self.loaded(home)
+        self.assertEqual(sorted(os.listdir(os.path.join(home, "sanguity"))), ["records", "tmp"])
+        phone.kill()
+        phone = self.ready(home)
+        phone.ask("POST", "/api/profiles", {"name": "Ben"})
+        phone.kill()
+        self.loaded(home, records=True)
+
+    def test_open_then_ready_then_a_profile(self):
+        phone = self.loaded(self.folder())
+        self.assertEqual(phone.open(KEY), (200, {}))
         with open(os.path.join(PYTHON, "..", "engine.txt"), encoding="ascii") as f:
-            self.assertEqual((port, news), (phone.port, {"event": "ready", "engine": f.read().strip()}))
+            self.assertEqual(phone.told, [{"event": "ready", "engine": f.read().strip()}])
         self.assertEqual(self.names(phone), [])
         self.assertEqual(phone.ask("POST", "/api/profiles", {"name": "Ben"})[0], 200)
         self.assertEqual(self.names(phone), ["Ben"])
         phone.kill()
         self.quiet(phone)
 
-    def test_the_profile_is_there_after_a_stop_and_a_second_start(self):   # stopped as a phone does: killed
+    def test_the_next_start_needs_the_same_key(self):   # stopped as a phone does: killed
         home = self.folder()
         phone = self.ready(home)
         phone.ask("POST", "/api/profiles", {"name": "Ben"})
         phone.kill()
-        phone = self.ready(home)
+        phone = self.loaded(home, records=True)
+        self.refused(phone, NO_KEY_SAID, "key")
+        self.refused(phone, NO_KEY_SAID, "key", OTHER)
+        self.assertEqual(phone.open(KEY), (200, {}))
+        self.assertEqual(self.names(phone), ["Ben"])
+        self.refused(phone, FAILED_SAID, "failed", OTHER)   # it's open, but not with that one
         self.assertEqual(self.names(phone), ["Ben"])
         phone.kill()
         self.assertEqual(os.listdir(home), ["sanguity"])
+        self.assertEqual("".join(phone.err), "The engine didn't start: NoKeys\nThe engine didn't start: NoKey\n"
+                                             "The engine didn't start: ValueError\n")
+
+    def test_a_new_first_key_then_opens_what_is_there(self):   # as after a restore: the new one, then the old
+        home = self.folder()
+        phone = self.ready(home)
+        phone.ask("POST", "/api/profiles", {"name": "Ben"})
+        phone.kill()
+        self.ready(home, keys=(OTHER, KEY), records=True).kill()
+        self.assertEqual(self.names(self.ready(home, keys=(OTHER,), records=True)), ["Ben"])
+
+    def test_an_open_that_failed_can_be_tried_again(self):
+        phone = self.loaded(self.folder(), BREAKS.format(times=1, error=f"OSError({errno.ENOSPC}, {WORDS!r})"))
+        self.refused(phone, NO_SPACE_SAID, "space", KEY)
+        self.assertEqual(phone.open(KEY), (200, {}))
+        self.assertEqual(self.names(phone), [])
+
+    def test_a_newer_database(self):
+        home = self.folder()
+        self.ready(home).kill()
+        with contextlib.closing(sqlite3.connect(self.database(home))) as db:
+            db.execute("PRAGMA user_version=99999")
+        self.refused(self.loaded(home), NEWER_RECORDS_SAID, "newer", KEY)
+
+    def test_a_lost_database_is_no_new_start(self):
+        home = self.folder()
+        phone = self.ready(home)
+        phone.ask("POST", "/api/profiles", {"name": "Ben"})
+        phone.kill()
+        for end in ("", "-wal", "-shm"):
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(self.database(home) + end)
+        self.refused(self.loaded(home, records=True), FAILED_SAID, "failed", KEY)
+        self.assertFalse(os.path.exists(self.database(home)))
+
+    def database(self, home):
+        return os.path.join(home, "sanguity", "data", "sanguity.db")
+
+    def backed_up(self):
+        """A backup of a phone with a profile, Zoë, whose key is OTHER: (the file, its words)."""
+        home = self.folder()
+        phone = self.ready(home, keys=(OTHER,))
+        self.assertEqual(phone.ask("POST", "/api/profiles", {"name": "Zoë"})[0], 200)
+        made = phone.ask("POST", "/api/phone/backup/phrase")[1]
+        w1, w2 = (made["words"][n - 1] for n in made["positions"])
+        self.assertEqual(phone.ask("POST", "/api/phone/backup/phrase/confirm", {"w1": w1, "w2": w2})[0], 200)
+        status, file = phone.ask("POST", "/api/phone/backup")
+        self.assertEqual(status, 200, file)
+        phone.kill()
+        return os.path.join(home, "sanguity", "tmp", "backup", file["name"]), made["words"]
+
+    def incoming(self, home, file):
+        """The app's copy of the file picked, where the host looks for it."""
+        return shutil.copy(file, os.path.join(home, "sanguity", "tmp", "incoming.sanguity"))
+
+    def restore(self, phone, words):
+        return phone.ask("POST", "/host/restore", {"words": " ".join(words)})
+
+    def test_back_up_restore_on_an_empty_phone_and_compare(self):
+        (file, words), home = self.backed_up(), self.folder()
+        phone = self.loaded(home)
+        self.incoming(home, file)
+        self.assertEqual(self.restore(phone, words), (200, {"keys": b64(OTHER)}))
+        self.assertEqual(phone.told, [])   # it was never open
+        # the same again, with the file gone, takes nothing back
+        self.assertEqual(self.restore(phone, words), (500, {"detail": NOT_RESTORED_SAID}))
+        phone.kill()   # the keys kept, and not opened yet
+        phone = self.ready(home, keys=(OTHER,), restored=True)
+        self.assertEqual(self.names(phone), ["Zoë"])
+        self.assertEqual(phone.ask("GET", "/api/phone/backup/phrase"), (200, {"words": words}))
+        phone.kill()
+        self.quiet(phone)
+        self.loaded(home, records=True)
+
+    def test_restore_after_a_refused_name(self):
+        (file, words), home = self.backed_up(), self.folder()
+        phone = self.ready(home)
+        self.assertEqual(phone.ask("POST", "/api/profiles", {"name": ""})[0], 400)
+        self.incoming(home, file)
+        phone.told.clear()
+        self.assertEqual(self.restore(phone, words[1:] + words[:1])[0], 400)   # wrong words, and it's still there
+        self.assertEqual(phone.told, [loaded()])
+        self.assertEqual(phone.ask("GET", "/api/me")[0], 500)   # so it isn't open
+        self.assertEqual(self.restore(phone, words), (200, {"keys": b64(OTHER)}))
+        self.assertEqual(phone.open(OTHER, KEY), (200, {}))   # the same process, started again
+        self.assertEqual(self.names(phone), ["Zoë"])
+        self.assertEqual(phone.ask("POST", "/api/profiles", {"name": "Ben"})[0], 200)
+        phone.kill()
+        self.assertEqual(sorted(self.names(self.ready(home, keys=(OTHER, KEY), records=True))), ["Ben", "Zoë"])
+
+    def test_restore_after_the_last_profile_was_deleted(self):
+        (file, words), home = self.backed_up(), self.folder()
+        phone = self.ready(home)
+        phone.ask("POST", "/api/profiles", {"name": "Ben"})
+        self.incoming(home, file)
+        self.assertEqual(self.restore(phone, words)[0], 409)
+        with contextlib.closing(sqlite3.connect(self.database(home), isolation_level=None)) as db:
+            db.execute("DELETE FROM profiles")   # its folder stays, as when a deletion is stopped part-way
+        self.assertEqual(self.restore(phone, words), (200, {"keys": b64(OTHER)}))
+        self.assertEqual(phone.open(OTHER, KEY), (200, {}))
+        self.assertEqual(self.names(phone), ["Zoë"])
+
+    def test_restore_over_open_records_is_refused(self):
+        (file, words), home = self.backed_up(), self.folder()
+        phone = self.ready(home)
+        phone.ask("POST", "/api/profiles", {"name": "Ben"})
+        copy = self.incoming(home, file)
+        phone.told.clear()
+        self.assertEqual(self.restore(phone, words), (409, {"detail": OPEN_RECORDS_SAID}))
+        self.assertEqual((self.names(phone), phone.told), (["Ben"], []))   # still open
+        self.assertTrue(os.path.exists(copy))
+        phone.kill()
+        self.assertEqual(self.names(self.ready(home, records=True)), ["Ben"])
+
+    def test_restore_where_the_key_is_gone(self):
+        (file, words), home = self.backed_up(), self.folder()
+        phone = self.ready(home)
+        phone.ask("POST", "/api/profiles", {"name": "Ben"})
+        phone.kill()
+        phone = self.loaded(home, records=True)
+        self.refused(phone, NO_KEY_SAID, "key", OTHER)
+        self.incoming(home, file)
+        self.assertEqual(self.restore(phone, words), (200, {"keys": b64(OTHER)}))
+        self.assertEqual(phone.open(OTHER), (200, {}))
+        self.assertEqual(self.names(phone), ["Zoë"])
+
+    def test_stopped_as_it_restores_or_opens_it_has_the_old_or_the_restored(self):
+        (file, words), first = self.backed_up(), self.folder()
+        phone = self.ready(first)
+        phone.ask("POST", "/api/profiles", {"name": "Ben"})
+        phone.kill()
+        kill = KILLS.format(event="open", path="/archive", times=1)
+        phone = self.loaded(first, kill, records=True)
+        self.incoming(first, file)
+        phone.send("POST", "/host/restore", {"words": " ".join(words)})
+        self.assertEqual(phone.end(), -signal.SIGKILL)
+        phone = self.ready(first, records=True)
+        self.assertEqual(self.names(phone), ["Ben"])
+        phone.kill()
+        phone = self.loaded(first, records=True)
+        self.incoming(first, file)
+        self.assertEqual(self.restore(phone, words)[0], 200)
+        phone.kill()
+        for n in (1, 2, 3):   # each time a folder takes another's place, or goes
+            home = os.path.join(self.folder(), "home")
+            shutil.copytree(first, home)
+            phone = self.loaded(home, KILLS.format(event="os.rename", path="", times=n), records=True, restored=True)
+            phone.send("POST", "/host/open", {"keys": b64(OTHER, KEY)})
+            self.assertEqual(phone.end(), -signal.SIGKILL, n)
+            self.assertTrue(phone.news.empty(), n)
+            phone = self.phone(home)
+            news = phone.hear()[1]
+            self.assertTrue(news["records"], n)   # so no new key is ever made
+            self.assertEqual(phone.open(OTHER, KEY), (200, {}), n)
+            self.assertEqual(self.names(phone), ["Zoë"], n)
+            phone.kill()
+
+    def test_files_that_cannot_be_restored(self):
+        (file, words), home = self.backed_up(), self.folder()
+        phone = self.loaded(home)
+        with open(file, "rb") as f:
+            whole = f.read()
+        for bad in (b"", b"Ben", whole[:-100], whole[:1000] + b"Ben" + whole[1003:], os.urandom(5000)):
+            with open(self.incoming(home, file), "wb") as f:
+                f.write(bad)
+            status, said = self.restore(phone, words)
+            self.assertEqual((status, said["why"]), (400, "file"), said)
+        os.remove(os.path.join(home, "sanguity", "tmp", "incoming.sanguity"))
+        self.assertEqual(self.restore(phone, words), (500, {"detail": NOT_RESTORED_SAID}))   # no file at all
+        self.assertEqual(phone.open(KEY), (200, {}))
+        self.assertEqual(self.names(phone), [])
+
+    def test_frames_are_answered_while_a_restore_runs(self):
+        (file, words), home, stops = self.backed_up(), self.folder(), self.folder()
+        begun, go = os.path.join(stops, "begun"), os.path.join(stops, "go")
+        phone = self.loaded(home, WAITS.format(begun=begun, go=go))
+        self.incoming(home, file)
+        restoring = phone.send("POST", "/host/restore", {"words": " ".join(words)})
+        end = time.monotonic() + WAIT
+        while not os.path.exists(begun):
+            self.assertLess(time.monotonic(), end)
+            time.sleep(0.01)
+        self.assertEqual(phone.ask("GET", "/api/me"), (500, {"detail": BROKE_SAID}))
+        opening = phone.send("POST", "/host/open", {"keys": b64(OTHER)})   # waits
+        self.assertEqual(self.restore(phone, words), (409, {"detail": RESTORE_BUSY_SAID, "why": "busy"}))
+        open(go, "w").close()
+        self.assertEqual(phone.answer(restoring), (200, {"keys": b64(OTHER)}))
+        self.assertEqual(phone.answer(opening), (200, {}))
+        self.assertEqual(self.names(phone), ["Zoë"])
+
+    def test_a_new_screen_during_a_restore_opens_what_was_there(self):   # it never heard of the backup's keys
+        (file, words), home, stops = self.backed_up(), self.folder(), self.folder()
+        begun, go = os.path.join(stops, "begun"), os.path.join(stops, "go")
+        phone = self.loaded(home, WAITS.format(begun=begun, go=go))
+        self.incoming(home, file)
+        phone.send("POST", "/host/restore", {"words": " ".join(words)})
+        end = time.monotonic() + WAIT
+        while not os.path.exists(begun):
+            self.assertLess(time.monotonic(), end)
+            time.sleep(0.01)
+        phone.reopen(202)
+        self.assertEqual(phone.hear()[:2], (202, loaded()))
+        opening = phone.send("POST", "/host/open", {"keys": b64(KEY)})
+        open(go, "w").close()
+        self.assertEqual(phone.answer(opening), (200, {}))
+        self.assertEqual(self.names(phone), [])
+
+    def test_no_key_word_or_path_is_in_the_log(self):   # and see over(), after each of the others
+        (file, words), home = self.backed_up(), self.folder()
+        phone = self.loaded(home)
+        self.incoming(home, file)
+        for said in (words[:9], [*words[:9], "Fairweather"], words[::-1], []):
+            status, answer = self.restore(phone, said)
+            self.assertEqual((status, answer["why"]), (400, "words"))
+            self.assertNotIn("Fairweather", answer["detail"])
+        for path in ("open", "restore"):
+            for body in (b"", b"{" + b64(KEY)[0].encode(),
+                         json.dumps({"words": words, "keys": [words[0], *b64(KEY)]}).encode(),
+                         json.dumps({"keys": b64(KEY, KEY)}).encode(), json.dumps({"keys": b64(KEY[1:])}).encode(),
+                         json.dumps({"keys": b64(*(bytes([n]) * 32 for n in range(65)))}).encode()):
+                self.assertIn(phone.ask("POST", "/host/" + path, body)[0], (500, 503))
+        self.assertEqual(self.restore(phone, words)[0], 200)
+        self.assertEqual(phone.open(OTHER), (200, {}))
+        self.assertEqual(self.restore(phone, words)[0], 409)
+        phone.kill()
+        self.assertEqual(len(phone.out), 1)
+        for line in phone.err:
+            self.assertRegex(line, r"^(The engine didn't start|The restore failed): [A-Za-z]+\n$")
 
     def test_names_are_kept_exactly(self):
         names, phone = ["Zoë 🌻", "نور", "O'Brien-Søndergård"], self.ready(self.folder())
@@ -397,24 +932,23 @@ class Opening(unittest.TestCase):
         self.assertEqual(self.names(phone), [])
 
     def test_killed_during_the_first_start_the_next_one_opens(self):
-        for ms in (50, 150, 400, 900):   # from when the engine is loaded, so in its start itself
+        for ms in (50, 150, 400, 900):
             home = self.folder()
-            phone = self.phone(home)
-            self.assertTrue(phone.loaded.wait(60))
+            phone = self.loaded(home)
+            phone.send("POST", "/host/open", {"keys": b64(KEY)})
             time.sleep(ms / 1000)
             phone.kill()
             self.opens(home, ms)
 
     def test_killed_at_known_steps_of_the_first_start_the_next_one_opens(self):   # each surely before "ready"
         for step in (("sqlite3.connect", "sanguity.db", 1),   # no database yet
-                     ("sqlite3.connect", "sanguity.db", 2),   # its tables made, no key
-                     ("open", "data_key", 3),   # the key just made, nothing encrypted with it
+                     ("sqlite3.connect", "sanguity.db", 2),   # its tables made
                      ("os.rename", "", 1)):   # the pepper made, the settings file not in place, no person
             home = self.folder()
-            phone = self.phone(home, KILLS.format(event=step[0], path=step[1], times=step[2]))
+            phone = self.loaded(home, KILLS.format(event=step[0], path=step[1], times=step[2]))
+            phone.send("POST", "/host/open", {"keys": b64(KEY)})
             self.assertEqual(phone.end(), -signal.SIGKILL, step)
             self.assertTrue(phone.news.empty(), step)
-            self.assertTrue(phone.loaded.is_set(), step)
             self.opens(home, step)
 
     def opens(self, home, after):
@@ -425,30 +959,10 @@ class Opening(unittest.TestCase):
         with contextlib.closing(sqlite3.connect(os.path.join(home, "sanguity", "data", "sanguity.db"))) as db:
             self.assertEqual(db.execute("SELECT username, is_admin FROM users").fetchall(), [("phone", 0)], after)
 
-    def test_a_key_file_left_empty_is_made_again(self):   # stopped between making the file and writing the key in it
-        home = self.folder()
-        os.makedirs(os.path.join(home, "sanguity", "keys"))
-        open(os.path.join(home, "sanguity", "keys", "data_key"), "w").close()
-        self.ready(home)
-
-    def test_an_empty_key_file_beside_records_is_not_made_again(self):   # a new key would shut the records for good
-        home = self.folder()
-        phone, path = self.ready(home), os.path.join(home, "sanguity", "keys", "data_key")
-        phone.ask("POST", "/api/profiles", {"name": "Ben"})
-        phone.kill()
-        with open(path, "rb") as f:
-            key = f.read()
-        open(path, "w").close()
-        phone = self.phone(home)
-        self.assertEqual(phone.hear()[1], {"event": "failed", "said": FAILED_SAID})
-        phone.kill()
-        self.assertFalse(os.path.exists(path))
-        with open(path, "wb") as f:
-            f.write(key)
-        self.assertEqual(self.names(self.ready(home)), ["Ben"])
-
     def test_a_failure_before_the_host_says_so(self):   # once at a native part that can't be loaded, then all is well
-        phone = self.phone(self.folder(), f"""
+        home = self.folder()
+        mark = self.unpacked(home)
+        phone = self.phone(home, f"""
 import sys
 class Missing:
     left = 1
@@ -459,52 +973,100 @@ class Missing:
 sys.meta_path.insert(0, Missing())
 """)
         self.assertEqual(phone.hear(), (phone.port, {"event": "failed", "said": FAILED_SAID}, b""))
+        self.assertFalse(os.path.exists(mark))
         for _ in range(3):   # the same screen's signal, repeated, is no new try
             phone.reopen(phone.port)
         with self.assertRaises(queue.Empty):
             phone.hear(timeout=1)
         phone.reopen(202)
-        port, news, _ = phone.hear()
-        self.assertEqual((port, news["event"]), (202, "ready"))
+        self.assertEqual(phone.hear()[:2], (202, loaded()))
+        self.assertEqual(phone.open(KEY), (200, {}))
         self.assertEqual(self.names(phone), [])
         phone.kill()
         self.assertEqual("".join(phone.err), "The host didn't start: ImportError\n")
 
-    def test_a_main_that_cannot_run_logs_only_what_kind(self):   # missing, or damaged as it was unpacked
+    def unpacked(self, home):
+        """The mark serious_python leaves on Android once the app's Python is unpacked."""
+        os.mkdir(os.path.join(home, "flet"))
+        mark = os.path.join(home, "flet", ".key")
+        open(mark, "w").close()
+        return mark
+
+    def test_a_damaged_engine_is_unpacked_again_next_time(self):
+        for part in ("server.phone_backup", "phone_host.host"):
+            home = self.folder()
+            mark = self.unpacked(home)
+            phone = self.phone(home, f"""
+import sys
+class Damaged:
+    def find_spec(self, name, *_):
+        if name == {part!r}:
+            raise EOFError({WORDS!r})
+sys.meta_path.insert(0, Damaged())
+""")
+            self.assertEqual(phone.hear(), (phone.port, {"event": "failed", "said": FAILED_SAID}, b""))
+            phone.kill()
+            self.assertFalse(os.path.exists(mark))
+            self.assertRegex("".join(phone.err), r"^The (engine wasn't loaded|host didn't start): EOFError\n$")
+
+    def test_a_whole_one_is_not(self):
+        home = self.folder()
+        mark = self.unpacked(home)
+        self.ready(home).kill()
+        self.assertTrue(os.path.exists(mark))
+
+    def test_a_main_that_cannot_run_says_failed_at_once(self):   # missing, or damaged as it was unpacked
         for damaged in (False, True):
             app = self.folder()
             if damaged:
                 with open(os.path.join(app, "main.pyc"), "wb") as f:
                     f.write(WORDS.encode())
             elsewhere = f"import sys\nsys.path[:] = [{app!r}, *(p for p in sys.path if p != {PYTHON!r})]"
-            phone = self.phone(self.folder(), elsewhere)
+            home = self.folder()
+            mark = self.unpacked(home)
+            phone = self.phone(home, elsewhere)
+            self.assertEqual(phone.hear(), (phone.port, {"event": "failed"}, b""))   # the app has the words
             self.assertEqual(phone.end(), 1)
+            self.assertFalse(os.path.exists(mark))   # so it's unpacked again
             self.assertEqual("".join(phone.err), "Python didn't start: ImportError\n")
 
-    def failed(self, error, said):
-        phone = self.phone(self.folder(), BREAKS.format(times=1, error=error))
-        self.assertEqual(phone.hear(), (phone.port, {"event": "failed", "said": said}, b""))
+    def failed(self, error, said, why):
+        """An opening that error stops; the next one is fine."""
+        phone = self.loaded(self.folder(), BREAKS.format(times=1, error=error))
+        self.refused(phone, said, why, KEY)
+        self.assertEqual(phone.open(KEY), (200, {}))
+        self.assertEqual(self.names(phone), [])
         return phone
 
     def test_no_space_says_so(self):
-        for error in (f"OSError({errno.ENOSPC}, {WORDS!r})",
-                      f"SystemExit({WORDS!r}) from OSError({errno.ENOSPC}, {WORDS!r})"):
-            phone = self.failed(error, NO_SPACE_SAID)
-            phone.reopen(202)   # Try again, once there's space
-            port, news, _ = phone.hear()
-            self.assertEqual((port, news["event"]), (202, "ready"))
-            self.assertEqual(self.names(phone), [])
-
-    def test_no_space_in_sqlites_words_says_so(self):
         full = f"type('OperationalError', (Exception,), {{'sqlite_errorcode': {sqlite3.SQLITE_FULL}}})({WORDS!r})"
-        self.failed(full, NO_SPACE_SAID)
+        self.failed(full, NO_SPACE_SAID, "space")
+        phone = self.loaded(self.folder(), BREAKS.format(times=1, error=f"OSError({errno.ENOSPC}, {WORDS!r})") + f"""
+def refuses(event, args):   # as the engine refuses a start for another error
+    try:
+        hook(event, args)
+    except OSError:
+        raise SystemExit({WORDS!r})
+""".replace("def refuses", "sys.addaudithook(lambda *a: refuses(*a))\ndef refuses"))
+        self.refused(phone, NO_SPACE_SAID, "space", KEY)
+
+    def test_no_space_for_the_folders_says_so(self):   # before anything is loaded
+        phone = self.phone(self.folder(), f"""
+import sys
+left = [1]
+def hook(event, args):
+    if event == "os.mkdir" and left[0]:
+        left[0] -= 1
+        raise OSError({errno.ENOSPC}, {WORDS!r})
+sys.addaudithook(hook)
+""")
+        self.assertEqual(phone.hear(), (phone.port, {"event": "failed", "said": NO_SPACE_SAID}, b""))
+        phone.reopen(202)   # Try again, once there's space
+        self.assertEqual(phone.hear()[:2], (202, loaded()))
 
     def test_any_other_failure_says_so(self):   # SystemExit is how the engine refuses a start
         for kind in ("ValueError", "SystemExit"):
-            phone = self.failed(f"{kind}({WORDS!r})", FAILED_SAID)
-            phone.reopen(202)   # and a new screen tries again
-            self.assertEqual(phone.hear()[:2][0], 202)
-            self.assertEqual(self.names(phone), [])
+            phone = self.failed(f"{kind}({WORDS!r})", FAILED_SAID, "failed")
             phone.kill()
             self.assertEqual("".join(phone.err), f"The engine didn't start: {kind}\n")
             self.assertEqual(len(phone.out), 1)
@@ -567,8 +1129,9 @@ socket.getaddrinfo("localhost", 1)
     def test_a_new_screen_reaches_the_same_engine(self):   # Android keeps the process when Back closes the screen
         phone = self.ready(self.folder())
         phone.ask("POST", "/api/profiles", {"name": "Ben"})
-        for _ in range(2):   # the second repeats "ready", and the port is still listened to
+        for _ in range(2):   # the second repeats the news, and the port is still listened to
             phone.reopen(202)
+            self.assertEqual(phone.hear()[:2], (202, loaded(records=True, open=True)))
             port, news, _ = phone.hear()
             self.assertEqual((port, news["event"]), (202, "ready"))
         self.assertEqual(self.names(phone), ["Ben"])

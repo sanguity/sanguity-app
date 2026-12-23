@@ -7,7 +7,7 @@ ASGI = {"version": "3.0"}
 STOP_SECONDS = 30
 
 
-def _stopping(error):
+def stopping(error):
     """Whether error is this task being cancelled, as the host does when it stops. A CancelledError the engine raised
     itself is an error like any other: taken for a stop, it would leave whoever waits with nothing."""
     return isinstance(error, asyncio.CancelledError) and asyncio.current_task().cancelling() > 0
@@ -30,7 +30,7 @@ class Inside:
             try:
                 await self.app({"type": "lifespan", "asgi": ASGI, "state": {}}, self._inbox.get, send)
             except BaseException as e:
-                if _stopping(e):
+                if stopping(e):
                     raise
                 return e
         self._life = asyncio.create_task(live())
@@ -40,16 +40,20 @@ class Inside:
             return
         # it said it failed (in words that hold the traceback, so they aren't used), and raises next
         await asyncio.wait({self._life}, timeout=STOP_SECONDS)
-        raise self._ended() or RuntimeError("the engine ended as it started")
+        raise self._error() or RuntimeError("the engine ended as it started")
 
-    def _ended(self):
+    @property
+    def ended(self):
+        return self._life.done()
+
+    def _error(self):
         """What the engine's life ended with: an error, or None (none, cancelled, or not ended yet)."""
         return self._life.result() if self._life.done() and not self._life.cancelled() else None
 
     async def stop(self):
         await self._inbox.put({"type": "lifespan.shutdown"})
         await asyncio.wait({self._life}, timeout=STOP_SECONDS)
-        if error := self._ended():
+        if error := self._error():
             log.error("The engine's stop failed: %s", type(error).__name__)
 
     async def ask(self, method, path, query="", body=b"", type="application/json") -> tuple[int, str, bytes]:
@@ -83,7 +87,7 @@ class Inside:
         try:
             await self.app(scope, receive, send)
         except BaseException as e:   # SystemExit too: it may end one request, not the app
-            if _stopping(e):
+            if stopping(e):
                 raise
             error = e
         if not over.is_set():

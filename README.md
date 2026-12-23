@@ -9,7 +9,8 @@ asks whose records it will hold, and keeps that. The self-hosted app it grows fr
 The screens are [Flutter](https://flutter.dev) (`lib/`). Behind them Sanguity's own engine, written in Python, runs
 inside the app (`python/`), through [serious_python](https://pub.dev/packages/serious_python). The screens reach it
 through a small host (`python/phone_host/`) inside the app's own process: no port is opened. The engine isn't kept
-here: it comes from [sanguity/sanguity](https://github.com/sanguity/sanguity), at the commit in `engine.txt`.
+here: it comes from [sanguity/sanguity](https://github.com/sanguity/sanguity), at the commit in `engine.txt`. The key to
+the records is in the phone's own secure storage, and the app hands it to the engine at each opening.
 
 Android 9 and up, iOS 15 and up. The Android app people install has no internet permission, and keeps its data out of
 Android's backups and its transfers to a new phone; `scripts/check_apk.sh <apk>` checks all three.
