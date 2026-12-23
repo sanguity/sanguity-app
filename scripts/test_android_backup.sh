@@ -47,19 +47,26 @@ type_in() {
 
 # ---------------------------------------------------------------- the lock
 
-prompt='password="true"'   # the phone's own, where the PIN goes
-no_prompt() { look; [ -s "$screen" ] && ! grep -q "$prompt" "$screen"; }
+# The phone's own, where the PIN goes: a field, or, in Android 17, only keys under the words the app gives it
+prompt='password="true"|"Unlock Sanguity"'
+no_prompt() { look; [ -s "$screen" ] && ! grep -qE "$prompt" "$screen"; }
 type_pin() {
+  local digit
   until_so 60 "Android to ask for the PIN" mentions "$prompt"
+  until_so 30 "a field or keys for the PIN" mentions 'password="true"|(text|content-desc)="1"'
   sleep 1
-  adb shell input text $pin
-  adb shell input keyevent KEYCODE_ENTER
+  if grep -q 'password="true"' "$screen"; then
+    adb shell input text $pin
+    adb shell input keyevent KEYCODE_ENTER
+  else
+    for digit in $(fold -w1 <<<$pin) Enter; do until_so 30 "the PIN's key $digit" tap "(text|content-desc)=\"$digit\""; done
+  fi
   until_so 30 "Android's prompt to go" no_prompt
 }
 # Locked, as a screen reader gets it: Android's prompt is cancelled, as only the window in front is read
 cancel() {
   look
-  if grep -q "$prompt" "$screen"; then adb shell input keyevent KEYCODE_BACK; sleep 1; return 1; fi
+  if grep -qE "$prompt" "$screen"; then adb shell input keyevent KEYCODE_BACK; sleep 1; return 1; fi
   grep -q '"Sanguity is locked"' "$screen" && grep -q '"Unlock"' "$screen"
 }
 # locked <what it is>: it asks, and without the PIN it shows nothing; with it, the records
@@ -386,8 +393,9 @@ until_so 30 "the line about the phone without a screen lock" \
 picture no-screen-lock
 
 step "The phone's log"
-# phrase_in_log: says which of the words are there, by number. A single word can be anyone's ("window"). The app's own lines
-# have none that wasn't there before the phrase was; the others no two of them in a row, nor one with its number
+# phrase_in_log: says which of the words are there, by number, and whose lines have them, without the words. A single word
+# can be anyone's ("window"). The app's own lines have none that wasn't there before the phrase was; the others no two of
+# them in a row, nor one with its number
 phrase_in_log() {
   local own n found=1
   own=$(own_lines)
@@ -396,12 +404,19 @@ phrase_in_log() {
     if grep -qiwF -- "${words[n]}" <<<"$own" && ! grep -qiwF -- "${words[n]}" <<<"$own_before"; then
       found=0; echo "word $((n + 1)), in the app's lines"
     fi
-    if grep -qiE -- "\b$((n + 1))\. ?${words[n]}\b" "$log"; then found=0; echo "word $((n + 1)), with its number"; fi
-    if [ $n != 9 ] && grep -qiE -- "\b${words[n]}([^a-z]{1,4}|%s)${words[n + 1]}\b" "$log"; then
+    if in_log "\b$((n + 1))\. ?${words[n]}\b"; then found=0; echo "word $((n + 1)), with its number"; fi
+    if [ $n != 9 ] && in_log "\b${words[n]}([^a-z]{1,4}|%s)${words[n + 1]}\b"; then
       found=0; echo "words $((n + 1)) and $((n + 2))"
     fi
   done
   return $found
+}
+# in_log <pattern>: whether any line of the log has it, and up to three of them
+in_log() {
+  local lines
+  lines=$(grep -iE -m 3 -- "$1" "$log") || return 1
+  without_words <<<"$lines" | cut -c1-400
+  return 0   # it's there, whatever became of saying so
 }
 if phrase_in_log; then
   rm "$log"   # out/ goes to GitHub, whatever became of this

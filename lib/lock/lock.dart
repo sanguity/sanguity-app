@@ -76,7 +76,7 @@ class PhoneAsker implements Asker {
     } on LocalAuthException catch (e) {
       return switch (e.code) {
         LocalAuthExceptionCode.noCredentialsSet => Asked.noLock,
-        LocalAuthExceptionCode.temporaryLockout => Asked.tooMany,
+        LocalAuthExceptionCode.temporaryLockout || LocalAuthExceptionCode.biometricLockout => Asked.tooMany,
         LocalAuthExceptionCode.userCanceled || LocalAuthExceptionCode.systemCanceled => Asked.no,
         _ => throw StateError(e.code.name), // without the phone's own words
       };

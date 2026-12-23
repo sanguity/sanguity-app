@@ -5,7 +5,7 @@ on:
     branches: [main]
   workflow_dispatch:   # only the backup on a simulated Android phone, of another Android
     inputs:
-      api-level: {description: "Android's API level: 28 is Android 9, the oldest the app is for", default: '28'}
+      api-level: {description: "Android's API level: 28 is Android 9, the oldest the app is for, 37.0 is Android 17", default: '28'}
 permissions:
   contents: read
 concurrency:

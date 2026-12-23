@@ -602,7 +602,7 @@ void main() {
       phone.answer = () => throw LocalAuthException(code: code);
       final comes = switch (code) {
         LocalAuthExceptionCode.noCredentialsSet => Asked.noLock,
-        LocalAuthExceptionCode.temporaryLockout => Asked.tooMany,
+        LocalAuthExceptionCode.temporaryLockout || LocalAuthExceptionCode.biometricLockout => Asked.tooMany,
         LocalAuthExceptionCode.userCanceled || LocalAuthExceptionCode.systemCanceled => Asked.no,
         _ => null, // it went wrong: thrown, so the lock says so
       };

@@ -57,7 +57,7 @@ look() {
 # What comes in, without the words of a recovery phrase
 without_words() {
   local hide='s/^((10|[1-9])\. ).+/\1(a word)/' word
-  for word in ${words[@]+"${words[@]}"}; do hide="$hide; s/\b$word\b/(a word)/gI"; done
+  for word in ${words[@]+"${words[@]}"}; do hide="$hide; s/$word/(a word)/gI"; done
   sed -E "$hide"
 }
 # What the last look saw, for people to read
@@ -114,8 +114,16 @@ on_screen() {
 }
 
 offline() { local net; net=$(adb shell dumpsys connectivity) && grep -q 'Active default network: none' <<<"$net"; }
+# Whether the phone is done starting, and its own lock screen gone. That one can come up late, and would cover the app
+settled() {
+  local now
+  [ "$(adb shell am get-started-user-state 0 | tr -d '\r')" = RUNNING_UNLOCKED ] || return 1
+  adb shell wm dismiss-keyguard
+  now=$(adb shell dumpsys activity activities) && ! grep -q 'mKeyguardShowing=true' <<<"$now"
+}
 # Flight mode, no copy of the app, and the phone's log on its way to out/
 begin() {
+  until_so 120 "the phone to be done starting" settled
   if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 30 ]; then
     adb shell cmd connectivity airplane-mode enable
     [ "$(adb shell cmd connectivity airplane-mode | tr -d '\r')" = enabled ] || fail "the phone isn't in flight mode"
@@ -128,8 +136,9 @@ begin() {
   adb shell settings put global hide_error_dialogs 1
   adb uninstall $app >/dev/null 2>&1 || true
   adb logcat -c
-  # Without uiautomator's own lines: it logs parts of the screen, whatever they say
-  (exec adb logcat -v epoch '*:V' AccessibilityNodeInfoDumper:S) > "$log" & logging=$!
+  # Without the lines this script causes itself: uiautomator logs parts of the screen, whatever they say, and Android 17's
+  # adbd each command it's sent, with what it types
+  (exec adb logcat -v epoch '*:V' AccessibilityNodeInfoDumper:S adbd:S) > "$log" & logging=$!
   trap 'kill $logging 2>/dev/null || true; rm -f "$screen"' EXIT
 }
 

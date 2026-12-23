@@ -33,8 +33,8 @@ void main() {
     await show(tester);
     for (final text in [
       "The key to your records isn't on this phone",
-      "Your records are locked with a key that never leaves the phone, and it's gone. Nobody can open them without it. "
-          'A backup brings your records back.',
+      "Your records are locked with a key that was kept on this phone, and it's gone. Nobody can open them without "
+          'it. A backup brings your records back.',
       'If you have no backup, remove Sanguity from this phone and install it again to start over.',
     ]) {
       expect(find.text(text), findsOneWidget, reason: text);

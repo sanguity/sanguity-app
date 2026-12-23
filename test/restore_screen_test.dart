@@ -8,6 +8,8 @@ import 'package:sanguity_app/screens/restore_screen.dart';
 
 import 'small_phone.dart';
 
+const copying = "Waiting for the file… If it doesn't come, close Sanguity and open it again.";
+
 void main() {
   late List<String> used;
   late Completer<void> answer;
@@ -83,7 +85,9 @@ void main() {
     ('something broke', EngineRefused(500, 'Said.'), false),
     ('its keys were not kept', PhoneFailed('Said.'), false),
   ]) {
-    testWidgets('refused ($what): said, the words stay, and the file ${stays ? 'too' : 'is chosen again'}', (tester) async {
+    testWidgets('refused ($what): said, the words stay, and the file ${stays ? 'too' : 'is chosen again'}', (
+      tester,
+    ) async {
       await show(tester);
       await picked(tester);
       await bring(tester, 'apple pear');
@@ -108,6 +112,7 @@ void main() {
       await tester.pump();
       expect([find.text('Said.').evaluate(), used.length], [isEmpty, i]);
       expect(tester.getSemantics(find.text('Bringing back your records…')), isSemantics(isLiveRegion: true));
+      expect(find.text(copying), findsNothing);
       await tester.pump(const Duration(seconds: 1));
       expect(used, hasLength(i + 1));
     }
@@ -134,8 +139,10 @@ void main() {
     pick = () => sheet.future;
     await picked(tester);
     expect(find.text('Bringing back your records…'), findsNothing);
+    expect(tester.getSemantics(find.text(copying)), isSemantics(isLiveRegion: true)); // a slow place takes its time
     sheet.complete(false); // cancelled: the first one is still there
     await tester.pumpAndSettle();
+    expect(find.text(copying), findsNothing);
     expect(find.byType(TextField), findsOneWidget);
   });
 
@@ -163,6 +170,15 @@ void main() {
     expect(tester.widget<TextField>(find.byType(TextField)).restorationId, isNull);
   });
 
+  everyoneCanUse(
+    'a file that is being copied',
+    last: copying,
+    show: (tester) async {
+      await show(tester);
+      pick = () => Completer<bool>().future;
+      await picked(tester);
+    },
+  );
   everyoneCanUse(
     'the restore',
     last: 'Bring them back',
