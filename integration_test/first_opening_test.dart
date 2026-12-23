@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sanguity_app/main.dart' as app;
+import 'package:sanguity_app/phone/phone.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -21,6 +22,14 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
       }
     }
+
+    // On a slow Mac the phone's first answer about its keys took longer than the app waits for one. The app then can't tell
+    // whether there are records, so it's locked first, and nobody can answer a simulated iPhone's prompt
+    var key = await const RealPhone().readKeys();
+    for (var more = 5; key is KeyUnreadable && more > 0; more--) {
+      key = await const RealPhone().readKeys();
+    }
+    expect(key, isA<KeyNone>());
 
     app.main();
     await shown('Who are these records for?', const Duration(seconds: 90));
