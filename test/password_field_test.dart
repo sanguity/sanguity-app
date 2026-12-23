@@ -3,7 +3,10 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:sanguity_app/screens/words_field.dart';
+import 'package:sanguity_app/screens/password_field.dart';
+
+import 'fake_asker.dart';
+import 'small_phone.dart';
 
 void main() {
   final both = TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS});
@@ -63,8 +66,8 @@ void main() {
     return (clipboard, menu);
   }
 
-  testWidgets('the words can be pasted, never copied, cut or shared', (tester) async {
-    final (clipboard, menu) = await copying(tester, (text) => WordsField(label: 'Words', controller: text));
+  testWidgets('hidden, it can be pasted, never copied, cut or shared', (tester) async {
+    final (clipboard, menu) = await copying(tester, (text) => PasswordField(label: 'Password', controller: text));
     expect(
       [clipboard, menu],
       [
@@ -72,11 +75,11 @@ void main() {
         {'Paste'},
       ],
     );
-    expect(find.text('apple'), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'apple');
   }, variant: both);
 
   for (final way in ["a screen reader's action", 'the menu', 'the keys']) {
-    testWidgets('pasted by $way: the words are there once', (tester) async {
+    testWidgets("pasted by $way: it's there once", (tester) async {
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
         return switch (call.method) {
           'Clipboard.hasStrings' => {'value': true},
@@ -91,7 +94,7 @@ void main() {
           home: Scaffold(
             body: Padding(
               padding: const EdgeInsets.all(100),
-              child: WordsField(label: 'Words', controller: text),
+              child: PasswordField(label: 'Password', controller: text),
             ),
           ),
         ),
@@ -119,6 +122,76 @@ void main() {
       expect(text.text, 'apple pear');
       semantics.dispose();
     }, variant: both);
+  }
+
+  Future<TextEditingController> show(WidgetTester tester, {bool makesNew = false, bool readOnly = false}) async {
+    final text = TextEditingController();
+    addTearDown(text.dispose);
+    await tester.pumpWidget(
+      alone(
+        Scaffold(
+          body: PasswordField(label: 'Password', controller: text, makesNew: makesNew, readOnly: readOnly),
+        ),
+      ),
+    );
+    return text;
+  }
+
+  bool isHidden(WidgetTester tester) => tester.widget<TextField>(find.byType(TextField)).obscureText;
+
+  testWidgets('hidden until its button is tapped, which says what it does; hidden again with another tap', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics(), text = await show(tester);
+    await tester.enterText(find.byType(TextField), 'three blue spoons');
+    expect(tester.getSemantics(find.byType(EditableText)), isSemantics(isObscured: true));
+    expect(find.semantics.byValue('three blue spoons'), findsNothing); // a screen reader has the dots
+    await tester.tap(find.byTooltip('Show what you typed'));
+    await tester.pump();
+    expect([isHidden(tester), text.text], [false, 'three blue spoons']);
+    await tester.tap(find.byTooltip('Hide what you typed'));
+    await tester.pump();
+    expect([isHidden(tester), text.text], [true, 'three blue spoons']);
+    semantics.dispose();
+  });
+
+  testWidgets('shown, and the app is left: hidden on the return, and still there; only covered, it stays', (
+    tester,
+  ) async {
+    await appIs(AppLifecycleState.resumed);
+    final text = await show(tester);
+    await tester.enterText(find.byType(TextField), 'three blue spoons');
+    await tester.tap(find.byTooltip('Show what you typed'));
+    await appIs(AppLifecycleState.inactive);
+    await appIs(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(isHidden(tester), isFalse);
+    await appIs(AppLifecycleState.paused);
+    await appIs(AppLifecycleState.resumed);
+    await tester.pump();
+    expect([isHidden(tester), text.text], [true, 'three blue spoons']);
+  });
+
+  for (final (makesNew, hint) in [(true, 'newPassword'), (false, 'password')]) {
+    testWidgets('the password manager is told of a $hint; hidden or shown, the keyboard changes and learns nothing', (
+      tester,
+    ) async {
+      await show(tester, makesNew: makesNew);
+      for (final hidden in [true, false]) {
+        await tester.showKeyboard(find.byType(TextField));
+        final keyboard = tester.testTextInput.setClientArgs!;
+        expect((keyboard['autofill'] as Map)['hints'], [hint]);
+        expect(keyboard['obscureText'], hidden);
+        for (final what in ['autocorrect', 'enableSuggestions', 'enableIMEPersonalizedLearning']) {
+          expect(keyboard[what], isFalse, reason: what);
+        }
+        expect([keyboard['smartQuotesType'], keyboard['smartDashesType']], ['0', '0']);
+        expect(keyboard['textCapitalization'], 'TextCapitalization.none');
+        expect(tester.widget<TextField>(find.byType(TextField)).restorationId, isNull);
+        await tester.tap(find.byType(IconButton));
+        await tester.pump();
+      }
+    });
   }
 
   testWidgets('(from any other field they can be copied, so the test above would see it)', (tester) async {

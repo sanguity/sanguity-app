@@ -200,7 +200,7 @@ class Lock extends ChangeNotifier with WidgetsBindingObserver {
     _deciding = false;
   }
 
-  /// Whether the phone says yes once more, or has no lock: before showing the recovery phrase. A no leaves it open.
+  /// Whether the phone says yes once more, or has no lock: before showing the backups' password. A no leaves it open.
   Future<bool> askAgain() async {
     if (_state != LockState.open || !_inFront || _asking || _deciding) return false;
     return _ask();

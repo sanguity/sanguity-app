@@ -6,28 +6,39 @@ import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/phone/phone.dart';
 import 'package:sanguity_app/screens/restore_screen.dart';
 
+import 'fake_world.dart' show needsSaid, wrongSaid;
 import 'small_phone.dart';
 
 const copying = "Waiting for the file… If it doesn't come, close Sanguity and open it again.";
+const bringing = 'Bringing back your records…', its = 'This backup has a password';
+const openIt = 'Open the backup', again = 'Try again', another = 'Choose another file', theFile = 'Choose the file';
 
 void main() {
-  late List<String> used;
+  late List<String?> used;
   late Completer<void> answer;
   late Future<bool> Function() pick;
+  late int picks;
 
-  /// Over another page, as the app shows it.
-  Future<void> show(WidgetTester tester) async {
+  setUp(() {
     used = [];
-    answer = Completer();
     pick = () async => true;
+    picks = 0;
+  });
+
+  /// Over another page, as the app shows it. The engine's [first] answer is made here, to go by the test's clock.
+  Future<void> show(WidgetTester tester, {Completer<void>? first}) async {
+    answer = first ?? Completer();
     await tester.pumpWidget(alone(const Scaffold(body: Text('Under it'))));
     unawaited(
       Navigator.of(tester.element(find.text('Under it'))).push(
         MaterialPageRoute<void>(
           builder: (_) => RestoreScreen(
-            pickFile: () => pick(),
-            useBackup: (words) {
-              used.add(words);
+            pickFile: () {
+              picks++;
+              return pick();
+            },
+            useBackup: (password) {
+              used.add(password);
               return answer.future;
             },
           ),
@@ -37,157 +48,238 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> picked(WidgetTester tester) async {
-    await tester.ensureVisible(find.text('Choose the file'));
+  bool has(String text) => find.text(text).evaluate().isNotEmpty;
+  bool isGone() => find.byType(RestoreScreen).evaluate().isEmpty && has('Under it');
+
+  Future<void> tap(WidgetTester tester, String text) async {
+    await tester.ensureVisible(find.text(text));
     await tester.pump();
-    await tester.tap(find.text('Choose the file'));
+    await tester.tap(find.text(text));
+    await tester.pump();
+  }
+
+  /// The engine's answer to this try; the next one waits for another.
+  Future<void> answers(WidgetTester tester, [Object? error]) async {
+    final last = answer;
+    answer = Completer();
+    error == null ? last.complete() : last.completeError(error);
     await tester.pumpAndSettle();
   }
 
-  Future<void> bring(WidgetTester tester, String words) async {
-    await tester.enterText(find.byType(TextField), words);
-    await tester.ensureVisible(find.text('Bring them back'));
-    await tester.pump();
-    await tester.tap(find.text('Bring them back'));
-    await tester.pump();
+  EngineRefused needs(String said) => EngineRefused(400, said, 'password');
+
+  Future<void> type(WidgetTester tester, String password) async {
+    await tester.enterText(find.byType(TextField), password);
+    await tap(tester, openIt);
   }
 
-  testWidgets('the file first, then the words as typed, once; when it is done the screen goes', (tester) async {
+  List<Object?> autofillEnds(WidgetTester tester) => [
+    for (final call in tester.testTextInput.log)
+      if (call.method == 'TextInput.finishAutofillContext') call.arguments,
+  ];
+
+  testWidgets('the file sheet at once, then the restore at once; when it is done the screen goes', (tester) async {
+    final sheet = Completer<bool>();
+    pick = () => sheet.future;
     await show(tester);
-    expect(find.byType(TextField), findsNothing);
-    await picked(tester);
-    await bring(tester, '1. Apple, pear');
-    await tester.tap(find.text('Bring them back'));
+    expect([picks, used, has(copying)], [1, isEmpty, true]);
+    sheet.complete(true);
+    await tester.pump();
+    await tester.pump();
+    expect(
+      [used, has(copying)],
+      [
+        [null],
+        false,
+      ],
+    );
+    expect(tester.getSemantics(find.text(bringing)), isSemantics(isLiveRegion: true));
+    expect([find.byType(TextField).evaluate(), find.bySubtype<ButtonStyleButton>().evaluate()], [isEmpty, isEmpty]);
     await tester.binding.handlePopRoute(); // Back does nothing meanwhile
-    await tester.pump(const Duration(seconds: 1));
-    expect(find.text('Bringing back your records…'), findsOneWidget);
-    expect(used, ['1. Apple, pear']);
-    answer.complete();
     await tester.pumpAndSettle();
-    expect([find.text('Under it').evaluate().length, find.byType(RestoreScreen).evaluate()], [1, isEmpty]);
+    expect(has(bringing), isTrue);
+    await answers(tester);
+    expect([isGone(), picks, used.length], [true, 1, 1]);
   });
 
-  testWidgets('cancelled, or not read: no field yet, and the words why', (tester) async {
-    await show(tester);
+  testWidgets('cancelled: back where they were, with nothing started', (tester) async {
     pick = () async => false;
-    await picked(tester);
-    expect(find.byType(TextField), findsNothing);
-    pick = () async => throw PhoneFailed(pickSaid);
-    await picked(tester);
-    expect([find.text(pickSaid).evaluate().length, find.byType(TextField).evaluate()], [1, isEmpty]);
+    await show(tester);
+    expect([isGone(), used], [true, isEmpty]);
   });
 
-  for (final (what, error, stays) in [
-    ('words', EngineRefused(400, 'Said.', 'words'), true),
-    ('too little room', EngineRefused(507, 'Said.'), true),
-    ('file', EngineRefused(400, 'Said.', 'file'), false),
-    ('newer', EngineRefused(400, 'Said.', 'newer'), false),
-    ('something broke', EngineRefused(500, 'Said.'), false),
-    ('its keys were not kept', PhoneFailed('Said.'), false),
+  testWidgets('a file that cannot be read: said, and another can be picked at once', (tester) async {
+    pick = () async => throw PhoneFailed(pickSaid);
+    await show(tester);
+    expect([has(pickSaid), used], [true, isEmpty]);
+    pick = () async => true;
+    await tap(tester, another);
+    await tester.pump();
+    expect([has(pickSaid), has(bringing), used.length], [false, true, 1]);
+  });
+
+  testWidgets('a password: asked for without calling anything wrong, then as typed; a wrong one is said and stays', (
+    tester,
+  ) async {
+    await show(tester);
+    await answers(tester, needs(needsSaid));
+    expect([has(its), has(needsSaid), has('Password'), has(openIt)], [true, false, true, true]);
+    await type(tester, 'Three blue spoons ');
+    expect(used, [null, 'Three blue spoons ']);
+    await answers(tester, needs(wrongSaid));
+    expect(tester.getSemantics(find.text(wrongSaid)), isSemantics(isLiveRegion: true));
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'Three blue spoons ');
+    expect(autofillEnds(tester).where((keep) => keep == true), isEmpty); // nothing for a password manager to keep
+    await type(tester, 'three blue spoons');
+    expect(has(wrongSaid), isFalse); // not beside a try that's still going on
+    await answers(tester);
+    expect([isGone(), picks, used.last], [true, 1, 'three blue spoons']);
+    expect(autofillEnds(tester).first, isTrue);
+  });
+
+  testWidgets('nothing typed: the engine says that it has one', (tester) async {
+    await show(tester);
+    await answers(tester, needs(needsSaid));
+    await tap(tester, openIt);
+    await answers(tester, needs(needsSaid));
+    expect(has(needsSaid), isTrue);
+  });
+
+  testWidgets('while a password is tried: it says so, everything is off, and a second tap starts nothing', (
+    tester,
+  ) async {
+    await show(tester);
+    await answers(tester, needs(needsSaid));
+    await tester.enterText(find.byType(TextField), 'three blue spoons');
+    await tester.ensureVisible(find.text(openIt));
+    await tester.pump();
+    await tester.testTextInput.receiveAction(TextInputAction.done); // the keyboard's own button does it too
+    await tester.tap(find.text(openIt));
+    await tester.pump();
+    await tester.tap(find.text(openIt));
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect([used.length, has(its), has(bringing)], [2, true, true]);
+    expect(tester.widget<FilledButton>(find.byType(FilledButton)).enabled, isFalse);
+    expect(tester.widget<TextField>(find.byType(TextField)).readOnly, isTrue);
+  });
+
+  testWidgets('Back from the password: where they were, and nothing for a password manager to keep', (tester) async {
+    await show(tester);
+    await answers(tester, needs(needsSaid));
+    await tester.enterText(find.byType(TextField), 'three');
+    tester.testTextInput.log.clear();
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(
+      [isGone(), used, autofillEnds(tester)],
+      [
+        true,
+        [null],
+        [false],
+      ],
+    );
+  });
+
+  for (final (what, error, button, picksAnew) in [
+    ('too little room', EngineRefused(507, 'Said.'), again, false),
+    ('file', EngineRefused(400, 'Said.', 'file'), another, true),
+    ('newer', EngineRefused(400, 'Said.', 'newer'), another, true),
+    ('something broke', EngineRefused(500, 'Said.'), theFile, true),
+    ('its keys were not kept', PhoneFailed('Said.'), theFile, true),
   ]) {
-    testWidgets('refused ($what): said, the words stay, and the file ${stays ? 'too' : 'is chosen again'}', (
-      tester,
-    ) async {
-      await show(tester);
-      await picked(tester);
-      await bring(tester, 'apple pear');
-      answer.completeError(error);
-      await tester.pumpAndSettle();
-      expect(find.text('Said.'), findsOneWidget);
-      expect(find.byType(TextField), stays ? findsOneWidget : findsNothing);
-      if (!stays) await picked(tester);
-      expect(find.text('apple pear'), findsOneWidget);
-      expect(find.text('Said.'), stays ? findsOneWidget : findsNothing);
-    });
+    for (final password in [null, 'three blue spoons']) {
+      testWidgets('refused ($what)${password == null ? '' : ' once a password was typed'}: said, and '
+          '${picksAnew ? 'a file is chosen again' : 'the same one is tried again'}', (tester) async {
+        await show(tester);
+        if (password != null) {
+          await answers(tester, needs(needsSaid));
+          await type(tester, password);
+        }
+        final tries = used.length;
+        await answers(tester, error);
+        expect(tester.getSemantics(find.text('Said.')), isSemantics(isLiveRegion: true));
+        expect([find.byType(FilledButton).evaluate().length, has(button)], [1, true]);
+        await tester.tap(find.text(button));
+        await tester.tap(find.text(button)); // twice is once
+        await tester.pump();
+        await tester.pump();
+        expect([has('Said.'), has(bringing)], [false, true]);
+        expect([picks, used.length], [picksAnew ? 2 : 1, tries + 1]);
+        expect(used.last, picksAnew ? null : password); // another file may have none, or another
+        await answers(tester, needs(needsSaid));
+        expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, password ?? '');
+      });
+    }
   }
+
+  testWidgets('another file, and the sheet is cancelled: what was said is still there, and so is the way on', (
+    tester,
+  ) async {
+    await show(tester);
+    await answers(tester, EngineRefused(400, 'Said.', 'file'));
+    final sheet = Completer<bool>();
+    pick = () => sheet.future;
+    await tap(tester, another);
+    expect([has(bringing), has('Said.')], [false, false]);
+    expect(tester.getSemantics(find.text(copying)), isSemantics(isLiveRegion: true)); // a slow place takes its time
+    sheet.complete(false);
+    await tester.pumpAndSettle();
+    expect([has('Said.'), has(another), has(copying), used.length], [true, true, false, 1]);
+  });
 
   testWidgets('busy: it waits and asks again by itself, and only says so after a minute', (tester) async {
     await show(tester);
-    await picked(tester);
-    await bring(tester, 'apple pear');
     for (var i = 1; i <= 3; i++) {
       final busy = answer;
       answer = Completer();
       busy.completeError(EngineRefused(409, 'Said.', 'busy'));
       await tester.pump();
-      expect([find.text('Said.').evaluate(), used.length], [isEmpty, i]);
-      expect(tester.getSemantics(find.text('Bringing back your records…')), isSemantics(isLiveRegion: true));
-      expect(find.text(copying), findsNothing);
+      expect([has('Said.'), used.length], [false, i]);
+      expect(tester.getSemantics(find.text(bringing)), isSemantics(isLiveRegion: true));
       await tester.pump(const Duration(seconds: 1));
       expect(used, hasLength(i + 1));
     }
-    answer.complete();
-    await tester.pumpAndSettle();
-    expect(find.byType(RestoreScreen), findsNothing);
+    await answers(tester);
+    expect(isGone(), isTrue);
 
-    await show(tester);
-    await picked(tester);
-    answer.future.ignore(); // nobody has asked yet
-    answer.completeError(EngineRefused(409, 'Said.', 'busy')); // each time
-    await bring(tester, 'apple pear');
-    await tester.pump(const Duration(seconds: 58));
-    expect(find.text('Said.'), findsNothing);
-    await tester.pump(const Duration(seconds: 2));
+    final busy = Completer<void>()..future.ignore(); // nobody has asked yet
+    busy.completeError(EngineRefused(409, 'Said.', 'busy')); // each time
+    await show(tester, first: busy);
+    await tester.pump(const Duration(seconds: 57));
+    expect(has('Said.'), isFalse);
+    await tester.pump(const Duration(seconds: 3));
     await tester.pump();
-    expect([find.text('Said.').evaluate().length, find.text('apple pear').evaluate().length], [1, 1]);
-  });
-
-  testWidgets('another file is chosen meanwhile: it does not say that it brings back anything', (tester) async {
-    await show(tester);
-    await picked(tester);
-    final sheet = Completer<bool>();
-    pick = () => sheet.future;
-    await picked(tester);
-    expect(find.text('Bringing back your records…'), findsNothing);
-    expect(tester.getSemantics(find.text(copying)), isSemantics(isLiveRegion: true)); // a slow place takes its time
-    sheet.complete(false); // cancelled: the first one is still there
-    await tester.pumpAndSettle();
-    expect(find.text(copying), findsNothing);
-    expect(find.byType(TextField), findsOneWidget);
-  });
-
-  testWidgets('as people type them, and a refusal that says which word, whole', (tester) async {
-    await show(tester);
-    await picked(tester);
-    const typed = '1. Apple, 2. PEAR,\n3. stone\n4. rivver';
-    const said = "Word 4, \"rivver\", isn't on the list. Did you mean \"river\"?";
-    await bring(tester, typed);
-    expect(used, [typed]);
-    answer.completeError(EngineRefused(400, said, 'words'));
-    await tester.pumpAndSettle();
-    expect([find.text(said).evaluate().length, find.text(typed).evaluate().length], [1, 1]);
-  });
-
-  testWidgets('the keyboard learns, corrects and suggests nothing', (tester) async {
-    await show(tester);
-    await picked(tester);
-    await tester.showKeyboard(find.byType(TextField));
-    final keyboard = tester.testTextInput.setClientArgs!;
-    for (final what in ['autocorrect', 'enableSuggestions', 'enableIMEPersonalizedLearning']) {
-      expect(keyboard[what], isFalse, reason: what);
-    }
-    expect(keyboard['autofill'], isNull);
-    expect(tester.widget<TextField>(find.byType(TextField)).restorationId, isNull);
+    expect([has('Said.'), has(again), picks], [true, true, 2]);
+    answer = Completer();
+    await tap(tester, again);
+    expect([picks, has(bringing)], [2, true]); // the same file
   });
 
   everyoneCanUse(
     'a file that is being copied',
     last: copying,
     show: (tester) async {
-      await show(tester);
       pick = () => Completer<bool>().future;
-      await picked(tester);
+      await show(tester);
     },
   );
   everyoneCanUse(
-    'the restore',
-    last: 'Bring them back',
-    cut: 'Recovery phrase',
+    'a file that is not a backup',
+    last: another,
     show: (tester) async {
       await show(tester);
-      await picked(tester);
-      await bring(tester, 'apple pear');
-      answer.completeError(EngineRefused(400, brokeSaid, 'words'));
+      await answers(tester, EngineRefused(400, brokeSaid, 'file'));
+    },
+  );
+  everyoneCanUse(
+    'the password of a backup, wrong',
+    last: openIt,
+    show: (tester) async {
+      await show(tester);
+      await answers(tester, needs(needsSaid));
+      await type(tester, 'three blue spoons');
+      await answers(tester, needs(wrongSaid));
     },
   );
 }

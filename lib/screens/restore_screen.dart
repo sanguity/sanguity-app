@@ -1,11 +1,22 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../engine/engine.dart';
 import '../phone/phone.dart';
 import 'page.dart';
-import 'words_field.dart';
+import 'password_field.dart';
 
-/// Brings a backup back: the file, then its ten words.
+/// What there is to do after a try that brought nothing back.
+enum _Next {
+  /// Type the password. The file is still in its place, as it is for [again].
+  password,
+  again,
+  file,
+  anotherFile,
+}
+
+/// Brings a backup back: it has the file picked at once, and brings it back as soon as it's there. Only a backup with a
+/// password asks for anything more.
 class RestoreScreen extends StatefulWidget {
   const RestoreScreen({super.key, required this.pickFile, required this.useBackup});
 
@@ -13,7 +24,7 @@ class RestoreScreen extends StatefulWidget {
   final Future<bool> Function() pickFile;
 
   /// Throws if the backup wasn't brought back. Once it returns, the screen under this one shows what came of it.
-  final Future<void> Function(String words) useBackup;
+  final Future<void> Function(String? password) useBackup;
 
   @override
   State<RestoreScreen> createState() => _RestoreScreenState();
@@ -23,58 +34,85 @@ class _RestoreScreenState extends State<RestoreScreen> {
   /// How often to ask again while the engine is busy, a second apart.
   static const _tries = 60;
 
-  final _words = TextEditingController();
-  bool _picked = false, _busy = false, _bringing = false;
+  final _password = TextEditingController();
+  _Next? _next; // null until the first try has ended
+  bool _busy = false, _bringing = false;
+  bool _asked = false; // this file's password was asked for
   String? _said; // what went wrong
 
   @override
+  void initState() {
+    super.initState();
+    _pick();
+  }
+
+  @override
   void dispose() {
-    _words.dispose();
+    _password.dispose();
     super.dispose();
   }
 
-  Future<void> _do(Future<void> Function() what) async {
+  Future<void> _pick() async {
     if (_busy) return;
-    setState(() {
-      _busy = true;
-      _said = null;
-    });
-    String? said;
+    setState(() => _busy = true);
+    final bool picked;
     try {
-      await what();
+      picked = await widget.pickFile();
     } on PhoneFailed catch (e) {
-      said = e.said;
-      _picked = false; // the engine deletes the file once it has brought it back, kept or not
-    } on EngineRefused catch (e) {
-      said = e.said;
-      _picked = e.why == 'words' || e.why == 'busy' || e.status == 507; // else it takes another file
+      return _stop(e.said, _Next.anotherFile);
     }
     if (!mounted) return;
+    if (picked) {
+      _asked = false;
+      return _bring();
+    }
+    if (_next == null) return Navigator.pop(context);
+    setState(() => _busy = false); // as it was before
+  }
+
+  /// With the file in its place: at once, once more, or with the password typed.
+  void _use() {
+    if (!_busy) _bring();
+  }
+
+  Future<void> _bring() async {
     setState(() {
-      _busy = false;
+      _busy = _bringing = true;
+      _said = null;
+    });
+    try {
+      await _useBackup(_asked ? _password.text : null);
+    } on PhoneFailed catch (e) {
+      return _stop(e.said, _Next.file); // the engine deletes the file once it has brought it back, kept or not
+    } on EngineRefused catch (e) {
+      final first = !_asked; // then nothing was typed that could be wrong
+      if (e.why == 'password') _asked = true;
+      return _stop(e.why == 'password' && first ? null : e.said, switch (e.why) {
+        'password' => _Next.password,
+        'busy' => _Next.again,
+        'file' || 'newer' => _Next.anotherFile,
+        _ => e.status == 507 ? _Next.again : _Next.file,
+      });
+    }
+    if (!mounted) return;
+    if (_asked) TextInput.finishAutofillContext(); // it opened the backup, so a password manager may keep it
+    Navigator.pop(context);
+  }
+
+  void _stop(String? said, _Next next) {
+    if (!mounted) return;
+    setState(() {
+      _busy = _bringing = false;
       _said = said;
+      _next = next;
     });
   }
 
-  Future<void> _pick() => _do(() async {
-    if (await widget.pickFile()) _picked = true;
-  });
-
-  Future<void> _bring() => _do(() async {
-    setState(() => _bringing = true);
-    try {
-      await _useBackup(_words.text);
-    } finally {
-      _bringing = false;
-    }
-    if (mounted) Navigator.pop(context);
-  });
-
   /// The engine may still be opening, or stopping: that's no error, so it's asked again.
-  Future<void> _useBackup(String words) async {
+  Future<void> _useBackup(String? password) async {
     for (var tries = 1; ; tries++) {
       try {
-        return await widget.useBackup(words);
+        return await widget.useBackup(password);
       } on EngineRefused catch (e) {
         if (e.why != 'busy' || tries >= _tries || !mounted) rethrow;
       }
@@ -83,30 +121,49 @@ class _RestoreScreenState extends State<RestoreScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !_busy,
-    child: PlainPage(
-      bar: AppBar(),
+  Widget build(BuildContext context) =>
+      PopScope(canPop: !_busy, child: _next == _Next.password ? _passwordPage() : _filePage());
+
+  VoidCallback? get _back => _busy ? null : () => Navigator.pop(context);
+
+  Widget _filePage() {
+    if (_bringing) return const StepPage(title: _bringingSaid, live: true, hasBack: false, children: []);
+    return StepPage(
+      title: 'Bring back your records',
+      back: _back,
       children: [
-        const Heading('Bring back your records'),
-        const Text('Choose your backup file, then type your ten words.'),
-        if (_said case final said?) Semantics(liveRegion: true, child: Text(said)),
-        OutlinedButton(onPressed: _busy ? null : _pick, child: const Text('Choose the file')),
-        if (_picked) ...[
-          WordsField(label: 'Recovery phrase', controller: _words, readOnly: _busy, maxLines: 5),
-          FilledButton(onPressed: _busy ? null : _bring, child: const Text('Bring them back')),
-        ],
         // Back would be no way out of a copy that stalls: Android still counts the file as being picked, and takes no other
         if (_busy)
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              _bringing
-                  ? 'Bringing back your records…'
-                  : "Waiting for the file… If it doesn't come, close Sanguity and open it again.",
-            ),
+          const Said("Waiting for the file… If it doesn't come, close Sanguity and open it again.")
+        else ...[
+          if (_said case final said?) Said(said),
+          FilledButton(
+            onPressed: _next == _Next.again ? _use : _pick,
+            child: Text(switch (_next) {
+              _Next.again => 'Try again',
+              _Next.anotherFile => 'Choose another file',
+              _ => 'Choose the file',
+            }),
           ),
+        ],
       ],
-    ),
+    );
+  }
+
+  Widget _passwordPage() => StepPage(
+    key: const ValueKey(_Next.password), // another page to a screen reader than the one before
+    title: 'This backup has a password',
+    back: _back,
+    children: [
+      AutofillGroup(
+        onDisposeAction: AutofillContextAction.cancel, // unless it opened the backup
+        child: PasswordField(label: 'Password', controller: _password, readOnly: _busy, onDone: _use),
+      ),
+      if (_said case final said?) Said(said),
+      if (_bringing) const Said(_bringingSaid),
+      FilledButton(onPressed: _busy ? null : _use, child: const Text('Open the backup')),
+    ],
   );
 }
+
+const _bringingSaid = 'Bringing back your records…';

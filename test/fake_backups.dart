@@ -1,24 +1,26 @@
 import 'dart:async';
-import 'dart:math' show max;
 
 import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/phone/phone.dart';
 
 import 'fake_phone.dart';
 
+const shortSaid = 'Use at least 12 characters. A few unrelated words are easy to remember.';
+const unreadableSaid =
+    "The password kept on this phone can't be read, so no backup was made. Set it again, or turn it off.";
+
 /// The engine's backups, as its routes_phone.py and phone_backup.py treat them, and the phone's save sheet.
 mixin FakeBackups on FakePhone {
-  /// Whether a phrase is kept, the one shown but not confirmed, the day of the last one saved,
-  /// whether it asks for one, and the file it waits to hear of.
-  bool phraseKept = false, asks = false;
-  List<String>? unconfirmed;
+  /// The password kept, and whether it can't be read; whether it asks for a backup; the day of the last one saved, and the
+  /// file it waits to hear of.
+  String? password;
+  bool passwordUnreadable = false, asks = false;
   String? savedDay, offered;
-  int phrases = 0; // how many it made; each has other words
 
   /// The day it is to the engine.
   String today = '2026-12-23';
 
-  /// What was asked of the backup's routes, with what: "POST done" and so on.
+  /// What was asked of the backup's routes, with what: "POST /done" and so on.
   final backupLog = <(String, Object?)>[];
   List<String> get backupAsked => [for (final (what, _) in backupLog) what];
 
@@ -49,46 +51,31 @@ mixin FakeBackups on FakePhone {
     return super.saveFile(path, name);
   }
 
-  /// The words of the phrase made as number [n].
-  static List<String> wordsOf(int n) => [
-    for (final word in ['apple', 'pear', 'stone', 'river', 'cloud', 'lamp', 'horse', 'paper', 'window', 'garden'])
-      n == 1 ? word : '$word$n',
-  ];
-
-  Map<String, Object?> get _backupStatus => {'phrase': phraseKept, 'saved': savedDay, 'ask': asks};
+  Map<String, Object?> get _backupStatus => {'password': password != null, 'saved': savedDay, 'ask': asks};
 
   Future<(int, Object?)> answerBackup(String what, Object? asked) async {
     backupLog.add((what, asked));
     await holds[what]?.future;
     if (refuses.remove(what) case final no?) return no;
-    const need = (409, {'detail': 'Make your recovery phrase first.'});
+    const unreadable = (409, {'detail': unreadableSaid});
     switch (what) {
       case 'GET ':
         return (200, _backupStatus);
-      case 'POST /phrase':
-        if (phraseKept) return (409, {'detail': 'You already have a recovery phrase.'});
-        unconfirmed = wordsOf(++phrases);
-        return (
-          200,
-          {
-            'words': unconfirmed,
-            'positions': [3, 7],
-          },
-        );
-      case 'POST /phrase/confirm':
-        if (phraseKept) return (409, {'detail': 'You already have a recovery phrase.'});
-        final words = unconfirmed;
-        if (words == null) return need;
-        if (asked case {'w1': final w1, 'w2': final w2} when w1 == words[2] && w2 == words[6]) {
-          phraseKept = true;
-          unconfirmed = null;
-          return (200, {'ok': true});
-        }
-        return (400, {'detail': "Those aren't the two words. Look at what you wrote down and try again."});
-      case 'GET /phrase':
-        return phraseKept ? (200, {'words': wordsOf(max(phrases, 1))}) : (404, need.$2);
+      case 'GET /password':
+        if (passwordUnreadable) return unreadable;
+        return password == null ? (404, {'detail': 'There is no password.'}) : (200, {'password': password});
+      case 'POST /password':
+        final typed = ((asked as Map)['password'] as String).trim();
+        if (typed.length < 12) return (400, {'detail': shortSaid});
+        password = typed;
+        passwordUnreadable = false;
+        return (200, _backupStatus);
+      case 'DELETE /password':
+        password = null;
+        passwordUnreadable = false;
+        return (200, _backupStatus);
       case 'POST ':
-        if (!phraseKept) return need;
+        if (passwordUnreadable) return unreadable;
         return (200, {'name': offered = 'Sanguity-backup-$today.sanguity'});
       case 'POST /done':
         final done = asked as Map;

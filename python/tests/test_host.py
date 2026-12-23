@@ -62,7 +62,7 @@ class Engine:
     def opened_with(self, key):
         return self.keys[0] == key
 
-    def restore(self, words):
+    def restore(self, password):
         self.restores += 1
         return [OTHER], False
 
@@ -97,7 +97,7 @@ class InProcess(unittest.TestCase):
         self.ask(host, id, json.dumps({"keys": b64(*(keys or [KEY]))}).encode(), port, "/host/open")
 
     def restores(self, host, id, port=1):
-        self.ask(host, id, json.dumps({"words": WORDS}).encode(), port, "/host/restore")
+        self.ask(host, id, json.dumps({"password": WORDS}).encode(), port, "/host/restore")
 
     def said(self, id, status):
         return {"id": id, "status": status, "type": "application/json"}

@@ -71,7 +71,9 @@ class CouldntOpen extends Stage {
 class Opening extends ChangeNotifier with WidgetsBindingObserver {
   /// [_openEngine] starts Python, or joins the one that runs. It's called for each try, the last engine closed first.
   Opening(this._openEngine, this._phone, this._lock) {
-    WidgetsBinding.instance.addObserver(this);
+    final binding = WidgetsBinding.instance..addObserver(this);
+    _inFront = (binding.lifecycleState ?? AppLifecycleState.resumed) == AppLifecycleState.resumed;
+    _lock.addListener(_changed);
   }
 
   final Engine Function() _openEngine;
@@ -84,11 +86,13 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
   List<String>? _openWith; // the keys, once the engine has opened with them
   List<String> _unfit = const []; // the ones that opened nothing
   KeyRead? _read; // the key, as the stage goes by it; null until then
-  String? _backupKey; // the first of a backup's that the person had the words for
+  String? _backupKey; // the first of a backup's that was brought back
   bool _kept = false; // and it opens the records that were here: to be said
   bool _unasked = false; // the lock is open without having asked, as there was no key
   bool _busy = false; // one thing at a time
   bool _cameBack = false; // to the front, meanwhile
+  late bool _inFront;
+  Completer<void>? _change;
   bool _disposed = false;
 
   Stage get stage => _stage;
@@ -119,17 +123,37 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
     }
   });
 
-  /// Brings back the backup at sanguity/tmp/incoming.sanguity with its ten [words]. Throws [EngineRefused] or
-  /// [PhoneFailed], with words for the person, if that didn't work. Otherwise the stage tells what came of it: the
-  /// backup's records, or the phone's own, if their key was there after all.
-  Future<void> useBackup(String words) async {
+  /// Brings back the backup at sanguity/tmp/incoming.sanguity, with the [password] typed if it has one. Throws
+  /// [EngineRefused] or [PhoneFailed], with words for the person, if that didn't work. Otherwise the stage tells what came
+  /// of it: the backup's records, or the phone's own, if their key was there after all.
+  ///
+  /// Asked as the app comes back from the file sheet, or behind the lock, it waits until the app is in front and open.
+  Future<void> useBackup([String? password]) async {
     if (_busy) throw EngineRefused(409, busySaid, 'busy');
-    await _alone(() => _useBackup(words));
+    await _alone(() async {
+      await _untilOpen();
+      if (!_disposed) await _useBackup(password);
+    });
+  }
+
+  /// Before that an iPhone gives no key, and the lock can't be asked again.
+  Future<void> _untilOpen() async {
+    while (!_disposed && !(_inFront && _lock.state == LockState.open)) {
+      await (_change ??= Completer()).future;
+    }
+  }
+
+  /// The app or its lock isn't as it was.
+  void _changed() {
+    _change?.complete();
+    _change = null;
   }
 
   /// An iPhone gives the key only while it's unlocked and the app is in front.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _inFront = state == AppLifecycleState.resumed;
+    _changed();
     if (state != AppLifecycleState.resumed) return;
     _busy ? _cameBack = true : _readAgain();
   }
@@ -275,7 +299,7 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
     return null;
   }
 
-  Future<void> _useBackup(String words) async {
+  Future<void> _useBackup(String? password) async {
     if (!_stage.takesBackup) return;
     final read = await _phone.readKeys();
     final old = read is KeyThere ? read.keys : const <String>[];
@@ -288,7 +312,7 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
     final bool kept;
     try {
       _openWith = null; // the engine is stopped for it
-      (:keys, :kept) = await _engine!.restore(words);
+      (:keys, :kept) = await _engine!.restore(password);
     } on EngineFailed catch (e) {
       return _show(CouldntOpen(e.said));
     }
@@ -326,6 +350,8 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
   void dispose() {
     _disposed = true;
     WidgetsBinding.instance.removeObserver(this);
+    _lock.removeListener(_changed);
+    _changed();
     _engine?.close();
     super.dispose();
   }

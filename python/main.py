@@ -84,9 +84,9 @@ def load(home, engine):
         raise
     incoming = os.path.join(home, FOLDERS["TMPDIR"], phone_backup.INCOMING)
 
-    def restore(words):
+    def restore(password):
         os.stat(incoming)   # first: without a file the engine would clear a restore that waits to be opened
-        return phone_backup.restore(incoming, words)
+        return phone_backup.restore(incoming, password)
     return types.SimpleNamespace(
         app=main.app, holds_records=phone.holds_records, folder_holds=phone.folder_holds,
         restored_waiting=phone_backup.restored_waiting, before_start=phone_backup.before_start, restore=restore,

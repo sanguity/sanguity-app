@@ -15,7 +15,13 @@ void main() {
   late FakeAsker asker;
   late Lock lock;
 
-  Future<void> show(WidgetTester tester, {List<String> names = const ['Zoë'], File? settings, bool hasLock = true, bool kept = false}) async {
+  Future<void> show(
+    WidgetTester tester, {
+    List<String> names = const ['Zoë'],
+    File? settings,
+    bool hasLock = true,
+    bool kept = false,
+  }) async {
     await appIs(AppLifecycleState.resumed);
     asker = FakeAsker()..hasLock = hasLock;
     lock = newLock(asker, null, settings);
@@ -54,7 +60,7 @@ void main() {
     await show(tester, kept: true);
     expect(
       find.text(
-        "Your recovery phrase opened the records that were already on this phone, so the backup didn't replace them. To "
+        "This backup opened the records that were already on this phone, so it didn't replace them. To "
         'use the backup instead, remove Sanguity from this phone, install it again, and bring the backup back. '
         'That deletes the records on this phone, which may be newer than the backup.',
       ),

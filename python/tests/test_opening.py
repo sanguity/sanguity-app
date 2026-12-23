@@ -1,12 +1,15 @@
 """Opening the engine and restoring: requests that come together, over test_host.py's made-up engine, then main.py with the
 real engine, each time in a process and folder of its own (phone.py). Fictional names only."""
-import asyncio, contextlib, errno, io, json, os, queue, shutil, signal, sqlite3, tempfile, threading, time, unittest
+import asyncio, contextlib, errno, io, json, os, queue, shutil, signal, sqlite3, tempfile, threading, time, unicodedata
+import unittest
 from unittest import mock
 
 from phone import PYTHON, Phone
 from test_host import KEY, OTHER, READY, WAIT, WORDS, Engine, InProcess, MadeUp, b64, loaded   # it finds phone_host
 from phone_host import (BROKE_SAID, FAILED_SAID, NEWER_RECORDS_SAID, NO_KEY_SAID, NO_ROOM_SAID, NO_SPACE_SAID,
                         NOT_RESTORED_SAID, OPEN_RECORDS_SAID, RESTORE_BUSY_SAID)
+
+PASSWORD = "Zoë keeps 3 blue spoons"
 
 
 class OneAtATime(InProcess):
@@ -246,7 +249,7 @@ class OneAtATime(InProcess):
         host = self.loaded(engine)
         self.addCleanup(lambda: self.assertNotIn(b64(KEY)[0][:8], self.err.getvalue()))
         bad = [b"", b"Ben {", b"[1]", b"\xff", b"[" * 100000, b'{"keys": 3}', b'{"keys": [3]}', b'{"keys": ["Ben"]}',
-               b'{"keys": ["\\ud800"]}', b'{"words": 3}', b'{"words": ["Ben"]}', b'{"words": null}']
+               b'{"keys": ["\\ud800"]}', b'{"password": 3}', b'{"password": ["Ben"]}', b'{"password": false}', b'{}']
         for n, body in enumerate(bad):
             self.ask(host, n, body, path="/host/open")
             self.assertEqual(self.answers(1)[0], {n: (503, {"detail": FAILED_SAID, "why": "failed", "restored": False})}, body[:20])
@@ -263,21 +266,29 @@ class OneAtATime(InProcess):
                 self.said = said
                 self.__dict__.update(has)
         for error, status, answer in (
-                (Said("Word 3.", why="words"), 400, {"detail": "Word 3.", "why": "words"}),
+                (Said("Not that.", why="password"), 400, {"detail": "Not that.", "why": "password"}),
                 (Said("Not one.", why="file"), 400, {"detail": "Not one.", "why": "file"}),
                 (Said("Newer.", why="newer"), 400, {"detail": "Newer.", "why": "newer"}),
                 (Said("3 GB.", status=507), 507, {"detail": "3 GB."}),
                 (OSError(errno.ENOSPC, WORDS), 507, {"detail": NO_ROOM_SAID}),
                 (OSError(errno.EIO, WORDS), 500, {"detail": NOT_RESTORED_SAID}),
                 (SystemExit(WORDS), 500, {"detail": NOT_RESTORED_SAID})):
-            def restore(words, error=error):
+            def restore(password, error=error):
                 raise error
             self.restores(self.loaded(Engine(restore=restore)), 1)
             self.assertEqual(self.answers(1)[0], {1: (status, answer)})
 
+    def test_the_password_reaches_the_engine_as_typed_or_as_none(self):
+        engine = Engine(restore=mock.Mock(return_value=([OTHER], False)))
+        host = self.loaded(engine)
+        for n, typed in enumerate((None, "", " Zoe\u0308 and 3 spoons ")):
+            self.ask(host, n, json.dumps({"password": typed}).encode(), path="/host/restore")
+            self.assertEqual(self.answers(1)[0], {n: (200, {"keys": b64(OTHER), "kept": False})})
+        self.assertEqual(engine.restore.mock_calls, [mock.call(None), mock.call(""), mock.call(" Zoe\u0308 and 3 spoons ")])
+
     def test_a_restore_says_whether_the_records_here_were_kept(self):
         for kept in (True, False):
-            self.restores(self.loaded(Engine(restore=lambda words: ([OTHER, KEY], kept))), 1)
+            self.restores(self.loaded(Engine(restore=lambda password: ([OTHER, KEY], kept))), 1)
             self.assertEqual(self.answers(1)[0], {1: (200, {"keys": b64(OTHER, KEY), "kept": kept})})
 
     def test_a_refused_open_says_whether_a_restore_is_there_now(self):   # not as it was before
@@ -368,7 +379,8 @@ class Opening(unittest.TestCase):
         if phone.process.poll() is None:
             phone.kill()
         said = "".join(phone.err + phone.out)
-        for secret in (home, "Ben", *b64(KEY, OTHER), KEY.decode(), OTHER.decode(), KEY.hex(), "Traceback"):
+        for secret in (home, "Ben", PASSWORD, "Fairweather", *b64(KEY, OTHER), KEY.decode(), OTHER.decode(), KEY.hex(),
+                       "Traceback"):
             self.assertNotIn(secret, said)
 
     def loaded(self, home, first="", **there):
@@ -470,52 +482,69 @@ class Opening(unittest.TestCase):
     def database(self, home):
         return os.path.join(home, "sanguity", "data", "sanguity.db")
 
-    def backed_up(self):
-        """A backup of a phone with a profile, Zoë, whose key is OTHER: (the file, its words)."""
+    def backed_up(self, password=None):
+        """A backup of a phone with a profile, Zoë, whose key is OTHER."""
         home = self.folder()
         phone = self.ready(home, keys=(OTHER,))
         self.assertEqual(phone.ask("POST", "/api/profiles", {"name": "Zoë"})[0], 200)
-        made = phone.ask("POST", "/api/phone/backup/phrase")[1]
-        w1, w2 = (made["words"][n - 1] for n in made["positions"])
-        self.assertEqual(phone.ask("POST", "/api/phone/backup/phrase/confirm", {"w1": w1, "w2": w2})[0], 200)
+        if password:
+            self.assertEqual(phone.ask("POST", "/api/phone/backup/password", {"password": password})[0], 200)
         status, file = phone.ask("POST", "/api/phone/backup")
         self.assertEqual(status, 200, file)
         phone.kill()
-        return os.path.join(home, "sanguity", "tmp", "backup", file["name"]), made["words"]
+        return os.path.join(home, "sanguity", "tmp", "backup", file["name"])
 
     def incoming(self, home, file):
         """The app's copy of the file picked, where the host looks for it."""
         return shutil.copy(file, os.path.join(home, "sanguity", "tmp", "incoming.sanguity"))
 
-    def restore(self, phone, words):
-        return phone.ask("POST", "/host/restore", {"words": " ".join(words)})
+    def restore(self, phone, password=None):
+        return phone.ask("POST", "/host/restore", {"password": password})
 
     def test_back_up_restore_on_an_empty_phone_and_compare(self):
-        (file, words), home = self.backed_up(), self.folder()
+        file, home = self.backed_up(), self.folder()
         phone = self.loaded(home)
         self.incoming(home, file)
-        self.assertEqual(self.restore(phone, words), (200, {"keys": b64(OTHER), "kept": False}))
+        self.assertEqual(self.restore(phone), (200, {"keys": b64(OTHER), "kept": False}))
         self.assertEqual(phone.told, [])   # it was never open
         # the same again, with the file gone, takes nothing back
-        self.assertEqual(self.restore(phone, words), (500, {"detail": NOT_RESTORED_SAID}))
+        self.assertEqual(self.restore(phone), (500, {"detail": NOT_RESTORED_SAID}))
         phone.kill()   # the keys kept, and not opened yet
         phone = self.ready(home, keys=(OTHER,), restored=True)
         self.assertEqual(self.names(phone), ["Zoë"])
-        self.assertEqual(phone.ask("GET", "/api/phone/backup/phrase"), (200, {"words": words}))
+        self.assertFalse(phone.ask("GET", "/api/phone/backup")[1]["password"])
         phone.kill()
         self.quiet(phone)
         self.loaded(home, records=True)
 
+    def test_a_backup_with_a_password(self):
+        file, home = self.backed_up(PASSWORD), self.folder()
+        phone = self.loaded(home)
+        self.incoming(home, file)
+        for typed, said in ((None, "This backup has a password."), ("", "This backup has a password."),
+                            (PASSWORD.lower(), "That password doesn't open this backup. Capital letters and spaces count.")):
+            self.assertEqual(self.restore(phone, typed), (400, {"detail": said, "why": "password"}))
+        # as another kind of phone types it: the accent apart, and a space after it
+        typed = unicodedata.normalize("NFD", PASSWORD) + " "
+        self.assertNotEqual(typed.strip(), PASSWORD)
+        self.assertEqual(self.restore(phone, typed), (200, {"keys": b64(OTHER), "kept": False}))
+        self.assertEqual(phone.open(OTHER), (200, {}))
+        self.assertEqual(self.names(phone), ["Zoë"])
+        self.assertEqual(phone.ask("GET", "/api/phone/backup/password"), (200, {"password": PASSWORD}))
+        self.assertIs(phone.ask("DELETE", "/api/phone/backup/password")[1]["password"], False)
+        phone.kill()
+        self.quiet(phone)
+
     def test_restore_after_a_refused_name(self):
-        (file, words), home = self.backed_up(), self.folder()
+        file, home = self.backed_up(PASSWORD), self.folder()
         phone = self.ready(home)
         self.assertEqual(phone.ask("POST", "/api/profiles", {"name": ""})[0], 400)
         self.incoming(home, file)
         phone.told.clear()
-        self.assertEqual(self.restore(phone, words[1:] + words[:1])[0], 400)   # wrong words, and it's still there
+        self.assertEqual(self.restore(phone)[1]["why"], "password")   # and the file is still there
         self.assertEqual(phone.told, [loaded()])
         self.assertEqual(phone.ask("GET", "/api/me")[0], 500)   # so it isn't open
-        self.assertEqual(self.restore(phone, words), (200, {"keys": b64(OTHER), "kept": False}))
+        self.assertEqual(self.restore(phone, PASSWORD), (200, {"keys": b64(OTHER), "kept": False}))
         self.assertEqual(phone.open(OTHER, KEY), (200, {}))   # the same process, started again
         self.assertEqual(self.names(phone), ["Zoë"])
         self.assertEqual(phone.ask("POST", "/api/profiles", {"name": "Ben"})[0], 200)
@@ -523,43 +552,43 @@ class Opening(unittest.TestCase):
         self.assertEqual(sorted(self.names(self.ready(home, keys=(OTHER, KEY), records=True))), ["Ben", "Zoë"])
 
     def test_restore_after_the_last_profile_was_deleted(self):
-        (file, words), home = self.backed_up(), self.folder()
+        file, home = self.backed_up(), self.folder()
         phone = self.ready(home)
         phone.ask("POST", "/api/profiles", {"name": "Ben"})
         self.incoming(home, file)
-        self.assertEqual(self.restore(phone, words)[0], 409)
+        self.assertEqual(self.restore(phone)[0], 409)
         with contextlib.closing(sqlite3.connect(self.database(home), isolation_level=None)) as db:
             db.execute("DELETE FROM profiles")   # its folder stays, as when a deletion is stopped part-way
-        self.assertEqual(self.restore(phone, words), (200, {"keys": b64(OTHER), "kept": False}))
+        self.assertEqual(self.restore(phone), (200, {"keys": b64(OTHER), "kept": False}))
         self.assertEqual(phone.open(OTHER, KEY), (200, {}))
         self.assertEqual(self.names(phone), ["Zoë"])
 
     def test_restore_over_open_records_is_refused(self):
-        (file, words), home = self.backed_up(), self.folder()
+        file, home = self.backed_up(), self.folder()
         phone = self.ready(home)
         phone.ask("POST", "/api/profiles", {"name": "Ben"})
         copy = self.incoming(home, file)
         phone.told.clear()
-        self.assertEqual(self.restore(phone, words), (409, {"detail": OPEN_RECORDS_SAID}))
+        self.assertEqual(self.restore(phone), (409, {"detail": OPEN_RECORDS_SAID}))
         self.assertEqual((self.names(phone), phone.told), (["Ben"], []))   # still open
         self.assertTrue(os.path.exists(copy))
         phone.kill()
         self.assertEqual(self.names(self.ready(home, records=True)), ["Ben"])
 
     def test_restore_where_the_key_is_gone(self):
-        (file, words), home = self.backed_up(), self.folder()
+        file, home = self.backed_up(), self.folder()
         phone = self.ready(home)
         phone.ask("POST", "/api/profiles", {"name": "Ben"})
         phone.kill()
         phone = self.loaded(home, records=True)
         self.refused(phone, NO_KEY_SAID, "key", OTHER)
         self.incoming(home, file)
-        self.assertEqual(self.restore(phone, words), (200, {"keys": b64(OTHER), "kept": False}))
+        self.assertEqual(self.restore(phone), (200, {"keys": b64(OTHER), "kept": False}))
         self.assertEqual(phone.open(OTHER), (200, {}))
         self.assertEqual(self.names(phone), ["Zoë"])
 
     def test_a_backup_of_the_records_here_does_not_replace_newer_ones(self):   # only the key was lost
-        file, words = self.backed_up()
+        file = self.backed_up()
         home = os.path.abspath(os.path.join(file, *[".."] * 4))
         file = shutil.copy(file, self.folder())   # the next start clears the first
         phone = self.ready(home, keys=(OTHER,), records=True)
@@ -568,28 +597,28 @@ class Opening(unittest.TestCase):
         phone = self.loaded(home, records=True)
         self.refused(phone, NO_KEY_SAID, "key", KEY)
         self.incoming(home, file)
-        self.assertEqual(self.restore(phone, words), (200, {"keys": b64(OTHER), "kept": True}))
+        self.assertEqual(self.restore(phone), (200, {"keys": b64(OTHER), "kept": True}))
         self.assertEqual(phone.open(OTHER, KEY), (200, {}))
         self.assertEqual(sorted(self.names(phone)), ["Ben", "Zoë"])
         phone.kill()
         self.loaded(home, records=True)
 
     def test_stopped_as_it_restores_or_opens_it_has_the_old_or_the_restored(self):
-        (file, words), first = self.backed_up(), self.folder()
+        file, first = self.backed_up(), self.folder()
         phone = self.ready(first)
         phone.ask("POST", "/api/profiles", {"name": "Ben"})
         phone.kill()
         kill = KILLS.format(event="open", path="/archive", times=1)
         phone = self.loaded(first, kill, records=True)
         self.incoming(first, file)
-        phone.send("POST", "/host/restore", {"words": " ".join(words)})
+        phone.send("POST", "/host/restore", {"password": None})
         self.assertEqual(phone.end(), -signal.SIGKILL)
         phone = self.ready(first, records=True)
         self.assertEqual(self.names(phone), ["Ben"])
         phone.kill()
         phone = self.loaded(first, records=True)
         self.incoming(first, file)
-        self.assertEqual(self.restore(phone, words)[0], 200)
+        self.assertEqual(self.restore(phone)[0], 200)
         phone.kill()
         for n in (1, 2, 3):   # each time a folder takes another's place, or goes
             home = os.path.join(self.folder(), "home")
@@ -606,44 +635,46 @@ class Opening(unittest.TestCase):
             phone.kill()
 
     def test_files_that_cannot_be_restored(self):
-        (file, words), home = self.backed_up(), self.folder()
+        file, home = self.backed_up(), self.folder()
         phone = self.loaded(home)
         with open(file, "rb") as f:
             whole = f.read()
-        for bad in (b"", b"Ben", whole[:-100], whole[:1000] + b"Ben" + whole[1003:], os.urandom(5000)):
+        for why, bad in (("file", b""), ("file", b"Ben"), ("file", whole[:-100]), ("file", os.urandom(5000)),
+                         ("file", whole[:1000] + b"Ben" + whole[1003:]),
+                         ("file", whole[:-1] + b"1"), ("newer", whole[:-1] + b"3")):   # a test version's, a later one's
             with open(self.incoming(home, file), "wb") as f:
                 f.write(bad)
-            status, said = self.restore(phone, words)
-            self.assertEqual((status, said["why"]), (400, "file"), said)
+            status, said = self.restore(phone)
+            self.assertEqual((status, said["why"]), (400, why), said)
         os.remove(os.path.join(home, "sanguity", "tmp", "incoming.sanguity"))
-        self.assertEqual(self.restore(phone, words), (500, {"detail": NOT_RESTORED_SAID}))   # no file at all
+        self.assertEqual(self.restore(phone), (500, {"detail": NOT_RESTORED_SAID}))   # no file at all
         self.assertEqual(phone.open(KEY), (200, {}))
         self.assertEqual(self.names(phone), [])
 
     def test_frames_are_answered_while_a_restore_runs(self):
-        (file, words), home, stops = self.backed_up(), self.folder(), self.folder()
+        file, home, stops = self.backed_up(), self.folder(), self.folder()
         begun, go = os.path.join(stops, "begun"), os.path.join(stops, "go")
         phone = self.loaded(home, WAITS.format(begun=begun, go=go))
         self.incoming(home, file)
-        restoring = phone.send("POST", "/host/restore", {"words": " ".join(words)})
+        restoring = phone.send("POST", "/host/restore", {"password": None})
         end = time.monotonic() + WAIT
         while not os.path.exists(begun):
             self.assertLess(time.monotonic(), end)
             time.sleep(0.01)
         self.assertEqual(phone.ask("GET", "/api/me"), (500, {"detail": BROKE_SAID}))
         opening = phone.send("POST", "/host/open", {"keys": b64(OTHER)})   # waits
-        self.assertEqual(self.restore(phone, words), (409, {"detail": RESTORE_BUSY_SAID, "why": "busy"}))
+        self.assertEqual(self.restore(phone), (409, {"detail": RESTORE_BUSY_SAID, "why": "busy"}))
         open(go, "w").close()
         self.assertEqual(phone.answer(restoring), (200, {"keys": b64(OTHER), "kept": False}))
         self.assertEqual(phone.answer(opening), (200, {}))
         self.assertEqual(self.names(phone), ["Zoë"])
 
     def test_a_new_screen_during_a_restore_opens_what_was_there(self):   # it never heard of the backup's keys
-        (file, words), home, stops = self.backed_up(), self.folder(), self.folder()
+        file, home, stops = self.backed_up(), self.folder(), self.folder()
         begun, go = os.path.join(stops, "begun"), os.path.join(stops, "go")
         phone = self.loaded(home, WAITS.format(begun=begun, go=go))
         self.incoming(home, file)
-        phone.send("POST", "/host/restore", {"words": " ".join(words)})
+        phone.send("POST", "/host/restore", {"password": None})
         end = time.monotonic() + WAIT
         while not os.path.exists(begun):
             self.assertLess(time.monotonic(), end)
@@ -655,23 +686,23 @@ class Opening(unittest.TestCase):
         self.assertEqual(phone.answer(opening), (200, {}))
         self.assertEqual(self.names(phone), [])
 
-    def test_no_key_word_or_path_is_in_the_log(self):   # and see over(), after each of the others
-        (file, words), home = self.backed_up(), self.folder()
+    def test_no_key_password_or_path_is_in_the_log(self):   # and see over(), after each of the others
+        file, home = self.backed_up(PASSWORD), self.folder()
         phone = self.loaded(home)
         self.incoming(home, file)
-        for said in (words[:9], [*words[:9], "Fairweather"], words[::-1], []):
-            status, answer = self.restore(phone, said)
-            self.assertEqual((status, answer["why"]), (400, "words"))
+        for typed in ("Fairweather", PASSWORD[1:], "", "Fairweather\ud800", "Fairweather" * 10000):
+            status, answer = self.restore(phone, typed)
+            self.assertEqual((status, answer["why"]), (400, "password"), typed[:20])
             self.assertNotIn("Fairweather", answer["detail"])
         for path in ("open", "restore"):
             for body in (b"", b"{" + b64(KEY)[0].encode(),
-                         json.dumps({"words": words, "keys": [words[0], *b64(KEY)]}).encode(),
+                         json.dumps({"password": [PASSWORD], "keys": [PASSWORD, *b64(KEY)]}).encode(),
                          json.dumps({"keys": b64(KEY, KEY)}).encode(), json.dumps({"keys": b64(KEY[1:])}).encode(),
                          json.dumps({"keys": b64(*(bytes([n]) * 32 for n in range(65)))}).encode()):
                 self.assertIn(phone.ask("POST", "/host/" + path, body)[0], (500, 503))
-        self.assertEqual(self.restore(phone, words)[0], 200)
+        self.assertEqual(self.restore(phone, PASSWORD)[0], 200)
         self.assertEqual(phone.open(OTHER), (200, {}))
-        self.assertEqual(self.restore(phone, words)[0], 409)
+        self.assertEqual(self.restore(phone, PASSWORD)[0], 409)
         phone.kill()
         self.assertEqual(len(phone.out), 1)
         for line in phone.err:

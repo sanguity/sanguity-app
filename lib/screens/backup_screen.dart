@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../backup.dart';
@@ -5,10 +6,10 @@ import '../engine/engine.dart';
 import '../lock/lock.dart';
 import '../phone/phone.dart';
 import 'page.dart';
-import 'words_field.dart';
+import 'password_field.dart';
 
 /// Home with its part about backups, and in its place the screens on the way to one. They aren't pages over it, so that none
-/// is left behind when the words have to go.
+/// is left behind when the password has to go.
 class BackupScreen extends StatefulWidget {
   const BackupScreen({
     super.key,
@@ -54,6 +55,17 @@ class _BackupScreenState extends State<BackupScreen> {
     super.dispose();
   }
 
+  bool _asking = false;
+
+  /// The password's switch, turned off: asks first.
+  Future<void> _turnOff() async {
+    if (_asking) return; // a second tap, before the question is there
+    _asking = true;
+    final sure = await _sureToTurnOff(context);
+    _asking = false;
+    if (sure && mounted) await _backup.dropPassword();
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _backup,
@@ -65,10 +77,18 @@ class _BackupScreenState extends State<BackupScreen> {
           if (!popped) _backup.back();
         },
         child: switch (step) {
-          AtHome() => widget.home(_AtHome(_backup, widget.now())),
-          ShowsPhrase() => _Phrase(_backup, step, key: ObjectKey(step)),
-          AsksWords() => _TwoWords(_backup, step, key: ObjectKey(step)),
-          Making(:final canStop) => _Page(
+          AtHome() => widget.home(_AtHome(_backup, widget.now(), turnOff: _turnOff)),
+          ShowsPassword(:final password) => StepPage(
+            key: ObjectKey(step),
+            title: 'Your password',
+            back: _backup.back,
+            children: [
+              Text(password, style: Theme.of(context).textTheme.titleLarge),
+              OutlinedButton(onPressed: _backup.changePassword, child: const Text('Change it')),
+            ],
+          ),
+          SetsPassword(:final another) => _NewPassword(_backup, another: another, key: ObjectKey(step)),
+          Making(:final canStop) => StepPage(
             title: 'Making your backup…',
             live: true,
             hasBack: false,
@@ -80,58 +100,13 @@ class _BackupScreenState extends State<BackupScreen> {
   );
 }
 
-/// Named as a page is, so a screen reader says it when it comes.
-class _Page extends StatelessWidget {
-  const _Page({required this.title, this.live = false, this.hasBack = true, this.back, required this.children});
-  final String title;
-
-  /// Whether it's news, to be read out as it comes.
-  final bool live;
-
-  /// Whether there's a way back: an iPhone has no Back of its own.
-  final bool hasBack;
-
-  /// null: not just now.
-  final VoidCallback? back;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    scopesRoute: true,
-    namesRoute: true,
-    explicitChildNodes: true,
-    label: title,
-    child: PlainPage(
-      bar: hasBack
-          ? AppBar(
-              // Not a BackButton: without onPressed that goes back by itself
-              leading: IconButton(
-                onPressed: back,
-                icon: const BackButtonIcon(),
-                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-              ),
-            )
-          : null,
-      children: [
-        Semantics(liveRegion: live, child: Heading(title)),
-        ...children,
-      ],
-    ),
-  );
-}
-
-class _Said extends StatelessWidget {
-  const _Said(this.text);
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Semantics(liveRegion: true, child: Text(text));
-}
-
 class _AtHome extends StatelessWidget {
-  const _AtHome(this.backup, this.today);
+  const _AtHome(this.backup, this.today, {required this.turnOff});
   final Backup backup;
   final DateTime today;
+
+  /// The password, once they're sure.
+  final VoidCallback turnOff;
 
   @override
   Widget build(BuildContext context) {
@@ -152,17 +127,27 @@ class _AtHome extends StatelessWidget {
                   : 'There are new records since your last backup.',
             ),
         ],
-        if (backup.unfinished) const _Said(unfinishedSaid),
-        if (backup.stillSaving) const _Said(stillSavingSaid),
-        if (backup.said case final said?) _Said(said),
+        if (backup.unfinished) const Said(unfinishedSaid),
+        if (backup.stillSaving) const Said(stillSavingSaid),
+        if (backup.said case final said?) Said(said),
         if (backup.justSaved case final day?)
-          _Said(
+          Said(
             "Saved on ${_said(day, today)}. Sanguity can't see whether the file is still there, so keep it somewhere "
             'safe.',
           ),
+        if (status != null) Text(status.password ? onlyWithSaid : anyoneSaid),
         FilledButton(onPressed: free && !backup.stillSaving ? backup.make : null, child: const Text('Make a backup')),
-        if (status?.phrase ?? false)
-          OutlinedButton(onPressed: free ? backup.showPhrase : null, child: const Text('Show my recovery phrase')),
+        if (status != null)
+          SwitchListTile(
+            value: status.password,
+            onChanged: free ? (on) => on ? backup.addPassword() : turnOff() : null,
+            title: const Text('Add a password'),
+            subtitle: const Text('Off by default. Your backups then open only with it.'),
+            contentPadding: EdgeInsets.zero,
+          ),
+        if (backup.justSet) const Said('New backups open only with your password.'),
+        if (status?.password ?? false)
+          OutlinedButton(onPressed: free ? backup.showPassword : null, child: const Text('Show my password')),
       ],
     );
   }
@@ -177,39 +162,17 @@ const _months = [
 String _said(DateTime day, DateTime today) =>
     '${day.day} ${_months[day.month - 1]}${day.year == today.year ? '' : ' ${day.year}'}';
 
-class _Phrase extends StatelessWidget {
-  const _Phrase(this.backup, this.phrase, {super.key});
+/// Where the password is typed, twice: the first, or another one. What's typed is only in its fields.
+class _NewPassword extends StatefulWidget {
+  const _NewPassword(this.backup, {super.key, required this.another});
   final Backup backup;
-  final ShowsPhrase phrase;
+  final bool another;
 
   @override
-  Widget build(BuildContext context) => _Page(
-    title: 'Your recovery phrase',
-    back: backup.back,
-    children: [
-      if (phrase.said case final said?) Text(said),
-      const Text(
-        'These ten words are the only way to open your backups. Write them down and keep them away from this phone. '
-        'Nobody can open a backup without them, not even the people who make Sanguity.',
-      ),
-      for (final (i, word) in phrase.words.indexed)
-        Text('${i + 1}. $word', style: Theme.of(context).textTheme.titleMedium),
-      if (phrase.positions != null)
-        FilledButton(onPressed: backup.written, child: const Text("I've written them down")),
-    ],
-  );
+  State<_NewPassword> createState() => _NewPasswordState();
 }
 
-class _TwoWords extends StatefulWidget {
-  const _TwoWords(this.backup, this.asked, {super.key});
-  final Backup backup;
-  final AsksWords asked;
-
-  @override
-  State<_TwoWords> createState() => _TwoWordsState();
-}
-
-class _TwoWordsState extends State<_TwoWords> {
+class _NewPasswordState extends State<_NewPassword> {
   final _one = TextEditingController(), _two = TextEditingController();
 
   @override
@@ -219,22 +182,64 @@ class _TwoWordsState extends State<_TwoWords> {
     super.dispose();
   }
 
-  void _check() => widget.backup.confirm(_one.text, _two.text);
+  void _save() => widget.backup.savePassword(
+    _one.text,
+    _two.text,
+    taken: TextInput.finishAutofillContext, // a password manager may keep it
+  );
 
   @override
   Widget build(BuildContext context) {
     final backup = widget.backup, free = backup.isFree;
-    final [one, two] = widget.asked.positions;
-    return _Page(
-      title: 'Type words $one and $two',
+    return StepPage(
+      title: widget.another ? 'Change your password' : 'Add a password',
       back: free ? backup.back : null,
       children: [
-        if (backup.said case final said?) _Said(said),
-        WordsField(label: 'Word $one', controller: _one, readOnly: !free, last: false),
-        WordsField(label: 'Word $two', controller: _two, readOnly: !free, onDone: _check),
-        FilledButton(onPressed: free ? _check : null, child: const Text('Check')),
-        OutlinedButton(onPressed: free ? backup.showAgain : null, child: const Text('Show the words again')),
+        const Text(
+          "You'll type it to open a backup on another phone. It can't be reset: if you forget it and lose this phone, "
+          'nobody can open the backup.',
+        ),
+        if (backup.status?.saved != null)
+          Text(
+            widget.another
+                ? "Backups you've already saved still open only with the one they were made with."
+                : "Backups you've already saved still open without it.",
+          ),
+        AutofillGroup(
+          onDisposeAction: AutofillContextAction.cancel, // unless it was saved
+          child: Column(
+            spacing: 16,
+            children: [
+              PasswordField(
+                label: 'Password',
+                controller: _one,
+                makesNew: true,
+                help: 'At least 12 characters',
+                readOnly: !free,
+                last: false,
+              ),
+              PasswordField(label: 'The same again', controller: _two, makesNew: true, readOnly: !free, onDone: _save),
+            ],
+          ),
+        ),
+        if (backup.said case final said?) Said(said),
+        FilledButton(onPressed: free ? _save : null, child: const Text('Save')),
       ],
     );
   }
 }
+
+Future<bool> _sureToTurnOff(BuildContext context) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: const Text('Turn off the password?'),
+        content: const Text("New backups will open without it. The ones you've already saved still need it."),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Turn it off')),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep it')),
+        ],
+      ),
+    ) ??
+    false;

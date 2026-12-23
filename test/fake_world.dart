@@ -9,6 +9,9 @@ import 'fake_backups.dart';
 import 'fake_channel.dart';
 import 'fake_phone.dart';
 
+const needsSaid = 'This backup has a password.';
+const wrongSaid = "That password doesn't open this backup. Capital letters and spaces count.";
+
 /// Records in one folder on the phone, sealed with [key]. A restored backup's are [unopened] until a start finished.
 class Kept {
   Kept(this.key, this.names, {this.unopened = false});
@@ -26,9 +29,10 @@ class World extends FakePhone with FakeBackups {
   /// The records' folder, a backup brought back that waits to be opened, and what was moved aside for it.
   Kept? data, waiting, replaced;
 
-  /// The app's copy of the file to restore; [fileNames] and [fileKeys] are what's in it, and "right" are its words.
-  /// With [foreign] it isn't a backup at all.
+  /// The app's copy of the file to restore; [fileNames] and [fileKeys] are what's in it, and [filePassword] what opens it,
+  /// if it has one. With [foreign] it isn't a backup at all.
   bool incoming = false, foreign = false;
+  String? filePassword;
   List<String> fileNames = ['Ben'], fileKeys = [newKey()];
 
   /// Why the next opening fails, each once: before anything is moved, or, with a "!", once a restore is in its place.
@@ -130,7 +134,8 @@ class World extends FakePhone with FakeBackups {
     return incoming = picks;
   }
 
-  Future<(int, Object?)> _answer(_WorldChannel screen, String path, bool post, Object? asked) async {
+  Future<(int, Object?)> _answer(_WorldChannel screen, String method, String path, Object? asked) async {
+    final post = method == 'POST';
     await step('$path${post ? '' : '?'}');
     switch (path) {
       case '/host/open':
@@ -139,13 +144,13 @@ class World extends FakePhone with FakeBackups {
         if (answer.$1 == 200) screen.say({'event': 'ready', 'engine': 'abc'});
         return answer;
       case '/host/restore':
-        final answer = _restore(screen, (asked as Map)['words'] as String);
+        final answer = _restore(screen, (asked as Map)['password'] as String?);
         await step('restore: ${answer.$1}');
         return answer;
     }
     if (openKey == null) return (500, {'detail': brokeSaid});
     const backup = '/api/phone/backup';
-    if (path.startsWith(backup)) return answerBackup('${post ? 'POST' : 'GET'} ${path.substring(backup.length)}', asked);
+    if (path.startsWith(backup)) return answerBackup('$method ${path.substring(backup.length)}', asked);
     if (post) {
       if (noProfile case final no?) {
         noProfile = null;
@@ -170,7 +175,11 @@ class World extends FakePhone with FakeBackups {
   (int, Object?) _open(List<String> keys) {
     (int, Object?) no(String why) => (
       503,
-      {'detail': {'space': noSpaceSaid, 'key': noKeySaid, 'newer': newerRecordsSaid}[why] ?? failedSaid, 'why': why, 'restored': _restored},
+      {
+        'detail': {'space': noSpaceSaid, 'key': noKeySaid, 'newer': newerRecordsSaid}[why] ?? failedSaid,
+        'why': why,
+        'restored': _restored,
+      },
     );
     if (openKey != null) return openKey == keys.first ? (200, {}) : no('failed');
     final fails = opensFail.isEmpty ? '' : opensFail.removeAt(0);
@@ -196,15 +205,18 @@ class World extends FakePhone with FakeBackups {
     return (200, {});
   }
 
-  (int, Object?) _restore(_WorldChannel screen, String words) {
+  (int, Object?) _restore(_WorldChannel screen, String? password) {
     if (openKey != null) {
       if (data!.names.isNotEmpty) return (409, {'detail': 'This phone already has records.'});
       openKey = null;
       screen.tell();
     }
     if (!incoming) return (500, {'detail': 'The backup could not be brought back.'});
-    if (words != 'right') return (400, {'detail': 'Word 3 is not one.', 'why': 'words'});
     if (foreign) return (400, {'detail': 'Not a backup.', 'why': 'file'});
+    if (filePassword != null && password != filePassword) {
+      final said = (password ?? '').isEmpty ? needsSaid : wrongSaid;
+      return (400, {'detail': said, 'why': 'password'});
+    }
     incoming = false;
     // The person's own are the ones moved aside, while what's in the folder was brought back and hasn't opened
     final aside = data == null || data!.unopened || data!.names.isEmpty, own = aside ? replaced : data;
@@ -238,7 +250,7 @@ class _WorldChannel extends FakeChannel {
   Future<void> _answer((Map<String, Object?>, Uint8List) request) async {
     final (head, body) = request;
     final asked = body.isEmpty ? null : jsonDecode(utf8.decode(body));
-    final (status, said) = await world._answer(this, head['path'] as String, head['method'] == 'POST', asked);
+    final (status, said) = await world._answer(this, head['method'] as String, head['path'] as String, asked);
     if (!closed) answer(head['id'], status, said);
   }
 }

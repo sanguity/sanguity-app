@@ -80,14 +80,26 @@ void main() {
         world.incoming = true;
         expect(again ? await usesBackup() : await starts(), isNull);
         expect(opening.stage, home([again ? 'Ben' : 'Zoë']));
-        expect([kept(), world.waiting], [[world.data!.key], null]);
+        expect(
+          [kept(), world.waiting],
+          [
+            [world.data!.key],
+            null,
+          ],
+        );
       }
     });
 
     test("none of the phone's keys fits: No key", () async {
       holds(['Zoë'], read: KeyThere([other, old]));
       expect(await opens(), isA<NoKey>());
-      expect([kept(), world.data!.names], [[other, old], ['Zoë']]);
+      expect(
+        [kept(), world.data!.names],
+        [
+          [other, old],
+          ['Zoë'],
+        ],
+      );
     });
 
     for (final (why, said) in [('space', noSpaceSaid), ('newer', newerRecordsSaid), ('failed', failedSaid)]) {
@@ -167,7 +179,14 @@ void main() {
       world.leftovers = true;
       expect(await opens(), isA<Welcome>());
       expect(await starts(), isNull);
-      expect([opening.stage, kept(), keeps()], [home(['Zoë']), [key], 0]);
+      expect(
+        [opening.stage, kept(), keeps()],
+        [
+          home(['Zoë']),
+          [key],
+          0,
+        ],
+      );
     });
 
     test('names that are not an answer', () async {
@@ -234,14 +253,26 @@ void main() {
         'profile',
         '/api/me?',
       ]);
-      expect([kept(), world.data!.key], [[world.openKey], world.openKey]);
+      expect(
+        [kept(), world.data!.key],
+        [
+          [world.openKey],
+          world.openKey,
+        ],
+      );
     });
 
     test('two at once: one key, one profile', () async {
       await opens();
       unawaited(opening.start('Zoë'));
       expect(await starts(), isNull);
-      expect([opening.stage, keeps()], [home(['Zoë']), 1]);
+      expect(
+        [opening.stage, keeps()],
+        [
+          home(['Zoë']),
+          1,
+        ],
+      );
     });
 
     test('a key that cannot be kept: the words, and nothing is opened', () async {
@@ -259,14 +290,28 @@ void main() {
         ..keepFailsOnce = true
         ..keepsAnyway = true;
       expect(await starts(), isNull);
-      expect([opening.stage, keeps(), kept()], [home(['Zoë']), 1, [world.data!.key]]);
+      expect(
+        [opening.stage, keeps(), kept()],
+        [
+          home(['Zoë']),
+          1,
+          [world.data!.key],
+        ],
+      );
     });
 
     test('the key is read again: there by now, it is used', () async {
       await opens();
       world.keys = KeyThere([key]);
       expect(await starts(), isNull);
-      expect([opening.stage, keeps(), world.data!.key], [home(['Zoë']), 0, key]);
+      expect(
+        [opening.stage, keeps(), world.data!.key],
+        [
+          home(['Zoë']),
+          0,
+          key,
+        ],
+      );
     });
 
     test('still unreadable: keepSaid, and none is made; readable, it goes on', () async {
@@ -278,7 +323,13 @@ void main() {
       expect([opening.stage, keeps(), world.log.contains('/host/open')], [isA<Welcome>(), 0, false]);
       world.unreadable = false;
       expect(await starts(), isNull);
-      expect([opening.stage, kept()], [home(['Zoë']), [key]]);
+      expect(
+        [opening.stage, kept()],
+        [
+          home(['Zoë']),
+          [key],
+        ],
+      );
     });
 
     for (final (what, read) in [
@@ -323,7 +374,14 @@ void main() {
         final first = kept();
         expect(await triesAgain(), isA<Welcome>());
         await starts();
-        expect([opening.stage, kept(), keeps()], [home(['Zoë']), first, 1]);
+        expect(
+          [opening.stage, kept(), keeps()],
+          [
+            home(['Zoë']),
+            first,
+            1,
+          ],
+        );
       });
     }
 
@@ -333,7 +391,13 @@ void main() {
       expect(await starts(''), 'Profile names are 1 to 80 characters.');
       expect(opening.stage, isA<Welcome>());
       expect(await starts(), isNull);
-      expect([opening.stage, keeps()], [home(['Zoë']), 1]);
+      expect(
+        [opening.stage, keeps()],
+        [
+          home(['Zoë']),
+          1,
+        ],
+      );
     });
 
     test('a profile that was made though the answer was an error: Start again shows it, and makes no second', () async {
@@ -354,7 +418,13 @@ void main() {
       expect(await triesAgain(), isA<KeyUnread>());
       world.unreadable = false;
       expect(await triesAgain(), home(['Zoë']));
-      expect([kept(), keeps()], [[key], 0]);
+      expect(
+        [kept(), keeps()],
+        [
+          [key],
+          0,
+        ],
+      );
     });
 
     test('it is read again by itself each time the app comes to the front', () async {
@@ -373,7 +443,13 @@ void main() {
       await appIs(AppLifecycleState.inactive);
       await appIs(AppLifecycleState.resumed);
       await pumpEventQueue();
-      expect([opening.stage, world.channels], [home(['Zoë']), before]);
+      expect(
+        [opening.stage, world.channels],
+        [
+          home(['Zoë']),
+          before,
+        ],
+      );
     });
 
     test('the app came to the front while it was being read: it is read once more', () async {
@@ -442,41 +518,52 @@ void main() {
       expect(kept(), [...many, other]);
     });
 
-    test('wrong words: said, the file stays, and the right ones work', () async {
+    test('a password: asked for, a wrong one said, the file stays, and the right one works', () async {
       holds(['Zoë'], read: KeyNone());
       await opens();
-      world.incoming = true;
-      expect(await usesBackup('wrong'), 'Word 3 is not one.');
-      expect([opening.stage, world.incoming, keeps()], [isA<NoKey>(), true, 0]);
-      expect(await usesBackup(), isNull);
+      world
+        ..incoming = true
+        ..filePassword = 'right';
+      for (final (typed, said) in [(null, needsSaid), ('', needsSaid), ('wrong', wrongSaid)]) {
+        expect(await usesBackup(typed), said);
+        expect([opening.stage, world.incoming, keeps()], [isA<NoKey>(), true, 0]);
+      }
+      expect(await usesBackup('right'), isNull);
       expect(opening.stage, home(['Ben']));
     });
 
-    for (final then in ['Start', 'the right words']) {
-      test('over an open engine with no profile, wrong words: $then still works', () async {
+    for (final then in ['Start', 'the right one']) {
+      test('over an open engine with no profile, a wrong password: $then still works', () async {
         await opens();
         world.noProfile = (400, {'detail': 'No.'});
         await starts('');
         expect(world.openKey, isNotNull);
-        world.incoming = true;
-        expect(await usesBackup('wrong'), 'Word 3 is not one.');
+        world
+          ..incoming = true
+          ..filePassword = 'right';
+        expect(await usesBackup('wrong'), wrongSaid);
         expect([world.openKey, opening.stage, world.incoming], [null, isA<Welcome>(), true]);
-        expect(then == 'Start' ? await starts() : await usesBackup(), isNull);
+        expect(then == 'Start' ? await starts() : await usesBackup('right'), isNull);
         expect(opening.stage, home(then == 'Start' ? ['Zoë'] : ['Ben']));
         expect(kept(), [world.data!.key]);
       });
     }
 
-    test('wrong words, then the engine says again what is there: it stays closed, as opening it clears the file', () async {
-      holds([]);
-      world.leftovers = true;
-      await opens();
-      world.incoming = true;
-      expect(await usesBackup('wrong'), 'Word 3 is not one.');
-      world.tellAgain();
-      await pumpEventQueue();
-      expect([world.openKey, world.incoming], [null, true]);
-    });
+    test(
+      'a wrong password, then the engine says again what is there: it stays closed, as opening it clears the file',
+      () async {
+        holds([]);
+        world.leftovers = true;
+        await opens();
+        world
+          ..incoming = true
+          ..filePassword = 'right';
+        expect(await usesBackup('wrong'), wrongSaid);
+        world.tellAgain();
+        await pumpEventQueue();
+        expect([world.openKey, world.incoming], [null, true]);
+      },
+    );
 
     test('its keys cannot be kept: the words, and a second restore works without a restart', () async {
       holds(['Zoë'], read: KeyThere([other]));
@@ -485,7 +572,14 @@ void main() {
         ..incoming = true
         ..keepFailsOnce = true;
       expect(await usesBackup(), keepSaid);
-      expect([opening.stage, kept(), world.data!.names], [isA<NoKey>(), [other], ['Zoë']]);
+      expect(
+        [opening.stage, kept(), world.data!.names],
+        [
+          isA<NoKey>(),
+          [other],
+          ['Zoë'],
+        ],
+      );
       world.incoming = true;
       expect(await usesBackup(), isNull);
       expect(opening.stage, home(['Ben']));
@@ -516,7 +610,13 @@ void main() {
       expect(await usesBackup(), keepSaid);
       expect([opening.stage, world.waiting], [isA<Welcome>(), null]);
       expect(await starts(), isNull);
-      expect([opening.stage, kept()], [home(['Zoë']), [key]]);
+      expect(
+        [opening.stage, kept()],
+        [
+          home(['Zoë']),
+          [key],
+        ],
+      );
     });
 
     test('keeping them failed, but they are there: the backup is opened', () async {
@@ -526,7 +626,13 @@ void main() {
         ..keepFailsOnce = true
         ..keepsAnyway = true;
       expect(await usesBackup(), isNull);
-      expect([opening.stage, kept()], [home(['Ben']), world.fileKeys]);
+      expect(
+        [opening.stage, kept()],
+        [
+          home(['Ben']),
+          world.fileKeys,
+        ],
+      );
     });
 
     test('keeping them failed, and now the key cannot be read: that is said, not that nothing was changed', () async {
@@ -540,7 +646,6 @@ void main() {
       expect(opening.stage, isA<KeyUnread>());
       expect(await triesAgain(), home(['Ben']));
     });
-
 
     group('whose keys open the records on the phone', () {
       setUp(() {
@@ -577,7 +682,13 @@ void main() {
           ..fileKeys = [newKey()]
           ..opensFail.add('failed!');
         await usesBackup();
-        expect([opening.stage, world.replaced!.names], [couldnt(failedSaid, backup: true), ['Zoë', 'Ann']]);
+        expect(
+          [opening.stage, world.replaced!.names],
+          [
+            couldnt(failedSaid, backup: true),
+            ['Zoë', 'Ann'],
+          ],
+        );
         world
           ..incoming = true
           ..fileKeys = keys;
@@ -601,7 +712,13 @@ void main() {
           ..incoming = true
           ..keepFailsOnce = true;
         expect(await usesBackup(), keepSaid);
-        expect([opening.stage, world.data!.names], [isA<NoKey>(), ['Zoë', 'Ann']]);
+        expect(
+          [opening.stage, world.data!.names],
+          [
+            isA<NoKey>(),
+            ['Zoë', 'Ann'],
+          ],
+        );
         world.incoming = true;
         await usesBackup();
         expect(opening.stage, home(['Zoë', 'Ann']));
@@ -631,7 +748,13 @@ void main() {
       world.incoming = true;
       expect(await usesBackup(), isNull);
       expect(opening.stage, home(['Zoë']));
-      expect([kept(), world.log.contains('/host/restore')], [[key], false]);
+      expect(
+        [kept(), world.log.contains('/host/restore')],
+        [
+          [key],
+          false,
+        ],
+      );
     });
 
     test('the key cannot be read just now: it says so, and nothing is brought back', () async {
@@ -650,16 +773,88 @@ void main() {
       await opens();
       world.incoming = true;
       expect(await usesBackup(), isNull);
-      expect([opening.stage, world.log.contains('/host/restore')], [home(['Zoë']), false]);
+      expect(
+        [opening.stage, world.log.contains('/host/restore')],
+        [
+          home(['Zoë']),
+          false,
+        ],
+      );
     });
 
     test('two at once: the second is told to wait, and it is brought back once', () async {
       await opens();
       world.incoming = true;
-      unawaited(opening.useBackup('right'));
+      unawaited(opening.useBackup());
       expect(await usesBackup(), busySaid);
       expect(opening.stage, home(['Ben']));
       expect(world.log.where((step) => step == '/host/restore'), hasLength(1));
+    });
+
+    for (final how in ['the lock is over it', 'it is not in front yet']) {
+      test('picked while $how: brought back once it is open, and nothing is said to be wrong', () async {
+        await opens();
+        world.incoming = true;
+        // An iPhone gives no key to an app that isn't in front
+        asker.answer = Asked.no;
+        await appIs(AppLifecycleState.paused);
+        world.unreadable = true;
+        String? said;
+        final using = opening.useBackup().catchError((Object e) => said = '$e');
+        await pumpEventQueue();
+        if (how == 'the lock is over it') {
+          world.now += const Duration(hours: 1);
+          await appIs(AppLifecycleState.resumed);
+          await pumpEventQueue();
+          expect(lock.state, LockState.locked);
+        }
+        expect([world.log.contains('/host/restore'), said, opening.stage], [false, null, isA<Welcome>()]);
+        expect(await usesBackup(), busySaid); // a second one starts nothing
+        world.unreadable = false;
+        asker.answer = Asked.yes;
+        await appIs(AppLifecycleState.resumed);
+        await pumpEventQueue();
+        await lock.unlock();
+        await using;
+        expect(
+          [said, opening.stage, keeps()],
+          [
+            null,
+            home(['Ben']),
+            1,
+          ],
+        );
+      });
+    }
+
+    test('the key is there again, and the lock is over it: the records are opened once it is open', () async {
+      holds(['Zoë']);
+      world.readsAs.addAll([KeyNone(), KeyNone()]);
+      expect(await opens(), isA<NoKey>());
+      asker.answer = Asked.no;
+      await appIs(AppLifecycleState.paused);
+      world.now += const Duration(hours: 1);
+      await appIs(AppLifecycleState.resumed);
+      await pumpEventQueue();
+      final using = opening.useBackup();
+      await pumpEventQueue();
+      expect([lock.state, opening.stage], [LockState.locked, isA<NoKey>()]);
+      asker.answer = Asked.yes;
+      await lock.unlock();
+      await using;
+      expect(opening.stage, home(['Zoë']));
+    });
+
+    test('closed while it waits for the lock: it ends, and brings nothing back', () async {
+      await opens();
+      world.incoming = true;
+      await appIs(AppLifecycleState.paused);
+      final using = opening.useBackup();
+      await pumpEventQueue();
+      openings.remove(opening);
+      opening.dispose();
+      await using;
+      expect(world.log.contains('/host/restore'), isFalse);
     });
 
     test('brought back, but it does not open at first: Try again opens it', () async {
@@ -723,7 +918,13 @@ void main() {
     test('whoever has just started is not asked', () async {
       await opens();
       await starts();
-      expect([opening.stage, asker.asked], [home(['Zoë']), 0]);
+      expect(
+        [opening.stage, asker.asked],
+        [
+          home(['Zoë']),
+          0,
+        ],
+      );
     });
   });
 }

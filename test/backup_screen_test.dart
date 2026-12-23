@@ -18,11 +18,18 @@ import 'small_phone.dart';
 const none = 'Backup: none yet', saved = 'Backup: saved on 23 December';
 const savedSaid =
     "Saved on 23 December. Sanguity can't see whether the file is still there, so keep it somewhere safe.";
-const make = 'Make a backup', show = 'Show my recovery phrase', making = 'Making your backup…';
-const written = "I've written them down", again = 'Show the words again', stop = 'Stop waiting';
-const wrong = "Those aren't the two words. Look at what you wrote down and try again.";
-const newWords = "These words are new. If you wrote down others before, they don't count.";
-const oldFiles = 'These are new words. Backups you saved before still open only with the old ones.';
+const make = 'Make a backup', show = 'Show my password', making = 'Making your backup…', stop = 'Stop waiting';
+const anyone = 'Anyone with this file can read your records. Save it where only you can get to it.';
+const onlyWith = 'Your backups open only with your password.';
+const addIt = 'Add a password', its = 'Off by default. Your backups then open only with it.';
+const about =
+    "You'll type it to open a backup on another phone. It can't be reset: if you forget it and lose this phone, nobody "
+    'can open the backup.';
+const without = "Backups you've already saved still open without it.";
+const change = 'Change your password';
+const withTheirs = "Backups you've already saved still open only with the one they were made with.";
+const differ = "Those two aren't the same.", kept = 'New backups open only with your password.';
+const right = 'three blue spoons';
 const unfinished =
     'Your last backup may not have been saved. If you find a file from it, delete it and make a new one.';
 const stillSaving =
@@ -111,278 +118,290 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> type(WidgetTester tester, String w1, String w2) async {
-    await tester.enterText(find.widgetWithText(TextField, 'Word 3'), w1);
-    await tester.enterText(find.widgetWithText(TextField, 'Word 7'), w2);
-    await tap(tester, 'Check');
+  Future<void> type(WidgetTester tester, String one, [String? two]) async {
+    await tester.enterText(find.widgetWithText(TextField, 'Password'), one);
+    await tester.enterText(find.widgetWithText(TextField, 'The same again'), two ?? one);
+    await tester.pump();
   }
 
-  /// The words of the phrase made as number [n], each with its number, or none of any.
-  void expectWords(int n) {
-    final words = FakeBackups.wordsOf(n);
-    for (var i = 0; i < 10; i++) {
-      expect(find.text('${i + 1}. ${words[i]}'), findsOneWidget);
-    }
+  Future<void> tapSwitch(WidgetTester tester) async {
+    await tester.ensureVisible(find.byType(Switch));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
   }
 
-  void expectNoWords() {
-    for (final n in [1, 2]) {
-      for (final word in FakeBackups.wordsOf(n)) {
-        expect(find.textContaining('. $word', skipOffstage: false), findsNothing);
-      }
-    }
-  }
+  bool switchIsOn(WidgetTester tester) => tester.widget<Switch>(find.byType(Switch)).value;
+  String typedIn(WidgetTester tester, String field) =>
+      tester.widget<TextField>(find.widgetWithText(TextField, field)).controller!.text;
+  bool isHidden(WidgetTester tester, String field) =>
+      tester.widget<TextField>(find.widgetWithText(TextField, field)).obscureText;
+
+  /// What the phone's password manager was told that the typing came to: true is to be kept.
+  List<Object?> autofillEnds(WidgetTester tester) => [
+    for (final call in tester.testTextInput.log)
+      if (call.method == 'TextInput.finishAutofillContext') call.arguments,
+  ];
 
   void expectDone((String, Object?) asked, Map<String, Object> what) =>
       expect([asked.$1, asked.$2], ['POST /done', what]);
+
+  void expectSet(String typed) {
+    final (asked, what) = world.backupLog.last;
+    expect(
+      [asked, what, world.password],
+      [
+        'POST /password',
+        {'password': typed},
+        typed,
+      ],
+    );
+  }
 
   /// A screen reader says it as it comes.
   void expectLive(WidgetTester tester, String text) =>
       expect(tester.getSemantics(find.text(text)), isSemantics(isLiveRegion: true), reason: text);
 
   group('the first backup', () {
-    testWidgets('ten numbered words, then two of them, then the sheet; then it says saved', (tester) async {
-      world.asks = true;
+    for (final password in [null, right]) {
+      testWidgets('${password == null ? 'no' : 'a'} password: one tap and the sheet; then it says saved', (
+        tester,
+      ) async {
+        world
+          ..asks = true
+          ..password = password;
+        await open(tester);
+        expect([has(none), has("You have records that aren't in any backup.")], [true, true]);
+        expect([has(anyone), has(onlyWith)], [password == null, password != null]);
+        expect([has(addIt), has(its), switchIsOn(tester), has(show)], [true, true, password != null, password != null]);
+        await tap(tester, make);
+        expect(world.backupAsked, ['GET ', 'POST ', 'sheet', 'POST /done']);
+        expect([has(savedSaid), has(saved), asker.asked], [true, true, 0]);
+        expect(has("You have records that aren't in any backup."), isFalse);
+        expect(world.savedFrom, ['/app/sanguity/tmp/backup/$name']);
+        expect(world.saved, [name]);
+        expect(world.backupLog.last.$2, {'name': name, 'saved': true});
+      });
+    }
+  });
+
+  group('adding a password', () {
+    testWidgets('the switch, typed twice, Save: then Home says so, and the switch is on', (tester) async {
       await open(tester);
-      expect([has(none), has("You have records that aren't in any backup."), has(show)], [true, true, false]);
+      await tapSwitch(tester);
+      expect([has(addIt), has(about), has('At least 12 characters'), has(without)], [true, true, true, false]);
+      expect([has(make), world.password], [false, null]); // nothing is set yet
+      await type(tester, right);
+      tester.testTextInput.log.clear();
+      await tap(tester, 'Save');
+      expectSet(right);
+      expect([has(kept), has(onlyWith), has(anyone), switchIsOn(tester), has(show)], [true, true, false, true, true]);
+      expectLive(tester, kept);
+      expect(autofillEnds(tester).first, isTrue); // the password manager may offer to keep it
       await tap(tester, make);
-      expect(find.text('Your recovery phrase'), findsOneWidget);
-      expect(
-        find.text(
-          'These ten words are the only way to open your backups. Write them down and keep them away from this phone. '
-          'Nobody can open a backup without them, not even the people who make Sanguity.',
-        ),
-        findsOneWidget,
-      );
-      expectWords(1);
-      expect([asker.asked, has(newWords)], [0, true]); // the lock has just been passed
-      await tap(tester, written);
-      expect(find.text('Type words 3 and 7'), findsOneWidget);
-      expectNoWords();
-      await type(tester, 'stone', 'horse');
-      expect([has(savedSaid), has(saved), has(show)], [true, true, true]);
-      expect(has("You have records that aren't in any backup."), isFalse);
-      expect(world.savedFrom, ['/app/sanguity/tmp/backup/$name']);
-      expect(world.saved, [name]);
-      expect(world.backupLog.last.$2, {'name': name, 'saved': true});
+      expect([has(savedSaid), has(kept)], [true, false]);
     });
 
-    testWidgets('wrong words: asked again, with what was typed; they can be seen again, and are the same', (
-      tester,
-    ) async {
-      await open(tester);
-      await tap(tester, make);
-      await tap(tester, written);
-      await type(tester, 'stone', 'house');
-      expect([has(wrong), has('house'), world.savedFrom], [true, true, isEmpty]);
-      await tap(tester, again);
-      expectWords(1);
-      await tap(tester, written);
-      expect([has(wrong), has('house')], [false, false]);
-      await type(tester, 'stone', 'horse');
-      expect(has(savedSaid), isTrue);
-    });
-
-    testWidgets('Back: from the two words to the ten, then Home', (tester) async {
-      await open(tester);
-      await tap(tester, make);
-      await tap(tester, written);
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      expectWords(1);
-      await tester.tap(find.byTooltip('Back')); // an iPhone has no other
-      await tester.pumpAndSettle();
-      expect(has(none), isTrue);
-      await tap(tester, make);
-      expect(has(newWords), isTrue);
-      expectWords(2);
-    });
-
-    testWidgets('the app ended at the ten words: the next ones are new, and it says so', (tester) async {
-      await open(tester);
-      await tap(tester, make);
-      world
-        ..unconfirmed = null
-        ..restart();
-      await open(tester);
-      await tap(tester, make);
-      expect(has(newWords), isTrue);
-      expectWords(2);
-    });
-
-    testWidgets('the same words shown again: not called new over the paper they were just written on', (tester) async {
-      await open(tester);
-      await tap(tester, make);
-      expect(has(newWords), isTrue);
-      await tap(tester, written);
-      await tap(tester, again);
-      expectWords(1);
-      expect(has(newWords), isFalse);
-      await tap(tester, written);
-      await tester.tap(find.byTooltip('Back'));
-      await tester.pumpAndSettle();
-      expectWords(1);
-      expect(has(newWords), isFalse);
-
-      world.savedDay = '2026-12-20'; // and a phrase that can't be read any more
-      await open(tester);
-      await tap(tester, make);
-      await tap(tester, written);
-      await tap(tester, again);
-      expectWords(2);
-      expect(has(oldFiles), isTrue); // still so
-    });
-
-    testWidgets('the engine did not say at first whether there are old files: it is asked before new words are shown', (
-      tester,
-    ) async {
-      world
-        ..savedDay = '2026-12-20'
-        ..refuses['GET '] = (500, {'detail': brokeSaid});
-      await open(tester);
-      await tap(tester, make);
-      expect([has(oldFiles), has(newWords)], [true, false]);
-    });
-
-    testWidgets('while the two words are checked: Back stays where it is, and is off', (tester) async {
-      await open(tester);
-      await tap(tester, make);
-      await tap(tester, written);
-      final title = tester.getTopLeft(find.text('Type words 3 and 7'));
-      final hold = world.holds['POST /phrase/confirm'] = Completer();
-      await type(tester, 'stone', 'house');
-      expect(tester.getTopLeft(find.text('Type words 3 and 7')), title);
-      expect(tester.widget<IconButton>(find.byType(IconButton)).onPressed, isNull);
-      await tester.tap(find.byTooltip('Back'));
-      await tester.pumpAndSettle();
-      expect(has('Type words 3 and 7'), isTrue);
-      hold.complete();
-      await tester.pumpAndSettle();
-      expect(tester.widget<IconButton>(find.byType(IconButton)).onPressed, isNotNull);
-    });
-
-    testWidgets('the engine forgot the words: new ones, and it says so', (tester) async {
-      await open(tester);
-      await tap(tester, make);
-      await tap(tester, written);
-      world.unconfirmed = null;
-      await type(tester, 'stone', 'horse');
-      expect(has(newWords), isTrue);
-      expectWords(2);
-      await tap(tester, written);
-      await type(tester, 'stone2', 'horse2');
-      expect(has(savedSaid), isTrue);
-    });
-
-    testWidgets('a phrase is kept already: straight to the backup', (tester) async {
-      await open(tester);
-      world.phraseKept = true; // since it was last asked
-      await tap(tester, make);
-      expect(world.backupAsked, ['GET ', 'POST /phrase', 'POST ', 'sheet', 'POST /done']);
-      expect(has(savedSaid), isTrue);
-    });
-
-    testWidgets('the kept phrase cannot be read any more: a new one, and the old files keep the old words', (
-      tester,
-    ) async {
+    testWidgets('a backup was saved before: it says that that one still opens without it', (tester) async {
       world.savedDay = '2026-12-20';
       await open(tester);
-      for (var i = 0; i < 2; i++) {
-        await tap(tester, make);
-        expect(has(oldFiles), isTrue);
-        expect(has(newWords), isFalse); // the old ones do count
-        await tester.binding.handlePopRoute();
-        await tester.pumpAndSettle();
-      }
+      await tapSwitch(tester);
+      expect(has(without), isTrue);
     });
 
-    testWidgets('refused words, and an engine that is gone: said, and nothing hangs', (tester) async {
+    testWidgets('the two differ: said, the engine is not asked, and what was typed stays', (tester) async {
       await open(tester);
-      world.refuses['POST /phrase'] = (500, {});
-      await tap(tester, make);
-      expect([has(brokeSaid), has(none), isOn(tester, make)], [true, true, true]);
-      await tap(tester, make);
-      await tap(tester, written);
-      world.refuses['POST /phrase/confirm'] = (500, {});
-      await type(tester, 'stone', 'horse');
-      expect([has(brokeSaid), has('stone'), isOn(tester, 'Check')], [true, true, true]);
+      await tapSwitch(tester);
+      await type(tester, right, 'three blue spoon');
+      await tap(tester, 'Save');
+      expectLive(tester, differ);
+      expect([typedIn(tester, 'Password'), typedIn(tester, 'The same again')], [right, 'three blue spoon']);
+      expect(world.backupAsked, ['GET ']);
+      await type(tester, '$right ', right); // the engine leaves a space at the end out
+      await tap(tester, 'Save');
+      expect([has(kept), world.password], [true, right]);
     });
+
+    testWidgets("the engine's no: said on this page, what was typed stays, and another can be tried", (tester) async {
+      await open(tester);
+      await tapSwitch(tester);
+      await type(tester, 'short');
+      tester.testTextInput.log.clear();
+      await tap(tester, 'Save');
+      expectLive(tester, shortSaid);
+      expect([typedIn(tester, 'Password'), typedIn(tester, 'The same again')], ['short', 'short']);
+      expect([autofillEnds(tester), isOn(tester, 'Save')], [isEmpty, true]); // nothing to keep
+      world.refuses['POST /password'] = (500, {});
+      await type(tester, right);
+      await tap(tester, 'Save');
+      expect([has(brokeSaid), has(shortSaid), typedIn(tester, 'Password')], [true, false, right]);
+      await tap(tester, 'Save');
+      expect(has(kept), isTrue);
+    });
+
+    testWidgets("Done on the keyboard is Save; two at once are one, and until the answer it's all off", (tester) async {
+      await open(tester);
+      await tapSwitch(tester);
+      final hold = world.holds['POST /password'] = Completer();
+      await type(tester, right);
+      await tester.showKeyboard(find.widgetWithText(TextField, 'The same again'));
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.ensureVisible(find.text('Save'));
+      await tester.tap(find.text('Save'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(isOn(tester, 'Save'), isFalse);
+      expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.arrow_back)).onPressed, isNull);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(has(about), isTrue);
+      hold.complete();
+      await tester.pumpAndSettle();
+      expect(world.backupAsked.where((asked) => asked == 'POST /password'), hasLength(1));
+      expect(has(kept), isTrue);
+    });
+
+    testWidgets('Back: Home, no password, and nothing for the password manager to keep', (tester) async {
+      await open(tester);
+      await tapSwitch(tester);
+      await type(tester, right, 'other');
+      await tap(tester, 'Save');
+      tester.testTextInput.log.clear();
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect([has(anyone), has(differ), switchIsOn(tester), world.password], [true, false, false, null]);
+      expect(autofillEnds(tester), [false]);
+      await tapSwitch(tester);
+      expect(typedIn(tester, 'Password'), '');
+    });
+
+    for (final locks in [false, true]) {
+      testWidgets('left for a password manager${locks ? ', and locked meanwhile' : ''}: what was typed is still there, '
+          'hidden again', (tester) async {
+        await open(tester);
+        await tapSwitch(tester);
+        await type(tester, right, 'three b');
+        await tester.tap(find.byTooltip('Show what you typed').first);
+        await tester.pump();
+        expect([isHidden(tester, 'Password'), isHidden(tester, 'The same again')], [false, true]);
+        await leave(tester);
+        if (locks) asker.answer = Asked.no;
+        await comeBack(
+          tester,
+          after: locks ? const Duration(hours: 1) : const Duration(seconds: 10),
+          first: () => expect(find.byWidgetPredicate((it) => it is TextField && !it.obscureText), findsNothing),
+        );
+        if (locks) {
+          expect(lock.state, LockState.locked);
+          asker.answer = Asked.yes;
+          await tap(tester, 'Unlock');
+        }
+        expect([typedIn(tester, 'Password'), typedIn(tester, 'The same again')], [right, 'three b']);
+        expect([isHidden(tester, 'Password'), world.password], [true, null]);
+        await type(tester, right);
+        await tap(tester, 'Save');
+        expect(has(kept), isTrue);
+      });
+    }
   });
 
-  group('the words and leaving the app', () {
-    testWidgets('left while they show: Home on the return, at once, and new ones the next time', (tester) async {
-      await open(tester);
-      await tap(tester, make);
-      await leave(tester);
-      await comeBack(tester, after: const Duration(seconds: 1), first: expectNoWords);
-      expect([lock.state, has(none)], [LockState.open, true]);
-      expectNoWords();
-      await tap(tester, make);
-      expect(has(newWords), isTrue);
-      expectWords(2);
-    });
+  group('turning it off', () {
+    setUp(() => world.password = right);
 
-    testWidgets('left before they came: they do not show', (tester) async {
+    testWidgets('it asks first, and says what that means; Keep it, or a tap beside it, keeps it', (tester) async {
       await open(tester);
-      final hold = world.holds['POST /phrase'] = Completer();
-      await tap(tester, make);
-      await leave(tester);
-      hold.complete();
-      await comeBack(tester);
-      expect(has(none), isTrue);
-      expectNoWords();
-    });
-
-    testWidgets('only covered, as by the control centre: they stay', (tester) async {
-      await open(tester);
-      await tap(tester, make);
-      await appIs(AppLifecycleState.inactive);
-      await appIs(AppLifecycleState.resumed);
+      for (final no in ['Keep it', 'beside', 'Back']) {
+        await tapSwitch(tester);
+        expect([has('Turn off the password?'), switchIsOn(tester)], [true, true]);
+        expect(has("New backups will open without it. The ones you've already saved still need it."), isTrue);
+        switch (no) {
+          case 'beside':
+            await tester.tapAt(const Offset(5, 5));
+          case 'Back':
+            await tester.binding.handlePopRoute();
+          default:
+            await tester.tap(find.text(no));
+        }
+        await tester.pumpAndSettle();
+        expect([has('Turn off the password?'), switchIsOn(tester), world.password], [false, true, right]);
+      }
+      await tapSwitch(tester);
+      await tester.tap(find.text('Turn it off'));
       await tester.pumpAndSettle();
-      expectWords(1);
+      expect(world.backupAsked, ['GET ', 'DELETE /password']);
+      expect([switchIsOn(tester), has(anyone), has(onlyWith), has(show)], [false, true, false, false]);
     });
 
-    testWidgets('left at the two words: still asked, what was typed is gone, and the ten are not shown again', (
+    testWidgets('two quick taps on the switch ask once', (tester) async {
+      await open(tester);
+      await tester.ensureVisible(find.byType(Switch));
+      await tester.pump();
+      await tester.tap(find.byType(Switch));
+      await tester.tap(find.byType(Switch), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(find.text('Turn off the password?'), findsOneWidget);
+      await tester.tap(find.text('Keep it'));
+      await tester.pumpAndSettle();
+      expect(has('Turn off the password?'), isFalse);
+    });
+
+    testWidgets('it cannot be turned off: said, and it is still on', (tester) async {
+      await open(tester);
+      world.refuses['DELETE /password'] = (500, {});
+      await tapSwitch(tester);
+      await tester.tap(find.text('Turn it off'));
+      await tester.pumpAndSettle();
+      expect([has(brokeSaid), switchIsOn(tester), has(onlyWith)], [true, true, true]);
+    });
+
+    testWidgets('one that cannot be read: said for a backup and for showing it, and it can be turned off', (
       tester,
     ) async {
+      world.passwordUnreadable = true;
       await open(tester);
       await tap(tester, make);
-      await tap(tester, written);
-      await tester.enterText(find.widgetWithText(TextField, 'Word 3'), 'stone');
-      await leave(tester);
-      await comeBack(tester);
-      expect([has('Type words 3 and 7'), has('stone')], [true, false]);
-      await tap(tester, again);
-      expect(has(newWords), isTrue);
-      expectWords(2);
-      await tap(tester, written);
-      await leave(tester);
-      await comeBack(tester);
-      await type(tester, 'stone2', 'horse2'); // those on the paper still count
+      expect([has(unreadableSaid), world.savedFrom, switchIsOn(tester)], [true, isEmpty, true]); // never an open file
+      await tap(tester, show);
+      expect([has(unreadableSaid), switchIsOn(tester)], [true, true]);
+      await tapSwitch(tester);
+      await tester.tap(find.text('Turn it off'));
+      await tester.pumpAndSettle();
+      expect([has(unreadableSaid), switchIsOn(tester)], [false, false]);
+      await tap(tester, make);
       expect(has(savedSaid), isTrue);
     });
   });
 
-  group('the words again', () {
-    setUp(() => world.phraseKept = true);
+  group('showing the password', () {
+    setUp(() => world.password = right);
+    void expectPassword() => expect(find.text(right), findsOneWidget);
+    void expectNoPassword() => expect(find.textContaining(right, skipOffstage: false), findsNothing);
 
-    testWidgets('only after the phone says yes, each time, and nothing to confirm', (tester) async {
+    testWidgets('only after the phone says yes, each time', (tester) async {
       await open(tester);
       asker.answer = Asked.no;
       await tap(tester, show);
-      expect([asker.asked, has(none), world.backupAsked.contains('GET /phrase')], [1, true, false]);
+      expect([asker.asked, has(none), world.backupAsked.contains('GET /password')], [1, true, false]);
       asker.answer = Asked.yes;
       for (final asked in [2, 3]) {
         await tap(tester, show);
-        expectWords(1);
-        expect([asker.asked, has(written), has(newWords), has(oldFiles)], [asked, false, false, false]);
+        expectPassword();
+        expect([asker.asked, has('Your password')], [asked, true]);
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
-        expectNoWords();
+        expectNoPassword();
       }
     });
 
-    testWidgets('while the phone asks, both buttons are off; two taps ask once', (tester) async {
+    testWidgets('only covered, as by the control centre: it stays', (tester) async {
+      await open(tester);
+      await tap(tester, show);
+      await appIs(AppLifecycleState.inactive);
+      await appIs(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expectPassword();
+    });
+
+    testWidgets('while the phone asks, the rest is off; two taps ask once', (tester) async {
       await open(tester);
       final up = asker.up = Completer();
       await tester.ensureVisible(find.text(show));
@@ -391,6 +410,7 @@ void main() {
       await tester.tap(find.text(show));
       await tester.pump();
       expect([asker.asked, isOn(tester, show), isOn(tester, make)], [1, false, false]);
+      expect(tester.widget<Switch>(find.byType(Switch)).onChanged, isNull);
       up.complete(Asked.no);
       await tester.pumpAndSettle();
       expect([isOn(tester, show), isOn(tester, make)], [true, true]);
@@ -400,20 +420,20 @@ void main() {
       await open(tester);
       await tap(tester, show);
       await leave(tester);
-      await comeBack(tester, after: const Duration(seconds: 1), first: expectNoWords);
+      await comeBack(tester, after: const Duration(seconds: 1), first: expectNoPassword);
       expect([lock.state, has(show)], [LockState.open, true]);
-      expectNoWords();
+      expectNoPassword();
     });
 
-    testWidgets('left after the yes, before they came: they do not show', (tester) async {
+    testWidgets('left after the yes, before it came: it does not show', (tester) async {
       await open(tester);
-      final hold = world.holds['GET /phrase'] = Completer();
+      final hold = world.holds['GET /password'] = Completer();
       await tap(tester, show);
       await leave(tester);
       hold.complete();
       await comeBack(tester);
       expect(has(show), isTrue);
-      expectNoWords();
+      expectNoPassword();
     });
 
     for (final held in [false, true]) {
@@ -424,14 +444,14 @@ void main() {
         (const Duration(minutes: 4), false),
       ]) {
         testWidgets('a prompt that is a screen of its own, back after ${away.inSeconds} s, the yes '
-            '${held ? 'held back until then' : 'given at once'}: ${shows ? 'the words' : 'Home'}', (tester) async {
+            '${held ? 'held back until then' : 'given at once'}: ${shows ? 'the password' : 'Home'}', (tester) async {
           await open(tester);
           final up = asker.up = Completer();
           await tap(tester, show);
           await leave(tester);
           if (!held) up.complete(Asked.yes);
           await tester.pumpAndSettle();
-          expect(world.backupAsked.contains('GET /phrase'), isFalse); // not while it's away
+          expect(world.backupAsked.contains('GET /password'), isFalse); // not while it's away
           world.now += away;
           await appIs(AppLifecycleState.inactive);
           if (held) up.complete(Asked.yes);
@@ -439,34 +459,46 @@ void main() {
           await appIs(AppLifecycleState.resumed);
           await tester.pumpAndSettle();
           expect(lock.state, LockState.open);
-          shows ? expectWords(1) : expectNoWords();
+          shows ? expectPassword() : expectNoPassword();
           expect(has(show), !shows);
         });
       }
     }
 
-    testWidgets('they cannot be read: said', (tester) async {
-      await open(tester);
-      world.refuses['GET /phrase'] = (404, {'detail': 'Make your recovery phrase first.'});
-      await tap(tester, show);
-      expect([has('Make your recovery phrase first.'), has(make)], [true, true]);
-    });
-
-    testWidgets('a screen reader reads each word with its number, and they cannot be selected', (tester) async {
+    testWidgets('a screen reader reads it, and the page is named without it', (tester) async {
       final semantics = tester.ensureSemantics();
       await open(tester);
       await tap(tester, show);
-      for (final (i, word) in FakeBackups.wordsOf(1).indexed) {
-        expect(find.semantics.byLabel('${i + 1}. $word'), findsOne);
-      }
-      expect([find.byType(SelectableText).evaluate(), find.byType(SelectionArea).evaluate()], [isEmpty, isEmpty]);
+      expect(find.semantics.byLabel(right), findsOne);
+      expect(find.semantics.byLabel('Your password'), findsWidgets);
       semantics.dispose();
+    });
+
+    testWidgets('Change it: the page for a new one, which nothing of the old is in; then it is that', (tester) async {
+      world.savedDay = '2026-12-20';
+      await open(tester);
+      await tap(tester, show);
+      await tap(tester, 'Change it');
+      expect([has(change), has(about), has(withTheirs), has(without), has(addIt)], [true, true, true, false, false]);
+      expectNoPassword();
+      expect(typedIn(tester, 'Password'), '');
+      await type(tester, 'four green spoons');
+      await tap(tester, 'Save');
+      expect([has(kept), world.password, asker.asked], [true, 'four green spoons', 1]);
+    });
+
+    testWidgets('Change it, with no backup saved: nothing is said of any', (tester) async {
+      await open(tester);
+      await tap(tester, show);
+      await tap(tester, 'Change it');
+      expect([has(change), has(withTheirs)], [true, false]);
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect([has(show), world.password], [true, right]);
     });
   });
 
-  group('a later backup', () {
-    setUp(() => world.phraseKept = true);
-
+  group('making one', () {
     testWidgets('straight to the sheet; two quick taps make one', (tester) async {
       await open(tester);
       await tester.ensureVisible(find.text(make));
@@ -506,7 +538,7 @@ void main() {
 
     for (final (what, answer) in [
       ('an error', (500, {'detail': brokeSaid})),
-      ('no day', (200, {'phrase': true, 'saved': null, 'ask': false})),
+      ('no day', (200, {'password': false, 'saved': null, 'ask': false})),
       ('nothing it knows', (200, {'saved': 5})),
     ]) {
       testWidgets('saved, and the engine answers $what: never "saved", and the date there was', (tester) async {
@@ -594,7 +626,6 @@ void main() {
 
   group('a save that does not end', () {
     late Completer<bool> sheet;
-    setUp(() => world.phraseKept = true);
 
     /// Home, and a sheet that doesn't answer by itself. Made in the test: it goes by the test's clock.
     Future<void> openSlow(WidgetTester tester) {
@@ -709,13 +740,12 @@ void main() {
     });
 
     testWidgets('an answer from before a backup was saved comes after it: it changes nothing', (tester) async {
-      world.phraseKept = true;
       await open(tester);
       final hold = world.holds['GET '] = Completer();
       await leave(tester);
       await comeBack(tester);
       await tap(tester, make);
-      world.refuses['GET '] = (200, {'phrase': true, 'saved': null, 'ask': true});
+      world.refuses['GET '] = (200, {'password': false, 'saved': null, 'ask': true});
       hold.complete();
       await tester.pumpAndSettle();
       expect([has(saved), has(none)], [true, false]);
@@ -725,24 +755,23 @@ void main() {
       world.refuses['GET '] = (500, {'detail': brokeSaid});
       await open(tester);
       expect([has(brokeSaid), has(none), isOn(tester, make)], [true, false, true]);
-      world.phraseKept = true;
+      expect([has(anyone), has(onlyWith), find.byType(Switch).evaluate()], [false, false, isEmpty]); // it isn't known
       await tap(tester, make);
-      expect(has(savedSaid), isTrue);
+      expect([has(savedSaid), has(anyone)], [true, true]);
     });
   });
 
-  testWidgets('the two words: the keyboard corrects, suggests and learns nothing', (tester) async {
+  testWidgets('both fields: told to the password manager as a new password, and the keyboard changes nothing', (
+    tester,
+  ) async {
     await open(tester);
-    await tap(tester, make);
-    await tap(tester, written);
-    for (final field in ['Word 3', 'Word 7']) {
+    await tapSwitch(tester);
+    for (final (field, action) in [('Password', 'next'), ('The same again', 'done')]) {
       await tester.showKeyboard(find.widgetWithText(TextField, field));
       final keyboard = tester.testTextInput.setClientArgs!;
-      for (final what in ['autocorrect', 'enableSuggestions', 'enableIMEPersonalizedLearning']) {
-        expect(keyboard[what], isFalse, reason: what);
-      }
-      expect(keyboard['autofill'], isNull);
-      expect(tester.widget<TextField>(find.widgetWithText(TextField, field)).restorationId, isNull);
+      expect((keyboard['autofill'] as Map)['hints'], ['newPassword']);
+      expect((keyboard['fields'] as List).length, 2); // they're filled in together
+      expect(keyboard['inputAction'], 'TextInputAction.$action');
     }
   });
 
@@ -751,10 +780,10 @@ void main() {
     last: '15 minutes',
     show: (tester) async {
       world
-        ..phraseKept = true
+        ..password = right
         ..asks = true
         ..savedDay = '2025-09-30'
-        ..refuses['GET '] = (200, {'phrase': true, 'saved': '2025-09-30', 'ask': true});
+        ..refuses['GET '] = (200, {'password': true, 'saved': '2025-09-30', 'ask': true});
       File('${cache.path}/saving').writeAsStringSync(name);
       await open(tester);
       await tap(tester, show);
@@ -765,40 +794,55 @@ void main() {
     'Home after a save',
     last: savedSaid,
     show: (tester) async {
-      world.phraseKept = true;
       await open(tester);
       await tap(tester, make);
     },
   );
   everyoneCanUse(
-    'the ten words, new ones',
-    last: written,
+    'a password to add, refused',
+    last: 'Save',
+    cut: 'The same again',
     show: (tester) async {
+      world.savedDay = '2025-09-30';
       await open(tester);
-      await tap(tester, make);
-      await leave(tester);
-      await comeBack(tester);
-      await tap(tester, make);
-      expect(has(newWords), isTrue);
+      await tapSwitch(tester);
+      await type(tester, 'short');
+      await tap(tester, 'Save');
     },
   );
   everyoneCanUse(
-    'the two words, wrong',
-    last: again,
+    'Home with a new password',
+    last: show,
     show: (tester) async {
       await open(tester);
-      await tap(tester, make);
-      await tap(tester, written);
-      await type(tester, 'stone', 'house');
+      await tapSwitch(tester);
+      await type(tester, right);
+      await tap(tester, 'Save');
+    },
+  );
+  everyoneCanUse(
+    'the password shown, a long one',
+    last: 'Change it',
+    show: (tester) async {
+      world.password = 'Bartholomew-${'Featherstonehaugh' * 10}';
+      await open(tester);
+      await tap(tester, show);
+    },
+  );
+  everyoneCanUse(
+    'the password to be turned off',
+    last: 'Turn it off',
+    show: (tester) async {
+      world.password = right;
+      await open(tester);
+      await tapSwitch(tester);
     },
   );
   everyoneCanUse(
     'a save that does not end',
     last: stop,
     show: (tester) async {
-      world
-        ..phraseKept = true
-        ..sheet = Completer();
+      world.sheet = Completer();
       await open(tester);
       await tap(tester, make);
       await tester.pump(const Duration(seconds: 20));
