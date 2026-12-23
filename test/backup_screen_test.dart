@@ -21,13 +21,13 @@ const savedSaid =
 const make = 'Make a backup', show = 'Show my password', making = 'Making your backup…', stop = 'Stop waiting';
 const anyone = 'Anyone with this file can read your records. Save it where only you can get to it.';
 const onlyWith = 'New backups open only with your password.';
-const addIt = 'Add a password', its = 'Off by default. Your backups then open only with it.';
+const addIt = 'Add a password', its = 'Off by default. New backups then open only with it.';
 const about =
     "You'll type it to open a backup on another phone. It can't be reset: if you forget it and lose this phone, nobody "
     'can open the backup.';
-const without = "Backups you've already saved still open without it.";
+const older = "Backups you've already saved don't change: each still opens the way it did when you saved it.";
 const change = 'Change your password';
-const withTheirs = "Backups you've already saved still open only with the one they were made with.";
+const turnsOff = 'New backups will open without it. Any you saved with it still need it.';
 const differ = "Those two aren't the same.";
 const right = 'three blue spoons';
 const unfinished =
@@ -196,7 +196,7 @@ void main() {
     testWidgets('the switch, typed twice, Save: then Home says so, and the switch is on', (tester) async {
       await open(tester);
       await tapSwitch(tester);
-      expect([has(addIt), has(about), has('At least 12 characters'), has(without)], [true, true, true, false]);
+      expect([has(addIt), has(about), has('At least 12 characters'), has(older)], [true, true, true, false]);
       expect([has(make), world.password], [false, null]); // nothing is set yet
       await type(tester, right);
       tester.testTextInput.log.clear();
@@ -210,11 +210,11 @@ void main() {
       expectNotLive(tester, onlyWith);
     });
 
-    testWidgets('a backup was saved before: it says that that one still opens without it', (tester) async {
+    testWidgets("a backup was saved before: it says that that one doesn't change", (tester) async {
       world.savedDay = '2026-12-20';
       await open(tester);
       await tapSwitch(tester);
-      expect(has(without), isTrue);
+      expect(has(older), isTrue);
     });
 
     testWidgets('the two differ: said, the engine is not asked, and what was typed stays', (tester) async {
@@ -367,7 +367,7 @@ void main() {
       for (final no in ['Keep it', 'beside', 'Back']) {
         await tapSwitch(tester);
         expect([has('Turn off the password?'), switchIsOn(tester)], [true, true]);
-        expect(has("New backups will open without it. The ones you've already saved still need it."), isTrue);
+        expect(has(turnsOff), isTrue);
         switch (no) {
           case 'beside':
             await tester.tapAt(const Offset(5, 5));
@@ -494,6 +494,51 @@ void main() {
     });
   });
 
+  group('what is said of saved backups is true of each of them', () {
+    Future<void> setsIt(WidgetTester tester, String password) async {
+      expect(has(older), isTrue);
+      await type(tester, password);
+      await tap(tester, 'Save');
+    }
+
+    Future<void> turnsItOff(WidgetTester tester) async {
+      await tapSwitch(tester);
+      expect(has(turnsOff), isTrue);
+      await tester.tap(find.text('Turn it off'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('saved open, then a password added and changed', (tester) async {
+      await open(tester);
+      await tap(tester, make);
+      await tapSwitch(tester);
+      await setsIt(tester, right);
+      await tap(tester, show);
+      await tap(tester, 'Change it');
+      await setsIt(tester, 'four green spoons');
+      expect(has(onlyWith), isTrue);
+    });
+
+    testWidgets('saved open, then a password added and turned off', (tester) async {
+      await open(tester);
+      await tap(tester, make);
+      await tapSwitch(tester);
+      await setsIt(tester, right);
+      await turnsItOff(tester);
+      expect([has(anyone), has(its)], [true, true]);
+    });
+
+    testWidgets('saved with a password, then that turned off and one added again', (tester) async {
+      world.password = right;
+      await open(tester);
+      await tap(tester, make);
+      await turnsItOff(tester);
+      await tapSwitch(tester);
+      await setsIt(tester, right);
+      expect(has(onlyWith), isTrue);
+    });
+  });
+
   group('showing the password', () {
     setUp(() => world.password = right);
     void expectPassword() => expect(find.text(right), findsOneWidget);
@@ -602,7 +647,7 @@ void main() {
       await open(tester);
       await tap(tester, show);
       await tap(tester, 'Change it');
-      expect([has(change), has(about), has(withTheirs), has(without), has(addIt)], [true, true, true, false, false]);
+      expect([has(change), has(about), has(older), has(addIt)], [true, true, true, false]);
       expectNoPassword();
       expect(typedIn(tester, 'Password'), '');
       await type(tester, 'four green spoons');
@@ -615,7 +660,7 @@ void main() {
       await open(tester);
       await tap(tester, show);
       await tap(tester, 'Change it');
-      expect([has(change), has(withTheirs)], [true, false]);
+      expect([has(change), has(older)], [true, false]);
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
       expect([has(show), world.password], [true, right]);
@@ -797,6 +842,31 @@ void main() {
       expect([has(savedSaid), has(stop)], [true, false]);
     });
 
+    testWidgets('the screen ends and the engine goes on: it is told at once, so that the file goes', (tester) async {
+      await openSlow(tester);
+      await tap(tester, make);
+      world.backupLog.clear();
+      await open(tester);
+      expectDone(world.backupLog.single, {'name': name, 'saved': false}); // its answer is the status too
+      expect([world.offered, has(unfinished), has(none), has(anyone)], [null, true, true, true]);
+    });
+
+    testWidgets('it cannot be told then: it is told before it makes another', (tester) async {
+      await openSlow(tester);
+      await tap(tester, make);
+      world.refuses['POST /done'] = (500, {});
+      await open(tester);
+      expect([has(brokeSaid), has(none), world.backupAsked.last], [false, true, 'GET ']);
+      sheet.complete(false); // the phone has one at a time
+      await tester.pumpAndSettle();
+      world
+        ..sheet = null
+        ..backupLog.clear();
+      await tap(tester, make);
+      expectDone(world.backupLog.first, {'name': name, 'saved': false});
+      expect([world.backupAsked.length, has(savedSaid)], [4, true]);
+    });
+
     testWidgets('the app ends meanwhile: said once at the next opening, once it is unlocked', (tester) async {
       await openSlow(tester);
       await tap(tester, make);
@@ -812,12 +882,7 @@ void main() {
       await tap(tester, 'Unlock');
       expect([has(unfinished), has(none), notes()], [true, true, isEmpty]);
 
-      // The engine may be the same one, with that file still there: it's told before it makes another
-      world
-        ..sheet = null
-        ..backupLog.clear();
-      await tap(tester, make);
-      expectDone(world.backupLog.first, {'name': name, 'saved': false});
+      world.backupLog.clear();
       await open(tester);
       expect(has(unfinished), isFalse);
     });

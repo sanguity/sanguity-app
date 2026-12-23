@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -31,10 +32,10 @@ void main() {
     now = const Duration(hours: 1);
   });
 
-  Future<void> open(WidgetTester tester) async {
+  Future<void> open(WidgetTester tester, {String folder = '/app'}) async {
     lock = newLock(asker, () async => now);
     await tester.pumpWidget(
-      SanguityApp(open: world.engine, phone: world, lock: lock, folder: '/app', cache: '/nowhere'),
+      SanguityApp(open: world.engine, phone: world, lock: lock, folder: folder, cache: '/nowhere'),
     );
     await tester.pumpAndSettle();
   }
@@ -132,6 +133,79 @@ void main() {
     world.picks = true;
     await tap(tester, 'I have a backup');
     expect(find.text('Ben'), findsOneWidget);
+  });
+
+  group("the app's copy of the file", () {
+    late File copy;
+    late String folder;
+    setUp(() {
+      final made = Directory.systemTemp.createTempSync('sanguity-app-test-');
+      addTearDown(() => made.deleteSync(recursive: true));
+      folder = made.path;
+      copy = File('$folder/sanguity/tmp/incoming.sanguity')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('Ben');
+    });
+
+    Future<void> back(WidgetTester tester) async {
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(find.byType(RestoreScreen), findsNothing);
+    }
+
+    testWidgets('refused, and Back: it is there until then, and gone after', (tester) async {
+      world.foreign = true;
+      await open(tester, folder: folder);
+      await tap(tester, 'I have a backup');
+      expect([find.text('Choose another file').evaluate().length, copy.existsSync()], [1, true]);
+      await back(tester);
+      expect(copy.existsSync(), isFalse);
+    });
+
+    testWidgets('the sheet cancelled: one that is there is an earlier screen\'s, which the engine may be reading', (
+      tester,
+    ) async {
+      world.picks = false;
+      await open(tester, folder: folder);
+      await tap(tester, 'I have a backup');
+      expect([find.byType(RestoreScreen).evaluate(), copy.existsSync()], [isEmpty, true]);
+    });
+
+    testWidgets('its password is not typed after all: gone', (tester) async {
+      world.filePassword = 'right';
+      await open(tester, folder: folder);
+      await tap(tester, 'I have a backup');
+      expect(copy.existsSync(), isTrue);
+      await back(tester);
+      expect(copy.existsSync(), isFalse);
+    });
+
+    testWidgets('busy to the end: the engine may be reading it for an earlier screen, so it stays, also after another '
+        'visit', (tester) async {
+      world.noRestore = (409, {'detail': 'Busy.', 'why': 'busy'});
+      await open(tester, folder: folder);
+      await tap(tester, 'I have a backup');
+      await tester.pump(const Duration(seconds: 61));
+      await tester.pumpAndSettle();
+      expect(find.text('Try again'), findsOneWidget);
+      await back(tester);
+      expect(copy.existsSync(), isTrue);
+      world.picks = false;
+      await tap(tester, 'I have a backup');
+      expect([find.byType(RestoreScreen).evaluate(), copy.existsSync()], [isEmpty, true]);
+    });
+
+    testWidgets('the engine says that it failed in the middle: it may still be at it, so it stays', (tester) async {
+      world.restoring = Completer();
+      await open(tester, folder: folder);
+      await tester.ensureVisible(find.text('I have a backup'));
+      await tester.tap(find.text('I have a backup'));
+      await tester.pumpAndSettle();
+      expect(copy.existsSync(), isTrue);
+      world.fail();
+      await tester.pumpAndSettle();
+      expect([find.byType(CouldntOpenScreen).evaluate().length, copy.existsSync()], [1, true]);
+    });
   });
 
   testWidgets('no key: the question first, and a no changes nothing', (tester) async {

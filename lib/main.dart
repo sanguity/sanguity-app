@@ -73,6 +73,7 @@ class SanguityApp extends StatefulWidget {
 class _SanguityAppState extends State<SanguityApp> {
   late final _opening = Opening(widget.open, widget.phone, widget.lock);
   bool _backupAsked = false;
+  bool _copyIsDone = false; // the file to bring back was tried from here, and the engine doesn't read it any more
 
   @override
   void initState() {
@@ -119,18 +120,40 @@ class _SanguityAppState extends State<SanguityApp> {
   Future<void> _useBackup(BuildContext context, {bool instead = false}) async {
     if (_backupAsked) return; // a second tap, before the first one's screen is there
     _backupAsked = true;
+    final file = '${widget.folder}/sanguity/tmp/incoming.sanguity';
     try {
       if (instead && !await sureToUseBackup(context) || !context.mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => RestoreScreen(
-            pickFile: () => widget.phone.pickFile('${widget.folder}/sanguity/tmp/incoming.sanguity'),
-            useBackup: _opening.useBackup,
-          ),
+          builder: (_) => RestoreScreen(pickFile: () => widget.phone.pickFile(file), useBackup: _bringBack),
         ),
       );
+      if (_copyIsDone) _delete(file);
     } finally {
       _backupAsked = false;
     }
+  }
+
+  Future<bool> _bringBack(String? password) async {
+    _copyIsDone = false;
+    try {
+      final opened = await _opening.useBackup(password);
+      _copyIsDone = _opening.stage is! CouldntOpen; // else the engine may have been given up on in the middle
+      return opened;
+    } on EngineRefused catch (e) {
+      _copyIsDone = e.why != 'busy'; // that's perhaps with an earlier screen's
+      rethrow;
+    } on PhoneFailed {
+      _copyIsDone = true;
+      rethrow;
+    }
+  }
+
+  /// The copy holds someone's records, and may hold their key. One that stays is deleted as the engine next starts.
+  void _delete(String file) {
+    _copyIsDone = false;
+    try {
+      File(file).deleteSync();
+    } catch (_) {} // the engine has, or there was none
   }
 }

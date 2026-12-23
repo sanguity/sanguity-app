@@ -149,7 +149,12 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
       }
     } catch (_) {} // its words may hold a path
     _changed();
-    return _alone(() async => _status = _readStatus(await _engine.get(_path)));
+    return _alone(() async {
+      try {
+        await _tellDone(); // at once: the file holds the records and their key. Its answer is the status too
+      } catch (_) {} // then before the next one
+      _status ??= _readStatus(await _engine.get(_path));
+    });
   }
 
   /// "Make a backup".

@@ -12,6 +12,7 @@ final class PhoneFiles: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentati
   }
 
   private var asked: Asked?  // until it's answered, so the copying is part of it
+  private var copy: URL?  // what the save sheet was given, until it's answered
   private var sheet: UIDocumentPickerViewController?  // until it's closed: what an older one says later isn't heard
 
   override init() {
@@ -24,6 +25,7 @@ final class PhoneFiles: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentati
     guard begin(Asked(file: file, saves: true, answer: answer)) else { return }
     aside(files, { try named(file, name) }) { copy in
       guard let copy = try? copy.get() else { return self.finish(nil) }
+      self.copy = copy
       self.show(UIDocumentPickerViewController(forExporting: [copy], asCopy: true))
     }
   }
@@ -75,6 +77,14 @@ final class PhoneFiles: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentati
   /// nil: it failed.
   private func finish(_ done: Bool?) {
     sheet = nil
+    if let copy {
+      self.copy = nil
+      // Apple doesn't say that the sheet is done copying when it answers. The folder is this save's own
+      let folder = copy.deletingLastPathComponent(), seconds: Double = done == false ? 0 : 120
+      files.asyncAfter(deadline: .now() + seconds) {
+        try? FileManager.default.removeItem(at: folder)
+      }
+    }
     guard let asked else { return }
     self.asked = nil
     if let done { asked.answer(done) } else { asked.answer(failed) }
@@ -108,12 +118,15 @@ func keepOutOfBackups() throws {
 private let files = DispatchQueue(label: "com.sanguity.app.files", qos: .userInitiated)
 private let saving = FileManager.default.temporaryDirectory.appendingPathComponent("saving", isDirectory: true)
 
-/// The file under another name, for the save sheet: a second link to it where that works, to need no room. It stays
-/// until the next one, or the app's next start: Apple doesn't say that the sheet is done copying when it answers.
+/// The file under another name, for the save sheet: a second link to it where that works, to need no room. It holds the
+/// records and their key, so it goes at once if the sheet is cancelled, and else two minutes after its answer; at the
+/// latest with the next save, or the app's next start. Each is in a folder of its own, so that an old one's end never
+/// takes a new one.
 private func named(_ file: URL, _ name: String) throws -> URL {
   try? FileManager.default.removeItem(at: saving)
-  try FileManager.default.createDirectory(at: saving, withIntermediateDirectories: true)
-  let copy = saving.appendingPathComponent(name)
+  let folder = saving.appendingPathComponent(UUID().uuidString, isDirectory: true)
+  try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+  let copy = folder.appendingPathComponent(name)
   do {
     try FileManager.default.linkItem(at: file, to: copy)
   } catch {

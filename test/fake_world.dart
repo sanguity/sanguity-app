@@ -35,6 +35,12 @@ class World extends FakePhone with FakeBackups {
   String? filePassword;
   List<String> fileNames = ['Ben'], fileKeys = [newKey()];
 
+  /// What bringing a backup back is answered with, each time, instead of the truth.
+  (int, Object)? noRestore;
+
+  /// While it's set the engine is at it.
+  Completer<void>? restoring;
+
   /// Why the next opening fails, each once: before anything is moved, or, with a "!", once a restore is in its place.
   final opensFail = <String>[];
 
@@ -92,6 +98,9 @@ class World extends FakePhone with FakeBackups {
   /// The engine says again what's there.
   void tellAgain() => _screen!.tell();
 
+  /// The engine says that it failed, whatever it's at.
+  void fail() => _screen!.say({'event': 'failed', 'said': failedSaid});
+
   Map<String, Object?> get loaded => {
     'event': 'loaded',
     'records': leftovers || replaced != null || (data?.names.isNotEmpty ?? false),
@@ -144,7 +153,8 @@ class World extends FakePhone with FakeBackups {
         if (answer.$1 == 200) screen.say({'event': 'ready', 'engine': 'abc'});
         return answer;
       case '/host/restore':
-        final answer = _restore(screen, (asked as Map)['password'] as String?);
+        await restoring?.future;
+        final answer = noRestore ?? _restore(screen, (asked as Map)['password'] as String?);
         await step('restore: ${answer.$1}');
         return answer;
     }

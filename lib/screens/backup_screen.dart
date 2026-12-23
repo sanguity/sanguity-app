@@ -146,7 +146,7 @@ class _AtHome extends StatelessWidget {
             value: status.password,
             onChanged: free ? (on) => on ? backup.addPassword() : turnOff() : null,
             title: const Text('Add a password'),
-            subtitle: status.password ? null : const Text('Off by default. Your backups then open only with it.'),
+            subtitle: status.password ? null : const Text('Off by default. New backups then open only with it.'),
             contentPadding: EdgeInsets.zero,
           ),
         if (status?.password ?? false)
@@ -203,10 +203,9 @@ class _NewPasswordState extends State<_NewPassword> {
           'nobody can open the backup.',
         ),
         if (backup.status?.saved != null)
-          Text(
-            widget.another
-                ? "Backups you've already saved still open only with the one they were made with."
-                : "Backups you've already saved still open without it.",
+          const Text(
+            // Some may have a password and some none, or another one, and the app doesn't know which
+            "Backups you've already saved don't change: each still opens the way it did when you saved it.",
           ),
         AutofillGroup(
           onDisposeAction: AutofillContextAction.cancel, // unless it was saved
@@ -238,7 +237,7 @@ Future<bool> _sureToTurnOff(BuildContext context) async =>
       builder: (context) => AlertDialog(
         scrollable: true,
         title: const Text('Turn off the password?'),
-        content: const Text("New backups will open without it. The ones you've already saved still need it."),
+        content: const Text("New backups will open without it. Any you saved with it still need it."),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Turn it off')),
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep it')),
