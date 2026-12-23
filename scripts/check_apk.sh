@@ -1,9 +1,17 @@
 #!/usr/bin/env bash
-# Fails unless the app asks for no permission but its own internal one, and keeps its data out of Android's backups.
+# Fails unless the app asks for exactly its three permissions, none of them the internet, and keeps its data out of
+# Android's backups.
 # Usage: bash scripts/check_apk.sh <apk>     (aapt2 comes from $AAPT2, the PATH or the newest Android build tools)
 set -euo pipefail
 apk=${1:?Usage: $0 <apk>}
-allowed=com.sanguity.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION   # AndroidX adds it; only the app itself can use it
+# The phone's own lock, by its new name and its old one: Android asks the person nothing for these. The last AndroidX
+# adds; only the app itself can use it
+allowed=$(sort <<'NAMES'
+android.permission.USE_BIOMETRIC
+android.permission.USE_FINGERPRINT
+com.sanguity.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+NAMES
+)
 
 aapt2=${AAPT2:-$(command -v aapt2 || true)}
 if [ -z "$aapt2" ] && [ -n "${ANDROID_HOME:-}" ]; then
@@ -19,7 +27,7 @@ permissions=$(sed -e '/^package: /d' -e '/^$/d' <<<"$permissions")
 echo "  Permissions:"; sed 's/^/    /' <<<"${permissions:-none}"
 names=$(sed -E "s/^[^:]*: *//; s/^name='([^']*)'.*/\1/" <<<"$permissions" | sort -u)
 if [ "$names" != "$allowed" ]; then
-  echo "  FAIL: the only permission must be $allowed"; bad=1
+  echo "  FAIL: the permissions must be exactly:"; sed 's/^/    /' <<<"$allowed"; bad=1
 fi
 
 manifest=$("$aapt2" dump xmltree --file AndroidManifest.xml "$apk")
