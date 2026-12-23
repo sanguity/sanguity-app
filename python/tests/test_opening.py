@@ -558,6 +558,22 @@ class Opening(unittest.TestCase):
         self.assertEqual(phone.open(OTHER), (200, {}))
         self.assertEqual(self.names(phone), ["Zoë"])
 
+    def test_a_backup_of_the_records_here_does_not_replace_newer_ones(self):   # only the key was lost
+        file, words = self.backed_up()
+        home = os.path.abspath(os.path.join(file, *[".."] * 4))
+        file = shutil.copy(file, self.folder())   # the next start clears the first
+        phone = self.ready(home, keys=(OTHER,), records=True)
+        self.assertEqual(phone.ask("POST", "/api/profiles", {"name": "Ben"})[0], 200)
+        phone.kill()
+        phone = self.loaded(home, records=True)
+        self.refused(phone, NO_KEY_SAID, "key", KEY)
+        self.incoming(home, file)
+        self.assertEqual(self.restore(phone, words), (200, {"keys": b64(OTHER), "kept": True}))
+        self.assertEqual(phone.open(OTHER, KEY), (200, {}))
+        self.assertEqual(sorted(self.names(phone)), ["Ben", "Zoë"])
+        phone.kill()
+        self.loaded(home, records=True)
+
     def test_stopped_as_it_restores_or_opens_it_has_the_old_or_the_restored(self):
         (file, words), first = self.backed_up(), self.folder()
         phone = self.ready(first)
