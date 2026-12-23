@@ -86,13 +86,15 @@ follow_log() { (exec xcrun simctl spawn "$phone" log stream --style compact --pr
 : > "$log"
 follow_log
 carried=$(mktemp -d)   # the two backups. Not in out/, which anyone can get from GitHub
-# However the script ends, what it leaves was searched
+# However the script ends, unless it's killed outright, what it leaves was searched
 ended() {
+  local clean=0
   kill "$logging" 2>/dev/null || true
   for _ in {1..20}; do kill -0 "$logging" 2>/dev/null || break; sleep 0.5; done   # it may still write
-  rm -rf "$carried" build/ios/iphonesimulator/Runner.app
+  drop "$secret" >&2 || clean=1   # first: the rest can fail
+  rm -rf "$carried" build/ios/iphonesimulator/Runner.app || true
   cp -R "$built" build/ios/iphonesimulator/ || true
-  drop "$secret" >&2 || exit 1
+  [ $clean = 0 ] || exit 1
 }
 trap ended EXIT
 until_so 60 "the simulated iPhone's log" test -s "$log"

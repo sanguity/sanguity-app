@@ -151,7 +151,8 @@ begin() {
   (exec adb logcat -v epoch '*:V' AccessibilityNodeInfoDumper:S adbd:S) > "$log" & logging=$!
   trap ended EXIT
 }
-# However the script ends, out/ goes to GitHub: never with a log that has the password, or that couldn't be searched for it
+# However the script ends, unless it's killed outright, out/ goes to GitHub: never with a log that has the password, or
+# that couldn't be searched for it
 ended() {
   local status=0 why="has the backup's password"
   kill "$logging" 2>/dev/null || true
