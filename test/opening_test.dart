@@ -7,6 +7,7 @@ import 'package:sanguity_app/main.dart';
 import 'package:sanguity_app/opening.dart';
 import 'package:sanguity_app/phone/phone.dart';
 
+import 'fake_asker.dart';
 import 'fake_channel.dart';
 import 'fake_phone.dart';
 
@@ -108,7 +109,7 @@ void main() {
     }
 
     phone.keys = KeyThere([old]);
-    await tester.pumpWidget(SanguityApp(open: open, phone: phone));
+    await tester.pumpWidget(SanguityApp(open: open, phone: phone, lock: openLock()));
     channels.last.loaded(records: true);
     await tester.pump();
     channels.last.answer(channels.last.sent.single.$1['id'], 503, {'detail': newerRecordsSaid, 'why': 'newer'});
