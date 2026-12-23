@@ -52,11 +52,14 @@ class EngineFailed implements Exception {
 
 /// The engine said no, or gave no answer that can be used.
 class EngineRefused implements Exception {
-  EngineRefused(this.status, this.said, [this.why]);
+  EngineRefused(this.status, this.said, [this.why, this.restored = false]);
   final int status;
 
   /// The reason in one word, where the app may do something about it (python/phone_host/opening.py has them all).
   final String? why;
+
+  /// From [Engine.open]: whether a backup brought back is there that hasn't opened yet, now that this failed.
+  final bool restored;
 
   /// For the person to read.
   final String said;
@@ -98,12 +101,13 @@ class Engine {
   }
 
   /// Brings back the backup at sanguity/tmp/incoming.sanguity with its ten [words]: its keys, for [open] once they're
-  /// kept. The engine isn't open after it, nor after most refusals; what was on the phone is as it was until [open].
-  Future<List<String>> restore(String words) async {
+  /// kept, and whether they open the records on the phone already, which were then kept in the backup's place. The engine isn't open after it, nor after most refusals; what was on the phone is as it was until [open].
+  Future<({List<String> keys, bool kept})> restore(String words) async {
     await loaded;
     final answer = await _send('POST', '/host/restore', body: utf8.encode(jsonEncode({'words': words})));
-    if (answer case {'keys': final List<Object?> keys} when keys.isNotEmpty && keys.every((key) => key is String)) {
-      return keys.cast<String>();
+    if (answer case {'keys': final List<Object?> keys, 'kept': final bool kept}
+        when keys.isNotEmpty && keys.every((key) => key is String)) {
+      return (keys: keys.cast<String>(), kept: kept);
     }
     throw EngineRefused(200, brokeSaid);
   }
@@ -206,8 +210,10 @@ class Engine {
       asked.complete(json);
     } else {
       final Map<Object?, Object?> no = code >= 400 && json is Map ? json : const {};
-      final detail = no['detail'], why = no['why'];
-      asked.completeError(EngineRefused(code, detail is String ? detail : brokeSaid, why is String ? why : null));
+      final detail = no['detail'], why = no['why'], restored = no['restored'] == true;
+      asked.completeError(
+        EngineRefused(code, detail is String ? detail : brokeSaid, why is String ? why : null, restored),
+      );
     }
   }
 }

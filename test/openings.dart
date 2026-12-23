@@ -86,7 +86,7 @@ List<String>? kept() => switch (world.keys) {
   _ => null,
 };
 int keeps() => world.log.where((step) => step.startsWith('keep ')).length;
-Matcher home(List<String> names) => isA<Home>().having((home) => home.names, 'names', names);
+TypeMatcher<Home> home(List<String> names) => isA<Home>().having((home) => home.names, 'names', names);
 Matcher couldnt(String said, {bool backup = false}) => isA<CouldntOpen>()
     .having((stage) => stage.said, 'said', said)
     .having((stage) => stage.takesBackup, 'takesBackup', backup);

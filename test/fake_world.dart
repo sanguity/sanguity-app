@@ -26,7 +26,8 @@ class World extends FakePhone {
   Kept? data, waiting, replaced;
 
   /// The app's copy of the file to restore; [fileNames] and [fileKeys] are what's in it, and "right" are its words.
-  bool incoming = false;
+  /// With [foreign] it isn't a backup at all.
+  bool incoming = false, foreign = false;
   List<String> fileNames = ['Ben'], fileKeys = [newKey()];
 
   /// Why the next opening fails, each once: before anything is moved, or, with a "!", once a restore is in its place.
@@ -89,9 +90,11 @@ class World extends FakePhone {
   Map<String, Object?> get loaded => {
     'event': 'loaded',
     'records': leftovers || replaced != null || (data?.names.isNotEmpty ?? false),
-    'restored': waiting != null,
+    'restored': _restored,
     'open': openKey != null,
   };
+
+  bool get _restored => waiting != null || (data?.unopened ?? false);
 
   @override
   Future<KeyRead> readKeys() async {
@@ -143,7 +146,9 @@ class World extends FakePhone {
         noProfile = null;
         return no;
       }
-      data!.names.add((asked as Map)['name'] as String);
+      final name = (asked as Map)['name'] as String;
+      if (name.isEmpty) return (400, {'detail': 'Profile names are 1 to 80 characters.'});
+      data!.names.add(name);
       await step('profile');
     }
     if (noNames) return (200, {'profiles': 'none'});
@@ -160,7 +165,7 @@ class World extends FakePhone {
   (int, Object?) _open(List<String> keys) {
     (int, Object?) no(String why) => (
       503,
-      {'detail': {'space': noSpaceSaid, 'key': noKeySaid, 'newer': newerRecordsSaid}[why] ?? failedSaid, 'why': why},
+      {'detail': {'space': noSpaceSaid, 'key': noKeySaid, 'newer': newerRecordsSaid}[why] ?? failedSaid, 'why': why, 'restored': _restored},
     );
     if (openKey != null) return openKey == keys.first ? (200, {}) : no('failed');
     final fails = opensFail.isEmpty ? '' : opensFail.removeAt(0);
@@ -194,9 +199,17 @@ class World extends FakePhone {
     }
     if (!incoming) return (500, {'detail': 'The backup could not be brought back.'});
     if (words != 'right') return (400, {'detail': 'Word 3 is not one.', 'why': 'words'});
-    waiting = Kept(fileKeys.first, [...fileNames], unopened: true);
+    if (foreign) return (400, {'detail': 'Not a backup.', 'why': 'file'});
     incoming = false;
-    return (200, {'keys': fileKeys});
+    // The person's own are the ones moved aside, while what's in the folder was brought back and hasn't opened
+    final aside = data == null || data!.unopened || data!.names.isEmpty, own = aside ? replaced : data;
+    final kept = own != null && own.names.isNotEmpty && fileKeys.contains(own.key);
+    if (kept && aside) {
+      data = replaced;
+      replaced = null;
+    }
+    waiting = kept ? null : Kept(fileKeys.first, [...fileNames], unopened: true);
+    return (200, {'keys': fileKeys, 'kept': kept});
   }
 }
 

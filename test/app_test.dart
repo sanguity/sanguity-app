@@ -1,9 +1,13 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/main.dart';
 import 'package:sanguity_app/phone/phone.dart';
+import 'package:sanguity_app/screens/home_screen.dart';
 import 'package:sanguity_app/screens/restore_screen.dart';
 
 import 'fake_asker.dart';
@@ -114,6 +118,41 @@ void main() {
     await tester.enterText(find.byType(TextField), 'right');
     await tap(tester, 'Bring them back');
     expect(find.text('Ben'), findsOneWidget);
+  });
+
+  testWidgets('no key, and a backup whose keys open the records here: they show, and Home says why, once', (tester) async {
+    world
+      ..data = Kept(key, ['Zoë'])
+      ..fileKeys = [key];
+    await open(tester);
+    await tap(tester, 'I have a backup');
+    await tap(tester, 'Use the backup');
+    await tap(tester, 'Choose the file');
+    await tester.enterText(find.byType(TextField), 'right');
+    await tap(tester, 'Bring them back');
+    expect([find.text('Zoë').evaluate().length, find.text(keptSaid).evaluate().length, asker.asked], [1, 1, 0]);
+    await tester.pumpWidget(const SizedBox());
+    world.restart();
+    await open(tester);
+    expect([find.text('Zoë').evaluate().length, find.text(keptSaid).evaluate().length], [1, 0]);
+  });
+
+  testWidgets("a phone that never answers about the key: not blank, but that it can't be read", (tester) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    const channel = MethodChannel('sanguity/phone');
+    messenger.setMockMethodCallHandler(
+      channel,
+      (call) => call.method == 'readKey' ? Completer<Object?>().future : Future.value(),
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    world.data = Kept(key, ['Zoë']);
+    lock = newLock(asker, () async => now);
+    await tester.pumpWidget(SanguityApp(open: world.engine, phone: const RealPhone(), lock: lock, folder: '/app'));
+    await tester.pump(const Duration(seconds: 10)); // for the lock
+    await tester.pump(const Duration(seconds: 10)); // for the records
+    await tester.pumpAndSettle();
+    expect(find.text('Try again'), findsOneWidget);
+    expect([lock.state, asker.asked], [LockState.open, 1]);
   });
 
   testWidgets('restored records that do not open: the question comes there too', (tester) async {

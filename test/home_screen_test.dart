@@ -15,12 +15,12 @@ void main() {
   late FakeAsker asker;
   late Lock lock;
 
-  Future<void> show(WidgetTester tester, {List<String> names = const ['Zoë'], File? settings, bool hasLock = true}) async {
+  Future<void> show(WidgetTester tester, {List<String> names = const ['Zoë'], File? settings, bool hasLock = true, bool kept = false}) async {
     await appIs(AppLifecycleState.resumed);
     asker = FakeAsker()..hasLock = hasLock;
     lock = newLock(asker, null, settings);
     await lock.start(needed: false);
-    await tester.pumpWidget(alone(HomeScreen(names: names, lock: lock)));
+    await tester.pumpWidget(alone(HomeScreen(names: names, lock: lock, kept: kept)));
   }
 
   /// Where the choice can be kept.
@@ -46,6 +46,17 @@ void main() {
       expect(find.text(text), findsOneWidget, reason: text);
     }
     expect([find.text(noLockSaid).evaluate(), shown(tester)], [isEmpty, minute]);
+  });
+
+  testWidgets('records a backup did not replace: said above the names, only then', (tester) async {
+    await show(tester);
+    expect(find.text(keptSaid), findsNothing);
+    await show(tester, kept: true);
+    expect(
+      find.text("Your recovery phrase opened the records that were already on this phone, so the backup didn't replace them."),
+      findsOneWidget,
+    );
+    expect(tester.getBottomLeft(find.text(keptSaid)).dy, lessThan(tester.getTopLeft(find.text('Zoë')).dy));
   });
 
   testWidgets('a phone with no screen lock: it says so, until there is one', (tester) async {
@@ -103,6 +114,7 @@ void main() {
         for (var i = 0; i < 20; i++) 'Ben $i',
       ],
       hasLock: false,
+      kept: true,
     ),
   );
   everyoneCanUse(

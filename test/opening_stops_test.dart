@@ -55,7 +55,7 @@ void main() {
         if (log.contains('kept')) {
           expect(opening.stage, home(['Ben']), reason: step);
         } else {
-          expect(opening.stage, log.contains('restore: 200') ? isA<NoKey>() : isA<Welcome>(), reason: step);
+          expect(opening.stage, isA<Welcome>(), reason: step);
           world.incoming = true;
           expect(await usesBackup(), isNull, reason: step);
           expect(opening.stage, home(['Ben']), reason: step);
@@ -80,6 +80,28 @@ void main() {
         },
       );
     });
+
+    test("at any step of a restore whose keys open the records on the phone: those stay, and open", () async {
+      await atEachStep(
+        () {
+          holds(['Zoë', 'Ann'], read: KeyThere([other]));
+          world.fileKeys = [newKey(), key];
+        },
+        () {
+          world.incoming = true;
+          return usesBackup();
+        },
+        (step, log) async {
+          expect(world.data!.names, ['Zoë', 'Ann'], reason: step);
+          if (!log.contains('kept')) {
+            expect(opening.stage, isA<NoKey>(), reason: step);
+            world.incoming = true;
+            expect(await usesBackup(), isNull, reason: step);
+          }
+          expect(opening.stage, home(['Zoë', 'Ann']), reason: step);
+        },
+      );
+    });
   });
 
   test('whatever goes wrong, in any order: records with their key on the phone stay, and always open again', () async {
@@ -89,8 +111,9 @@ void main() {
       bool one(int of) => random.nextInt(of) == 0;
       world = World();
       if (one(3)) world.keys = KeyThere([old]); // an iPhone the app was on before
-      final lost = one(4);
+      final lost = one(4), fits = one(2); // the backup's keys are those records' too
       if (lost) {
+        if (fits) world.fileKeys = [newKey(), key];
         world
           ..data = Kept(key, ['Zoë'])
           ..keys = one(2) ? KeyNone() : KeyThere([other]);
@@ -102,6 +125,7 @@ void main() {
       List<String>? names;
       void look() {
         final now = mine();
+        if (lost && fits) expect(world.data?.names, contains('Zoë'), reason: 'seed $seed: $said ${world.log}');
         final reason = 'seed $seed: $said ${world.log}';
         if (names != null) expect(now?.names, names, reason: reason);
         names = now == null ? null : [...now.names];
@@ -123,6 +147,7 @@ void main() {
         if (one(5)) world.opensFail.add(['space', 'failed', 'space!', 'failed!'][random.nextInt(4)]);
         if (one(4)) world.stopAt = 1 + random.nextInt(12);
         if (one(2)) world.incoming = true;
+        world.foreign = one(8);
         final act = random.nextInt(5);
         said.add('$act${world.unreadable ? ' unreadable' : ''} at ${world.stopAt}');
         switch (act) {
@@ -147,7 +172,7 @@ void main() {
 
       // Then all is well again
       world
-        ..unreadable = world.keepFailsOnce = world.backupsFail = false
+        ..unreadable = world.keepFailsOnce = world.backupsFail = world.foreign = false
         ..opensFail.clear()
         ..incoming = false;
       final had = names;

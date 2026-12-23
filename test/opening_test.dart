@@ -44,7 +44,6 @@ void main() {
 
     for (final (what, set) in [
       ('records', (World world) => world.data = Kept(key, ['Zoë'])),
-      ('a restore that waits', (World world) => world.waiting = Kept(key, ['Ben'], unopened: true)),
       ('records moved aside', (World world) => world.replaced = Kept(key, ['Zoë'])),
     ]) {
       test('no key, but $what: No key, and none is made', () async {
@@ -65,6 +64,25 @@ void main() {
         expect(world.log.where((step) => step.startsWith('/')), isEmpty);
       });
     }
+
+    test('a restore that waits, and a key that cannot be read: it says so', () async {
+      world
+        ..waiting = Kept(key, ['Ben'], unopened: true)
+        ..unreadable = true;
+      expect(await opens(), isA<KeyUnread>());
+    });
+
+    test('a restore that waits without its key, and no records: Welcome, and both ways on work', () async {
+      for (final again in [true, false]) {
+        world = World()..waiting = Kept(key, ['Ann'], unopened: true);
+        expect(await opens(), isA<Welcome>());
+        expect(keeps(), 0);
+        world.incoming = true;
+        expect(again ? await usesBackup() : await starts(), isNull);
+        expect(opening.stage, home([again ? 'Ben' : 'Zoë']));
+        expect([kept(), world.waiting], [[world.data!.key], null]);
+      }
+    });
 
     test("none of the phone's keys fits: No key", () async {
       holds(['Zoë'], read: KeyThere([other, old]));
@@ -95,6 +113,27 @@ void main() {
         expect(await usesBackup(), isNull);
         expect(opening.stage, home(['Ann']));
         expect(kept(), world.fileKeys);
+      });
+
+      test('"$why" of restored records, twice: the way to a backup stays', () async {
+        world
+          ..waiting = Kept(key, ['Ben'], unopened: true)
+          ..keys = KeyThere([key])
+          ..opensFail.addAll(['$why!', '$why!']);
+        await opens();
+        expect(await triesAgain(), couldnt(said, backup: true));
+      });
+
+      test('"$why" of the own records, as the restore was dropped: no way to a backup', () async {
+        world
+          ..waiting = Kept(other, ['Ben'], unopened: true)
+          ..opensFail.add('$why!');
+        holds(['Zoë']);
+        expect(await opens(), couldnt(said));
+        world.incoming = true;
+        await usesBackup();
+        expect(world.log, isNot(contains('/host/restore')));
+        expect(await triesAgain(), home(['Zoë']));
       });
     }
 
@@ -260,25 +299,20 @@ void main() {
       });
     }
 
-    for (final (what, set) in [
-      ('records', (World world) => world.leftovers = true),
-      ('a restore that waits', (World world) => world.waiting = Kept(other, ['Ben'], unopened: true)),
-    ]) {
-      test('the key is gone since Welcome, and there is $what: No key, and none is made', () async {
-        world
-          ..keys = KeyThere([key])
-          ..noProfile = (400, {'detail': 'No.'});
-        await opens();
-        unawaited(opening.start(''));
-        set(world);
-        world.tellAgain(); // while it's busy, so the screen stays
-        await pumpEventQueue();
-        expect(opening.stage, isA<Welcome>());
-        world.keys = KeyNone();
-        expect(await starts(), isNull);
-        expect([opening.stage, keeps()], [isA<NoKey>(), 0]);
-      });
-    }
+    test('the key is gone since Welcome, and there are records now: No key, and none is made', () async {
+      world
+        ..keys = KeyThere([key])
+        ..noProfile = (400, {'detail': 'No.'});
+      await opens();
+      unawaited(opening.start('Zoë'));
+      world.leftovers = true;
+      world.tellAgain(); // while it's busy, so the screen stays
+      await pumpEventQueue();
+      expect(opening.stage, isA<Welcome>());
+      world.keys = KeyNone();
+      expect(await starts(), isNull);
+      expect([opening.stage, keeps()], [isA<NoKey>(), 0]);
+    });
 
     for (final (what, said) in [('space', noSpaceSaid), ('failed', failedSaid)]) {
       test('it does not open ("$what"): the words, and Try again leads back to Welcome with the same key', () async {
@@ -457,6 +491,22 @@ void main() {
       expect(opening.stage, home(['Ben']));
     });
 
+    test('its keys cannot be kept on an empty phone: Welcome, where both ways on work', () async {
+      for (final again in [true, false]) {
+        world = World();
+        await opens();
+        world
+          ..incoming = true
+          ..keepFailsOnce = true;
+        expect(await usesBackup(), keepSaid);
+        expect([opening.stage, kept()], [isA<Welcome>(), null]);
+        world.incoming = true;
+        expect(again ? await usesBackup() : await starts(), isNull);
+        expect(opening.stage, home([again ? 'Ben' : 'Zoë']));
+        expect(kept(), [world.data!.key]);
+      }
+    });
+
     test('its keys cannot be kept on an empty phone with a key: Start works', () async {
       world.keys = KeyThere([key]);
       await opens();
@@ -477,6 +527,93 @@ void main() {
         ..keepsAnyway = true;
       expect(await usesBackup(), isNull);
       expect([opening.stage, kept()], [home(['Ben']), world.fileKeys]);
+    });
+
+    test('keeping them failed, and now the key cannot be read: that is said, not that nothing was changed', () async {
+      await opens();
+      world
+        ..incoming = true
+        ..keepFailsOnce = true
+        ..keepsAnyway = true
+        ..readsAs.addAll([KeyNone(), KeyUnreadable()]);
+      expect(await usesBackup(), isNull);
+      expect(opening.stage, isA<KeyUnread>());
+      expect(await triesAgain(), home(['Ben']));
+    });
+
+
+    group('whose keys open the records on the phone', () {
+      setUp(() {
+        world.fileKeys = [newKey(), key];
+        holds(['Zoë', 'Ann'], read: KeyThere([other]));
+      });
+
+      test('they stay and are opened, Home says so once, and the keys are kept', () async {
+        expect(await opens(), isA<NoKey>());
+        world.incoming = true;
+        expect(await usesBackup(), isNull);
+        expect(opening.stage, home(['Zoë', 'Ann']).having((home) => home.kept, 'kept', true));
+        expect(kept(), [...world.fileKeys, other]);
+        expect(await triesAgain(), home(['Zoë', 'Ann']).having((home) => home.kept, 'kept', false));
+        expect(await opens(), home(['Zoë', 'Ann']).having((home) => home.kept, 'kept', false));
+      });
+
+      test('its keys were not kept, and then their own is there again: nothing is said of the backup', () async {
+        await opens();
+        world
+          ..incoming = true
+          ..keepFailsOnce = true;
+        await usesBackup();
+        world.keys = KeyThere([key]);
+        await usesBackup();
+        expect(opening.stage, home(['Zoë', 'Ann']).having((home) => home.kept, 'kept', false));
+      });
+
+      test('they stay too where another backup has taken their place and does not open', () async {
+        final keys = world.fileKeys;
+        await opens();
+        world
+          ..incoming = true
+          ..fileKeys = [newKey()]
+          ..opensFail.add('failed!');
+        await usesBackup();
+        expect([opening.stage, world.replaced!.names], [couldnt(failedSaid, backup: true), ['Zoë', 'Ann']]);
+        world
+          ..incoming = true
+          ..fileKeys = keys;
+        await usesBackup();
+        expect(opening.stage, home(['Zoë', 'Ann']).having((home) => home.kept, 'kept', true));
+      });
+
+      test('not opened after it: as at any opening, without a way to a backup, and Try again opens them', () async {
+        await opens();
+        world
+          ..incoming = true
+          ..opensFail.add('space');
+        expect(await usesBackup(), isNull);
+        expect(opening.stage, couldnt(noSpaceSaid));
+        expect(await triesAgain(), home(['Zoë', 'Ann']));
+      });
+
+      test('its keys cannot be kept: the words, and the records stay', () async {
+        await opens();
+        world
+          ..incoming = true
+          ..keepFailsOnce = true;
+        expect(await usesBackup(), keepSaid);
+        expect([opening.stage, world.data!.names], [isA<NoKey>(), ['Zoë', 'Ann']]);
+        world.incoming = true;
+        await usesBackup();
+        expect(opening.stage, home(['Zoë', 'Ann']));
+      });
+    });
+
+    test('a replaced one says nothing of records that stayed', () async {
+      holds(['Zoë'], read: KeyNone());
+      await opens();
+      world.incoming = true;
+      await usesBackup();
+      expect(opening.stage, home(['Ben']).having((home) => home.kept, 'kept', false));
     });
 
     test('the key cannot be read on an empty phone: nothing is brought back, and the file stays', () async {
