@@ -10,23 +10,28 @@ import 'lock/lock.dart';
 import 'lock/lock_screen.dart';
 import 'opening.dart';
 import 'phone/phone.dart';
-import 'screens/first_screen.dart';
+import 'screens/couldnt_open_screen.dart';
+import 'screens/home_screen.dart';
+import 'screens/no_key_screen.dart';
+import 'screens/page.dart';
+import 'screens/restore_screen.dart';
+import 'screens/welcome_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   const phone = RealPhone();
-  final lock = Lock(PhoneAsker(), phone.sinceStart, await _lockSettings());
-  runApp(SanguityApp(open: () => saysReady(openEngine()), phone: phone, lock: lock));
-  unawaited(lock.start(needed: true));
+  final folder = await _folder();
+  final lock = Lock(PhoneAsker(), phone.sinceStart, File('$folder/lock.json'));
+  runApp(SanguityApp(open: () => saysReady(openEngine()), phone: phone, lock: lock, folder: folder));
 }
 
-/// Without the folder the app still opens, and says what's wrong: the lock then goes by its usual minute.
-Future<File> _lockSettings() async {
-  var folder = '';
+/// The app's own. Without it the app still opens, and says what's wrong: the lock then goes by its usual minute.
+Future<String> _folder() async {
   try {
-    folder = (await getApplicationSupportDirectory()).path;
-  } catch (_) {} // its words may hold a path
-  return File('$folder/lock.json');
+    return (await getApplicationSupportDirectory()).path;
+  } catch (_) {
+    return ''; // its words may hold a path
+  }
 }
 
 /// All the app ever logs of what it does; the tests on simulated phones wait for it.
@@ -36,31 +41,36 @@ Engine saysReady(Engine engine) {
 }
 
 class SanguityApp extends StatefulWidget {
-  const SanguityApp({super.key, required this.open, required this.phone, required this.lock});
+  const SanguityApp({super.key, required this.open, required this.phone, required this.lock, required this.folder});
 
-  /// Called once, and again for each Try again; the engine is closed first, and with the app's screen.
+  /// Called once, and again for each new try; the engine is closed first, and with the app's screen.
   final Engine Function() open;
   final Phone phone;
 
-  /// In front of everything. The records are opened behind it meanwhile, so that they're there once it's open.
+  /// In front of everything, and not started yet. The records are opened behind it meanwhile, so that they're there once
+  /// it's open.
   final Lock lock;
+
+  /// The app's own folder on the phone.
+  final String folder;
 
   @override
   State<SanguityApp> createState() => _SanguityAppState();
 }
 
 class _SanguityAppState extends State<SanguityApp> {
-  late Engine _engine = widget.open();
+  late final _opening = Opening(widget.open, widget.phone, widget.lock);
+  bool _backupAsked = false;
 
-  void _openAgain(Engine failed) {
-    if (failed != _engine) return; // a second tap, before the screen is drawn again
-    failed.close();
-    setState(() => _engine = widget.open());
+  @override
+  void initState() {
+    super.initState();
+    _opening.begin();
   }
 
   @override
   void dispose() {
-    _engine.close();
+    _opening.dispose();
     super.dispose();
   }
 
@@ -70,14 +80,38 @@ class _SanguityAppState extends State<SanguityApp> {
     theme: ThemeData.light(),
     darkTheme: ThemeData.dark(),
     builder: (context, child) => LockCover(lock: widget.lock, child: child!),
-    home: _screen(_engine),
+    home: ListenableBuilder(listenable: _opening, builder: (context, _) => _screen(context, _opening.stage)),
   );
 
-  /// The key makes it a new screen for a new engine.
-  Widget _screen(Engine engine) => FirstScreen(
-    key: ObjectKey(engine),
-    engine: engine,
-    open: () => openRecords(engine, widget.phone),
-    openAgain: () => _openAgain(engine),
-  );
+  Widget _screen(BuildContext context, Stage stage) => switch (stage) {
+    StillOpening() => const PlainPage(children: [Text('Opening your records…'), CircularProgressIndicator()]),
+    Welcome() => WelcomeScreen(start: _opening.start, useBackup: () => _useBackup(context)),
+    Home(:final names, :final kept) => HomeScreen(names: names, lock: widget.lock, kept: kept),
+    NoKey() => NoKeyScreen(useBackup: () => _useBackup(context, instead: true)),
+    KeyUnread() => CouldntOpenScreen(said: keyUnreadSaid, tryAgain: _opening.tryAgain),
+    CouldntOpen(:final said, :final takesBackup) => CouldntOpenScreen(
+      said: [said],
+      tryAgain: _opening.tryAgain,
+      useBackup: takesBackup ? () => _useBackup(context, instead: true) : null,
+    ),
+  };
+
+  /// "I have a backup", wherever it's offered. [instead]: of records that are on the phone.
+  Future<void> _useBackup(BuildContext context, {bool instead = false}) async {
+    if (_backupAsked) return; // a second tap, before the first one's screen is there
+    _backupAsked = true;
+    try {
+      if (instead && !await sureToUseBackup(context) || !context.mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => RestoreScreen(
+            pickFile: () => widget.phone.pickFile('${widget.folder}/sanguity/tmp/incoming.sanguity'),
+            useBackup: _opening.useBackup,
+          ),
+        ),
+      );
+    } finally {
+      _backupAsked = false;
+    }
+  }
 }

@@ -1,58 +1,217 @@
 import 'dart:async';
-import 'dart:io';
 
-import 'package:flutter/widgets.dart' hide LockState;
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/main.dart';
 import 'package:sanguity_app/phone/phone.dart';
+import 'package:sanguity_app/screens/couldnt_open_screen.dart';
+import 'package:sanguity_app/screens/home_screen.dart';
+import 'package:sanguity_app/screens/restore_screen.dart';
 
 import 'fake_asker.dart';
 import 'fake_channel.dart';
 import 'fake_phone.dart';
+import 'fake_world.dart';
+import 'small_phone.dart';
 
 void main() {
-  testWidgets('the app opens one engine, and closes it with the screen', (tester) async {
+  late World world;
+  late FakeAsker asker;
+  late Lock lock;
+  late Duration now;
+  final key = newKey();
+
+  setUp(() async {
+    await appIs(AppLifecycleState.resumed);
+    world = World();
+    asker = FakeAsker();
+    now = const Duration(hours: 1);
+  });
+
+  Future<void> open(WidgetTester tester) async {
+    lock = newLock(asker, () async => now);
+    await tester.pumpWidget(SanguityApp(open: world.engine, phone: world, lock: lock, folder: '/app'));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tap(WidgetTester tester, String text) async {
+    await tester.ensureVisible(find.text(text));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(text));
+    await tester.pumpAndSettle();
+  }
+
+  /// Away for an hour, and back.
+  Future<void> away(WidgetTester tester) async {
+    await appIs(AppLifecycleState.paused);
+    now += const Duration(hours: 1);
+    await appIs(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('opening: it says so, with a spinner; one engine, closed with the screen', (tester) async {
     final channel = FakeChannel();
     var opened = 0;
-    Engine open() {
+    Engine engine() {
       opened++;
       return Engine(channel);
     }
 
-    final lock = openLock();
-    await tester.pumpWidget(SanguityApp(open: open, phone: FakePhone(), lock: lock));
+    final lock = newLock();
+    final app = SanguityApp(open: engine, phone: FakePhone(), lock: lock, folder: '/app');
+    await tester.pumpWidget(app);
+    await tester.pump();
     expect(find.text('Opening your records…'), findsOneWidget);
-    await tester.pumpWidget(SanguityApp(open: open, phone: FakePhone(), lock: lock)); // drawn again
-    expect((opened, channel.closed), (1, false));
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    await tester.pumpWidget(SanguityApp(open: engine, phone: FakePhone(), lock: lock, folder: '/app')); // drawn again
+    expect([opened, channel.closed], [1, false]);
     await tester.pumpWidget(const SizedBox());
     expect(channel.closed, isTrue);
+  });
+
+  testWidgets('an engine that says nothing for a minute: it says so', (tester) async {
+    await tester.pumpWidget(
+      SanguityApp(open: () => Engine(FakeChannel()), phone: FakePhone(), lock: newLock(), folder: '/app'),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 60));
+    await tester.pumpAndSettle();
+    expect(find.text(tooSlowSaid), findsOneWidget);
+    expect(find.text('Try again'), findsOneWidget);
+  });
+
+  testWidgets('a new phone: Welcome, a name, and Home with it', (tester) async {
+    await open(tester);
+    await tester.enterText(find.byType(TextField), 'Zoë');
+    await tap(tester, 'Start');
+    expect(find.text('Records kept on this phone'), findsOneWidget);
+    expect(find.text('Zoë'), findsOneWidget);
+    expect([find.byType(TextField).evaluate(), asker.asked], [isEmpty, 0]);
+  });
+
+  testWidgets('a new phone: a backup brought back, without a question', (tester) async {
+    await open(tester);
+    await tap(tester, 'I have a backup');
+    expect(find.text('Use the backup instead?'), findsNothing);
+    await tap(tester, 'Choose the file');
+    expect(world.pickedTo, '/app/sanguity/tmp/incoming.sanguity');
+    await tester.enterText(find.byType(TextField), 'wrong');
+    await tap(tester, 'Bring them back');
+    expect(find.text('Word 3 is not one.'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'right');
+    await tap(tester, 'Bring them back');
+    expect([find.byType(RestoreScreen).evaluate(), find.text('Ben').evaluate().length], [isEmpty, 1]);
+  });
+
+  testWidgets('no key: the question first, and a no changes nothing', (tester) async {
+    world.data = Kept(key, ['Zoë']);
+    await open(tester);
+    expect(find.text("The key to your records isn't on this phone"), findsOneWidget);
+    await tap(tester, 'I have a backup');
+    await tap(tester, 'Cancel');
+    expect([find.byType(RestoreScreen).evaluate(), world.data!.names], [isEmpty, ['Zoë']]);
+    await tap(tester, 'I have a backup');
+    await tap(tester, 'Use the backup');
+    await tap(tester, 'Choose the file');
+    await tester.enterText(find.byType(TextField), 'right');
+    await tap(tester, 'Bring them back');
+    expect(find.text('Ben'), findsOneWidget);
+  });
+
+  testWidgets('no key, and a backup whose keys open the records here: they show, and Home says why, once', (tester) async {
+    world
+      ..data = Kept(key, ['Zoë'])
+      ..fileKeys = [key];
+    await open(tester);
+    await tap(tester, 'I have a backup');
+    await tap(tester, 'Use the backup');
+    await tap(tester, 'Choose the file');
+    await tester.enterText(find.byType(TextField), 'right');
+    await tap(tester, 'Bring them back');
+    expect([find.text('Zoë').evaluate().length, find.text(keptSaid).evaluate().length, asker.asked], [1, 1, 0]);
+    await tester.pumpWidget(const SizedBox());
+    world.restart();
+    await open(tester);
+    expect([find.text('Zoë').evaluate().length, find.text(keptSaid).evaluate().length], [1, 0]);
+  });
+
+  for (final iphone in [false, true]) {
+    testWidgets("${iphone ? 'an iPhone' : 'an Android phone'} silent about the key: not blank, and Try again once it "
+        'answers', (tester) async {
+      final messenger = tester.binding.defaultBinaryMessenger;
+      const channel = MethodChannel('sanguity/phone');
+      final silent = Completer<void>();
+      var queue = Future<void>.value(); // one after the other, so that the first holds up the rest
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'readKey' || iphone && call.method == 'keepOutOfBackups') {
+          await (queue = queue.then((_) => silent.future));
+        }
+        return call.method == 'readKey' ? key : null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      world.data = Kept(key, ['Zoë']);
+      lock = newLock(asker, () async => now);
+      await tester.pumpWidget(SanguityApp(open: world.engine, phone: const RealPhone(), lock: lock, folder: '/app'));
+      await tester.pump(const Duration(seconds: 10)); // for the lock
+      expect([lock.state, asker.asked], [LockState.open, 1]);
+      await tester.pump(const Duration(seconds: 10)); // for what comes next
+      await tester.pump();
+      expect(find.text(iphone ? failedSaid : keyUnreadSaid.first), findsOneWidget);
+      expect(world.channels, iphone ? 0 : 1); // Python isn't started before the folder is out of backups
+      silent.complete();
+      await tap(tester, 'Try again');
+      expect(find.text('Zoë'), findsOneWidget);
+    });
+  }
+
+  testWidgets('restored records that do not open: the question comes there too', (tester) async {
+    world
+      ..waiting = Kept(key, ['Ben'], unopened: true)
+      ..keys = KeyThere([key])
+      ..opensFail.add('failed!');
+    await open(tester);
+    expect(find.text(failedSaid), findsOneWidget);
+    await tap(tester, 'I have a backup');
+    expect(find.text('Use the backup instead?'), findsOneWidget);
+  });
+
+  testWidgets('two quick taps on "I have a backup" open one screen', (tester) async {
+    await open(tester);
+    await tester.ensureVisible(find.text('I have a backup'));
+    await tester.pump();
+    await tester.tap(find.text('I have a backup'));
+    await tester.tap(find.text('I have a backup'));
+    await tester.pumpAndSettle();
+    expect(find.byType(RestoreScreen, skipOffstage: false), findsOneWidget);
+  });
+
+  testWidgets('a key that cannot be read: its words, no way to a backup, and Try again', (tester) async {
+    world
+      ..data = Kept(key, ['Zoë'])
+      ..keys = KeyThere([key])
+      ..unreadable = true;
+    await open(tester);
+    expect(find.textContaining("Your phone didn't give Sanguity the key"), findsOneWidget);
+    expect(find.text('I have a backup'), findsNothing);
+    world.unreadable = false;
+    await tap(tester, 'Try again');
+    expect(find.text('Zoë'), findsOneWidget);
   });
 
   testWidgets('locked: the records are opened behind it, and nothing of them shows until it is unlocked', (
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
-    final asker = FakeAsker()..answer = Asked.no;
-    final lock = Lock(asker, () async => Duration.zero, File('/nowhere/lock.json'));
-    final channel = FakeChannel(), phone = FakePhone()..keys = KeyThere([newKey()]);
-    await tester.pumpWidget(SanguityApp(open: () => Engine(channel), phone: phone, lock: lock));
-    unawaited(lock.start(needed: true));
-    await tester.pumpAndSettle();
-    expect((lock.state, find.text('Unlock').evaluate().length), (LockState.locked, 1));
-    channel.loaded(records: true);
-    await tester.pump();
-    expect(channel.sent.single.$1['path'], '/host/open');
-    channel.say({'event': 'ready', 'engine': 'abc'});
-    channel.answer(channel.sent.single.$1['id'], 200, {});
-    await tester.pump();
-    channel.answer(channel.sent.last.$1['id'], 200, {
-      'profiles': [
-        {'name': 'Ben'},
-      ],
-    });
-    await tester.pumpAndSettle();
+    asker.answer = Asked.no;
+    world
+      ..data = Kept(key, ['Ben'])
+      ..keys = KeyThere([key]);
+    await open(tester);
+    expect([lock.state, find.text('Unlock').evaluate().length], [LockState.locked, 1]);
+    expect(world.openKey, key);
     expect(find.text('Ben'), findsNothing);
     expect(find.text('Ben', skipOffstage: false), findsOneWidget);
     expect(find.semantics.byLabel('Ben'), findsNothing);
@@ -61,11 +220,40 @@ void main() {
     await tester.tap(find.text('Unlock'));
     await tester.pumpAndSettle();
     expect(find.text('Ben'), findsOneWidget);
-    expect(channel.sent, hasLength(2)); // opened once
-    await tester.pumpWidget(const SizedBox());
-    lock.dispose();
+    expect(world.log.where((step) => step == '/host/open'), hasLength(1));
     semantics.dispose();
   });
+
+  testWidgets('locked and unlocked in the middle: what was typed is still there, and where', (tester) async {
+    await open(tester);
+    await tester.enterText(find.byType(TextField), 'Zo');
+    asker.answer = Asked.no;
+    await away(tester);
+    expect([lock.state, find.text('Zo').evaluate()], [LockState.locked, isEmpty]);
+    asker.answer = Asked.yes;
+    await tester.tap(find.text('Unlock'));
+    await tester.pumpAndSettle();
+    expect(find.text('Zo'), findsOneWidget);
+
+    await tap(tester, 'I have a backup');
+    await tap(tester, 'Choose the file');
+    await tester.enterText(find.byType(TextField), 'right');
+    await away(tester);
+    expect(find.text('right'), findsOneWidget);
+    await tap(tester, 'Bring them back');
+    expect(find.text('Ben'), findsOneWidget);
+  });
+
+  everyoneCanUse(
+    'opened, with the lock over it',
+    last: '15 minutes',
+    show: (tester) async {
+      world
+        ..data = Kept(key, ['Ben'])
+        ..keys = KeyThere([key]);
+      await open(tester);
+    },
+  );
 
   for (final (news, logged) in [
     ({'event': 'ready', 'engine': 'abc'}, ['sanguity: ready']),

@@ -1,10 +1,12 @@
 """Opening the engine with the keys the app hands over, and bringing a backup back: the requests the host answers itself.
 
   POST /host/open      {"keys": [base64, the current one first]}; {} once it's open, or 503 with why: "space", "key" (not on
-                       this phone, or not these records'), "newer" (records a newer version made) or "failed"
-  POST /host/restore   {"words"}, with the file in its place (main.py); {"keys"}, or 400 with why: "words", "file" or
-                       "newer"; 409 while the phone holds records that are open, or, with why "busy", while the engine
-                       opens or another restore runs; 507 with too little room
+                       this phone, or not these records'), "newer" (records a newer version made) or "failed"; and with
+                       restored: whether a backup brought back is there now that hasn't opened yet
+  POST /host/restore   {"words"}, with the file in its place (main.py); {"keys", "kept"}, kept being whether those keys open
+                       the records already here, which then stay; or 400 with why: "words", "file" or "newer"; 409 while the
+                       phone holds records that are open, or, with why "busy", while the engine opens or another restore
+                       runs; 507 with too little room
 
 One engine runs at a time, and nothing is restored while one opens or runs. An open asked for meanwhile waits its turn, and
 then goes by what it finds: an engine that's open with the same current key is what it asked for. One that's open with
@@ -132,14 +134,23 @@ class Opening:
                 await self._start(keys)
             elif not self._engine.opened_with(keys[0]):
                 log.error("An open was refused: the engine is open with another key")
-                return 503, {"detail": FAILED_SAID, "why": "failed"}
+                return self._refused({"detail": FAILED_SAID, "why": "failed"})
         except BaseException as e:   # SystemExit: the engine refuses to start
             if stopping(e):
                 raise
             log.error("The engine didn't start: %s", type(e).__name__)
-            return 503, _why_not_open(e)
+            return self._refused(_why_not_open(e))
         self._tell(self._ready())
         return 200, {}
+
+    def _refused(self, why):
+        """Looked up now: the opening that failed may have put a restore in place, dropped it or finished with it."""
+        try:
+            restored = self._engine.restored_waiting()
+        except Exception as e:   # then nothing more may be brought back over what's here
+            log.error("Whether a restore is there can't be told: %s", type(e).__name__)
+            restored = False
+        return 503, {**why, "restored": restored}
 
     async def _start(self, keys):
         self._none_runs()
@@ -161,8 +172,8 @@ class Opening:
             if self._is_open and not await self._put_away():
                 return 409, {"detail": OPEN_RECORDS_SAID}
             self._none_runs()
-            keys = await asyncio.to_thread(self._engine.restore, words)
-            return 200, {"keys": [b64encode(k).decode() for k in keys]}
+            keys, kept = await asyncio.to_thread(self._engine.restore, words)
+            return 200, {"keys": [b64encode(k).decode() for k in keys], "kept": kept}
         except BaseException as e:
             if stopping(e):
                 raise

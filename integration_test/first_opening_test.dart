@@ -24,7 +24,10 @@ void main() {
 
     app.main();
     await shown('Who are these records for?', const Duration(seconds: 90));
+    expect(find.text('Welcome to Sanguity'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'Zoë 🌻');
+    await tester.ensureVisible(find.text('Start'));
+    await tester.pump(const Duration(seconds: 1)); // the keyboard may come up, and the page with it
     await tester.tap(find.text('Start'));
     await shown('Records kept on this phone', const Duration(seconds: 30));
     expect(find.byType(TextField), findsNothing); // so the name is the list's, not the field's

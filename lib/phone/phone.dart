@@ -34,7 +34,8 @@ class KeyUnreadable extends KeyRead {}
 abstract interface class Phone {
   Future<KeyRead> readKeys();
 
-  /// In place of the ones kept now, all or nothing: read back and compared, or [PhoneFailed].
+  /// In place of the ones kept now, all or nothing: read back and compared, or [PhoneFailed]. They may be there all the same
+  /// then, so read again.
   Future<void> keepKeys(List<String> keys);
 
   /// The phone's save sheet, for a copy of the file at [path], with [name] filled in. Whether it was saved: false is
@@ -72,11 +73,22 @@ class RealPhone implements Phone {
 
   static const _channel = MethodChannel('sanguity/phone');
 
+  /// The phone's store of keys can fall silent, and the app would stay blank. Both phones do what's asked about the key one
+  /// after the other (keyQueue in AppDelegate.swift, keyThread in MainActivity.kt), so a keeping that ends after its limit
+  /// is still seen by the next reading. It has to stay so: a reading that overtook it could say "none", and a new key made
+  /// then would take the place of the records' own.
+  ///
+  /// On an iPhone the folder is taken out of the backups in that same queue, so a silent store holds that up too. If it's
+  /// done after its limit that does no harm: it makes the folder if there's none, and marks it.
+  static const _readWithin = Duration(seconds: 10),
+      _keepWithin = Duration(seconds: 20),
+      _keepOutWithin = Duration(seconds: 10);
+
   @override
   Future<KeyRead> readKeys() async {
     final String? text;
     try {
-      text = await _channel.invokeMethod<String>('readKey');
+      text = await _channel.invokeMethod<String>('readKey').timeout(_readWithin);
     } catch (_) {
       return KeyUnreadable();
     }
@@ -88,7 +100,7 @@ class RealPhone implements Phone {
   @override
   Future<void> keepKeys(List<String> keys) async {
     if (keys.isEmpty || !keys.every(_isKey)) throw ArgumentError('Not 32 bytes in base64'); // never which
-    await _ask<void>('keepKey', {'text': keys.join('\n')}, keepSaid);
+    await _ask<void>('keepKey', {'text': keys.join('\n')}, keepSaid, within: _keepWithin);
   }
 
   @override
@@ -104,11 +116,12 @@ class RealPhone implements Phone {
       Duration(milliseconds: (await _channel.invokeMethod<int>('sinceStart'))!);
 
   @override
-  Future<void> keepOutOfBackups() => _ask<void>('keepOutOfBackups', null, failedSaid);
+  Future<void> keepOutOfBackups() => _ask<void>('keepOutOfBackups', null, failedSaid, within: _keepOutWithin);
 
-  Future<T?> _ask<T>(String what, Object? about, String said) async {
+  Future<T?> _ask<T>(String what, Object? about, String said, {Duration? within}) async {
     try {
-      return await _channel.invokeMethod<T>(what, about);
+      final answer = _channel.invokeMethod<T>(what, about);
+      return await (within == null ? answer : answer.timeout(within));
     } catch (_) {
       throw PhoneFailed(said);
     }

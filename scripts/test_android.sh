@@ -74,12 +74,16 @@ tap_icon() {
 }
 # opening <what it is> <the texts that prove it...>: from tap_icon until ready, then the screen; prints the figures
 opening() {
-  local what=$1 at seconds memory; shift
+  local what=$1 at; shift
   until_so 90 "\"sanguity: ready\" ($what)" more_readies_than "$opened"
   opened=$((opened + 1))
   at=$(grep 'flutter *: sanguity: ready' "$log" | sed -n "${opened}p" | awk '{print $1}')
-  seconds=$(awk -v a="$since" -v b="$at" 'BEGIN {printf "%.1f", b - a}')
   on_screen "$what" "$@"
+  figures "$what" "$at"
+}
+figures() {
+  local what=$1 at=$2 seconds memory
+  seconds=$(awk -v a="$since" -v b="$at" 'BEGIN {printf "%.1f", b - a}')
   memory=$(adb shell dumpsys meminfo $app | sed -nE 's/.*TOTAL PSS: *([0-9]+).*/\1/p')
   [ -n "$memory" ] || fail "no memory figure ($what)"
   echo "| Android: $what | $seconds | $((memory / 1024)) |" | tee -a "$summary"
@@ -123,11 +127,17 @@ opened=$(readies)
 { echo; echo "| Opening | Seconds to ready | Memory (PSS), MB |"; echo "|---|---|---|"; } >> "$summary"
 
 tap_icon
-opening "the first, just installed" "Who are these records for?"
+# Nothing is opened yet, so no "ready" is due: the time is that of the screen, up to a few seconds late
+until_so 90 "the welcome" says "Welcome to Sanguity" "Who are these records for?"
+at=$(adb shell "date +%s.%N" | tr -d '\r')
+on_screen "the welcome" "Welcome to Sanguity" "Who are these records for?"
+figures "the first, just installed, until the welcome shows" "$at"
 until_so 30 "the name's field" tap 'class="android.widget.EditText"'
 adb shell input text $name
 until_so 30 "the name in the field" says "$name"
 until_so 30 "the Start button" tap '"Start"'
+until_so 90 "\"sanguity: ready\" (Start)" more_readies_than "$opened"
+opened=$((opened + 1))
 on_screen "the profile is made" "Records kept on this phone" "$name"
 pid=$(process)
 

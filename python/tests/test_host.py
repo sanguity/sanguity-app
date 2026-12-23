@@ -64,7 +64,7 @@ class Engine:
 
     def restore(self, words):
         self.restores += 1
-        return [OTHER]
+        return [OTHER], False
 
 
 class InProcess(unittest.TestCase):

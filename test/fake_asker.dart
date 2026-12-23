@@ -33,9 +33,16 @@ class FakeAsker implements Asker {
   Future<void> stop() async => stopped++;
 }
 
-/// A lock that's open, for tests of what's under it.
-Lock openLock() {
-  final lock = Lock(FakeAsker(), () async => Duration.zero, File('/nowhere/lock.json'))..start(needed: false);
+/// The lock's settings, never there.
+final noFile = File('/nowhere/lock.json');
+
+/// A lock that nobody started yet. Dispose it in the body of a widget test that leaves a prompt up.
+Lock newLock([FakeAsker? asker, Future<Duration> Function()? sinceStart, File? settings]) {
+  final lock = Lock(
+    asker ?? FakeAsker(),
+    sinceStart ?? () async => Duration.zero,
+    settings ?? noFile,
+  );
   addTearDown(lock.dispose);
   return lock;
 }
