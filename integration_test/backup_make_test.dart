@@ -8,7 +8,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sanguity_app/backup.dart';
-import 'package:sanguity_app/lock/lock.dart';
 
 import 'around.dart';
 
@@ -16,12 +15,14 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('a profile is made, and a backup saved, then one with a password', (tester) async {
-    final documents = await startApp(tester, PhoneAsker()); // the phone's own: without a key it isn't asked
+    final asker = SaysYes();
+    final documents = await startApp(tester, asker);
     await tester.shown(find.text('Who are these records for?'), seconds: 90);
     await tester.enterText(find.byType(TextField), 'Zoë 🌻');
     await tester.tapOn('Start');
     await tester.shownHome('Zoë 🌻');
     expect(find.text('Backup: none yet'), findsOneWidget);
+    expect(asker.asked, 0); // there was no key
 
     /// One tap, as the sheet is a copy here. Home [says] first who can open it: where it doesn't know, a tap only makes it
     /// say so.
@@ -43,5 +44,8 @@ void main() {
     }
     await tester.tapOn('Save');
     await makes(lockedFile, says: onlyWithSaid);
+    await tester.tapOn('Show my password');
+    await tester.shown(find.text(password));
+    expect(asker.asked, 1);
   });
 }
