@@ -30,7 +30,9 @@ void main() {
     expect(channel.closed, isTrue);
   });
 
-  testWidgets('locked: the records are opened behind it, and nothing of them shows until it is unlocked', (tester) async {
+  testWidgets('locked: the records are opened behind it, and nothing of them shows until it is unlocked', (
+    tester,
+  ) async {
     final semantics = tester.ensureSemantics();
     final asker = FakeAsker()..answer = Asked.no;
     final lock = Lock(asker, () async => Duration.zero, File('/nowhere/lock.json'));

@@ -77,7 +77,8 @@ class Engine {
   late final Timer _tooSlow;
   late final StreamSubscription<Uint8List> _listening;
   int _lastId = 0;
-  bool _failed = false, _closed = false;
+  String? _failed; // why it was given up
+  bool _closed = false;
 
   /// What's on the phone, as last told, once the engine is in memory; or throws [EngineFailed], as it does when that
   /// takes too long. After it nothing here has a time limit.
@@ -115,10 +116,6 @@ class Engine {
     if (_closed) return;
     _closed = true;
     _fail(brokeSaid);
-    for (final asked in _waiting.values) {
-      asked.completeError(EngineFailed(brokeSaid));
-    }
-    _waiting.clear();
     _listening.cancel();
     _channel.close();
   }
@@ -130,6 +127,7 @@ class Engine {
 
   Future<Object?> _send(String method, String path, {String query = '', List<int> body = const []}) async {
     if (_closed) throw EngineFailed(brokeSaid);
+    if (_failed case final said?) throw EngineFailed(said);
     final id = ++_lastId;
     final head = {'id': id, 'method': method, 'path': path, 'query': query, 'type': 'application/json'};
     final asked = _waiting[id] = Completer();
@@ -146,17 +144,21 @@ class Engine {
     return asked.future;
   }
 
-  /// Given up, for good. What's settled already stays as it is.
+  /// Given up, for good: whoever waits is told, and whoever asks later.
   void _fail(String said) {
     _tooSlow.cancel();
-    _failed = true;
+    _failed ??= said;
+    for (final asked in _waiting.values) {
+      asked.completeError(EngineFailed(said));
+    }
+    _waiting.clear();
     if (!_loaded.isCompleted) _loaded.completeError(EngineFailed(said));
     if (!_ready.isCompleted) _ready.completeError(EngineFailed(said));
   }
 
   /// It's said again when a new screen asks, and when the engine is no longer open, as before a restore.
   void _tell(Loaded news) {
-    if (_failed) return;
+    if (_failed != null) return;
     _tooSlow.cancel();
     if (_loaded.isCompleted) _loaded = Completer();
     _loaded.complete(news);

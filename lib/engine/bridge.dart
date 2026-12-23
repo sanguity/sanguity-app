@@ -41,26 +41,25 @@ abstract interface class Python {
 /// unpack, and Python takes a moment after its start to say that it's running.
 class Starts {
   Future<String?>? _start;
-  bool _spoke = false, _gaveUp = false;
+  Timer? _silent;
+  bool _spoke = false;
 
   /// Python said something, so it was unpacked whole.
-  void spoke() => _spoke = true;
-
-  /// Python has said nothing for a minute: once, it's to be unpacked again.
-  void gaveUp(Future<void> Function() unpackAgain) {
-    if (_spoke || _gaveUp) return;
-    _gaveUp = true;
-    unpackAgain().ignore();
+  void spoke() {
+    _spoke = true;
+    _silent?.cancel();
   }
 
-  /// What the start that's under way or done came to, or [start]'s if there's none.
-  Future<String?> once(Future<String?> Function() start) => _start ??= _run(start);
+  /// What the start that's under way or done came to, or [python]'s if there's none. If the Python started here then says
+  /// nothing for a minute, to whichever screen, it's unpacked again the next time. One that ran already may only be busy.
+  Future<String?> once(Python python) => _start ??= _run(python);
 
-  Future<String?> _run(Future<String?> Function() start) async {
+  Future<String?> _run(Python python) async {
     var up = false;
     try {
-      final wrong = await Future.sync(start); // one that throws at once too
+      final wrong = await Future.sync(python.start); // one that throws at once too
       up = wrong == null;
+      if (up && !_spoke) _silent = Timer(const Duration(seconds: 60), () => python.unpackAgain().ignore());
       return wrong;
     } finally {
       if (!up) _start = null; // the next one tries again
@@ -77,7 +76,7 @@ class PythonChannel implements Channel {
 
   final _messages = StreamController<Uint8List>();
   Python? _python;
-  Timer? _again, _silent;
+  Timer? _again;
   bool _heard = false, _closed = false;
 
   @override
@@ -90,7 +89,6 @@ class PythonChannel implements Channel {
   void close() {
     _closed = true;
     _again?.cancel();
-    _silent?.cancel();
     _python?.close();
     _messages.close();
   }
@@ -103,10 +101,9 @@ class PythonChannel implements Channel {
         starts.spoke();
         _take(frame);
       });
-      if (!python.isRunning && await starts.once(python.start) != null) throw StateError("Python didn't start");
+      if (!python.isRunning && await starts.once(python) != null) throw StateError("Python didn't start");
       // After a start too: an earlier screen, closed as it opened, may have got its Python up first.
       if (_heard || _closed) return;
-      _silent = Timer(const Duration(seconds: 60), () => starts.gaveUp(python.unpackAgain));
       python.signal();
       _again = Timer.periodic(const Duration(seconds: 1), (_) => python.signal());
     } catch (e) {
@@ -123,7 +120,6 @@ class PythonChannel implements Channel {
     if (_closed) return;
     _heard = true;
     _again?.cancel();
-    _silent?.cancel();
     _messages.add(frame);
   }
 }

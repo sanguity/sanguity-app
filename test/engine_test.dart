@@ -241,6 +241,28 @@ void main() {
     expect(channel.sent, isEmpty);
   });
 
+  test('failed after loaded: what waits throws it, and so does what is asked after', () async {
+    channel.loaded(records: true);
+    final early = expectLater(engine.get('/api/early'), failed('No space.')); // still waits for ready
+    final opening = expectLater(engine.open(['a2V5']), failed('No space.'));
+    await pumpEventQueue();
+    channel.say({'event': 'failed', 'said': 'No space.'});
+    await Future.wait([early, opening]);
+    channel.answer(channel.sent.single.$1['id'], 200, {}); // too late
+    await expectLater(engine.open(['a2V5']), failed('No space.'));
+    await expectLater(engine.restore('Ten words'), failed('No space.'));
+    expect(channel.sent, hasLength(1));
+  });
+
+  test('failed once open: a request under way throws it', () async {
+    await opened();
+    final asked = expectLater(engine.get('/api/me'), failed('No space.'));
+    await pumpEventQueue();
+    channel.say({'event': 'failed', 'said': 'No space.'});
+    await asked;
+    await expectLater(engine.get('/api/me'), failed('No space.'));
+  });
+
   test('failed without words: ready throws failedSaid', () async {
     channel.say({'event': 'failed', 'said': 3});
     await expectLater(engine.ready, failed(failedSaid));
@@ -384,7 +406,6 @@ void main() {
     final id = channel.sent.single.$1['id'];
     channel.answer(99, 200, 'not asked');
     channel.answer('$id', 200, 'no id of ours');
-    channel.say({'event': 'failed', 'said': 'too late'});
     channel.answer(id, 200, 'me');
     channel.answer(id, 200, 'twice');
     expect(await asked, 'me');
