@@ -23,8 +23,9 @@ class RestoreScreen extends StatefulWidget {
   /// Has the file picked and copied to where the engine takes it from. False is cancelled.
   final Future<bool> Function() pickFile;
 
-  /// Throws if the backup wasn't brought back. Once it returns, the screen under this one shows what came of it.
-  final Future<void> Function(String? password) useBackup;
+  /// Throws if there's something to do about it here. Once it returns, the screen under this one shows what came of it.
+  /// Whether the backup was opened, so that the password was the right one.
+  final Future<bool> Function(String? password) useBackup;
 
   @override
   State<RestoreScreen> createState() => _RestoreScreenState();
@@ -80,8 +81,9 @@ class _RestoreScreenState extends State<RestoreScreen> {
       _busy = _bringing = true;
       _said = null;
     });
+    final bool opened;
     try {
-      await _useBackup(_asked ? _password.text : null);
+      opened = await _useBackup(_asked ? _password.text : null);
     } on PhoneFailed catch (e) {
       return _stop(e.said, _Next.file); // the engine deletes the file once it has brought it back, kept or not
     } on EngineRefused catch (e) {
@@ -95,7 +97,8 @@ class _RestoreScreenState extends State<RestoreScreen> {
       });
     }
     if (!mounted) return;
-    if (_asked) TextInput.finishAutofillContext(); // it opened the backup, so a password manager may keep it
+    // A password manager may keep one that opened the backup, and nothing else that was typed
+    if (_asked) TextInput.finishAutofillContext(shouldSave: opened);
     Navigator.pop(context);
   }
 
@@ -109,7 +112,7 @@ class _RestoreScreenState extends State<RestoreScreen> {
   }
 
   /// The engine may still be opening, or stopping: that's no error, so it's asked again.
-  Future<void> _useBackup(String? password) async {
+  Future<bool> _useBackup(String? password) async {
     for (var tries = 1; ; tries++) {
       try {
         return await widget.useBackup(password);

@@ -49,14 +49,18 @@ Future<Stage> opens() async {
   return opening.stage;
 }
 
+/// Whether the last [usesBackup] said that the backup was brought back; null if it threw.
+bool? brought;
+
 /// What the call threw, for the person to read; null when it came to an end.
 Future<String?> usesBackup([String? password]) async {
   String? said;
+  brought = null;
   unawaited(
     opening
         .useBackup(password)
         .then(
-          (_) {},
+          (it) => brought = it,
           onError: (Object e) => said = switch (e) {
             EngineRefused() => e.said,
             PhoneFailed() => e.said,

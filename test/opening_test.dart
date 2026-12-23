@@ -657,6 +657,7 @@ void main() {
         expect(await opens(), isA<NoKey>());
         world.incoming = true;
         expect(await usesBackup(), isNull);
+        expect(brought, isTrue); // it opened with what was typed
         expect(opening.stage, home(['Zoë', 'Ann']).having((home) => home.kept, 'kept', true));
         expect(kept(), [...world.fileKeys, other]);
         expect(await triesAgain(), home(['Zoë', 'Ann']).having((home) => home.kept, 'kept', false));
@@ -747,6 +748,7 @@ void main() {
       expect(await opens(), isA<NoKey>());
       world.incoming = true;
       expect(await usesBackup(), isNull);
+      expect(brought, isFalse);
       expect(opening.stage, home(['Zoë']));
       expect(
         [kept(), world.log.contains('/host/restore')],
@@ -765,7 +767,16 @@ void main() {
         ..incoming = true
         ..unreadable = true;
       expect(await usesBackup(), isNull);
+      expect(brought, isFalse);
       expect([opening.stage, world.log.contains('/host/restore')], [isA<KeyUnread>(), false]);
+    });
+
+    test('the engine fails: the stage says so, and the backup was not brought back', () async {
+      await opens();
+      world.incoming = true;
+      opening.engine!.close();
+      expect(await usesBackup(), isNull);
+      expect([opening.stage, brought], [isA<CouldntOpen>(), false]);
     });
 
     test('never over records that are open', () async {
@@ -773,6 +784,7 @@ void main() {
       await opens();
       world.incoming = true;
       expect(await usesBackup(), isNull);
+      expect(brought, isFalse);
       expect(
         [opening.stage, world.log.contains('/host/restore')],
         [
@@ -800,7 +812,7 @@ void main() {
         await appIs(AppLifecycleState.paused);
         world.unreadable = true;
         String? said;
-        final using = opening.useBackup().catchError((Object e) => said = '$e');
+        final using = opening.useBackup().then<void>((_) {}, onError: (Object e) => said = '$e');
         await pumpEventQueue();
         if (how == 'the lock is over it') {
           world.now += const Duration(hours: 1);
@@ -863,6 +875,7 @@ void main() {
         ..incoming = true
         ..opensFail.add('space');
       expect(await usesBackup(), isNull);
+      expect(brought, isTrue);
       expect(opening.stage, couldnt(noSpaceSaid, backup: true));
       expect(await triesAgain(), home(['Ben']));
     });

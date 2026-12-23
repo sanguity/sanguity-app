@@ -17,7 +17,8 @@ void smallPhone(WidgetTester tester, {Brightness brightness = Brightness.light, 
 /// [screen] by itself, as the app shows it.
 Widget alone(Widget screen) => MaterialApp(theme: ThemeData.light(), darkTheme: ThemeData.dark(), home: screen);
 
-/// [cut] is a field's name that's cut short here: the tests' letters are twice as wide as a phone's. It fits, no other text is cut short, everything can be scrolled to, and Flutter's guidelines hold all the way down.
+/// It fits, no text is cut short, everything can be scrolled to, and Flutter's guidelines hold all the way down. [cut] is a
+/// field's name that may be cut short here: the tests' letters are twice as wide as a phone's.
 Future<void> everyoneCanUseIt(WidgetTester tester, {required String last, String? cut}) async {
   final semantics = tester.ensureSemantics();
   Future<void> look() async {

@@ -15,7 +15,7 @@ const openIt = 'Open the backup', again = 'Try again', another = 'Choose another
 
 void main() {
   late List<String?> used;
-  late Completer<void> answer;
+  late Completer<bool> answer;
   late Future<bool> Function() pick;
   late int picks;
 
@@ -26,7 +26,7 @@ void main() {
   });
 
   /// Over another page, as the app shows it. The engine's [first] answer is made here, to go by the test's clock.
-  Future<void> show(WidgetTester tester, {Completer<void>? first}) async {
+  Future<void> show(WidgetTester tester, {Completer<bool>? first}) async {
     answer = first ?? Completer();
     await tester.pumpWidget(alone(const Scaffold(body: Text('Under it'))));
     unawaited(
@@ -59,10 +59,10 @@ void main() {
   }
 
   /// The engine's answer to this try; the next one waits for another.
-  Future<void> answers(WidgetTester tester, [Object? error]) async {
+  Future<void> answers(WidgetTester tester, [Object? error, bool brought = true]) async {
     final last = answer;
     answer = Completer();
-    error == null ? last.complete() : last.completeError(error);
+    error == null ? last.complete(brought) : last.completeError(error);
     await tester.pumpAndSettle();
   }
 
@@ -135,6 +135,23 @@ void main() {
     await answers(tester);
     expect([isGone(), picks, used.last], [true, 1, 'three blue spoons']);
     expect(autofillEnds(tester).first, isTrue);
+  });
+
+  testWidgets('it ended without the backup being opened: the screen goes, and the password manager keeps nothing', (
+    tester,
+  ) async {
+    await show(tester);
+    await answers(tester, needs(needsSaid));
+    await type(tester, 'never tried');
+    tester.testTextInput.log.clear();
+    await answers(tester, null, false);
+    expect(
+      [isGone(), autofillEnds(tester).toSet()],
+      [
+        true,
+        {false},
+      ],
+    );
   });
 
   testWidgets('nothing typed: the engine says that it has one', (tester) async {
@@ -243,7 +260,7 @@ void main() {
     await answers(tester);
     expect(isGone(), isTrue);
 
-    final busy = Completer<void>()..future.ignore(); // nobody has asked yet
+    final busy = Completer<bool>()..future.ignore(); // nobody has asked yet
     busy.completeError(EngineRefused(409, 'Said.', 'busy')); // each time
     await show(tester, first: busy);
     await tester.pump(const Duration(seconds: 57));

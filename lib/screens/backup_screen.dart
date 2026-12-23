@@ -137,7 +137,7 @@ class _AtHome extends StatelessWidget {
           ),
         if (status != null)
           Semantics(
-            liveRegion: backup.passwordChanged, // else it would be read out each time Home shows
+            liveRegion: backup.openingIsNews, // else it would be read out each time Home shows
             child: Text(status.password ? onlyWithSaid : anyoneSaid),
           ),
         FilledButton(onPressed: free && !backup.stillSaving ? backup.make : null, child: const Text('Make a backup')),

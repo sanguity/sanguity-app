@@ -3,6 +3,7 @@
 ///
 ///   - "Saved" is said only if the phone says that the copy was saved, and then the engine that it noted the day.
 ///   - The engine is told what came of one file before it's asked for the next: two of one day have the same name.
+///   - Whether new backups have a password is said before one is made. Where that isn't known, nothing is said of it.
 ///   - The save sheet opens only in front and unlocked, one at a time. Until its answer is in, a note is kept that a save
 ///     was begun, for the next opening to say if the app ends meanwhile.
 ///   - The password is here only while it shows. Once the app is left it's gone. One that's being typed stays in its fields,
@@ -93,7 +94,7 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
   BackupStatus? _status;
   String? _said;
   DateTime? _justSaved;
-  bool _passwordChanged = false; // just now
+  bool _openingIsNews = false;
   bool _busy = false; // one thing at a time
   bool _disposed = false;
 
@@ -120,8 +121,8 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
   /// The day of the backup that was just saved.
   DateTime? get justSaved => _justSaved;
 
-  /// Whether a password was just set, changed or turned off.
-  bool get passwordChanged => _passwordChanged;
+  /// Whether who can open a new backup has just changed, or wasn't known before.
+  bool get openingIsNews => _openingIsNews;
 
   /// Whether to say that an earlier opening's save may have been cut short.
   bool get unfinished => _unfinished && _noteSeen;
@@ -147,6 +148,13 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
   /// "Make a backup".
   Future<void> make() => _alone(() async {
     if (_saving) return; // the phone has one sheet at a time
+    if (_status == null) {
+      final now = _status = _readStatus(await _engine.get(_path));
+      if (!now.password) {
+        _openingIsNews = true; // that anyone can: they haven't been told, so the next tap makes it
+        return;
+      }
+    }
     _unfinished = false;
     await _makeFile();
   });
@@ -163,7 +171,7 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
     if (_busy) return;
     _said = null;
     _justSaved = null;
-    _passwordChanged = false;
+    _openingIsNews = false;
     _show(SetsPassword(another: another));
   }
 
@@ -174,9 +182,8 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
       _said = differSaid;
       return;
     }
-    _status = _readStatus(await _engine.post(_passwordPath, {'password': one}));
+    await _changePassword(() => _engine.post(_passwordPath, {'password': one}));
     taken();
-    _passwordChanged = true;
     _step = AtHome();
   });
 
@@ -184,10 +191,26 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
   static String _trimmed(String typed) => typed.replaceAll(RegExp('^ +| +\$'), '');
 
   /// "Turn it off".
-  Future<void> dropPassword() => _alone(() async {
-    _status = _readStatus(await _engine.delete(_passwordPath));
-    _passwordChanged = true;
-  });
+  Future<void> dropPassword() => _alone(() => _changePassword(() => _engine.delete(_passwordPath)));
+
+  /// The engine makes the change first and its answer after, so an error may follow a change that was made. Only a 400 says
+  /// that there was none; after any other the status is asked for, and isn't known if that fails too.
+  Future<void> _changePassword(Future<Object?> Function() change) async {
+    final before = _status?.password;
+    try {
+      _status = _readStatus(await change());
+      _openingIsNews = true;
+    } catch (e) {
+      if (e is EngineRefused && e.status == 400) rethrow;
+      try {
+        final now = _status = _readStatus(await _engine.get(_path));
+        _openingIsNews = now.password != before;
+      } catch (_) {
+        _status = null;
+      }
+      rethrow;
+    }
+  }
 
   /// "Show my password".
   Future<void> showPassword() => _alone(() async {
@@ -248,7 +271,7 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
     _busy = true;
     _said = null;
     _justSaved = null;
-    _passwordChanged = false;
+    _openingIsNews = false;
     _tell();
     try {
       await what();

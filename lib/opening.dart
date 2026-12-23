@@ -125,15 +125,17 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Brings back the backup at sanguity/tmp/incoming.sanguity, with the [password] typed if it has one. Throws
   /// [EngineRefused] or [PhoneFailed], with words for the person, if that didn't work. Otherwise the stage tells what came
-  /// of it: the backup's records, or the phone's own, if their key was there after all.
+  /// of it: the backup's records, or the phone's own, if their key was there after all. Returns whether the backup was
+  /// opened, so that a [password] was the right one.
   ///
   /// Asked as the app comes back from the file sheet, or behind the lock, it waits until the app is in front and open.
-  Future<void> useBackup([String? password]) async {
+  Future<bool> useBackup([String? password]) async {
     if (_busy) throw EngineRefused(409, busySaid, 'busy');
-    await _alone(() async {
+    final opened = await _alone(() async {
       await _untilOpen();
-      if (!_disposed) await _useBackup(password);
+      return !_disposed && await _useBackup(password);
     });
+    return opened ?? false;
   }
 
   /// Before that an iPhone gives no key, and the lock can't be asked again.
@@ -299,12 +301,13 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
     return null;
   }
 
-  Future<void> _useBackup(String? password) async {
-    if (!_stage.takesBackup) return;
+  Future<bool> _useBackup(String? password) async {
+    if (!_stage.takesBackup) return false;
     final read = await _phone.readKeys();
     final old = read is KeyThere ? read.keys : const <String>[];
     if (_stage is NoKey && (read is KeyUnreadable || old.isNotEmpty && !listEquals(old, _unfit))) {
-      return _decide(); // the records' key may be there after all
+      await _decide(); // the records' key may be there after all
+      return false;
     }
     if (read is KeyUnreadable) throw PhoneFailed(keepSaid); // it wouldn't keep the backup's either
 
@@ -314,7 +317,8 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
       _openWith = null; // the engine is stopped for it
       (:keys, :kept) = await _engine!.restore(password);
     } on EngineFailed catch (e) {
-      return _show(CouldntOpen(e.said));
+      _show(CouldntOpen(e.said));
+      return false;
     }
     _backupKey = keys.first;
     _kept = kept;
@@ -332,12 +336,13 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
     final there = now is KeyThere && now.keys.first == keys.first;
     if (failed != null && !there && (now is KeyThere || now is KeyNone)) throw failed; // else the stage says enough
     // Not if the records here were kept, for then none is restored: nothing says that they never need an old key
-    if (!there || _openWith == null || !_loaded!.restored || both.length == keys.length) return;
+    if (!there || _openWith == null || !_loaded!.restored || both.length == keys.length) return true;
     try {
       await _phone.keepKeys(keys);
     } on PhoneFailed {
-      return; // it has them all, and those open everything too
+      // It has them all, and those open everything too
     }
+    return true;
   }
 
   void _show(Stage stage) {

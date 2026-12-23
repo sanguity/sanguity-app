@@ -27,6 +27,9 @@ mixin FakeBackups on FakePhone {
   /// The next answer to one of them, instead of the engine's own; each once.
   final refuses = <String, (int, Object)>{};
 
+  /// These are done, and then answered with an error; each once.
+  final breaks = <String>{};
+
   /// One of them takes until this is completed.
   final holds = <String, Completer<void>>{};
 
@@ -57,6 +60,11 @@ mixin FakeBackups on FakePhone {
     backupLog.add((what, asked));
     await holds[what]?.future;
     if (refuses.remove(what) case final no?) return no;
+    final answer = _answer(what, asked);
+    return breaks.remove(what) ? (500, {'detail': brokeSaid}) : answer;
+  }
+
+  (int, Object?) _answer(String what, Object? asked) {
     const unreadable = (409, {'detail': unreadableSaid});
     switch (what) {
       case 'GET ':

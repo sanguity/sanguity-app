@@ -247,6 +247,53 @@ void main() {
       expect(has(onlyWith), isTrue);
     });
 
+    testWidgets('set, but answered with an error: said, what was typed stays, and Home then has it', (tester) async {
+      await open(tester);
+      await tapSwitch(tester);
+      await type(tester, right);
+      world.breaks.add('POST /password');
+      await tap(tester, 'Save');
+      expect([has(brokeSaid), typedIn(tester, 'Password'), typedIn(tester, 'The same again')], [true, right, right]);
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect([has(onlyWith), has(anyone), switchIsOn(tester)], [true, false, true]);
+      expectLive(tester, onlyWith);
+    });
+
+    testWidgets('an error, and then the engine does not say: Save again is harmless, and Back leads to a Home that '
+        'claims neither', (tester) async {
+      await open(tester);
+      await tapSwitch(tester);
+      await type(tester, right);
+      for (var i = 0; i < 2; i++) {
+        world
+          ..breaks.add('POST /password')
+          ..refuses['GET '] = (500, {});
+        await tap(tester, 'Save');
+        expect([has(brokeSaid), typedIn(tester, 'Password'), world.password], [true, right, right]);
+      }
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect([has(onlyWith), has(anyone), find.byType(Switch).evaluate()], [false, false, isEmpty]);
+      await tap(tester, make); // it has a password, so there's nothing to say first
+      expect([has(savedSaid), has(onlyWith)], [true, true]);
+    });
+
+    testWidgets('an answer from before it was set comes after it: it changes nothing', (tester) async {
+      await open(tester);
+      await tapSwitch(tester);
+      final hold = world.holds['GET '] = Completer();
+      await leave(tester);
+      await comeBack(tester);
+      await type(tester, right);
+      await tap(tester, 'Save');
+      world.refuses['GET '] = (200, {'password': false, 'saved': null, 'ask': false});
+      hold.complete();
+      await tester.pumpAndSettle();
+      expect(world.refuses, isEmpty); // it came
+      expect([has(onlyWith), has(anyone), switchIsOn(tester)], [true, false, true]);
+    });
+
     testWidgets("Done on the keyboard is Save; two at once are one, and until the answer it's all off", (tester) async {
       await open(tester);
       await tapSwitch(tester);
@@ -361,6 +408,48 @@ void main() {
       await tester.tap(find.text('Turn it off'));
       await tester.pumpAndSettle();
       expect([has(brokeSaid), switchIsOn(tester), has(onlyWith)], [true, true, true]);
+    });
+
+    testWidgets('turned off, but answered with an error: said, and Home is as it is now', (tester) async {
+      await open(tester);
+      world.breaks.add('DELETE /password');
+      await tapSwitch(tester);
+      await tester.tap(find.text('Turn it off'));
+      await tester.pumpAndSettle();
+      expect([has(brokeSaid), has(anyone), has(onlyWith), switchIsOn(tester)], [true, true, false, false]);
+      expectLive(tester, brokeSaid);
+      expectLive(tester, anyone);
+    });
+
+    testWidgets('an error, and then the engine does not say: Home claims neither', (tester) async {
+      await open(tester);
+      world
+        ..breaks.add('DELETE /password')
+        ..refuses['GET '] = (500, {});
+      await tapSwitch(tester);
+      await tester.tap(find.text('Turn it off'));
+      await tester.pumpAndSettle();
+      expect(
+        [has(brokeSaid), has(anyone), has(onlyWith), find.byType(Switch).evaluate()],
+        [true, false, false, isEmpty],
+      );
+      await tap(tester, make); // without a password, so it's said first
+      expect([has(anyone), world.savedFrom], [true, isEmpty]);
+    });
+
+    testWidgets('an answer from before it was turned off comes after it: it changes nothing', (tester) async {
+      await open(tester);
+      final hold = world.holds['GET '] = Completer();
+      await leave(tester);
+      await comeBack(tester);
+      await tapSwitch(tester);
+      await tester.tap(find.text('Turn it off'));
+      await tester.pumpAndSettle();
+      world.refuses['GET '] = (200, {'password': true, 'saved': null, 'ask': false});
+      hold.complete();
+      await tester.pumpAndSettle();
+      expect(world.refuses, isEmpty); // it came
+      expect([has(anyone), has(onlyWith), switchIsOn(tester)], [true, false, false]);
     });
 
     testWidgets('one that cannot be read: said for a backup and for showing it, and it can be turned off', (
@@ -762,13 +851,57 @@ void main() {
       expect([has(saved), has(none)], [true, false]);
     });
 
-    testWidgets('the engine does not say: its words, never "none yet", and a backup can still be made', (tester) async {
-      world.refuses['GET '] = (500, {'detail': brokeSaid});
+    testWidgets(
+      'the engine does not say: its words, never "none yet", and who can open one is said before it is made',
+      (tester) async {
+        world.refuses['GET '] = (500, {'detail': brokeSaid});
+        await open(tester);
+        expect([has(brokeSaid), has(none), isOn(tester, make)], [true, false, true]);
+        expect([has(anyone), has(onlyWith), find.byType(Switch).evaluate()], [false, false, isEmpty]); // it isn't known
+        world.backupLog.clear();
+        await tap(tester, make);
+        expect(
+          [world.backupAsked, has(anyone), has(brokeSaid), isOn(tester, make)],
+          [
+            ['GET '],
+            true,
+            false,
+            true,
+          ],
+        );
+        expectLive(tester, anyone);
+        await tap(tester, make);
+        expect([has(savedSaid), world.savedFrom.length], [true, 1]);
+      },
+    );
+
+    testWidgets('it did not say, and a password is kept: asked, and the backup is made with that tap', (tester) async {
+      world
+        ..password = right
+        ..refuses['GET '] = (500, {});
       await open(tester);
-      expect([has(brokeSaid), has(none), isOn(tester, make)], [true, false, true]);
-      expect([has(anyone), has(onlyWith), find.byType(Switch).evaluate()], [false, false, isEmpty]); // it isn't known
+      world.backupLog.clear();
       await tap(tester, make);
-      expect([has(savedSaid), has(anyone)], [true, true]);
+      expect(world.backupAsked, ['GET ', 'POST ', 'sheet', 'POST /done']);
+      expect([has(savedSaid), has(onlyWith)], [true, true]);
+    });
+
+    testWidgets('it still does not say: said, and nothing is made', (tester) async {
+      world.refuses['GET '] = (500, {});
+      await open(tester);
+      world
+        ..refuses['GET '] = (500, {'detail': 'Still not.'})
+        ..backupLog.clear();
+      await tap(tester, make);
+      expect(
+        [world.backupAsked, has('Still not.'), has(anyone), isOn(tester, make)],
+        [
+          ['GET '],
+          true,
+          false,
+          true,
+        ],
+      );
     });
   });
 
@@ -799,6 +932,15 @@ void main() {
       await open(tester);
       await tap(tester, show);
       await tester.binding.handlePopRoute();
+    },
+  );
+  everyoneCanUse(
+    'Home that has just heard who can open a backup',
+    last: anyone,
+    show: (tester) async {
+      world.refuses['GET '] = (500, {});
+      await open(tester);
+      await tap(tester, make);
     },
   );
   everyoneCanUse(
