@@ -292,6 +292,20 @@ void main() {
     expect(adding.take(), files(['sent.zip']));
   });
 
+  test("files that weren't kept: said once it's open, and the next file waits until a screen took that", () async {
+    await open(locked: true);
+    await begin();
+    world.send(CopyFailed(droppedSaid));
+    await pumpEventQueue();
+    expect(adding.offered, isNull);
+    await unlock();
+    world.send(['next.zip']);
+    expect(world.unsent, hasLength(1));
+    expect(adding.take(), failed("Some files that were sent to Sanguity weren't kept. Send them again."));
+    await pumpEventQueue();
+    expect(adding.take(), files(['next.zip']));
+  });
+
   test('the screen goes: nothing is listened to any more', () async {
     await open();
     adding.begin();

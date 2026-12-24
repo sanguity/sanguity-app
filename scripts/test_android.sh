@@ -235,7 +235,9 @@ for how in inside leaves extras; do
   echo "Started by another app while it was closed ($how): in a task of its own, and the icon opens it"
 done
 
-# Closed at the lock, with a file that waits: Android 9 to 11 ends the screen, and the leave to read the file goes with it
+# Closed at the lock, with a file that waits. Android 9 to 11 always ends the screen at Back, and later ones do if a share
+# opened it, not the icon: the file goes then, and the leave to read it. The next opening says so. No screen shows that yet; but
+# it's held for one, and until it's taken no other file is copied
 leave_app() { in_front || asks_pin || return 0; adb shell input keyevent KEYCODE_BACK; sleep 2; return 1; }
 stopped
 send one
@@ -244,7 +246,16 @@ until_so 60 "the app to be left" leave_app
 sleep 3
 if [ "$(screens)" = 0 ]; then
   until_so 30 "the leave to read the file to be given back, as the screen is closed" no_leave
-  echo "Closed with a file that waits: the leave to read it is given back"
+  pid=$(process)
+  [ -n "$pid" ] || fail "Android ended the process too, so nothing can be said of the file"
+  tap_icon
+  home_again
+  same_process "opened again after a file was dropped"
+  send one
+  until_so 30 "the app to be in front again" in_front
+  sleep 10
+  no_lot "nothing was said of the file that was dropped"
+  echo "Closed with a file that waits: the leave to read it is given back, and the next opening is told that it's gone"
 else
   leave || fail "the file still waits, and the leave to read it is gone"
 fi

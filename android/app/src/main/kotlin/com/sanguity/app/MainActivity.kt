@@ -67,11 +67,13 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
      */
     private fun isTheOne(): Boolean {
         val first = one?.takeIf { !it.isFinishing && !it.isDestroyed }
-        if (first != null && show(first.taskId)) {
+        // One that this one was started in place of, by CLEAR_TASK, may still seem to be there. It goes, so it can't be the one
+        val replaced = isTaskRoot && first?.taskId == taskId
+        if (first != null && !replaced && show(first.taskId)) {
             first.adding.sent(intent)
             return false
         }
-        first?.finish() // Android doesn't list its task, so it can't be shown: another takes its place
+        first?.finish() // or Android doesn't list its task, so it can't be shown: another takes its place
         // One the app started itself is in a task of its own. Android 9 may list that task only later, so without the mark
         // this could go on for ever. And being the first in a task isn't enough: the other app's screen may just have ended
         if (PhoneAdding.isOurs(intent.getStringExtra(PhoneAdding.MARK)) || isTaskRoot && ourTask(taskId) != null) return true
