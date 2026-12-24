@@ -1,12 +1,13 @@
 """The host: what it answers, and new screens, over a small made-up engine, which test_opening.py uses too. Fictional names
 only."""
 import asyncio, base64, contextlib, hashlib, io, json, os, queue, sys, threading, time, unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from phone_host import BROKE_SAID, FAILED_SAID   # noqa: E402
 from phone_host.frames import pack, unpack   # noqa: E402
-from phone_host.host import Host   # noqa: E402
+from phone_host.host import LARGEST, Host   # noqa: E402
 
 WORDS = "Ben's words in /data/ben"   # what an exception says, and nobody may repeat
 WAIT = 10
@@ -143,6 +144,66 @@ class Answers(InProcess):
             return large
         self.ask(self.ready(answer), 1)
         self.assertEqual(hashlib.sha256(self.hear()[2]).hexdigest(), hashlib.sha256(large).hexdigest())
+
+    def broke(self, id):
+        return 1, self.said(id, 500), json.dumps({"detail": BROKE_SAID}).encode()
+
+    def test_an_answer_over_64_mb_says_so_in_its_place(self):
+        async def answer(body):
+            return bytes(LARGEST + int(body))
+        with contextlib.redirect_stderr(io.StringIO()):
+            host = self.ready(answer)
+            self.ask(host, 1, b"1")
+            port, head, body = self.hear()
+            self.assertEqual((port, head, body[:1000]), self.broke(1))   # not all of it, or a failure would print it
+            self.ask(host, 2, b"0")
+            _, head, body = self.hear()
+        self.assertEqual((head["id"], head["status"], len(body)), (2, 200, 64 * 1024 ** 2))
+
+    def test_an_answer_that_cannot_be_packed_or_sent_says_so_in_its_place(self):   # the screen would wait for ever
+        async def answer(body):
+            return body
+
+        def refuse(do, error):
+            def done(*args):
+                if any(b"Ben" in a for a in args if isinstance(a, bytes)):
+                    raise error(WORDS)
+                return do(*args)
+            return done
+        for part, error in (("pack", MemoryError), ("pack", UnicodeError), ("send", RuntimeError)):
+            with self.subTest(part, error=error), self.assertLogs("phone_host", "ERROR") as log:
+                host = self.ready(answer)
+                with (mock.patch("phone_host.host.pack", refuse(pack, error)) if part == "pack" else
+                      mock.patch.object(host, "_send", refuse(host._send, error))):
+                    self.ask(host, 1, b"Ben's")
+                    self.assertEqual(self.hear(), self.broke(1))
+                    self.ask(host, 2, b"whole")
+                    self.assertEqual(self.hear()[2], b"whole")
+            self.assertNotIn("Ben", "".join(log.output))
+            self.assertIn(error.__name__, "".join(log.output))
+
+    def test_with_nobody_to_send_to_it_is_only_logged(self):
+        async def answer(body):
+            return body
+        host = self.ready(answer)
+        send, tries = host._send, []
+
+        def gone(port, data):
+            tries.append(unpack(data)[0])
+            raise RuntimeError(WORDS)
+        host._send = gone
+        with self.assertLogs("phone_host", "ERROR") as log:
+            self.ask(host, 1)
+            host._soon(host._tell, 1, READY)   # an event has nobody waiting, so there's no word in its place
+            end = time.monotonic() + WAIT
+            while len(tries) < 3 and time.monotonic() < end:
+                time.sleep(0.01)
+            time.sleep(0.1)
+        self.assertCountEqual(tries, [{**self.said(1, 200), "type": "text/plain"}, self.said(1, 500), READY])
+        self.assertNotIn("Ben", "".join(log.output))
+        host._send = send
+        self.ask(host, 2, b"whole")
+        self.assertEqual(self.hear()[2], b"whole")
 
     def test_a_route_that_raises_answers_500(self):
         async def answer(body):

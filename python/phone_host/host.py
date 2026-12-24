@@ -3,7 +3,8 @@ memory, and what's on the phone), ready (it's open) and failed (it couldn't be l
 itself (opening.py).
 
 One event loop, in a thread of its own, does all of it, so nothing here needs a lock: what Dart's thread calls only
-hands the work over. An answer goes to the port its request came from, or, once a new screen has a new port, nowhere.
+hands the work over. An answer goes to the port its request came from, or, once a new screen has a new port, nowhere. One
+that can't be sent, or is too big, is answered with an error in its place: the screen would wait for ever.
 """
 import asyncio, contextlib, json, logging, threading
 from collections.abc import Callable
@@ -13,7 +14,9 @@ from .frames import pack, unpack
 from .inside import STOP_SECONDS
 from .opening import Opening, no_space
 
+LARGEST = 64 * 1024 ** 2   # an answer's body, in bytes. The bridge copies it, and a small phone hasn't room for much more
 SESSION = "engine"   # this host's label among a new Dart session's ports
+BROKE = "application/json", json.dumps({"detail": BROKE_SAID}).encode()   # an answer's type and body
 log = logging.getLogger(__name__)
 
 
@@ -126,13 +129,21 @@ class Host:
             log.error("A request failed: %s", type(e.__cause__ or e).__name__)
             status, kind, said = 500, "", b""
         if status >= 500 and not kind.startswith("application/json"):   # "Internal Server Error" isn't for a person
-            kind, said = "application/json", json.dumps({"detail": BROKE_SAID}).encode()
-        self._tell(port, {"id": head["id"], "status": status, "type": kind}, said)
+            kind, said = BROKE
+        if len(said) > LARGEST:
+            log.error("An answer was too big to send")
+            status, kind, said = 500, *BROKE
+        if not self._tell(port, {"id": head["id"], "status": status, "type": kind}, said):
+            # someone waits for it, so a small one goes in its place
+            self._tell(port, {"id": head["id"], "status": 500, "type": BROKE[0]}, BROKE[1])
 
-    def _tell(self, port, head, body=b""):
+    def _tell(self, port, head, body=b"") -> bool:
+        """False if it couldn't be packed or sent."""
         if port != self._port:
-            return   # the screen that asked is gone
+            return True   # the screen that asked is gone
         try:
             self._send(port, pack(head, body))
-        except Exception as e:   # Dart is gone, and no new session yet
+            return True
+        except Exception as e:   # often Dart is gone, and no new session yet
             log.error("Something for the app couldn't be sent: %s", type(e).__name__)
+            return False
