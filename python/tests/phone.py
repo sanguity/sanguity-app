@@ -11,10 +11,13 @@ WAIT = 60   # seconds: longer than any of this takes, so a hang fails
 
 
 class Phone:
-    def __init__(self, home, first="", port=101):
-        """first: Python the process runs before main.py."""
+    def __init__(self, home, first="", port=101, zone="UTC"):
+        """first: Python the process runs before main.py. zone: the time zone the app says the phone has, or None."""
         mine, theirs = os.pipe()
-        env = {k: v for k, v in os.environ.items() if not k.startswith("SANGUITY_")}
+        env = {k: v for k, v in os.environ.items() if not k.startswith("SANGUITY_") and k != "TZ"}
+        env["PYTHONTZPATH"] = ""   # as on a phone: Python finds no time zones on it
+        if zone is not None:
+            env["TZ"] = zone
         self.port, self.next_id, self.news, self.told = port, 0, queue.Queue(), []   # told: the news that came before answers
         self.process = subprocess.Popen(
             [sys.executable, os.path.abspath(__file__), str(theirs), first], pass_fds=[theirs], stdin=subprocess.PIPE,
@@ -56,6 +59,11 @@ class Phone:
         raw = b"" if body is None else body if isinstance(body, bytes) else json.dumps(body).encode()
         self._tell(port=self.port, data=b64encode(pack(head, raw)).decode())
         return self.next_id
+
+    def zone(self, name):
+        """The app says the phone has another time zone now. It hears an event back."""
+        head = json.dumps({"event": "zone", "name": name}).encode()   # not pack, which half a character stops; Dart's doesn't
+        self._tell(port=self.port, data=b64encode(len(head).to_bytes(4, "big") + head).decode())
 
     def answer(self, id):
         """(status, the answer's JSON) to request id, which is the next to be answered. News before it goes to told."""

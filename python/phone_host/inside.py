@@ -5,6 +5,11 @@ from urllib.parse import quote
 log = logging.getLogger(__name__)
 ASGI = {"version": "3.0"}
 STOP_SECONDS = 30
+LARGEST = 64 * 1024 ** 2   # an answer's body, in bytes. The bridge copies it, and a small phone hasn't room for much more
+
+
+class TooBig(Exception):
+    """The engine's answer is over LARGEST."""
 
 
 def stopping(error):
@@ -59,13 +64,13 @@ class Inside:
 
     async def ask(self, method, path, query="", body=b"", type="application/json") -> tuple[int, str, bytes]:
         """(status, content type, body). path is plain text, query as in a URL. RuntimeError, from what the engine
-        raised, when it didn't answer whole."""
+        raised, when it didn't answer whole. TooBig as soon as the body is over LARGEST: no more of it is taken then."""
         headers = {"host": "localhost", "x-sanguity": "1", "content-type": type, "content-length": str(len(body))}
         scope = {"type": "http", "asgi": ASGI, "http_version": "1.1", "method": method, "scheme": "http", "path": path,
                  "raw_path": quote(path).encode(), "query_string": query.encode(), "root_path": "",
                  "headers": [(k.encode(), v.encode()) for k, v in headers.items()], "client": None, "server": None,
                  "sanguity.listener": "phone"}   # the mark phone mode answers to; nothing from a network can set it
-        asked, over, status, kind, parts = False, asyncio.Event(), 0, "", []
+        asked, over, status, kind, parts, size = False, asyncio.Event(), 0, "", [], 0
 
         async def receive():
             nonlocal asked
@@ -76,14 +81,21 @@ class Inside:
             return {"type": "http.disconnect"}
 
         async def send(message):
-            nonlocal status, kind
+            nonlocal status, kind, size
             if message["type"] == "http.response.start":
                 status = message["status"]
                 kind = next((v.decode("latin-1") for k, v in message.get("headers", ()) if k.lower() == b"content-type"), "")
             elif message["type"] == "http.response.body" and not over.is_set():
-                parts.append(message.get("body", b""))
-                if not message.get("more_body"):
+                part = message.get("body", b"")
+                size += len(part)
+                if size <= LARGEST:
+                    parts.append(part)
+                else:
+                    parts.clear()
+                if size > LARGEST or not message.get("more_body"):
                     over.set()
+            if size > LARGEST:
+                raise TooBig   # each time, or the engine would go on making it
         error = None
         try:
             await self.app(scope, receive, send)
@@ -91,6 +103,8 @@ class Inside:
             if stopping(e):
                 raise
             error = e
+        if size > LARGEST:
+            raise TooBig
         if not over.is_set():
             raise RuntimeError("the engine didn't answer whole") from error
         if error:   # raised once the answer was sent, as Starlette does with an error's 500: the answer stands

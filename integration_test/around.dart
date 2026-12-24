@@ -30,8 +30,12 @@ class CopyingPhone implements Phone {
   final String _documents;
   static const _real = RealPhone();
 
+  /// The name the engine gave the last file saved.
+  static String? savedAs;
+
   @override
   Future<bool> saveFile(String path, String name) async {
+    savedAs = name;
     await File(path).copy('$_documents/$backupFile');
     return true;
   }

@@ -93,6 +93,25 @@ void main() {
     expect(channel.closed, isTrue);
   });
 
+  testWidgets("back to the app: a new time zone is the first that Python gets, and the page stays", (tester) async {
+    world.data = Kept(key, ['Ben']);
+    world.keys = KeyThere([key]);
+    await open(tester);
+    expect(find.text('Ben'), findsOneWidget);
+    world.log.clear();
+    await away(tester);
+    expect(world.log.where((it) => it.startsWith('zone')), isEmpty);
+    world.zone = 'Asia/Tokyo';
+    world.log.clear();
+    await away(tester);
+    expect(world.log.first, 'zone Asia/Tokyo');
+    expect(world.log.skip(1), contains(startsWith('/api/phone/backup')));
+    expect(world.log.where((it) => it.startsWith('/host/') || it == 'engine'), isEmpty);
+    world.log.clear();
+    await away(tester);
+    expect(world.log.where((it) => it.startsWith('zone')), isEmpty);
+  });
+
   testWidgets('an engine that says nothing for a minute: it says so', (tester) async {
     await tester.pumpWidget(
       SanguityApp(
