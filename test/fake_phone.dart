@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:sanguity_app/phone/phone.dart';
 
 /// The phone, played by the test: set what it answers, look at what it was asked.
@@ -14,6 +16,54 @@ class FakePhone implements Phone {
 
   /// Whether that call throws [PhoneFailed].
   bool keepFails = false, saveFails = false, pickFails = false, backupsFail = false;
+
+  /// What picking files to add comes to: their names, or null for none; or [addFails]. While [adding] is set it goes on.
+  List<String>? toAdd;
+  PhoneFailed? addFails;
+  Completer<void>? adding;
+
+  /// The limits files were asked for with, and how often the copying was stopped.
+  final mosts = <int>[];
+  int stops = 0;
+
+  @override
+  final ValueNotifier<bool> copying = ValueNotifier(false);
+
+  /// What other apps sent and nobody took yet: names, or a failure.
+  final unsent = <Object>[];
+  StreamController<List<String>>? _sent;
+
+  void send(Object sent) {
+    unsent.add(sent);
+    _deliver();
+  }
+
+  void _deliver() {
+    while (unsent.isNotEmpty && (_sent?.hasListener ?? false) && !_sent!.isPaused) {
+      switch (unsent.removeAt(0)) {
+        case final List<String> names:
+          _sent!.add(names);
+        case final failure:
+          _sent!.addError(failure);
+      }
+    }
+  }
+
+  @override
+  Stream<List<String>> sent({required int most}) {
+    mosts.add(most);
+    return (_sent = StreamController(sync: true, onListen: _deliver, onResume: _deliver)).stream;
+  }
+
+  @override
+  Future<List<String>?> pickToAdd({required int most}) async {
+    mosts.add(most);
+    await adding?.future;
+    return addFails == null ? toAdd : throw addFails!;
+  }
+
+  @override
+  Future<void> stopCopying() async => stops++;
 
   /// The names files were saved under, and how often the folder was kept out of backups.
   final saved = <String>[];

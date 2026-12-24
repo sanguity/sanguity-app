@@ -1,5 +1,6 @@
 package com.sanguity.app
 
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -12,6 +13,7 @@ import java.util.concurrent.Executors
 /** Also the phone's side of lib/phone/phone.dart. An error is answered without its words: they may hold a path. */
 class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's own lock needs one to show itself in
     private val files = PhoneFiles(this) // now: Android takes no new sheets once the activity has started
+    private val adding = PhoneAdding(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -22,10 +24,23 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
         } else {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
+        // One that's opened as it was had its intent already
+        if (savedInstanceState == null) adding.sent(intent) else adding.restore(savedInstanceState)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        adding.sent(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        adding.save(outState)
     }
 
     override fun onDestroy() {
         files.stop()
+        adding.stop()
         super.onDestroy()
     }
 
@@ -33,6 +48,7 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
         super.configureFlutterEngine(flutterEngine)
         val key = PhoneKey(applicationContext)
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "sanguity/phone")
+        adding.tell = { channel.invokeMethod(it, null) }
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "readKey" -> aside(result) { key.read() }
@@ -42,6 +58,9 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
                 }
                 "saveFile" -> files.save(call.argument("path")!!, call.argument("name")!!, result)
                 "pickFile" -> files.pick(call.argument("to")!!, result)
+                "pickToAdd" -> adding.pick(call.argument<Number>("most")!!.toLong(), result)
+                "takeSent" -> adding.takeSent(call.argument<Number>("most")!!.toLong(), result)
+                "stopCopying" -> adding.stopCopying(result)
                 "sinceStart" -> result.success(SystemClock.elapsedRealtime())
                 "keepOutOfBackups" -> result.success(null) // the manifest does it: allowBackup and dataExtractionRules
                 else -> result.notImplemented()

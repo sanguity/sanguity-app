@@ -18,6 +18,9 @@ their key isn't there. It alone makes a key, keeps one, or has a backup brought 
 `lib/backup.dart` makes a backup: one file, saved where the person wants it, that opens on its own, or only with a password
 if they add one. It says at its top when a backup counts as saved, and how long the password is on the screen's side.
 
+`lib/adding.dart` holds the files a person picks, or sends from another app, until a screen takes them: with the lock open,
+and once. Another app may say anything of what it sends, so on both phones only the bytes are copied, up to a limit.
+
 `lib/look.dart` has the look: every colour, size of text and corner. `lib/screens/frame.dart` is what's around the records:
 whose they are, and the five tabs. `uv run scripts/make_look.py` makes the icons, the launcher's too, from `assets/icons/`.
 
@@ -55,6 +58,7 @@ flutter build ios --simulator --debug    # on a Mac, after packaging for iOS
 ```bash
 flutter analyze
 flutter test
+bash scripts/test_kotlin.sh              # needs kotlinc and java
 bash scripts/fetch_engine.sh             # once, and when engine.txt changes
 uv run --no-project --python 3.14 --with-requirements python/requirements.txt python -m unittest discover -s python/tests
 ```

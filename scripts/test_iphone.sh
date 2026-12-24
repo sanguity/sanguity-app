@@ -248,12 +248,28 @@ with_a_face() {
 }
 with_a_face || fail "the simulated iPhone couldn't be given a face"
 
+echo "== A file from another app, while the app is closed and locked"
+sent=$carried/Quorvelin-labs.json
+echo '{"resourceType": "Bundle", "type": "collection"}' > "$sent"
+copy="$(xcrun simctl get_app_container "$phone" $app data)/Library/Application Support/sanguity/tmp/adding/0"
+xcrun simctl terminate "$phone" $app || true
+[ ! -e "$copy" ] || fail "there's a file before any was sent"
+xcrun simctl openurl "$phone" "file://$sent" || fail "the simulated iPhone doesn't open files"
+sleep 15
+xcrun simctl io "$phone" screenshot $out/iphone-sent-locked.png
+[ ! -e "$copy" ] || fail "the file was copied while the app was locked"
+xcrun simctl spawn "$phone" notifyutil -p com.apple.BiometricKit_Sim.pearl.match
+until_so 60 "the file to be copied" test -e "$copy"
+cmp "$sent" "$copy" || fail "the copy isn't the file"
+xcrun simctl io "$phone" screenshot $out/iphone-sent-open.png
+xcrun simctl terminate "$phone" $app
+
 echo "== The password and the names, in what's kept of this run"
 # The phone's log, and what flutter said during each test, where the app's own prints go meanwhile
 for said in "$log" $out/{first_opening_test,backup_make_test,backup_restore_test,backup_restore_test-records-there}.txt; do
   grep -q 'sanguity: ready' "$said" || fail "$said doesn't have the app's own lines, so looking in it shows nothing"
 done
-drop "$secret|zoë|ada test" || fail "the password or a name was logged, or it can't be told"
+drop "$secret|zoë|ada test|quorvelin" || fail "the password, a name or a file's name was logged, or it can't be told"
 
 versions=$(grep -oE 'Python 3\.[0-9.]+, SQLite .*' "$log" | tail -1) || fail "the engine's versions aren't in the log"
 { echo; echo "$versions"; echo; echo "Nothing checks what the iPhone's pictures show: look at them (iphone-run)."; } | tee -a "$summary"

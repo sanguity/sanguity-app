@@ -81,6 +81,11 @@ says() {
   fi
   local text; for text in "$@"; do grep -qF "\"$text\"" "$screen" || return 1; done
 }
+# mentions <pattern...>: whether the screen has them all
+mentions() {
+  look
+  local pattern; for pattern in "$@"; do grep -qE "$pattern" "$screen" || return 1; done
+}
 # find_part <pattern> [which]: $x and $y are the middle of the first part of the screen that has it, or of the second...
 find_part() { look; place "$@"; }
 # place: as find_part, on the screen as it was at the last look
@@ -93,6 +98,44 @@ place() {
   x=$((($1 + $3) / 2)) y=$((($2 + $4) / 2))
 }
 tap() { find_part "$@" && adb shell input tap "$x" "$y"; }
+
+# ---------------------------------------------------------------- the phone's own lock
+
+pin=1234
+# The phone's own, where the PIN goes: a field, or, in Android 17, only keys under the words the app gives it. Never one of
+# the app's own parts, whose fields for a password look the same
+prompt='password="true"|"Unlock Sanguity"'
+# on_theirs <pattern>: whether a part of the screen that isn't the app's had it at the last look
+on_theirs() { grep -vF "package=\"$app\"" "$screen" | grep -E "$1" >/dev/null; }
+asks_pin() { look; on_theirs "$prompt"; }
+no_prompt() { look; [ -s "$screen" ] && ! on_theirs "$prompt"; }
+pin_goes_in() { look; on_theirs 'password="true"|(text|content-desc)="1"'; }
+type_pin() {
+  local digit
+  until_so 60 "Android to ask for the PIN" asks_pin
+  until_so 30 "a field or keys for the PIN" pin_goes_in
+  sleep 1
+  if on_theirs 'password="true"'; then
+    adb shell input text $pin
+    adb shell input keyevent KEYCODE_ENTER
+  else
+    for digit in $(fold -w1 <<<$pin) Enter; do until_so 30 "the PIN's key $digit" tap "(text|content-desc)=\"$digit\""; done
+  fi
+  until_so 30 "Android's prompt to go" no_prompt
+}
+# An Android that's still starting, whatever it says, brings up its lock screen once there's a PIN, and that covers the app.
+# The PIN is then taken away and set again
+has_pin() {
+  settled || return 1
+  adb shell locksettings set-pin $pin
+  sleep 5
+  if no_lock_screen; then return 0; fi
+  adb shell locksettings clear --old $pin
+  return 1
+}
+
+# there <file of the app's>: asked as root, so only on an emulator without Google Play
+there() { [ "$(adb shell "su 0 sh -c '[ -e $1 ] && echo yes || echo no'" | tr -d '\r')" = yes ]; }
 
 opened=0
 # The app's icon is tapped; $since is the phone's own time then

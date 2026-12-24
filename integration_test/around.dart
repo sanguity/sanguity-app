@@ -4,6 +4,7 @@ library;
 
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
@@ -46,6 +47,14 @@ class CopyingPhone implements Phone {
   Future<KeyRead> readKeys() => _real.readKeys();
   @override
   Future<void> keepKeys(List<String> keys) => _real.keepKeys(keys);
+  @override
+  Future<List<String>?> pickToAdd({required int most}) => _real.pickToAdd(most: most);
+  @override
+  Stream<List<String>> sent({required int most}) => _real.sent(most: most);
+  @override
+  ValueListenable<bool> get copying => _real.copying;
+  @override
+  Future<void> stopCopying() => _real.stopCopying();
   @override
   Future<Duration> sinceStart() => _real.sinceStart();
   @override

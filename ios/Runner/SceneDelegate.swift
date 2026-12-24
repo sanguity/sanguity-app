@@ -6,6 +6,18 @@ class SceneDelegate: FlutterSceneDelegate {
   private var cover: UIView?
   private var drawn: NSKeyValueObservation?
 
+  override func scene(
+    _ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions
+  ) {
+    SentFiles.shared.begin(with: connectionOptions.urlContexts.map { $0.url })
+    super.scene(scene, willConnectTo: session, options: connectionOptions)
+  }
+
+  /// A file from another app. Flutter isn't told: it would take the address, with the file's name, for a page of the app.
+  override func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+    SentFiles.shared.came(URLContexts.map { $0.url })
+  }
+
   override func sceneWillResignActive(_ scene: UIScene) {
     super.sceneWillResignActive(scene)
     drawn = nil // a frame that comes now doesn't take the cover off

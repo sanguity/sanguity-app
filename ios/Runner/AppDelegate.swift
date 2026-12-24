@@ -14,13 +14,17 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
-    FlutterMethodChannel(name: "sanguity/phone", binaryMessenger: engineBridge.applicationRegistrar.messenger())
-      .setMethodCallHandler { [weak self, files = PhoneFiles()] call, answer in self?.phone(call, files, answer) }
+    let channel = FlutterMethodChannel(
+      name: "sanguity/phone", binaryMessenger: engineBridge.applicationRegistrar.messenger())
+    channel.setMethodCallHandler { [weak self, files = PhoneFiles(), adding = PhoneAdding()] call, answer in
+      self?.phone(call, files, adding, answer)
+    }
+    SentFiles.shared.heard = { channel.invokeMethod("sent", arguments: nil) }
   }
 
   /// The phone's side of lib/phone/phone.dart. The files are the engine's own: a sheet that went with an older engine's
   /// screen, never answered, mustn't keep this one's from opening.
-  private func phone(_ call: FlutterMethodCall, _ files: PhoneFiles, _ answer: @escaping FlutterResult) {
+  private func phone(_ call: FlutterMethodCall, _ files: PhoneFiles, _ adding: PhoneAdding, _ answer: @escaping FlutterResult) {
     let about = call.arguments as? [String: String] ?? [:]
     let unlocked = UIApplication.shared.isProtectedDataAvailable
     switch call.method {
@@ -44,6 +48,11 @@ import UIKit
     case "pickFile":
       guard let to = about["to"] else { return answer(failed) }
       files.pick(to, answer: answer)
+    case "pickToAdd", "takeSent":
+      guard let most = (call.arguments as? [String: NSNumber])?["most"]?.int64Value else { return answer(failed) }
+      call.method == "pickToAdd" ? adding.pick(most, answer: answer) : adding.takeSent(most, answer: answer)
+    case "stopCopying":
+      answer(nil)  // the iPhone copies them itself, before it hands them over
     case "sinceStart":
       // Not CLOCK_MONOTONIC, which the iPhone works out from the time of day
       answer(Int(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1_000_000))

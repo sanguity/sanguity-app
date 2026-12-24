@@ -35,6 +35,7 @@ jobs:
           flutter pub get --enforce-lockfile
       - run: flutter analyze
       - run: flutter test
+      - run: bash scripts/test_kotlin.sh
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with: {version: 0.13.13}
       - run: bash scripts/fetch_engine.sh
