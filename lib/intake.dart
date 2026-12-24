@@ -190,7 +190,7 @@ class OneImport extends ChangeNotifier {
       } else if (failure.refused) {
         _end(failure.said);
       } else {
-        await _find(); // nobody knows whether it has the files
+        await _find(failure.said == brokeSaid ? notReadSaid : failure.said); // nobody knows whether it has the files
       }
     } finally {
       _in.adding.done();
@@ -199,12 +199,12 @@ class OneImport extends ChangeNotifier {
     await again();
   }
 
-  /// The import whose number never came, if there is one.
-  Future<void> _find() async {
+  /// The import whose number never came, if there is one. Otherwise [said] is why it was never read.
+  Future<void> _find(String said) async {
     try {
       _job = await _in._ofLate(_imports, _since);
     } catch (_) {} // then it's as if there were none
-    if (_job == null) _end(_stopping ? stoppedSaid : notReadSaid);
+    if (_job == null) _end(_stopping ? stoppedSaid : said);
   }
 
   /// Asks how far it is.

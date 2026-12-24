@@ -299,6 +299,14 @@ void main() {
     });
   });
 
+  testWidgets("why the engine couldn't read says itself what the engine said", (tester) async {
+    const said = "Sanguity couldn't open its file reader on this phone, so nothing was read.";
+    await openAdding(tester, says: FakeAdding({'POST phone/add': (503, {'detail': said}), 'GET jobs': (200, <Object>[])}));
+    await tester.pickFile();
+    await tester.later();
+    expect([find.text(said).evaluate().length, find.text(notReadSaid).evaluate()], [1, isEmpty]);
+  });
+
   testWidgets('sent, and the answer to that lost: it is looked for among the imports', (tester) async {
     await openAdding(tester, says: FakeAdding({'POST phone/add': FakeAdding.lost}));
     adding.says['GET jobs'] = () => (
