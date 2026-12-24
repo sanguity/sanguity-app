@@ -1,7 +1,7 @@
 """The check's own jobs for the walled-off reader: {"hello": true}, and what else hello takes. scripts/test_android_reader.sh puts
 this in the copy of the app it installs, in the place of python/reader_start.py, which it keeps as reader_start_app: any other job
 goes on to that. The app people install has none of it. The check itself (reader_check.py) asks the same in the app's process."""
-import base64, importlib, json, os, struct, sys, types
+import base64, ctypes, importlib, json, os, struct, sys, types
 
 HELLO_BYTES = 1 << 16   # a hello is small: a job longer than this is a real one
 
@@ -131,6 +131,15 @@ def kb(what):
         return next((int(line.split()[1]) for line in f if line.startswith(f"{what}:")), 0)
 
 
+def by_c(call, s, place):
+    """bind or connect of a socket, asked of C. In the app itself Python refuses both, whatever Android would say (no_network in
+    python/main.py). Here it's Android that has to answer, and in both processes to the same question."""
+    lib = ctypes.CDLL("libc.so" if hasattr(sys, "getandroidapilevel") else None, use_errno=True)
+    address = struct.pack("=H", s.family) + place
+    if getattr(lib, call)(s.fileno(), address, len(address)):
+        raise OSError(ctypes.get_errno(), call)
+
+
 def tries(what, files_fd=None):
     """{"kind: what": "yes", or why not}, for all that `what` names. The app's own process is asked the same, to show what the
     wall refuses and what would have failed anyway."""
@@ -150,13 +159,12 @@ def tries(what, files_fd=None):
 
     def network(address):
         with socket.socket(socket.AF_INET) as s:
-            s.settimeout(5)
-            s.connect(tuple(address))
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_SNDTIMEO, struct.pack("ll", 5, 0))   # seconds: connect's, too
+            by_c("connect", s, struct.pack(">H4s8x", address[1], socket.inet_aton(address[0])))
 
     def local(name):
         with socket.socket(socket.AF_UNIX) as s:
-            s.settimeout(5)
-            s.connect("\0" + name)
+            by_c("connect", s, b"\0" + name.encode())
 
     def service(name):   # asked by one of the phone's own programs, which stays behind the wall
         said = subprocess.run(["/system/bin/service", "check", name], capture_output=True, timeout=20).stdout

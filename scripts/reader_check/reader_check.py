@@ -144,7 +144,7 @@ def test_wall():
     }
     others = {"write": ["/data/local/tmp/made-by-reader"], "network": [["127.0.0.1", 9], ["10.0.2.2", 53]]}   # the app can't either
     with socket.socket(socket.AF_UNIX) as listening:
-        listening.bind("\0" + local)
+        reader_hello.by_c("bind", listening, b"\0" + local.encode())
         listening.listen()
         here = reader_hello.tries(mine)   # outside the wall the same tries get through, so they can
         inside = hello(tries={k: mine.get(k, []) + others.get(k, []) for k in {**mine, **others}} | {"service": mine["service"] + ["activity"]})[0]["tries"]
@@ -152,13 +152,21 @@ def test_wall():
     assert inside.pop("service: activity") == "yes", "it couldn't ask for any service, so its tries say nothing"
     net = reader_hello.tries(others)
     lines.extend(f"     {what}: walled off {got}, the app itself {(here | net).get(what)}" for what, got in sorted(inside.items()))
+    walled_off(inside, here, net)
+    return f"{len(inside)} tries refused"
+
+
+def walled_off(inside, here, net):
+    """Fails unless the wall is what kept the reader from each: what it came to there, and in the app itself for what the app may and
+    for what it may not either."""
     assert set(here.values()) == {"yes"}, "the app itself couldn't do what it may, so the wall isn't what refused it"
     assert len(inside) == len(here) + len(net) + 1 and "yes" not in inside.values(), "the wall let something through"
-    # The app has no permission for the network, so it's refused too: as EPERM on newer Androids, where EACCES is the wall's own.
+    # The app has no permission for the network, so Android refuses it too: as EPERM on newer ones, where EACCES is the wall's own.
     # On Android 9 both are EACCES, and only the phone's log tells them apart (avc: denied, isolated_app, tcp_socket)
-    refused = {got for what, got in inside.items() if what.startswith("network")}
-    assert refused == {"EACCES"}, f"what refused the network wasn't the wall: {refused}"
-    return f"{len(inside)} tries refused"
+    refused = {got for what, got in inside.items() if what.startswith(("network", "local"))}
+    assert refused == {"EACCES"}, f"what refused the network or the app's own socket wasn't the wall: {refused}"
+    app = {got for what, got in net.items() if what.startswith("network")}
+    assert app and app <= {"EACCES", "EPERM"}, f"it wasn't Android that refused the app itself the network: {app}"
 
 
 def test_a_new_one_each_time():
@@ -340,12 +348,13 @@ def wait_for_the_engine():
         time.sleep(0.2)
 
 
-wait_for_the_engine()
-for test in (test_hello, test_time_zone, test_more_of_the_engine, test_wall, test_own_place, test_few_processes, test_a_new_one_each_time,
-             test_overlapping, test_stopped, test_killed, test_a_file_is_added, test_eyes, test_the_engine_reads_a_document):
-    try:
-        lines.append(f"ok {test.__name__}: {test()}")
-    except Exception as e:
-        lines.append(f"FAIL {test.__name__}: {type(e).__name__}: {e}")
-shutil.rmtree(PAPERS)
-said = "\n".join(lines)
+if "__name__" not in globals():   # as ReaderCheck.java runs it. python/tests/test_android_reader.py imports it
+    wait_for_the_engine()
+    for test in (test_hello, test_time_zone, test_more_of_the_engine, test_wall, test_own_place, test_few_processes, test_a_new_one_each_time,
+                 test_overlapping, test_stopped, test_killed, test_a_file_is_added, test_eyes, test_the_engine_reads_a_document):
+        try:
+            lines.append(f"ok {test.__name__}: {test()}")
+        except Exception as e:
+            lines.append(f"FAIL {test.__name__}: {type(e).__name__}: {e}")
+    shutil.rmtree(PAPERS)
+    said = "\n".join(lines)

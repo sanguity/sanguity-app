@@ -11,8 +11,9 @@ WAIT = 60   # seconds: longer than any of this takes, so a hang fails
 
 
 class Phone:
-    def __init__(self, home, first="", port=101, zone="UTC"):
-        """first: Python the process runs before main.py. zone: the time zone the app says the phone has, or None."""
+    def __init__(self, home, first="", port=101, zone="UTC", parts=None):
+        """first: Python the process runs before main.py. zone: the time zone the app says the phone has, or None. parts: the folders
+        its Python is in, the app's own first, and no other package is found then (compiled.py). Else it's what's here."""
         mine, theirs = os.pipe()
         env = {k: v for k, v in os.environ.items() if not k.startswith("SANGUITY_") and k != "TZ"}
         env["PYTHONTZPATH"] = ""   # as on a phone: Python finds no time zones on it
@@ -21,9 +22,9 @@ class Phone:
         self.home = home
         self.port, self.next_id, self.news, self.told = port, 0, queue.Queue(), []   # told: the news that came before answers
         self.process = subprocess.Popen(
-            [sys.executable, os.path.abspath(__file__), str(theirs), first], pass_fds=[theirs], stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
-            env={**env, "SANGUITY_APP_PORT": str(port), "SANGUITY_APP_HOME": home, "PYTHONPATH": PYTHON})
+            [sys.executable, *(["-S"] if parts else []), os.path.abspath(__file__), str(theirs), first], pass_fds=[theirs],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
+            env={**env, "SANGUITY_APP_PORT": str(port), "SANGUITY_APP_HOME": home, "PYTHONPATH": os.pathsep.join(parts or [PYTHON])})
         os.close(theirs)
         self.out, self.err = [], []
         self.readers = [threading.Thread(target=self._read, args=a, daemon=True)
@@ -196,6 +197,6 @@ if __name__ == "__main__":
     sys.path.remove(os.path.dirname(os.path.abspath(__file__)))
     sys.modules["dart_bridge"] = bridge(open(int(sys.argv[1]), "w", encoding="utf-8"))
     exec(sys.argv[2], {"__name__": "first"})
-    with open(os.path.join(PYTHON, "start"), encoding="utf-8") as f:
+    with open(os.path.join(os.environ["PYTHONPATH"].split(os.pathsep)[0], "start"), encoding="utf-8") as f:
         source = f.read()
     exec(compile(source, "start", "exec"), {"__name__": "__main__"})

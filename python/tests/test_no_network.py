@@ -10,6 +10,7 @@ from phone import Phone   # noqa: E402
 KEY = b"k" * 32   # nobody's
 LABS = b"Date,Test,Result,Unit,Range\n2026-03-14,Hemoglobin,12.9,g/dL,13.5 - 17.5\n"
 REFUSED = "OSError: Nothing in this app reaches the network"
+POOL = "BrokenInterpreterPool: A thread initializer failed, the thread pool is not usable anymore"   # what a pool makes of it
 # Run before main.py. Each way out is tried at once, or once there's a file "go" in the app's folder, and what came of it is said
 TRIES = """
 import http.client, os, socket, sys, threading, time, urllib.request
@@ -38,11 +39,15 @@ def by_its_module():
 def by_the_library():
     import concurrent.interpreters
     concurrent.interpreters.create()
+def by_its_name():
+    from concurrent.interpreters import create
+    create()
 def by_a_pool():
     import concurrent.futures
     with concurrent.futures.InterpreterPoolExecutor(1) as pool:
         pool.submit(print).result()
-WAYS.update(interpreter=by_its_module, interpreter_by_the_library=by_the_library, interpreter_by_a_pool=by_a_pool)
+WAYS.update(interpreter=by_its_module, interpreter_by_the_library=by_the_library, interpreter_by_its_name=by_its_name,
+            interpreter_by_a_pool=by_a_pool)
 def tries():
     for name, way in WAYS.items():
         try:
@@ -60,6 +65,7 @@ def later():
     tries()
 {when}
 """
+LATER = "threading.Thread(target=later, daemon=True).start()"   # when: once the engine is open and there's that file
 # Run before main.py. As each module of ours, the engine's or a package's is first looked for: whether the network is shut by then
 WHEN = """
 import _socket, sys
@@ -118,22 +124,37 @@ class NoNetwork(unittest.TestCase):
 
     def test_each_way_out_is_refused(self):
         """With the engine open and a file read: asyncio's own sockets, the reader and the engine go on, before and after."""
-        phone = self.phone(self.tries("threading.Thread(target=later, daemon=True).start()"))
+        phone = self.phone(self.tries(LATER))
         self.read_a_file(phone)
         self.assertEqual(phone.err, [])   # nothing the app does itself is refused
         open(os.path.join(self.home, "go"), "w").close()
         ways = self.ways(phone)
-        self.assertEqual([ways.pop(f"interpreter{by}").split(":")[0] for by in ("", "_by_the_library", "_by_a_pool")],
-                         ["ModuleNotFoundError", "ModuleNotFoundError", "AttributeError"])   # there's no such thing here
+        self.assertEqual(ways.pop("interpreter_by_a_pool"), POOL)
         self.assertGreater(len(ways), 10)
         self.assertEqual(ways, dict.fromkeys(ways, REFUSED))
         self.assertFalse(self.came())
         self.read_a_file(phone)
-        said = [line for line in phone.err if not line.startswith("WAY ")]
+        said = [line for line in phone.err if line.startswith("Python was kept")]
         self.assertEqual(set(said), {f"Python was kept from the network: {way}\n" for way in (
             "urllib.Request", "socket.connect", "socket.sendto", "socket.sendmsg", "socket.bind", "socket.getaddrinfo", "socket.gethostbyname",
-            "socket.gethostbyaddr", "socket.getnameinfo")})   # by its kind, and never where to
-        self.assertEqual(len(said), len(ways))   # and not one for each start's look for another interpreter
+            "socket.gethostbyaddr", "socket.getnameinfo", "cpython.PyInterpreterState_New")})   # by its kind, and never where to
+        self.assertEqual(len(said), len(ways) + 1)   # the pool's
+        self.assertEqual([line for line in phone.err if not line.startswith(("WAY ", "Python was kept", "CRITICAL concurrent.futures: "))], [])
+
+    def test_no_other_interpreter_on_android(self):
+        """There serious_python has the library, with a way of its own to make one, before main.py runs (its _sp_bootstrap.py)."""
+        phone = self.phone("""
+from concurrent import interpreters
+import concurrent.futures.interpreter
+def create(*args, real=interpreters.create, **more):
+    return real(*args, **more)
+interpreters.create = create
+""" + self.tries(LATER))
+        open(os.path.join(self.home, "go"), "w").close()
+        ways = self.ways(phone)
+        self.assertEqual({name: said for name, said in ways.items() if name.startswith("interpreter")},
+                         {"interpreter": REFUSED, "interpreter_by_the_library": REFUSED, "interpreter_by_its_name": REFUSED,
+                          "interpreter_by_a_pool": POOL})
 
     def test_each_way_out_is_open_before_it(self):
         """So that the test above can fail."""

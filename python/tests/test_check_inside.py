@@ -159,6 +159,7 @@ class Inside(unittest.TestCase):
             for where, data in (("lib/arm64-v8a/libapp.so", library(words=dart(b"a", said, b"b"))), ("classes.dex", dex(b"a", said, b"b")),
                                 ("lib/arm64-v8a/libapp.so", library(words=said.decode().encode("utf-16-le"))),
                                 ("lib/arm64-v8a/libreader.so", library(words=b"\0" + said + b"\0")), ("classes2.dex", dex(said)),
+                                ("lib/arm64-v8a/libwords.so", library(words=b"\0" + said + b"\0")),
                                 ("resources.arsc", words_of_android(b"a", said)), ("resources.arsc", said.decode().encode("utf-16-le"))):
                 with self.subTest(said=said, where=where):
                     self.app = App()
@@ -258,11 +259,30 @@ class Inside(unittest.TestCase):
         self.app.python["main.pyc"] = pyc("a = 'https://medlineplus.gov/'")
         self.finds("main.pyc")
 
+    def test_what_reads_a_pictures_words_says(self):
+        """Leptonica's own name for itself, as compiled C has it, and no other there."""
+        said = b"\0# Raw PPM file written by leptonica (www.leptonica.com)\n\0"
+        self.app.files["lib/arm64-v8a/libwords.so"] = library(words=said)
+        self.assertEqual(self.wrong(), [])
+        self.app.files["lib/arm64-v8a/libwords.so"] = library(words=said + b"www.example.org\0")
+        self.finds("libwords.so", "example.org")
+
     def test_what_is_no_address(self):
         for word in (b"com.sanguity.app", b"android.app.Activity", b"1.2.3", b"io.flutter.plugins", b"Dispatchers.IO", b"kotlin.Int", b"<@.com", b"a://"):
             with self.subTest(word=word):
                 self.app.files["classes.dex"] = dex(word)
                 self.assertEqual(self.wrong(), [])
+
+    def test_what_the_cameras_parts_say(self):
+        """Only these pages of theirs, and only as they say them."""
+        for where, said, good in (("classes.dex", b"exists: https://github.com/flutter/flutter/issues/.", True),
+                                  ("classes.dex", b"at https://issuetracker.google.com/issues/new?component=618491&template=1257717 with", True),
+                                  ("classes.dex", b"https://issuetracker.google.com/issues/new?component=1", False),
+                                  ("lib/arm64-v8a/libapp.so", b"flutter.io/cameraPlugin/device", True), ("lib/arm64-v8a/libapp.so", b"https://flutter.io/", False)):
+            with self.subTest(said=said):
+                self.app = App()
+                self.app.files[where] = dex(said) if where.endswith("dex") else library(words=dart(b"a", said, b"b"))
+                self.assertEqual(self.wrong(), []) if good else self.finds(where)
 
     def test_a_test(self):
         for name in ("tests/test_host.pyc", "engine/server/test_net.pyc", "phone_host/host_test.pyc", "engine/tests/fixtures/a.pyc", "conftest.pyc"):
@@ -277,7 +297,8 @@ class Inside(unittest.TestCase):
     def test_androids_own_names(self):
         """As they are in an app made of the bundle, where the build doesn't shorten them."""
         for name in ("res/drawable/abc_vector_test.xml", "res/Zt.9.png", "META-INF/androidx.core_core.version", "META-INF/services/a.b.C",
-                     "META-INF/androidx/annotation/annotation/LICENSE.txt", "kotlin/kotlin.kotlin_builtins", "kotlin-tooling-metadata.json"):
+                     "META-INF/androidx/annotation/annotation/LICENSE.txt", "kotlin/kotlin.kotlin_builtins", "kotlin-tooling-metadata.json",
+                     "META-INF/NOTICE.md", "assets/eng.traineddata"):
             self.app.files[name] = b""
         self.assertEqual(self.wrong(), [])
 
