@@ -11,6 +11,7 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ffi' hide Size;
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
@@ -73,8 +74,14 @@ void main() async {
   await run(
     (await getApplicationSupportDirectory()).path,
     openEngine,
-    () => Process.killPid(pid, ProcessSignal.sigkill),
+    _endAtOnce,
   );
+}
+
+/// Ends the app as a phone does it, with no chance to finish anything. Dart's own killPid does nothing on an iPhone.
+void _endAtOnce() {
+  final kill = DynamicLibrary.process().lookupFunction<Int32 Function(Int32, Int32), int Function(int, int)>('kill');
+  kill(pid, ProcessSignal.sigkill.signalNumber);
 }
 
 /// The next step, until [end]. [home] is the app's own folder.

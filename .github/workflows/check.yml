@@ -3,10 +3,11 @@ on:
   pull_request:
   push:
     branches: [main]
-  workflow_dispatch:   # only the simulated Android phones, the reader's too, of another Android. The one with 16 KB pages always has the same
+  workflow_dispatch:   # only the simulated Android phones, the reader's too, of another Android. The one with 16 KB pages always has the same.
+    # Of the iPhone's only the bad moments
     inputs:
       api-level: {description: "Android's API level: 28 is Android 9, the oldest the app is for, 37.0 is Android 17", default: '28'}
-      only: {description: 'Which of them', type: choice, options: [all, the reader's filter on arm64, the one with 16 KB pages, from one version to the next, the app ended at bad moments, how long the biggest files take], default: all}
+      only: {description: 'Which of them', type: choice, options: [all, the reader's filter on arm64, the one with 16 KB pages, from one version to the next, the app ended at bad moments, the app ended at bad moments on an iPhone, how long the biggest files take], default: all}
 permissions:
   contents: read
 concurrency:
@@ -425,7 +426,7 @@ jobs:
         if: always()
         with: {name: android-reader-run, path: out/}
   iphone:
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name != 'workflow_dispatch' || inputs.only == 'the app ended at bad moments on an iPhone'
     needs: samples
     runs-on: macos-26
     timeout-minutes: 120
@@ -436,6 +437,7 @@ jobs:
       - run: bash scripts/fetch_engine.sh
       - run: bash scripts/package_python.sh iOS
       - name: No archive without the script
+        if: github.event_name != 'workflow_dispatch'
         run: |
           source scripts/env.sh
           if flutter build ipa --release --no-codesign > "$RUNNER_TEMP/alone.txt" 2>&1; then
@@ -443,9 +445,10 @@ jobs:
           fi
           grep 'run bash scripts/archive_iphone.sh instead' "$RUNNER_TEMP/alone.txt" || { tail -40 "$RUNNER_TEMP/alone.txt"; exit 1; }
       - name: Build it for a real iPhone, unsigned, and look at what's in it
+        if: github.event_name != 'workflow_dispatch'
         run: bash scripts/archive_iphone.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+        if: always() && github.event_name != 'workflow_dispatch'
         with:   # no phone opens it before it's signed
           name: iphone-app-unsigned
           path: build/ios/archive/Runner.xcarchive/Products/Applications
@@ -458,7 +461,7 @@ jobs:
       - name: Its list of licences has all that's in it
         run: python3 scripts/licences.py --check build/ios/iphonesimulator/Runner.app
       - name: Run it on a simulated iPhone
-        run: bash scripts/test_iphone.sh
+        run: bash scripts/test_iphone.sh ${{ github.event_name == 'workflow_dispatch' && 'moments' || '' }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: {name: iphone-run, path: out/}
