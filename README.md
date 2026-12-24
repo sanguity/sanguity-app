@@ -195,6 +195,8 @@ bash scripts/test_android_backup.sh build/app/outputs/flutter-apk/app-x86_64-rel
 bash scripts/test_android_reminders.sh build/app/outputs/flutter-apk/app-x86_64-release.apk   # the same, and restarts it
 bash scripts/test_android_reader.sh build/app/outputs/flutter-apk/app-x86_64-release.apk   # or an app bundle
 bash scripts/test_android_pages.sh build/app/outputs/flutter-apk/app-x86_64-release.apk    # an emulator with 16 KB pages
+bash scripts/build_last.sh build/last.apk
+bash scripts/test_android_update.sh build/last.apk build/app/outputs/flutter-apk/app-x86_64-release.apk   # from the last version to this one
 bash scripts/test_iphone.sh                                                                # on a Mac
 ```
 
@@ -223,6 +225,11 @@ with Android's save sheet open, takes the phone to another time zone, puts the c
 the app without opening it. On the iPhone only the phone's own side is tried, in `phone_test.dart`: that a reminder comes at
 its moment, or in another time zone where that's over, and that it's taken away. Tapping one there, and the question for
 leave, are for people.
+
+`test_android_update.sh` gives the last version people had (`scripts/last_build.txt`) records, a schedule, a password and a backup,
+puts this version over it and looks for all of it; then the older one over this one, which Android refuses, a month in which
+nobody opens the app, and backups of a later version in the older app. GitHub runs only that with
+`-f only='from one version to the next'`.
 
 On the iPhone nothing can tap the system's own screens, so two parts of the app are replaced there, in the tests' code only:
 the file sheets by a copy to and from the app's folder, and the lock's prompt by a yes. (`timeline_test.dart`,

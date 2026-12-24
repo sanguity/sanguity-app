@@ -6,7 +6,7 @@ on:
   workflow_dispatch:   # only the simulated Android phones, the reader's too, of another Android. The one with 16 KB pages always has the same
     inputs:
       api-level: {description: "Android's API level: 28 is Android 9, the oldest the app is for, 37.0 is Android 17", default: '28'}
-      only: {description: 'Which of them', type: choice, options: [all, the one with 16 KB pages], default: all}
+      only: {description: 'Which of them', type: choice, options: [all, the one with 16 KB pages, from one version to the next], default: all}
 permissions:
   contents: read
 concurrency:
@@ -225,6 +225,55 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: {name: android-reminders-run, path: out/}
+  android-update-run:
+    if: ${{ !inputs.only || inputs.only == 'all' || inputs.only == 'from one version to the next' }}
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - name: Make room
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+      # Built once for each version people had, and kept from main's last run
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: last
+        with:
+          path: last/app.apk
+          key: last-build-${{ env.FLUTTER_VERSION }}-${{ hashFiles('scripts/last_build.txt', 'scripts/build_last.sh') }}
+      - *flutter
+      - if: steps.last.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/modules-2
+          key: gradle-${{ env.FLUTTER_VERSION }}-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties', 'pubspec.lock') }}
+          restore-keys: gradle-
+      - if: steps.last.outputs.cache-hit != 'true'
+        name: Build the last version people had, from its own source
+        run: bash scripts/build_last.sh last/app.apk
+      # No pull request leaves anything for another. What a run by hand keeps is only for its own branch
+      - if: github.event_name != 'pull_request' && steps.last.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: last/app.apk
+          key: ${{ steps.last.outputs.cache-primary-key }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: {name: android-apks, path: apks}
+      - *hardware
+      - name: From that version to this one, and a month on, on a simulated phone in flight mode
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          ram-size: 4096M
+          disk-size: 8G
+          emulator-build: 16740729   # a newer one dies after a test
+          script: bash scripts/test_android_update.sh last/app.apk apks/app-x86_64-release.apk
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: {name: android-update-run, path: out/}
   # The app that's released, on a phone whose memory pages have 16 KB, as newer ones have. Not for each pull request: that the
   # libraries fit such pages is looked at in every build (scripts/check_inside.py)
   android-pages-run:
