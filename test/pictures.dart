@@ -400,6 +400,15 @@ void main() {
       await tap(tester, 'Keep them as their own chart, “Quixotin (mmol/L)”');
     },
     'ask-name': (tester) => adding(tester, 'name.review'),
+    'ask-name-other': (tester) async {
+      await adding(tester, 'name.own');
+      add.adding.says['GET jobs/1/review'] = 'name.review';
+      await appIs(AppLifecycleState.paused);
+      await appIs(AppLifecycleState.resumed);
+      await tester.moves();
+      await tester.pump(justNow);
+      await tester.pumpAndSettle();
+    },
     'ask-payments': (tester) => adding(tester, 'payments.answered'),
     'ask-payments-lower': (tester) async {
       await adding(tester, 'payments.answered');

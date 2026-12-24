@@ -8,7 +8,8 @@
 ///   - An answer that comes once the app was locked isn't shown: it's asked for again. Only the import's number is taken.
 ///   - Answers go to the engine one at a time, in the order they were given, and only while the app is open. Until the
 ///     engine has them all nothing is added. What it says after the last one is what shows. One that nobody knows of is
-///     looked for in the next review, and it's said if it isn't there.
+///     looked for in the next review, and it's said if it isn't there. So it is if an earlier one isn't there any more, as
+///     the engine lets go of one once its question is another one.
 ///   - A review that changed by anything but their own answer takes no answers for that moment either, and says that it
 ///     changed until the next one comes.
 ///   - While a file is read there's a note of it on the phone, for the next opening to say that the app stopped meanwhile. It
@@ -37,6 +38,7 @@ const cantStopSaid = "It's being saved, so it can't be stopped now.";
 const notStoppedSaid = "That didn't work, so it's still being read. Try again.";
 const notAddedSaid = "That didn't work, and nothing was added. Try again.";
 const notAnsweredSaid = "That didn't work, so this isn't answered. Try again.";
+const otherPickSaid = "This isn't what was picked before. Check it.";
 const notReadSaid = 'Something went wrong inside the app, so nothing was read and nothing was saved. Try again.';
 
 /// How often the engine is asked how far it is, and after how long it's said that it can take long.
@@ -50,6 +52,9 @@ const _takesIn = Duration(minutes: 30);
 
 /// So many looks in a row have to fail before it's said.
 const _tries = 3;
+
+/// So many questions the engine shows at once: of more, one that's answered leaves, and another one comes.
+const _atOnce = 40;
 
 /// What the engine calls the group with lab results.
 const _labs = 'Lab results';
@@ -114,7 +119,8 @@ class OneImport extends ChangeNotifier {
   bool _shows = false;
   final _given = <String, Object?>{}; // answers by question that the engine may not have yet, the first one first
   final _unheard = <String, (Object?, String)>{}; // those nobody knows of, and what's said if the next review hasn't them
-  final _wrong = <String, String>{}; // why one wasn't taken
+  final _known = <String, Object?>{}; // what's picked by question, as last told, also of those that left a long list
+  final _wrong = <String, String>{}; // why one wasn't taken, or isn't there any more
   bool _answering = false;
   bool _isOurs = false; // the next review can be another one because of what was answered or sent here
   int _asked = 0;
@@ -179,7 +185,7 @@ class OneImport extends ChangeNotifier {
   String? get lastAnswered => _lastAnswered;
   String? _lastAnswered;
 
-  /// Why the last answer there wasn't taken.
+  /// Why the last answer there wasn't taken, or isn't there any more.
   String? wrongWith(Ask ask) => _wrong[ask.id];
 
   /// Its page is there.
@@ -258,11 +264,16 @@ class OneImport extends ChangeNotifier {
   /// Whether an answer still counts: no later one was asked for, and the app wasn't locked meanwhile.
   bool _isStill(int mine, int opened) => !_disposed && mine == _asked && _in._isOpen && opened == _in._opened;
 
+  /// [isOurs]: it's what came of something done here.
   void _put(Review now, {String? line, bool isOurs = false}) {
     final before = _review;
     isOurs |= _isOurs;
     _isOurs = false;
-    if (now.state == ReviewState.review && _saysLost(now)) isOurs = false;
+    if (now.state == ReviewState.review) {
+      final just = {..._given.keys, ..._unheard.keys};
+      final isLost = _saysLost(now), isOther = _saysOther(now, just);
+      if (isLost || isOther) isOurs = false;
+    }
     if (!isOurs) _lastAnswered = null;
     final isSameOpening = _openedAt == _in._opened;
     _openedAt = _in._opened;
@@ -292,6 +303,7 @@ class OneImport extends ChangeNotifier {
     if (now.state != ReviewState.review) {
       _given.clear();
       _unheard.clear();
+      _known.clear();
       _wrong.clear();
     }
     _review = now;
@@ -311,10 +323,27 @@ class OneImport extends ChangeNotifier {
       if (_given.containsKey(ask) && !identical(_given[ask], value)) continue; // there's a newer one
       final has = now.asks.where((it) => it.id == ask).firstOrNull;
       if (has != null && _isSame(has.picked, value)) continue;
+      if (has == null && _review!.asks.length >= _atOnce) {
+        _known[ask] = value; // it left the list, as one does that's kept
+        continue;
+      }
       isOne = true;
       _wrong[ask] = said;
     }
     _unheard.clear();
+    return isOne;
+  }
+
+  /// Whether something else is picked now at a question that wasn't [just] answered. It's said there.
+  bool _saysOther(Review now, Set<String> just) {
+    var isOne = false;
+    for (final ask in now.asks) {
+      if (!just.contains(ask.id) && _known.containsKey(ask.id) && !_isSame(ask.picked, _known[ask.id])) {
+        isOne = true;
+        if (_known[ask.id] != null) _wrong[ask.id] = otherPickSaid;
+      }
+      _known[ask.id] = ask.picked;
+    }
     return isOne;
   }
 
@@ -382,7 +411,8 @@ class OneImport extends ChangeNotifier {
     _lastAnswered = ask.id;
     _wrong.remove(ask.id);
     _tell();
-    unawaited(_sendAnswers());
+    // (what's here may be from before the lock: then how it is now comes first)
+    unawaited(_openedAt == _in._opened ? _sendAnswers() : again());
   }
 
   Future<void> _sendAnswers() async {
@@ -422,6 +452,7 @@ class OneImport extends ChangeNotifier {
       if (_given.containsKey(ask) && identical(_given[ask], value)) _given.remove(ask);
       if (!isStill) break; // what it says now isn't known
       if (now != null) {
+        _known[ask] = value; // with that it may have left a long list
         _put(now, isOurs: true);
       } else {
         _tell();
