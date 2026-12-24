@@ -32,7 +32,9 @@
 // watched: only the check's, on a reader that's sealed already. The same once more, but the phone's log says what's refused
 __attribute__((visibility("default"))) int reader_seal(int watched) {
     static struct sock_filter filter[] = {
-        TAKE(arch),   // the numbers below are this kind of processor's
+        // The numbers below are this kind of processor's. A call by another's is never made: the process ends, or on a kernel
+        // before 4.14 (some with Android 9) only the thread that asked, and then the app's time limit ends the reading
+        TAKE(arch),
         BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, OURS, 1, 0),
         ANSWER(SECCOMP_RET_KILL_PROCESS),
         TAKE(nr),
