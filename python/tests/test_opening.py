@@ -353,6 +353,18 @@ def hook(event, args):
             time.sleep(0.01)
 sys.addaudithook(hook)
 """
+# Once there's a file at {go}: the day the engine takes a reading for, and its today at that moment.
+DAYS = """
+import os, sys, threading, time
+def say():
+    while not os.path.exists({go!r}):
+        time.sleep(0.01)
+    from server import clock, summary
+    clock.start("2026-12-25T04:30:00+00:00")
+    print("DAYS", summary.local_day("2026-12-25T04:30:00Z"), clock.today(), os.environ.get("TZ"), file=sys.stderr, flush=True)
+threading.Thread(target=say).start()
+"""
+ZONE_SAID = "The phone's time zone isn't known\n"
 
 
 class Opening(unittest.TestCase):
@@ -369,8 +381,8 @@ class Opening(unittest.TestCase):
         self.addCleanup(shutil.rmtree, home, ignore_errors=True)
         return home
 
-    def phone(self, home, first=""):
-        phone = Phone(home, first)
+    def phone(self, home, first="", **how):
+        phone = Phone(home, first, **how)
         self.addCleanup(self.over, phone, home)
         return phone
 
@@ -715,6 +727,30 @@ class Opening(unittest.TestCase):
         self.assertEqual(sorted(self.names(phone)), sorted(names))
         phone.kill()
         self.quiet(phone)
+
+    def days(self, home, zone):
+        """What the engine makes of 04:30 UTC on 25 December, on a phone in zone: its whole standard error."""
+        go = os.path.join(self.folder(), "go")
+        phone = self.phone(home, DAYS.format(go=go), zone=zone)
+        self.assertEqual(phone.hear()[1]["event"], "loaded")
+        self.assertEqual(phone.open(KEY), (200, {}), "".join(phone.err))
+        open(go, "w").close()
+        end = time.monotonic() + WAIT
+        while "DAYS" not in "".join(phone.err) and time.monotonic() < end:
+            time.sleep(0.01)
+        phone.kill()
+        return "".join(phone.err)
+
+    def test_the_phones_day(self):   # 23:30 in New York: with UTC it would be the next day's
+        home = self.folder()
+        for zone, day in (("America/New_York", "2026-12-24"),
+                          ("Asia/Tokyo", "2026-12-25")):   # the phone has gone elsewhere, and the app is opened again
+            self.assertEqual(self.days(home, zone), f"DAYS {day} {day} {zone}\n")
+
+    def test_a_zone_python_does_not_know_stops_nothing(self):   # it goes by the C library's then, as with none
+        for zone in ("Mars/Olympus", "America", "", "../etc/passwd", None):
+            with self.subTest(zone):
+                self.assertRegex(self.days(self.folder(), zone), ZONE_SAID + r"DAYS (\S+) \1 None\n$")
 
     def test_a_blank_or_200_letter_name_is_refused_in_the_engines_words(self):
         phone = self.ready(self.folder())

@@ -11,6 +11,9 @@ import 'package:sanguity_app/backup.dart';
 
 import 'around.dart';
 
+/// Hours the phone's time zone is ahead of UTC, which scripts/test_iphone.sh chose so that it's another day there.
+const ahead = int.fromEnvironment('HOURS_AHEAD');
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -36,6 +39,9 @@ void main() {
     }
 
     await makes(openFile, says: anyoneSaid);
+    // Named after the engine's day, so that has to be the phone's
+    final day = DateTime.now().toUtc().add(const Duration(hours: ahead)).toIso8601String().substring(0, 10);
+    expect(CopyingPhone.savedAs, 'Sanguity-backup-$day.sanguity');
 
     await tester.tapOn('Add a password');
     await tester.shown(find.text('The same again'));

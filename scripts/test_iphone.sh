@@ -181,7 +181,10 @@ documents() { echo "$(xcrun simctl get_app_container "$phone" $app data)/Documen
 xcrun simctl uninstall "$phone" $app
 xcrun simctl keychain "$phone" reset
 private=yes
-in_the_app backup_make_test
+# In a time zone where it's another day than in UTC, whenever this runs: the engine's day has to be that one. Nothing can set
+# a simulated iPhone's own, but iOS takes the app's zone from here
+if [ "$(date -u +%-H)" -ge 10 ]; then zone=Pacific/Kiritimati ahead=14; else zone=Pacific/Midway ahead=-11; fi
+SIMCTL_CHILD_TZ=$zone in_the_app backup_make_test --dart-define=HOURS_AHEAD=$ahead
 from=$(documents)
 cp "$from/open.sanguity" "$from/locked.sanguity" "$carried/"
 for file in open locked; do
@@ -254,6 +257,11 @@ for said in "$log" $out/{first_opening_test,backup_make_test,backup_restore_test
   grep -q 'sanguity: ready' "$said" || fail "$said doesn't have the app's own lines, so looking in it shows nothing"
 done
 drop "$secret|zoë|ada test" || fail "the password or a name was logged, or it can't be told"
+
+for said in "$log" $out/*_test*.txt; do
+  status=0; search 120 -q "time zone isn't known" "$said" || status=$?
+  [ $status = 1 ] || fail "Python doesn't know the phone's time zone, or $said couldn't be searched for that"
+done
 
 versions=$(grep -oE 'Python 3\.[0-9.]+, SQLite .*' "$log" | tail -1) || fail "the engine's versions aren't in the log"
 { echo; echo "$versions"; echo; echo "Nothing checks what the iPhone's pictures show: look at them (iphone-run)."; } | tee -a "$summary"

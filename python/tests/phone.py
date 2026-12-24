@@ -11,10 +11,13 @@ WAIT = 60   # seconds: longer than any of this takes, so a hang fails
 
 
 class Phone:
-    def __init__(self, home, first="", port=101):
-        """first: Python the process runs before main.py."""
+    def __init__(self, home, first="", port=101, zone="UTC"):
+        """first: Python the process runs before main.py. zone: the time zone the app says the phone has, or None."""
         mine, theirs = os.pipe()
-        env = {k: v for k, v in os.environ.items() if not k.startswith("SANGUITY_")}
+        env = {k: v for k, v in os.environ.items() if not k.startswith("SANGUITY_") and k != "TZ"}
+        env["PYTHONTZPATH"] = ""   # as on a phone: Python finds no time zones on it
+        if zone is not None:
+            env["TZ"] = zone
         self.port, self.next_id, self.news, self.told = port, 0, queue.Queue(), []   # told: the news that came before answers
         self.process = subprocess.Popen(
             [sys.executable, os.path.abspath(__file__), str(theirs), first], pass_fds=[theirs], stdin=subprocess.PIPE,
