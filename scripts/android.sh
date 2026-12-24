@@ -154,7 +154,7 @@ opening() {
 figures() {
   local what=$1 at=$2 seconds memory
   seconds=$(awk -v a="$since" -v b="$at" 'BEGIN {printf "%.1f", b - a}')
-  memory=$(adb shell dumpsys meminfo $app | sed -nE 's/.*TOTAL PSS: *([0-9]+).*/\1/p')
+  memory=$(adb shell dumpsys meminfo $app | sed -nE 's/^ *TOTAL( PSS)?: *([0-9]+).*/\2/p')
   [ -n "$memory" ] || fail "no memory figure ($what)"
   echo "| Android: $what | $seconds | $((memory / 1024)) |" | tee -a "$summary"
 }

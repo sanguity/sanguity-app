@@ -53,14 +53,17 @@ pid=$(process)
 
 # Bold text is turned on or off while the app is behind: Android then closes the app's screen and makes it anew when it's
 # opened, and keeps the process
-bold=$(adb shell settings get secure font_weight_adjustment | tr -d '\r')
-adb shell input keyevent KEYCODE_HOME
-until_so 30 "the app to go behind" behind
-adb shell settings put secure font_weight_adjustment "$([ "$bold" = 300 ] && echo 0 || echo 300)"
-sleep 3
-tap_icon
-opening "Android had closed the screen, not the process" "Records kept on this phone" "$name"
-same_process "after Android closed the screen"
+sdk=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
+if [ "$sdk" -ge 31 ]; then   # bold text is Android 12's
+  bold=$(adb shell settings get secure font_weight_adjustment | tr -d '\r')
+  adb shell input keyevent KEYCODE_HOME
+  until_so 30 "the app to go behind" behind
+  adb shell settings put secure font_weight_adjustment "$([ "$bold" = 300 ] && echo 0 || echo 300)"
+  sleep 3
+  tap_icon
+  opening "Android had closed the screen, not the process" "Records kept on this phone" "$name"
+  same_process "after Android closed the screen"
+fi
 
 # Back. Newer Androids only hide the screen then, so no other "ready" is due
 adb shell input keyevent KEYCODE_BACK
@@ -88,7 +91,6 @@ opening "after the app was stopped" "Records kept on this phone" "$name"
 echo "== Files from another app"
 tmp=/data/data/$app/files/sanguity/tmp
 home="Records kept on this phone"
-sdk=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
 bash scripts/build_sender.sh "$carried/sender.apk"
 adb install "$carried/sender.apk"
 # send <how>: the other app sends something (scripts/sender/Sender.java). The flags: another of its screens each time
@@ -149,8 +151,21 @@ for how in inside beside; do
 done
 same_process "after another app started the screen"
 
+stopped
+send inside
+locked_with_it
+[ "$(screens)" = 1 ] || fail "there are $(screens) of the app's screens, begun by another app"
+home_again
+sleep 10
+no_lot "a file came by another way than SentActivity"
+
 # Android makes the screen anew: the lot goes, as nothing took it, and the file isn't sent another time
-if [ "$sdk" -ge 31 ]; then   # bold text is newer than that
+if [ "$sdk" -ge 31 ]; then   # as above
+  stopped
+  send one
+  home_again
+  until_so 60 "the lot to be copied" one_lot
+  opened=$(readies)
   adb shell input keyevent KEYCODE_HOME
   until_so 30 "the app to go behind" behind
   adb shell settings put secure font_weight_adjustment "$([ "$bold" = 300 ] && echo 300 || echo 0)"

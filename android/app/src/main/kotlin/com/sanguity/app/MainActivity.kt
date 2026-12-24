@@ -27,7 +27,13 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
         } else {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
-        if (!isTheOne()) return finish()
+        if (!isTheOne()) {
+            // Flutter's part goes before it's shown, or its Dart side would begin, as another run of the app
+            supportFragmentManager.executePendingTransactions()
+            supportFragmentManager.beginTransaction()
+                .apply { supportFragmentManager.fragments.forEach(::remove) }.commitNow()
+            return finish()
+        }
         one = this
         // One that's opened as it was had its intent already
         if (savedInstanceState == null) adding.sent(intent) else adding.restore(savedInstanceState)
@@ -36,7 +42,7 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
     /**
      * Another app can have Android make a second screen, in a task of its own or inside that app's, where that app could put
      * its own over it. The app has one engine and one lock, so there's one screen: the first is shown then, or a new one in
-     * a task of the app's own. This one's Dart side hasn't begun yet, and won't.
+     * a task of the app's own. This one never begins.
      */
     private fun isTheOne(): Boolean {
         val first = one?.takeIf { !it.isFinishing && !it.isDestroyed }
