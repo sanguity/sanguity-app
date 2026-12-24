@@ -287,13 +287,17 @@ to_picker
 until_so 120 "newer.sanguity to be picked" tap_file newer.sanguity
 until_so 90 "it to be refused, as a later version's" says "This backup was made by a newer version of Sanguity. Update the app, then try again."
 picture newer-refused
-for left in "$kept/data.restoring" "$kept/data/sanguity.db" "$kept/tmp/incoming.sanguity" "$key"; do
-  ! there "$left" || fail "the refused backup left $(basename "$left")"
-done
+# The app's copy of the file goes once that page is left
+back
+nothing_left() {
+  local left
+  ask_welcome || return 1
+  for left in "$kept/data.restoring" "$kept/data/sanguity.db" "$kept/tmp/incoming.sanguity" "$key"; do ! there "$left" || return 1; done
+}
+until_so 30 "the welcome again, and nothing left of the refused backup" nothing_left
 # The new version writes the records as the last one does, so its own backup opens there. Once it doesn't, it has to be refused
 # as the one above
-press '"Choose another file"'
-until_so 60 "Android's file picker" in_sheet
+to_picker
 until_so 120 "$file to be picked" tap_file "$file"
 until_so 60 "the app to ask for the password" says "This backup has a password" "Open the backup"
 private=yes
