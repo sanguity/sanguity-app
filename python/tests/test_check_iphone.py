@@ -102,6 +102,23 @@ class App(unittest.TestCase):
         self.plist("Info.plist", **whole, NSFaceIDUsageDescription="To unlock")
         self.tells("NSCameraUsageDescription")
 
+    def test_sound_it_could_record(self):
+        for name in ("_AVMediaTypeAudio", "_OBJC_CLASS_$_AVAudioSession", "_OBJC_CLASS_$_AVAudioRecorder", "_AVAudioSessionCategoryRecord"):
+            self.write("Runner", binary(["_lstat", name, "_AVMediaTypeVideo", "_OBJC_CLASS_$_AVCaptureDevice"]))
+            self.tells("Runner", name, "sound")
+        self.write("Runner", binary(["_lstat", "_AVMediaTypeVideo", "_OBJC_CLASS_$_AVCaptureDevice"]))
+        self.assertEqual(self.wrong(), [])
+        self.framework("Flutter", binary(["_OBJC_CLASS_$_AVAudioSession"]))   # Flutter's own: not ours to change
+        self.assertEqual(self.wrong(), [])
+
+    def test_the_camera_package_for_the_iphone(self):
+        self.framework("camera_avfoundation", binary())
+        self.tells("camera_avfoundation.framework")
+
+    def test_the_files_of_the_camera_package_for_the_iphone(self):   # its program is in the app's own then
+        self.write("camera_avfoundation_camera_avfoundation.bundle/Info.plist", b"words")
+        self.tells("camera_avfoundation")
+
     def test_a_use_without_a_reason(self):
         self.framework("extra", binary(["_fstat"]))
         self.tells("extra.framework", "FileTimestamp", "_fstat")

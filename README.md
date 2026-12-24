@@ -91,9 +91,11 @@ So three things guard the records:
 Android 9 and up, iOS 15 and up. The Android app people install has no internet permission, only the two for the phone's
 lock, one to show reminders, which Android 13 and up asks about once the first is turned on, one to hear of a restart and
 set them again, and one for the camera, which Android asks about the first time a page is scanned. What the camera's package
-wants beyond that, the microphone among it, is taken out again. It keeps its data out of Android's backups and its transfers to a new phone; `scripts/check_apk.sh <apk>`
-checks all of that, that other apps can only open the app and send it files, that the reader of files is walled off, and that
-the licence of every part is in the app.
+wants beyond that, the microphone among it, is taken out again. An iPhone scans on a page of Apple's own: Flutter's `camera`
+isn't used, as it brings its iPhone side, which can record sound; `scripts/check_iphone.py` fails if that comes in. The app
+keeps its data out of Android's backups and its transfers to a new phone; `scripts/check_apk.sh <apk>` checks all of that,
+that other apps can only open the app and send it files, that the reader of files is walled off, and that the licence of
+every part is in the app.
 
 More, About Sanguity has the versions, the license, the licenses of the parts, and the way to report a problem: the
 phone's browser opens one page, which only the phone's own code names, and the app sends nothing. With an engine that has

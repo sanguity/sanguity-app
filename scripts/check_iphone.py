@@ -5,7 +5,9 @@
   - every program is for a phone, of the iOS the app is for, and is the app itself or in a framework of its own, each with
     an Info.plist in order;
   - no file of tests or samples is in it, and Info.plist has the answer on encryption, and says what the camera and Face ID
-    are for, and of nothing else: the app asks for no more, the microphone above all.
+    are for, and of nothing else: the app asks for no more, the microphone above all;
+  - nothing in it but Flutter itself knows how to record sound, and Flutter's camera package for the iPhone, which does, isn't
+    there: a page is scanned on Apple's own.
 The rules, from Apple's pages of 24 December 2026, are under developer.apple.com/documentation/bundleresources:
 describing-use-of-required-reason-api, .../nsprivacyaccessedapitype and placing-content-in-a-bundle.
 What a program looks up by a name it makes up while it runs isn't seen.
@@ -44,6 +46,8 @@ ASKS = {"NSCameraUsageDescription", "NSFaceIDUsageDescription"}   # what the per
 OURS = {f"Frameworks/{name.removesuffix('.xcprivacy')}.framework" for name in os.listdir(
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ios", "PrivacyManifests"))}
 NOTHING = {"NSPrivacyTracking": False, "NSPrivacyTrackingDomains": [], "NSPrivacyCollectedDataTypes": []}
+SOUND = re.compile(r"_AVMediaTypeAudio|_(OBJC_CLASS_\$_)?AVAudio\w*")
+CAMERA_PACKAGE = "camera_avfoundation"
 PROGRAM = {b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"\xca\xfe\xba\xbf", b"!<ar"}
 TESTS = re.compile(r"(^|/)(tests?|samples?|fixtures|integration_test|test_[^/]*|sample[-_][^/]*|[^/]*_test\.[^/]*)(/|$)", re.I)
 
@@ -198,7 +202,13 @@ def look(app):
             for kind, names in part.uses().items():
                 used.setdefault(folder, {}).setdefault(kind, set()).update(names)
 
+            sound = sorted(n for n in part.names if SOUND.fullmatch(n))
+            if sound and folder != "Frameworks/Flutter.framework":
+                wrong.append(f"{name}: it can record or play sound: {', '.join(sound)}")
+
     folders = {os.path.dirname(f) for f in files}
+    for folder in sorted({m[0] for f in files if (m := re.match(rf".*?{CAMERA_PACKAGE}[^/]*", f))}):
+        wrong.append(f"{folder}: Flutter's camera package for the iPhone is in it, and that can record sound")
     for folder in sorted({m[0] for f in folders if (m := re.match(r"Frameworks/[^/]+\.framework", f))}):
         described(os.path.join(app, folder), folder, OLDEST, seen, wrong)
         if folder not in frameworks:
