@@ -37,6 +37,7 @@ void main() {
     folder = Directory.systemTemp.createTempSync('sanguity-app-test-');
     addTearDown(() => folder.deleteSync(recursive: true));
     opening = Opening(world.engine, world, lock);
+    world.home = folder.path;
     adding = Adding(world, lock, opening, folder: folder.path, most: 1000);
     addTearDown(() {
       adding.dispose();
@@ -67,7 +68,8 @@ void main() {
     expect(lock.state, LockState.locked);
   }
 
-  Matcher files(List<String> names) => isA<FilesToAdd>().having((it) => it.names, 'names', names);
+  Matcher files(List<String> names, {bool picked = false}) =>
+      isA<FilesToAdd>().having((it) => it.names, 'names', names).having((it) => it.picked, 'picked', picked);
   Matcher failed(String said) => isA<NotCopied>().having((it) => it.said, 'said', said);
 
   test('picked: there until a screen takes it, once', () async {
@@ -79,8 +81,8 @@ void main() {
     await adding.pick();
     expect(world.mosts, everyElement(1000));
     expect(told, greaterThan(0));
-    expect(adding.offered, files(['MyChart.zip']));
-    expect(adding.take(), files(['MyChart.zip']));
+    expect(adding.offered, files(['MyChart.zip'], picked: true));
+    expect(adding.take(), files(['MyChart.zip'], picked: true));
     expect([adding.offered, adding.take()], [null, null]);
   });
 
@@ -97,7 +99,7 @@ void main() {
       ..addFails = null
       ..toAdd = ['a.pdf'];
     await adding.pick();
-    expect(adding.take(), files(['a.pdf']));
+    expect(adding.take(), files(['a.pdf'], picked: true));
   });
 
   test('sent before the app was open: nothing is copied or offered while it is locked, then it is, once', () async {
@@ -176,7 +178,7 @@ void main() {
     expect([world.mosts.length, world.unsent.length], [2, 1]); // the listening is one
     world.adding!.complete();
     await picks;
-    expect(adding.take(), files(['picked.pdf']));
+    expect(adding.take(), files(['picked.pdf'], picked: true));
     adding.done();
     await pumpEventQueue();
     expect(adding.take(), files(['sent.zip']));
@@ -209,7 +211,7 @@ void main() {
     await picks;
     expect(adding.offered, isNull);
     await unlock();
-    expect(adding.take(), files(['a.pdf']));
+    expect(adding.take(), files(['a.pdf'], picked: true));
   });
 
   test('it says that something is being copied, and can stop that', () async {
@@ -223,27 +225,71 @@ void main() {
     expect(world.stops, 1);
   });
 
-  test('what is left of an earlier opening goes at the start, and what is done with goes too', () async {
-    await open(locked: true);
-    final tmp = Directory('${folder.path}/sanguity/tmp')..createSync(recursive: true);
-    for (final name in ['adding/0', 'adding-1f/0', 'adding-1f/1', 'incoming.sanguity', 'backup/adding']) {
-      File('${tmp.path}/$name')
-        ..createSync(recursive: true)
-        ..writeAsStringSync('x');
-    }
-    List<String> left() => [
-      for (final file in tmp.listSync(recursive: true).whereType<File>()) file.path.substring(tmp.path.length + 1),
-    ]..sort();
-    adding.begin();
-    expect(left(), ['backup/adding', 'incoming.sanguity']);
-    await opening.begin();
-    await unlock();
-    world.send(['a.pdf']);
-    File('${tmp.path}/adding/0').createSync(recursive: true);
-    adding.take();
-    expect(left(), contains('adding/0'));
+  /// The files in the temporary folder, and what's in them.
+  Map<String, String> left() {
+    final tmp = Directory('${folder.path}/sanguity/tmp');
+    return {
+      for (final file in tmp.listSync(recursive: true).whereType<File>())
+        file.path.substring(tmp.path.length + 1): file.readAsStringSync(),
+    };
+  }
+
+  test('taken: its files are where the engine looks for them, in place of any there, and go once done with', () async {
+    await open();
+    await begin();
+    File('${folder.path}/sanguity/tmp/adding/7').createSync(recursive: true);
+    world.send(['a.pdf', 'b.pdf']);
+    expect(left().keys, everyElement(anyOf(startsWith('adding-'), 'adding/7')));
+    expect(adding.take(), files(['a.pdf', 'b.pdf']));
+    expect(left(), {'adding/0': 'a.pdf', 'adding/1': 'b.pdf'});
     adding.done();
-    expect(left(), ['backup/adding', 'incoming.sanguity']);
+    expect(left(), isEmpty);
+  });
+
+  test("files that aren't there any more: said, and never another's under their names", () async {
+    await open();
+    await begin();
+    world.send(['a.pdf']);
+    // Another screen of the app begins, clears what's there, and takes one of its own
+    final other = Adding(world, lock, opening, folder: folder.path, most: 1)..begin();
+    addTearDown(other.dispose);
+    File('${folder.path}/sanguity/tmp/adding/0')
+      ..createSync(recursive: true)
+      ..writeAsStringSync("another's");
+    expect(adding.take(), failed(copySaid));
+    expect(adding.offered, isNull);
+  });
+
+  test('what is left of an earlier opening goes at the start', () async {
+    await open();
+    for (final name in ['adding/0', 'adding-1f/0', 'adding-1f.part/1', 'incoming.sanguity', 'backup/adding', 'sent/0/0']) {
+      File('${folder.path}/sanguity/tmp/$name').createSync(recursive: true);
+    }
+    adding.begin();
+    expect(left().keys, unorderedEquals(['backup/adding', 'incoming.sanguity', 'sent/0/0']));
+  });
+
+  test("one that can't be deleted doesn't keep the others", () async {
+    await open();
+    for (final name in ['adding-1/0', 'adding-2/kept/0', 'adding-3/0']) {
+      File('${folder.path}/sanguity/tmp/$name').createSync(recursive: true);
+    }
+    final kept = '${folder.path}/sanguity/tmp/adding-2/kept';
+    Process.runSync('chmod', ['500', kept]);
+    addTearDown(() => Process.runSync('chmod', ['700', kept]));
+    adding.begin();
+    expect(left().keys, ['adding-2/kept/0']);
+  });
+
+  test('picking while something that was sent is being copied: said, and both are offered', () async {
+    await open();
+    await begin();
+    world.addFails = CopyFailed(stillCopyingSaid);
+    await adding.pick();
+    world.send(['sent.zip']);
+    expect(adding.take(), failed(stillCopyingSaid));
+    await pumpEventQueue();
+    expect(adding.take(), files(['sent.zip']));
   });
 
   test('the screen goes: nothing is listened to any more', () async {
@@ -262,7 +308,7 @@ void main() {
       ..adding!.complete();
     await picks;
     await pumpEventQueue();
-    expect([gone.offered, adding.offered, world.unsent.length], [null, files(['a.pdf']), 1]);
+    expect([gone.offered, adding.offered, world.unsent.length], [null, files(['a.pdf'], picked: true), 1]);
   });
 
   test("what the engine can't open keeps it waiting", () async {

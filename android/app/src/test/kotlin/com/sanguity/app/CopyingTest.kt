@@ -24,22 +24,18 @@ fun main() {
     }
 
     test("all of them, in their order, and their names as they were told") { tmp ->
-        val names = Copying(tmp, 100).all(sequenceOf(handed(ByteArray(3) { 1 }, 3, "../x"), handed(byteArrayOf(2), name = null)))
-        same(names, listOf("../x", null))
-        same(left(tmp), listOf("adding/0", "adding/1"))
-        same(File(tmp, "adding/0").readBytes().toList(), listOf<Byte>(1, 1, 1))
-        same(File(tmp, "adding/1").readBytes().toList(), listOf<Byte>(2))
-    }
-    test("the next ones take the place of the last, all of them") { tmp ->
-        Copying(tmp, 100).all(sequenceOf(handed(ByteArray(1)), handed(ByteArray(1))))
-        Copying(tmp, 100).all(sequenceOf(handed(byteArrayOf(7))))
-        same(left(tmp), listOf("adding/0"))
-        same(File(tmp, "adding/0").readBytes().toList(), listOf<Byte>(7))
+        val it = Copying(tmp, 100)
+        same(it.all(sequenceOf(handed(ByteArray(3) { 1 }, 3, "../x"), handed(byteArrayOf(2), name = null))), listOf("../x", null))
+        check(Regex("adding-[0-9a-f-]{36}").matches(it.folder)) { it.folder } // phone.dart takes no other
+        same(left(tmp), listOf("${it.folder}/0", "${it.folder}/1"))
+        same(File(tmp, "${it.folder}/0").readBytes().toList(), listOf<Byte>(1, 1, 1))
+        same(File(tmp, "${it.folder}/1").readBytes().toList(), listOf<Byte>(2))
     }
     test("as much as may be, together, and not a byte more") { tmp ->
-        Copying(tmp, 10).all(sequenceOf(handed(ByteArray(6)), handed(ByteArray(4))))
         fails<TooBig> { Copying(tmp, 9).all(sequenceOf(handed(ByteArray(6)), handed(ByteArray(4)))) }
-        same(left(tmp), listOf("adding/0", "adding/1")) // the ones from before
+        same(left(tmp), listOf<String>())
+        Copying(tmp, 10).all(sequenceOf(handed(ByteArray(6)), handed(ByteArray(4))))
+        same(left(tmp).size, 2)
     }
     test("one that says it's too big isn't read at all") { tmp ->
         val endless = Endless()
@@ -89,7 +85,23 @@ fun main() {
         val copying = Copying(tmp, 100)
         copying.all(sequenceOf(handed(ByteArray(3))))
         check(!copying.stop())
-        same(left(tmp), listOf("adding/0"))
+        same(left(tmp), listOf("${copying.folder}/0"))
+    }
+    test("stopped, and let go only once another lot is there: that one stays, and alone") { tmp ->
+        val held = CountDownLatch(1)
+        val waits = CountDownLatch(1)
+        val first = Copying(tmp, 100)
+        val ended = thread {
+            runCatching { first.all(sequenceOf(handed(ByteArray(3)) { waits.countDown(); held.await() })) }
+        }
+        waits.await()
+        check(first.stop())
+        val second = Copying(tmp, 100)
+        second.all(sequenceOf(handed(byteArrayOf(7))))
+        held.countDown()
+        ended.join(5000)
+        same(left(tmp), listOf("${second.folder}/0"))
+        same(File(tmp, "${second.folder}/0").readBytes().toList(), listOf<Byte>(7))
     }
     if (failed > 0) exitProcess(1)
     println("All tests passed!")

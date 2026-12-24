@@ -31,8 +31,12 @@ class CopyingPhone implements Phone {
   final String _documents;
   static const _real = RealPhone();
 
+  /// The name the engine gave the last file saved.
+  static String? savedAs;
+
   @override
   Future<bool> saveFile(String path, String name) async {
+    savedAs = name;
     await File(path).copy('$_documents/$backupFile');
     return true;
   }
@@ -48,9 +52,9 @@ class CopyingPhone implements Phone {
   @override
   Future<void> keepKeys(List<String> keys) => _real.keepKeys(keys);
   @override
-  Future<List<String>?> pickToAdd({required int most}) => _real.pickToAdd(most: most);
+  Future<Copied?> pickToAdd({required int most}) => _real.pickToAdd(most: most);
   @override
-  Stream<List<String>> sent({required int most}) => _real.sent(most: most);
+  Stream<Copied> sent({required int most}) => _real.sent(most: most);
   @override
   ValueListenable<bool> get copying => _real.copying;
   @override

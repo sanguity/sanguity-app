@@ -14,9 +14,12 @@ const wrongSaid = "That password doesn't open this backup. Capital letters and s
 
 /// Records in one folder on the phone, sealed with [key]. A restored backup's are [unopened] until a start finished.
 class Kept {
-  Kept(this.key, this.names, {this.unopened = false});
+  Kept(this.key, this.names, {this.unopened = false, this.ids});
   String key;
   final List<String> names;
+
+  /// Their numbers; null is 1, 2 and so on.
+  final List<int>? ids;
   bool unopened;
 }
 
@@ -58,6 +61,10 @@ class World extends FakePhone with FakeBackups {
 
   /// The names come as something that isn't a list.
   bool noNames = false;
+  bool noNamesOnce = false;
+
+  /// The time zones the phone and Python have.
+  String zone = 'America/New_York', pythonsZone = 'America/New_York';
 
   /// More files than the profiles', so the engine says there may be records.
   bool leftovers = false;
@@ -92,7 +99,7 @@ class World extends FakePhone with FakeBackups {
     channels++;
     final channel = _screen = _WorldChannel(this);
     scheduleMicrotask(() => channel.tell());
-    return Engine(channel);
+    return Engine(channel, phoneZone: () async => zone);
   }
 
   /// The engine says again what's there.
@@ -106,6 +113,7 @@ class World extends FakePhone with FakeBackups {
     'records': leftovers || replaced != null || (data?.names.isNotEmpty ?? false),
     'restored': _restored,
     'open': openKey != null,
+    'zone': pythonsZone,
   };
 
   bool get _restored => waiting != null || (data?.unopened ?? false);
@@ -171,12 +179,15 @@ class World extends FakePhone with FakeBackups {
       data!.names.add(name);
       await step('profile');
     }
-    if (noNames) return (200, {'profiles': 'none'});
+    if (noNames || noNamesOnce) {
+      noNamesOnce = false;
+      return (200, {'profiles': 'none'});
+    }
     return (
       200,
       {
         'profiles': [
-          for (final (index, name) in data!.names.indexed) {'id': index + 1, 'name': name},
+          for (final (index, name) in data!.names.indexed) {'id': data!.ids?[index] ?? index + 1, 'name': name},
         ],
       },
     );
@@ -259,6 +270,10 @@ class _WorldChannel extends FakeChannel {
 
   Future<void> _answer((Map<String, Object?>, Uint8List) request) async {
     final (head, body) = request;
+    if (head['event'] == 'zone') {
+      world.log.add('zone ${world.pythonsZone = head['name'] as String}');
+      return say({'event': 'zone', 'zone': world.pythonsZone});
+    }
     final asked = body.isEmpty ? null : jsonDecode(utf8.decode(body));
     final (status, said) = await world._answer(this, head['method'] as String, head['path'] as String, asked);
     if (!closed) answer(head['id'], status, said);

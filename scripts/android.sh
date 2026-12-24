@@ -154,7 +154,7 @@ opening() {
 figures() {
   local what=$1 at=$2 seconds memory
   seconds=$(awk -v a="$since" -v b="$at" 'BEGIN {printf "%.1f", b - a}')
-  memory=$(adb shell dumpsys meminfo $app | sed -nE 's/.*TOTAL PSS: *([0-9]+).*/\1/p')
+  memory=$(adb shell dumpsys meminfo $app | sed -nE 's/^ *TOTAL( PSS)?: *([0-9]+).*/\2/p')
   [ -n "$memory" ] || fail "no memory figure ($what)"
   echo "| Android: $what | $seconds | $((memory / 1024)) |" | tee -a "$summary"
 }
@@ -208,6 +208,15 @@ ended() {
   rm -f "$log"
   echo "FAIL: the phone's log $why, so it was deleted" >&2
   exit 1
+}
+
+# in_zone <zone>: the phone goes there, by its name
+in_zone() {
+  zone_is() { [ "$(adb shell getprop persist.sys.timezone | tr -d '\r')" = "$1" ]; }
+  adb shell settings put global auto_time_zone 0
+  adb shell su 0 cmd alarm set-timezone "$1" >/dev/null || true
+  zone_is "$1" || adb shell su 0 setprop persist.sys.timezone "$1"   # an older Android: for the apps started after it
+  zone_is "$1" || fail "the phone's time zone isn't $1"
 }
 
 no_crash() {

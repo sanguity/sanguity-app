@@ -1,4 +1,5 @@
-/// What only the phone itself can do: keep the key to the records, open its file sheets, tell a time nobody can set.
+/// What only the phone itself can do: keep the key to the records, open its file sheets, tell a time nobody can set, and its
+/// time zone.
 /// The other side is PhoneKey and PhoneFiles, in Kotlin and in Swift.
 library;
 
@@ -18,6 +19,8 @@ const keepSaid =
     'restart your phone.';
 const copySaid = "Sanguity couldn't copy that. Try again, or choose another copy.";
 const noRoomSaid = "There isn't enough room on this phone to copy that. Make some room, then try again.";
+const stillCopyingSaid = 'Sanguity is still copying other files. Wait a moment, then try again.';
+const droppedSaid = 'Too many files were waiting, so some that were sent to Sanguity were left out. Send them again.';
 const noFileSaid = 'What was sent to Sanguity has no file in it.';
 const tooBigSaid = "That's more than Sanguity can take at once. Choose fewer files, or smaller ones.";
 const tooManySaid = 'Sanguity takes up to 500 files at once. Choose fewer.';
@@ -52,16 +55,15 @@ abstract interface class Phone {
   /// The phone's file picker; a copy of the file picked is put at [to], whole or not at all. Otherwise as [saveFile].
   Future<bool> pickFile(String to);
 
-  /// The phone's file picker, for the files to add, several at once. Copies of them are at sanguity/tmp/adding/0, 1, … in
-  /// the app's own folder then, all whole, in place of what was there; and these are their names, as [nameOf] leaves them.
-  /// Null when nothing was picked, or the copying was stopped. [TooBig] when they have more than [most] bytes together or
-  /// are too many, and [CopyFailed] for anything else: nothing was copied then. One thing at a time, as [saveFile].
-  Future<List<String>?> pickToAdd({required int most});
+  /// The phone's file picker, for the files to add, several at once: copies of them, all whole. Null when nothing was
+  /// picked, or the copying was stopped. [TooBig] when they have more than [most] bytes together or are too many, and
+  /// [CopyFailed] for anything else, also while others are being copied: nothing was copied then.
+  Future<Copied?> pickToAdd({required int most});
 
-  /// Files other apps send, one event for what one of them sent together, copied and named as by [pickToAdd]; and as errors
-  /// why that didn't work. What's sent waits on the phone while nobody listens or the listening is paused. So pause it at an
-  /// event, until its files aren't needed any more: the next ones take their place. One listener at a time.
-  Stream<List<String>> sent({required int most});
+  /// Files other apps send, one event for what one of them sent together, copied as by [pickToAdd]; and as errors why that
+  /// didn't work. What's sent waits on the phone while nobody listens or the listening is paused. What was picked just as
+  /// Android ended the app comes here too. One listener at a time.
+  Stream<Copied> sent({required int most});
 
   /// Whether files are being copied, for either. It can take long: another app may be fetching them.
   ValueListenable<bool> get copying;
@@ -83,6 +85,20 @@ class PhoneFailed implements Exception {
 
   /// For the person to read.
   final String said;
+}
+
+/// Files copied for the app.
+class Copied {
+  Copied(this.folder, this.names, {required this.picked});
+
+  /// Its name in the app's sanguity/tmp. No other lot has the same, and nothing else is in it but the files: 0, 1, …
+  final String folder;
+
+  /// In that order, as [nameOf] leaves them.
+  final List<String> names;
+
+  /// By the person in the picker; else another app sent them.
+  final bool picked;
 }
 
 /// They're more than may be added at once.
@@ -166,26 +182,26 @@ class RealPhone implements Phone {
       await _ask<bool>('pickFile', {'to': to}, pickSaid) ?? (throw PhoneFailed(pickSaid));
 
   @override
-  Future<List<String>?> pickToAdd({required int most}) async {
+  Future<Copied?> pickToAdd({required int most}) async {
     try {
       return await _copied('pickToAdd', most);
-    } on _Nothing {
-      return null;
+    } on _Nothing catch (e) {
+      return e.busy ? throw CopyFailed(stillCopyingSaid) : null;
     }
   }
 
   @override
-  Stream<List<String>> sent({required int most}) {
-    late final StreamController<List<String>> to;
+  Stream<Copied> sent({required int most}) {
+    late final StreamController<Copied> to;
     var looks = false;
     Future<void> look() async {
       if (looks) return;
       looks = true;
       while (to.hasListener && !to.isPaused) {
         try {
-          final names = await _copied('takeSent', most);
-          if (names == null) break;
-          to.add(names);
+          final came = await _copied('takeSent', most);
+          if (came == null) break;
+          to.add(came);
         } on _Nothing catch (e) {
           if (e.busy) break; // the phone says so when it's free again
         } on PhoneFailed catch (e) {
@@ -211,6 +227,7 @@ class RealPhone implements Phone {
     } catch (_) {} // there's nobody who copies either
   }
 
+  static final _aLot = RegExp(r'^adding-[0-9a-fA-F-]{36}$');
   static final _copying = ValueNotifier(false);
   static int _copies = 0; // the calls that wait for an answer
   static void Function()? _lookNow; // for what was sent
@@ -227,13 +244,18 @@ class RealPhone implements Phone {
     if (call.method == 'copying' && _copies > 0) _copying.value = true;
   });
 
-  /// The names of what the phone copied; null when there's nothing. [_Nothing] when it was stopped, or something else goes on.
-  static Future<List<String>?> _copied(String what, int most) async {
+  /// What the phone copied; null when there's nothing. [_Nothing] when it was stopped, or something else goes on.
+  static Future<Copied?> _copied(String what, int most) async {
     _hear();
     _copies++;
     try {
-      final told = await _channel.invokeListMethod<Object?>(what, {'most': most});
-      return told?.map(nameOf).toList();
+      return switch (await _channel.invokeMethod<Object?>(what, {'most': most})) {
+        null => null,
+        {'folder': final String folder, 'names': final List<Object?> names, 'picked': final bool picked}
+            when _aLot.hasMatch(folder) =>
+          Copied(folder, names.map(nameOf).toList(), picked: picked),
+        _ => throw _Broken(copySaid),
+      };
     } on PlatformException catch (e) {
       throw switch (e.code) {
         'stopped' => _Nothing(busy: false),
@@ -242,6 +264,7 @@ class RealPhone implements Phone {
         'many' => TooBig(tooManySaid),
         'room' => CopyFailed(noRoomSaid),
         'none' => CopyFailed(noFileSaid),
+        'dropped' => CopyFailed(droppedSaid),
         _ => CopyFailed(copySaid),
       };
     } catch (_) {
@@ -256,6 +279,16 @@ class RealPhone implements Phone {
 
   @override
   Future<void> keepOutOfBackups() => _ask<void>('keepOutOfBackups', null, failedSaid, within: _keepOutWithin);
+
+  /// The zone the phone is set to, by its name ("America/New_York"), or null if it doesn't say. Not in [Phone], as only the
+  /// engine asks (engine/bridge.dart).
+  Future<String?> timeZone() async {
+    try {
+      return await _channel.invokeMethod<String>('timeZone').timeout(const Duration(seconds: 5));
+    } catch (_) {
+      return null; // the app opens without it
+    }
+  }
 
   Future<T?> _ask<T>(String what, Object? about, String said, {Duration? within}) async {
     try {

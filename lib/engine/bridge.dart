@@ -10,11 +10,12 @@ import 'package:path_provider/path_provider.dart';
 import 'package:serious_python/bridge.dart';
 import 'package:serious_python/serious_python.dart';
 
+import '../phone/phone.dart' show RealPhone;
 import 'engine.dart';
 import 'frames.dart';
 
 /// Opens the engine, or joins the one that is running since an earlier screen. Close it with the screen.
-Engine openEngine() => Engine(PythonChannel(_PhonePython.new, _starts));
+Engine openEngine() => Engine(PythonChannel(_PhonePython.new, _starts), phoneZone: const RealPhone().timeZone);
 
 final _starts = Starts();
 
@@ -140,14 +141,19 @@ class _PhonePython implements Python {
   @override
   bool get isRunning => DartBridge.instance.isPythonInitialized;
 
+  /// With the phone's time zone, for the engine's days. A later one is handed over by [Engine.checkZone].
   @override
-  Future<String?> start() async => SeriousPython.run(
-    appFileName: 'start',
-    environmentVariables: {
-      'SANGUITY_APP_PORT': '${_bridge.port}',
-      'SANGUITY_APP_HOME': (await getApplicationSupportDirectory()).path,
-    },
-  );
+  Future<String?> start() async {
+    final zone = await const RealPhone().timeZone();
+    return SeriousPython.run(
+      appFileName: 'start',
+      environmentVariables: {
+        'SANGUITY_APP_PORT': '${_bridge.port}',
+        'SANGUITY_APP_HOME': (await getApplicationSupportDirectory()).path,
+        'TZ': ?zone,
+      },
+    );
+  }
 
   @override
   void signal() => DartBridge.instance.signalDartSession({'engine': _bridge.port});

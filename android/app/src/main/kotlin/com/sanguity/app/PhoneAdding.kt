@@ -13,6 +13,7 @@ import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDoc
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.IOException
+import java.util.UUID
 import kotlin.concurrent.thread
 
 /**
@@ -25,8 +26,12 @@ class PhoneAdding(private val activity: ComponentActivity) {
         var copies = false // else the picker is up
     }
 
+    /** Uncopied files that belong together. [picked]: here, and not sent by another app. */
+    private class Lot(val files: List<Uri>, val picked: Boolean)
+
     private var asked: Asked? = null // until it's answered
-    private val sent = ArrayDeque<List<Uri>>() // uncopied, one for what an app sent at once
+    private val waiting = ArrayDeque<Lot>()
+    private var dropped = false // some of what came isn't in it, and that's to be said
     private val sheet = activity.registerForActivityResult(OpenFiles()) { picked(it) }
 
     /** Tells the Dart side something: "sent" when there's something to ask for, "copying" when files begin to be copied. */
@@ -43,39 +48,70 @@ class PhoneAdding(private val activity: ComponentActivity) {
 
     /** Copies the ones that wait longest. Whatever comes of it, they're not sent another time. */
     fun takeSent(most: Long, result: MethodChannel.Result) {
-        if (asked == null && sent.isEmpty()) return result.success(null)
+        if (asked == null && waiting.isEmpty() && !dropped) return result.success(null)
         val mine = ask(most, result) ?: return
-        copy(mine, sent.removeFirst())
+        val lot = waiting.removeFirstOrNull()
+        if (lot != null) return copy(mine, lot)
+        dropped = false
+        answer(mine) { it.error("dropped", null, null) }
     }
 
-    /** What [intent] brings, if it's one of SentActivity's. */
+    /**
+     * The files that go with [intent], if it's one of SentActivity's: any app can start MainActivity, and with any intent.
+     * Android can bring one again, as when the app is opened from the app switcher, but its mark is good for once.
+     */
     fun sent(intent: Intent) {
-        // Opened again from the app switcher, a task gets its first intent once more
-        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
-        val files = try {
-            if (!intent.getBooleanExtra(SENT, false)) return
-            intent.clipData?.uris().orEmpty()
-        } catch (e: RuntimeException) { // not one of ours: any app can start this one
-            return
+        val mark = try {
+            intent.getStringExtra(MARK)
+        } catch (e: RuntimeException) { // another app wrote it
+            null
         }
-        if (sent.size >= MOST_SENT) return
-        sent += files
+        handed.remove(mark)?.let { wait(Lot(it, picked = false)) }
+    }
+
+    private fun wait(lot: Lot) {
+        if (waiting.size < MOST_LOTS) {
+            waiting += lot
+        } else {
+            dropped = true
+            giveBack(lot)
+        }
         tell("sent")
     }
 
-    /** For when Android ends the app and opens it again as it was. Its leave to read the files lasts as long. */
-    fun save(state: Bundle) {
-        var room = 100_000 // letters: Android ends an app that keeps too much
-        for ((i, files) in sent.withIndex()) {
-            val texts = files.mapTo(ArrayList()) { it.toString() }
-            room -= texts.sumOf { it.length }
-            if (room < 0) return
-            state.putStringArrayList("$SENT-$i", texts)
+    /** The leave to read what was sent, but for what was sent again and still waits. */
+    private fun giveBack(lot: Lot) {
+        if (lot.picked) return // that one goes with the screen
+        val wanted = (waiting.map { it.files } + handed.values).flatten().toSet()
+        for (file in lot.files.toSet() - wanted) {
+            try {
+                activity.revokeUriPermission(activity.packageName, file, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (e: RuntimeException) { // there was none
+            }
         }
     }
 
+    /** For when Android ends the app and opens it again as it was. Its leave to read the files lasts at least as long. */
+    fun save(state: Bundle) {
+        var room = 100_000 // letters: Android ends an app that keeps too much
+        var fits = true
+        for ((i, lot) in waiting.withIndex()) {
+            val texts = lot.files.mapTo(ArrayList()) { it.toString() }
+            room -= texts.sumOf { it.length }
+            fits = room >= 0
+            if (!fits) break
+            state.putStringArrayList("$WAITING-$i", texts)
+            state.putBoolean("$WAITING-$i-picked", lot.picked)
+        }
+        state.putBoolean("$WAITING-dropped", dropped || !fits)
+    }
+
     fun restore(state: Bundle) {
-        for (i in 0 until MOST_SENT) sent += (state.getStringArrayList("$SENT-$i") ?: return).map(Uri::parse)
+        dropped = state.getBoolean("$WAITING-dropped")
+        for (i in 0 until MOST_LOTS) {
+            val texts = state.getStringArrayList("$WAITING-$i") ?: return
+            waiting += Lot(texts.map(Uri::parse), state.getBoolean("$WAITING-$i-picked"))
+        }
     }
 
     fun stopCopying(result: MethodChannel.Result) {
@@ -103,22 +139,36 @@ class PhoneAdding(private val activity: ComponentActivity) {
         if (asked !== mine) return // it was stopped
         asked = null
         how(mine.result)
-        if (sent.isNotEmpty()) tell("sent") // it may have been told that this one was busy
+        if (waiting.isNotEmpty() || dropped) tell("sent") // it may have been told that this one was busy
     }
 
     private fun picked(files: List<Uri>) {
-        val mine = asked ?: return // Android ended the app behind the sheet, and nobody waits any more
-        if (files.isEmpty()) answer(mine) { it.success(null) } else copy(mine, files)
+        val mine = asked?.takeIf { !it.copies }
+        val lot = Lot(files, picked = true)
+        when {
+            // Android ended the app behind the sheet, so nobody waits for them any more: they wait
+            mine == null -> if (files.isNotEmpty()) wait(lot)
+            files.isEmpty() -> answer(mine) { it.success(null) }
+            else -> copy(mine, lot)
+        }
     }
 
-    private fun copy(mine: Asked, files: List<Uri>) {
+    private fun copy(mine: Asked, lot: Lot) {
+        val files = lot.files
         if (files.isEmpty()) return answer(mine) { it.error("none", null, null) }
-        if (files.size > MOST_FILES) return answer(mine) { it.error("many", null, null) }
+        if (files.size > MOST_FILES) {
+            giveBack(lot)
+            return answer(mine) { it.error("many", null, null) }
+        }
         mine.copies = true
         tell("copying")
         thread {
-            val done = runCatching { mine.copying.all(files.asSequence().map(::open)) }
+            val done = runCatching {
+                val names = mine.copying.all(files.asSequence().map(::open))
+                mapOf("folder" to mine.copying.folder, "names" to names, "picked" to lot.picked)
+            }
             activity.runOnUiThread {
+                giveBack(lot)
                 answer(mine) { result -> done.fold(result::success) { result.error(why(it), null, null) } }
             }
         }
@@ -172,13 +222,18 @@ class PhoneAdding(private val activity: ComponentActivity) {
     }
 
     companion object {
-        /** Marks what SentActivity hands on. */
-        const val SENT = "com.sanguity.app.sent"
+        /** Where SentActivity's intent has its mark, each time another. */
+        const val MARK = "com.sanguity.app.sent"
+        private val handed = mutableMapOf<String?, List<Uri>>() // by their mark, until MainActivity has its intent
+
+        /** Leaves [files] here for MainActivity, and says what to mark the intent for it with. */
+        fun hand(files: List<Uri>) = UUID.randomUUID().toString().also { handed[it] = files }
 
         /** At once. */
         const val MOST_FILES = 500
 
         /** How often something may be sent before any of it is taken. */
-        private const val MOST_SENT = 20
+        private const val MOST_LOTS = 20
+        private const val WAITING = "adding"
     }
 }

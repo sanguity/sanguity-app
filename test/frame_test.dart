@@ -157,6 +157,42 @@ void main() {
     expect(tester.getTopLeft(find.text('labs 15')), at);
   });
 
+  testWidgets("a sideways row leaves its page's place alone, and has its own with a key", (tester) async {
+    Widget row(String name, [Key? key]) => SizedBox(
+      height: 60,
+      child: ListView(
+        key: key,
+        scrollDirection: Axis.horizontal,
+        children: [for (var i = 0; i < 20; i++) SizedBox(width: 100, child: Text('$name $i'))],
+      ),
+    );
+    await show(
+      tester,
+      body: (tab, _) => TabBody(
+        tab.said,
+        children: [
+          row('plain'),
+          row('kept', const PageStorageKey('kept')),
+          const TextField(maxLines: 1),
+          const SizedBox(height: 2000),
+        ],
+      ),
+    );
+    await tester.drag(find.text('kept 2'), const Offset(-250, 0));
+    await tester.pumpAndSettle();
+    await tester.drag(find.text('plain 3'), const Offset(-350, 0));
+    await tester.pumpAndSettle();
+    double at(Finder what) => tester.state<ScrollableState>(what).position.pixels;
+    final kept = find.descendant(of: find.byKey(const PageStorageKey('kept')), matching: find.byType(Scrollable));
+    final was = at(kept);
+    expect(was, greaterThan(100));
+    final frame = tester.widget(find.byType(Frame));
+    await tester.pumpWidget(alone(const Text('Making your backup…')));
+    await tester.pumpWidget(alone(frame));
+    await tester.pumpAndSettle();
+    expect([at(find.byType(Scrollable).first), at(kept)], [0, was]);
+  });
+
   testWidgets('a screen reader hears each tab, which one shows, and its page as it comes', (tester) async {
     final semantics = tester.ensureSemantics();
     await show(tester);
@@ -249,6 +285,24 @@ void main() {
     answers['Ada']!.complete("Ada's result");
     await tester.pumpAndSettle();
     expect(find.text("Ada's result", skipOffstage: false), findsOneWidget);
+  });
+
+  testWidgets('the same number, but another person: nothing of the tabs before', (tester) async {
+    final answers = [Completer<String>(), Completer<String>()];
+    var asked = 0;
+    Widget body(FrameTab tab, Profile profile) => _Loads(profile.name, (_) => answers[asked++].future);
+    await show(tester, profiles: const [Profile(1, 'Ada', person: 1)], body: body);
+    answers[0].complete("Ada's result");
+    await tester.pumpAndSettle();
+    Future<void> now(Profile profile) async {
+      await tester.pumpWidget(alone(Frame(place: place, last: last, profiles: [profile], screen: body)));
+      await tester.pumpAndSettle();
+    }
+
+    await now(const Profile(1, 'Ada Lee', person: 1));
+    expect([find.text("Ada's result").evaluate().length, asked], [1, 1]);
+    await now(const Profile(1, 'Cleo', person: 2));
+    expect([find.text("Ada's result", skipOffstage: false).evaluate(), asked], [isEmpty, 2]);
   });
 
   testWidgets('a tab is made when it first shows, and kept; at a switch only the one that shows is made', (

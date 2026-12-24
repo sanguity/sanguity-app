@@ -10,7 +10,8 @@ The screens are [Flutter](https://flutter.dev) (`lib/`). Behind them Sanguity's 
 inside the app (`python/`), through [serious_python](https://pub.dev/packages/serious_python). The screens reach it
 through a small host (`python/phone_host/`) inside the app's own process: no port is opened. The engine isn't kept
 here: it comes from [sanguity/sanguity](https://github.com/sanguity/sanguity), at the commit in `engine.txt`. The key to
-the records is in the phone's own secure storage, and the app hands it to the engine at each opening.
+the records is in the phone's own secure storage, and the app hands it to the engine at each opening. It hands over the phone's
+time zone too, for the engine's days: as Python starts, and, if it has changed, whenever the app comes back to the front.
 
 `lib/opening.dart` decides at each opening what a person sees: a welcome where there are no records, the records, or that
 their key isn't there. It alone makes a key, keeps one, or has a backup brought back, and says at its top by which rules.
@@ -20,6 +21,12 @@ if they add one. It says at its top when a backup counts as saved, and how long 
 
 `lib/adding.dart` holds the files a person picks, or sends from another app, until a screen takes them: with the lock open,
 and once. Another app may say anything of what it sends, so on both phones only the bytes are copied, up to a limit.
+`testdata/kinds.json` has the kinds of files other apps can send: those the engine reads, which a test compares.
+
+On Android, a person's files are to be read in a process of its own that Android walls off from the records, the key and the
+network, a new one for each job (`android/app/src/main/kotlin/com/sanguity/app/Reader.kt`). The engine's Python asks for it
+(`python/phone_host/android_reader.py`), and `python/reader_start.py` is where it starts. Its Python lies loose in the app's
+package, put there by the build (`scripts/pack_reader.py`), and it goes by the phone's time zone as well.
 
 `lib/look.dart` has the look: every colour, size of text and corner. `lib/screens/frame.dart` is what's around the records:
 whose they are, and the five tabs. `uv run scripts/make_look.py` makes the icons, the launcher's too, from `assets/icons/`.
@@ -39,7 +46,7 @@ So three things guard the records:
 
 Android 9 and up, iOS 15 and up. The Android app people install has no internet permission, only the two for the phone's
 lock, and keeps its data out of Android's backups and its transfers to a new phone; `scripts/check_apk.sh <apk>` checks
-all of that.
+all of that, and that the reader of files is walled off.
 
 Apple asks each app for a list of what it collects, and why it uses a few things that could tell phones apart, such as the
 age of a file or the free space. Nothing is collected; the reasons are in `ios/Runner/PrivacyInfo.xcprivacy`, and in
@@ -49,7 +56,7 @@ the reasons in `ios/PrivacyManifests/`, so the build stops. `scripts/archive_iph
 
 ## Building it
 
-You need Flutter 3.50.3, and the Android SDK or, for the iPhone, a Mac with Xcode. From this folder:
+You need Flutter 3.50.3, and the Android SDK with its NDK and CMake or, for the iPhone, a Mac with Xcode. From this folder:
 
 ```bash
 bash scripts/fetch_engine.sh             # the engine, into python/engine/
@@ -79,14 +86,20 @@ Every pull request also builds both apps on GitHub and runs them on a simulated 
 # Not on your own phone: they remove the app and its records
 bash scripts/test_android.sh build/app/outputs/flutter-apk/app-x86_64-release.apk
 bash scripts/test_android_backup.sh build/app/outputs/flutter-apk/app-x86_64-release.apk   # sets a PIN, moves the clock
+bash scripts/test_android_reader.sh build/app/outputs/flutter-apk/app-x86_64-release.apk   # or an app bundle
 bash scripts/test_iphone.sh                                                                # on a Mac
 ```
 
 `test_android_backup.sh` uses the release app as a person does, by what the screen says and by taps: the lock with a PIN, a
 backup through Android's own file sheets, everything wiped and brought back, and the app ended at bad moments. That a backup
-file cut short is refused as damaged isn't tried on a phone, only in the engine's own tests. The script needs an emulator
-without Google Play. For another Android, 9 for example:
+file cut short is refused as damaged isn't tried on a phone, only in the engine's own tests. `test_android.sh` also sends
+the app files from another one (`scripts/sender/`). Both need an emulator without Google Play. For another Android, 9 for
+example:
 `gh workflow run check.yml --ref <branch> -f api-level=28`.
+
+`test_android_reader.sh` tries the wall around the reader, from inside it, in the release app: its check is a package of its
+own that Android runs inside the app (`scripts/reader_check/`), so the app has no way in for it. GitHub runs it on the app
+bundle too, installed in several packages as Google Play does. Both scripts run on another Android with the line above.
 
 On the iPhone nothing can tap the system's own screens, so two parts of the app are replaced there, in the tests' code only:
 the file sheets by a copy to and from the app's folder, and the lock's prompt by a yes. The lock itself is in the pictures the
