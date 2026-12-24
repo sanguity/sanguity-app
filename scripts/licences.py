@@ -1,12 +1,14 @@
 """The licences of what's in the app and isn't Sanguity's own, for its page Licenses. Flutter's page lists what's written in
 Dart, and Flutter itself; this adds Python, its packages and what's built into them.
 
+    python3 scripts/licences.py --sources            whether the packages' sources, before they're compiled, name anybody the
+                                                     list doesn't; scripts/package_python.sh runs it first
     python3 scripts/licences.py Android|iOS          writes assets/licences.json; scripts/package_python.sh runs it
     python3 scripts/licences.py --check <app>...     whether all that's in a built .apk or .app is in its list
     python3 scripts/licences.py --rust [<folder>]... gets the texts for scripts/licences/rust.json, from crates.io
 
 It stops, and names the part, if one has no licence or one that isn't in ALLOWED."""
-import email.parser, glob, hashlib, io, json, os, re, sys, tarfile, urllib.parse, urllib.request, zipfile
+import csv, email.parser, glob, hashlib, io, json, os, re, sys, tarfile, tokenize, urllib.parse, urllib.request, zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEXTS = os.path.join(ROOT, "scripts", "licences")
@@ -16,15 +18,15 @@ ENGINE = "build/python-app/engine/"
 # The licences that can stand beside the AGPL-3.0 with the app store exception (LICENSE-EXCEPTION.md): they let the app be
 # passed on under an app store's rules too. The exception is only for the work of those who gave it, so a GPL of anyone
 # else's isn't among them. Not here means nobody has decided yet: that's for the app's owner, not for whoever builds it
-ALLOWED = {"0BSD", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause", "CC0-1.0", "ISC", "MIT", "MIT-0",
-           "PSF-2.0", "Unicode-3.0", "Unicode-DFS-2016", "Unlicense", "Zlib", "bzip2-1.0.6", "public-domain"}
+ALLOWED = {"0BSD", "APAFML", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause", "CC0-1.0", "ISC", "LOINC",
+           "MIT", "MIT-0", "PSF-2.0", "Unicode-3.0", "Unicode-DFS-2016", "Unlicense", "Zlib", "bzip2-1.0.6", "public-domain"}
 # What packages from before the licences had short names call theirs
 OLD_NAMES = {"Apache License, Version 2.0": "Apache-2.0", "BSD": "BSD-2-Clause"}
 
 BOTH, ANDROID, IPHONE = ("Android", "iOS"), ("Android",), ("iOS",)
 # What's in the app without a package of its own that says so. A new one, such as a reader of scans, is one line here:
 #   name, licence, its text in scripts/licences/ (from the release that's in the app), the phones it's on, and what the check
-#   of a built app finds of it there: the names of its libraries, or on Android the start of its name in META-INF
+#   of a built app finds of it there: the names of its libraries or fonts, or on Android the start of its name in Gradle
 # Those without such a name are built into Python's or a package's library, where nothing tells them apart
 PARTS = [
     ("Parts of others in Python", "MIT AND BSD-2-Clause AND BSD-3-Clause AND Zlib AND Unicode-3.0", "python-parts.txt", BOTH, ()),
@@ -39,19 +41,56 @@ PARTS = [
     ("Argon2", "CC0-1.0 OR Apache-2.0", "argon2.txt", BOTH, ()),
     ("Rust's standard library", "MIT OR Apache-2.0", "rust.txt", BOTH, ()),
     ("dart_bridge", "MIT", "dart-bridge.txt", BOTH, ("dart_bridge",)),
+    # Flutter draws its pickers' arrows with it. Google gives these icons under the Apache License since their version 3.0.0
+    # (25 August 2016), as LICENSE and README.md at github.com/google/material-design-icons say. The file Flutter keeps beside
+    # the font names the licence from before that (CC BY 4.0), so it isn't what we go by
+    ("Material Icons (Google)", "Apache-2.0", "material-icons.txt", BOTH, ("MaterialIcons-Regular.otf",)),
     ("AndroidX", "Apache-2.0", "apache-2.0.txt", ANDROID, ("androidx.",)),
-    ("Kotlin", "Apache-2.0", "apache-2.0.txt", ANDROID, ()),
-    ("Kotlin coroutines", "Apache-2.0", "apache-2.0.txt", ANDROID, ("kotlinx_coroutines_",)),
-    ("ReLinker", "Apache-2.0", "apache-2.0.txt", ANDROID, ()),
+    ("Kotlin", "Apache-2.0", "apache-2.0.txt", ANDROID, ("org.jetbrains.kotlin:", "org.jetbrains:annotations:")),
+    ("Kotlin coroutines", "Apache-2.0", "apache-2.0.txt", ANDROID, ("org.jetbrains.kotlinx:kotlinx-coroutines-",)),
+    ("Kotlin serialization", "Apache-2.0", "apache-2.0.txt", ANDROID, ("org.jetbrains.kotlinx:kotlinx-serialization-",)),
+    ("Guava's ListenableFuture", "Apache-2.0", "apache-2.0.txt", ANDROID, ("com.google.guava:listenablefuture:",)),
+    ("JSpecify", "Apache-2.0", "apache-2.0.txt", ANDROID, ("org.jspecify:jspecify:",)),
+    ("ReLinker", "Apache-2.0", "apache-2.0.txt", ANDROID, ("com.getkeepsafe.relinker:relinker:",)),
 ]
+# The part above that's in a Python package's compiled library. One with a list of its own (an SBOM) needs no line
+IN_C = {"argon2-cffi-bindings": "Argon2", "cffi": "libffi"}
+# What others wrote in a Python package, and only its sources say so: in the app they're compiled, without their comments.
+# The texts are in scripts/licences/inside/<package>.txt
+INSIDE = {"cffi": "MIT", "click": "BSD-3-Clause", "pyasn1-modules": "BSD-2-Clause", "pyopenssl": "Apache-2.0",
+          "pypdf": "BSD-3-Clause AND APAFML AND MIT AND Unicode-3.0", "uvicorn": "BSD-3-Clause"}
+# A line in a comment that may be about somebody's rights; a longer text only counts if it names somebody, or the GPL
+NOTICE, NOTICE_IN_TEXT = (re.compile(rf"(?i)copyright|©|\b[AL]?GPL|{more}") for more in ("licen[cs]e", "all rights reserved"))
+# Such lines that were looked at and add nothing to the list: they point to the package's own licence, or to one that's in it
+JUDGED = {
+    "argon2-cffi": {"SPDX-License-Identifier: MIT"},
+    "argon2-cffi-bindings": {"SPDX-License-Identifier: MIT"},
+    "cffi": {"license"},
+    "cryptography": {"This file is dual licensed under the terms of the Apache License, Version",
+                     "2.0, and the BSD License. See the LICENSE file in the root of this repository"},
+    "opentelemetry-api": {"Copyright The OpenTelemetry Authors", "SPDX-License-Identifier: Apache-2.0"},
+    "pyasn1": {"Copyright (c) 2005-2019, Ilya Etingof <etingof@gmail.com>", "License: https://pyasn1.readthedocs.io/en/latest/license.html"},
+    "pyasn1-modules": {"License: http://snmplabs.com/pyasn1/license.html"},
+    "pycparser": {"License: BSD"},
+    "pyopenssl": {"See LICENSE for details"},
+    "pypdf": {"Original license", "The original copyright follows", "The Adobe Glyph List carries the following copyright notice",
+              "All rights reserved. This software is available under a BSD license;"},
+    "uvicorn": {"https://docs.python.org/3/license.html#psf-license"},   # Python's own is in the list
+}
 # The files in the engine that aren't Sanguity's own: name, licence, and the file there with its text
 OTHERS_DATA = {
     "server/passwords/common.txt.gz": ("Common passwords (SecLists)", "MIT", "server/passwords/README.md"),
     "www/js/growth-lms.json": ("The growth charts' tables of the World Health Organization", "GPL-3.0-only", None),
     "server/wordlist/eff-large.txt": ("The words of the recovery phrase (EFF)", "CC-BY-3.0", None),
+    # Sanguity's own words beside LOINC's codes for tests; no table of LOINC's is in the app. Its licence asks what has such
+    # codes in it for this notice (section 10), here word for word from the LoincLicense_5.8.txt that comes with LOINC 2.83
+    **dict.fromkeys(("condition-presets.json", "explanations.json", "lab-aliases.json", "lab-test-pages.json"),
+                    ("LOINC codes", "LOINC", "loinc.txt")),
 }
-OWN_DATA = {"commit.txt", "condition-presets.json", "explanations.json", "lab-aliases.json", "lab-test-pages.json",
-            "server/directory/providers.json", "server/passwords/README.md", "server/wordlist/README.md"}
+OWN_DATA = {"commit.txt", "draft.txt", "server/directory/providers.json", "server/passwords/README.md",
+            "server/wordlist/README.md"}
+# Fonts of the app's own page of licences, with their licence there (lib/screens/about_screen.dart)
+FONTS = {"Inter.ttf": "Inter-OFL.txt", "InterExt.ttf": "Inter-OFL.txt"}
 # Libraries in a built app that are its own, or that Flutter's page has: Flutter, and two of its packages
 KNOWN = {"app", "App", "reader", "flutter", "Flutter", "dartjni", "objective_c", "python3.14", "Python"}
 
@@ -120,17 +159,33 @@ def crates(info):
     return found
 
 
-def packages(parts, rust, wrong):
-    """(name, text) of each Python package, and of the Rust in it."""
+def each(parts):
+    """(folder, name, licence, its text, the files it brought) of each Python package. The files are None if it doesn't say."""
     for info in sorted(glob.glob(os.path.join(glob.escape(parts), "*", "*.dist-info"))):
         about = email.parser.Parser().parsestr(read(info, "METADATA"), headersonly=True)
-        name, says = about["Name"], about["License-Expression"] or about["License"] or ""
+        says = about["License-Expression"] or about["License"] or ""
         files = [os.path.join(folder, f) for folder, _, names in os.walk(os.path.join(info, "licenses")) for f in names]
         files += [f for f in glob.glob(os.path.join(glob.escape(info), "*")) if re.match(r"(?i)licen[cs]e|copying|notice", os.path.basename(f))
                   and os.path.isfile(f)]
-        text = "\n\n\n".join(read(f) for f in sorted(files))
-        judge(name, OLD_NAMES.get(says, says), text, wrong)
+        record = os.path.join(info, "RECORD")
+        brought = [os.path.normpath(row[0]) for row in csv.reader(read(record).splitlines()) if row] if os.path.exists(record) else None
+        yield info, about["Name"], OLD_NAMES.get(says, says), "\n\n\n".join(read(f) for f in sorted(files)), brought
+
+
+def packages(parts, rust, wrong):
+    """(name, text) of each Python package, and of what others have in it."""
+    for info, name, says, text, brought in each(parts):
+        judge(name, says, text, wrong)
         yield f"{name} (Python)", text
+        if says := INSIDE.get(plain(name)):
+            text = read(TEXTS, "inside", f"{plain(name)}.txt")
+            judge(f"Work of others in {name}", says, text, wrong)
+            yield f"Work of others in {name}", text
+        if brought is None:
+            wrong.append(f"{name}: it has no RECORD, so nobody can tell which files it brought")
+        elif plain(name) not in IN_C and not glob.glob(os.path.join(glob.escape(info), "sboms", "*.cyclonedx.json")):
+            wrong += [f"{name}: what's in its {f}? It has no list of that (an SBOM), and no line in IN_C" for f in brought
+                      if re.search(r"\.(so|dylib|a)(\.|$)", f)]
         for crate, licence in crates(info):
             texts = [rust["texts"][t] for t in rust["crates"].get(crate, [])]
             judge(f"{crate}, in {name}", licence, "".join(texts), wrong)
@@ -138,6 +193,46 @@ def packages(parts, rust, wrong):
                 wrong.append(f"  {crate}: run python3 scripts/licences.py --rust to get its text")
             for text in texts:
                 yield f"{crate.split()[0]} (Rust)", text
+
+
+def flat(text):
+    return " ".join(text.split())
+
+
+def notices(path):
+    """The lines of a source that may be about somebody's rights: in its comments, and in its texts of several lines."""
+    with open(path, "rb") as f:
+        for token in tokenize.tokenize(f.readline):
+            if token.type == tokenize.COMMENT:
+                lines, sought = [token.string], NOTICE
+            elif token.type == tokenize.STRING and token.string.endswith(('"""', "'''")):
+                lines, sought = token.string.splitlines(), NOTICE_IN_TEXT
+            else:
+                continue
+            yield from (flat(line).strip(" #\"'():.*") for line in lines if sought.search(line))
+
+
+def sources(root):
+    """What the packages' sources say of somebody's rights and the list doesn't have: a list of words."""
+    parts, wrong, seen = os.path.join(root, "build", "python-parts"), [], 0
+    for top in sorted(glob.glob(os.path.join(glob.escape(parts), "*"))):
+        left = {os.path.relpath(os.path.join(folder, f), top) for folder, _, names in os.walk(top) for f in names if f.endswith(".py")}
+        seen += len(left)
+        for info, name, _, text, brought in each(parts):
+            if os.path.dirname(info) != top:
+                continue
+            listed = flat(text + (read(TEXTS, "inside", f"{plain(name)}.txt") if plain(name) in INSIDE else ""))
+            for file in sorted(left.intersection(brought or ())):
+                left.remove(file)
+                try:
+                    wrong += [f"{file} in {name}: whose is it? {line}" for line in notices(os.path.join(top, file))
+                              if line not in listed and line not in JUDGED.get(plain(name), ())]
+                except (tokenize.TokenError, SyntaxError, UnicodeDecodeError):
+                    wrong.append(f"{file} in {name}: it can't be read")
+        wrong += [f"{file}: no package brought it" for file in sorted(left)]
+    if not seen:
+        sys.exit("No sources in build/python-parts: scripts/package_python.sh looks at them before they're compiled")
+    return list(dict.fromkeys(wrong))
 
 
 def dart(root, wrong):
@@ -174,7 +269,7 @@ def engine_data(root, wrong):
     for path in sorted(os.path.relpath(os.path.join(folder, f), top) for folder, _, names in os.walk(top) for f in names):
         if path in OTHERS_DATA:
             name, says, file = OTHERS_DATA[path]
-            text = read(top, file) if file else ""
+            text = read(top if "/" in file else TEXTS, file) if file else ""
             judge(name, says, text, wrong)
             yield name, text
         elif path not in OWN_DATA and not path.endswith((".py", ".pyc")):
@@ -255,9 +350,14 @@ def check(app):
     noted = {os.path.basename(files[n]().decode().strip()).removeprefix("lib").removesuffix(".so")
              for n in files if n.endswith((".soref", ".fwork"))}
     libraries = {m[1] or m[2] for n in files if (m := re.fullmatch(r"lib/[^/]+/lib(.+)\.so|Frameworks/([^/]+)\.framework/.+", n))}
-    androids = {m[1] for n in files if (m := re.fullmatch(r"META-INF/([^/]+)\.version", n))}
-    for name in sorted((libraries - noted - KNOWN) | androids):
-        part = next((p for p in PARTS if any(name == c or c[-1] in "._" and name.startswith(c) for c in p[4])), None)
+    # The names of what Gradle fetched (android/app/build.gradle.kts). Flutter's own is on its page
+    fetched = {n for n in (at("assets/libraries.txt") or "").split() if not n.startswith("io.flutter:")}
+    if not fetched and not os.path.isdir(app):
+        wrong.append("libraries.txt isn't in it, or is empty: the libraries Gradle put in it can't be told")
+    fonts = {os.path.basename(n) for n in files if re.search(r"(?i)\.(ttf|otf|ttc|woff2?)$", n)}
+    wrong += [f"{FONTS[f]} isn't in it, and {f} is" for f in sorted(fonts & FONTS.keys()) if at(f"flutter_assets/assets/fonts/{FONTS[f]}") is None]
+    for name in sorted((libraries - noted - KNOWN) | fetched | fonts - FONTS.keys()):
+        part = next((p for p in PARTS if any(name == c or c[-1] in ".:-" and name.startswith(c) for c in p[4])), None)
         if part is None:
             wrong.append(f"{f'lib{name}.so' if name in libraries else name}: nobody has said what it is (PARTS)")
         elif part[0] not in names:
@@ -299,6 +399,11 @@ def get_rust(folders):
 def main(args):
     if args[:1] == ["--rust"]:
         get_rust(args[1:] or [os.path.join(ROOT, "build", "python-parts")])
+    elif args == ["--sources"]:
+        if wrong := sources(ROOT):
+            sys.exit("These packages say something of somebody's rights that the app's list doesn't have. It belongs in "
+                     "scripts/licences/inside/ (INSIDE), or in JUDGED:\n" + "\n".join(wrong))
+        print("Licences: the packages' sources name nobody the list doesn't")
     elif args[:1] == ["--check"] and args[1:]:
         wrong = [what for app in args[1:] for what in check(app)]
         sys.exit("\n".join(f"  FAIL: {what}" for what in wrong) or 0)

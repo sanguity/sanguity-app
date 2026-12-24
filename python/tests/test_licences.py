@@ -1,6 +1,6 @@
 """scripts/licences.py: what's in the app has its licence in the app's list, and one that can't go with an app store stops
 the build, with its name. On packages made up here, and on the list itself."""
-import contextlib, io, json, os, sys, tempfile, unittest, zipfile
+import contextlib, io, json, os, sys, tempfile, unittest, unittest.mock, zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -34,8 +34,14 @@ class Build(unittest.TestCase):
     def at(self, path):
         return os.path.join(self.root, *path.split("/"))
 
-    def package(self, name, says, texts, sbom=None, phone="arm64-v8a"):
+    def package(self, name, says, texts, sbom=None, phone="arm64-v8a", files={}, beside={}):
+        """texts are its licences, files its own files, and beside those right in its .dist-info."""
         info = f"build/python-parts/{phone}/{name}-1.0.dist-info"
+        write(self.at(f"{info}/RECORD"), "".join(f"{file},sha256=abc,1\n" for file in files))
+        for file, text in files.items():
+            write(self.at(f"build/python-parts/{phone}/{file}"), text)
+        for file, text in beside.items():
+            write(self.at(f"{info}/{file}"), text)
         write(self.at(f"{info}/METADATA"), f"Metadata-Version: 2.4\nName: {name}\nVersion: 1.0\n{says}\n\nWords: License: GPL")
         for file, text in texts.items():
             write(self.at(f"{info}/licenses/{file}"), text)
@@ -73,7 +79,7 @@ class Build(unittest.TestCase):
         self.assertEqual(found["good_one (Python)"], [MIT])
         self.assertEqual(found["Python"], ["The licence of Python"])
         self.assertEqual(found["Common passwords (SecLists)"], ["MIT, by the list's makers"])
-        for name in ("OpenSSL", "SQLite", "libffi", "bzip2", "XZ (liblzma)", "Zstandard", "HACL*", "AndroidX"):
+        for name in ("OpenSSL", "SQLite", "libffi", "bzip2", "XZ (liblzma)", "Zstandard", "HACL*", "AndroidX", "Material Icons (Google)"):
             self.assertGreater(len(found[name][0]), 200, name)
         self.assertIn("libmpdec", found["Parts of others in Python"][0])
 
@@ -126,8 +132,89 @@ class Build(unittest.TestCase):
     def test_what_is_built_into_a_package_counts_too(self):
         self.package("rusty", "License-Expression: MIT", {"LICENSE": MIT}, [self.crate("unheard-of", "MIT")])
         self.stops("unheard-of 1.0", "--rust")
-        self.package("rusty", "License-Expression: MIT", {"LICENSE": MIT}, [self.crate("viral", "GPL-3.0-only")])
-        self.stops("viral")
+
+    def test_a_licence_built_into_a_package_that_cannot_go_along_stops_the_build(self):
+        rust = {"crates": {"viral 1.0": ["a"]}, "texts": {"a": GPL}}   # its text is there, so that isn't what stops it
+        read = licences.read
+        with unittest.mock.patch.object(licences, "read", lambda *path: json.dumps(rust) if path[-1] == "rust.json" else read(*path)):
+            self.package("rusty", "License-Expression: MIT", {"LICENSE": MIT}, [self.crate("viral", "GPL-3.0-only")])
+            self.stops("viral 1.0", "GPL-3.0-only")
+            self.package("rusty", "License-Expression: MIT", {"LICENSE": MIT}, [self.crate("viral", "GPL-3.0-only OR MIT")])
+            self.assertEqual(self.collect()["viral (Rust)"], [GPL])
+
+    def test_licences_and_notices_right_in_a_packages_dist_info_count(self):
+        self.package("older", "License: MIT", {}, beside={"LICENSE": MIT, "NOTICE": "Thanks to somebody", "WHEEL": "no licence"})
+        self.assertEqual(self.collect()["older (Python)"], [MIT + "\n\n\nThanks to somebody"])
+
+    def test_a_compiled_library_whose_parts_nobody_has_said_stops_the_build(self):
+        for file in ("in_c/_fast.cpython-314-aarch64-linux-android.so", "in_c/_fast.cpython-314-iphoneos.dylib", "in_c.libs/libx.so.1"):
+            with self.subTest(file):
+                self.package("in_c", "License-Expression: MIT", {"LICENSE": MIT}, files={file: ""})
+                self.stops("in_c", file)
+        self.package("in_c", "License-Expression: MIT", {"LICENSE": MIT}, [], files={file: ""})   # it has a list, of nothing
+        self.collect()
+        self.package("cffi", "License-Expression: MIT", {"LICENSE": MIT}, files={"_cffi_backend.so": ""})   # and this has a line
+        self.collect()
+
+    def test_a_package_that_does_not_say_what_files_it_brought_stops_the_build(self):
+        self.package("secret", "License-Expression: MIT", {"LICENSE": MIT})
+        os.remove(self.at("build/python-parts/arm64-v8a/secret-1.0.dist-info/RECORD"))
+        self.stops("secret")
+
+    def test_each_line_for_a_package_with_a_compiled_library_is_a_part_on_both_phones(self):
+        for name in licences.IN_C.values():
+            self.assertIn((name, licences.BOTH), [(part[0], part[3]) for part in licences.PARTS])
+
+    def test_the_work_of_others_in_a_package_is_there_with_its_own_texts(self):
+        self.package("pypdf", "License-Expression: BSD-3-Clause", {"LICENSE": MIT})
+        found = self.collect()
+        self.assertNotIn("Work of others in click", found)   # it's not in this app
+        for words in ("Adobe Glyph List", "LettError", "UNICODE LICENSE V3", "Core 14 AFM Files - ReadMe", "empira Software GmbH",
+                      "Django Software Foundation", "exiledkingcc"):
+            self.assertIn(words, found["Work of others in pypdf"][0])
+
+    def test_loincs_codes_have_its_notice(self):
+        for file in ("lab-aliases.json", "condition-presets.json", "lab-test-pages.json", "explanations.json"):
+            write(self.at(f"build/python-app/engine/{file}"))
+        self.assertIn("LOINC is copyright", self.collect()["LOINC codes"][0])
+
+    def sources(self, name, text, says="License-Expression: MIT", file=None):
+        """What the look at the sources says of one file with this text."""
+        file = file or f"{name}/a.py"
+        self.package(name, says, {"LICENSE": MIT + "\nCopyright (c) 2020 The makers"}, files={file: text})
+        return "\n".join(licences.sources(self.root))
+
+    def test_a_notice_that_stands_only_in_a_source_stops_the_build(self):
+        for text in ("# Copyright (c) 2001 Somebody Else\n", "x = 1   # taken from there, under its LICENCE\n", "    # license: made up\n",
+                     "def f():\n    # © Somebody\n    return 1\n", "# from a program under the GPL\n",
+                     '"""A thing.\n\nCopyright 2001 Somebody Else.\n"""\n'):
+            with self.subTest(text):
+                self.assertIn("new/a.py", self.sources("new", text))
+
+    def test_what_the_list_has_already_does_not(self):
+        for text in ("# Copyright (c) 2020   The makers\n", "# (MIT License)\n", "x = 'copyright'\n", '"""It takes a license_info."""\n', "x = 1\n"):
+            with self.subTest(text):
+                self.assertEqual(self.sources("new", text), "")
+
+    def test_a_package_with_work_of_others_is_looked_at_with_that(self):
+        self.assertEqual(self.sources("pypdf", "# Copyright (c) Django Software Foundation and individual contributors.\n"), "")
+        self.assertIn("pypdf/a.py", self.sources("pypdf", "# Copyright (c) Somebody Else\n"))
+
+    def test_a_judged_line_is_judged_for_its_own_package_only(self):
+        line = "# This file is dual licensed under the terms of the Apache License, Version\n"
+        self.assertEqual(self.sources("cryptography", line), "")
+        self.assertIn("other/a.py", self.sources("other", line))
+
+    def test_a_source_that_cannot_be_read_or_is_nobodys_stops_the_build(self):
+        self.assertIn("new/a.py", self.sources("new", "x = (\n"))
+        self.sources("new", "")
+        write(self.at("build/python-parts/arm64-v8a/stray.py"), "x = 1\n")
+        self.assertIn("stray.py", "\n".join(licences.sources(self.root)))
+
+    def test_sources_that_are_gone_are_not_looked_at_ones(self):   # compiled, a file has no comments any more
+        self.package("good_one", "License-Expression: MIT", {"LICENSE": MIT}, files={"good_one/a.pyc": ""})
+        with self.assertRaises(SystemExit):
+            licences.sources(self.root)
 
     def test_what_only_built_a_package_or_is_its_own_does_not(self):
         self.package("rusty", "License-Expression: MIT", {"LICENSE": MIT}, [
@@ -162,7 +249,8 @@ class Build(unittest.TestCase):
 class BuiltApp(unittest.TestCase):
     """The check of a finished app, on ones made up here."""
 
-    LISTED = [[["Python"], "Python's"], [["good_one (Python)", "OpenSSL", "AndroidX", "SQLite", "dart_bridge"], "a text"]]
+    LISTED = [[["Python"], "Python's"],
+              [["good_one (Python)", "OpenSSL", "AndroidX", "SQLite", "dart_bridge", "Material Icons (Google)"], "a text"]]
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -182,7 +270,8 @@ class BuiltApp(unittest.TestCase):
                  "assets/stdlib.zip": self.stored({"LICENSE.txt": "Python's", "math.soref": "libmath.so"}),
                  "assets/sitepackages.zip": self.stored({"good_one-1.0.dist-info/METADATA": "", "good_one/x.soref": "libgood_one-x.so", **site}),
                  **{f"lib/arm64-v8a/lib{n}.so": "" for n in ("app", "flutter", "math", "good_one-x", "crypto_python", "python3.14")},
-                 "META-INF/androidx.core_core.version": "1.0", **more}
+                 assets + "assets/fonts/Inter.ttf": "", assets + "assets/fonts/Inter-OFL.txt": "", assets + "fonts/MaterialIcons-Regular.otf": "",
+                 "assets/libraries.txt": "androidx.core:core:1.18.0\nio.flutter:flutter_embedding_release:1.0.0-abc\n", **more}
         path = os.path.join(self.root, "app.apk")
         with open(path, "wb") as f:
             f.write(self.stored({n: t for n, t in files.items() if n not in without}))
@@ -210,15 +299,26 @@ class BuiltApp(unittest.TestCase):
         self.assertEqual(self.check(self.iphone()), "")
 
     def test_what_is_in_the_app_and_not_in_its_list(self):
-        for app, word in ((self.apk, "libnew.so"), (self.apk, "com.example"), (self.apk, "stranger")):
+        for word, more in {
+                "libnew.so": {"lib/arm64-v8a/libnew.so": ""},
+                "com.example:thing:1.0": {"assets/libraries.txt": "androidx.core:core:1.18.0\ncom.example:thing:1.0\n"},
+                "Fancy.ttf": {"assets/flutter_assets/packages/fancy/Fancy.ttf": ""},
+                "plain.otf": {"res/font/plain.otf": ""}}.items():
             with self.subTest(word):
-                more = {"libnew.so": {"lib/arm64-v8a/libnew.so": ""}, "com.example": {"META-INF/com.example_thing.version": "1"}}
-                site = {"stranger-2.0.dist-info/METADATA": ""} if word == "stranger" else {}
-                self.assertIn(word, self.check(app(more.get(word, {}), site)))
+                self.assertIn(word, self.check(self.apk(more)))
+        self.assertIn("stranger", self.check(self.apk(site={"stranger-2.0.dist-info/METADATA": ""})))
         self.assertIn("new", self.check(self.iphone(["new"])))
 
+    def test_an_android_app_that_does_not_say_its_libraries(self):
+        self.assertIn("libraries.txt", self.check(self.apk(without=["assets/libraries.txt"])))
+
+    def test_a_font_whose_licence_is_not_in_the_app(self):
+        self.assertIn("Inter-OFL.txt", self.check(self.apk(without=["assets/flutter_assets/assets/fonts/Inter-OFL.txt"])))
+        listed = [self.LISTED[0], [["good_one (Python)", "OpenSSL", "AndroidX"], "a text"]]
+        self.assertIn("Material Icons", self.check(self.apk(listed=listed)))
+
     def test_a_part_whose_line_is_gone_from_the_list(self):
-        self.assertIn("OpenSSL", self.check(self.apk(listed=[[["Python"], "Python's"], [["good_one (Python)", "AndroidX"], "a text"]])))
+        self.assertIn("OpenSSL", self.check(self.apk(listed=[[["Python"], "Python's"], [["good_one (Python)", "AndroidX", "Material Icons (Google)"], "a text"]])))
 
     def test_another_python_than_the_list_was_made_for(self):
         self.assertIn("Python", self.check(self.apk(listed=[[["Python"], "older"], self.LISTED[1]])))
