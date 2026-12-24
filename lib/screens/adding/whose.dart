@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../doses.dart' show justNow;
 import '../../engine/answer.dart';
 import '../../icon.dart';
 import '../../look.dart';
@@ -25,20 +26,45 @@ class Nobody extends Answer {}
 
 /// Asks for each lot, and none is chosen beforehand: the wrong person's records are hard to take apart again. It ends with
 /// the [Answer], or null when it's put off.
-class WhoseSheet extends StatelessWidget {
-  const WhoseSheet({super.key, required this.profiles, required this.names});
+///
+/// It comes by itself, over whatever the person is at: so for a moment it takes no tap, as that was meant for something else.
+class WhoseSheet extends StatefulWidget {
+  const WhoseSheet({super.key, required this.profiles, required this.names, required this.picked});
   final List<Profile> profiles;
 
   /// The files'.
   final List<String> names;
 
+  /// By the person, before the app was stopped; else another app sent them.
+  final bool picked;
+
+  @override
+  State<WhoseSheet> createState() => _WhoseSheetState();
+}
+
+class _WhoseSheetState extends State<WhoseSheet> {
   static const _most = 5;
+  bool _takes = false;
+  Timer? _soon;
+
+  @override
+  void initState() {
+    super.initState();
+    _soon = Timer(justNow, () => setState(() => _takes = true));
+  }
+
+  @override
+  void dispose() {
+    _soon?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     void say(Answer answer) => Navigator.pop(context, answer);
+    final WhoseSheet(:profiles, :names, :picked) = widget;
     final only = profiles.length == 1 ? profiles.single : null;
-    return SheetBody(
+    final sheet = SheetBody(
       only == null ? 'Whose records are these?' : "Add to ${only.name}'s records?",
       children: [
         Padding(
@@ -47,7 +73,7 @@ class WhoseSheet extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 4,
             children: [
-              Text('Sent by another app:', style: Theme.of(context).textTheme.bodySmall),
+              Text(picked ? 'You picked:' : 'Sent by another app:', style: Theme.of(context).textTheme.bodySmall),
               for (final name in names.take(_most)) Text(name),
               if (names.length > _most) Text('and ${names.length - _most} more'),
             ],
@@ -80,6 +106,7 @@ class WhoseSheet extends StatelessWidget {
         ),
       ],
     );
+    return AbsorbPointer(absorbing: !_takes, child: sheet);
   }
 }
 

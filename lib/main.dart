@@ -137,7 +137,14 @@ class _SanguityAppState extends State<SanguityApp> {
     _adding.begin();
     _opening.addListener(_closePages);
     _changes = Changes(widget.now); // after the opening: as the app comes back, that hands the time zone over first
-    _intake = Intake(_adding, _opening, widget.lock, _changes, File('${widget.folder}/reading.json'))..begin();
+    _intake = Intake(
+      _adding,
+      _opening,
+      widget.lock,
+      _changes,
+      File('${widget.folder}/reading.json'),
+      isNewProcess: widget.newProcess,
+    )..begin();
     _opening
       ..onZone = _changes.told
       ..begin();

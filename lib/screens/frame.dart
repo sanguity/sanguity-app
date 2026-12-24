@@ -390,11 +390,17 @@ class OpenPages extends NavigatorObserver {
       "A drag closes this sheet without asking: with a field it needs enableDrag: false, and no handle",
     );
     pages._unsaved.putIfAbsent(route, () => _Unsaved(() => pages._ask(route), route)).holds(field, it);
+    pages._tellTyped();
   }
 
   /// What's on top; null: the tabs.
   ValueListenable<Route<dynamic>?> get top => _top;
   final _top = ValueNotifier<Route<dynamic>?>(null);
+
+  /// Whether something typed anywhere over the tabs isn't saved.
+  ValueListenable<bool> get typed => _typed;
+  final _typed = ValueNotifier(false);
+  void _tellTyped() => _typed.value = _unsaved.values.any((it) => it.any);
 
   /// Of a dialog that says something a person has to read, whatever it came over.
   static const told = RouteSettings(name: 'told');
@@ -458,6 +464,7 @@ class OpenPages extends NavigatorObserver {
     _open.remove(route);
     _unsaved.remove(route);
     _top.value = _open.lastOrNull;
+    _tellTyped();
   }
 
   /// Now that [people] are there instead of [before], none once the records have closed: takes away whatever is about

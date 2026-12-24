@@ -56,11 +56,13 @@ class _ReviewBodyState extends State<ReviewBody> {
           children: [
             Text('Check before adding', style: small),
             Heading(it.headline ?? it.title),
+            Text(widget.one.title, style: small),
             Text('${it.title}$days'),
             if (it.already case final already?) Text(already),
           ],
         ),
         if (it.said case final said? when widget.saysWhy) Note(said),
+        if (it.hasUnknown) const Note(cantAskSaid),
         for (final first in [true, false])
           for (final ask in it.asks)
             if ((_must[ask.id] ??= ask.must) == first) AskCard(ask, widget.one, key: widget.keyOf(ask.id)),

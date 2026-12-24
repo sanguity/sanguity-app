@@ -81,6 +81,27 @@ extension AddTaps on WidgetTester {
     await later();
   }
 
+  /// Another app sends these, and the question whose they are is up and takes taps.
+  Future<void> sends(List<String> names) async {
+    world.send(names);
+    await asks();
+  }
+
+  /// The question about files is up, and takes taps.
+  Future<void> asks() async {
+    await pumpAndSettle();
+    await later();
+  }
+
+  /// The engine is opened anew, and has these people then.
+  Future<void> people(List<String> names) async {
+    world
+      ..data = Kept(world.data!.key, names)
+      ..openKey = null
+      ..tellAgain();
+    await moves();
+  }
+
   /// A tap, where something may go round and round.
   Future<void> pushes(String said) async {
     await ensureVisible(find.text(said).last);

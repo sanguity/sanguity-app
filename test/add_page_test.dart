@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
+import 'package:sanguity_app/imports.dart' show cantAskSaid;
 import 'package:sanguity_app/intake.dart';
 import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/phone/phone.dart';
@@ -60,7 +61,7 @@ void main() {
 
     adding.says['GET jobs/1/review'] = 'mychart.review';
     await tester.nextLook();
-    for (final said in ['Check before adding', '20 new records', 'Add 20 records', "Don't add"]) {
+    for (final said in ['Check before adding', 'MyChart.zip', '20 new records', 'Add 20 records', "Don't add"]) {
       expect(find.text(said), findsOneWidget, reason: said);
     }
     await tester.later();
@@ -76,7 +77,7 @@ void main() {
     world.asks = true;
     await tester.nextLook();
     await tester.pumpAndSettle();
-    expect(find.text('20 records added'), findsOneWidget);
+    expect([find.text('20 records added').evaluate().length, find.text('MyChart.zip').evaluate().length], [1, 1]);
     expect(find.textContaining("In Ben's records now."), findsOneWidget);
     expect(lists, 0); // no tab of them was open, and none is asked for that nobody sees
     await tester.pushes("See what's new");
@@ -202,11 +203,143 @@ void main() {
     testWidgets("one that can't be asked for offers to try again", (tester) async {
       await openAdding(tester, says: FakeAdding({'GET jobs/1/review': FakeAdding.lost}));
       await tester.pickFile();
-      await tester.pumpAndSettle();
+      expect(find.text('Try again'), findsNothing); // once or twice is nothing yet
+      await tester.nextLook();
+      await tester.nextLook();
       adding.says['GET jobs/1/review'] = 'mychart.review';
       await tester.pushes('Try again');
       expect(find.text('20 new records'), findsOneWidget);
     });
+  });
+
+  group('a look that fails', () {
+    testWidgets('is followed by another, also behind the line on the tabs', (tester) async {
+      await openAdding(tester);
+      await tester.pickFile();
+      await tester.back();
+      adding.says['GET jobs/1/review'] = FakeAdding.lost;
+      await tester.nextLook();
+      adding.says['GET jobs/1/review'] = 'mychart.review';
+      await tester.nextLook();
+      expect(find.text('Ready to check: MyChart.zip'), findsOneWidget);
+    });
+
+    testWidgets('by itself comes back from "Not there" too, but not where the records are damaged', (tester) async {
+      await openAdding(tester);
+      await tester.pickFile();
+      adding.says['GET jobs/1/review'] = FakeAdding.lost;
+      for (var i = 0; i < 3; i++) {
+        await tester.nextLook();
+      }
+      expect(find.text('Try again'), findsOneWidget);
+      adding.says['GET jobs/1/review'] = 'mychart.reading';
+      await tester.nextLook();
+      expect(find.text(nothingYet), findsOneWidget);
+      adding.says['GET jobs/1/review'] = (500, {'detail': 'Damaged.', 'damaged': true});
+      await tester.nextLook();
+      expect(find.text('Damaged.'), findsOneWidget);
+      final asked = adding.all('GET jobs/1/review').length;
+      await tester.nextLook();
+      expect(adding.all('GET jobs/1/review').length, asked);
+    });
+
+    testWidgets('as it is never answered: another one is asked, and the late one is dropped', (tester) async {
+      await openAdding(tester);
+      await tester.pickFile();
+      final late = adding.holds['GET jobs/1/review'] = Completer();
+      adding.says['GET jobs/1/review'] = 'mychart.review';
+      await tester.pump(const Duration(seconds: 1));
+      adding.holds.clear();
+      adding.says['GET jobs/1/review'] = 'partly.review';
+      await tester.pump(const Duration(seconds: 31));
+      await tester.nextLook();
+      expect(find.text('Add 3 records'), findsOneWidget);
+      late.complete();
+      await tester.moves();
+      expect(find.text('Add 3 records'), findsOneWidget);
+    });
+
+    testWidgets('an older one that comes after a newer one is dropped', (tester) async {
+      await openAdding(tester);
+      await tester.pickFile();
+      final late = adding.holds['GET jobs/1/review'] = Completer();
+      adding.says['GET jobs/1/review'] = 'mychart.review';
+      await tester.pump(const Duration(seconds: 1));
+      adding.holds.clear();
+      adding.says['GET jobs/1/review'] = 'partly.review';
+      await tester.tap(find.byTooltip('Back'));
+      await tester.moves();
+      await tester.pushes('Reading MyChart.zip'); // which asks at once
+      expect(find.text('Add 3 records'), findsOneWidget);
+      late.complete();
+      await tester.moves();
+      expect(find.text('Add 3 records'), findsOneWidget);
+    });
+
+    testWidgets('an answer from before the lock is dropped, also once it is open again', (tester) async {
+      await openAdding(tester);
+      await tester.pickFile();
+      final late = adding.holds['GET jobs/1/review'] = Completer();
+      adding.says['GET jobs/1/review'] = 'mychart.review';
+      await tester.pump(const Duration(seconds: 1));
+      adding.holds.clear();
+      adding.says['GET jobs/1/review'] = 'partly.review';
+      asker.answer = null;
+      await tester.awayFor(const Duration(hours: 1));
+      final next = adding.holds['GET jobs/1/review'] = Completer();
+      asker.answer = Asked.yes;
+      await tester.tap(find.text('Unlock'));
+      await tester.moves();
+      late.complete();
+      await tester.moves();
+      expect(find.text('Add 20 records'), findsNothing);
+      next.complete();
+      await tester.moves();
+      expect(find.text('Add 3 records'), findsOneWidget);
+    });
+  });
+
+  testWidgets('sent, and the answer to that lost: it is looked for among the imports', (tester) async {
+    await openAdding(tester, says: FakeAdding({'POST phone/add': FakeAdding.lost}));
+    adding.says['GET jobs'] = () => (
+      200,
+      [
+        {...answered('mychart.jobs.reading'), 'id': 7, 'created': DateTime.now().millisecondsSinceEpoch ~/ 1000},
+      ],
+    );
+    adding.says['GET jobs/7/review'] = 'mychart.review';
+    await tester.pickFile();
+    await tester.later();
+    expect([find.text('Add 20 records').evaluate().length, find.text(notReadSaid).evaluate()], [1, isEmpty]);
+  });
+
+  testWidgets('one that is over stays away, though an older list still has it', (tester) async {
+    await openAdding(tester);
+    final job = (recorded['mychart.jobs.waiting']!['answer'] as List).single as Map;
+    adding.says['POST phone/add'] = (202, {'id': job['id']});
+    adding.says['GET jobs/${job['id']}/review'] = 'mychart.review';
+    adding.says['POST jobs/${job['id']}/discard'] = 'mychart.discard';
+    await tester.pickFile();
+    await tester.later();
+    await tester.pushes("Don't add");
+    adding.says['GET jobs?state=preview'] = 'mychart.jobs.waiting';
+    await tester.pushes('Throw away');
+    await tester.awayFor(const Duration(hours: 1));
+    await tester.moves();
+    expect(find.textContaining('Ready to check'), findsNothing);
+  });
+
+  testWidgets('one without a number yet is not there twice', (tester) async {
+    await openAdding(tester);
+    final late = adding.holds['POST phone/add'] = Completer();
+    adding.says['GET jobs?state=preview'] = 'mychart.jobs.waiting';
+    await tester.pickFile();
+    await tester.back();
+    await tester.awayFor(const Duration(hours: 1));
+    await tester.moves();
+    expect(find.textContaining('MyChart.zip'), findsOneWidget);
+    late.complete();
+    await tester.moves();
   });
 
   group('stop', () {
@@ -268,6 +401,43 @@ void main() {
       await tester.nextLook();
       expect(find.text('20 records added'), findsOneWidget);
     });
+
+    testWidgets("that didn't work isn't told as stopped, and can be asked for again", (tester) async {
+      await openAdding(tester);
+      await tester.pickFile();
+      adding.says['POST stop'] = FakeAdding.lost;
+      await tester.pushes('Stop');
+      expect([find.text('Stopped').evaluate(), isOn(tester, 'Stop')], [isEmpty, isTrue]);
+      expect(find.text(notStoppedSaid), findsOneWidget);
+      adding.says['GET jobs/1/review'] = 'failed.unknown';
+      await tester.nextLook();
+      expect(find.text('Stopped'), findsNothing);
+    });
+
+    testWidgets('that is never answered can be asked for again after half a minute', (tester) async {
+      await openAdding(tester);
+      await tester.pickFile();
+      adding.holds['POST stop'] = Completer();
+      await tester.pushes('Stop');
+      expect(isOn(tester, 'Stopping…'), isFalse);
+      await tester.pump(const Duration(seconds: 31));
+      await tester.moves();
+      expect([isOn(tester, 'Stop'), find.text(notStoppedSaid).evaluate().length], [true, 1]);
+    });
+
+    testWidgets('while it stops, what was just read takes no tap', (tester) async {
+      await openAdding(tester);
+      await tester.pickFile();
+      adding.holds['POST stop'] = Completer();
+      adding.says['GET jobs/1/review'] = 'mychart.review';
+      final looks = adding.holds['GET jobs/1/review'] = Completer();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pushes('Stop');
+      looks.complete();
+      await tester.moves();
+      await tester.later();
+      expect(isOn(tester, 'Add 20 records'), isFalse);
+    });
   });
 
   group('copying', () {
@@ -284,6 +454,9 @@ void main() {
       world.copying.value = false;
       await tester.pumpAndSettle();
       expect(find.text('Copying…'), findsNothing);
+      expect(find.text(stoppedSaid), findsOneWidget);
+      await tester.pushes('OK');
+      expect(find.text(stoppedSaid), findsNothing);
     });
 
     testWidgets("what can't be copied is said, once", (tester) async {
@@ -432,6 +605,144 @@ void main() {
       expect(isOn(tester, 'Add 20 records'), isFalse);
       await tester.later();
       expect(isOn(tester, 'Add 20 records'), isTrue);
+    });
+
+    testWidgets('one that comes back as it was being saved, changed, says so; as it was, that nothing was added', (
+      tester,
+    ) async {
+      for (final (back, button, said) in [
+        ('partly.review', 'Add 3 records', changedSaid),
+        ('mychart.review', 'Add 20 records', notAddedSaid),
+      ]) {
+        await openAdding(tester);
+        await tester.toReview();
+        adding.says['POST jobs/1/add'] = adding.says['GET jobs/1/review'] = 'mychart.review.add';
+        await tester.pushes('Add 20 records');
+        adding.says['GET jobs/1/review'] = back;
+        await tester.nextLook();
+        expect([find.text(said).evaluate().length, find.text(button).evaluate().length], [1, 1], reason: back);
+      }
+    });
+
+    testWidgets('why it is back is in sight, however far down the page was, and read out', (tester) async {
+      tester.view.physicalSize = const Size(1080, 1920);
+      addTearDown(tester.view.reset);
+      for (final (answer, said) in <(Object, String)>[
+        ('mychart.old', changedSaid),
+        ((507, {'detail': 'The phone is full.'}), 'The phone is full.'),
+      ]) {
+        await openAdding(tester);
+        await tester.toReview(answer == 'mychart.old' ? 'export.review' : 'mychart.review');
+        await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -3000));
+        await tester.pumpAndSettle();
+        adding.says['POST jobs/1/add'] = answer;
+        await tester.pushes(answer == 'mychart.old' ? 'Add 14 records' : 'Add 20 records');
+        await tester.pumpAndSettle();
+        expect(find.text(said).hitTestable(), findsOneWidget);
+        final semantics = tester.ensureSemantics();
+        expect(tester.getSemantics(find.text(said)), isSemantics(isLiveRegion: true));
+        semantics.dispose();
+      }
+    });
+
+    testWidgets("one that couldn't be saved says so, though the app was locked or a look failed meanwhile", (
+      tester,
+    ) async {
+      for (final locks in [true, false]) {
+        await openAdding(tester);
+        await tester.toReview();
+        final late = adding.holds['POST jobs/1/add'] = Completer();
+        adding.says['POST jobs/1/add'] = (507, {'detail': 'The phone is full.'});
+        await tester.pushes('Add 20 records');
+        if (locks) {
+          asker.answer = null;
+          await tester.awayFor(const Duration(hours: 1));
+          late.complete();
+          await tester.moves();
+          asker.answer = Asked.yes;
+          await tester.tap(find.text('Unlock'));
+        } else {
+          adding.says['GET jobs/1/review'] = FakeAdding.lost;
+          late.complete();
+          await tester.moves();
+          adding.says['GET jobs/1/review'] = 'mychart.review';
+          await tester.nextLook();
+        }
+        await tester.moves();
+        expect(find.text('The phone is full.'), findsOneWidget, reason: 'locks: $locks');
+      }
+    });
+
+    testWidgets("a \"Throw away\" that's refused: how it is now is asked, and it isn't gone", (tester) async {
+      await openAdding(tester, says: FakeAdding({'POST jobs/1/discard': (409, {'detail': 'Not now.'})}));
+      await tester.toReview();
+      final asked = adding.all('GET jobs/1/review').length;
+      await tester.pushes("Don't add");
+      await tester.pushes('Throw away');
+      expect(adding.all('GET jobs/1/review').length, asked + 1);
+      expect([find.text('Not now.').evaluate().length, find.text('Add 20 records').evaluate().length], [1, 1]);
+    });
+
+    testWidgets('an answer to "Add" from before the lock is asked for again, though it is open by then', (tester) async {
+      await openAdding(tester);
+      await tester.toReview();
+      final late = adding.holds['POST jobs/1/add'] = Completer();
+      adding.says['POST jobs/1/add'] = 'mychart.review.saved';
+      await tester.pushes('Add 20 records');
+      asker.answer = null;
+      await tester.awayFor(const Duration(hours: 1));
+      asker.answer = Asked.yes;
+      await tester.tap(find.text('Unlock'));
+      await tester.moves();
+      final asked = adding.all('GET jobs/1/review').length;
+      adding.says['GET jobs/1/review'] = 'mychart.review.saved';
+      late.complete();
+      await tester.moves();
+      expect(adding.all('GET jobs/1/review').length, asked + 1);
+      expect(find.text('20 records added'), findsOneWidget);
+    });
+
+    testWidgets('thrown away while something else came over its page: the page closes', (tester) async {
+      await openAdding(tester, says: FakeAdding({'POST jobs/1/discard': 'mychart.discard'}));
+      await tester.toReview();
+      final late = adding.holds['POST jobs/1/discard'] = Completer();
+      await tester.pushes("Don't add");
+      await tester.pushes('Throw away');
+      world.send(['ada.pdf']);
+      await tester.moves();
+      expect(find.text("Add to Ben's records?"), findsOneWidget);
+      late.complete();
+      await tester.moves();
+      expect(find.text('Check before adding', skipOffstage: false), findsNothing);
+      expect(find.text('Sent to Sanguity: ada.pdf'), findsOneWidget); // which nobody answered
+    });
+
+    testWidgets("an answer once the page was left closes nothing else", (tester) async {
+      await openAdding(tester, says: FakeAdding({'POST jobs/1/discard': 'mychart.discard'}));
+      await tester.toReview();
+      final late = adding.holds['POST jobs/1/discard'] = Completer();
+      await tester.pushes("Don't add");
+      await tester.pushes('Throw away');
+      await tester.tap(find.byTooltip('Back'));
+      await tester.moves();
+      await tester.tap(find.byTooltip('Add records'));
+      await tester.moves();
+      late.complete();
+      await tester.moves();
+      expect(find.text('A file'), findsOneWidget);
+    });
+
+    testWidgets('a question in a way this version does not know: it is said, and nothing can be added', (tester) async {
+      final ask = (answered('name.review')['asks'] as List).single as Map;
+      for (final odd in [
+        {...ask, 'kind': 'slider'},
+        {...ask, 'options': <Object>[]},
+        {...ask, 'picked': 'something not listed'},
+      ]) {
+        await openAdding(tester);
+        await tester.toReview(but('name.review', {'asks': [odd]}));
+        expect([find.text(cantAskSaid).evaluate().length, isOn(tester, 'Add 1 record')], [1, false]);
+      }
     });
 
     testWidgets("one that was added already says so instead of adding it twice", (tester) async {

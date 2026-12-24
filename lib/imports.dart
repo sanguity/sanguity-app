@@ -7,6 +7,9 @@ import 'engine/answer.dart';
 import 'engine/engine.dart';
 import 'when.dart';
 
+/// Of a review with a question that isn't as this version knows them: what's saved would depend on what nobody saw.
+const cantAskSaid = "Something has to be asked about this file, and this version can't ask it. It can't be added.";
+
 /// How far one is, by the engine's names for it. In [nothing] there's nothing to add, or it was turned down.
 enum ReviewState { reading, review, nothing, saving, saved, failed }
 
@@ -21,7 +24,7 @@ typedef AskOption = ({String value, String said, bool own});
 
 /// What has to be said about a file, or can be.
 class Ask {
-  Ask(Json it)
+  Ask._(Json it)
     : id = it['id'] as String,
       said = it['said'] as String,
       why = it['why'] as String?,
@@ -37,6 +40,29 @@ class Ask {
         (false, final String value) => value,
         _ => throw const FormatException('Not an answer to it'),
       };
+
+  static const _known = {'id', 'said', 'why', 'must', 'many', 'options', 'picked'};
+
+  /// null: it isn't a question as this version knows them, so nobody could see all that an answer to it does.
+  static Ask? of(Json it) {
+    if (!it.keys.every(_known.contains)) return null;
+    final Ask ask;
+    try {
+      ask = Ask._(it);
+    } on TypeError {
+      return null;
+    } on FormatException {
+      return null;
+    }
+    final values = {for (final option in ask.options) option.value};
+    final isPickThere = switch (ask.picked) {
+      null => true,
+      final List<String> all => values.containsAll(all),
+      final one => values.contains(one),
+    };
+    return values.isNotEmpty && isPickThere ? ask : null;
+  }
+
   final String id, said;
   final String? why;
 
@@ -82,7 +108,8 @@ class Review {
         it['notes'],
         (one) => (open: one['open'] as bool, said: one['said'] as String, read: one['read'] as bool),
       ),
-      asks = readAll(it['asks'], Ask.new),
+      asks = [...readAll(it['asks'], Ask.of).nonNulls],
+      hasUnknown = readAll(it['asks'], Ask.of).contains(null),
       button = it['button'] as String?,
       canAdd = it['can_add'] as bool,
       said = it['said'] as String?,
@@ -101,6 +128,12 @@ class Review {
   final List<ReviewNote> notes;
 
   final List<Ask> asks;
+
+  /// Whether something is asked that this version can't show: then nothing may be added.
+  final bool hasUnknown;
+
+  /// Whether adding it has the file read again with the answers: so far the engine can tell nothing of its records.
+  bool get isReadAgain => asks.isNotEmpty && groups.isEmpty && later == null && from == null && to == null;
   final bool canAdd;
 
   /// Stands for all that's said and asked here: only what has this one is added.

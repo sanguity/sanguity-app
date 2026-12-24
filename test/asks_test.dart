@@ -207,6 +207,8 @@ void main() {
       await picks(tester, option(name, what));
       late.complete();
       await tester.moves();
+      await tester.nextLook();
+      await tester.nextLook();
       expect(find.byType(AskCard), findsNothing);
       adding.says[post] = keeps.first;
       adding.says['GET jobs/1/review'] = keeps.last;

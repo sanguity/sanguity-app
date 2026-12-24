@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../../adding.dart';
@@ -58,6 +59,7 @@ class AddingAroundState extends State<AddingAround> {
     super.initState();
     _intake.addListener(_soon);
     widget.pages.top.addListener(_soon);
+    widget.pages.typed.addListener(_soon);
     _soon();
   }
 
@@ -65,6 +67,7 @@ class AddingAroundState extends State<AddingAround> {
   void dispose() {
     _intake.removeListener(_soon);
     widget.pages.top.removeListener(_soon);
+    widget.pages.typed.removeListener(_soon);
     _later.dispose();
     super.dispose();
   }
@@ -87,9 +90,10 @@ class AddingAroundState extends State<AddingAround> {
     final Future<void> Function() next;
     if (_intake.takePicked() case final one?) {
       // (Where they went on to something else meanwhile, the tabs have a line of it)
-      if (widget.pages.top.value != null || one.profile.person != _shown.person) return;
+      if (!_fromPage && (widget.pages.top.value != null || one.profile.person != _shown.person)) return;
       return open(one);
     }
+    if (widget.pages.typed.value) return; // they're writing: once that's done with
     if (_intake.cutShort case final it?) {
       next = () => _sayCutShort(it);
     } else {
@@ -123,14 +127,14 @@ class AddingAroundState extends State<AddingAround> {
   );
 
   Future<void> _sayCutShort(CutShort it) async {
-    final said = it.said;
+    final said = it.said, whose = widget.profiles.length > 1 ? ', for ${it.profile.name}' : '';
     final again = await showDialog<bool>(
       context: context,
       routeSettings: OpenPages.told,
       builder: (context) => AlertDialog(
         scrollable: true,
-        title: it.title == null || said == null ? null : Text(it.title!),
-        content: Text(said ?? 'Sanguity stopped while it was reading ${it.title ?? 'a file'}. Nothing was saved.'),
+        title: it.title == null || said == null ? null : Text('${it.title!}$whose'),
+        content: Text(said ?? 'Sanguity stopped while it was reading ${it.title ?? 'a file'}${whose.replaceFirst(',', '')}. Nothing was saved.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Pick it again')),
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('OK')),
@@ -151,19 +155,22 @@ class AddingAroundState extends State<AddingAround> {
   }
 
   Future<void> _askWhose(FilesToAdd files) async {
+    final asked = _intake.people;
     final answer = await showModalBottomSheet<Answer>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
       routeSettings: OpenPages.everyone,
-      builder: (_) => WhoseSheet(profiles: widget.profiles, names: files.names),
+      builder: (_) => WhoseSheet(profiles: widget.profiles, names: files.names, picked: files.picked),
     );
     // Behind the lock nothing is offered: then it's asked again
     if (!mounted || _intake.adding.offered != files) return;
     switch (answer) {
       case null:
-        _later.value = files;
+        // Where the people are others by now it was taken away, not put off, and is asked anew
+        Set<(int, String)> all(List<Profile> profiles) => {for (final it in profiles) (it.person, it.name)};
+        if (setEquals(all(asked), all(_intake.people))) _later.value = files;
         return;
       case Nobody():
         return _intake.refuse();
@@ -222,7 +229,10 @@ class AddingAroundState extends State<AddingAround> {
     if (what == true && mounted) pick(profile);
   }
 
-  void pick(Profile profile) {
+  bool _fromPage = false; // what's picked was asked for on a page: its own then opens wherever that one was
+
+  void pick(Profile profile, {bool fromPage = false}) {
+    _fromPage = fromPage;
     if (_intake.pick(profile) || !_intake.isOpen) return;
     _intake.adding.offered is FilesToAdd ? ask() : unawaited(_say(stillCopyingSaid)); // sent ones go first
   }
@@ -238,7 +248,7 @@ class AddingAroundState extends State<AddingAround> {
         page: (profile) => AddPage(
           one,
           profile: profile,
-          pickAnother: () => pick(profile),
+          pickAnother: () => pick(profile, fromPage: true),
           seeLabs: () => _go(profile, () => widget.place.show(FrameTab.labs)),
           makeBackup: () => _go(profile, () => widget.place.open(MorePage.backups)),
         ),

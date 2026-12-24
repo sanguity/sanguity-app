@@ -54,6 +54,7 @@ class _AddingLinesState extends State<AddingLines> {
     if (!_adding.copying) {
       _copies?.cancel();
       _copies = null;
+      if (_stopped && _adding.offered == null) widget.intake.tell(widget.profile, stoppedSaid);
       if (_saysCopying) setState(() => _saysCopying = _stopped = false);
     } else {
       _copies ??= Timer(_moment, () => setState(() => _saysCopying = true));

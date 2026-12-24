@@ -42,6 +42,7 @@ class _AddPageState extends State<AddPage> {
   final _place = SamePlace();
   final _cards = <String, GlobalKey>{}; // the questions', by id
   Review? _drawn;
+  String? _line; // as drawn
 
   @override
   void dispose() {
@@ -145,6 +146,11 @@ class _AddPageState extends State<AddPage> {
       if (_one.lastAnswered case final id? when _drawn != null) _place.keep(_cards, id);
       _drawn = it;
     }
+    // It says why this isn't what they saw, or isn't added: nobody may miss it
+    if (_line != _one.line) {
+      _line = _one.line;
+      if (_line != null) WidgetsBinding.instance.addPostFrameCallback((_) => _place.hasClients ? _place.jumpTo(0) : null);
+    }
     // (with questions, what's in the way stands at the button; else it's no answer of theirs that's missing)
     final hasOpen = it != null && it.state == ReviewState.review && !it.canAdd && it.asks.any((ask) => ask.must);
     // What's on the screen now is what a tap adds
@@ -170,7 +176,7 @@ class _AddPageState extends State<AddPage> {
             ),
           FilledButton(
             onPressed: _one.takes ? () => unawaited(_one.save()) : null,
-            child: Text(step == AddStep.saving ? 'Adding…' : it.button ?? 'Add', textAlign: TextAlign.center),
+            child: Text(step == AddStep.saving && !it.isReadAgain ? 'Adding…' : it.button ?? 'Add', textAlign: TextAlign.center),
           ),
           TextButton(
             style: TextButton.styleFrom(minimumSize: const Size(64, 52)),
@@ -198,6 +204,7 @@ class _AddPageState extends State<AddPage> {
           ),
         ),
         Heading(it.headline ?? 'Added'),
+        Text(_one.title, style: Theme.of(context).textTheme.bodySmall),
         Text("In $who's records now. To take them out again: More, then Added files."),
         if (it.later case final later?) Text(later, style: Theme.of(context).textTheme.bodySmall),
         if (_one.asksBackup)

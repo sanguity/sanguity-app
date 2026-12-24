@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
+import 'package:sanguity_app/phone/phone.dart';
 
 import 'adding_app.dart';
 import 'fake_adding.dart';
@@ -109,6 +111,51 @@ void main() {
     await openAgain(tester);
     expect(told(), findsNothing);
     expect(find.text('Reading MyChart.zip'), findsOneWidget);
+  });
+
+  testWidgets('one the engine still takes in, as only the screen was closed: it is no stop, and is found later', (
+    tester,
+  ) async {
+    await openAdding(tester);
+    adding.holds['POST phone/add'] = Completer();
+    adding.says['GET jobs'] = (200, <Object>[]);
+    await tester.pickFile();
+    await openAgain(tester, restarts: false);
+    await tester.nextLook();
+    expect([told().evaluate(), noted().length], [isEmpty, 1]);
+    final its = {...answered('mychart.jobs.reading'), 'id': 1, 'created': (noted().single as Map)['at']};
+    adding.says
+      ..['GET jobs'] = (200, [its])
+      ..['GET jobs/1'] = (200, its);
+    await tester.nextLook();
+    expect([told().evaluate(), find.textContaining('Reading ').evaluate().length], [isEmpty, 1]);
+  });
+
+  testWidgets('it says whose file it was, where there are several people', (tester) async {
+    await openAdding(tester, names: ['Ben', 'Ada']);
+    await tester.sends(['MyChart.zip']);
+    await tester.pushes('Ada');
+    adding.says
+      ..['GET jobs/1'] = 'failed.interrupted.job'
+      ..['GET jobs/1/review'] = 'failed.interrupted';
+    await openAgain(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('MyChart.zip, for Ada'), findsOneWidget);
+  });
+
+  testWidgets('of what other records were at, before a backup took their place, nothing is said', (tester) async {
+    await openAdding(tester);
+    await tester.pickFile();
+    adding.says
+      ..['GET jobs/1'] = 'failed.interrupted.job'
+      ..['GET jobs/1/review'] = 'failed.interrupted';
+    world.keys = KeyNone();
+    await openAgain(tester);
+    await tester.pushes('I have a backup');
+    await tester.pushes('Use the backup');
+    await tester.pumpAndSettle();
+    expect(find.text('Records kept on this phone'), findsOneWidget);
+    expect([told().evaluate(), noted()], [isEmpty, isEmpty]);
   });
 
   testWidgets('nothing of it is said while the app is locked', (tester) async {
