@@ -163,6 +163,7 @@ class _ShownLab extends ShownPages<Lab> {
   /// Why the span last chosen isn't there. The one before it still is.
   String? get spanBroken => _spanBroken;
   String? _spanBroken;
+  int? _brokenAt; // which question it was
 
   @override
   Future<Lab> first() => _labs.lab(_key, span);
@@ -191,10 +192,14 @@ class _ShownLab extends ShownPages<Lab> {
       _span = before.span; // for another try too
       if (!_isOld) {
         _spanBroken = broken.said;
+        _brokenAt = asked;
         return super.put(before, null);
       }
     }
-    if (now != null) _isOld = false;
+    if (now != null) {
+      _isOld = false;
+      if (asked != _brokenAt) _spanBroken = null; // (a next page is still the same question)
+    }
     super.put(now, broken);
   }
 }
@@ -215,15 +220,21 @@ class _Gone extends StatelessWidget {
   );
 }
 
-/// What leads, and the other of its day right under it, where a flagged one is as large: neither is ever further down. Under
-/// long words it would be, so a flagged one is then over them.
+/// What leads, and right under it the other result the engine gives with it, as large where it's flagged. Long words would
+/// push that far down, so a flagged one of the same day is then over them.
 class _Top extends StatelessWidget {
   const _Top(this.lab);
   final Lab lab;
 
   @override
   Widget build(BuildContext context) {
-    final beside = lab.beside, isOver = beside?.value.flag != null && _LatestWords.isLong(lab.latest.value);
+    final beside = lab.beside, latest = lab.latest.value;
+    final isOver =
+        beside != null &&
+        beside.value.flag != null &&
+        beside.value.isoDay == latest.isoDay && // an older one never comes before the latest
+        _LatestWords.isLong(latest) &&
+        !_LatestWords.isLong(beside.value);
     final other = beside == null ? null : _LatestWords(beside, isLarge: beside.value.flag != null);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
