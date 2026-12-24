@@ -98,7 +98,7 @@ class Doses {
         try {
           return await write();
         } on EngineRefused catch (e) {
-          if (e.status != 503 || waited.elapsed.inMinutes >= 5) rethrow;
+          if (e.status != 503 || waited.elapsed.inMinutes >= 30) rethrow;
           _refused++;
         }
       }
