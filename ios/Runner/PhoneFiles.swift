@@ -45,14 +45,10 @@ final class PhoneFiles: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentati
   }
 
   private func show(_ picker: UIDocumentPickerViewController) {
-    let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
-    var top = (windows.first { $0.isKeyWindow } ?? windows.first)?.rootViewController
-    while let above = top?.presentedViewController, !above.isBeingDismissed { top = above }
     picker.delegate = self
     picker.presentationController?.delegate = self
     sheet = picker
-    top?.present(picker, animated: true)
-    if picker.presentingViewController == nil { finish(nil) }  // it won't be shown, so nothing would ever answer
+    if !present(picker) { finish(nil) }
   }
 
   func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
@@ -89,6 +85,15 @@ final class PhoneFiles: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentati
     self.asked = nil
     if let done { asked.answer(done) } else { asked.answer(failed) }
   }
+}
+
+/// Shows the sheet over whatever is in front. False if it won't be shown, so that nothing would ever answer.
+func present(_ sheet: UIViewController) -> Bool {
+  let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
+  var top = (windows.first { $0.isKeyWindow } ?? windows.first)?.rootViewController
+  while let above = top?.presentedViewController, !above.isBeingDismissed { top = above }
+  top?.present(sheet, animated: true)
+  return sheet.presentingViewController != nil
 }
 
 /// All a failure ever says: an error's own words may hold a path.

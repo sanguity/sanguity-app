@@ -7,6 +7,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:flutter/services.dart';
 
 import '../engine/engine.dart' show failedSaid, tooSlowSaid;
@@ -18,6 +19,13 @@ const keepSaid =
     "Your phone couldn't keep the key to your records, so nothing was changed. Try again, and if that doesn't help, "
     'restart your phone.';
 const issuesSaid = "Your phone couldn't open the page. You can find it at github.com/sanguity/sanguity-app/issues.";
+const copySaid = "Sanguity couldn't copy that. Try again, or choose another copy.";
+const noRoomSaid = "There isn't enough room on this phone to copy that. Make some room, then try again.";
+const stillCopyingSaid = 'Sanguity is still copying other files. Wait a moment, then try again.';
+const droppedSaid = 'Too many files were waiting, so some that were sent to Sanguity were left out. Send them again.';
+const noFileSaid = 'What was sent to Sanguity has no file in it.';
+const tooBigSaid = "That's more than Sanguity can take at once. Choose fewer files, or smaller ones.";
+const tooManySaid = 'Sanguity takes up to 500 files at once. Choose fewer.';
 
 /// What came of reading the key.
 sealed class KeyRead {}
@@ -49,6 +57,22 @@ abstract interface class Phone {
   /// The phone's file picker; a copy of the file picked is put at [to], whole or not at all. Otherwise as [saveFile].
   Future<bool> pickFile(String to);
 
+  /// The phone's file picker, for the files to add, several at once: copies of them, all whole. Null when nothing was
+  /// picked, or the copying was stopped. [TooBig] when they have more than [most] bytes together or are too many, and
+  /// [CopyFailed] for anything else, also while others are being copied: nothing was copied then.
+  Future<Copied?> pickToAdd({required int most});
+
+  /// Files other apps send, one event for what one of them sent together, copied as by [pickToAdd]; and as errors why that
+  /// didn't work. What's sent waits on the phone while nobody listens or the listening is paused. What was picked just as
+  /// Android ended the app comes here too. One listener at a time.
+  Stream<Copied> sent({required int most});
+
+  /// Whether files are being copied, for either. It can take long: another app may be fetching them.
+  ValueListenable<bool> get copying;
+
+  /// Ends it, whatever the other app does.
+  Future<void> stopCopying();
+
   /// Since the phone was started, its sleep included. Nobody can set it, as they can the time of day.
   Future<Duration> sinceStart();
 
@@ -71,6 +95,50 @@ class PhoneFailed implements Exception {
   /// For the person to read.
   final String said;
 }
+
+/// Files copied for the app.
+class Copied {
+  Copied(this.folder, this.names, {required this.picked});
+
+  /// Its name in the app's sanguity/tmp. No other lot has the same, and nothing else is in it but the files: 0, 1, …
+  final String folder;
+
+  /// In that order, as [nameOf] leaves them.
+  final List<String> names;
+
+  /// By the person in the picker; else another app sent them.
+  final bool picked;
+}
+
+/// They're more than may be added at once.
+class TooBig extends PhoneFailed {
+  TooBig(super.said);
+}
+
+/// They couldn't be copied, and nothing is left of them.
+class CopyFailed extends PhoneFailed {
+  CopyFailed(super.said);
+}
+
+/// A file's name, of what another app says that it is, which may be anything: its last part, without what isn't seen or
+/// turns the letters around it about. At most 200 letters, of which its ending stays; "File" when nothing is left.
+String nameOf(Object? told) {
+  if (told is! String) return _noName;
+  final name = told.replaceAll(_unseen, '').split(RegExp(r'[/\\]')).last.trim();
+  if (name.isEmpty || name == '.' || name == '..') return _noName;
+  final letters = name.runes.toList();
+  if (letters.length <= _mostLetters) return name;
+  final dot = letters.lastIndexOf(0x2e), ending = dot > letters.length - _mostEnding ? letters.sublist(dot) : <int>[];
+  return String.fromCharCodes([...letters.take(_mostLetters - ending.length), ...ending]);
+}
+
+const _noName = 'File', _mostLetters = 200, _mostEnding = 12;
+
+/// Controls, ends of lines, half letters, and marks for the direction of writing or with no width.
+final _unseen = RegExp(
+  r'[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u{61c}\u{200b}\u{200e}\u{200f}\u{202a}-\u{202e}\u{2060}-\u{206f}\u{feff}\u{fff9}-\u{fffb}\u{e0000}-\u{e007f}]',
+  unicode: true,
+);
 
 /// A new key to the records: 32 bytes from the phone's own source of secrets.
 String newKey() {
@@ -127,6 +195,99 @@ class RealPhone implements Phone {
       await _ask<bool>('pickFile', {'to': to}, pickSaid) ?? (throw PhoneFailed(pickSaid));
 
   @override
+  Future<Copied?> pickToAdd({required int most}) async {
+    try {
+      return await _copied('pickToAdd', most);
+    } on _Nothing catch (e) {
+      return e.busy ? throw CopyFailed(stillCopyingSaid) : null;
+    }
+  }
+
+  @override
+  Stream<Copied> sent({required int most}) {
+    late final StreamController<Copied> to;
+    var looks = false;
+    Future<void> look() async {
+      if (looks) return;
+      looks = true;
+      while (to.hasListener && !to.isPaused) {
+        try {
+          final came = await _copied('takeSent', most);
+          if (came == null) break;
+          to.add(came);
+        } on _Nothing catch (e) {
+          if (e.busy) break; // the phone says so when it's free again
+        } on PhoneFailed catch (e) {
+          to.addError(e);
+          if (e is _Broken) break; // or it would go on for ever
+        }
+      }
+      looks = false;
+    }
+
+    // At once, so that a listener that pauses at one keeps the next from being copied
+    to = StreamController(sync: true, onListen: () => _look = look, onResume: look, onCancel: () => _look = null);
+    return to.stream;
+  }
+
+  @override
+  ValueListenable<bool> get copying => _copying;
+
+  @override
+  Future<void> stopCopying() async {
+    try {
+      await _channel.invokeMethod<void>('stopCopying');
+    } catch (_) {} // there's nobody who copies either
+  }
+
+  static final _aLot = RegExp(r'^adding-[0-9a-fA-F-]{36}$');
+  static final _copying = ValueNotifier(false);
+  static int _copies = 0; // the calls that wait for an answer
+  static void Function()? _lookNow; // for what was sent
+
+  static set _look(void Function()? look) {
+    _lookNow = look;
+    _hear();
+    look?.call();
+  }
+
+  /// What the phone says by itself: that something was sent, and that a file is being copied.
+  static void _hear() => _channel.setMethodCallHandler((call) async {
+    if (call.method == 'sent') _lookNow?.call();
+    if (call.method == 'copying' && _copies > 0) _copying.value = true;
+  });
+
+  /// What the phone copied; null when there's nothing. [_Nothing] when it was stopped, or something else goes on.
+  static Future<Copied?> _copied(String what, int most) async {
+    _hear();
+    _copies++;
+    try {
+      return switch (await _channel.invokeMethod<Object?>(what, {'most': most})) {
+        null => null,
+        {'folder': final String folder, 'names': final List<Object?> names, 'picked': final bool picked}
+            when _aLot.hasMatch(folder) =>
+          Copied(folder, names.map(nameOf).toList(), picked: picked),
+        _ => throw _Broken(copySaid),
+      };
+    } on PlatformException catch (e) {
+      throw switch (e.code) {
+        'stopped' => _Nothing(busy: false),
+        'busy' => _Nothing(busy: true),
+        'big' => TooBig(tooBigSaid),
+        'many' => TooBig(tooManySaid),
+        'room' => CopyFailed(noRoomSaid),
+        'none' => CopyFailed(noFileSaid),
+        'dropped' => CopyFailed(droppedSaid),
+        _ => CopyFailed(copySaid),
+      };
+    } catch (_) {
+      throw _Broken(copySaid);
+    } finally {
+      if (--_copies == 0) _copying.value = false;
+    }
+  }
+
+  @override
   Future<Duration> sinceStart() async => Duration(milliseconds: (await _channel.invokeMethod<int>('sinceStart'))!);
 
   @override
@@ -165,6 +326,18 @@ class RealPhone implements Phone {
       throw PhoneFailed(e is TimeoutException ? late ?? said : said);
     }
   }
+}
+
+class _Nothing implements Exception {
+  _Nothing({required this.busy});
+
+  /// Whether that's because something else goes on, and not because it was stopped.
+  final bool busy;
+}
+
+/// The phone's side didn't answer as it should, and won't the next time either.
+class _Broken extends CopyFailed {
+  _Broken(super.said);
 }
 
 bool _isKey(String text) {

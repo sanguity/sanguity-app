@@ -19,6 +19,10 @@ their key isn't there. It alone makes a key, keeps one, or has a backup brought 
 `lib/backup.dart` makes a backup: one file, saved where the person wants it, that opens on its own, or only with a password
 if they add one. It says at its top when a backup counts as saved, and how long the password is on the screen's side.
 
+`lib/adding.dart` holds the files a person picks, or sends from another app, until a screen takes them: with the lock open,
+and once. Another app may say anything of what it sends, so on both phones only the bytes are copied, up to a limit.
+`testdata/kinds.json` has the kinds of files other apps can send: those the engine reads, which a test compares.
+
 On Android, a person's files are to be read in a process of its own that Android walls off from the records, the key and the
 network, a new one for each job (`android/app/src/main/kotlin/com/sanguity/app/Reader.kt`). The engine's Python asks for it
 (`python/phone_host/android_reader.py`), and `python/reader_start.py` is where it starts. Its Python lies loose in the app's
@@ -92,6 +96,7 @@ It doesn't see:
 ```bash
 flutter analyze
 flutter test
+bash scripts/test_kotlin.sh              # needs kotlinc and java
 bash scripts/fetch_engine.sh             # once, and when engine.txt changes
 uv run --no-project --python 3.14 --with-requirements python/requirements.txt --with pyyaml==6.0.5 python -m unittest discover -s python/tests
 ```
@@ -111,13 +116,14 @@ bash scripts/test_iphone.sh                                                     
 
 `test_android_backup.sh` uses the release app as a person does, by what the screen says and by taps: the lock with a PIN, a
 backup through Android's own file sheets, everything wiped and brought back, and the app ended at bad moments. That a backup
-file cut short is refused as damaged isn't tried on a phone, only in the engine's own tests. The script needs an emulator
-without Google Play. For another Android, 9 for example:
+file cut short is refused as damaged isn't tried on a phone, only in the engine's own tests. `test_android.sh` also sends
+the app files from another one (`scripts/sender/`). Both need an emulator without Google Play. For another Android, 9 for
+example:
 `gh workflow run check.yml --ref <branch> -f api-level=28`.
 
 `test_android_reader.sh` tries the wall around the reader, from inside it, in the release app: its check is a package of its
 own that Android runs inside the app (`scripts/reader_check/`), so the app has no way in for it. GitHub runs it on the app
-bundle too, installed in several packages as Google Play does. Both scripts run on another Android with the line above.
+bundle too, installed in several packages as Google Play does. All three run on another Android with the line above.
 
 On the iPhone nothing can tap the system's own screens, so two parts of the app are replaced there, in the tests' code only:
 the file sheets by a copy to and from the app's folder, and the lock's prompt by a yes. The lock itself is in the pictures the
