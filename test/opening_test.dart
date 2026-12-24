@@ -1008,4 +1008,29 @@ void main() {
     await pumpEventQueue();
     expect(opening.stage, isA<KeyUnread>());
   });
+
+  test('words are read only while the app is on the screen, a question of the phone\'s over it or not', () async {
+    holds(['Zoë']);
+    await opens();
+    expect(world.readsWords, isEmpty); // it reads as it opens
+    await appIs(AppLifecycleState.inactive);
+    await pumpEventQueue();
+    expect(world.readsWords, isEmpty);
+    await appIs(AppLifecycleState.paused);
+    await pumpEventQueue();
+    expect(world.readsWords, [false]);
+    await appIs(AppLifecycleState.resumed);
+    await pumpEventQueue();
+    expect(world.readsWords, [false, true]);
+  });
+
+  test('begun in the background, it reads none until the app is on the screen', () async {
+    holds(['Zoë']);
+    await appIs(AppLifecycleState.paused);
+    await opens();
+    expect(world.readsWords, everyElement(isFalse));
+    await appIs(AppLifecycleState.resumed);
+    await pumpEventQueue();
+    expect(world.readsWords, anyOf(isEmpty, predicate((List<bool> it) => it.last, "ends as read")));
+  });
 }

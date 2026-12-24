@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fails unless the app asks for exactly its five permissions, none of them the internet, doesn't look for apps
+# Fails unless the app asks for exactly its six permissions, none of them the internet or the microphone, doesn't look for apps
 # to hand selected text to, lets other apps reach only its screen and what takes the files they send, keeps its data out of
 # Android's backups, and has the reader for a person's files: walled off, with its Python, and without the check that runs
 # inside the app or its jobs (scripts/reader_check/). And unless its list of licences has all that's in it.
@@ -7,8 +7,10 @@
 set -euo pipefail
 apk=${1:?Usage: $0 <apk>}
 # The phone's own lock, by its new name and its old one, and word of a restart, to set the reminders again: Android asks the
-# person nothing for these. It asks them for the notifications. The last AndroidX adds; only the app itself can use it
+# person nothing for these. It asks them for the notifications, and for the
+# camera once they scan a page. The last AndroidX adds; only the app itself can use it
 allowed=$(sort <<'NAMES'
+android.permission.CAMERA
 android.permission.POST_NOTIFICATIONS
 android.permission.RECEIVE_BOOT_COMPLETED
 android.permission.USE_BIOMETRIC

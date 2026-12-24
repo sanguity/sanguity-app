@@ -40,6 +40,13 @@ package, put there by the build (`scripts/pack_reader.py`), and it goes by the p
 If it can't start, nothing is read. An iPhone allows no other process, so there it's a thread of the engine's
 (`python/phone_host/reading.py`).
 
+A paper is scanned with the camera (`lib/scanning.dart`, `lib/screens/scan_screen.dart`, `lib/screens/pages_screen.dart`). On
+Android the app has its own page for it, with a frame that the photo is cut to; an iPhone has one that finds the edges itself
+(`ios/Runner/PageCamera.swift`). The pages are kept in the app's own folder, never in the phone's gallery, and go once they're
+saved or thrown away, or as the app starts again. The app opens only the photos it has just taken itself. Saved, they're one
+document, whose words the engine reads for the search while the app is on the screen; it takes no value out of them. The tests go
+by `testdata/scans.json`, which `scripts/make_scan_answers.py` makes.
+
 `lib/look.dart` has the look: every colour, size of text and corner. `lib/screens/frame.dart` is what's around the records:
 whose they are, and the five tabs. `uv run scripts/make_look.py` makes the icons, the launcher's too, from `assets/icons/`.
 
@@ -88,10 +95,13 @@ So three things guard the records:
   reset it. Without the file nothing brings the records back from a lost phone.
 
 Android 9 and up, iOS 15 and up. The Android app people install has no internet permission, only the two for the phone's
-lock, one to show reminders, which Android 13 and up asks about once the first is turned on, and one to hear of a restart and
-set them again. It keeps its data out of Android's backups and its transfers to a new phone; `scripts/check_apk.sh <apk>`
-checks all of that, that other apps can only open the app and send it files, that the reader of files is walled off, and that
-the licence of every part is in the app.
+lock, one to show reminders, which Android 13 and up asks about once the first is turned on, one to hear of a restart and
+set them again, and one for the camera, which Android asks about the first time a page is scanned. What the camera's package
+wants beyond that, the microphone among it, is taken out again. An iPhone scans on a page of Apple's own: Flutter's `camera`
+isn't used, as it brings its iPhone side, which can record sound; `scripts/check_iphone.py` fails if that comes in. The app
+keeps its data out of Android's backups and its transfers to a new phone; `scripts/check_apk.sh <apk>` checks all of that,
+that other apps can only open the app and send it files, that the reader of files is walled off, and that the licence of
+every part is in the app.
 
 More, About Sanguity has the versions, the license, the licenses of the parts, and the way to report a problem: the
 phone's browser opens one page, which only the phone's own code names, and the app sends nothing. With an engine that has
@@ -155,13 +165,13 @@ uv run --no-project --python 3.14 --with-requirements python/requirements.txt py
 uv run --no-project --python 3.14 --with-requirements python/requirements.txt --with pyyaml==6.0.5 python -m unittest discover -s python/tests
 ```
 
-`android/gradlew -p android :app:testDebugUnitTest` runs the Kotlin tests of the reminders, once the Android app was built.
+`android/gradlew -p android :app:testDebugUnitTest` runs the Kotlin tests of the reminders and of a photo's cut, once the Android app was built.
 
-The widget tests of the Overview, the Timeline, Medications, adding files, typing in and More go by what the engine itself answered
-(`testdata/overview.json`, `testdata/timeline.json`, `testdata/medications.json`, `testdata/adding.json`, `testdata/typing.json`,
-`testdata/more.json`). When `engine.txt` changes, `scripts/make_overview_answers.py`, `scripts/make_timeline_answers.py`,
-`scripts/make_med_answers.py`, `scripts/make_add_answers.py`, `scripts/make_type_answers.py` and `scripts/make_more_answers.py` ask it
-anew; their first lines say how.
+The widget tests of the Overview, the Timeline, Medications, adding files, typing in, scanning and More go by what the engine
+itself answered (`testdata/overview.json`, `testdata/timeline.json`, `testdata/medications.json`, `testdata/adding.json`,
+`testdata/typing.json`, `testdata/scans.json`, `testdata/more.json`). When `engine.txt` changes, `scripts/make_overview_answers.py`,
+`scripts/make_timeline_answers.py`, `scripts/make_med_answers.py`, `scripts/make_add_answers.py`, `scripts/make_type_answers.py`,
+`scripts/make_scan_answers.py` and `scripts/make_more_answers.py` ask it anew; their first lines say how.
 
 To see the screens without a phone: `PICTURES=<folder> flutter test test/pictures.dart` puts a picture of each in the folder.
 

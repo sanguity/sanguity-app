@@ -360,6 +360,7 @@ class BuiltApp(unittest.TestCase):
         for word, more in {
                 "libnew.so": {"lib/arm64-v8a/libnew.so": ""},
                 "com.example:thing:1.0": {"assets/libraries.txt": "androidx.core:core:1.18.0\ncom.example:thing:1.0\n"},
+                "com.google.mlkit:common:18.0": {"assets/libraries.txt": "androidx.core:core:1.18.0\ncom.google.mlkit:common:18.0\n"},
                 "Fancy.ttf": {"assets/flutter_assets/packages/fancy/Fancy.ttf": ""},
                 "plain.otf": {"res/font/plain.otf": ""}}.items():
             with self.subTest(word):

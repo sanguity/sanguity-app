@@ -9,6 +9,7 @@ import check_iphone   # noqa: E402
 ARM64, X86_64 = 0x0100000C, 0x01000007
 FILES, DISK, BOOT = (check_iphone.APPLE + kind for kind in ("FileTimestamp", "DiskSpace", "SystemBootTime"))
 OURS = {FILES: ["C617.1"], DISK: ["E174.1"], BOOT: ["35F9.1"]}
+ASKS = {"NSCameraUsageDescription": "To scan", "NSFaceIDUsageDescription": "To unlock"}
 PYTHONS = ("_fstat", "_statfs", "_mach_absolute_time")
 
 
@@ -54,7 +55,7 @@ class App(unittest.TestCase):
         self.app = os.path.join(folder.name, "Runner.app")
         self.write("Runner", binary(["_lstat"]))
         self.plist("Info.plist", CFBundleIdentifier="com.sanguity.app", CFBundleExecutable="Runner",
-                   MinimumOSVersion="15.0", ITSAppUsesNonExemptEncryption=False)
+                   MinimumOSVersion="15.0", ITSAppUsesNonExemptEncryption=False, **ASKS)
         self.plist("PrivacyInfo.xcprivacy", **privacy(OURS))
         self.framework("Python", binary(PYTHONS), OURS)
         self.framework("_json", binary(ios=(13, 0), old=True))
@@ -92,6 +93,31 @@ class App(unittest.TestCase):
 
     def test_a_whole_app_passes(self):
         self.assertEqual(self.wrong(), [])
+
+    def test_what_the_app_may_ask_for(self):
+        whole = {"CFBundleIdentifier": "com.sanguity.app", "CFBundleExecutable": "Runner", "MinimumOSVersion": "15.0",
+                 "ITSAppUsesNonExemptEncryption": False}
+        self.plist("Info.plist", **whole, **ASKS, NSMicrophoneUsageDescription="Why?")
+        self.tells("NSMicrophoneUsageDescription")
+        self.plist("Info.plist", **whole, NSFaceIDUsageDescription="To unlock")
+        self.tells("NSCameraUsageDescription")
+
+    def test_sound_it_could_record(self):
+        for name in ("_AVMediaTypeAudio", "_OBJC_CLASS_$_AVAudioSession", "_OBJC_CLASS_$_AVAudioRecorder", "_AVAudioSessionCategoryRecord"):
+            self.write("Runner", binary(["_lstat", name, "_AVMediaTypeVideo", "_OBJC_CLASS_$_AVCaptureDevice"]))
+            self.tells("Runner", name, "sound")
+        self.write("Runner", binary(["_lstat", "_AVMediaTypeVideo", "_OBJC_CLASS_$_AVCaptureDevice"]))
+        self.assertEqual(self.wrong(), [])
+        self.framework("Flutter", binary(["_OBJC_CLASS_$_AVAudioSession"]))   # Flutter's own: not ours to change
+        self.assertEqual(self.wrong(), [])
+
+    def test_the_camera_package_for_the_iphone(self):
+        self.framework("camera_avfoundation", binary())
+        self.tells("camera_avfoundation.framework")
+
+    def test_the_files_of_the_camera_package_for_the_iphone(self):   # its program is in the app's own then
+        self.write("camera_avfoundation_camera_avfoundation.bundle/Info.plist", b"words")
+        self.tells("camera_avfoundation")
 
     def test_a_use_without_a_reason(self):
         self.framework("extra", binary(["_fstat"]))
@@ -189,7 +215,8 @@ class App(unittest.TestCase):
         self.tells("Runner", "XCTest")
 
     def test_the_answer_on_encryption(self):
-        self.plist("Info.plist", CFBundleIdentifier="com.sanguity.app", CFBundleExecutable="Runner", MinimumOSVersion="15.0")
+        self.plist("Info.plist", CFBundleIdentifier="com.sanguity.app", CFBundleExecutable="Runner", MinimumOSVersion="15.0",
+                   **ASKS)
         self.tells("ITSAppUsesNonExemptEncryption")
 
     def test_something_it_cannot_read_is_told(self):

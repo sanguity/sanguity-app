@@ -1,13 +1,13 @@
-/// What only the phone itself can do: keep the key to the records, open its file sheets, tell a time nobody can set, its
-/// time zone and what it is, and open its browser at one page.
-/// The other side is PhoneKey and PhoneFiles, in Kotlin and in Swift.
+/// What only the phone itself can do: keep the key to the records, open its file sheets, make a page of a photo, tell a time
+/// nobody can set, its time zone and what it is, and open its browser at one page and its settings.
+/// The other side is PhoneKey, PhoneFiles and PagePhoto, in Kotlin and in Swift.
 library;
 
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
+import 'package:flutter/foundation.dart' show TargetPlatform, ValueListenable, ValueNotifier, defaultTargetPlatform;
 import 'package:flutter/services.dart';
 
 import '../engine/engine.dart' show failedSaid, tooSlowSaid;
@@ -28,6 +28,16 @@ const tooBigSaid = "That's more than Sanguity can take at once. Choose fewer fil
 const tooManySaid = 'Sanguity takes up to 500 files at once. Choose fewer.';
 
 const browserSaid = "Your phone couldn't open the page in a browser.";
+
+const cameraOffSaid =
+    "Sanguity isn't allowed to use the camera. You can change that in your phone's settings, or add a file instead.";
+const cameraSaid = "The camera didn't start. Try again, or add a file instead.";
+const noCameraSaid = 'Sanguity found no camera on this phone. You can add a file instead.';
+const noLightSaid = "The light couldn't be turned on.";
+const photoSaid = "That picture didn't come out. Take it again.";
+const noRoomForPhotoSaid =
+    "There isn't enough room on this phone for another page. Make some room, then take it again.";
+const settingsSaid = "Your phone couldn't open its settings. Open them yourself, and look for Sanguity there.";
 
 /// What came of reading the key.
 sealed class KeyRead {}
@@ -75,6 +85,28 @@ abstract interface class Phone {
   /// Ends it, whatever the other app does.
   Future<void> stopCopying();
 
+  /// Whether the phone has a page of its own for scanning paper, and [scanPages] opens it: an iPhone does.
+  bool get scansItself;
+
+  /// Has the phone scan paper on that page. The pages are then at [folder], a new one, as 0, 1, … (plain JPEGs, their longest
+  /// side [pageSide] at most); how many there are, or null when the person left it. [CameraOff] or [PhoneFailed] else, and then
+  /// nothing is there.
+  Future<int?> scanPages(String folder);
+
+  /// Whether what [scanPages] shows is out of sight, as it lies over the app's own lock: it's kept as it is.
+  Future<void> hideScan({required bool hidden});
+
+  /// Makes a page of the [photo] a camera just took, as [scanPages] leaves one: its [part], in fractions of the photo as it's
+  /// seen, in a new file [to]. Whole or not at all, and the photo is gone whatever comes of it. [PhoneFailed] when it can't.
+  Future<void> cutPage(String photo, String to, {required Rect part});
+
+  /// Whether there's room for another page: asked where the camera couldn't make a photo, as it doesn't say why. Yes where the
+  /// phone doesn't say.
+  Future<bool> hasRoomForPage();
+
+  /// Opens the phone's settings where they're about this app.
+  Future<void> openSettings();
+
   /// Since the phone was started, its sleep included. Nobody can set it, as they can the time of day.
   Future<Duration> sinceStart();
 
@@ -104,6 +136,14 @@ class PhoneFailed implements Exception {
   /// For the person to read.
   final String said;
 }
+
+/// The camera isn't to be used: the person said so, or the phone does.
+class CameraOff extends PhoneFailed {
+  CameraOff() : super(cameraOffSaid);
+}
+
+/// The longest side of a scanned page, in pixels, and how good its JPEG is, of 100.
+const pageSide = 3000, pageQuality = 85;
 
 /// Files copied for the app.
 class Copied {
@@ -295,6 +335,45 @@ class RealPhone implements Phone {
       if (--_copies == 0) _copying.value = false;
     }
   }
+
+  @override
+  bool get scansItself => defaultTargetPlatform == TargetPlatform.iOS;
+
+  @override
+  Future<int?> scanPages(String folder) => _page('scanPages', {'folder': folder}, cameraSaid);
+
+  @override
+  Future<void> hideScan({required bool hidden}) => _channel.invokeMethod('hideScan', hidden);
+
+  @override
+  Future<void> cutPage(String photo, String to, {required Rect part}) => _page<void>('cutPage', {
+    'photo': photo,
+    'to': to,
+    'part': [part.left, part.top, part.right, part.bottom],
+  }, photoSaid);
+
+  static Future<T?> _page<T>(String what, Map<String, Object> about, String said) async {
+    try {
+      return await _channel.invokeMethod<T>(what, {...about, 'side': pageSide, 'quality': pageQuality});
+    } catch (e, stack) {
+      final why = e is PlatformException ? e.code : null;
+      if (why == 'camera') throw CameraOff();
+      logBroke(what, e, stack);
+      throw PhoneFailed(why == 'room' ? noRoomForPhotoSaid : said);
+    }
+  }
+
+  @override
+  Future<bool> hasRoomForPage() async {
+    try {
+      return await _channel.invokeMethod<bool>('hasRoomForPage') ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  @override
+  Future<void> openSettings() => _ask<void>('openSettings', null, settingsSaid);
 
   @override
   Future<Duration> sinceStart() async => Duration(milliseconds: (await _channel.invokeMethod<int>('sinceStart'))!);

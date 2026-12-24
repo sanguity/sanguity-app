@@ -79,7 +79,7 @@ jobs:
         run: |
           source scripts/env.sh
           flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64
-      - name: No permissions but the lock's and the reminders', no backups, a walled-off reader, every licence
+      - name: No permissions but the lock's, the reminders' and the camera's, no backups, a walled-off reader, every licence
         run: |
           bash scripts/check_apk.sh build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
           bash scripts/check_apk.sh build/app/outputs/flutter-apk/app-x86_64-release.apk

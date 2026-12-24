@@ -400,4 +400,59 @@ void main() {
       expect(phone.copying.value, isFalse);
     });
   });
+
+  group('pages', () {
+    const part = Rect.fromLTRB(.1, .2, .8, .9);
+
+    test('a photo is cut as it is asked, to the size and quality of a page', () async {
+      answers(() => null);
+      await phone.cutPage('/a/CAP1.jpg', '/b/1', part: part);
+      expect(asked.single.method, 'cutPage');
+      expect(asked.single.arguments, {
+        'photo': '/a/CAP1.jpg',
+        'to': '/b/1',
+        'part': [.1, .2, .8, .9],
+        'side': 3000,
+        'quality': 85,
+      });
+    });
+
+    test("the iPhone's own page: how many came of it, or none", () async {
+      answers(() => 3);
+      expect(await phone.scanPages('/b/2'), 3);
+      expect(asked.single.arguments, {'folder': '/b/2', 'side': 3000, 'quality': 85});
+      answers(() => null);
+      expect(await phone.scanPages('/b/2'), isNull);
+    });
+
+    test('each failure in its own words, and none of the phone\'s', () async {
+      Never fails(String code) => throw PlatformException(code: code, message: '/data/user/0');
+      answers(() => fails('camera'));
+      await expectLater(phone.scanPages('/b'), throwsA(isA<CameraOff>()));
+      answers(() => fails('room'));
+      await expectLater(phone.scanPages('/b'), failsSaying(noRoomForPhotoSaid));
+      await expectLater(phone.cutPage('/a', '/b', part: part), failsSaying(noRoomForPhotoSaid));
+      answers(broken);
+      await expectLater(phone.scanPages('/b'), failsSaying(cameraSaid));
+      await expectLater(phone.cutPage('/a', '/b', part: part), failsSaying(photoSaid));
+      await expectLater(phone.openSettings(), failsSaying(settingsSaid));
+    });
+
+    test('whether there is room for another page: only a plain no is one', () async {
+      answers(() => false);
+      expect(await phone.hasRoomForPage(), isFalse);
+      expect(asked.single.method, 'hasRoomForPage');
+      answers(() => true);
+      expect(await phone.hasRoomForPage(), isTrue);
+      answers(broken);
+      expect(await phone.hasRoomForPage(), isTrue);
+    });
+
+    test('hidden, and the settings opened', () async {
+      answers(() => null);
+      await phone.hideScan(hidden: true);
+      await phone.openSettings();
+      expect([for (final call in asked) (call.method, call.arguments)], [('hideScan', true), ('openSettings', null)]);
+    });
+  });
 }

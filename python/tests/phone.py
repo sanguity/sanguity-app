@@ -56,7 +56,8 @@ class Phone:
         """A request, its body JSON or bytes as they are: its id. once: the same for the same one sent again."""
         from phone_host.frames import pack
         self.next_id += 1
-        head = {"id": self.next_id, "method": method, "path": path, "query": "", "type": "application/json",
+        path, _, query = path.partition("?")
+        head = {"id": self.next_id, "method": method, "path": path, "query": query, "type": "application/json",
                 **({"once": once} if once else {})}
         raw = b"" if body is None else body if isinstance(body, bytes) else json.dumps(body).encode()
         self._tell(port=self.port, data=b64encode(pack(head, raw)).decode())

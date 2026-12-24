@@ -86,7 +86,7 @@ def load(home, engine):
     if engine not in sys.path:
         sys.path.insert(0, engine)
     try:
-        from server import crypto, main, phone, phone_backup, phone_documents, sandbox
+        from server import crypto, main, phone, phone_backup, phone_documents, phone_words, sandbox
         from phone_host.reading import reader_for_this_phone
         if not hasattr(sandbox, "reader"):   # setting it would do nothing, and no file would ever be read
             raise ImportError("the engine takes no reader")
@@ -103,7 +103,8 @@ def load(home, engine):
     return types.SimpleNamespace(
         app=main.app, holds_records=phone.holds_records, folder_holds=phone.folder_holds,
         restored_waiting=phone_backup.restored_waiting, before_start=phone_backup.before_start, restore=restore,
-        opened_with=lambda key: crypto.keyring.load()[0] == key, forget=phone_documents.forget)
+        opened_with=lambda key: crypto.keyring.load()[0] == key, forget=phone_documents.forget,
+        read_words=lambda read: phone_words.go_on() if read else phone_words.pause())
 
 
 def commit(engine):

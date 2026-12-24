@@ -299,10 +299,17 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _inFront = state == AppLifecycleState.resumed;
     if (_inFront) _engine?.checkZone();
+    _engine?.readsWords(_isShown(state));
     _changed();
     if (state != AppLifecycleState.resumed) return;
     _busy ? _cameBack = true : _readAgain();
   }
+
+  /// Whether the app is on the screen, a question of the phone's over it or not.
+  static bool _isShown(AppLifecycleState? state) => switch (state) {
+    null || AppLifecycleState.resumed || AppLifecycleState.inactive => true,
+    _ => false,
+  };
 
   /// null, and nothing done, while something else goes on: a second tap.
   Future<T?> _alone<T>(Future<T> Function() what) async {
@@ -344,7 +351,8 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
     if (_disposed) return;
     _engine = _openEngine()
       ..onLoaded = _heard
-      ..onZone = () => onZone?.call();
+      ..onZone = (() => onZone?.call())
+      ..readsWords(_isShown(WidgetsBinding.instance.lifecycleState));
     await _decide();
   }
 

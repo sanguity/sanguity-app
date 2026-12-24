@@ -83,6 +83,20 @@ class OneAtATime(InProcess):
         self.assertRegex(self.err.getvalue(), rf"^A request failed: OSError{AT}\n$")
         self.assertNotIn(WORDS, self.err.getvalue())
 
+    def test_words_are_read_only_as_the_app_says_whatever_else_goes_on(self):
+        engine = Engine(before_start=self.slow())
+        host = self.loaded(engine)
+        self.opens(host, 0)
+        self.begins()
+        for id, read in ((1, False), (2, True)):
+            self.ask(host, id, json.dumps({"read": read}).encode(), path="/host/words")
+            self.assertEqual(self.answers(1), ({id: (200, {})}, []))
+            self.assertIs(engine.reads, read)
+        for id, odd in ((3, {"read": "no"}), (4, {}), (5, {"read": None})):
+            self.ask(host, id, json.dumps(odd).encode(), path="/host/words")
+            self.assertEqual(self.answers(1)[0], {id: (500, {"detail": BROKE_SAID})})
+        self.assertIs(engine.reads, True)
+
     def test_a_restore_while_it_opens_is_refused(self):
         engine = Engine(before_start=self.slow())
         host = self.loaded(engine)
@@ -586,6 +600,26 @@ threading.Thread(target=later, daemon=True).start()
         self.assertEqual(self.said_by(phone, "KEPT"), "KEPT\n")
         self.assertEqual(phone.ask("POST", "/host/forget"), (200, {}))   # not open yet: nothing to refuse
         self.assertEqual(self.said_by(phone, "GONE"), "KEPT\nGONE\n")
+
+    def test_the_engine_reads_words_only_while_the_app_is_on_the_screen(self):
+        home = self.folder()
+        phone = self.loaded(home, """
+import threading, time, sys
+def later():
+    while not getattr(sys.modules.get("server.phone_words"), "_thread", None):
+        time.sleep(0.01)
+    paused = sys.modules["server.phone_words"]._paused
+    for says in ("READS", "HOLDS", "READS AGAIN"):
+        while paused.is_set() != (says == "HOLDS"):
+            time.sleep(0.01)
+        print(says, file=sys.stderr, flush=True)
+threading.Thread(target=later, daemon=True).start()
+""")
+        self.assertEqual(phone.open(KEY), (200, {}))
+        self.said_by(phone, "READS")
+        for read, says in ((False, "HOLDS"), (True, "READS AGAIN")):
+            self.assertEqual(phone.ask("POST", "/host/words", {"read": read}), (200, {}))
+            self.assertIn(says, self.said_by(phone, says))
 
     def said_by(self, phone, last):
         end = time.monotonic() + WAIT
@@ -1108,7 +1142,8 @@ sys.addaudithook(hook)
         os.remove(stop)
         self.assertEqual(self.names(phone), [])
         phone.kill()
-        self.assertRegex("".join(phone.err), rf"^A request failed: ValueError{AT}\n$")
+        words = r"ERROR sanguity\.words: phone_words\._loop, line \d+: no exception\n"   # read in the background, may meet it too
+        self.assertRegex("".join(phone.err), rf"^({words})*A request failed: ValueError{AT}\n({words})*$")
 
     def test_the_engines_own_log_says_only_where_and_what_kind(self):
         phone = self.ready(self.folder(), "import threading, time\n" + f"""

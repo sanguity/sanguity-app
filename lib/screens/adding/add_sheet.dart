@@ -26,7 +26,7 @@ class AddButton extends StatelessWidget {
 }
 
 /// The ways to add something.
-enum AddWay { file, type }
+enum AddWay { file, scan, type }
 
 /// Asks which. It ends with it.
 class AddSheet extends StatelessWidget {
@@ -42,6 +42,12 @@ class AddSheet extends StatelessWidget {
         title: const Text('A file'),
         subtitle: const Text('A hospital export, a lab PDF, Apple Health, a spreadsheet'),
         onTap: () => Navigator.pop(context, AddWay.file),
+      ),
+      ListTile(
+        leading: const IconBox(LucideIcon(Lucide.scanLine)),
+        title: const Text('Scan a page'),
+        subtitle: const Text('Take pictures of a paper'),
+        onTap: () => Navigator.pop(context, AddWay.scan),
       ),
       ListTile(
         leading: const IconBox(LucideIcon(Lucide.keyboard)),

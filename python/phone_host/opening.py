@@ -1,5 +1,5 @@
-"""Opening the engine with the keys the app hands over, bringing a backup back, and forgetting what was shown: the requests
-the host answers itself.
+"""Opening the engine with the keys the app hands over, bringing a backup back, forgetting what was shown, and holding back the
+reading of words: the requests the host answers itself.
 
   POST /host/open      {"keys": [base64, the current one first]}; {} once it's open, or 503 with why: "space", "key" (not on
                        this phone, or not these records'), "newer" (records a newer version made), "damaged" (they can't
@@ -13,6 +13,8 @@ the host answers itself.
                        "busy", while the engine opens or another restore runs; 507 with too little room
   POST /host/forget    {}, once the pages of documents the engine keeps in memory are gone: the app isn't open to the person
                        any more. It waits for nothing, whatever else goes on, and before the engine is open there are none
+  POST /host/words     {"read": whether the app is on the screen}; {}: the engine reads the words in documents only while it
+                       is, and an engine that has just opened does. The app asks one of these at a time, so the last one holds
 
 One engine runs at a time, and nothing is restored while one opens or runs. An open asked for meanwhile waits its turn, and
 then goes by what it finds: an engine that's open with the same current key is what it asked for. One that's open with
@@ -132,6 +134,12 @@ class Opening:
         """(status, answer) for a path under /host/. wanted: whether the screen that asked is still there."""
         if method == "POST" and path == "/host/forget":
             await asyncio.to_thread(self._engine.forget)   # (a page being kept just then holds it up)
+            return 200, {}
+        if method == "POST" and path == "/host/words":
+            read = json.loads(body)["read"]
+            if not isinstance(read, bool):
+                raise TypeError("read is neither true nor false")
+            await asyncio.to_thread(self._engine.read_words, read)
             return 200, {}
         if method != "POST" or path not in ("/host/open", "/host/restore"):
             return 404, {"detail": BROKE_SAID}

@@ -32,6 +32,9 @@ class FakeDocuments {
   /// The name of the answer, by who's asked for and what: "1 GET documents?q=form".
   final shows = <String, String>{};
 
+  /// Other answers, by the same.
+  final more = <String, (int, Object?)>{};
+
   /// What a page comes to: its PNG, or a refusal. null: a page of the width asked for.
   FutureOr<(int, Object?)> Function(String id, int n, int width)? page;
 
@@ -77,6 +80,7 @@ class FakeDocuments {
     if (what.endsWith('/copy/done')) {
       return doneFails-- > 0 ? (500, {'detail': brokeSaid}) : (200, const <String, Object?>{});
     }
+    if (more['$profile $what'] case final it?) return it;
     final it = recordedDocuments[name];
     return it == null ? (500, {'detail': brokeSaid}) : (it['status'] as int, it['answer']);
   }

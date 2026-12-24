@@ -40,7 +40,8 @@ void main() {
     expect(find.text("Add to Ben's records"), findsOneWidget);
     expect(find.text('A hospital export, a lab PDF, Apple Health, a spreadsheet'), findsOneWidget);
     expect(find.text('A result, a visit or a medication'), findsOneWidget);
-    expect(find.descendant(of: find.byType(BottomSheet), matching: find.byType(ListTile)), findsNWidgets(2));
+    expect(find.text('Take pictures of a paper'), findsOneWidget);
+    expect(find.descendant(of: find.byType(BottomSheet), matching: find.byType(ListTile)), findsNWidgets(3));
   });
 
   testWidgets('from the picker to the records', (tester) async {

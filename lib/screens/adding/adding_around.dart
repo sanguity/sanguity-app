@@ -1,17 +1,21 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show setEquals;
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide LockState;
 
 import '../../adding.dart';
 import '../../intake.dart';
 import '../../last_profile.dart';
+import '../../lock/lock.dart';
 import '../../look.dart';
 import '../../meds.dart' show Med, Meds, OwnMed;
 import '../../opening.dart' show Profile;
-import '../../phone/phone.dart' show stillCopyingSaid;
+import '../../phone/page_camera.dart';
+import '../../phone/phone.dart' show Phone, stillCopyingSaid;
+import '../../scanning.dart';
 import '../../typing.dart' show LostTyping, savedSaid;
 import '../frame.dart';
+import '../pages_screen.dart';
 import '../typing/type_form.dart' show TypeKit;
 import '../typing/type_labs_screen.dart';
 import '../typing/type_med_screen.dart';
@@ -33,6 +37,13 @@ class AddingAround extends StatefulWidget {
     required this.profiles,
     required this.addProfile,
     required this.typing,
+    required this.scanning,
+    required this.startScan,
+    required this.openDocument,
+    required this.phone,
+    required this.camera,
+    required this.lock,
+    required this.now,
     required this.child,
   });
   final Intake intake;
@@ -46,6 +57,18 @@ class AddingAround extends StatefulWidget {
 
   /// What the forms to type in need, given the way to a medication's page.
   final TypeKit Function(void Function(Profile profile, Med med) openMed) typing;
+
+  final Scanning scanning;
+  final Scan Function(Profile profile) startScan;
+
+  /// Opens a document over the tabs, if they're that person's.
+  final void Function(Profile profile, String id, String title) openDocument;
+  final Phone phone;
+  final PageCamera Function() camera;
+  final Lock lock;
+
+  /// The phone's clock.
+  final DateTime Function() now;
 
   /// The frame.
   final Widget child;
@@ -68,6 +91,7 @@ class AddingAroundState extends State<AddingAround> {
   void initState() {
     super.initState();
     _intake.addListener(_soon);
+    widget.scanning.addListener(_soon);
     widget.pages.top.addListener(_soon);
     widget.pages.typed.addListener(_soon);
     _soon();
@@ -76,6 +100,7 @@ class AddingAroundState extends State<AddingAround> {
   @override
   void dispose() {
     _intake.removeListener(_soon);
+    widget.scanning.removeListener(_soon);
     widget.pages.top.removeListener(_soon);
     widget.pages.typed.removeListener(_soon);
     _later.dispose();
@@ -108,6 +133,10 @@ class AddingAroundState extends State<AddingAround> {
       next = () => _sayLost(it);
     } else if (_intake.cutShort case final it?) {
       next = () => _sayCutShort(it);
+    } else if (widget.scanning.lost case final said?) {
+      next = () async {
+        if (await _say(said)) widget.scanning.saidLost();
+      };
     } else {
       switch (_intake.adding.offered) {
         case final NotCopied it:
@@ -128,15 +157,23 @@ class AddingAroundState extends State<AddingAround> {
     }
   }
 
-  Future<void> _say(String said) => showDialog<void>(
-    context: context,
-    routeSettings: OpenPages.told,
-    builder: (context) => AlertDialog(
-      scrollable: true,
-      content: Text(said),
-      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
-    ),
-  );
+  /// Whether the person closed it, and not the app, as for a reminder they tapped: then they may not have read it.
+  Future<bool> _say(String said) async {
+    var closed = false;
+    await showDialog<void>(
+      context: context,
+      routeSettings: OpenPages.told,
+      builder: (context) => PopScope<void>(
+        onPopInvokedWithResult: (didPop, _) => closed |= didPop,
+        child: AlertDialog(
+          scrollable: true,
+          content: Text(said),
+          actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+        ),
+      ),
+    );
+    return closed;
+  }
 
   /// What was being typed as the app ended.
   Future<void> _sayLost(LostTyping it) async {
@@ -279,6 +316,8 @@ class AddingAroundState extends State<AddingAround> {
     switch (what) {
       case AddWay.file:
         pick(profile);
+      case AddWay.scan:
+        _scan(profile);
       case AddWay.type:
         final kind = await showModalBottomSheet<TypeKind>(
           context: context,
@@ -290,6 +329,33 @@ class AddingAroundState extends State<AddingAround> {
         if (kind != null && mounted) type(kind, profile);
       case null:
     }
+  }
+
+  /// The page of a new scan. The pages that aren't saved go with it.
+  void _scan(Profile profile) {
+    final scan = widget.startScan(profile);
+    unawaited(
+      RecordPage.push(
+        context,
+        profile: profile,
+        page: (profile) => PagesScreen(
+          scan,
+          profile: profile,
+          phone: widget.phone,
+          camera: widget.camera,
+          lock: widget.lock,
+          now: widget.now,
+          addFile: () => pick(profile),
+          open: (id, title) {
+            _show(profile);
+            // (another person's tabs are there with the next frame)
+            WidgetsBinding.instance
+              ..addPostFrameCallback((_) => widget.openDocument(profile, id, title))
+              ..ensureVisualUpdate();
+          },
+        ),
+      ).whenComplete(scan.giveUp),
+    );
   }
 
   TypeKit get _kit => widget.typing(_openMed);

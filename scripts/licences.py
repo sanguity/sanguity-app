@@ -47,11 +47,20 @@ PARTS = [
     # (25 August 2016), as LICENSE and README.md at github.com/google/material-design-icons say. The file Flutter keeps beside
     # the font names the licence from before that (CC BY 4.0), so it isn't what we go by
     ("Material Icons (Google)", "Apache-2.0", "material-icons.txt", BOTH, ("MaterialIcons-Regular.otf",)),
-    ("AndroidX", "Apache-2.0", "apache-2.0.txt", ANDROID, ("androidx.",)),
+    ("AndroidX", "Apache-2.0", "apache-2.0.txt", ANDROID, ("androidx.", "surface_util_jni")),
     ("Kotlin", "Apache-2.0", "apache-2.0.txt", ANDROID, ("org.jetbrains.kotlin:", "org.jetbrains:annotations:")),
     ("Kotlin coroutines", "Apache-2.0", "apache-2.0.txt", ANDROID, ("org.jetbrains.kotlinx:kotlinx-coroutines-",)),
     ("Kotlin serialization", "Apache-2.0", "apache-2.0.txt", ANDROID, ("org.jetbrains.kotlinx:kotlinx-serialization-",)),
     ("Guava's ListenableFuture", "Apache-2.0", "apache-2.0.txt", ANDROID, ("com.google.guava:listenablefuture:",)),
+    ("Guava", "Apache-2.0", "apache-2.0.txt", ANDROID, ("com.google.guava:guava:", "com.google.guava:failureaccess:")),
+    ("Error Prone's annotations", "Apache-2.0", "apache-2.0.txt", ANDROID, ("com.google.errorprone:error_prone_annotations:",)),
+    ("J2ObjC's annotations", "Apache-2.0", "apache-2.0.txt", ANDROID, ("com.google.j2objc:j2objc-annotations:",)),
+    ("AutoValue's annotations", "Apache-2.0", "apache-2.0.txt", ANDROID, ("com.google.auto.value:auto-value-annotations:",)),
+    ("Dagger", "Apache-2.0", "apache-2.0.txt", ANDROID, ("com.google.dagger:dagger:",)),
+    ("Jakarta Inject", "Apache-2.0", "apache-2.0.txt", ANDROID, ("jakarta.inject:jakarta.inject-api:", "javax.inject:javax.inject:")),
+    ("Kotlin atomicfu", "Apache-2.0", "apache-2.0.txt", ANDROID, ("org.jetbrains.kotlinx:atomicfu:", "org.jetbrains.kotlinx:atomicfu-")),
+    # In AndroidX's camera library, which turns the camera's pictures with it
+    ("libyuv", "BSD-3-Clause", "libyuv.txt", ANDROID, ("image_processing_util_jni",)),
     ("JSpecify", "Apache-2.0", "apache-2.0.txt", ANDROID, ("org.jspecify:jspecify:",)),
     ("ReLinker", "Apache-2.0", "apache-2.0.txt", ANDROID, ("com.getkeepsafe.relinker:relinker:",)),
 ]

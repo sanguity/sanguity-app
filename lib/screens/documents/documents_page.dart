@@ -16,6 +16,7 @@ import '../page.dart';
 import '../records_around.dart';
 import '../search_field.dart';
 import '../timeline/card.dart';
+import 'reading_words.dart';
 
 /// A person's documents, newest first, with a search and their kinds.
 class DocumentsPage extends StatefulWidget {
@@ -38,6 +39,7 @@ class DocumentsPage extends StatefulWidget {
 class _DocumentsPageState extends State<DocumentsPage> {
   static const _all = ''; // among the kinds
   late final _list = _ShownDocuments(widget.lock, widget.documents);
+  late final _reading = ReadingWords(widget.lock, widget.documents);
   final _words = TextEditingController(), _scroll = ScrollController();
   Timer? _soon;
 
@@ -47,6 +49,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
     widget.changes.addListener(_again);
     widget.lock.addListener(_locks);
     unawaited(_list.again());
+    unawaited(_reading.again());
   }
 
   @override
@@ -55,12 +58,14 @@ class _DocumentsPageState extends State<DocumentsPage> {
     widget.lock.removeListener(_locks);
     _soon?.cancel();
     _list.dispose();
+    _reading.dispose();
     _words.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
   void _again() {
+    unawaited(_reading.again());
     if (_soon == null) unawaited(_list.again());
   }
 
@@ -92,7 +97,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
     profile: widget.profile,
     title: 'Documents',
     child: ListenableBuilder(
-      listenable: _list,
+      listenable: Listenable.merge([_list, _reading]),
       builder: (context, _) {
         final now = _list.now, isWhole = _list.kind == null && _list.words.isEmpty && _soon == null;
         final hasNone = isWhole && now != null && now.rows.isEmpty;
@@ -123,6 +128,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
                     choose: (kind) => _look(kind: kind == _all ? null : kind, clears: false),
                   ),
                 ),
+              if (_reading.now?.said case final said?) _one(Text(said, style: Theme.of(context).textTheme.bodySmall)),
               ...switch ((now, _list.broken)) {
                 (final now?, _) => [
                   if (now.noneSaid case final said?) _one(Said(said)),

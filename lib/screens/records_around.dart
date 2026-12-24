@@ -148,11 +148,12 @@ class RecordsAroundState extends State<RecordsAround> implements RecordsHere {
     ),
   );
 
-  /// The page of one. Its [title] shows until the document is there.
+  /// The page of one. Its [title] shows until the document is there. From above the tabs too.
   void openDocument(BuildContext context, {required String id, required String title}) => unawaited(
     RecordPage.push(
       context,
       profile: widget.profile,
+      around: this,
       page: (profile) => DocumentPage(
         profile: profile,
         id: id,

@@ -15,6 +15,7 @@ import 'fake_meds.dart' as meds_book show answered;
 import 'fake_more.dart';
 import 'fake_phone.dart';
 import 'fake_records.dart';
+import 'fake_scans.dart';
 import 'fake_typing.dart';
 
 const needsSaid = 'This backup has a password.';
@@ -127,6 +128,12 @@ class World extends FakePhone with FakeBackups {
   /// The engine's part in typing something in.
   FakeTyping? typing;
 
+  /// The engine's scans, and the words it reads.
+  final scans = FakeScans();
+
+  /// Whether the engine was to read words, each time it was told.
+  final readsWords = <bool>[];
+
   int channels = 0;
   String? openKey; // while the engine is open, the first key it was opened with
   _WorldChannel? _screen;
@@ -218,6 +225,7 @@ class World extends FakePhone with FakeBackups {
   ) async {
     final post = method == 'POST';
     if (path == '/host/forget') return (200, {'forgets': ++forgets}); // at any time, beside whatever goes on
+    if (FakeScans.has(path) && openKey != null) return scans.answer(head, asked);
     if (path == '/api/phone/reminders') {
       remindersZones.add(pythonsZone);
       return openKey == null ? (500, {'detail': brokeSaid}) : reminders;
@@ -371,7 +379,9 @@ class World extends FakePhone with FakeBackups {
 }
 
 class _WorldChannel extends FakeChannel {
-  _WorldChannel(this.world);
+  _WorldChannel(this.world) {
+    readsWords = world.readsWords;
+  }
   final World world;
 
   void tell() {
@@ -382,8 +392,9 @@ class _WorldChannel extends FakeChannel {
 
   @override
   bool send(Uint8List bytes) {
+    final before = sent.length;
     super.send(bytes);
-    unawaited(_answer(sent.last));
+    if (sent.length > before) unawaited(_answer(sent.last));
     return true;
   }
 
