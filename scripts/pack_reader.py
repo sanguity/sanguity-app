@@ -16,9 +16,10 @@ NOT_SITE_KINDS = (".pyi", ".typed", ".h", ".md")
 TOOLS = {"_pyrepl", "bdb", "cProfile", "code", "compileall", "doctest", "ensurepip", "idlelib", "modulefinder", "pdb",
          "profile", "pstats", "py_compile", "pyclbr", "pydoc", "pydoc_data", "test", "timeit", "tkinter", "trace", "turtle",
          "turtledemo", "unittest", "venv", "webbrowser", "wsgiref", "zipapp"}
+APP = ("reader_start", "phone_host/__init__", "phone_host/zone")   # of the app's own, beside the engine
 KINDS = (".pyc", ".py", ".soref", ".json")   # of the engine and the library. .soref: where serious_python's finder looks for a native module
 # Without one of these a reader wouldn't start, or not read everything
-NEEDED = ["app/reader_start.pyc", "app/lab-aliases.json", "app/server/importers/__init__.pyc", "site/pypdf/__init__.pyc",
+NEEDED = [*(f"app/{name}.pyc" for name in APP), "app/lab-aliases.json", "app/server/importers/__init__.pyc", "site/pypdf/__init__.pyc",
           "site/cryptography/__init__.pyc", "site/_cffi_backend.soref", "site/pydantic_core/__init__.pyc",
           "site/pydantic_core/_pydantic_core.soref", "lib/_sp_bootstrap.pyc", "lib/encodings/__init__.pyc",
           "lib/zlib.soref"]
@@ -33,7 +34,7 @@ def wanted(part, name):
     if part == "app":
         if name.startswith("engine/"):
             return name.removeprefix("engine/")
-        return name if top == "reader_start" else None
+        return name if name.rsplit(".", 1)[0] in APP else None
     if part == "site":
         folders = name.split("/")[:-1]
         useless = name.endswith(NOT_SITE_KINDS) or any(f in NOT_SITE or f.endswith(".dist-info") for f in folders)

@@ -22,7 +22,7 @@ if they add one. It says at its top when a backup counts as saved, and how long 
 On Android, a person's files are to be read in a process of its own that Android walls off from the records, the key and the
 network, a new one for each job (`android/app/src/main/kotlin/com/sanguity/app/Reader.kt`). The engine's Python asks for it
 (`python/phone_host/android_reader.py`), and `python/reader_start.py` is where it starts. Its Python lies loose in the app's
-package, put there by the build (`scripts/pack_reader.py`).
+package, put there by the build (`scripts/pack_reader.py`), and it goes by the phone's time zone as well.
 
 It opens with the phone's own lock, and locks again after it was away for a while (`lib/lock/`).
 

@@ -100,7 +100,7 @@ class Packing(unittest.TestCase):
         needed = {p: [] for p in ("app", "site", "lib")}
         for name in pack_reader.NEEDED:
             part, rest = name.split("/", 1)
-            needed[part].append("engine/" + rest if part == "app" and rest != "reader_start.pyc" else rest)
+            needed[part].append("engine/" + rest if part == "app" and rest.removesuffix(".pyc") not in pack_reader.APP else rest)
         paths = []
         for part, names in needed.items():
             paths.append(os.path.join(self.folder, part + ".zip"))
@@ -126,14 +126,15 @@ class Packing(unittest.TestCase):
 class Hello(unittest.TestCase):
     """reader_start.main in a process of its own, as on the phone."""
 
-    def run_it(self, job, before=""):
+    def run_it(self, job, before="", **env):
         with tempfile.TemporaryFile() as f:
             f.write(job)
             f.flush()
             reading, writing = os.pipe()
             code = f"import sys; sys.path[:0] = [{HERE!r}, {HERE + '/engine'!r}]\n{before}\n" \
                    f"import reader_start; reader_start.main({f.fileno()}, {f.fileno()}, {writing})"
-            done = subprocess.run([sys.executable, "-B", "-c", code], pass_fds=(f.fileno(), writing), capture_output=True, timeout=60)
+            done = subprocess.run([sys.executable, "-B", "-c", code], pass_fds=(f.fileno(), writing), capture_output=True, timeout=60,
+                                  env=os.environ | env)
             os.close(writing)
         with open(reading, "rb") as f:
             raw = f.read()
@@ -174,6 +175,15 @@ class Hello(unittest.TestCase):
         frames, done = self.run_it(b'{"hello": true}', "sys.modules['cryptography'] = None")
         self.assertEqual(frames[1][1]["missing"], ["apple_health"])
         self.assertEqual((done.stdout, done.stderr), (b"", b""))   # the engine logs why, and nothing may be logged here
+
+    def test_its_days_go_by_the_phones_zone(self):
+        said = self.run_it(b'{"hello": true}', TZ="America/St_Johns")[0][1][1]
+        self.assertEqual((said["tz"], said["ahead"]), ("America/St_Johns", [-3.5, -2.5]))
+
+    def test_a_zone_nobody_knows_is_dropped_without_a_word(self):
+        frames, done = self.run_it(b'{"hello": true}', TZ="Not/There")
+        self.assertIsNone(frames[1][1]["tz"])
+        self.assertEqual((done.stdout, done.stderr), (b"", b""))
 
     def test_a_job_is_the_engines_to_do(self):
         engine = "import types; sys.modules['server.reader'] = r = types.ModuleType('server.reader')\n" \

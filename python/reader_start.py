@@ -12,6 +12,8 @@ def quiet():
 
 def main(job_fd, files_fd, out_fd):
     quiet()
+    from phone_host import zone
+    zone.take(os.environ.get("TZ"))   # by the app's own rule, or the two could disagree on a day
     if asked := hello_asked(job_fd):
         return hello(asked, files_fd, out_fd)
     try:
@@ -53,7 +55,7 @@ def hello(job, files_fd, out_fd):
             pass
     try:
         os.lseek(files_fd, 1, os.SEEK_SET)   # its own place in the file, not the app's
-        frame(out_fd, b"o", {"python": sys.version.split()[0], "pid": os.getpid(), "uid": os.getuid(), **importers(),
+        frame(out_fd, b"o", {"python": sys.version.split()[0], "pid": os.getpid(), "uid": os.getuid(), **importers(), **local_time(),
                              "imported": [importlib.import_module(name).__name__ for name in job.get("imports", ())],
                              "tries": tries(job.get("tries") or {}, files_fd), "processes": job.get("processes") and processes(), "peak_kb": peak_kb()})
     except Exception as e:
@@ -67,17 +69,24 @@ def importers():
     from server import importers
     found = importers.importers()
     there = {i.name for i in pkgutil.iter_modules(importers.__path__) if not i.ispkg and not i.name.startswith("_")}
-    return {"formats": [m.NAME for m in found], "pypdf": pypdf.__version__, "zone": zone(),
+    return {"formats": [m.NAME for m in found], "pypdf": pypdf.__version__, "zone": paris(),
             "missing": sorted(there - importers.NOT_IMPORTERS - {m.__name__.rsplit(".", 1)[-1] for m in found})}
 
 
-def zone():
+def paris():
     """What Paris is ahead of UTC in July, or None where Python has no time zones: as the app's own Python, so the reader's."""
     import datetime, zoneinfo
     try:
         return str(zoneinfo.ZoneInfo("Europe/Paris").utcoffset(datetime.datetime(2026, 7, 1)))
     except zoneinfo.ZoneInfoNotFoundError:
         return None
+
+
+def local_time():
+    """The phone's zone, and the hours it's ahead of UTC on a winter's and a summer's day, as days are reckoned here."""
+    import datetime
+    days = [datetime.datetime(2026, month, 1).astimezone().utcoffset() for month in (1, 7)]
+    return {"tz": os.environ.get("TZ"), "ahead": [day.total_seconds() / 3600 for day in days]}
 
 
 def processes():

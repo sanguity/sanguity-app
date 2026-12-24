@@ -81,6 +81,14 @@ def test_hello():
     return f"{len(said['formats'])} formats; first word after {first:.2f} s, answer after {took:.2f} s, {said['peak_kb'] // 1024} MB at most"
 
 
+def test_time_zone():
+    """scripts/test_android_reader.sh took the phone somewhere that isn't at UTC, in winter or in summer."""
+    said, here = hello()[0], reader_start.local_time()
+    assert here["tz"] and 0 not in here["ahead"], f"the app itself has {here}, so this says nothing"
+    assert {k: said[k] for k in here} == here, f"the reader has {said['tz']}, {said['ahead']}, and the app {here}"
+    return f"{said['tz']}, {said['ahead'][0]} hours from UTC in January and {said['ahead'][1]} in July, as in the app"
+
+
 def test_more_of_the_engine():
     """What the engine's other jobs for a reader import: a file unpacked, a PDF's pages counted, an export read."""
     wanted = ["server.uploads", "server.ocr", "server.cycle_tracking", "server.export"]
@@ -107,12 +115,14 @@ def test_own_place():
         files = os.open(f.name, os.O_RDONLY)
         try:
             pipe, stop = android_reader.start(job.fileno(), files)
+            said = b""
             try:
-                while select.select([pipe], [], [], 60)[0] and os.read(pipe, 1 << 16):
-                    pass
+                while select.select([pipe], [], [], 60)[0] and (piece := os.read(pipe, 1 << 16)):
+                    said += piece
             finally:
                 os.close(pipe)
                 stop()
+            assert said[8:9] + said[17:18] == b"uo", "no answer came, so it says nothing"   # each after its length
             at = os.lseek(files, 0, os.SEEK_CUR)
             assert at == 0, f"the app's place in the file is now {at}"
         finally:
@@ -171,11 +181,14 @@ def test_overlapping():
             return f"processes {who['pid']} and {said['pid']} side by side"
         assert second.frame(35) is None, "a second one was started beside the first"
         took = time.monotonic() - second.asked
+        assert took < 20, f"it waited {took:.0f} s for its turn: of the engine's 30 s that leaves less than 10 to start in"
         assert not select.select([first.pipe], [], [], 0)[0], "the first ended with the second"
         third = Reading()
         time.sleep(8)
         assert not select.select([third.pipe], [], [], 0)[0], "it didn't wait for the first"
         first.stop()
+        # The second still isn't stopped. Had the first one's process been given its job, to turn down, that would live on for it
+        assert first.frame(5) is None, "the second one had been handed to the first one's process"
         assert third.frame(20) == (b"u", None)
         said = third.frame(60)[1]
         assert said["pid"] != who["pid"] and said["uid"] != who["uid"], "the same process for both"
@@ -219,7 +232,7 @@ def wait_for_the_engine():
 
 
 wait_for_the_engine()
-for test in (test_hello, test_more_of_the_engine, test_wall, test_own_place, test_few_processes, test_a_new_one_each_time,
+for test in (test_hello, test_time_zone, test_more_of_the_engine, test_wall, test_own_place, test_few_processes, test_a_new_one_each_time,
              test_overlapping, test_stopped, test_killed):
     try:
         lines.append(f"ok {test.__name__}: {test()}")

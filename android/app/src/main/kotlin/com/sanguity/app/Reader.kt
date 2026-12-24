@@ -14,6 +14,7 @@ import android.os.Process
 import android.os.RemoteException
 import android.os.SystemClock
 import java.io.IOException
+import java.util.TimeZone
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -71,8 +72,8 @@ private class Reading(private val context: Context, private val files: List<Parc
 
     /**
      * Waits for the last one's process to end; whether this one may start. From Android 10 on each has a process of its own by
-     * its name, so it goes ahead after a while, beside the other. Before, only one can be there: it waits as long as the engine
-     * does, and otherwise there's no reader.
+     * its name, so it goes ahead after a while, beside the other. Before, only one can be there: it waits as long as leaves it
+     * time to start, and otherwise there's no reader.
      */
     fun awaitTurn(last: Reading?): Boolean {
         val named = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
@@ -147,9 +148,10 @@ private class Reading(private val context: Context, private val files: List<Parc
     override fun onBindingDied(name: ComponentName) = gone()
 
     private companion object {
+        // The engine waits 30 s for a reader's first word, from when it asked, and then stops it
         const val START_SECONDS = 20L
-        const val BESIDE_MILLIS = 5_000L // with the above, less than the 30 s the engine waits for a reader's first word
-        const val TURN_MILLIS = 28_000L // and so is this
+        const val BESIDE_MILLIS = 5_000L // with the above, less than that
+        const val TURN_MILLIS = 18_000L // leaves 12 s: 10 for a slow phone to start one, and some to spare
     }
 }
 
@@ -179,6 +181,7 @@ class ReaderService : Service() {
                 "PYTHONPATH" to paths.joinToString(":"),
                 "ANDROID_NATIVE_LIBRARY_DIR" to applicationInfo.nativeLibraryDir,
                 "ANDROID_APK_NATIVE_PREFIX" to nativePrefix(),
+                "TZ" to TimeZone.getDefault().id, // the phone's, as the app's Python has it: days go by it
             )
             run(
                 "import reader_start\nreader_start.main(${files.joinToString()})",
