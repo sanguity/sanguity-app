@@ -31,6 +31,11 @@ package, put there by the build (`scripts/pack_reader.py`), and it goes by the p
 `lib/look.dart` has the look: every colour, size of text and corner. `lib/screens/frame.dart` is what's around the records:
 whose they are, and the five tabs. `uv run scripts/make_look.py` makes the icons, the launcher's too, from `assets/icons/`.
 
+`lib/reminders.dart` has the phone remind of a dose that's due, or of a backup, by itself and with the app closed. The engine
+says which and when; the phone's side is `PhoneReminders`, in Kotlin and in Swift. A reminder says whose dose it is and never
+which. Android usually brings one within ten minutes of its time, and later while the phone lies still or saves battery: from
+Android 12 on, exact alarms would need a permission of their own. One more than 12 hours late isn't shown any more.
+
 `lib/meds.dart` asks the engine for what the Medications tab shows (`lib/screens/meds/`): the app works out nothing about the
 records itself, and every sentence is the engine's. `lib/doses.dart` logs a dose, and says at its top how a tap is one dose.
 
@@ -61,8 +66,10 @@ So three things guard the records:
   reset it. Without the file nothing brings the records back from a lost phone.
 
 Android 9 and up, iOS 15 and up. The Android app people install has no internet permission, only the two for the phone's
-lock, and keeps its data out of Android's backups and its transfers to a new phone; `scripts/check_apk.sh <apk>` checks
-all of that, that the reader of files is walled off, and that the licence of every part is in the app.
+lock, one to show reminders, which Android 13 and up asks about once the first is turned on, and one to hear of a restart and
+set them again. It keeps its data out of Android's backups and its transfers to a new phone; `scripts/check_apk.sh <apk>`
+checks all of that, that other apps can only open the app and send it files, that the reader of files is walled off, and that
+the licence of every part is in the app.
 
 More, About Sanguity has the versions, the license, the licenses of the parts, and the way to report a problem: the
 phone's browser opens one page, which only the phone's own code names, and the app sends nothing. With an engine that has
@@ -124,6 +131,8 @@ bash scripts/fetch_engine.sh             # once, and when engine.txt changes
 uv run --no-project --python 3.14 --with-requirements python/requirements.txt --with pyyaml==6.0.5 python -m unittest discover -s python/tests
 ```
 
+`android/gradlew -p android :app:testDebugUnitTest` runs the Kotlin tests of the reminders, once the Android app was built.
+
 The widget tests of the Overview, the Timeline and Medications go by what the engine itself answered (`testdata/overview.json`,
 `testdata/timeline.json`, `testdata/medications.json`). When `engine.txt` changes, `scripts/make_overview_answers.py`,
 `scripts/make_timeline_answers.py` and `scripts/make_med_answers.py` ask it anew; their first lines say how.
@@ -137,6 +146,7 @@ Every pull request also builds both apps on GitHub and runs them on a simulated 
 # Not on your own phone: they remove the app and its records
 bash scripts/test_android.sh build/app/outputs/flutter-apk/app-x86_64-release.apk
 bash scripts/test_android_backup.sh build/app/outputs/flutter-apk/app-x86_64-release.apk   # sets a PIN, moves the clock
+bash scripts/test_android_reminders.sh build/app/outputs/flutter-apk/app-x86_64-release.apk   # the same, and restarts it
 bash scripts/test_android_reader.sh build/app/outputs/flutter-apk/app-x86_64-release.apk   # or an app bundle
 bash scripts/test_iphone.sh                                                                # on a Mac
 ```
@@ -152,12 +162,17 @@ example:
 own that Android runs inside the app (`scripts/reader_check/`), so the app has no way in for it. GitHub runs it on the app
 bundle too, installed in several packages as Google Play does. All three run on another Android with the line above.
 
+`test_android_reminders.sh` waits for a real reminder with the app closed, looks at the locked phone, taps the reminder, also
+with Android's save sheet open, takes the phone to another time zone, puts the clock back, and restarts the phone and updates
+the app without opening it. On the iPhone only the phone's own side is tried, in `phone_test.dart`: that a reminder comes at
+its moment, or in another time zone where that's over, and that it's taken away. Tapping one there, and the question for
+leave, are for people.
+
 On the iPhone nothing can tap the system's own screens, so two parts of the app are replaced there, in the tests' code only:
 the file sheets by a copy to and from the app's folder, and the lock's prompt by a yes. (`timeline_test.dart` and
-`medications_test.dart` do the same
-on both phones.) The lock itself is in the pictures the
-script takes of the app as it is (`iphone-run`): it asks for the passcode, stays locked after another app, and opens for a
-simulated face. Nothing checks those pictures: look at them.
+`medications_test.dart` do the same on both phones.) The lock itself is in the pictures the script takes of
+the app as it is (`iphone-run`): it asks for the passcode, stays locked after another app, and opens for a simulated face.
+Nothing checks those pictures: look at them.
 
 ## Releasing it
 

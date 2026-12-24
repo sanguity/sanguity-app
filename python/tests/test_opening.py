@@ -80,7 +80,8 @@ class OneAtATime(InProcess):
         host = self.loaded(Engine(forget=forget))
         self.ask(host, 1, path="/host/forget")
         self.assertEqual(self.answers(1)[0], {1: (500, {"detail": BROKE_SAID})})
-        self.assertEqual(self.err.getvalue(), "A request failed: OSError\n")
+        self.assertRegex(self.err.getvalue(), rf"^A request failed: OSError{AT}\n$")
+        self.assertNotIn(WORDS, self.err.getvalue())
 
     def test_a_restore_while_it_opens_is_refused(self):
         engine = Engine(before_start=self.slow())

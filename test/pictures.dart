@@ -14,6 +14,7 @@ import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/main.dart';
 import 'package:sanguity_app/opening.dart' show Profile;
 import 'package:sanguity_app/phone/phone.dart';
+import 'package:sanguity_app/reminders.dart';
 import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/screens/records_around.dart';
 import 'package:sanguity_app/screens/timeline/timeline_screen.dart';
@@ -23,6 +24,7 @@ import 'fake_asker.dart';
 import 'fake_meds.dart' hide answered, recorded;
 import 'fake_meds.dart' as meds_book show answered;
 import 'fake_records.dart';
+import 'fake_reminder_phone.dart';
 import 'fake_world.dart';
 import 'labs_pictures.dart';
 import 'overview_pictures.dart';
@@ -44,16 +46,23 @@ void main() {
 
   late World world;
   late FakeAsker asker;
+  late FakeReminderPhone reminders;
   late Engine engine;
 
   const draft = 'c7ae1fccd262f76e9a994cb4077ba1e7b5ddde8e (draft)'; // as the engine says it, if it's no release
 
   /// The app, with these profiles; none is a new phone. By what [as] sets before it opens.
-  Future<void> open(WidgetTester tester, {List<String> names = const [], void Function()? as}) async {
+  Future<void> open(
+    WidgetTester tester, {
+    List<String> names = const [],
+    void Function()? as,
+    Allowed allowed = Allowed.yes,
+  }) async {
     await appIs(AppLifecycleState.resumed);
     final key = newKey();
     world = World();
     asker = FakeAsker();
+    reminders = FakeReminderPhone()..answer = allowed;
     if (names.isNotEmpty) {
       world
         ..data = Kept(key, [...names])
@@ -67,6 +76,7 @@ void main() {
         lock: newLock(asker),
         folder: '/app',
         cache: '/nowhere',
+        reminders: reminders,
       ),
     );
     await tester.pumpAndSettle();
@@ -80,8 +90,24 @@ void main() {
   }
 
   /// The Medications tab, with these answers of the engine.
-  Future<void> meds(WidgetTester tester, FakeMeds has) async {
-    await open(tester, names: ['Ben'], as: () => world.meds = has);
+  Future<void> meds(WidgetTester tester, FakeMeds has, {Allowed allowed = Allowed.yes}) async {
+    await open(
+      tester,
+      allowed: allowed,
+      names: ['Ben'],
+      as: () => world
+        ..meds = has
+        ..reminders = (
+          200,
+          answerOf(
+            [due('a', '2099-01-01T08:00:00Z')],
+            notices: [
+              if (allowed != Allowed.yes)
+                'Not every reminder for Ben could be worked out. Open Medications to check the schedule.',
+            ],
+          ),
+        ),
+    );
     await tester.tap(find.text('Meds'));
     await tester.pumpAndSettle();
   }
@@ -303,6 +329,12 @@ void main() {
       await open(tester, names: ['Ada', 'Ben', long]);
       await tester.tap(find.text('Ada').first);
       await tester.pumpAndSettle();
+    },
+    'reminders-no': (tester) => meds(tester, bensMeds(), allowed: Allowed.no),
+    'reminders-not-asked': (tester) => meds(tester, bensMeds(), allowed: Allowed.notAsked),
+    'reminders-question': (tester) async {
+      await meds(tester, bensMeds(), allowed: Allowed.notAsked);
+      await tap(tester, 'Allow reminders');
     },
     ...labsPictures,
     ...documentsPictures,

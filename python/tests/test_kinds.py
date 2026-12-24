@@ -31,7 +31,8 @@ class Kinds(unittest.TestCase):
             for ending in endings(tree):
                 named.setdefault(ending, set()).add(os.path.basename(path))
         self.assertIn(".jpg", never)
-        self.assertEqual({k for k in named if k not in never}, {x["ending"] for x in KINDS["read"]})
+        by_content = {x["ending"] for x in KINDS["by_content"]}   # newer engines name these too
+        self.assertEqual({k for k in named if k not in never} - by_content, {x["ending"] for x in KINDS["read"]})
         for x in KINDS["read"]:
             self.assertLessEqual(set(x["from"].split(", ")), named[x["ending"]], x["ending"])
 

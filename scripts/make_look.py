@@ -5,7 +5,7 @@
 # ///
 """Makes what the app's look is built from, all of it committed: run it again only when one of these changes.
   assets/icons/lucide.svg   -> lib/lucide.dart
-  assets/icons/drop.svg     -> the launcher icons: Android's vector drawings, and the iPhone's one picture
+  assets/icons/drop.svg     -> the launcher icons: Android's vector drawings, with the notifications' small one, and the iPhone's one picture
   Inter, if its folder is given (www/fonts of sanguity/sanguity) -> assets/fonts/, as phones read no .woff2
 
   uv run scripts/make_look.py [folder with Inter]
@@ -78,21 +78,22 @@ def launcher():
     beat = pathops.op(line, path_of(dot), pathops.PathOp.UNION)
     cut_out = pathops.op(path_of(drop), beat, pathops.PathOp.DIFFERENCE)
 
-    def drawing(name, *parts):
-        """On Android's square of 108, of which a launcher may show only a circle of 66 in the middle."""
+    def drawing(name, *parts, side=108, scale=1.05, left=20.4, top=19.09):
+        """On Android's square of 108, of which a launcher may show only a circle of 66 in the middle, or on a smaller one."""
         paths = "".join(
             f'        <path android:fillColor="{colour}" android:pathData="{said(path)}"/>\n' for colour, path in parts
         )
         (RES / "drawable" / f"{name}.xml").write_text(
             '<?xml version="1.0" encoding="utf-8"?>\n<!-- Made by scripts/make_look.py -->\n'
             '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
-            '    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">\n'
-            '    <group android:scaleX="1.05" android:scaleY="1.05" android:translateX="20.4" android:translateY="19.09">\n'
+            f'    android:width="{side}dp" android:height="{side}dp" android:viewportWidth="{side}" android:viewportHeight="{side}">\n'
+            f'    <group android:scaleX="{scale}" android:scaleY="{scale}" android:translateX="{left}" android:translateY="{top}">\n'
             f"{paths}    </group>\n</vector>\n"
         )
 
     drawing("launcher_drop", (CREAM, path_of(drop)), (WINE, beat))
     drawing("launcher_one_colour", ("#ffffff", cut_out))
+    drawing("reminder", ("#ffffff", cut_out), side=24, scale=0.4, left=-0.8, top=-1.3)  # beside a notification
 
     picture = resvg_py.svg_to_bytes(
         svg_string='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">'

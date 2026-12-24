@@ -29,6 +29,7 @@ class ScheduleForm extends StatefulWidget {
     required this.line,
     required this.told,
     required this.reminders,
+    this.willRemind,
   });
   final Meds meds;
   final Med med;
@@ -38,6 +39,9 @@ class ScheduleForm extends StatefulWidget {
   final ScheduleLine? line;
   final ToldList told;
   final Reminders reminders;
+
+  /// Told once a line was saved that the phone is to remind of.
+  final VoidCallback? willRemind;
 
   @override
   State<ScheduleForm> createState() => _ScheduleFormState();
@@ -136,6 +140,7 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
       // Also where the person has left the page meanwhile
       reminders.changed();
       told.add(done.said, widget.med, day: done.day);
+      if (body case {'on': true, 'asneeded': false}) widget.willRemind?.call();
       leave();
     } catch (error) {
       final failure = Failure(error);

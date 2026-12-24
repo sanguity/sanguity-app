@@ -74,6 +74,16 @@ class World extends FakePhone with FakeBackups {
   /// The time zones the phone and Python have.
   String zone = 'America/New_York', pythonsZone = 'America/New_York';
 
+  /// What the engine says of the reminders, and how often it was asked. (Not in [log], as it's asked beside everything.)
+  (int, Object?) reminders = (
+    200,
+    const {'reminders': <Object>[], 'due': <Object>[], 'notices': <Object>[], 'unsure': <Object>[]},
+  );
+  int get remindersAsked => remindersZones.length;
+
+  /// The time zone Python had, each time it was asked.
+  final remindersZones = <String>[];
+
   /// More files than the profiles', so the engine says there may be records.
   bool leftovers = false;
 
@@ -183,6 +193,10 @@ class World extends FakePhone with FakeBackups {
   ) async {
     final post = method == 'POST';
     if (path == '/host/forget') return (200, {'forgets': ++forgets}); // at any time, beside whatever goes on
+    if (path == '/api/phone/reminders') {
+      remindersZones.add(pythonsZone);
+      return openKey == null ? (500, {'detail': brokeSaid}) : reminders;
+    }
     await step('$path${post ? '' : '?'}');
     switch (path) {
       case '/host/open':

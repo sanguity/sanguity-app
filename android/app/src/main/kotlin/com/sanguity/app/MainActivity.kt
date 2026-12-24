@@ -1,7 +1,9 @@
 package com.sanguity.app
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.ActivityManager
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -9,8 +11,10 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
 import android.view.WindowManager
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -21,6 +25,9 @@ import java.util.concurrent.Executors
 class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's own lock needs one to show itself in
     private val files = PhoneFiles(this) // now: Android takes no new sheets once the activity has started
     private val adding = PhoneAdding(this)
+    private val permission = registerForActivityResult(RequestPermission()) { answered() }
+    private var asked: (() -> Unit)? = null
+    private var reminders: ReminderCalls? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         Reader.ready(this) // before the engine's Python, which starts with the screen
@@ -33,6 +40,7 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
         } else {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
+        opened(intent) // first: the one that takes this one's place isn't told what this one was opened with
         if (!isTheOne()) {
             // Flutter's part goes before it's shown, or its Dart side would begin, as another run of the app
             supportFragmentManager.executePendingTransactions()
@@ -41,6 +49,7 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
             return finish()
         }
         one = this
+        reminders?.begin()
         // One that's opened as it was had its intent already
         if (savedInstanceState == null) adding.sent(intent) else adding.restore(savedInstanceState)
     }
@@ -98,6 +107,7 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
         bare(intent)
         super.onNewIntent(intent)
         adding.sent(intent)
+        opened(intent)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -105,15 +115,57 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
         adding.save(outState)
     }
 
+    /**
+     * Perhaps by a tap on a reminder. Any app can open this one, with anything it likes: only the id of a reminder that's
+     * shown counts, and only once, as Android opens a screen it had closed with the same words again.
+     */
+    private fun opened(with: Intent) {
+        val action = with.action ?: return
+        if (!action.startsWith(PhoneReminders.OPEN)) return
+        val all = PhoneReminders(applicationContext)
+        PhoneReminders.thread.execute {
+            runCatching { all.tapped(action.removePrefix(PhoneReminders.OPEN)) }.getOrNull()?.let {
+                PhoneReminders.tap = it
+                PhoneReminders.tell?.invoke("tapped")
+            }
+        }
+    }
+
+    /** Asks whether reminders may be shown. [then] is called with the question over, whatever came of it. */
+    fun askToRemind(then: () -> Unit) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || asked != null) return then()
+        asked = then
+        permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    /** Also in a new screen, if Android closed the one that asked: the answer comes to that. */
+    private fun answered() {
+        val all = PhoneReminders(applicationContext)
+        PhoneReminders.thread.execute { runCatching { all.noteAsked() } } // before [asked] asks what came of it, on the same thread
+        asked?.invoke()
+        asked = null
+    }
+
+    /** Whether the phone has a page for them. */
+    fun openReminderSettings() = try {
+        startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+        true
+    } catch (e: ActivityNotFoundException) {
+        false
+    }
+
     override fun onDestroy() {
         files.stop()
         adding.stop(forGood = isFinishing)
         if (one === this) one = null
+        reminders?.stop()
         super.onDestroy()
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        reminders = ReminderCalls(this, MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "sanguity/reminders"))
+        if (one === this) reminders?.begin() // Flutter's part can come before this is the one, or after
         val key = PhoneKey(applicationContext)
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "sanguity/phone")
         adding.tell = { channel.invokeMethod(it, null) }

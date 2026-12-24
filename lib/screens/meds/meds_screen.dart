@@ -13,6 +13,7 @@ import '../../told.dart';
 import '../doses_around.dart';
 import '../frame.dart';
 import '../page.dart';
+import '../reminders.dart';
 import 'dose_rows.dart';
 import 'form.dart' show showAt;
 import 'med_page.dart';
@@ -25,7 +26,7 @@ class MedsScreen extends StatefulWidget {
     required this.profile,
     required this.changes,
     required this.told,
-    this.reminders = const Reminders(),
+    required this.reminders,
   });
   final Profile profile;
   final Changes changes;
@@ -86,11 +87,12 @@ class _MedsScreenState extends State<MedsScreen> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _doses,
+    listenable: Listenable.merge([_doses, widget.reminders]),
     builder: (context, _) => TabBody(
       'Medications',
       children: [
         if (_told.all.isNotEmpty) ToldNotes(_told, _meds, key: _notes),
+        if (widget.reminders.saysSomething) ReminderNotes(widget.reminders),
         ...switch ((_doses.list, _doses.broken)) {
           (final list?, _) when list.isEmpty => const [
             Heading('No medications yet'),

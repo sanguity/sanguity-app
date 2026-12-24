@@ -30,6 +30,7 @@ in_the_app() {
 }
 in_the_app phone_test
 in_the_app first_opening_test
+in_the_app reminders_test
 stopped_and_again() {   # <test> <what the log may not have>: once, and after the app was stopped
   local said
   in_the_app $1 --no-uninstall

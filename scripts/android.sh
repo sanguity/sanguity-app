@@ -198,10 +198,14 @@ begin() {
   adb shell settings put global hide_error_dialogs 1
   adb uninstall $app >/dev/null 2>&1 || true
   adb logcat -c
+  : > "$log"
+  follow_log
+  trap ended EXIT
+}
+follow_log() {
   # Without the lines this script causes itself: uiautomator logs parts of the screen, whatever they say, and Android 17's
   # adbd each command it's sent, with what it types
-  (exec adb logcat -v epoch '*:V' AccessibilityNodeInfoDumper:S adbd:S) > "$log" & logging=$!
-  trap ended EXIT
+  (exec adb logcat -v epoch '*:V' AccessibilityNodeInfoDumper:S adbd:S) >> "$log" & logging=$!
 }
 # However the script ends, unless it's killed outright, out/ goes to GitHub: never with a log that has the password, or
 # that couldn't be searched for it
@@ -232,4 +236,88 @@ no_crash() {
   if grep -iE 'FATAL|AndroidRuntime|Unhandled Exception|ANR in|DEBUG *: .*>>>' "$log" | grep -E "om\.sanguity\.app|flutter *: "; then
     fail "the app crashed: see the lines above"
   fi
+}
+
+# ---------------------------------------------------------------- the scripts that use the release app as a person does
+
+step() { echo; echo "== $*"; }
+picture() { adb exec-out screencap -p > "$out/$1.png"; }
+keyboard_up() { local now; now=$(adb shell dumpsys input_method) && grep -q 'mInputShown=true' <<<"$now"; }
+# (Back would leave the page if no keyboard were up)
+hide_keyboard() {
+  keyboard_up || return 0
+  adb shell input keyevent KEYCODE_BACK
+  sleep 1
+}
+# press <pattern>: taps it once it's on the screen, further down the page too
+press() { until_so 60 "$1 on the screen" press_now "$1"; }
+press_now() {
+  tap "$1" && return
+  if keyboard_up; then hide_keyboard; else adb shell input swipe 500 1500 500 900 300; fi
+  return 1
+}
+# type_in <which field> <text without spaces>: the text is never said, not even by an adb that hangs
+type_in() {
+  until_so 30 "text field $1" tap 'class="android.widget.EditText"' "$1"
+  sleep 1
+  adb shell input text "$2" 2>/dev/null || fail "couldn't type in text field $1"
+}
+
+# Locked, as a screen reader gets it: Android's prompt is cancelled, as only the window in front is read. More than one Back
+# may be due, as the first can go to the keyboard
+cancel() {
+  if asks_pin; then adb shell input keyevent KEYCODE_BACK; sleep 1; return 1; fi
+  grep -q '"Sanguity is locked"' "$screen" && grep -q '"Unlock"' "$screen"
+}
+# Android's own sheets for files
+in_sheet() { mentions 'package="[^"]*documentsui"'; }
+no_sheet() { look; [ -s "$screen" ] && ! grep -qE 'package="[^"]*documentsui"' "$screen"; }
+# Where <file> is in the picker, once it's in the same place twice, so that no list moves under the tap: $x and $y
+find_file() {
+  local was
+  if ! find_part "text=\"$1\""; then
+    tap 'text="Downloads"' || tap 'content-desc="Show roots"' || true
+    sleep 1
+    return 1
+  fi
+  was="$x $y"
+  find_part "text=\"$1\"" && [ "$x $y" = "$was" ]
+}
+# Only a picker that goes has taken the tap. One that stays is tapped again, but not before it had time to go: a second tap
+# would land in the app. $from is the phone's own time at the last tap
+tap_file() {
+  local n
+  find_file "$1" || return 1
+  from=$(adb shell "date +%s.%N; input tap $x $y" | tr -d '\r')
+  for n in 1 2 3 4 5 6 7 8; do
+    ! no_sheet || return 0
+    sleep 1
+  done
+  echo "The picker is still there, $n looks after the tap"
+  return 1
+}
+# From Welcome: one tap, and Android's own picker is there
+to_picker() {
+  press '"I have a backup"'
+  until_so 60 "Android's file picker" in_sheet
+}
+ask_welcome() { says "Welcome to Sanguity" "I have a backup"; }
+
+# The save sheet, and what the page about backups says over the button that leads to it
+anyone="Anyone with this file can read your records. Save it where only you can get to it."
+only_with="New backups open only with your password."
+save_button='resource-id="android:id/button1"[^>]*enabled="true"'
+# From the Overview to the page about backups
+to_backups() {
+  press "$more_tab"
+  press '"Backups"'
+  on_backups
+}
+on_backups() { until_so 60 "the page about backups" says "Backups" "Make a backup"; }
+# From there: until Android's save sheet is in front. Where the page doesn't know who can open a new backup, the first tap
+# only makes it say so
+to_sheet() {
+  until_so 30 "the page to say who can open a new backup, before one is made" mentions "\"($anyone|$only_with)\""
+  press '"Make a backup"'
+  until_so 90 "Android's save sheet" mentions 'package="[^"]*documentsui"' "$save_button"
 }

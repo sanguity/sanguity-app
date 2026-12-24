@@ -6,6 +6,7 @@ import 'package:sanguity_app/phone/phone.dart';
 
 import 'fake_asker.dart';
 import 'fake_records.dart';
+import 'fake_reminder_phone.dart';
 import 'fake_world.dart';
 
 // The whole app on its Timeline, for the tests of what's there.
@@ -30,7 +31,16 @@ Future<void> openTimeline(
     ..records = records;
   asker = FakeAsker();
   lock = newLock(asker, world.sinceStart);
-  await tester.pumpWidget(SanguityApp(open: world.engine, phone: world, lock: lock, folder: '/app', cache: '/nowhere'));
+  await tester.pumpWidget(
+    SanguityApp(
+      open: world.engine,
+      phone: world,
+      lock: lock,
+      folder: '/app',
+      cache: '/nowhere',
+      reminders: FakeReminderPhone(),
+    ),
+  );
   await tester.pumpAndSettle();
   await tester.tap(find.text('Timeline'));
   settles ? await tester.pumpAndSettle() : await tester.pump(const Duration(milliseconds: 300));

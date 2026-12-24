@@ -7,6 +7,7 @@ import '../doses.dart';
 import '../engine/engine.dart';
 import '../meds.dart';
 import '../opening.dart' show Profile;
+import '../reminders.dart';
 import '../told.dart';
 import 'frame.dart';
 import 'meds/told.dart';
@@ -19,12 +20,14 @@ class DosesAround extends StatefulWidget {
     required this.engine,
     required this.profile,
     required this.changes,
+    required this.reminders,
     required this.told,
     required this.child,
   });
   final Engine engine;
   final Profile profile;
   final Changes changes;
+  final Reminders reminders;
   final ToldList told;
 
   /// The tabs.
@@ -39,7 +42,11 @@ class DosesAround extends StatefulWidget {
 
 class _DosesAroundState extends State<DosesAround> {
   late final _told = widget.told;
-  late final _doses = Doses(Meds(widget.engine, widget.profile.id), _told, widget.changes);
+  late final _doses = Doses(
+    Meds(widget.engine, widget.profile.id, doseChanged: widget.reminders.changed),
+    _told,
+    widget.changes,
+  );
 
   @override
   void initState() {

@@ -372,8 +372,12 @@ typedef Done = ({String said, String day});
 
 /// Asks the engine. Each throws what [Engine.get] does; [Failure] reads it.
 class Meds {
-  Meds(this._engine, int profile) : _at = '/api/profiles/$profile/phone';
+  Meds(this._engine, int profile, {this._doseChanged}) : _at = '/api/profiles/$profile/phone';
   final Engine _engine;
+
+  /// Told each time a dose was logged or taken back, or may have been: whatever came of it, and also where the person has left
+  /// the page meanwhile.
+  final void Function()? _doseChanged;
   final String _at;
   int _begun = 0, _ended = 0;
   final _waiting = <Completer<void>>[];
@@ -422,15 +426,17 @@ class Meds {
 
   /// Logs [dose] as [state], at the time [at] ("HH:MM") if the person gave one. The same [once] for the same one sent again.
   Future<({Today today, int id, String said})> log(Json dose, {required String once}) async => readAnswer(
-    await _change((engine) => engine.post('$_at/doses', dose, once: once)),
+    await _change((engine) => engine.post('$_at/doses', dose, once: once)).whenComplete(_tell),
     (it) => (today: Today(it), id: it['logged_id'] as int, said: it['logged_said'] as String),
   );
 
   /// Takes a logged one back.
   Future<({Today today, String said})> undo(int id) async => readAnswer(
-    await _change((engine) => engine.delete('$_at/doses/$id')),
+    await _change((engine) => engine.delete('$_at/doses/$id')).whenComplete(_tell),
     (it) => (today: Today(it), said: it['logged_said'] as String),
   );
+
+  void _tell() => _doseChanged?.call();
 
   Future<Schedule> schedule(String key) async => readAnswer(await _engine.get(_schedule(key)), Schedule.new);
 

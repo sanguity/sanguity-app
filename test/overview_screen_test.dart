@@ -346,6 +346,44 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets('of the questions that waited for a dose to be logged, only the last is asked', (tester) async {
+      final has = bookOf('bens');
+      await openOverview(tester, has);
+      has
+        ..holdsChanges = Completer()
+        ..next.add(() {
+          taken(has);
+          return 'bens.taken';
+        });
+      await tester.tapOn(box('Mark taken'), settles: false);
+      final before = has.times('GET overview');
+      final told = tester.widget<OverviewScreen>(find.byType(OverviewScreen)).told;
+      for (var i = 0; i < 4; i++) {
+        told.changed();
+        await tester.pump();
+      }
+      expect(has.times('GET overview'), before);
+      has.holdsChanges!.complete();
+      await tester.pumpAndSettle();
+      expect(has.times('GET overview'), before + 1);
+      expect(box('Undo'), findsOneWidget);
+    });
+
+    testWidgets('logged or taken back here: the reminders are set again', (tester) async {
+      final has = bookOf('bens');
+      await openOverview(tester, has);
+      for (final (what, then, answer) in [('Mark taken', taken, 'bens.taken'), ('Undo', open, 'bens.undone')]) {
+        final before = world.remindersAsked;
+        has.next.add(() {
+          then(has);
+          return answer;
+        });
+        await tester.tapOn(box(what));
+        expect(world.remindersAsked, greaterThan(before), reason: what);
+        await moment(tester);
+      }
+    });
+
     testWidgets('two, one right after the other: both are logged', (tester) async {
       final has = bookOf('bens');
       await openOverview(tester, has);

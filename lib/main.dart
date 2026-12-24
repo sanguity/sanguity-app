@@ -15,6 +15,7 @@ import 'lock/lock_screen.dart';
 import 'look.dart';
 import 'opening.dart';
 import 'phone/phone.dart';
+import 'reminders.dart';
 import 'screens/about_screen.dart';
 import 'screens/backup_screen.dart';
 import 'screens/couldnt_open_screen.dart';
@@ -82,6 +83,7 @@ class SanguityApp extends StatefulWidget {
     required this.folder,
     required this.cache,
     this.newProcess = false,
+    this.reminders = const RealReminderPhone(),
     this.now = DateTime.now,
     this.mostToAdd = 2 << 30,
   });
@@ -104,6 +106,9 @@ class SanguityApp extends StatefulWidget {
   /// the screen and keep the process.
   final bool newProcess;
 
+  /// What shows the reminders.
+  final ReminderPhone reminders;
+
   /// The phone's clock.
   final DateTime Function() now;
 
@@ -115,9 +120,10 @@ class SanguityApp extends StatefulWidget {
 }
 
 class _SanguityAppState extends State<SanguityApp> {
-  late final _opening = Opening(widget.open, widget.phone, widget.lock);
+  late final _opening = Opening(widget.open, widget.phone, widget.lock, broughtBack: () => _reminders.clear());
   late final _adding = Adding(widget.phone, widget.lock, _opening, folder: widget.folder, most: widget.mostToAdd);
   late final _last = LastProfile(File('${widget.folder}/profile.json'));
+  late final Reminders _reminders;
   late final Changes _changes;
   final _place = Place();
   final _pages = OpenPages();
@@ -134,10 +140,15 @@ class _SanguityAppState extends State<SanguityApp> {
     _adding.begin();
     _opening.addListener(_closePages);
     widget.lock.addListener(_locks);
-    _changes = Changes(widget.now); // after the opening: as the app comes back, that hands the time zone over first
+    // After the opening, both: as the app comes back, that hands the time zone over first
+    _reminders = Reminders(widget.reminders);
+    _changes = Changes(widget.now)..addListener(_reminders.changed); // a record put right can end a medication
     _opening
+      ..addListener(_remind)
       ..onZone = _changes.zoned
       ..begin();
+    _reminders.addListener(_openTapped);
+    widget.lock.addListener(_openTapped);
   }
 
   bool _wasOpen = false; // the lock
@@ -149,6 +160,50 @@ class _SanguityAppState extends State<SanguityApp> {
     if (_wasOpen && !isOpen) unawaited(_opening.engine?.forget().catchError((_) {}));
     _wasOpen = isOpen;
   }
+
+  /// The reminders are the open records'. Where there are none they go; where they only can't be opened they stay. A tap
+  /// waits for what's still to be decided, and an iPhone's key that can't be read yet; else it opens nothing any more, as
+  /// these may be other records by the time they open.
+  void _remind() {
+    switch (_opening.stage) {
+      case Home():
+        _reminders.opened(_opening.engine!);
+      case Welcome():
+        _reminders.closed();
+        unawaited(_reminders.clear());
+      case StillOpening() || NoKey() || KeyUnread() || CouldntOpen():
+        _reminders.closed();
+    }
+    unawaited(_openTapped());
+  }
+
+  /// A reminder was tapped: once the records are open and unlocked, the Medications of whose dose it is, or Backups. The
+  /// number counts only if these records have it.
+  Future<void> _openTapped() async {
+    final tap = _reminders.tap;
+    if (tap == null) return;
+    switch (_opening.stage) {
+      case Welcome() || NoKey() || CouldntOpen():
+        return _reminders.dropTap();
+      case StillOpening() || KeyUnread():
+        return;
+      case Home():
+        if (widget.lock.state != LockState.open) return;
+    }
+    _reminders.dropTap();
+    if (!_has(tap) || !await _pages.closeAll() || !mounted || !_has(tap)) return;
+    if (tap.profile case final id?) {
+      _last.choose(id);
+      _place.show(FrameTab.meds);
+    } else {
+      _place.open(MorePage.backups);
+    }
+  }
+
+  bool _has(Tap tap) => switch (_opening.stage) {
+    Home(:final profiles) => tap.profile == null || profiles.any((profile) => profile.id == tap.profile),
+    _ => false,
+  };
 
   List<Profile> _people = const []; // as last told
   bool _areOpen = false; // their records
@@ -184,8 +239,11 @@ class _SanguityAppState extends State<SanguityApp> {
 
   @override
   void dispose() {
-    widget.lock.removeListener(_locks);
+    widget.lock
+      ..removeListener(_locks)
+      ..removeListener(_openTapped);
     _adding.dispose();
+    _reminders.dispose();
     _opening.dispose();
     _changes.dispose();
     _place.dispose();
@@ -251,6 +309,7 @@ class _SanguityAppState extends State<SanguityApp> {
             engine: _opening.engine!,
             profile: profile,
             changes: _changes,
+            reminders: _reminders,
             told: _toldOf(profile),
             child: tabs,
           ),
@@ -266,7 +325,12 @@ class _SanguityAppState extends State<SanguityApp> {
             told: _toldOf(profile),
             kept: kept,
           ),
-          FrameTab.meds => MedsScreen(profile: profile, changes: _changes, told: _toldOf(profile)),
+          FrameTab.meds => MedsScreen(
+            profile: profile,
+            changes: _changes,
+            told: _toldOf(profile),
+            reminders: _reminders,
+          ),
           FrameTab.labs => LabsScreen(
             engine: _opening.engine!,
             profile: profile,

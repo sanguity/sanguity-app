@@ -4,9 +4,11 @@ import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/main.dart';
 import 'package:sanguity_app/phone/phone.dart';
+import 'package:sanguity_app/reminders.dart' show ReminderPhone;
 
 import 'fake_asker.dart';
 import 'fake_meds.dart';
+import 'fake_reminder_phone.dart';
 import 'fake_world.dart';
 import 'timeline_app.dart' show Taps, asker, lock, world;
 
@@ -23,6 +25,7 @@ Future<void> openMeds(
   List<String> names = const ['Ben'],
   DateTime Function()? now,
   bool settles = true,
+  ReminderPhone? reminders,
 }) async {
   await appIs(AppLifecycleState.resumed);
   final key = newKey();
@@ -40,6 +43,7 @@ Future<void> openMeds(
       folder: '/app',
       cache: '/nowhere',
       now: now ?? DateTime.now,
+      reminders: reminders ?? FakeReminderPhone(),
     ),
   );
   if (meds.holds == null) {

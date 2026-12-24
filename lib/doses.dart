@@ -59,6 +59,11 @@ class _Tap {
   bool isAgain(_Tap last) => state == last.state && at == last.at && listEquals(dose.seen, last.dose.seen);
 }
 
+/// There's no answer, as nobody waits for one any more.
+class NotNeeded implements Exception {
+  const NotNeeded();
+}
+
 class Doses extends ChangeNotifier {
   /// [_told] is where that's said which has no row to be said at.
   Doses(this._meds, this._told, this._around) {
@@ -176,13 +181,14 @@ class Doses extends ChangeNotifier {
   }
 
   /// What [ask] comes to, asked for again where a dose was logged or taken back meanwhile: it can be from before that.
-  /// Not once it isn't needed any more.
+  /// Not once it isn't needed any more: throws [NotNeeded] then, or gives what came.
   Future<T> settled<T>(Future<T> Function() ask, {required bool Function() isNeeded}) async {
     while (true) {
       while (_onTheirWay > 0 || _meds.isChanging) {
         await _last;
         await _meds.isStill;
       }
+      if (!isNeeded()) throw const NotNeeded(); // a newer question waited for the same
       final before = _changes;
       bool counts() => _disposed || !isNeeded() || _changes == before && _onTheirWay == 0;
       try {

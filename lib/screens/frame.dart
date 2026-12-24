@@ -425,6 +425,20 @@ class OpenPages extends NavigatorObserver {
   /// Whether leaving what's on top has to be asked first, where an iPhone's swipe would leave it.
   bool get _swipeAsks => _open.lastOrNull is PageRoute && (_unsaved[_open.last]?.any ?? false);
 
+  /// So that the tabs show. What has something unsaved asks first. Returns whether all of it went.
+  Future<bool> closeAll() async {
+    while (_open.isNotEmpty) {
+      final top = _open.last;
+      if (_unsaved[top]?.any ?? false) {
+        await _ask(top);
+        if (_open.contains(top)) return false;
+      } else {
+        navigator!.removeRoute(top);
+      }
+    }
+    return true;
+  }
+
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
     if (previousRoute != null) _open.add(route);

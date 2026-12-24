@@ -11,6 +11,7 @@ import '../../reminders.dart';
 import '../../told.dart';
 import '../frame.dart';
 import '../page.dart';
+import '../reminders.dart';
 import 'dose_form.dart';
 import 'dose_rows.dart' show savingSaid;
 import 'form.dart' show isHere, showAt;
@@ -127,7 +128,7 @@ class _MedPageBodyState extends State<MedPageBody> {
   }
 
   /// One change of the line [id]; what's here shows it only once the engine has it.
-  Future<void> _change(int id, Future<Done> Function() what) async {
+  Future<void> _change(int id, Future<Done> Function() what, {bool reminds = false}) async {
     if (_saving != null || _held.holds('schedule')) return;
     setState(() {
       _saving = id;
@@ -138,6 +139,7 @@ class _MedPageBodyState extends State<MedPageBody> {
       final done = await what();
       widget.reminders.changed();
       widget.told.add(done.said, widget.med, day: done.day);
+      if (reminds) _askToRemind();
     } catch (error) {
       final failure = Failure(error);
       if (!failure.refused) widget.reminders.changed(); // it may have been done
@@ -154,6 +156,11 @@ class _MedPageBodyState extends State<MedPageBody> {
     });
   }
 
+  /// "Remind me" is on: the phone may have to be asked for leave to.
+  void _askToRemind() {
+    if (isHere(this)) unawaited(askToRemind(context, widget.reminders));
+  }
+
   Future<void> _remove(ScheduleLine line) async {
     final sure = await _sure(context, title: 'Remove this from the schedule?', about: line.said, yes: 'Remove');
     if (sure && mounted) await _change(line.id, () => widget.meds.remove(_key, line.id));
@@ -166,6 +173,7 @@ class _MedPageBodyState extends State<MedPageBody> {
 
   Future<void> _edit(ScheduleLine? line) async {
     final schedule = _schedule!;
+    var reminds = false;
     await RecordPage.open(
       context,
       profile: widget.profile,
@@ -177,9 +185,12 @@ class _MedPageBodyState extends State<MedPageBody> {
         line: line,
         told: widget.told,
         reminders: widget.reminders,
+        willRemind: () => reminds = true,
       ),
     );
-    if (mounted) _ask();
+    if (!mounted) return;
+    _ask();
+    if (reminds) _askToRemind();
   }
 
   Future<void> _log() async {
@@ -256,7 +267,9 @@ class _MedPageBodyState extends State<MedPageBody> {
               title: const Text('Remind me'),
               subtitle: Text(line.stateSaid),
               value: line.reminds,
-              onChanged: _saving != null ? null : (on) => _change(line.id, () => widget.meds.remind(_key, line.id, on)),
+              onChanged: _saving != null
+                  ? null
+                  : (on) => _change(line.id, () => widget.meds.remind(_key, line.id, on), reminds: on),
             ),
           if (saves || _refused?.line == line.id)
             Padding(

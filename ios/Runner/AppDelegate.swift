@@ -4,22 +4,25 @@ import UIKit
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let keyQueue = DispatchQueue(label: "com.sanguity.app.key", qos: .userInitiated)
+  private let reminders = PhoneReminders()
 
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    reminders.begin()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
-    let channel = FlutterMethodChannel(
-      name: "sanguity/phone", binaryMessenger: engineBridge.applicationRegistrar.messenger())
+    let messenger = engineBridge.applicationRegistrar.messenger()
+    let channel = FlutterMethodChannel(name: "sanguity/phone", binaryMessenger: messenger)
     channel.setMethodCallHandler { [weak self, files = PhoneFiles(), adding = PhoneAdding()] call, answer in
       self?.phone(call, files, adding, answer)
     }
     SentFiles.shared.heard = { channel.invokeMethod("sent", arguments: nil) }
+    reminders.listen(on: FlutterMethodChannel(name: "sanguity/reminders", binaryMessenger: messenger))
   }
 
   /// The phone's side of lib/phone/phone.dart. The files are the engine's own: a sheet that went with an older engine's

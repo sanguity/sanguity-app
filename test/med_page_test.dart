@@ -18,6 +18,7 @@ import 'package:sanguity_app/told.dart';
 
 import 'fake_asker.dart';
 import 'fake_meds.dart';
+import 'fake_reminder_phone.dart';
 import 'meds_app.dart';
 import 'small_phone.dart';
 import 'zone.dart';
@@ -561,13 +562,15 @@ void main() {
       await openMeds(tester, meds);
       final api = Meds(engine, 1);
       final schedule = Schedule(answered('plan.lines'));
+      final reminders = _Counted(() => told++);
+      addTearDown(reminders.dispose);
       final form = ScheduleForm(
         meds: api,
         med: (key: 'c18f8cceb7aa87da', name: 'Metformin 500 mg'),
         schedule: schedule,
         line: schedule.lines.single,
         told: ToldList(),
-        reminders: _Counted(() => told++),
+        reminders: reminders,
       );
       unawaited(
         tester
@@ -1338,8 +1341,8 @@ Future<void> showPerson(WidgetTester tester, String from, String to) async {
 
 FakeMeds shownMany() => FakeMeds({'GET medications': 'many.list'})..has(page: 'many.page', lines: 'many.lines');
 
-class _Counted implements Reminders {
-  _Counted(this._told);
+class _Counted extends Reminders {
+  _Counted(this._told) : super(FakeReminderPhone());
   final void Function() _told;
 
   @override

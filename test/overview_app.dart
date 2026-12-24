@@ -4,6 +4,7 @@ import 'package:sanguity_app/changes.dart';
 import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/main.dart';
 import 'package:sanguity_app/phone/phone.dart';
+import 'package:sanguity_app/reminders.dart';
 import 'package:sanguity_app/screens/doses_around.dart';
 import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/screens/overview_screen.dart';
@@ -12,6 +13,7 @@ import 'fake_asker.dart';
 import 'fake_labs.dart' show FakeLabs;
 import 'fake_meds.dart';
 import 'fake_world.dart';
+import 'fake_reminder_phone.dart';
 import 'labs_app.dart' as app;
 import 'small_phone.dart';
 
@@ -50,6 +52,7 @@ Future<void> openOverview(
       lock: app.lock,
       folder: '/app',
       cache: '/nowhere',
+      reminders: FakeReminderPhone(),
       now: now ?? DateTime.now,
     ),
   );
@@ -62,7 +65,7 @@ Future<void> openOverview(
 /// The Overview by itself, as the app would make it with these.
 Future<void> alongside(WidgetTester tester, {bool kept = false, VoidCallback? openAdded, VoidCallback? add}) async {
   final it = tester.widget<OverviewScreen>(find.byType(OverviewScreen));
-  final place = Place(), changes = Changes(), engine = app.world.engine();
+  final place = Place(), changes = Changes(), engine = app.world.engine(), reminders = Reminders(FakeReminderPhone());
   addTearDown(engine.close);
   await engine.open((app.world.keys as KeyThere).keys);
   await tester.pumpWidget(
@@ -72,6 +75,7 @@ Future<void> alongside(WidgetTester tester, {bool kept = false, VoidCallback? op
           engine: engine,
           profile: it.profile,
           changes: changes,
+          reminders: reminders,
           told: it.told,
           child: OverviewScreen(
             engine: engine,
@@ -91,6 +95,7 @@ Future<void> alongside(WidgetTester tester, {bool kept = false, VoidCallback? op
   );
   await tester.pumpAndSettle();
   addTearDown(changes.dispose);
+  addTearDown(reminders.dispose);
 }
 
 /// An answer like the one called [like], with these in it, under the [name].
