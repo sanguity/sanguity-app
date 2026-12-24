@@ -46,7 +46,7 @@ if [ "$kind" = aab ]; then
   mkdir -p "$work/own/assets/reader/app"
   unzip -p "$package" base/assets/reader/app/reader_start.pyc > "$work/own/assets/reader/app/reader_start.pyc"
   (cd "$work/own" && zip -q0X "$work/apks/base-master.apk" assets/reader/app/reader_start.pyc)
-  bash scripts/check_apk.sh "$work/apks/base-master.apk" || fail "the main package isn't as it should be"
+  bash scripts/check_apk.sh "$work/apks/base-master.apk" --main-part || fail "the main package isn't as it should be"
   python3 -I scripts/pack_reader.py --check "$work"/apks/*.apk || fail "the reader's Python isn't as it should be in the packages"
 else
   with_hello "$work/app.apk" assets

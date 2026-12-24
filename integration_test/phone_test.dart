@@ -92,15 +92,16 @@ void main() {
       expect(await reminders.counts(), counts);
     }
 
-    // Android gives no leave without its question, which nobody would answer here. So none shows there, and all wait
+    // Android 13 and up gives no leave without its question, which nobody would answer here. So none shows there, and all wait
     if (Platform.isIOS) await reminders.ask(quietly: true);
+    final shows = Platform.isIOS || await reminders.allowed() == Allowed.yes;
     await reminders.set([after('a', far), after('b', far)]);
     expect(await reminders.counts(), (waiting: 2, shown: 0));
     await reminders.set([after('b', far), after('c', Duration(seconds: Platform.isIOS ? 8 : 0))]);
     for (var wait = 60; Platform.isIOS && (await reminders.counts()).waiting > 1 && wait > 0; wait--) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
     }
-    final come = Platform.isIOS ? (waiting: 1, shown: 1) : (waiting: 2, shown: 0);
+    final come = shows ? (waiting: 1, shown: 1) : (waiting: 2, shown: 0);
     expect(await reminders.counts(), come);
     expect(await reminders.takeTap(), isNull);
     // It stays while the engine says that it stands, or can't tell; until its dose is logged
@@ -118,7 +119,7 @@ void main() {
     await reminders.set([after('b', far)], due: [said('d', hour)], zone: 'Africa/Abidjan');
     expect(await reminders.counts(), (waiting: 1, shown: 0));
     await reminders.set([after('b', far)], due: [said('d', hour)], zone: 'Africa/Lagos');
-    final there = Platform.isIOS ? (waiting: 1, shown: 1) : (waiting: 2, shown: 0);
+    final there = shows ? (waiting: 1, shown: 1) : (waiting: 2, shown: 0);
     await comesTo(there);
     final same = said('e', hour.subtract(const Duration(hours: 1)));
     await reminders.set([after('b', far)], due: [same], zone: 'Africa/Johannesburg');

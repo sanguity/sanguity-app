@@ -82,6 +82,18 @@ void main() {
     );
   });
 
+  // As in a test on a phone, whose messages come outside the zone the app was started in
+  test('closed after they were set again from outside: nothing is thrown', () async {
+    await opens(answerOf([due('a', one)]));
+    final thrown = <Object>[];
+    runZonedGuarded(reminders.changed, (error, _) => thrown.add(error));
+    await answers(answerOf([due('a', one)]));
+    expect(phone.told, hasLength(2));
+    reminders.closed();
+    await pumpEventQueue();
+    expect(thrown, isEmpty);
+  });
+
   test('an answer with none takes them all away; an error, or one that is odd as a whole, touches nothing', () async {
     await opens(answerOf([due('a', one)], notices: ['Not every reminder for Ben could be worked out.']));
     expect(phone.last, ['a']);

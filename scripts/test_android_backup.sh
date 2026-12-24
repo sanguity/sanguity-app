@@ -373,5 +373,10 @@ if ! lacks "$log" -iE "$secret"; then
 fi
 if grep -E 'REQUEST_PERMISSIONS|GrantPermissionsActivity' "$log" | grep START; then fail "Android asked whether to allow something"; fi
 no_crash
-lacks "$log" -iwF "$name" || fail "the log has the name"
+# But for Android's own lines about a file that's saved in Downloads, Android 9's of each and a newer one's of some: the
+# person's name is in the export's
+ours=$(mktemp)
+LC_ALL=C grep -avE "MediaScannerReceiver: .*/Download/$export_file\$|MediaProvider: Identical paths /storage/emulated/0/Download/$export_file; not moving\$" "$log" > "$ours"
+lacks "$ours" -iwF "$name" || fail "the log has the name"
+rm "$ours"
 echo OK
