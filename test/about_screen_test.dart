@@ -215,7 +215,7 @@ void main() {
     expect(find.text(issuesSaid), findsOneWidget);
   });
 
-  for (final again in ['Open the page', 'Not now']) {
+  for (final again in ['Open the page', 'Cancel']) {
     testWidgets('a phone slow to open its browser, and a second tap on "$again": only the dialog closes', (
       tester,
     ) async {
@@ -223,7 +223,7 @@ void main() {
       await show(tester);
       await tap(tester, 'Report a problem');
       await tap(tester, 'Open the page');
-      for (final said in ['Open the page', 'Not now']) {
+      for (final said in ['Open the page', 'Cancel']) {
         expect(tester.widget<TextButton>(find.widgetWithText(TextButton, said)).onPressed, isNull, reason: said);
       }
       await tester.tap(find.text(again));
@@ -260,7 +260,7 @@ void main() {
     phone.browserComes!.complete();
     await tester.pumpAndSettle();
     expect(find.text(issuesSaid), findsOneWidget);
-    await tap(tester, 'Not now');
+    await tap(tester, 'Cancel');
     expect(find.byType(AlertDialog), findsNothing);
   });
 

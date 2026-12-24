@@ -1,0 +1,141 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:sanguity_app/look.dart';
+import 'package:sanguity_app/screens/question.dart';
+
+import 'small_phone.dart';
+
+/// A page with a button that asks, and what came of it.
+Future<List<bool>> asks(WidgetTester tester, {bool loses = false, bool isLate = false}) async {
+  final said = <bool>[];
+  await tester.pumpWidget(
+    alone(
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () async => said.add(
+            await Question.ask(
+              context,
+              title: 'Remove this from the schedule?',
+              about: ['8:00 AM', 'Every day'],
+              does: 'Take it out',
+              loses: loses,
+              isLate: isLate,
+            ),
+          ),
+          child: const Text('Ask'),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('Ask'));
+  await tester.pumpAndSettle();
+  return said;
+}
+
+void main() {
+  setUpAll(realLetters);
+
+  /// A dialog that isn't made in question.dart, where the order and the names of its buttons could be others.
+  final made = RegExp(r'\b(AlertDialog|SimpleDialog|CupertinoAlertDialog|Dialog)\b[.(]');
+
+  test('every question and notice is made in one place', () {
+    final found = [
+      for (final file in Directory('lib').listSync(recursive: true).whereType<File>())
+        if (file.path.endsWith('.dart') && !file.path.endsWith('/question.dart'))
+          for (final (index, line) in file.readAsLinesSync().indexed)
+            if (made.hasMatch(line)) '${file.path}:${index + 1}: ${line.trim()}',
+    ];
+    expect(found, isEmpty);
+    expect(made.allMatches(File('lib/screens/question.dart').readAsStringSync()), hasLength(2)); // (it finds them there)
+    expect(made.hasMatch('  builder: (context) => AlertDialog('), isTrue);
+  });
+
+  final cancel = find.text('Cancel'), does = find.text('Take it out');
+
+  testWidgets('the safe one is on the left, and with large letters on top', (tester) async {
+    smallPhone(tester);
+    await asks(tester);
+    expect(tester.getCenter(cancel).dx, lessThan(tester.getRect(does).left));
+    expect(tester.getCenter(cancel).dy, tester.getCenter(does).dy);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    await tester.pumpAndSettle();
+    expect(tester.getRect(cancel).bottom, lessThan(tester.getRect(does).top));
+  });
+
+  testWidgets('only what does it does it: Cancel, Back and a tap beside it are a no', (tester) async {
+    for (final (way, isYes) in [('Cancel', false), ('Back', false), ('beside', false), ('it', true)]) {
+      final said = await asks(tester);
+      switch (way) {
+        case 'Cancel':
+          await tester.tap(cancel);
+        case 'Back':
+          await tester.binding.handlePopRoute();
+        case 'beside':
+          await tester.tapAt(const Offset(5, 5));
+        case _:
+          await tester.tap(does);
+      }
+      await tester.pumpAndSettle();
+      expect(said, [isYes], reason: way);
+    }
+  });
+
+  testWidgets('it is red where something is lost, and Cancel never is', (tester) async {
+    Color colour(Finder words) => DefaultTextStyle.of(tester.element(words)).style.color!;
+    await asks(tester, loses: true);
+    expect([colour(cancel), colour(does)], [Look.light.ink, Look.light.crit]);
+    await tester.tap(cancel);
+    await tester.pumpAndSettle();
+    await asks(tester);
+    expect([colour(cancel), colour(does)], [Look.light.ink, Look.light.ink]);
+  });
+
+  testWidgets('one that is late takes no tap for a moment, and Cancel does', (tester) async {
+    final said = await asks(tester, isLate: true);
+    await tester.tap(does, warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(said, isEmpty);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    await tester.tap(does);
+    await tester.pumpAndSettle();
+    expect(said, [true]);
+  });
+
+  testWidgets('a notice is closed first, and its way on comes last', (tester) async {
+    smallPhone(tester);
+    final done = <String>[];
+    Future<void> tells(String taps) async {
+      await tester.pumpWidget(
+        alone(
+          Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => Notice(
+                  about: const Text('It was read.'),
+                  closed: () => done.add('closed'),
+                  does: 'Pick it again',
+                  then: () => done.add('again'),
+                ),
+              ),
+              child: const Text('Tell'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Tell'));
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(find.text('OK')).dx, lessThan(tester.getCenter(find.text('Pick it again')).dx));
+      await tester.tap(find.text(taps));
+      await tester.pumpAndSettle();
+      expect(find.text('It was read.'), findsNothing);
+    }
+
+    await tells('OK');
+    await tells('Pick it again');
+    expect(done, ['closed', 'again']);
+  });
+}

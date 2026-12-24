@@ -11,6 +11,7 @@ import '../reminders.dart';
 import '../told.dart';
 import 'frame.dart';
 import 'meds/told.dart';
+import 'question.dart';
 
 /// Around one person's tabs: their doses, which the Overview and Medications both log here. What wasn't done, and has no row
 /// any more to be said at, is said over whichever tab shows.
@@ -67,24 +68,15 @@ class _DosesAroundState extends State<DosesAround> {
       context: context,
       barrierDismissible: false, // the tap was meant for what was there before
       routeSettings: OpenPages.told,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: Text(it.med.name),
-        content: Column(
+      builder: (context) => Notice(
+        title: it.med.name,
+        about: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           spacing: 4,
           children: [Text(it.said), ?saidOn(context, _told, it)],
         ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-              _told.close(it);
-            },
-            child: const Text('OK'),
-          ),
-        ],
+        closed: () => _told.close(it),
       ),
     ),
   );

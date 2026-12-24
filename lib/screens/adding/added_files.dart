@@ -15,6 +15,7 @@ import '../../opening.dart' show Profile;
 import '../../shown.dart';
 import '../frame.dart';
 import '../page.dart';
+import '../question.dart';
 import 'review.dart';
 
 /// "Mar 2, 2026, 8:30 AM", on the phone's clock.
@@ -163,27 +164,15 @@ class _AddedPageState extends State<_AddedPage> {
   Future<void> _undo() async {
     if (_undoing) return;
     final who = widget.profile;
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: const Text('Undo this?'),
-        content: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          spacing: 8,
-          children: [
-            Text("What this brought goes from ${who.name}'s records. You can add the file again."),
-            if (_it.note case final note?) Text(note),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Undo')),
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep it')),
-        ],
-      ),
+    final sure = await Question.ask(
+      context,
+      title: 'Undo this?',
+      about: ["What this brought goes from ${who.name}'s records. You can add the file again.", ?_it.note],
+      does: 'Undo',
+      loses: true,
+      isLate: true,
     );
-    if (sure != true || !mounted || _undoing) return;
+    if (!sure || !mounted || _undoing) return;
     setState(() {
       _undoing = true;
       _wrong = null;

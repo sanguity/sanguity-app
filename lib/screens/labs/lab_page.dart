@@ -12,6 +12,7 @@ import '../../phone/phone.dart';
 import '../../shown.dart';
 import '../frame.dart';
 import '../page.dart';
+import '../question.dart';
 import '../timeline/card.dart';
 import 'chart.dart';
 import 'parts.dart';
@@ -83,22 +84,16 @@ class _LabPageState extends State<LabPage> {
 
   /// The app itself doesn't go there: the phone's browser does, once the person says so.
   Future<void> _read(TestPage page) async {
-    final opens = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: Text('Open ${page.site}?'),
-        content: Text(
-          "“${page.title}” opens in your phone's browser, on the internet. ${Uri.parse(page.url).host} can see that this page was "
-          'opened from your phone. Nothing from your records is sent.',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Open')),
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-        ],
-      ),
+    final opens = await Question.ask(
+      context,
+      title: 'Open ${page.site}?',
+      about: [
+        "“${page.title}” opens in your phone's browser, on the internet. ${Uri.parse(page.url).host} can see that this page "
+            'was opened from your phone. Nothing from your records is sent.',
+      ],
+      does: 'Open',
     );
-    if (opens != true || !mounted) return;
+    if (!opens || !mounted) return;
     String? said;
     try {
       await widget.phone.openPage(page.url);

@@ -10,6 +10,7 @@ import '../look.dart';
 import '../lucide.dart';
 import '../phone/phone.dart';
 import 'page.dart';
+import 'question.dart';
 
 /// What the app is, by whose rules it can be used, and the way to say that something in it is wrong.
 class AboutScreen extends StatefulWidget {
@@ -205,10 +206,9 @@ class _ProblemState extends State<_Problem> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    scrollable: true,
-    title: const Text('Report a problem'),
-    content: Column(
+  Widget build(BuildContext context) => Question(
+    title: 'Report a problem',
+    about: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Look.gap,
       children: [
@@ -222,10 +222,9 @@ class _ProblemState extends State<_Problem> {
         if (_said case final said?) Said(said),
       ],
     ),
-    actions: [
-      TextButton(onPressed: _opening ? null : _close, child: const Text('Not now')),
-      TextButton(onPressed: _opening ? null : _open, child: const Text('Open the page')),
-    ],
+    does: 'Open the page',
+    yes: _opening ? null : _open,
+    no: _opening ? null : _close,
   );
 }
 

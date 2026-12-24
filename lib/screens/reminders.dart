@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../look.dart';
 import '../reminders.dart';
 import 'page.dart';
+import 'question.dart';
 
 const blockedSaid = "This phone doesn't let Sanguity show reminders.";
 const _title = 'Reminders on this phone';
@@ -44,16 +45,13 @@ Future<void> askToRemind(BuildContext context, Reminders reminders) async {
   _asking[reminders] = true;
   try {
     if (!await reminders.canAsk || !context.mounted) return;
-    final goesOn = await showDialog<bool>(
+    var goesOn = false; // (one way on, as the phone's own question has the choice)
+    await showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: const Text(_title),
-        content: const Text(_whatFor),
-        actions: [TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Continue'))],
-      ),
+      builder: (_) =>
+          Notice(title: _title, about: const Text(_whatFor), ok: 'Continue', closed: () => goesOn = true),
     );
-    if (goesOn == true) await reminders.ask();
+    if (goesOn) await reminders.ask();
   } finally {
     _asking[reminders] = false;
   }

@@ -11,6 +11,7 @@ import '../../opening.dart' show Profile;
 import '../frame.dart';
 import '../labs/parts.dart';
 import '../page.dart';
+import '../question.dart';
 import '../timeline/card.dart';
 
 /// What the person changed in the records, newest first, each with its Undo.
@@ -61,27 +62,15 @@ class _ChangesPageState extends State<ChangesPage> {
   Future<void> _undo(ChangeRow row) async {
     if (_asks || _undoing != null || _held.holds(_list)) return;
     _asks = true;
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: const Text('Undo this?'),
-        content: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          spacing: 8,
-          children: [Text(row.said), Text(row.again)],
-        ),
-        actions: [
-          Late(
-            child: TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Undo')),
-          ),
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep it')),
-        ],
-      ),
+    final sure = await Question.ask(
+      context,
+      title: 'Undo this?',
+      about: [row.said, row.again],
+      does: 'Undo',
+      isLate: true,
     );
     _asks = false;
-    if (sure != true || !mounted) return;
+    if (!sure || !mounted) return;
     setState(() {
       _undoing = row.id;
       _wrong = null;

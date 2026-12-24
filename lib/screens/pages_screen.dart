@@ -16,6 +16,7 @@ import 'adding/page_photo.dart';
 import 'choose.dart';
 import 'frame.dart';
 import 'page.dart';
+import 'question.dart';
 import 'scan_screen.dart';
 import 'timeline/card.dart';
 
@@ -87,22 +88,13 @@ class _PagesScreenState extends State<PagesScreen> {
   Future<bool> _asks() async {
     if (_scan.step == ScanStep.saving || _scan.inScanner) return false;
     final many = _scan.pages.length;
-    return await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            scrollable: true,
-            title: Text(many == 1 ? 'Throw this page away?' : 'Throw these $many pages away?'),
-            content: Text(many == 1 ? "It isn't saved yet." : "They aren't saved yet."),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Throw away')),
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: Text(many == 1 ? 'Keep it' : 'Keep them'),
-              ),
-            ],
-          ),
-        ) ??
-        false;
+    return Question.ask(
+      context,
+      title: many == 1 ? 'Throw this page away?' : 'Throw these $many pages away?',
+      about: [many == 1 ? "It isn't saved yet." : "They aren't saved yet."],
+      does: 'Throw away',
+      loses: true,
+    );
   }
 
   /// The camera: for more pages, or for one [again]. Without any page after it there's nothing to do here.
@@ -158,18 +150,8 @@ class _PagesScreenState extends State<PagesScreen> {
   }
 
   Future<void> _delete(ScannedPage page, int n) async {
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: Text('Delete page $n?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Delete')),
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep it')),
-        ],
-      ),
-    );
-    if (sure == true && mounted) _scan.delete(page);
+    final sure = await Question.ask(context, title: 'Delete page $n?', does: 'Delete', loses: true, isLate: true);
+    if (sure && mounted) _scan.delete(page);
   }
 
   @override

@@ -368,9 +368,9 @@ void main() {
   group('turning it off', () {
     setUp(() => world.password = right);
 
-    testWidgets('it asks first, and says what that means; Keep it, or a tap beside it, keeps it', (tester) async {
+    testWidgets('it asks first, and says what that means; Cancel, or a tap beside it, keeps it', (tester) async {
       await open(tester);
-      for (final no in ['Keep it', 'beside', 'Back']) {
+      for (final no in ['Cancel', 'beside', 'Back']) {
         await tapSwitch(tester);
         expect([has('Turn off the password?'), switchIsOn(tester)], [true, true]);
         expect(has(turnsOff), isTrue);
@@ -386,6 +386,7 @@ void main() {
         expect([has('Turn off the password?'), switchIsOn(tester), world.password], [false, true, right]);
       }
       await tapSwitch(tester);
+      await tester.pump(const Duration(seconds: 1)); // until then a tap could be the switch's, once more
       await tester.tap(find.text('Turn it off'));
       await tester.pumpAndSettle();
       expect(world.backupAsked, ['GET ', 'DELETE /password']);
@@ -402,7 +403,7 @@ void main() {
       await tester.tap(find.byType(Switch), warnIfMissed: false);
       await tester.pumpAndSettle();
       expect(find.text('Turn off the password?'), findsOneWidget);
-      await tester.tap(find.text('Keep it'));
+      await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       expect(has('Turn off the password?'), isFalse);
     });
@@ -411,6 +412,7 @@ void main() {
       await open(tester);
       world.refuses['DELETE /password'] = (500, {});
       await tapSwitch(tester);
+      await tester.pump(const Duration(seconds: 1)); // until then a tap could be the switch's, once more
       await tester.tap(find.text('Turn it off'));
       await tester.pumpAndSettle();
       expect([has(brokeSaid), switchIsOn(tester), has(onlyWith)], [true, true, true]);
@@ -420,6 +422,7 @@ void main() {
       await open(tester);
       world.breaks.add('DELETE /password');
       await tapSwitch(tester);
+      await tester.pump(const Duration(seconds: 1)); // until then a tap could be the switch's, once more
       await tester.tap(find.text('Turn it off'));
       await tester.pumpAndSettle();
       expect([has(brokeSaid), has(anyone), has(onlyWith), switchIsOn(tester)], [true, true, false, false]);
@@ -433,6 +436,7 @@ void main() {
         ..breaks.add('DELETE /password')
         ..refuses['GET '] = (500, {});
       await tapSwitch(tester);
+      await tester.pump(const Duration(seconds: 1)); // until then a tap could be the switch's, once more
       await tester.tap(find.text('Turn it off'));
       await tester.pumpAndSettle();
       expect(
@@ -449,6 +453,7 @@ void main() {
       await leave(tester);
       await comeBack(tester);
       await tapSwitch(tester);
+      await tester.pump(const Duration(seconds: 1)); // until then a tap could be the switch's, once more
       await tester.tap(find.text('Turn it off'));
       await tester.pumpAndSettle();
       world.refuses['GET '] = (200, {'password': true, 'saved': null, 'ask': false});
@@ -472,6 +477,7 @@ void main() {
         ..breaks.add('DELETE /password')
         ..refuses['GET '] = (500, {});
       await tapSwitch(tester);
+      await tester.pump(const Duration(seconds: 1)); // until then a tap could be the switch's, once more
       await tester.tap(find.text('Turn it off'));
       await tester.pumpAndSettle();
       expect(find.byType(Switch), findsNothing);
@@ -492,6 +498,7 @@ void main() {
       await tap(tester, show);
       expect([has(unreadableSaid), switchIsOn(tester)], [true, true]);
       await tapSwitch(tester);
+      await tester.pump(const Duration(seconds: 1)); // until then a tap could be the switch's, once more
       await tester.tap(find.text('Turn it off'));
       await tester.pumpAndSettle();
       expect([has(unreadableSaid), switchIsOn(tester)], [false, false]);
@@ -510,6 +517,7 @@ void main() {
     Future<void> turnsItOff(WidgetTester tester) async {
       await tapSwitch(tester);
       expect(has(turnsOff), isTrue);
+      await tester.pump(const Duration(seconds: 1)); // until then a tap could be the switch's, once more
       await tester.tap(find.text('Turn it off'));
       await tester.pumpAndSettle();
     }
@@ -1098,6 +1106,7 @@ void main() {
       world.password = right;
       await open(tester);
       await tapSwitch(tester);
+      await tester.pump(const Duration(seconds: 1));
     },
   );
   everyoneCanUse(

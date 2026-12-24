@@ -281,7 +281,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Yearly');
       await tester.back();
       expect(there('Leave without saving?'), isTrue);
-      await tester.tapOn(find.text('Keep writing'));
+      await tester.tapOn(find.text('Cancel').last);
       expect(there('Yearly'), isTrue);
       await tester.tapOn(find.text('Cancel'));
       await tester.tapOn(find.text('Leave'));

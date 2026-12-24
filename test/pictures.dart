@@ -526,6 +526,7 @@ void main() {
       });
       await tap(tester, 'Epic MyChart export');
       await tap(tester, 'Undo');
+      await tester.pump(const Duration(seconds: 1)); // the question takes a tap only then
       await tap(tester, 'Undo');
     },
     'damaged': (tester) => addedFiles(tester, {

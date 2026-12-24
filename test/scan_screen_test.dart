@@ -107,7 +107,7 @@ void main() {
     await tester.pressed('Move page 2 up');
     expect(numbers(tester), [6, 1, 3, 4, 5]);
     await tester.pressed('Delete page 3');
-    await tester.tapOn(find.text('Keep it'));
+    await tester.tapOn(find.text('Cancel'));
     expect(numbers(tester), [6, 1, 3, 4, 5]);
     await tester.pressed('Delete page 3');
     await tester.tapOn(find.text('Delete'));
@@ -128,7 +128,7 @@ void main() {
     expect(find.text('2 pages'), findsWidgets);
     await tester.back();
     expect(find.text('Throw these 2 pages away?'), findsOneWidget);
-    await tester.tapOn(find.text('Keep them'));
+    await tester.tapOn(find.text('Cancel'));
     expect(find.text('2 pages'), findsWidgets);
     expect(kept(), hasLength(2));
     await tester.back();
@@ -377,7 +377,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(numbers(tester), [1, 2]);
       expect(find.text('Throw these 2 pages away?'), findsOneWidget);
-      await tester.tapOn(find.text('Keep them'));
+      await tester.tapOn(find.text('Cancel'));
       expect(numbers(tester), [1, 2]);
       await tester.tapOn(find.text('Save'));
       expect(world.scans.found.single, [1, 2]);

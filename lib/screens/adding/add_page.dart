@@ -11,6 +11,7 @@ import '../../lucide.dart';
 import '../../opening.dart' show Profile;
 import '../frame.dart';
 import '../page.dart';
+import '../question.dart';
 import 'adding_around.dart';
 import 'review.dart';
 import 'same_place.dart';
@@ -80,19 +81,14 @@ class _AddPageState extends State<AddPage> {
   }
 
   Future<void> _throwAway() async {
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: const Text('Throw this away?'),
-        content: const Text('Nothing is saved.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Throw away')),
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep it')),
-        ],
-      ),
+    final sure = await Question.ask(
+      context,
+      title: 'Stop adding this?',
+      about: const ['None of it has been added.'],
+      does: 'Stop adding',
+      loses: true,
     );
-    if (sure == true && await _one.discard() && mounted) _close();
+    if (sure && await _one.discard() && mounted) _close();
   }
 
   @override

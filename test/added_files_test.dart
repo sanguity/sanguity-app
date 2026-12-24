@@ -24,6 +24,7 @@ void main() {
   Future<void> undo(WidgetTester tester) async {
     await tester.pushes('Undo');
     expect(find.text('Undo this?'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1)); // until then a tap could be the one that asked, once more
     await tester.pushes('Undo');
   }
 
@@ -43,7 +44,7 @@ void main() {
     expect(find.text('20 records added'), findsOneWidget);
     await tester.pushes('Undo');
     expect(adding.all(undoChart), isEmpty);
-    await tester.pushes('Keep it');
+    await tester.pushes('Cancel');
     adding.says[undoChart] = () {
       adding.says['GET imports'] = 'mychart.imports.undone';
       return 'mychart.undo';
@@ -65,7 +66,7 @@ void main() {
     await openList(tester, export);
     await tester.pushes('Undo');
     expect(find.text('“Fictipril 5 mg” goes with this import. Its schedule stays.'), findsOneWidget);
-    await tester.pushes('Keep it');
+    await tester.pushes('Cancel');
     adding.says[undoExport] = () {
       adding.says['GET imports'] = (
         200,
@@ -163,7 +164,7 @@ void main() {
   );
   everyoneCanUse(
     'the question before an undo',
-    last: 'Keep it',
+    last: 'Cancel',
     show: (tester) async {
       await openAdding(tester, says: has('stays.imports', review: 'stays.review'));
       await openList(tester, export);

@@ -9,6 +9,7 @@ import '../../look.dart';
 import '../../lucide.dart';
 import '../../opening.dart' show Profile;
 import '../frame.dart';
+import '../question.dart';
 import 'add_sheet.dart';
 
 /// Whose records files are that another app sent.
@@ -161,10 +162,9 @@ class _SomeoneNewDialogState extends State<SomeoneNewDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    scrollable: true,
-    title: Text(widget.title ?? 'Who are these records for?'),
-    content: TextField(
+  Widget build(BuildContext context) => Question(
+    title: widget.title ?? 'Who are these records for?',
+    about: TextField(
       controller: _name,
       readOnly: _saving,
       autofocus: true,
@@ -178,9 +178,8 @@ class _SomeoneNewDialogState extends State<SomeoneNewDialog> {
       onSubmitted: (_) => unawaited(_add()),
       decoration: InputDecoration(labelText: 'Name', errorText: _refused, errorMaxLines: 20),
     ),
-    actions: [
-      TextButton(onPressed: _saving ? null : () => unawaited(Navigator.maybePop(context)), child: const Text('Cancel')),
-      TextButton(onPressed: _saving ? null : _add, child: const Text('Add')),
-    ],
+    does: 'Add',
+    yes: _saving ? null : _add,
+    no: _saving ? null : () => unawaited(Navigator.maybePop(context)),
   );
 }

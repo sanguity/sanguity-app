@@ -10,6 +10,7 @@ import '../look.dart';
 import '../phone/phone.dart';
 import 'page.dart';
 import 'password_field.dart';
+import 'question.dart';
 
 /// Home with its part about backups, and in its place the screens on the way to one. They aren't pages over it, so that none
 /// is left behind when the password has to go.
@@ -244,17 +245,11 @@ class _NewPasswordState extends State<_NewPassword> {
   }
 }
 
-Future<bool> _sureToTurnOff(BuildContext context) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: const Text('Turn off the password?'),
-        content: const Text("New backups will open without it. Any you saved with it still need it."),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Turn it off')),
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep it')),
-        ],
-      ),
-    ) ??
-    false;
+Future<bool> _sureToTurnOff(BuildContext context) => Question.ask(
+  context,
+  title: 'Turn off the password?',
+  about: const ['New backups will open without it. Any you saved with it still need it.'],
+  does: 'Turn it off',
+  loses: true,
+  isLate: true,
+);

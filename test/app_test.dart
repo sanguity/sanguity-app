@@ -647,7 +647,7 @@ void main() {
       expect([lab.evaluate(), name.evaluate(), find.text(lost).evaluate().length], [isEmpty, isEmpty, 1]);
     });
 
-    testWidgets('$what with something typed in it: Back asks; Keep writing, Leave, and nothing typed', (tester) async {
+    testWidgets('$what with something typed in it: Back asks; Cancel, Leave, and nothing typed', (tester) async {
       await openAdaAndBen(tester);
       Future<void> back() async {
         await tester.binding.handlePopRoute();
@@ -661,7 +661,7 @@ void main() {
       await tester.enterText(day, '');
       await back();
       expect(find.text(ask), findsOneWidget);
-      await tap(tester, 'Keep writing');
+      await tap(tester, 'Cancel');
       expect([find.text(ask).evaluate(), find.text('iron').evaluate().length], [isEmpty, 1]);
       await back();
       await back(); // from the question: not left
@@ -716,7 +716,7 @@ void main() {
       expect([find.text(ask).evaluate().length, typing.evaluate().length], [1, 1]);
       await swipe(); // the question has none
       expect(find.text(ask), findsOneWidget);
-      await tap(tester, 'Keep writing');
+      await tap(tester, 'Cancel');
       expect(find.text('iron'), findsOneWidget);
       await tester.enterText(typing, '');
       await swipe();
@@ -785,7 +785,7 @@ void main() {
 
   everyoneCanUse(
     'the question before leaving',
-    last: 'Keep writing',
+    last: 'Leave',
     show: (tester) async {
       await openAdaAndBen(tester);
       await openLab(tester, typed: 'iron');
@@ -1517,7 +1517,7 @@ void main() {
 
       await page(unsaved: true);
       await taps(tester, (profile: 2));
-      await tap(tester, 'Keep writing');
+      await tap(tester, 'Cancel');
       expect(find.text('A page of Ada'), findsOneWidget);
       await taps(tester, (profile: 2));
       await tap(tester, 'Leave');
