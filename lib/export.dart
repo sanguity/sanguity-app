@@ -14,7 +14,13 @@ const exportLockedSaid = 'Sanguity was locked, so the file was deleted before it
 const exportUnsureSaid =
     "Sanguity was locked meanwhile, so it can't tell whether the file was saved. If it isn't where you wanted it, export "
     'again.';
+const exportUnwaitedSaid =
+    "Sanguity stopped waiting, so it can't tell whether the file was saved. It may still turn up where you wanted it. If "
+    "it doesn't, export again.";
 const exportOtherSaid = "An earlier file is still being saved. Wait a little, then export again.";
+
+/// Where the engine's own words about it can't be had.
+const exportAnyoneSaid = 'Anyone with this file can read these records.';
 
 /// How far it is.
 enum ExportStep {
@@ -61,6 +67,7 @@ class Export extends ChangeNotifier {
   bool _isThere = false; // the engine's file, or it may be
   Future<void>? _deleting;
   bool _stops = false, _locked = false; // this one, by the person or the lock
+  bool _unwaited = false; // nobody waits for the sheet any more, and the phone may still be saving it
   String? _said, _left;
   Completer<bool>? _goesOn; // whether, once they've read what's left out
 
@@ -77,7 +84,7 @@ class Export extends ChangeNotifier {
   Future<void> make() async {
     if (!isFree || _disposed) return; // a second tap
     _said = _left = null;
-    _stops = _locked = false;
+    _stops = _locked = _unwaited = false;
     _show(ExportStep.making);
     String? said;
     try {
@@ -108,6 +115,7 @@ class Export extends ChangeNotifier {
     _show(ExportStep.saving);
     final (saved, wrong) = await _sheet.save('$_tmp/${file.path}', file.name);
     if (_locked) return saved ? exportSavedSaid : exportUnsureSaid; // it was deleted under the phone's hands
+    if (_unwaited) return exportUnwaitedSaid;
     return saved ? exportSavedSaid : wrong;
   }
 
@@ -132,6 +140,7 @@ class Export extends ChangeNotifier {
       case ExportStep.made:
         _end(goesOn: false);
       case ExportStep.savingLong:
+        _unwaited = true;
         _sheet.stopWaiting();
       case ExportStep.rest || ExportStep.saving:
         return;

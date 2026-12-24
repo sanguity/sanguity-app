@@ -55,6 +55,20 @@ void main() {
     );
   });
 
+  for (final (what, answer) in [
+    ("can't be asked", FakeMore.lost),
+    ('is damaged', (409, {'detail': 'They are damaged.', 'damaged': true})),
+  ]) {
+    testWidgets('who can read the file is said also where the profile $what', (tester) async {
+      final more = await openMore(tester);
+      recordedMore['no'] = {'status': answer.$1, 'answer': answer.$2};
+      more.shows['GET phone/profile'] = 'no';
+      await tester.on(MoreRow.export);
+      expect([there(exportAnyoneSaid), tester.takes(all)], [true, true]);
+      expect(find.textContaining('Anyone with this file'), findsOneWidget);
+    });
+  }
+
   testWidgets('cancelled at the sheet: deleted, and nothing is called saved', (tester) async {
     final more = await open(tester);
     world.saves = false;
@@ -200,7 +214,7 @@ void main() {
     expect(there('Stop waiting'), isFalse);
     await tester.pump(const Duration(seconds: 20));
     await tester.tapOn(find.text('Stop waiting'));
-    expect([there(all), more.exportsGone], [true, 1]);
+    expect([there(all), more.exportsGone, there(exportUnwaitedSaid)], [true, 1, true]);
     await tester.on(all); // the phone has one sheet at a time
     expect([there(exportOtherSaid), more.sent.length], [true, 2]);
     world.sheet!.complete(false);

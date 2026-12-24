@@ -64,8 +64,14 @@ class _ExportPageState extends State<ExportPage> {
           Text("One file with everything that can be read in ${widget.profile.name}'s records."),
           ...switch ((_page.now, _page.broken)) {
             (final now?, _) => [if (now.unread case final said?) Note(said), Note(now.exportSaid)],
-            (_, final broken?) when broken.damaged => [Damaged(broken.said, saves: false)],
-            (_, final broken?) => [Broken(broken, tryAgain: () => unawaited(_page.again()))],
+            (_, final broken?) when broken.damaged => [
+              Damaged(broken.said, saves: false),
+              const Note(exportAnyoneSaid),
+            ],
+            (_, final broken?) => [
+              Broken(broken, tryAgain: () => unawaited(_page.again())),
+              const Note(exportAnyoneSaid),
+            ],
             _ => const [Waiting()],
           },
           // What isn't in the file: before it's saved, and afterwards
