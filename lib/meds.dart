@@ -190,14 +190,18 @@ class MedList {
           ),
           it['ended_next'] as int?,
         ),
+        it['ended_n'] as int,
       );
-  const MedList._(this.today, this.now, this.ended);
+  const MedList._(this.today, this.now, this.ended, this.allEnded);
   final Today today;
   final Part<MedNow> now;
   final Part<MedEnded> ended;
 
+  /// How many ended, with those that aren't here yet.
+  final int allEnded;
+
   MedList copyWith({Today? today, Part<MedNow>? now, Part<MedEnded>? ended}) =>
-      MedList._(today ?? this.today, now ?? this.now, ended ?? this.ended);
+      MedList._(today ?? this.today, now ?? this.now, ended ?? this.ended, allEnded);
 
   bool get isEmpty =>
       today.timed.isEmpty && today.untimed.isEmpty && now.rows.isEmpty && ended.rows.isEmpty && ended.next == null;

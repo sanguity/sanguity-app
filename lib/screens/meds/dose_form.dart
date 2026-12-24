@@ -143,7 +143,9 @@ class _DoseFormState extends FormOnPage<DoseForm> {
       if ((now != null || failure.refused) && _isAnotherDay(now ?? _newest, shown)) return;
       // Others came in between: with what's there now, another try says that they were seen
       if (now != null && failure.today != null && isHere(this)) changed(() => _page = now!);
-      _notDone(failure.said);
+      // The refusal of a day that's over says that today's doses show again: not while the page can't be read
+      final isUnread = now == null && failure.today != null && failure.today!.day != shown;
+      _notDone(isUnread ? nothingLogged : failure.said);
     }
   }
 
@@ -181,7 +183,7 @@ class _DoseFormState extends FormOnPage<DoseForm> {
   bool _isAnotherDay(MedPage now, String? shown) {
     if (now.today?.day == shown) return false;
     if (!isHere(this)) {
-      widget.told.failed("Nothing was logged. The day's list has changed.", widget.med);
+      widget.told.failed(nothingLogged, widget.med);
       return true;
     }
     final day = now.today?.day;

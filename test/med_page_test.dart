@@ -814,6 +814,26 @@ void main() {
         expect(find.text(refused('since.form.late.at')), findsNothing);
       });
 
+      testWidgets('refused for the new day, and the page cannot be read: it does not say that today shows again', (
+        tester,
+      ) async {
+        final meds = await openWithTime(tester);
+        meds
+          ..readings = null
+          ..next.clear()
+          ..next.add(() {
+            meds.shows[key] = FakeMeds.lost;
+            return 'since.form.late.at';
+          });
+        await tester.tapOn(find.text('Save'));
+        expect(find.text(refused('since.form.late.at')), findsNothing);
+        expect(find.text("Nothing was logged. The day's list has changed."), findsOneWidget);
+        isNextDay(meds);
+        await tester.later();
+        await tester.tapOn(find.text('Save'));
+        expect([meds.changes.length, find.text(itsNow).evaluate().length], [1, 1]);
+      });
+
       testWidgets('left then, with nothing chosen by the person: not asked about', (tester) async {
         final meds = since();
         await openPage(tester, meds, med);

@@ -8,6 +8,15 @@ import '../../meds.dart';
 import '../../told.dart';
 import '../page.dart';
 
+/// The day something was said on, once it's another: it can say "today".
+Widget? saidOn(BuildContext context, ToldList told, Told it) => switch (it.day) {
+  final day? when told.day != null && day != told.day => Text(
+    'Said on ${MaterialLocalizations.of(context).formatShortDate(dateOf(day))}',
+    style: Theme.of(context).textTheme.bodySmall,
+  ),
+  _ => null,
+};
+
 /// What was said, each with a way to close it. On a medication's own page only what's about that one ([of]); elsewhere each
 /// has its medication's name.
 class ToldNotes extends StatelessWidget {
@@ -39,12 +48,7 @@ class ToldNotes extends StatelessWidget {
                   children: [
                     if (of == null) Heading(it.med.name, small: true),
                     Said(it.said),
-                    // It can say "today"
-                    if (it.day case final day? when told.day != null && day != told.day)
-                      Text(
-                        'Said on ${MaterialLocalizations.of(context).formatShortDate(dateOf(day))}',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
+                    ?saidOn(context, told, it),
                   ],
                 ),
               ),

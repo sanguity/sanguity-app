@@ -2,6 +2,9 @@ import 'package:flutter/foundation.dart';
 
 import 'meds.dart';
 
+/// Said where the list a dose was chosen from is another one now.
+const nothingLogged = "Nothing was logged. The day's list has changed.";
+
 /// What the engine said of one person's medications, each with whose of them it is. It stays until it's closed: it can say
 /// which dose to mark Skipped. Whoever listens asks anew for what may have changed. It's kept while another person's records
 /// show, for something sent before that can fail then.
@@ -27,9 +30,9 @@ class ToldList extends ChangeNotifier {
   }
 
   /// Something wasn't done, or maybe not, and where it was asked for isn't there any more to say it. It's kept as any other,
-  /// however what shows it at once goes away.
-  void failed(String said, Med med) {
-    add(said, med, day: day);
+  /// however what shows it at once goes away. [on]: the day it was said on, if that isn't this one.
+  void failed(String said, Med med, {String? on}) {
+    add(said, med, day: on ?? day);
     over?.call(all.last);
   }
 

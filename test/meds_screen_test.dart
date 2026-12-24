@@ -83,7 +83,19 @@ void main() {
         isSemantics(isButton: true, hasTapAction: true, hint: 'Opens its page'),
       );
       expect(tester.getSemantics(find.text('Ended')), isSemantics(isExpanded: false, isHeader: true));
+      expect(tester.getSemantics(find.text('Ended')).getSemanticsData().label, 'Ended\n4 medications');
       semantics.dispose();
+    });
+
+    testWidgets('how many ended is the number of all of them, not of those that are here', (tester) async {
+      final meds = shows('many.list');
+      await openMeds(tester, meds);
+      expect(answered('many.list')['ended'], hasLength(100));
+      expect(find.text('120 medications'), findsOneWidget);
+      meds.shows['GET medications'] = 'onlyended.list';
+      engine.onZone!();
+      await tester.pumpAndSettle();
+      expect(find.text('1 medication'), findsOneWidget);
     });
 
     testWidgets('it fails: the words, a way to try again, and no empty list', (tester) async {
@@ -385,6 +397,37 @@ void main() {
         meds.next.add('since.row');
         await tester.tapOn(called('Mark taken: $morning'));
         expect(said, findsNothing);
+      });
+    }
+
+    for (final lost in [false, true]) {
+      testWidgets('that it ${lost ? 'may not be' : 'was not'} logged is a note once the day is another', (
+        tester,
+      ) async {
+        final meds = since()..next.add(lost ? FakeMeds.lost : 'since.row.future');
+        await openMeds(tester, meds);
+        final hold = meds.holdsChanges = Completer<void>();
+        await tester.tapOn(called('Mark taken: $morning'), settles: false);
+        final list = Completer<void>();
+        meds.holds = list;
+        hold.complete();
+        await tester.pump();
+        await tester.pump();
+        isAsAfter(meds, 'newday');
+        engine.onZone!();
+        meds.holds = null;
+        list.complete();
+        await tester.pumpAndSettle();
+        final said = lost ? brokeSaid : answered('since.row.future')['detail'] as String;
+        for (final where in [AlertDialog, ToldNotes]) {
+          for (final it in [said, med, 'Said on Dec 11, 2026']) {
+            expect(find.descendant(of: find.byType(where), matching: find.text(it)), findsOneWidget);
+          }
+        }
+        await tester.tap(find.text('OK').last);
+        await tester.pumpAndSettle();
+        expect(find.text(said), findsNothing);
+        expect(meds.changes, hasLength(1));
       });
     }
 

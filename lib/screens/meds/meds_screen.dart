@@ -79,7 +79,12 @@ class _MedsScreenState extends State<MedsScreen> {
       builder: (context) => AlertDialog(
         scrollable: true,
         title: Text(it.med.name),
-        content: Text(it.said),
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          spacing: 4,
+          children: [Text(it.said), ?saidOn(context, _told, it)],
+        ),
         actions: [
           TextButton(
             onPressed: () {
@@ -150,6 +155,7 @@ class _MedsScreenState extends State<MedsScreen> {
       ),
     if (list.ended.rows.isNotEmpty)
       _Ended(
+        count: list.allEnded,
         shown: _showsEnded,
         toggle: () => setState(() => _showsEnded = !_showsEnded),
         more: list.ended.next == null ? null : MoreAsScrolled(_doses.moreEnded, key: ValueKey(list.ended.next)),
@@ -239,7 +245,8 @@ class Low extends StatelessWidget {
 
 /// What ended, folded until it's tapped.
 class _Ended extends StatelessWidget {
-  const _Ended({required this.shown, required this.toggle, required this.rows, this.more});
+  const _Ended({required this.count, required this.shown, required this.toggle, required this.rows, this.more});
+  final int count;
   final bool shown;
   final VoidCallback toggle;
   final List<Widget> rows;
@@ -258,6 +265,7 @@ class _Ended extends StatelessWidget {
             expanded: shown,
             child: ListTile(
               title: Text('Ended', style: Theme.of(context).textTheme.titleMedium),
+              subtitle: Text(count == 1 ? '1 medication' : '$count medications'),
               trailing: RotatedBox(quarterTurns: shown ? 2 : 0, child: const LucideIcon(Lucide.chevronDown)),
               onTap: toggle,
             ),
