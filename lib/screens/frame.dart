@@ -100,11 +100,15 @@ class Frame extends StatelessWidget {
   /// A tab's own part, for the profile that shows.
   final Widget Function(FrameTab tab, Profile profile) screen;
 
+  /// Whose tabs show.
+  static Profile whose(List<Profile> profiles, LastProfile last) =>
+      profiles.firstWhere((profile) => profile.id == last.id, orElse: () => profiles.first);
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([place, last]),
     builder: (context, _) {
-      final shown = profiles.firstWhere((profile) => profile.id == last.id, orElse: () => profiles.first);
+      final shown = whose(profiles, last);
       final look = Look.of(context), tab = place.tab;
       return PopScope(
         canPop: place.isFirst,
@@ -123,9 +127,9 @@ class Frame extends StatelessWidget {
                 Expanded(
                   child: PageStorage(
                     bucket: place.scrolled,
-                    // The key is the profile's, for what's kept of a tab as for how far it was scrolled: whatever one
+                    // The key is the person's, for what's kept of a tab as for how far it was scrolled: whatever one
                     // person's tabs hold, or still wait for, is gone once another's show
-                    child: _Tabs(key: PageStorageKey(shown.id), tab: tab, screen: (tab) => screen(tab, shown)),
+                    child: _Tabs(key: PageStorageKey(shown.person), tab: tab, screen: (tab) => screen(tab, shown)),
                   ),
                 ),
               ],
@@ -228,7 +232,7 @@ class BackBar extends StatelessWidget {
 }
 
 /// A page about one thing among a person's records, over the tabs: a lab, a medication, a record. It's a route of the
-/// app's, so the lock covers it too, and the app closes it if the records close or are no longer the same people's.
+/// app's, so the lock covers it too, and [OpenPages] closes it once that person isn't there any more.
 class RecordPage extends StatelessWidget {
   const RecordPage._(this.profile, this.title, this.body);
   final Profile profile;
@@ -241,7 +245,13 @@ class RecordPage extends StatelessWidget {
     required Profile profile,
     required String title,
     required Widget Function(Profile profile) body,
-  }) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => RecordPage._(profile, title, body)));
+  }) => Navigator.of(context).push(_RecordRoute(profile, title, body));
+
+  /// For a field on the page, with its own [context]: whether something is typed there that isn't saved. If the page has
+  /// to close then, the app says that it's lost.
+  static void holdsUnsaved(BuildContext context, bool it) {
+    if (ModalRoute.of(context) case final _RecordRoute page) page.unsaved = it;
+  }
 
   @override
   Widget build(BuildContext context) => Named(
@@ -257,6 +267,62 @@ class RecordPage extends StatelessWidget {
       ),
     ),
   );
+}
+
+class _RecordRoute extends PageRoute<void> with MaterialRouteTransitionMixin<void> {
+  _RecordRoute(this.profile, this.title, this.body);
+  Profile profile;
+  final String title;
+  final Widget Function(Profile profile) body;
+  bool unsaved = false;
+
+  @override
+  bool get maintainState => true;
+
+  @override
+  Widget buildContent(BuildContext context) => RecordPage._(profile, title, body);
+
+  void renamed(Profile now) {
+    if (now.name == profile.name) return;
+    profile = now;
+    changedExternalState(); // drawn again
+  }
+}
+
+/// What's open over the tabs: pages, lists, questions.
+class OpenPages extends NavigatorObserver {
+  final _open = <Route<dynamic>>[]; // the lowest first
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (previousRoute != null) _open.add(route);
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => _open.remove(route);
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) => _open.remove(route);
+
+  /// Now that [people] are there, none once the records have closed: takes away whatever is about someone else, with all
+  /// that's over it. What's no person's page is about [whose] tabs it's over. Returns whether something typed is lost.
+  bool keepOnly(List<Profile> people, {required Profile whose}) {
+    Profile? now(Profile then) => people.where((profile) => profile.person == then.person).firstOrNull;
+    var about = whose, unsaved = false;
+    for (final (index, route) in _open.indexed) {
+      if (route is _RecordRoute) about = route.profile;
+      final still = now(about);
+      if (still == null) {
+        for (final gone in _open.sublist(index).reversed) {
+          unsaved |= gone is _RecordRoute && gone.unsaved;
+          navigator!.removeRoute(gone); // not popped: that shows it going, which can wait until the app is unlocked
+        }
+        break;
+      }
+      if (route is _RecordRoute) route.renamed(still);
+    }
+    return unsaved;
+  }
 }
 
 class _Top extends StatelessWidget {
