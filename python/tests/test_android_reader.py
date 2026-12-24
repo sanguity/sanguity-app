@@ -1,6 +1,6 @@
 """Android's reader as the engine asks for it (phone_host/android_reader.py), with a library made up here in the place of the
 app's; and what the reader's process answers to a hello (reader_start.py). The rest needs a phone: scripts/test_android_reader.sh."""
-import errno, importlib.util, json, os, socket, struct, subprocess, sys, tempfile, unittest, zipfile
+import errno, importlib.util, json, os, re, socket, struct, subprocess, sys, tempfile, unittest, zipfile
 from unittest import mock
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -193,6 +193,25 @@ class Hello(unittest.TestCase):
 
     def test_without_the_engines_reader_nothing_is_read(self):
         self.assertEqual(self.run_it(b'{"a": 1}', "sys.modules['server.reader'] = None")[0], [])
+
+
+class Kept(unittest.TestCase):
+    """A release leaves out, or renames, what no Kotlin asks for (proguard-rules.pro)."""
+
+    def test_all_that_the_c_code_looks_up_keeps_its_name(self):
+        app = os.path.join(os.path.dirname(HERE), "android", "app")
+        with open(os.path.join(app, "src", "main", "cpp", "reader.c"), encoding="utf-8") as c, \
+                open(os.path.join(app, "proguard-rules.pro"), encoding="utf-8") as rules:
+            sought = re.findall(r'GetStaticMethodID\(env, found, "(\w+)", "\((.*?)\)(.+?)"\)', c.read())
+            kept = re.findall(r"static (\S+) (\w+)\((.*?)\);", rules.read())
+        short = {"int": "I", "void": "V", "byte": "B"}
+
+        def written(kind):
+            name = kind.removesuffix("[]")
+            return "[" * (name != kind) + short.get(name, f"L{name.replace('.', '/')};")
+        self.assertEqual(sorted(sought), sorted((name, "".join(map(written, filter(None, takes.split(", ")))), written(gives))
+                                                for gives, name, takes in kept))
+        self.assertGreater(len(sought), 5)
 
 
 if __name__ == "__main__":

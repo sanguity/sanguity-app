@@ -6,6 +6,6 @@
 -keep class com.sanguity.app.Pictures {
     static byte[] english();
     static byte[] grey(java.nio.ByteBuffer, int[]);
-    static byte[] picture(java.nio.ByteBuffer, int);
+    static byte[] picture(java.nio.ByteBuffer, int, int, int);
     static byte[] page(int, int, int);
 }
