@@ -3,7 +3,7 @@ bridge. The app sets SANGUITY_APP_PORT (the bridge's port), SANGUITY_APP_HOME (i
 sanguity/ there) and TZ (the phone's time zone, by its name, for the engine's days). The bridge runs the file `start`, which
 runs this one as __main__."""
 import dart_bridge
-import sys, threading
+import _interpreters, sys, threading
 
 
 def broke(what, kind, error=None):
@@ -40,9 +40,10 @@ def no_network(event, _):
 
 # Before the host, the engine or any package is imported
 sys.addaudithook(no_network)
-# Python 3.14's own way to make another interpreter doesn't ask the hook, so there's none: its import fails, as on a Python
-# without it. (Not by the hook: concurrent.futures looks for it at every start)
-sys.modules["_interpreters"] = None
+# Python 3.14's own way to make another interpreter doesn't ask the hook, so what makes one asks here. All of Python's library makes
+# them by it, also where it's imported before this runs, as serious_python does on Android. The rest of the module stays: anyio
+# imports it at every start where it can't read its own source, as in the app
+_interpreters.create = lambda *_, **__: no_network("cpython.PyInterpreterState_New", ())
 
 import contextlib, functools, logging, os, platform, queue, types   # noqa: E402
 
