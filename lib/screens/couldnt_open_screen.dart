@@ -5,8 +5,9 @@ import 'page.dart';
 const keyUnreadSaid = [
   "Your phone didn't give Sanguity the key to your records. The records haven't been changed. Try again, and if that "
       "doesn't help, restart your phone.",
-  "If it still doesn't open after that and you have a backup, you can remove Sanguity from this phone, install it again "
-      'and bring the backup back. Removing it deletes the records on this phone.',
+  // (what's lost comes first: some do as they read)
+  "Removing Sanguity deletes the records on this phone. Do it only if it still doesn't open and you have a backup: then "
+      'install Sanguity again and bring the backup back.',
 ];
 
 /// Where the records are there but don't open just now.
