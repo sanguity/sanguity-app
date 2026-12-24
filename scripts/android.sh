@@ -183,9 +183,12 @@ settled() {
   adb shell wm dismiss-keyguard
   no_lock_screen
 }
+# Its shared storage can come later still: until then no file can be put in Downloads
+has_storage() { adb shell 'touch /sdcard/Download/.there && rm /sdcard/Download/.there' >/dev/null 2>&1; }
 # Flight mode, no copy of the app, and the phone's log on its way to out/
 begin() {
   until_so 120 "the phone to be done starting" settled
+  until_so 120 "the phone's storage" has_storage
   if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 30 ]; then
     adb shell cmd connectivity airplane-mode enable
     [ "$(adb shell cmd connectivity airplane-mode | tr -d '\r')" = enabled ] || fail "the phone isn't in flight mode"
