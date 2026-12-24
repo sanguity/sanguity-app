@@ -55,7 +55,8 @@ void main() {
     await adds.save(summary, await adds.settled(summary));
     final doses = await adds.doses(ada);
     String held() {
-      final (many, longest) = doses.held();
+      final (many, longest, refused) = doses.held();
+      expect(refused, 0, reason: 'a dose was refused');
       return '$many doses logged and undone meanwhile, the longest wait ${longest.inMilliseconds / 1000} s';
     }
 

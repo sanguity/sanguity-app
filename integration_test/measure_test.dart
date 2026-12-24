@@ -87,12 +87,12 @@ void main() {
     final looking = Timer.periodic(const Duration(milliseconds: 100), (_) => most = max(most, ProcessInfo.currentRss));
     try {
       final said = await doses.during(work(), pause: const Duration(milliseconds: 300));
-      final (many, longest) = doses.held();
+      final (many, longest, refused) = doses.held();
       int second(DateTime at) => at.millisecondsSinceEpoch ~/ 1000;
       debugPrintSynchronously(
         "Measured: $name | $said | the app's memory ${megabytes(before)} before, ${megabytes(most)} at most | the screen "
         'stood still ${_Moving.still().inMilliseconds} ms at most ($aloneStill alone) | $many doses, the longest wait '
-        '${longest.inMilliseconds} ms ($alone alone) | from ${second(from)} to ${second(DateTime.now())}',
+        '${longest.inMilliseconds} ms ($alone alone), $refused times refused at first | from ${second(from)} to ${second(DateTime.now())}',
       );
     } finally {
       looking.cancel();

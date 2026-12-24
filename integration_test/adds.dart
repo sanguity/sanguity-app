@@ -88,18 +88,29 @@ class Doses {
   final String _path;
   final Object? _dose;
   var _longest = Duration.zero;
-  var _logged = 0;
+  var _logged = 0, _refused = 0;
 
-  Future<T> _timed<T>(Future<T> write) async {
-    final waited = Stopwatch()..start(), answer = await write;
-    if (waited.elapsed > _longest) _longest = waited.elapsed;
-    return answer;
+  /// Asked for until it's done: the engine says no after half a minute, and the same is asked again. The wait is all of it.
+  Future<Object?> _timed(Future<Object?> Function() write) async {
+    final waited = Stopwatch()..start();
+    try {
+      while (true) {
+        try {
+          return await write();
+        } on EngineRefused catch (e) {
+          if (e.status != 503 || waited.elapsed.inMinutes >= 5) rethrow;
+          _refused++;
+        }
+      }
+    } finally {
+      if (waited.elapsed > _longest) _longest = waited.elapsed;
+    }
   }
 
   /// Logged and undone: both are written, so either may have to wait.
   Future<void> log() async {
-    final logged = await _timed(ask(_engine.post(_path, {'dose': _dose, 'state': 'skipped'})));
-    await _timed(_engine.delete('$_path/${logged['logged_id']}'));
+    final logged = await _timed(() => _engine.post(_path, {'dose': _dose, 'state': 'skipped'}));
+    await _timed(() => _engine.delete('$_path/${(logged! as Map)['logged_id']}'));
     _logged++;
   }
 
@@ -120,11 +131,11 @@ class Doses {
     }
   }
 
-  /// How many since it was last asked, and the longest wait of one.
-  (int, Duration) held() {
-    final said = (_logged, _longest);
+  /// How many since it was last asked, the longest wait of one, and how often the engine said no.
+  (int, Duration, int) held() {
+    final said = (_logged, _longest, _refused);
     _longest = Duration.zero;
-    _logged = 0;
+    _logged = _refused = 0;
     return said;
   }
 }
