@@ -207,7 +207,7 @@ from_recents() {
   size=$(adb shell wm size | tr -d '\r' | sed -nE 's/^Physical size: //p')
   adb shell input tap $((${size%x*} / 2)) $((${size#*x} / 2))
   sleep 3
-  in_front
+  in_front || asks_pin   # Android 9 and 10 ask on a screen of their own
 }
 stopped
 send one
