@@ -239,9 +239,9 @@ class Moments {
       await adds.laid('$samples/$_ten');
       await _fill(room);
       _saw.add('with $room MB: ${await _noRoom(adds.post(ada, _ten))}');
-      _is(await _state(), 'none');
       _expect(_plainFiles().isEmpty, 'something plain is left');
-      if (room > 0) await _fill();
+      await _fill();
+      _is(await _state(), 'none');
     }
     _ends('refused both times');
   }
@@ -250,10 +250,8 @@ class Moments {
     _is(await _looked(), 'none');
     await _added();
     await _fill(0);
-    final its = await adds.settled(job);
-    _saw.add('${its['state']}');
-    if (its['state'] == 'failed') _expect('$its'.contains(_room), "it doesn't say that there's no room: $its");
-    _is(await _state(), 'none');
+    await _asks(() async => adds.settled(job));
+    await _asks(() async => _expect(await _state() == 'none', 'something was added'));
     _ends('while it was read');
   }
 
@@ -262,29 +260,23 @@ class Moments {
     await _reviewed();
     final its = await _waiting();
     await _fill(0);
-    try {
+    await _asks(() async {
       await engine.post('$job/add', {'mark': its['mark']});
-      final after = await adds.settled(job);
-      _saw.add('${after['state']}');
-      if (after['state'] != 'saved') _expect('$after'.contains(_room), "it doesn't say that there's no room: $after");
-    } on EngineRefused catch (e) {
-      _expect(e.said.contains(_room), "it doesn't say that there's no room: ${e.status} ${e.said}");
-      _saw.add('${e.status}');
-    }
-    final now = await _state();
-    _expect(now == 'none' || now == 'whole', 'the records are $now');
-    _ends('the records are $now');
+      return adds.settled(job);
+    });
+    _ends('while it was saved');
   }
 
   /// The phone is as full as the last step left it.
   Future<void> fullOpening() async {
     try {
-      _saw.add(await _looked());
-      _ends('opened with no room');
+      await engine.open([kept['key']! as String]);
     } on EngineRefused catch (e) {
       _expect(e.said == noSpaceSaid, "it doesn't say that there's no room: ${e.status} ${e.said}");
       _ends("not opened, and it says that there's no room");
     }
+    await _asks(() async => _expect(await _state() != 'neither', 'some of it was added'));
+    _ends('opened with no room');
   }
 
   Future<void> roomAgain() async {
@@ -301,15 +293,8 @@ class Moments {
   Future<void> fullUndoing() async {
     _is(await _looked(), 'whole');
     await _fill(0);
-    try {
-      await _undo();
-    } on EngineRefused catch (e) {
-      _expect(e.said.contains(_room), "it doesn't say that there's no room: ${e.status} ${e.said}");
-      _saw.add('${e.status}');
-    }
-    final now = await _state();
-    _expect(now == 'none' || now == 'whole', 'the records are $now');
-    _ends('the records are $now');
+    await _asks(_undo);
+    _ends('while it was undone');
   }
 
   Future<void> fullScanning() async {
@@ -318,8 +303,8 @@ class Moments {
     await _fill(0);
     _saw.add(await _noRoom(_scan()));
     _expect(page.existsSync(), "the page isn't there for another try");
-    _is(await _state(), 'none');
     await _fill();
+    _is(await _state(), 'none');
     await _scan();
     _is(await _documents(), 1);
     _ends('refused, and saved once there was room');
@@ -489,13 +474,32 @@ class Moments {
     }
   }
 
-  /// What the engine says of it: that there's no room.
+  /// Something asked of the engine on a full phone. It's done, or it isn't and the engine says that there's no room; or only that
+  /// something went wrong, as where it can't even look at the records for lack of room. What became of them is the next step's to
+  /// see, with room again.
+  Future<void> _asks(Future<Object?> Function() what) async {
+    try {
+      final said = await what();
+      final failed = said is Map && said['state'] == 'failed';
+      _expect(!failed || '$said'.contains(_room), "it doesn't say that there's no room: $said");
+      _saw.add(said is Map ? '${said['state']}' : 'done');
+    } on EngineRefused catch (e) {
+      _saw.add(_why(e));
+    }
+  }
+
+  static String _why(EngineRefused e) {
+    if (e.said.contains(_room)) return '${e.status}';
+    _expect(e.said == brokeSaid, 'it says something else: ${e.status} ${e.said}');
+    return '${e.status}, without saying why';
+  }
+
+  /// As [_asks], for what can't be done without room.
   Future<String> _noRoom(Future<Object?> asked) async {
     try {
       await asked;
     } on EngineRefused catch (e) {
-      _expect(e.status == 507 && e.said.contains(_room), "it doesn't say that there's no room: ${e.status} ${e.said}");
-      return '507';
+      return _why(e);
     }
     throw StateError('it was taken, on a full phone');
   }
