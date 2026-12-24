@@ -3,7 +3,7 @@ bridge. The app sets SANGUITY_APP_PORT (the bridge's port), SANGUITY_APP_HOME (i
 sanguity/ there) and TZ (the phone's time zone, by its name, for the engine's days). The bridge runs the file `start`, which
 runs this one as __main__."""
 import dart_bridge
-import sys, threading
+import _interpreters, sys, threading
 
 
 def broke(what, kind, error=None):
@@ -22,6 +22,28 @@ def broke(what, kind, error=None):
 sys.excepthook = lambda kind, error, _: broke("Python stopped", kind, error)
 threading.excepthook = lambda e: broke("A thread stopped", e.exc_type, e.exc_value)
 sys.unraisablehook = lambda e: broke("Python went on after", e.exc_type, e.exc_value)
+
+# The last is another interpreter in this process, which would be without the hook, asked for from C. Python then ends the process
+WAYS_OUT = frozenset({"socket.connect", "socket.bind", "socket.sendto", "socket.sendmsg", "socket.getaddrinfo", "socket.getnameinfo",
+                      "socket.gethostbyname", "socket.gethostbyaddr", "urllib.Request", "cpython.PyInterpreterState_New"})
+
+
+def no_network(event, _):
+    """Python asks this before each of these, and once added it can't be taken out. It holds for Python code, the engine's and the
+    packages', not for compiled code, ctypes or another process. On Android the app has no leave for the network anyway; an iPhone
+    knows no such leave. Nothing inside the app needs an exception: the event loop's own two sockets are made as a pair, which is
+    none of these, and the reader is reached by a pipe. The log never says where to."""
+    if event in WAYS_OUT:
+        print(f"Python was kept from the network: {event}", file=sys.stderr, flush=True)
+        raise OSError("Nothing in this app reaches the network")
+
+
+# Before the host, the engine or any package is imported
+sys.addaudithook(no_network)
+# Python 3.14's own way to make another interpreter doesn't ask the hook, so what makes one asks here. All of Python's library makes
+# them by it, also where it's imported before this runs, as serious_python does on Android. The rest of the module stays: anyio
+# imports it at every start where it can't read its own source, as in the app
+_interpreters.create = lambda *_, **__: no_network("cpython.PyInterpreterState_New", ())
 
 import contextlib, functools, logging, os, platform, queue, types   # noqa: E402
 
@@ -86,24 +108,28 @@ def load(home, engine):
     if engine not in sys.path:
         sys.path.insert(0, engine)
     try:
-        from server import crypto, main, phone, phone_backup, phone_documents, sandbox
+        from server import crypto, main, ocr, phone, phone_backup, phone_documents, phone_words, sandbox
+        from phone_host import eyes
         from phone_host.reading import reader_for_this_phone
         if not hasattr(sandbox, "reader"):   # setting it would do nothing, and no file would ever be read
             raise ImportError("the engine takes no reader")
         sandbox.reader = reader_for_this_phone()
+        if eyes.IPHONE:   # Android's are given in its reader only (reader_start.py), which alone may open a person's file
+            eyes.give(ocr)
         say_versions()
     except Exception:
         unpack_again()
         raise
     incoming = os.path.join(home, FOLDERS["TMPDIR"], phone_backup.INCOMING)
 
-    def restore(password):
+    def restore(password, replace):
         os.stat(incoming)   # first: without a file the engine would clear a restore that waits to be opened
-        return phone_backup.restore(incoming, password)
+        return phone_backup.restore(incoming, password, replace)
     return types.SimpleNamespace(
         app=main.app, holds_records=phone.holds_records, folder_holds=phone.folder_holds,
         restored_waiting=phone_backup.restored_waiting, before_start=phone_backup.before_start, restore=restore,
-        opened_with=lambda key: crypto.keyring.load()[0] == key, forget=phone_documents.forget)
+        opened_with=lambda key: crypto.keyring.load()[0] == key, forget=phone_documents.forget,
+        read_words=lambda read: phone_words.go_on() if read else phone_words.pause())
 
 
 def commit(engine):

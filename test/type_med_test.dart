@@ -1,0 +1,438 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
+import 'package:sanguity_app/screens/meds/med_page.dart' show MedPageBody, removedSaid;
+import 'package:sanguity_app/typing.dart';
+
+import 'fake_meds.dart';
+import 'fake_typing.dart';
+import 'small_phone.dart';
+import 'typing_app.dart';
+
+void main() {
+  final start = recordedTyping['meds.added']!['body'] as Map;
+
+  /// The list has it once it's saved.
+  Future<void> open(WidgetTester tester, {List<String> names = const ['Ben']}) async {
+    await openTyping(tester, book: 'meds', names: names);
+    typing.saved = () => meds
+      ..shows['GET medications'] = 'meds.list.1'
+      ..has(page: 'meds.page.1', lines: 'meds.schedule.1');
+  }
+
+  /// As the engine was sent it.
+  Future<void> chooseStart(WidgetTester tester) => tester.chooseDay('Started', 2);
+
+  Future<void> fill(WidgetTester tester) async {
+    await tester.type('Name', start['name'] as String);
+    await tester.type('Strength', start['strength'] as String);
+    await tester.type('Dose and instructions', start['dose'] as String);
+    await tester.type('Prescribed by', start['prescriber'] as String);
+  }
+
+  testWidgets("from Medications' own button: it's saved, and ends on its page, where its schedule can be set", (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.on('Meds');
+    await tester.on('Add a medication');
+    await fill(tester);
+    await chooseStart(tester);
+    await tester.on('Save');
+    expect(typing.all('med').single.body, start);
+    expect(there('Your own entry'), isTrue);
+    expect(there('Add a schedule'), isTrue);
+    await tester.tapOn(find.byTooltip('Back'));
+    expect(there('Taking now'), isTrue);
+  });
+
+  testWidgets('from "+" on another tab too', (tester) async {
+    await open(tester);
+    await tester.toType('A medication');
+    await fill(tester);
+    await chooseStart(tester);
+    await tester.on('Save');
+    expect(there('Your own entry'), isTrue);
+  });
+
+  testWidgets("what the engine won't take is said at its field and read out, and what was typed stays", (tester) async {
+    final semantics = tester.ensureSemantics();
+    await open(tester);
+    await tester.toType('A medication');
+    await fill(tester);
+    await tester.on('Save');
+    final said = find.text('Give the date it started.');
+    expect(said.hitTestable(), findsOneWidget); // scrolled to
+    expect(readOut(tester), contains('Give the date it started.'));
+    expect(tester.getTopLeft(said).dy, greaterThan(tester.getTopLeft(find.text('Started')).dy));
+    expect(tester.getTopLeft(said).dy, lessThan(tester.getTopLeft(find.text('Stopped')).dy));
+    expect(textOf(tester, 'Name'), 'Fictionamide');
+    await chooseStart(tester);
+    expect(said, findsNothing);
+    await tester.type('Name', '');
+    await tester.on('Save');
+    expect(wrongAt(tester, 'Name'), "Give the medication's name.");
+    expect(field('Name').hitTestable(), findsOneWidget);
+    await tester.type('Name', 'Fictionamide');
+    expect(wrongAt(tester, 'Name'), isNull);
+    await tester.on('Save');
+    expect(there('Your own entry'), isTrue);
+    semantics.dispose();
+  });
+
+  testWidgets("where its page can't be shown it's said all the same that it's saved", (tester) async {
+    await openTyping(tester, book: 'meds');
+    await tester.toType('A medication');
+    await fill(tester);
+    await chooseStart(tester);
+    await tester.on('Save');
+    expect(there('Try again'), isTrue);
+    expect(there(savedSaid), isTrue);
+  });
+
+  testWidgets('an answer that got lost: sent again with the same key it is one medication, and its page is found', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.toType('A medication');
+    await fill(tester);
+    await chooseStart(tester);
+    typing.next['med'] = [FakeTyping.lost];
+    await tester.on('Save');
+    expect(there(unsureMedSaid), isTrue);
+    expect(there(unsureSaid), isFalse); // the engine doesn't know a medication that's there already
+    await tester.on('Save');
+    expect({for (final ask in typing.all('med')) ask.once}, hasLength(1));
+    expect(there('Your own entry'), isTrue);
+  });
+
+  testWidgets("it stays the one's it was typed for, and goes to no page once it was left", (tester) async {
+    await open(tester, names: ['Ben', 'Ada']);
+    await tester.toType('A medication');
+    await fill(tester);
+    await chooseStart(tester);
+    final slow = typing.holds['med'] = Completer();
+    await tester.tapOn(find.text('Save'), settles: false);
+    await tester.leaveWhileSaving();
+    slow.complete();
+    await tester.pumpAndSettle();
+    expect(there('Your own entry'), isFalse);
+    expect(there('What you typed is saved.'), isTrue);
+    expect(typing.all('med').single.profile, '1');
+  });
+
+  testWidgets('why it stopped is asked only where it did, and goes with it', (tester) async {
+    await open(tester);
+    await tester.toType('A medication');
+    expect(there('Why it stopped'), isFalse);
+    await tester.on('Stopped');
+    await tester.on('OK');
+    await tester.type('Why it stopped', 'It made me dizzy');
+    await tester.on('No end date');
+    expect(there('Why it stopped'), isFalse);
+    typing.next['med'] = ['meds.nostart'];
+    await tester.on('Save');
+    expect([typing.all('med').single.body['stop'], typing.all('med').single.body['reason']], ['', '']);
+  });
+
+  group('one that is there', () {
+    final changed = recordedTyping['meds.changed']!['body'] as Map;
+
+    /// Its page, as it is after the step [n] of what was recorded.
+    void has(int n) => meds
+      ..shows['GET medications'] = 'meds.list.$n'
+      ..has(page: 'meds.page.$n', lines: 'meds.schedule.$n');
+
+    Future<void> its(WidgetTester tester, [int n = 1]) async {
+      await openTyping(tester, book: 'meds');
+      has(n);
+      await tester.on('Meds');
+      await tester.on(((recorded['meds.page.$n']!['answer'] as Map)['name'] as String));
+    }
+
+    Future<void> change(WidgetTester tester) async {
+      await tester.on('Change');
+      await tester.type('Name', changed['name'] as String);
+      await tester.type('Strength', changed['strength'] as String);
+    }
+
+    testWidgets('Change has the form with what is known, and its page is then by its new name', (tester) async {
+      await its(tester);
+      await tester.on('Change');
+      expect(there('Change this medication'), isTrue);
+      expect([textOf(tester, 'Name'), textOf(tester, 'Strength')], ['Fictionamide', '10 mg']);
+      expect(there('Mon 2 Nov 2026') || find.textContaining('Nov 2').evaluate().isNotEmpty, isTrue);
+      await tester.on('Cancel'); // nothing differs, so nothing is asked
+      await change(tester);
+      typing.saved = () => has(3);
+      await tester.on('Save');
+      expect(typing.all('change').single.body, changed);
+      expect(there('Change this medication'), isFalse);
+      expect(there(savedSaid), isTrue);
+      expect(find.text('Fictionamide XR'), findsWidgets);
+      expect(there('Fictionamide'), isFalse);
+      await tester.tapOn(find.byTooltip('Back'));
+      expect(there('Fictionamide XR'), isTrue);
+    });
+
+    testWidgets('a problem of the change stands at its field, and one changed since is told below the form', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await its(tester);
+      await change(tester);
+      typing.next['change'] = ['meds.change.badstop', 'meds.changed.again'];
+      await tester.on('Save');
+      final said = find.text('The stop date is before the start date.');
+      expect(said.hitTestable(), findsOneWidget);
+      expect(tester.getTopLeft(said).dy, greaterThan(tester.getTopLeft(find.text('Stopped')).dy));
+      expect(tester.getTopLeft(said).dy, lessThan(tester.getTopLeft(find.text('Route').first).dy));
+      final asked = meds.times('GET ${recorded['meds.page.1']!['asked'].toString().split(' ').last}');
+      await tester.on('Save');
+      final since = recordedTyping['meds.changed.again']!['answer']['detail'] as String;
+      expect(find.text(since).hitTestable(), findsOneWidget);
+      expect(readOut(tester), contains(since));
+      expect(textOf(tester, 'Name'), 'Fictionamide XR'); // what was typed stays
+      expect(
+        meds.times('GET ${recorded['meds.page.1']!['asked'].toString().split(' ').last}'),
+        greaterThan(asked), // the page behind it
+      );
+      semantics.dispose();
+    });
+
+    testWidgets("a change whose answer got lost may be saved, and is sent again as it was", (tester) async {
+      await its(tester);
+      await change(tester);
+      typing
+        ..saved = (() => has(3))
+        ..next['change'] = [FakeTyping.lost];
+      await tester.on('Save');
+      expect(there(unsureMedSaid), isTrue);
+      await tester.on('Save');
+      expect([for (final ask in typing.all('change')) ask.body], [changed, changed]);
+      expect(there(savedSaid), isTrue);
+    });
+
+    testWidgets('a change saved after its form was left is said, and its page shows it', (tester) async {
+      await its(tester);
+      await change(tester);
+      typing.saved = () => has(3);
+      final slow = typing.holds['change'] = Completer();
+      await tester.tapOn(find.text('Save'), settles: false);
+      await tester.leaveWhileSaving();
+      slow.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Fictionamide XR'), findsWidgets);
+      await tester.tapOn(find.byTooltip('Back'));
+      expect(there(savedSaid), isTrue);
+    });
+
+    testWidgets('Remove asks with what goes with it as it is now, and only then removes it', (tester) async {
+      await its(tester, 3);
+      has(4); // a schedule came since the page was opened
+      final asks = (recorded['meds.page.4']!['answer'] as Map)['own']['remove']['asks'] as String;
+      expect(asks, contains('Its schedule goes too'));
+      await tester.on('Remove');
+      expect(there('Remove Fictionamide XR?'), isTrue);
+      expect(there(asks), isTrue);
+      await tester.on('Keep it');
+      expect(typing.all('remove'), isEmpty);
+      typing.saved = () => has(5);
+      await tester.tapOn(find.text('Remove').first);
+      await tester.on('Remove');
+      expect(typing.all('remove').single.what, recordedTyping['meds.removed']!['asked']);
+      expect(there(removedSaid), isTrue);
+      expect(there('Your own entry'), isFalse);
+      expect(there('No medications yet') || there('Taking now') || there('Ended'), isTrue);
+    });
+
+    testWidgets("Remove whose answer got lost: it's gone, and that's said", (tester) async {
+      await its(tester, 4);
+      typing
+        ..saved = (() => has(5))
+        ..next['remove'] = [FakeTyping.lost];
+      await tester.tapOn(find.text('Remove').first);
+      await tester.on('Remove');
+      expect(there(removedSaid), isTrue);
+      expect(there('Your own entry'), isFalse);
+    });
+
+    testWidgets("one that was gone already is gone; where nothing was done that's said on its page", (tester) async {
+      await its(tester, 4);
+      typing.next['remove'] = [FakeTyping.lost, 'meds.removed.again'];
+      await tester.tapOn(find.text('Remove').first);
+      await tester.on('Remove');
+      expect(there(brokeSaid), isTrue);
+      expect(there('Your own entry'), isTrue);
+      await tester.tapOn(find.text('Remove').first);
+      await tester.on('Remove');
+      expect(there(removedSaid), isTrue);
+    });
+
+    testWidgets("one that has to stay says why, and nothing is asked or sent", (tester) async {
+      final semantics = tester.ensureSemantics();
+      await its(tester, 6);
+      has(7); // a dose was logged since
+      final why = (recorded['meds.page.7']!['answer'] as Map)['own']['remove']['refused'] as String;
+      await tester.on('Remove');
+      expect(readOut(tester), contains(why));
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(typing.all('remove'), isEmpty);
+      semantics.dispose();
+    });
+
+    testWidgets('one refused as it was sent says why', (tester) async {
+      await its(tester, 6);
+      typing.next['remove'] = ['meds.remove.refused'];
+      await tester.tapOn(find.text('Remove').first);
+      await tester.on('Remove');
+      expect(there(recordedTyping['meds.remove.refused']!['answer']['detail'] as String), isTrue);
+      expect(there('Your own entry'), isTrue);
+    });
+
+    testWidgets('one just added and removed again: only that it is removed is said', (tester) async {
+      await open(tester);
+      await tester.toType('A medication');
+      await fill(tester);
+      await chooseStart(tester);
+      await tester.on('Save');
+      expect(there(savedSaid), isTrue);
+      typing.saved = () => has(5);
+      await tester.tapOn(find.text('Remove').first);
+      await tester.on('Remove');
+      expect(there(removedSaid), isTrue);
+      expect(there(savedSaid), isFalse);
+    });
+
+    testWidgets("while it's removed no dose is logged and no schedule added", (tester) async {
+      await its(tester);
+      expect([tester.takes('Log a dose'), tester.takes('Add a schedule')], [true, true]);
+      typing.saved = () => has(5);
+      final slow = typing.holds['remove'] = Completer();
+      await tester.tapOn(find.text('Remove').first);
+      await tester.tapOn(find.text('Remove').last, settles: false);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(there('Removing…'), isTrue);
+      expect([tester.takes('Log a dose'), tester.takes('Add a schedule')], [false, false]);
+      slow.complete();
+      await tester.pumpAndSettle();
+      expect(there(removedSaid), isTrue);
+    });
+
+    testWidgets("a lost Remove is one also where a newer reading of its page is the one that finds it gone", (
+      tester,
+    ) async {
+      await its(tester, 4);
+      typing
+        ..saved = (() => has(5))
+        ..next['remove'] = [FakeTyping.lost];
+      await tester.tapOn(find.text('Remove').first);
+      meds
+        ..readingsOf = (recorded['meds.page.4']!['asked'] as String)
+        ..readings = [];
+      await tester.tapOn(find.text('Remove').last, settles: false);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(meds.readings, hasLength(1));
+      final page = tester.state(find.byType(MedPageBody)).widget as MedPageBody;
+      page.changes.told(); // something else came in
+      await tester.pump();
+      expect(meds.readings, hasLength(2));
+      meds.readings![0].complete();
+      await tester.pump(const Duration(milliseconds: 50));
+      for (final it in [...meds.readings!.skip(1)]) {
+        it.complete();
+      }
+      meds.readings = null;
+      await tester.pumpAndSettle();
+      expect(there(removedSaid), isTrue);
+      expect(there('Your own entry') || there('Try again'), isFalse);
+    });
+
+    testWidgets('a start from before the calendar begins opens it on its first day', (tester) async {
+      final page = recorded['meds.page.1']!, own = (page['answer'] as Map)['own'] as Map;
+      final fields = own['fields'] as Map, start = fields['start'];
+      fields['start'] = '1890-05-01'; // as a file can have it
+      addTearDown(() => fields['start'] = start);
+      await its(tester);
+      await tester.on('Change');
+      await tester.on('Started');
+      expect(tester.widget<DatePickerDialog>(find.byType(DatePickerDialog)).initialDate, DateTime(1900));
+      await tester.on('Cancel');
+      expect(find.textContaining('1890'), findsOneWidget);
+    });
+
+    testWidgets('two taps on Remove ask once', (tester) async {
+      await its(tester, 4);
+      meds.holds = Completer();
+      await tester.tapOn(find.text('Remove').first, settles: false);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(tester.takes('Remove'), isFalse);
+      expect(tester.takes('Change'), isFalse);
+      meds.holds!.complete();
+      meds.holds = null;
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+    });
+
+    everyoneCanUse('its page', last: 'Remove', show: (tester) => its(tester));
+    everyoneCanUse(
+      'the question',
+      last: 'Keep it',
+      show: (tester) async {
+        await its(tester);
+        await tester.on('Remove');
+      },
+    );
+    everyoneCanUse(
+      'why it stays',
+      last: 'Remove',
+      show: (tester) async {
+        await its(tester, 7);
+        await tester.on('Remove');
+      },
+    );
+    everyoneCanUse(
+      'the form for a change',
+      last: 'Cancel',
+      show: (tester) async {
+        await its(tester);
+        await change(tester);
+        typing.next['change'] = ['meds.change.badstop'];
+        await tester.on('Save');
+      },
+    );
+  });
+
+  testWidgets("one the records brought has neither Change nor Remove for itself", (tester) async {
+    await openTyping(tester);
+    meds.shows
+      ..['GET medications'] = 'ben.list'
+      ..addAll((bensMeds()).shows);
+    await tester.on('Meds');
+    await tester.on('Metformin 500 mg');
+    expect(there('Log a dose'), isTrue);
+    expect(find.bySemanticsLabel('Change this medication'), findsNothing);
+  });
+
+  everyoneCanUse(
+    'the form for a medication',
+    last: 'Cancel',
+    show: (tester) async {
+      await open(tester);
+      await tester.toType('A medication');
+      await fill(tester);
+      await tester.on('Save');
+    },
+  );
+  everyoneCanUse(
+    'the sheet with what can be typed',
+    last: 'A medication',
+    show: (tester) async {
+      await open(tester);
+      await tester.tapOn(find.byTooltip('Add records'));
+      await tester.on('Type it in');
+    },
+  );
+}

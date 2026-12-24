@@ -27,12 +27,30 @@ and once. Another app may say anything of what it sends, so on both phones only 
 which rules, such as that only what was on the screen is added. `lib/imports.dart` asks the engine, whose words the screens
 (`lib/screens/adding/`) show.
 
+What's typed in (`lib/typing.dart`, `lib/screens/typing/`) is read by the engine as it's typed. It says in words what would be
+saved, with its flag, and only that is saved. The last unit and range are said as a hint and never filled in. A form stays
+behind the lock; once the app has ended it's gone, and the next opening says so. A medication of their own isn't read back: its
+page shows what was saved, and it's changed and removed there. The tests go by `testdata/typing.json`, which
+`scripts/make_type_answers.py` makes.
+
 On Android, a person's files are read in a process of its own that Android walls off from the records, the key and the
 network, a new one for each job (`android/app/src/main/kotlin/com/sanguity/app/Reader.kt`). The engine's Python asks for it
 (`python/phone_host/android_reader.py`), and `python/reader_start.py` is where it starts. Its Python lies loose in the app's
 package, put there by the build (`scripts/pack_reader.py`), and it goes by the phone's time zone as well.
 If it can't start, nothing is read. An iPhone allows no other process, so there it's a thread of the engine's
 (`python/phone_host/reading.py`).
+
+A paper is scanned with the camera (`lib/scanning.dart`, `lib/screens/scan_screen.dart`, `lib/screens/pages_screen.dart`). On
+Android the app has its own page for it, with a frame that the photo is cut to; an iPhone has one that finds the edges itself
+(`ios/Runner/PageCamera.swift`). The pages are kept in the app's own folder, never in the phone's gallery, and go once they're
+saved or thrown away, or as the app starts again. The app opens only the photos it has just taken itself. Saved, they're one
+document, whose words the engine reads for the search while the app is on the screen; it takes no value out of them. The tests go
+by `testdata/scans.json`, which `scripts/make_scan_answers.py` makes.
+
+The words in a photo or a scan are read on the phone, and its pages drawn there, by `python/phone_host/eyes.py`. On Android that's
+Android's own decoders and [Tesseract](https://github.com/tesseract-ocr/tesseract), all of it in the walled-off process
+(`Pictures.kt`, `cpp/words.c`); `scripts/build_tesseract.sh` builds Tesseract from its release, and gets the English data it reads
+by. On an iPhone it's the iPhone's own (`ios/Runner/Eyes.swift`).
 
 `lib/look.dart` has the look: every colour, size of text and corner. `lib/screens/frame.dart` is what's around the records:
 whose they are, and the five tabs. `uv run scripts/make_look.py` makes the icons, the launcher's too, from `assets/icons/`.
@@ -58,6 +76,16 @@ has each page drawn elsewhere, and what comes is looked at before it's decoded (
 the screen are kept, and none at the lock. `lib/document_copy.dart` saves a copy of a file, and says at its top when the app's
 own goes. The tests go by `testdata/documents.json`, which `scripts/make_document_answers.py` makes.
 
+More (`lib/more.dart`, `lib/screens/more/`) has a person's profile, the changes they made with their Undo, and an export of
+everything, which `lib/export.dart` has the engine make, hands to the phone's save sheet, and has deleted whatever came of it.
+What a field of the profile is, how it's chosen and why it's refused is the engine's; the app knows the kinds of fields only,
+and leaves out one it doesn't know. Removing somebody can't be undone, so it has a page of its own and asks for their name.
+
+Records that turn out to be damaged are said to be so by one part on every page (`Damaged` in `lib/screens/page.dart`), with
+the ways to save what can be read and to bring back a backup. Only from there, and where the records don't open for damage,
+does a backup take the place of what's on the phone (`lib/screens/replace_page.dart`): after a page that says what it means,
+and the phone's lock. A backup brought back any other way leaves records that are there as they are.
+
 It opens with the phone's own lock, and locks again after it was away for a while (`lib/lock/`).
 
 So three things guard the records:
@@ -72,10 +100,16 @@ So three things guard the records:
   reset it. Without the file nothing brings the records back from a lost phone.
 
 Android 9 and up, iOS 15 and up. The Android app people install has no internet permission, only the two for the phone's
-lock, one to show reminders, which Android 13 and up asks about once the first is turned on, and one to hear of a restart and
-set them again. It keeps its data out of Android's backups and its transfers to a new phone; `scripts/check_apk.sh <apk>`
-checks all of that, that other apps can only open the app and send it files, that the reader of files is walled off, and that
-the licence of every part is in the app.
+lock, one to show reminders, which Android 13 and up asks about once the first is turned on, one to hear of a restart and
+set them again, and one for the camera, which Android asks about the first time a page is scanned. What the camera's package
+wants beyond that, the microphone among it, is taken out again. An iPhone scans on a page of Apple's own: Flutter's `camera`
+isn't used, as it brings its iPhone side, which can record sound; `scripts/check_iphone.py` fails if that comes in. The app
+keeps its data out of Android's backups and its transfers to a new phone; `scripts/check_apk.sh <apk>` checks all of that,
+that other apps can only open the app and send it files, that the reader of files is walled off, and that the licence of
+every part is in the app. It also looks at what's inside (`scripts/check_inside.py`): every library loads on a
+phone with memory pages of 16 KB, our own parts have no address of another machine but the few that are named there, which open
+in the phone's browser or are only said, there's no test and no record, and the file has no more megabytes than
+`scripts/app_sizes.txt` allows. GitHub writes each file's size in the run's summary.
 
 More, About Sanguity has the versions, the license, the licenses of the parts, and the way to report a problem: the
 phone's browser opens one page, which only the phone's own code names, and the app sends nothing. With an engine that has
@@ -95,6 +129,7 @@ You need Flutter 3.50.3, and the Android SDK with its NDK and CMake or, for the 
 ```bash
 bash scripts/fetch_engine.sh             # the engine, into python/engine/
 bash scripts/package_python.sh Android   # or iOS
+bash scripts/build_tesseract.sh Android  # not for the iPhone; once, and when the script changes
 source scripts/env.sh                    # after packaging, in the shell that builds
 flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64
 flutter build ios --simulator --debug    # on a Mac, after packaging for iOS
@@ -136,15 +171,17 @@ bash scripts/test_kotlin.sh              # needs kotlinc and java
 bash scripts/fetch_engine.sh             # once, and when engine.txt changes
 # Files to add, made up, and what your computer makes of each, into build/samples/: for the tests here and on the phones
 uv run --no-project --python 3.14 --with-requirements python/requirements.txt python scripts/samples.py
+bash scripts/build_tesseract.sh host     # if you like: Tesseract for this computer, for a few more of the tests below
 uv run --no-project --python 3.14 --with-requirements python/requirements.txt --with pyyaml==6.0.5 python -m unittest discover -s python/tests
 ```
 
-`android/gradlew -p android :app:testDebugUnitTest` runs the Kotlin tests of the reminders, once the Android app was built.
+`android/gradlew -p android :app:testDebugUnitTest` runs the Kotlin tests of the reminders and of a photo's cut, once the Android app was built.
 
-The widget tests of the Overview, the Timeline, Medications and adding files go by what the engine itself answered
-(`testdata/overview.json`, `testdata/timeline.json`, `testdata/medications.json`, `testdata/adding.json`). When `engine.txt`
-changes, `scripts/make_overview_answers.py`, `scripts/make_timeline_answers.py`, `scripts/make_med_answers.py` and
-`scripts/make_add_answers.py` ask it anew; their first lines say how.
+The widget tests of the Overview, the Timeline, Medications, adding files, typing in, scanning and More go by what the engine
+itself answered (`testdata/overview.json`, `testdata/timeline.json`, `testdata/medications.json`, `testdata/adding.json`,
+`testdata/typing.json`, `testdata/scans.json`, `testdata/more.json`). When `engine.txt` changes, `scripts/make_overview_answers.py`,
+`scripts/make_timeline_answers.py`, `scripts/make_med_answers.py`, `scripts/make_add_answers.py`, `scripts/make_type_answers.py`,
+`scripts/make_scan_answers.py` and `scripts/make_more_answers.py` ask it anew; their first lines say how.
 
 To see the screens without a phone: `PICTURES=<folder> flutter test test/pictures.dart` puts a picture of each in the folder.
 
@@ -157,23 +194,29 @@ bash scripts/test_android.sh build/app/outputs/flutter-apk/app-x86_64-release.ap
 bash scripts/test_android_backup.sh build/app/outputs/flutter-apk/app-x86_64-release.apk   # sets a PIN, moves the clock
 bash scripts/test_android_reminders.sh build/app/outputs/flutter-apk/app-x86_64-release.apk   # the same, and restarts it
 bash scripts/test_android_reader.sh build/app/outputs/flutter-apk/app-x86_64-release.apk   # or an app bundle
+bash scripts/test_android_pages.sh build/app/outputs/flutter-apk/app-x86_64-release.apk    # an emulator with 16 KB pages
 bash scripts/test_iphone.sh                                                                # on a Mac
 ```
 
 `test_android_backup.sh` uses the release app as a person does, by what the screen says and by taps: the lock with a PIN, a
-backup through Android's own file sheets, everything wiped and brought back, and the app ended at bad moments. That a backup
+backup through Android's own file sheets, everything wiped and brought back, an export, and the app ended at bad moments. That a backup
 file cut short is refused as damaged isn't tried on a phone, only in the engine's own tests. `test_android.sh` also sends
 the app files from another one (`scripts/sender/`). Both need an emulator without Google Play. For another Android, 9 for
 example:
-`gh workflow run check.yml --ref <branch> -f api-level=28`.
+`gh workflow run check.yml --ref <branch> -f api-level=28`. With `-f only='the one with 16 KB pages'` only that phone runs.
 
 Both phones add the engine's own made-up samples and ten years of made-up records (`integration_test/add_test.dart`): each
 review has to be the one a computer gave in the same run. What it took is in the run's summary.
 
 `test_android_reader.sh` tries the wall around the reader, from inside it, in the release app: its check is a package of its
 own that Android runs inside the app (`scripts/reader_check/`), and the jobs it asks for are put only in the copy it
-installs. GitHub runs it on the app bundle too, installed in several packages as Google Play does. All three run on another
-Android with the line above.
+installs. GitHub runs it on the app bundle too, installed in several packages as Google Play does. It has the reader read the
+made-up papers in `testdata/papers/` too, and files made to break it (`scripts/reader_check/papers.py`), with no more memory than
+the engine leaves it; on the iPhone `integration_test/phone_test.dart` does. All three scripts run on another Android with the
+line above.
+
+`test_android_pages.sh` opens the release app on a phone with memory pages of 16 KB (the emulator's images `google_apis_ps16k`),
+has another app send it the MyChart sample, adds it and saves a backup. GitHub runs it on `main`, and with the line above.
 
 `test_android_reminders.sh` waits for a real reminder with the app closed, looks at the locked phone, taps the reminder, also
 with Android's save sheet open, takes the phone to another time zone, puts the clock back, and restarts the phone and updates
@@ -183,7 +226,7 @@ leave, are for people.
 
 On the iPhone nothing can tap the system's own screens, so two parts of the app are replaced there, in the tests' code only:
 the file sheets by a copy to and from the app's folder, and the lock's prompt by a yes. (`timeline_test.dart`,
-`medications_test.dart` and `adding_test.dart` do the same on both phones.) The lock itself is in the pictures the
+`medications_test.dart`, `adding_test.dart` and `type_in_test.dart` do the same on both phones.) The lock itself is in the pictures the
 script takes of the app as it is (`iphone-run`): it asks for the passcode, stays locked after another app, and opens for a
 simulated face. Nothing checks those pictures: look at them.
 

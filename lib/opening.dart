@@ -7,7 +7,8 @@
 ///     gets it.
 ///   - The first profile is made only after the key was read back from the phone, and is the one the engine has.
 ///   - "Can't be read" is never taken for "there's none", and what keeping a key came to is never guessed: it's read again.
-///   - A backup is brought back only where there are no records, or none that can be opened. Its keys are kept in front of
+///   - A backup is brought back only where there are no records, or none that can be opened; or where the person said, on
+///     the page about just that, that it's to take the place of what's here ([Opening.replaceWith]). Its keys are kept in front of
 ///     the ones there were, until its records have opened. The engine holds on to the old records just as long, and for
 ///     good if the backup's keys open them.
 /// So the app may be stopped at any moment: the next opening goes by what was kept until then.
@@ -52,7 +53,7 @@ class Welcome extends Stage {
 
 /// The records are open.
 class Home extends Stage {
-  Home(this.profiles, {this.kept = false});
+  Home(this.profiles, {this.kept = false, this.damaged});
 
   /// At least one.
   final List<Profile> profiles;
@@ -60,6 +61,9 @@ class Home extends Stage {
 
   /// A backup was to take these records' place, and its keys opened them instead. Said once.
   final bool kept;
+
+  /// What the engine says of records it can't read, for the person; null: it knows of none.
+  final String? damaged;
 }
 
 /// There are records, and the phone's keys don't open them.
@@ -72,7 +76,7 @@ class NoKey extends Stage {
 class KeyUnread extends Stage {}
 
 class CouldntOpen extends Stage {
-  CouldntOpen(this.said, {this.takesBackup = false});
+  CouldntOpen(this.said, {this.takesBackup = false, this.damaged = false});
 
   /// For the person to read.
   final String said;
@@ -81,6 +85,15 @@ class CouldntOpen extends Stage {
   /// then be deleted for the ones brought back.
   @override
   final bool takesBackup;
+
+  /// Whether the records are damaged, by the engine's own word: they won't open the next time either, so the person may
+  /// have a backup take their place ([Opening.replaceWith]).
+  final bool damaged;
+}
+
+/// The records are open, but damage keeps the engine from saying whose they are.
+class _Damaged extends EngineFailed {
+  _Damaged(super.said);
 }
 
 class Opening extends ChangeNotifier with WidgetsBindingObserver {
@@ -111,6 +124,10 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
   bool _unasked = false; // the lock is open without having asked, as there was no key
   bool _busy = false; // one thing at a time
   bool _spares = false, _spared = false; // records show, and what fails first doesn't; it did
+  bool _defers = false; // what's to be shown waits, as a backup is on its way in
+  Stage? _deferred;
+  String? _damaged; // what the engine last said of records it can't read
+  bool _asksAgain = false; // for the profiles, once nothing else goes on
   bool _cameBack = false; // to the front, meanwhile
   late bool _inFront;
   Completer<void>? _change;
@@ -142,7 +159,7 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
     try {
       return await _start(name);
     } on EngineFailed catch (e) {
-      _show(CouldntOpen(e.said));
+      _show(_couldnt(e));
       return null;
     }
   });
@@ -157,6 +174,96 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
     await _showProfiles(profiles);
     return profiles.where((profile) => profile.id == id).firstOrNull;
   });
+
+  /// From [Home]: removes this one with all that's theirs, once the engine has judged the [name] typed. Returns what it says
+  /// of it, if anything. Throws [EngineRefused] or [EngineFailed] where they're still there; where that can't be told, or
+  /// nobody is left, the stage says so. [EngineRefused.why] is "busy" while something else goes on, and nothing was done.
+  Future<String?> removeProfile(Profile profile, String name) async {
+    if (_busy) throw EngineRefused(409, busySaid, 'busy');
+    return _alone<String?>(() async {
+      if (_stage is! Home) return null;
+      String? said;
+      Object? failure;
+      try {
+        final answer = await _engine!.delete('/api/profiles/${profile.id}', {'confirm_name': name});
+        said = readAnswer(answer, (it) => it['said'] as String?);
+      } on EngineRefused catch (e) {
+        if (e.status >= 400 && e.status < 500 && e.status != 404) rethrow; // it wasn't done
+        failure = e;
+      } on EngineFailed catch (e) {
+        failure = e;
+      }
+      // It's gone, or nobody knows: from here on none of theirs may show unless the engine says that they're there
+      final List<Profile> left;
+      try {
+        left = await _profiles();
+      } on EngineFailed catch (e) {
+        _show(_couldnt(e));
+        return said;
+      }
+      if (left.any((it) => it.id == profile.id)) throw failure ?? EngineRefused(500, brokeSaid);
+      await _showProfiles(left);
+      return said;
+    });
+  }
+
+  /// From [Home]: a name may be another by now. The last ones stay where the engine doesn't say.
+  Future<void> lookAgain() async {
+    if (_busy) {
+      _asksAgain = true;
+      return;
+    }
+    await _alone(() async {
+      if (_stage is! Home) return;
+      try {
+        await _showProfiles(await _profiles());
+      } on EngineFailed {
+        return;
+      }
+    });
+  }
+
+  /// From [Home] or from damaged records that don't open, once the person said that a backup is to take the place of what's
+  /// here. Nothing of the records shows while the [page] is up, and nothing else goes on. It's given what brings back the
+  /// file that was picked, as [useBackup] does, but in the place of whatever is here. What came of it shows once the page has
+  /// ended: the backup's records, or else the ones there were. [EngineRefused], with why "busy", where something else goes
+  /// on: the page never came then.
+  Future<void> replaceWith(Future<void> Function(Future<bool> Function(String? password) use) page) async {
+    if (_busy) throw EngineRefused(409, busySaid, 'busy');
+    await _alone(() => _replaceWith(page));
+  }
+
+  Future<void> _replaceWith(Future<void> Function(Future<bool> Function(String? password) use) page) async {
+    final was = _stage;
+    if (was is! Home && !(was is CouldntOpen && was.damaged)) return;
+    _show(StillOpening());
+    _defers = true;
+    var stopped = false; // the engine, perhaps
+    try {
+      await page((password) async {
+        _deferred = null;
+        await _untilOpen();
+        if (_disposed) return false;
+        final read = await _phone.readKeys();
+        if (read is KeyUnreadable) throw PhoneFailed(keepSaid); // it wouldn't keep the backup's either
+        stopped = true;
+        return _bringBack(password, read is KeyThere ? read.keys : const [], replace: true);
+      });
+    } finally {
+      _defers = false;
+      final now = _deferred;
+      _deferred = null;
+      if (_disposed) {
+        // nobody sees it any more
+      } else if (now != null) {
+        _show(now);
+      } else if (stopped && was is Home) {
+        await _openAnew();
+      } else {
+        _show(was);
+      }
+    }
+  }
 
   /// Brings back the backup at sanguity/tmp/incoming.sanguity, with the [password] typed if it has one. Throws
   /// [EngineRefused] or [PhoneFailed], with words for the person, if that didn't work. Otherwise the stage tells what came
@@ -192,10 +299,17 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _inFront = state == AppLifecycleState.resumed;
     if (_inFront) _engine?.checkZone();
+    _engine?.readsWords(_isShown(state));
     _changed();
     if (state != AppLifecycleState.resumed) return;
     _busy ? _cameBack = true : _readAgain();
   }
+
+  /// Whether the app is on the screen, a question of the phone's over it or not.
+  static bool _isShown(AppLifecycleState? state) => switch (state) {
+    null || AppLifecycleState.resumed || AppLifecycleState.inactive => true,
+    _ => false,
+  };
 
   /// null, and nothing done, while something else goes on: a second tap.
   Future<T?> _alone<T>(Future<T> Function() what) async {
@@ -208,6 +322,10 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
       if (_cameBack) {
         _cameBack = false;
         _readAgain();
+      }
+      if (_asksAgain) {
+        _asksAgain = false;
+        unawaited(lookAgain());
       }
     }
   }
@@ -233,7 +351,8 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
     if (_disposed) return;
     _engine = _openEngine()
       ..onLoaded = _heard
-      ..onZone = () => onZone?.call();
+      ..onZone = (() => onZone?.call())
+      ..readsWords(_isShown(WidgetsBinding.instance.lifecycleState));
     await _decide();
   }
 
@@ -278,7 +397,7 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
           if (await _opens(keys)) await _showProfiles(await _profiles());
       }
     } on EngineFailed catch (e) {
-      _show(CouldntOpen(e.said));
+      _show(_couldnt(e));
     }
   }
 
@@ -290,10 +409,13 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
       return true;
     } on EngineRefused catch (e) {
       if (e.why == 'key') _unfit = keys;
-      _show(e.why == 'key' ? NoKey() : CouldntOpen(e.said, takesBackup: e.restored));
+      final damaged = e.why == 'damaged';
+      _show(e.why == 'key' ? NoKey() : CouldntOpen(e.said, takesBackup: e.restored && !damaged, damaged: damaged));
       return false;
     }
   }
+
+  static CouldntOpen _couldnt(EngineFailed e) => CouldntOpen(e.said, damaged: e is _Damaged);
 
   Future<List<Profile>> _profiles() async {
     try {
@@ -302,6 +424,7 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
         for (final profile in ((me as Map)['profiles'] as List).cast<Map<Object?, Object?>>())
           (profile['id'] as int, profile['name'] as String),
       ];
+      _damaged = me['damaged'] as String?;
       // The engine never gives a number twice in the same records. Others have another key, or came with a restore. A
       // number that was gone for a while is taken for somebody else's too
       final before = _whoseKey == _openWith!.first ? _people : const <int, int>{};
@@ -309,7 +432,7 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
       _people = {for (final (id, _) in now) id: before[id] ?? ++_lastPerson};
       return [for (final (id, name) in now) Profile(id, name, person: _people[id])];
     } on EngineRefused catch (e) {
-      throw EngineFailed(e.said);
+      throw e.answer['damaged'] == true ? _Damaged(e.said) : EngineFailed(e.said);
     } on TypeError {
       throw EngineFailed(brokeSaid); // not an answer the app knows
     }
@@ -321,7 +444,7 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
     if (profiles.isEmpty) return _show(Welcome());
     if (_unasked && !theirs && !await _lock.askAgain()) return _show(CouldntOpen(couldntSaid));
     _unasked = false;
-    _show(Home(profiles, kept: kept));
+    _show(Home(profiles, kept: kept, damaged: _damaged));
   }
 
   Future<String?> _start(String name) async {
@@ -373,12 +496,16 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
       return false;
     }
     if (read is KeyUnreadable) throw PhoneFailed(keepSaid); // it wouldn't keep the backup's either
+    return _bringBack(password, old);
+  }
 
+  /// [old]: the keys the phone has.
+  Future<bool> _bringBack(String? password, List<String> old, {bool replace = false}) async {
     final List<String> keys;
     final bool kept;
     try {
       _openWith = null; // the engine is stopped for it
-      (:keys, :kept) = await _engine!.restore(password);
+      (:keys, :kept, records: _) = await _engine!.restore(password: password, replace: replace);
     } on EngineFailed catch (e) {
       _show(CouldntOpen(e.said));
       return false;
@@ -414,6 +541,10 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
     if (_disposed) return;
     if (_spares && stage is! Home) {
       _spared = true;
+      return;
+    }
+    if (_defers) {
+      if (stage is! StillOpening) _deferred = stage;
       return;
     }
     if (stage is CouldntOpen) logHere("couldn't open"); // the error itself was logged where it was caught

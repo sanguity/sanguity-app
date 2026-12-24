@@ -28,12 +28,15 @@ in_the_app() {
     || fail "integration_test/$test.dart failed, or took over 25 minutes"
   grep -q 'All tests passed!' "$said" || fail "integration_test/$test.dart didn't run"
 }
+# Android's question about the camera, the only one the app has it ask here (asked: android.sh fails at any other)
+allow_camera() { asked=yes until_so 60 "Android to ask about the camera" tap 'id/permission_allow(_foreground_only)?_button"'; }
 # What a test says, and a picture of the screen where it asks for one
 pictures_of() {
   local line
   while IFS= read -r line; do
     printf '%s\n' "$line"
     if [[ $line =~ Picture:\ ([a-z-]+) ]]; then adb exec-out screencap -p < /dev/null > "$out/${BASH_REMATCH[1]}.png" || true; fi
+    if [[ $line == *'Allow: the camera'* ]]; then allow_camera < /dev/null; fi
   done
 }
 in_the_app phone_test
@@ -60,7 +63,18 @@ in_the_app documents_test
 for said in "$log" $out/documents_test.txt; do
   lacks "$said" -iE 'quorvane|iron tablets' || fail "a document's name, its words or a search was logged: $said"
 done
+adb push testdata/page.jpg /data/local/tmp/page.jpg >/dev/null
+adb shell chmod a+r /data/local/tmp/page.jpg
+in_the_app scan_test --dart-define=PAGE=/data/local/tmp/page.jpg
+for said in "$log" $out/scan_test.txt; do
+  lacks "$said" -iE 'quorvelin|quorvane|colleague|iron tablets' || fail "a scan's title, its words or a search was logged: $said"
+done
+in_the_app more_test
+for said in "$log" $out/more_test.txt; do
+  lacks "$said" -iE 'quorvane|chest x-ray' || fail "a name or a record was logged: $said"
+done
 stopped_and_again adding_test 'quorvelin|zoë|biopsy'
+stopped_and_again type_in_test 'quorvelin|zoë|fictionamide'
 [ -f build/samples/expected.json ] || fail "the files to add aren't there: run scripts/samples.py first"
 in_zone America/St_Johns   # scripts/samples.py's: the reader has the phone's
 adb shell rm -rf /data/local/tmp/samples
@@ -458,5 +472,5 @@ adb shell locksettings clear --old $pin
 
 versions=$(grep -oE 'Python 3\.[0-9.]+, SQLite .*' "$log" | tail -1) || fail "the engine's versions aren't in the log"
 { echo; echo "$versions"; } | tee -a "$summary"
-no_crash
+no_crash --tried
 echo OK

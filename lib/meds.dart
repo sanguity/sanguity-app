@@ -139,6 +139,9 @@ class Today {
   }
 }
 
+/// What an answer says of the schedule lines that can't be read; null: it has none.
+String? _damaged(Json it) => (orNone<Map<Object?, Object?>>(it, 'damaged')?['said']) as String?;
+
 /// Today as the Overview has it: on a day of very many doses it's only open ones, as many as have room there.
 class TodayInShort {
   TodayInShort(Json it)
@@ -147,8 +150,15 @@ class TodayInShort {
         isWhole: it['more'] as int == 0,
         moreSaid: orNone(it, 'more_said'),
         noneSaid: orNone(it, 'none_said'),
+        damagedSaid: _damaged(it),
       );
-  TodayInShort._(this.today, {required this.isWhole, required this.moreSaid, required this.noneSaid});
+  TodayInShort._(
+    this.today, {
+    required this.isWhole,
+    required this.moreSaid,
+    required this.noneSaid,
+    required this.damagedSaid,
+  });
   final Today today;
 
   /// Whether Medications has no more of them.
@@ -157,6 +167,9 @@ class TodayInShort {
   /// That Medications has more; and why there are none.
   final String? moreSaid, noneSaid;
 
+  /// That lines of a schedule can't be read, so that doses may be missing here.
+  final String? damagedSaid;
+
   /// Whether there's anything to show of it.
   bool get saysSomething =>
       today.timed.isNotEmpty || today.untimed.isNotEmpty || [today.weekSaid, moreSaid, noneSaid].nonNulls.isNotEmpty;
@@ -164,7 +177,13 @@ class TodayInShort {
   /// The same rows as they are [now], of the whole day. Those of a day that's over stay until this is asked for again.
   TodayInShort asOf(Today now) => !isWhole && now.day != today.day
       ? this
-      : TodayInShort._(isWhole ? now : now._asFarAs(today), isWhole: isWhole, moreSaid: moreSaid, noneSaid: noneSaid);
+      : TodayInShort._(
+          isWhole ? now : now._asFarAs(today),
+          isWhole: isWhole,
+          moreSaid: moreSaid,
+          noneSaid: noneSaid,
+          damagedSaid: damagedSaid,
+        );
 }
 
 /// A part of a long list, and where the engine goes on.
@@ -205,8 +224,9 @@ class MedList {
           it['ended_next'] as int?,
         ),
         it['ended_n'] as int,
+        _damaged(it),
       );
-  const MedList._(this.today, this.now, this.ended, this.allEnded);
+  const MedList._(this.today, this.now, this.ended, this.allEnded, this.damagedSaid);
   final Today today;
   final Part<MedNow> now;
   final Part<MedEnded> ended;
@@ -214,11 +234,19 @@ class MedList {
   /// How many ended, with those that aren't here yet.
   final int allEnded;
 
+  /// As [TodayInShort.damagedSaid].
+  final String? damagedSaid;
+
   MedList copyWith({Today? today, Part<MedNow>? now, Part<MedEnded>? ended}) =>
-      MedList._(today ?? this.today, now ?? this.now, ended ?? this.ended, allEnded);
+      MedList._(today ?? this.today, now ?? this.now, ended ?? this.ended, allEnded, damagedSaid);
 
   bool get isEmpty =>
-      today.timed.isEmpty && today.untimed.isEmpty && now.rows.isEmpty && ended.rows.isEmpty && ended.next == null;
+      today.timed.isEmpty &&
+      today.untimed.isEmpty &&
+      now.rows.isEmpty &&
+      ended.rows.isEmpty &&
+      ended.next == null &&
+      damagedSaid == null;
 }
 
 /// A row of a medication's lists: what it says, and below it more, if there's any.
@@ -249,9 +277,41 @@ class DayDoses extends Dose {
   final List<OpenDose> open;
 }
 
+/// A medication of the person's own, as its form has it.
+class OwnMed {
+  OwnMed(Json it)
+    : id = it['id'] as int,
+      was = it['was'],
+      fields = {
+        for (final name in names)
+          name: switch (it['fields']) {
+            final Map<Object?, Object?> all => all[name] as String,
+            _ => throw const FormatException('No fields'),
+          },
+      },
+      asks = _remove(it, 'asks'),
+      refused = _remove(it, 'refused') {
+    if ((asks == null) == (refused == null)) throw const FormatException('Whether it can be removed');
+  }
+  static const names = ['name', 'strength', 'dose', 'route', 'prescriber', 'note', 'reason', 'start', 'stop'];
+  static String? _remove(Json it, String what) => orNone((it['remove'] as Map).cast<String, Object?>(), what);
+  final int id;
+
+  /// By the engine's names; empty where nothing is known.
+  final Map<String, String> fields;
+
+  /// Which version of it that is: the engine's own, and only sent back.
+  final Object? was;
+
+  /// What removing it asks, or why it can't be removed. One of them.
+  final String? asks, refused;
+}
+
 class MedPage {
   MedPage(Json it)
-    : kindSaid = it['kind_said'] as String,
+    : name = it['name'] as String,
+      own = it['own'] == null ? null : readAnswer(it['own'], OwnMed.new),
+      kindSaid = it['kind_said'] as String,
       doseSaid = it['dose_said'] as String?,
       sinceSaid = it['since_said'] as String?,
       found = it['found'] as String,
@@ -268,6 +328,10 @@ class MedPage {
       today = _of(it['log'])['dose'] == null ? null : readAnswer(_of(it['log'])['dose'], DayDoses.new),
       yesterday = _of(it['log'])['yesterday'] == null ? null : readAnswer(_of(it['log'])['yesterday'], DayDoses.new),
       rows = {for (final kind in MedRows.values) kind: _part(kind, it)};
+  final String name;
+
+  /// What can be changed and removed: null for one the records brought.
+  final OwnMed? own;
   final String kindSaid, found;
   final String? doseSaid, sinceSaid, weekSaid;
   final List<({String label, String said})> facts;
@@ -372,13 +436,15 @@ typedef Done = ({String said, String day});
 
 /// Asks the engine. Each throws what [Engine.get] does; [Failure] reads it.
 class Meds {
-  Meds(this._engine, int profile, {this._doseChanged}) : _at = '/api/profiles/$profile/phone';
+  Meds(this._engine, int profile, {this._doseChanged})
+    : _at = '/api/profiles/$profile/phone',
+      _own = '/api/profiles/$profile/medications/own';
   final Engine _engine;
 
   /// Told each time a dose was logged or taken back, or may have been: whatever came of it, and also where the person has left
   /// the page meanwhile.
   final void Function()? _doseChanged;
-  final String _at;
+  final String _at, _own;
   int _begun = 0, _ended = 0;
   final _waiting = <Completer<void>>[];
 
@@ -420,6 +486,9 @@ class Meds {
 
   Future<MedList> list([Map<String, String> from = const {}]) async =>
       readAnswer(await _engine.get('$_at/medications', query: from), MedList.new);
+
+  /// Removes a medication of the person's own, and its schedule with it.
+  Future<void> removeOwn(int id) async => await _engine.delete('$_own/$id');
 
   Future<MedPage> page(String key, [Map<String, String> from = const {}]) async =>
       readAnswer(await _engine.get('$_at/medications/$key', query: from), MedPage.new);

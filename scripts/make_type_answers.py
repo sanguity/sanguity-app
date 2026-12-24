@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+"""Makes testdata/typing.json, the engine's own answers to what's typed in that the widget tests go by. Nothing in it is
+written by hand: the made-up records go through the engine's tests' own ways in, what's typed is sent as the app sends it, and
+what's kept is what the engine answered to that very body. Fictional data only.
+
+  python3 -I scripts/make_type_answers.py <a git repository that has sanguity/sanguity's commit in engine.txt>
+
+with a Python that has the packages in python/requirements.txt and that checkout's requirements for tests. --next <commit> is
+for one that engine.txt is to name next.
+"""
+import atexit, io, json, os, shutil, subprocess, sys, tarfile, tempfile
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+with open(os.path.join(HERE, "engine.txt"), encoding="ascii") as f:
+    commit = sys.argv[sys.argv.index("--next") + 1] if "--next" in sys.argv else f.read().strip()
+files = subprocess.run(["git", "-C", sys.argv[1], "archive", commit], capture_output=True, check=True).stdout
+ENGINE = tempfile.mkdtemp()
+atexit.register(shutil.rmtree, ENGINE, True)
+tarfile.open(fileobj=io.BytesIO(files)).extractall(ENGINE, filter="data")
+sys.path.insert(0, os.path.join(ENGINE, "tests"))
+
+import test_phone_type as made   # noqa: E402  (first: it sets phone mode's environment)
+
+LONG = "Bartholomewin-Featherstonehaugh antibodies, immunoglobulin G, quantitative"
+DAY = "2026-11-18"   # Two days before the engine's tests' today
+kept = {}
+
+
+def row(test="", value="", unit="", low="", high=""):
+    return {"test": test, "value": value, "unit": unit, "low": low, "high": high}
+
+
+HB = row("Hemoglobin", "11.4", "g/dL", "11.7", "15.5")
+ZINC = row("Zinc", "80", "µg/dL", "60", "120")
+NEW = row("Quorvelin antibody", "Negative")
+
+
+class Book:
+    """One profile; each answer kept is named "book.what". Those about medications are named as make_med_answers.py does."""
+    def __init__(self, name, *labs):
+        self.name, self.pid = name, made.profile(name, *([list(labs)] if labs else []))
+
+    def ask(self, what, method, path, body=None):
+        r = made.inside(method, f"/api/profiles/{self.pid}{path}", body)
+        if what:
+            if f"{self.name}.{what}" in kept:
+                raise ValueError(what)
+            kept[f"{self.name}.{what}"] = {"asked": f"{method} {path.lstrip('/').replace('phone/medications', 'medications')}", **({"body": body} if body is not None else {}),
+                                          "status": r.status_code, "answer": r.json()}
+        return r.json()
+
+    def form(self):
+        self.ask("form", "GET", "/phone/type")
+        self.labs("empty", row(), day="")
+        self.visit("empty.visit", day="")
+
+    def labs(self, what, *rows, day=DAY, time="", lab="", answers=None, **more):
+        """As the app sends it. With save, the mark is the one of the same form looked at just before, if none is given."""
+        body = {"kind": "labs", "day": day, "time": time, "lab": lab, "rows": list(rows), "answers": answers or {}}
+        return self.typed(what, body, more)
+
+    def visit(self, what, day=DAY, time="", title="", who="", where="", dx="", note="", **more):
+        return self.typed(what, {"kind": "visit", "day": day, "time": time, "title": title, "who": who, "where": where, "dx": dx,
+                                 "note": note, "answers": {}}, more)
+
+    def typed(self, what, body, more):
+        if more.get("save") and "mark" not in more:
+            more["mark"] = self.ask(None, "POST", "/phone/type", body)["mark"]
+        return self.ask(what, "POST", "/phone/type", {**body, **more})
+
+    def saved(self, what, how, *rows, **more):
+        """Looked at, saved, and undone again."""
+        how(what, *rows, **more)
+        got = how(f"{what}.saved", *rows, **more, save=True)["import"]
+        self.ask(f"{what}.undone", "POST", f"/imports/{got}/undo", {})
+
+
+def ben():
+    """One paper with three results, a slip in each way there is, and what has to be asked."""
+    b = Book("ben", made.hb(11.2, 12.4), made.hb(71, 80, unit="ug/dL", name="Zinc", low=60, high=120), made.hb(1.1, 1.2, unit="", name="INR", low=.8, high=1.2))
+    b.form()
+    head = {"time": "08:30", "lab": "Quest"}
+    b.labs("noday", HB, day="")
+    b.labs("one", HB)
+    b.labs("comma", {**HB, "value": "11,4"})
+    b.labs("slip", {**HB, "value": "1,250"})
+    b.labs("slip.refused", {**HB, "value": "1,250"}, save=True)
+    b.labs("tenfold", {**HB, "value": "114"})
+    b.labs("novalue", {**HB, "value": ""})
+    b.labs("nothing.refused", row(), day=DAY, save=True)
+    b.labs("slip.2", HB, {**ZINC, "value": "8O"}, NEW)
+    b.labs("slip.2.refused", HB, {**ZINC, "value": "8O"}, NEW, save=True)
+    b.saved("three", b.labs, HB, ZINC, NEW, **head)
+    furlongs = row("Zinc", "12", "furlongs")
+    q = b.labs("unit", furlongs)["asks"][0]
+    b.labs("unit.refused", furlongs, save=True)
+    for n, option in enumerate(q["options"]):
+        b.labs(f"unit.{n}", furlongs, answers={q["id"]: option["value"]})
+    b.labs("one.saved", HB, save=True)
+    q = b.labs("here", HB)["asks"][0]
+    b.labs("here.refused", HB, save=True)
+    b.labs("here.again", HB, answers={q["id"]: "again"})
+    b.labs("here.again.saved", HB, answers={q["id"]: "again"}, save=True)
+    b.saved("visit", b.visit, title="Checkup", who="Dr. Ada Quorvane", where="Riverbend Clinic", dx="Low iron", note="Come back in May.\nBring the iron tablets.")
+    b.visit("visit.none")
+    b.visit("visit.refused", save=True)
+
+
+def turned():
+    """Another file brings a result of the same day between the look and the save."""
+    b = Book("turned", made.hb(11.2, 12.4))
+    b.form()
+    mark = b.labs("one", HB)["mark"]
+    made.bring(b.pid, [made.hb(12.1, days=(DAY,))])
+    b.labs("one.changed", HB, save=True, mark=mark)
+    b.labs("one.saved", HB, save=True)
+
+
+def new():
+    b = Book("new")
+    b.form()
+
+
+def long():
+    name = "Bartholomew-Featherstonehaugh Wolfeschlegelsteinhausenberger Medical Laboratories"
+    b = Book("long", made.hb(2.4, 2.6, unit="nanomol/min/mg protein", name=LONG, low=1.5, high=3.5))
+    b.form()
+    rows = (row(LONG, "2.9", "nanomol/min/mg protein", "1.5", "3.5"), row("Wolfeschlegelsteinhausenberger antibodies, by immunoassay", "Weakly positive"))
+    b.labs("one", *rows, lab=name)
+    b.labs("one.saved", *rows, lab=name, save=True)
+
+
+def meds():
+    """A medication of their own, added to none; another of the same name; one changed, and removed; and what's refused."""
+    b = Book("meds")
+    fields = {"name": "Fictionamide", "strength": "10 mg", "dose": "1 tablet in the morning", "route": "", "prescriber": "Dr. Ada Quorvane",
+              "note": "", "reason": "", "start": "2026-11-02", "stop": ""}
+    b.ask("list", "GET", "/phone/medications")
+    own = "/medications/own"
+    b.ask("nostart", "POST", own, {**fields, "start": ""})
+    b.ask("noname", "POST", own, {**fields, "name": ""})
+    one = f"{own}/{b.ask('added', 'POST', own, fields)['id']}"
+    now = b.ask("list.1", "GET", "/phone/medications")["now"]
+    key = now[0]["key"]
+    first, was = key, b.ask("page.1", "GET", f"/phone/medications/{key}")["own"]["was"]
+    b.ask("schedule.1", "GET", f"/phone/medications/{key}/schedule")
+    b.ask("added.2", "POST", own, {**fields, "start": "2026-11-20", "stop": "2026-11-20", "reason": "It made me dizzy"})
+    after = b.ask("list.2", "GET", "/phone/medications")
+    key = next(m["key"] for m in after["now"] + after["ended"] if m["key"] != key)
+    b.ask("page.2", "GET", f"/phone/medications/{key}")
+    b.ask("schedule.2", "GET", f"/phone/medications/{key}/schedule")
+
+    def look(n, key):
+        b.ask(f"list.{n}", "GET", "/phone/medications")
+        b.ask(f"schedule.{n}", "GET", f"/phone/medications/{key}/schedule")
+        return b.ask(f"page.{n}", "GET", f"/phone/medications/{key}")
+
+    changed = {**fields, "name": "Fictionamide XR", "strength": "5 mg"}
+    b.ask("change.badstop", "PUT", one, {**fields, "stop": "2026-10-01", "was": was})
+    b.ask("changed", "PUT", one, {**changed, "was": was})
+    b.ask("changed.again", "PUT", one, {**changed, "strength": "20 mg", "was": was})
+    look(3, first)
+    b.ask("line", "POST", f"/phone/medications/{first}/schedule", {"times": [{"at": "20:00", "amount": 1, "unit": "tablets"}],
+          "days": ["mo", "tu", "we", "th", "fr", "sa", "su"], "from": "2026-11-20", "on": True})
+    look(4, first)   # what removing it asks has the schedule in it now
+    b.ask("removed", "DELETE", one)
+    b.ask("removed.again", "DELETE", one)
+    look(5, first)
+    added = b.ask("added.3", "POST", own, {**fields, "name": "Otheramide"})
+    dose = look(6, added["page"])["log"]["dose"]
+    b.ask("dose", "POST", "/phone/doses", {"dose": dose["id"], "state": "taken", "seen": dose["seen"]})
+    look(7, added["page"])
+    b.ask("remove.refused", "DELETE", f"{own}/{added['id']}")
+
+
+def main():
+    made.setUpModule()
+    try:
+        for book in (ben, turned, new, long, meds):
+            book()
+        with open(os.path.join(HERE, "testdata", "typing.json"), "w", encoding="utf-8") as f:
+            f.write("{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in kept.items()) + "\n}\n")
+        print(f"{len(kept)} answers")
+    finally:
+        made.tearDownModule()
+
+
+main()

@@ -1,0 +1,172 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' hide LockState;
+import 'package:sanguity_app/screens/frame.dart';
+
+import 'fake_more.dart';
+import 'more_app.dart';
+import 'small_phone.dart';
+
+void main() {
+  const get = 'GET phone/changes';
+  final its = (answeredMore('ben.changes')['rows'] as List).cast<Map>();
+  final same = its.first, renamed = its[1];
+
+  Future<FakeMore> open(WidgetTester tester, {String book = 'ben'}) async {
+    final more = await openMore(tester, book: book)
+      ..playsUndo = true;
+    await tester.on(MoreRow.changes);
+    return more;
+  }
+
+  Finder undoOf(Map row) => called('Undo: ${row['said']}');
+
+  Future<void> says(WidgetTester tester, Map row, {bool yes = true}) async {
+    final semantics = tester.ensureSemantics();
+    await tester.tapOn(undoOf(row));
+    semantics.dispose();
+    await tester.waits();
+    await tester.on(yes ? 'Undo' : 'Keep it');
+  }
+
+  testWidgets('the rows as they come, in their order', (tester) async {
+    await open(tester);
+    final tops = [for (final row in its) tester.getTopLeft(find.text(row['said'] as String)).dy];
+    expect([...tops]..sort(), tops);
+    expect(there(renamed['under'] as String), isTrue);
+  });
+
+  testWidgets('Undo asks with what it does; no sends nothing', (tester) async {
+    final more = await open(tester);
+    final semantics = tester.ensureSemantics();
+    await tester.tapOn(undoOf(renamed));
+    semantics.dispose();
+    expect(there(renamed['again'] as String), isTrue);
+    await tester.on('Keep it');
+    expect(more.sent, isEmpty);
+  });
+
+  testWidgets("the question takes no tap that was meant for the row", (tester) async {
+    final more = await open(tester);
+    final semantics = tester.ensureSemantics();
+    await tester.tapOn(undoOf(renamed));
+    semantics.dispose();
+    await tester.tap(find.text('Undo').last, warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect([there('Undo this?'), more.sent], [true, isEmpty]);
+  });
+
+  for (final (row, path) in [(same, 'same/${same['undo']['id']}'), (renamed, 'edits/${renamed['undo']['id']}')]) {
+    testWidgets("yes sends the row's own request, and the list is asked for anew: $path", (tester) async {
+      final more = await open(tester);
+      more.next.add('ben.undone');
+      more.shows[get] = 'ben.changes.undone';
+      await says(tester, row);
+      expect([for (final (what, _) in more.sent) what], ['DELETE $path']);
+      expect(there(same['said'] as String), isFalse);
+    });
+  }
+
+  testWidgets("another's or an older version's kind of undo: the row, and no button", (tester) async {
+    recordedMore['new'] = {
+      'status': 200,
+      'answer': {
+        ...answeredMore('ben.changes'),
+        'rows': [
+          {
+            ...renamed,
+            'undo': {'kind': 'other', 'id': 3},
+          },
+        ],
+      },
+    };
+    final more = await openMore(tester);
+    more.shows[get] = 'new';
+    await tester.on(MoreRow.changes);
+    expect([there(renamed['said'] as String), there('Undo')], [true, false]);
+  });
+
+  testWidgets('undone already: said, and it goes from the list', (tester) async {
+    final more = await open(tester);
+    more.next.add('ben.undone.again');
+    more.shows[get] = 'ben.changes.undone';
+    await says(tester, same);
+    expect([there(answeredMore('ben.undone.again')['detail'] as String), there(same['said'] as String)], [true, false]);
+  });
+
+  for (final isGone in [false, true]) {
+    testWidgets('refused as the records are damaged: the two ways on, its row ${isGone ? 'gone' : 'there'}', (
+      tester,
+    ) async {
+      final more = await open(tester);
+      more.next.add((isGone ? 404 : 409, {'detail': 'They are damaged.', 'damaged': true}));
+      if (isGone) more.shows[get] = 'ben.changes.undone';
+      await says(tester, same);
+      expect([there(same['said'] as String), there('They are damaged.')], [!isGone, true]);
+      for (final way in ['Save what can be read', 'Bring back a backup']) {
+        expect(there(way), isTrue, reason: way);
+      }
+    });
+  }
+
+  testWidgets('right after the rows moved no tap is for the one that came under it', (tester) async {
+    final more = await open(tester);
+    more.next.add('ben.undone');
+    more.shows[get] = 'ben.changes.undone';
+    await says(tester, same);
+    final semantics = tester.ensureSemantics();
+    await tester.tapOn(undoOf(renamed));
+    expect(there('Undo this?'), isFalse);
+    await tester.waits();
+    await tester.tapOn(undoOf(renamed));
+    semantics.dispose();
+    expect(there('Undo this?'), isTrue);
+  });
+
+  testWidgets('many: the next page as it is scrolled, once', (tester) async {
+    final more = await openMore(tester, book: 'many');
+    more.shows['$get?after'] = 'many.changes.2';
+    await tester.on(MoreRow.changes);
+    final last = (answeredMore('many.changes.2')['rows'] as List).last as Map;
+    await tester.scrollUntilVisible(find.text(last['said'] as String), 400, scrollable: find.byType(Scrollable).last);
+    await tester.pumpAndSettle();
+    expect(more.asked.where((it) => it == '$get?after').length, 1);
+  });
+
+  testWidgets('none: what the engine says', (tester) async {
+    await open(tester, book: 'none');
+    expect(there(answeredMore('none.changes')['said'] as String), isTrue);
+  });
+
+  testWidgets("some can't be read: said over the rest", (tester) async {
+    final more = await openMore(tester);
+    more.shows[get] = 'ben.changes.unread';
+    await tester.on(MoreRow.changes);
+    expect(
+      [there(answeredMore('ben.changes.unread')['unread'] as String), there(renamed['said'] as String)],
+      [true, true],
+    );
+  });
+
+  testWidgets('an answer behind the lock is dropped, and asked for again', (tester) async {
+    final more = await openMore(tester);
+    final waits = more.holds[get] = Completer();
+    await tester.tapOn(find.text(MoreRow.changes), settles: false);
+    await tester.locks();
+    waits.complete();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text(same['said'] as String, skipOffstage: false), findsNothing);
+  });
+
+  for (final book in ['ben', 'long']) {
+    everyoneCanUse(
+      'Changes you made ($book)',
+      last: ((answeredMore('$book.changes')['rows'] as List).last as Map)['said'] as String,
+      show: (tester) async {
+        await open(tester, book: book);
+        await tester.drag(find.byType(Scrollable).last, const Offset(0, -3000)); // its last row is made as it comes
+      },
+    );
+  }
+}

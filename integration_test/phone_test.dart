@@ -5,15 +5,20 @@
 library;
 
 import 'dart:convert';
-import 'dart:io' show Platform;
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:sanguity_app/phone/phone.dart';
 import 'package:sanguity_app/reminders.dart';
+import 'package:serious_python/serious_python.dart';
 
 const installedAgain = bool.fromEnvironment('INSTALLED_AGAIN');
+
+/// The folder of this repository, where a simulated iPhone's app can read it. Android's reader is tried by
+/// scripts/test_android_reader.sh.
+const repository = String.fromEnvironment('REPOSITORY');
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -87,15 +92,16 @@ void main() {
       expect(await reminders.counts(), counts);
     }
 
-    // Android gives no leave without its question, which nobody would answer here. So none shows there, and all wait
+    // Android 13 and up gives no leave without its question, which nobody would answer here. So none shows there, and all wait
     if (Platform.isIOS) await reminders.ask(quietly: true);
+    final shows = Platform.isIOS || await reminders.allowed() == Allowed.yes;
     await reminders.set([after('a', far), after('b', far)]);
     expect(await reminders.counts(), (waiting: 2, shown: 0));
     await reminders.set([after('b', far), after('c', Duration(seconds: Platform.isIOS ? 8 : 0))]);
     for (var wait = 60; Platform.isIOS && (await reminders.counts()).waiting > 1 && wait > 0; wait--) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
     }
-    final come = Platform.isIOS ? (waiting: 1, shown: 1) : (waiting: 2, shown: 0);
+    final come = shows ? (waiting: 1, shown: 1) : (waiting: 2, shown: 0);
     expect(await reminders.counts(), come);
     expect(await reminders.takeTap(), isNull);
     // It stays while the engine says that it stands, or can't tell; until its dose is logged
@@ -113,7 +119,7 @@ void main() {
     await reminders.set([after('b', far)], due: [said('d', hour)], zone: 'Africa/Abidjan');
     expect(await reminders.counts(), (waiting: 1, shown: 0));
     await reminders.set([after('b', far)], due: [said('d', hour)], zone: 'Africa/Lagos');
-    final there = Platform.isIOS ? (waiting: 1, shown: 1) : (waiting: 2, shown: 0);
+    final there = shows ? (waiting: 1, shown: 1) : (waiting: 2, shown: 0);
     await comesTo(there);
     final same = said('e', hour.subtract(const Duration(hours: 1)));
     await reminders.set([after('b', far)], due: [same], zone: 'Africa/Johannesburg');
@@ -121,4 +127,32 @@ void main() {
     await reminders.set(const []);
     await comesTo((waiting: 0, shown: 0));
   }, skip: installedAgain);
+
+  testWidgets(
+    'the iPhone reads the words in pictures and draws pages, for Python',
+    (tester) async {
+      await tester.runAsync(() async {
+        const script = '$repository/scripts/reader_check/iphone_check.py';
+        final folder = await Directory.systemTemp.createTemp('papers'), said = File('${folder.path}/said');
+        final wrong = await SeriousPython.runProgram(
+          '${await SeriousPython.prepareApp()}/start',
+          script: File(script).readAsStringSync(),
+          environmentVariables: {'REPOSITORY': repository, 'SAID': said.path},
+        );
+        expect(wrong, isNull);
+        final waited = Stopwatch()..start();
+        while (!said.existsSync() && waited.elapsed.inSeconds < 400) {
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+        }
+        final lines = said.existsSync() ? said.readAsLinesSync() : ['it never ended'];
+        for (final line in lines) {
+          // ignore: avoid_print
+          print('papers: $line');
+        }
+        expect(lines.last, 'all of it');
+      });
+    },
+    skip: repository.isEmpty,
+    timeout: const Timeout(Duration(minutes: 8)),
+  );
 }

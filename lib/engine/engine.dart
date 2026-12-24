@@ -16,6 +16,9 @@ const brokeSaid =
 const failedSaid =
     "Something in the app went wrong as it opened. Your records haven't been changed. Try again, and if that doesn't "
     'help, restart your phone.';
+const damagedSaid =
+    "The records on this phone are damaged, so Sanguity can't open them. Nothing was changed. Try again, and if that "
+    "doesn't help, bring back a backup.";
 const noSpaceSaid = "This phone is out of space, so Sanguity can't open your records. Free some space, then try again.";
 const noKeySaid = "The key to these records isn't on this phone.";
 const newerRecordsSaid = 'These records were made by a newer version of Sanguity. Update the app to open them.';
@@ -147,13 +150,18 @@ class Engine {
 
   /// Brings back the backup at sanguity/tmp/incoming.sanguity, with the [password] typed if it has one: its keys, for
   /// [open] once they're kept, and whether they open the records on the phone already, which were then kept in the backup's
-  /// place. The engine isn't open after it, nor after most refusals; what was on the phone is as it was until [open].
-  Future<({List<String> keys, bool kept})> restore([String? password]) async {
+  /// place; and whether there were any. The engine isn't open after it, nor after most refusals; what was on the phone is as
+  /// it was until [open].
+  ///
+  /// [replace]: the person said that the backup is to take the place of what's on the phone, whatever that is. Without it
+  /// open records are never touched, and the ones its keys open are kept.
+  Future<({List<String> keys, bool kept, bool records})> restore({String? password, bool replace = false}) async {
     await loaded;
-    final answer = await _send('POST', '/host/restore', body: utf8.encode(jsonEncode({'password': password})));
-    if (answer case {'keys': final List<Object?> keys, 'kept': final bool kept}
+    final asked = {'password': password, 'replace': replace};
+    final answer = await _send('POST', '/host/restore', body: utf8.encode(jsonEncode(asked)));
+    if (answer case {'keys': final List<Object?> keys, 'kept': final bool kept, 'records': final bool records}
         when keys.isNotEmpty && keys.every((key) => key is String)) {
-      return (keys: keys.cast<String>(), kept: kept);
+      return (keys: keys.cast<String>(), kept: kept, records: records);
     }
     throw EngineRefused(200, brokeSaid);
   }
@@ -172,6 +180,31 @@ class Engine {
     if (_loaded.isCompleted) await _send('POST', '/host/forget');
   }
 
+  /// Whether the engine may read the words in documents: only while the app is on the screen. One that has just opened does,
+  /// and one that was open before this screen does as that one's last word was, so nobody knows. The last one said is what
+  /// holds, however fast they come.
+  void readsWords(bool read) {
+    _reads = read;
+    if (!_tellsReads) unawaited(_tellReads());
+  }
+
+  bool _reads = true, _tellsReads = false, _wasOpen = false;
+  bool? _toldReads; // null: nobody knows
+
+  Future<void> _tellReads() async {
+    _tellsReads = true;
+    try {
+      while (_ready.isCompleted && _failed == null && _reads != _toldReads) {
+        final read = _toldReads = _reads;
+        await _send('POST', '/host/words', body: utf8.encode(jsonEncode({'read': read})));
+      }
+    } catch (_) {
+      _toldReads = null; // the next time it's said
+    } finally {
+      _tellsReads = false;
+    }
+  }
+
   /// As [get]. [once] marks what's to be done once, however often it's sent: another one each time, and the same one only
   /// for the very same request sent again.
   Future<Object?> post(String path, Object? json, {String? once, Map<String, String> query = const {}}) async =>
@@ -184,7 +217,8 @@ class Engine {
   Future<Object?> put(String path, Object? json) async => _ask('PUT', path, body: utf8.encode(jsonEncode(json)));
 
   /// As [get].
-  Future<Object?> delete(String path) => _ask('DELETE', path);
+  Future<Object?> delete(String path, [Object? json]) async =>
+      _ask('DELETE', path, body: json == null ? const [] : utf8.encode(jsonEncode(json)));
 
   void close() {
     if (_closed) return;
@@ -259,6 +293,7 @@ class Engine {
     _handed = null;
     checkZone();
     if (!news.open && _ready.isCompleted) _ready = Completer()..future.ignore();
+    _wasOpen = news.open;
     onLoaded?.call(news);
   }
 
@@ -278,6 +313,8 @@ class Engine {
         final version = head['engine'];
         if (version is String) _version = version;
         if (!_ready.isCompleted) _ready.complete(); // it's said again when a new screen asks
+        _toldReads = _wasOpen ? null : true;
+        readsWords(_reads);
       case {'event': 'zone'}:
         final last = _zone, zone = head['zone'];
         _zone = zone is String ? zone : null;

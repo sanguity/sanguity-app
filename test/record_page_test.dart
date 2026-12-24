@@ -526,11 +526,12 @@ void main() {
       await tester.correct('Hide');
       expect([records.changes.length, find.byType(RecordPage).evaluate()], [1, isEmpty]);
       expect(there('Office visit'), isFalse);
-      expect([there('“Office visit”'), there('Undo')], [true, false]); // its number was in that answer
+      const way = '“Office visit”. To bring it back, open More, then Changes you made.';
+      expect([there(way), there('Undo')], [true, false]); // its number was in that answer
       expect(there("That record isn't here any more."), isFalse);
       await tester.later();
       await tester.tapOn(find.text('OK'));
-      expect(there('“Office visit”'), isFalse);
+      expect(there(way), isFalse);
     });
 
     testWidgets("an Undo whose answer got lost: it stays while it's still hidden", (tester) async {

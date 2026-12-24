@@ -32,9 +32,12 @@ import 'fake_records.dart';
 import 'fake_reminder_phone.dart';
 import 'fake_world.dart';
 import 'labs_pictures.dart';
+import 'more_pictures.dart';
 import 'overview_pictures.dart';
+import 'scan_pictures.dart';
 import 'small_phone.dart';
 import 'timeline_app.dart' show Taps, openTimeline;
+import 'typing_pictures.dart';
 
 const long = 'Bartholomew-Featherstonehaugh Wolfeschlegelsteinhausenberger';
 
@@ -558,6 +561,9 @@ void main() {
     },
     ...labsPictures,
     ...documentsPictures,
+    ...morePictures,
+    ...scanPictures,
+    ...typingPictures,
     'more': (tester) async {
       await open(tester, names: ['Ada', 'Ben']);
       await tap(tester, 'More');

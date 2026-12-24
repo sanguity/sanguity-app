@@ -13,5 +13,7 @@ def ready():
 
 def main(job_fd, files_fd, out_fd):
     ready()
+    from phone_host import eyes
+    sys.meta_path.insert(0, eyes.once_imported)   # before anything of the engine's, which may import what it's for
     from server import reader
     reader.serve(job_fd, files_fd, out_fd, alone=True)

@@ -122,6 +122,7 @@ class Lock extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> _over = Future.value(); // when the phone is done with it
   Timer? _upBy;
   bool _slow = false; // it's been up for [_promptIsUp]
+  Completer<void>? _change;
   int _unanswered = 0; // how many were given up since the last answer
 
   bool _started = false, _inFront = false, _deciding = false, _asking = false, _disposed = false;
@@ -206,9 +207,27 @@ class Lock extends ChangeNotifier with WidgetsBindingObserver {
     return _ask();
   }
 
+  /// As [askAgain], and then waits until the app is in front and open again: until Android 11 the passcode has a screen of
+  /// its own, and the yes can come before the app is back. False where it's locked by then.
+  Future<bool> askAgainAndReturn() async {
+    if (!await askAgain()) return false;
+    while (!_disposed && _state != LockState.locked) {
+      if (_inFront && _state == LockState.open) return true;
+      await (_change ??= Completer()).future;
+    }
+    return false;
+  }
+
+  /// The app or its lock isn't as it was.
+  void _changed() {
+    _change?.complete();
+    _change = null;
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _inFront = state == AppLifecycleState.resumed;
+    _changed();
     if (_inFront) {
       if (_asking) _notBlankForLong();
       _decide();
@@ -364,6 +383,7 @@ class Lock extends ChangeNotifier with WidgetsBindingObserver {
 
   void _show(LockState state) {
     _state = state;
+    _changed();
     _tell();
   }
 
@@ -375,6 +395,7 @@ class Lock extends ChangeNotifier with WidgetsBindingObserver {
   void dispose() {
     _disposed = true;
     _inFront = false;
+    _changed();
     _prompt++;
     _upBy?.cancel();
     WidgetsBinding.instance.removeObserver(this);

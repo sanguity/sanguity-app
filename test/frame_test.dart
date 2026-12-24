@@ -26,6 +26,7 @@ void main() {
     WidgetTester tester, {
     List<Profile> profiles = three,
     List<Widget> actions = const [],
+    VoidCallback? addPerson,
     Widget Function(FrameTab, Profile)? body,
   }) async {
     place = Place();
@@ -45,6 +46,7 @@ void main() {
           last: last,
           profiles: profiles,
           actions: actions,
+          addPerson: addPerson,
           screen: body ?? (tab, profile) => TabBody(tab.said, children: [Text("${profile.name}'s ${tab.name}")]),
         ),
       ),
@@ -217,14 +219,18 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('one profile: whose it is, and nothing to tap', (tester) async {
+  testWidgets('one profile: the list has them too, and the way to another person', (tester) async {
     final semantics = tester.ensureSemantics();
-    await show(tester, profiles: [three.first]);
-    expect(find.text('Ada'), findsOneWidget);
-    expect(find.semantics.byHint(hint), findsNothing);
-    await tester.tap(find.text('Ada'), warnIfMissed: false);
-    await tester.pumpAndSettle();
-    expect(find.text('Whose records?'), findsNothing);
+    var asked = 0;
+    await show(tester, profiles: [three.first], addPerson: () => asked++);
+    expect(find.semantics.byHint(hint), isSemantics(label: 'Ada', isButton: true, hasTapAction: true));
+    await tap(tester, find.text('Ada'));
+    expect([find.text('Whose records?'), find.text(addPersonSaid)], everyElement(findsOneWidget));
+    await tap(tester, find.text('Ada').last);
+    expect([find.text("Ada's overview").evaluate().length, asked], [1, 0]);
+    await tap(tester, find.text('Ada'));
+    await tap(tester, find.text(addPersonSaid));
+    expect([asked, find.text('Whose records?').evaluate(), last.id], [1, isEmpty, three.first.id]);
     semantics.dispose();
   });
 

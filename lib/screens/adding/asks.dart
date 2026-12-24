@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../imports.dart';
-import '../../intake.dart';
 import '../../look.dart';
 import '../page.dart';
 
@@ -13,11 +12,11 @@ const ownSaid = 'Not a name from your files or records';
 /// Up to so many options stand on the card itself.
 const _most = 6;
 
-/// A question about the file, with its options. Each tap is sent as it's made; what's marked is what will count.
+/// A question about what is to be added, with its options. Each tap is sent as it's made; what's marked is what will count.
 class AskCard extends StatelessWidget {
   const AskCard(this.ask, this.one, {super.key});
   final Ask ask;
-  final OneImport one;
+  final Answering one;
 
   @override
   Widget build(BuildContext context) {
@@ -88,7 +87,7 @@ class AskCard extends StatelessWidget {
 class _Options extends StatelessWidget {
   const _Options(this.ask, this.one, this.options);
   final Ask ask;
-  final OneImport one;
+  final Answering one;
   final List<AskOption> options;
 
   @override
@@ -150,7 +149,7 @@ class _Options extends StatelessWidget {
 class _OptionSheet extends StatefulWidget {
   const _OptionSheet(this.id, this.one);
   final String id;
-  final OneImport one;
+  final Answering one;
 
   @override
   State<_OptionSheet> createState() => _OptionSheetState();
@@ -164,9 +163,7 @@ class _OptionSheetState extends State<_OptionSheet> {
     listenable: widget.one,
     builder: (context, _) {
       final one = widget.one;
-      final ask = one.step == AddStep.review
-          ? one.review?.asks.where((it) => it.id == widget.id).firstOrNull
-          : null;
+      final ask = one.askOf(widget.id);
       final words = _words.trim().toLowerCase();
       final found = [
         for (final option in ask?.options ?? const <AskOption>[])

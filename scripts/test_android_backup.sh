@@ -276,6 +276,25 @@ at_home "brought back in the end"
 to_backups
 until_so 30 "the day of the backup it came from, $today" mentions "\"Backup: saved on $day\""
 
+step "Everything in a file"
+adb shell input keyevent KEYCODE_BACK   # to More's list
+press '"Export"'
+until_so 60 "the page to say who can read the file" mentions '"Export everything"' 'Anyone with this file can read'
+picture export
+before=$(files)
+press '"Export everything"'
+until_so 120 "Android's save sheet" mentions 'package="[^"]*documentsui"' "$save_button"
+press "$save_button"
+until_so 60 "\"The file is saved.\"" says "The file is saved."
+new=$(files | grep -vxF -- "$before" || true)
+[[ "$new" =~ ^[1-9][0-9]*\ (sanguity-ben-[0-9]+\.zip)$ ]] || fail "what's new in Downloads isn't just the export with something in it"
+export_file=${BASH_REMATCH[1]}
+[ "$(adb shell "head -c 2 /sdcard/Download/$export_file")" = PK ] || fail "$export_file isn't a zip file"
+! there "$kept/tmp/export/$export_file" || fail "the app still has its own copy of the export"
+adb shell input keyevent KEYCODE_BACK
+press '"Backups"'
+on_backups
+
 step "A password for the backups"
 private=yes
 press 'content-desc="Add a password'
@@ -354,5 +373,10 @@ if ! lacks "$log" -iE "$secret"; then
 fi
 if grep -E 'REQUEST_PERMISSIONS|GrantPermissionsActivity' "$log" | grep START; then fail "Android asked whether to allow something"; fi
 no_crash
-lacks "$log" -iwF "$name" || fail "the log has the name"
+# But for Android's own lines about a file that's saved in Downloads, Android 9's of each and a newer one's of some: the
+# person's name is in the export's
+ours=$(mktemp)
+LC_ALL=C grep -avE "MediaScannerReceiver: .*/Download/$export_file\$|MediaProvider: Identical paths /storage/emulated/0/Download/$export_file; not moving\$" "$log" > "$ours"
+lacks "$ours" -iwF "$name" || fail "the log has the name"
+rm "$ours"
 echo OK

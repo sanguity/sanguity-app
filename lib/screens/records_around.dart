@@ -7,12 +7,16 @@ import '../corrections.dart';
 import '../documents.dart';
 import '../engine/engine.dart';
 import '../lock/lock.dart';
+import '../more.dart';
 import '../opening.dart' show Profile;
 import '../phone/phone.dart';
 import '../records.dart';
 import 'documents/document_page.dart';
 import 'documents/documents_page.dart';
 import 'frame.dart';
+import 'more/changes_page.dart';
+import 'more/export_page.dart';
+import 'more/profile_page.dart';
 import 'record_notes.dart';
 import 'timeline/record_page.dart';
 
@@ -28,6 +32,7 @@ class RecordsAround extends StatefulWidget {
     required this.changes,
     required this.phone,
     required this.folder,
+    this.ways,
     required this.child,
   });
   final Engine engine;
@@ -39,6 +44,9 @@ class RecordsAround extends StatefulWidget {
 
   /// The app's own folder on the phone.
   final String folder;
+
+  /// What the profile's page can do; null: this has none.
+  final ProfileWays? ways;
 
   /// The tabs.
   final Widget child;
@@ -53,6 +61,7 @@ class RecordsAround extends StatefulWidget {
 class RecordsAroundState extends State<RecordsAround> implements RecordsHere {
   late final Records records;
   late final Documents documents;
+  late final More more;
   @override
   late final Corrections corrections;
   @override
@@ -64,6 +73,7 @@ class RecordsAroundState extends State<RecordsAround> implements RecordsHere {
     super.initState();
     records = Records(widget.engine, widget.profile.id);
     documents = Documents(widget.engine, widget.profile.id);
+    more = More(widget.engine, widget.profile.id);
     corrections = Corrections(records, widget.changes.told);
     widget.place.addListener(_moved);
   }
@@ -109,11 +119,41 @@ class RecordsAroundState extends State<RecordsAround> implements RecordsHere {
     ),
   );
 
-  /// The page of one. Its [title] shows until the document is there.
+  /// Who the person is, and how their records are shown.
+  void openProfile(BuildContext context) => unawaited(
+    RecordPage.push(
+      context,
+      profile: widget.profile,
+      page: (profile) =>
+          ProfileFormPage(profile: profile, more: more, lock: widget.lock, changes: widget.changes, ways: widget.ways!),
+    ),
+  );
+
+  /// All that the person changed in the records.
+  void openChanges(BuildContext context) => unawaited(
+    RecordPage.push(
+      context,
+      profile: widget.profile,
+      page: (profile) => ChangesPage(profile: profile, more: more, lock: widget.lock, changes: widget.changes),
+    ),
+  );
+
+  /// Saving all of the records as a file.
+  void openExport(BuildContext context) => unawaited(
+    RecordPage.push(
+      context,
+      profile: widget.profile,
+      page: (profile) =>
+          ExportPage(profile: profile, more: more, lock: widget.lock, phone: widget.phone, folder: widget.folder),
+    ),
+  );
+
+  /// The page of one. Its [title] shows until the document is there. From above the tabs too.
   void openDocument(BuildContext context, {required String id, required String title}) => unawaited(
     RecordPage.push(
       context,
       profile: widget.profile,
+      around: this,
       page: (profile) => DocumentPage(
         profile: profile,
         id: id,

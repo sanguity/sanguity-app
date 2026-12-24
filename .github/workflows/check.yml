@@ -3,13 +3,14 @@ on:
   pull_request:
   push:
     branches: [main]
-  workflow_dispatch:   # only the simulated Android phones, the reader's too, of another Android
+  workflow_dispatch:   # only the simulated Android phones, the reader's too, of another Android. The one with 16 KB pages always has the same
     inputs:
       api-level: {description: "Android's API level: 28 is Android 9, the oldest the app is for, 37.0 is Android 17", default: '28'}
+      only: {description: 'Which of them', type: choice, options: [all, the one with 16 KB pages], default: all}
 permissions:
   contents: read
 concurrency:
-  group: check-${{ github.ref }}-${{ inputs.api-level }}
+  group: check-${{ github.ref }}-${{ inputs.api-level }}-${{ inputs.only }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   FLUTTER_VERSION: 3.50.3
@@ -67,6 +68,16 @@ jobs:
       - *flutter
       - run: bash scripts/fetch_engine.sh
       - run: bash scripts/package_python.sh Android
+      # Tesseract is built once for each state of its script, and kept from main's last run, as the rest below is
+      - &tesseract-kept
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: tesseract
+        with:
+          path: build/tesseract
+          key: tesseract-${{ hashFiles('scripts/build_tesseract.sh') }}
+      - &tesseract
+        name: Build Tesseract, which reads the words in a picture
+        run: bash scripts/build_tesseract.sh Android
       # What Gradle downloads is kept from main's last run: Maven Central turns GitHub's machines away now and then (429).
       # Only main fills it, so no pull request leaves anything for another. A release doesn't use it
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -79,7 +90,7 @@ jobs:
         run: |
           source scripts/env.sh
           flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64
-      - name: No permissions but the lock's and the reminders', no backups, a walled-off reader, every licence
+      - name: No permissions but the lock's, the reminders' and the camera's, no backups, a walled-off reader, every licence, 16 KB pages, no address, no test, its size
         run: |
           bash scripts/check_apk.sh build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
           bash scripts/check_apk.sh build/app/outputs/flutter-apk/app-x86_64-release.apk
@@ -96,6 +107,17 @@ jobs:
         run: |
           source scripts/env.sh
           flutter build appbundle --release --target-platform android-arm64,android-x64
+      - &bundletool
+        name: Get bundletool, which installs an app bundle as Google Play does
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/bundletool.jar" https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar
+          echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $RUNNER_TEMP/bundletool.jar" | sha256sum -c
+          echo "BUNDLETOOL=$RUNNER_TEMP/bundletool.jar" >> "$GITHUB_ENV"
+      - name: The same of the app that's made of it for every phone at once, as a release looks at it
+        run: |
+          java -jar "$BUNDLETOOL" build-apks --mode=universal --bundle=build/app/outputs/bundle/release/app-release.aab --output="$RUNNER_TEMP/all.apks"
+          unzip -q "$RUNNER_TEMP/all.apks" universal.apk -d "$RUNNER_TEMP"
+          bash scripts/check_apk.sh "$RUNNER_TEMP/universal.apk"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-bundle
@@ -106,7 +128,13 @@ jobs:
         with:
           path: ~/.gradle/caches/modules-2
           key: ${{ steps.gradle.outputs.cache-primary-key }}
+      - if: github.event_name == 'push' && steps.tesseract.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/tesseract
+          key: ${{ steps.tesseract.outputs.cache-primary-key }}
   android-run:   # on a machine of its own: the builds and the emulator don't fit on one's disk
+    if: inputs.only != 'the one with 16 KB pages'
     needs: [android, samples]
     runs-on: ubuntu-latest
     timeout-minutes: 100
@@ -120,6 +148,8 @@ jobs:
       - *flutter
       - run: bash scripts/fetch_engine.sh
       - run: bash scripts/package_python.sh Android
+      - *tesseract-kept
+      - *tesseract
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: {name: android-apks, path: apks}
       - *samples
@@ -146,6 +176,7 @@ jobs:
         if: always()
         with: {name: android-run, path: out/}
   android-backup-run:
+    if: inputs.only != 'the one with 16 KB pages'
     needs: android
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -194,7 +225,36 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: {name: android-reminders-run, path: out/}
+  # The app that's released, on a phone whose memory pages have 16 KB, as newer ones have. Not for each pull request: that the
+  # libraries fit such pages is looked at in every build (scripts/check_inside.py)
+  android-pages-run:
+    if: github.event_name != 'pull_request'
+    needs: [android, samples]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: {name: android-apks, path: apks}
+      - *samples
+      - *hardware
+      - name: Open it, read a hospital's export and back up, on a simulated phone with 16 KB pages in flight mode
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35   # on Android 16 and up an app that doesn't fit is helped along, with a word to the person
+          target: google_apis_ps16k
+          arch: x86_64
+          profile: pixel_7
+          ram-size: 4096M
+          disk-size: 8G
+          emulator-build: 16740729   # a newer one dies after a test
+          script: bash scripts/test_android_pages.sh apks/app-x86_64-release.apk
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: {name: android-pages-run, path: out/}
   android-reader-run:
+    if: inputs.only != 'the one with 16 KB pages'
     needs: android
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -204,11 +264,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: {pattern: "android-{apks,bundle}", path: built, merge-multiple: true}
       - *uv
-      - name: Get bundletool, which installs an app bundle as Google Play does
-        run: |
-          curl -sSfL -o "$RUNNER_TEMP/bundletool.jar" https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar
-          echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $RUNNER_TEMP/bundletool.jar" | sha256sum -c
-          echo "BUNDLETOOL=$RUNNER_TEMP/bundletool.jar" >> "$GITHUB_ENV"
+      - *bundletool
       - *hardware
       - name: Read files walled off, on a simulated phone in flight mode
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0

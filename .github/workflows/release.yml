@@ -57,6 +57,7 @@ jobs:
           flutter pub get --enforce-lockfile
       - run: bash scripts/fetch_engine.sh
       - run: bash scripts/package_python.sh Android
+      - run: bash scripts/build_tesseract.sh Android
       - name: Build it, unsigned   # no armv7: the engine's Python has none
         run: |
           source scripts/env.sh
@@ -96,7 +97,7 @@ jobs:
           curl -sSfL -o "$RUNNER_TEMP/bundletool.jar" https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar
           echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $RUNNER_TEMP/bundletool.jar" | sha256sum -c
           echo "BUNDLETOOL=$RUNNER_TEMP/bundletool.jar" >> "$GITHUB_ENV"
-      - name: The app and version meant, no permissions but the lock's and the reminders', no backups, a walled-off reader, every licence
+      - name: The app and version meant, no permissions but the lock's, the reminders' and the camera's, no backups, a walled-off reader, every licence
         id: look
         run: python3 -I scripts/release_check.py built "$TAG" unsigned
   sign:

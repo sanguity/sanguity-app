@@ -8,6 +8,7 @@ import '../icon.dart';
 import '../last_profile.dart';
 import '../look.dart';
 import '../lucide.dart';
+import '../meds.dart' show Med;
 import '../opening.dart' show Profile;
 import 'page.dart';
 import 'record_notes.dart';
@@ -33,6 +34,11 @@ enum MorePage {
   const MorePage(this.said, this.icon);
   final String said;
   final Lucide icon;
+}
+
+/// The pages under More that are one person's, over the tabs, by what they're called.
+abstract final class MoreRow {
+  static const changes = 'Changes you made', export = 'Export';
 }
 
 /// Where in the frame a person is. Kept outside it, as the way to a backup takes the frame's place and then gives it back.
@@ -61,6 +67,7 @@ class Place extends ChangeNotifier {
   void startAfresh() {
     _tab = FrameTab.overview;
     _page = null;
+    _med = null;
     _searches = false;
     _scrolled = PageStorageBucket();
     notifyListeners();
@@ -76,7 +83,24 @@ class Place extends ChangeNotifier {
     notifyListeners();
   }
 
-  void open(MorePage page) {
+  /// A medication whose page Medications opens once it shows, and whose it is.
+  (int, Med)? _med;
+
+  void openMed(Profile profile, Med med) {
+    _tab = FrameTab.meds;
+    _med = (profile.person, med);
+    notifyListeners();
+  }
+
+  /// That medication, if it's this person's: told once.
+  Med? takeMed(Profile profile) {
+    final med = _med;
+    _med = null;
+    return med?.$1 == profile.person ? med!.$2 : null;
+  }
+
+  /// Under More; null: its list.
+  void open(MorePage? page) {
     _tab = FrameTab.more;
     _page = page;
     notifyListeners();
@@ -115,6 +139,7 @@ class Frame extends StatelessWidget {
     required this.last,
     required this.profiles,
     this.actions = const [],
+    this.addPerson,
     this.around,
     required this.screen,
   });
@@ -126,6 +151,9 @@ class Frame extends StatelessWidget {
 
   /// At the end of the bar at the top: where the search and "+" go once they do something.
   final List<Widget> actions;
+
+  /// The way to another person, at the end of the list of them. null: there's none, and no button for it.
+  final VoidCallback? addPerson;
 
   /// What's around all of a person's tabs, and goes with them.
   final Widget Function(Profile profile, Widget tabs)? around;
@@ -163,7 +191,7 @@ class Frame extends StatelessWidget {
                 if (tab == FrameTab.more && place.page != null)
                   BackBar(place.back, profile: place.page == MorePage.added ? shown : null) // whose they are
                 else
-                  _Top(profiles: profiles, shown: shown, choose: _choose, actions: actions),
+                  _Top(profiles: profiles, shown: shown, choose: _choose, addPerson: addPerson, actions: actions),
                 Expanded(
                   child: PageStorage(
                     bucket: place.scrolled,
@@ -325,9 +353,10 @@ class RecordPage extends StatelessWidget {
     BuildContext context, {
     required Profile profile,
     required Widget Function(Profile profile) page,
+    RecordsHere? around,
   }) {
     // A route isn't below the page it's opened from, so what that page has around it is handed on
-    final here = RecordsScope.maybeOf(context);
+    final here = around ?? RecordsScope.maybeOf(context);
     return Navigator.of(context)
         .push(_RecordRoute(profile, here == null ? page : (profile) => RecordsScope(here, child: page(profile))));
   }
@@ -378,7 +407,9 @@ class OpenPages extends NavigatorObserver {
   /// and a tap beside a dialog ask before the route closes; and if the app has to close it, it says that something is lost.
   ///
   /// Navigator.pop doesn't ask. It's for a form that has saved; a button that only leaves takes Navigator.maybePop.
-  static void holdsUnsaved(BuildContext context, Object field, bool it) {
+  ///
+  /// [asks] is for what isn't written, in other words than a form's: whether to leave. The route's last one holds.
+  static void holdsUnsaved(BuildContext context, Object field, bool it, {Future<bool> Function()? asks}) {
     final route = ModalRoute.of(context);
     final pages = Navigator.maybeOf(context)?.widget.observers.whereType<OpenPages>().firstOrNull;
     if (route == null || pages == null || !pages._open.contains(route)) {
@@ -389,7 +420,9 @@ class OpenPages extends NavigatorObserver {
       route is! ModalBottomSheetRoute || !route.enableDrag && route.showDragHandle != true,
       "A drag closes this sheet without asking: with a field it needs enableDrag: false, and no handle",
     );
-    pages._unsaved.putIfAbsent(route, () => _Unsaved(() => pages._ask(route), route)).holds(field, it);
+    pages._unsaved.putIfAbsent(route, () => _Unsaved(() => pages._ask(route), route))
+      ..asks = asks
+      ..holds(field, it);
     pages._tellTyped();
   }
 
@@ -404,6 +437,12 @@ class OpenPages extends NavigatorObserver {
 
   /// Of a dialog that says something a person has to read, whatever it came over.
   static const told = RouteSettings(name: 'told');
+
+  /// Whose page it is that [context] is on; null: no person's, or the tabs.
+  static Profile? whose(BuildContext context) => switch (ModalRoute.of(context)) {
+    final _RecordRoute route => route.profile,
+    _ => null,
+  };
 
   /// Of a sheet with all the profiles, which isn't right any more once they're others.
   static const everyone = RouteSettings(name: 'profiles');
@@ -422,19 +461,23 @@ class OpenPages extends NavigatorObserver {
   }
 
   Future<void> _ask(Route<dynamic> route) async {
-    final leaves = await showDialog<bool>(
-      context: navigator!.context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: const Text('Leave without saving?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Leave')),
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep writing')),
-        ],
-      ),
-    );
-    if (leaves == true && route.isCurrent) navigator!.pop();
+    final leaves = await (_unsaved[route]?.asks ?? _asksToLeave)();
+    if (leaves && route.isCurrent) navigator!.pop();
   }
+
+  Future<bool> _asksToLeave() async =>
+      await showDialog<bool>(
+        context: navigator!.context,
+        builder: (context) => AlertDialog(
+          scrollable: true,
+          title: const Text('Leave without saving?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Leave')),
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep writing')),
+          ],
+        ),
+      ) ??
+      false;
 
   /// Whether leaving what's on top has to be asked first, where an iPhone's swipe would leave it.
   bool get _swipeAsks => _open.lastOrNull is PageRoute && (_unsaved[_open.last]?.any ?? false);
@@ -513,6 +556,7 @@ class _Unsaved implements PopEntry<Object?> {
     route.registerPopEntry(this);
   }
   final VoidCallback _ask;
+  Future<bool> Function()? asks;
   final _fields = <Object>{};
 
   bool get any => _fields.isNotEmpty;
@@ -573,29 +617,36 @@ class _SwipeAsksState extends State<SwipeAsks> {
 }
 
 class _Top extends StatelessWidget {
-  const _Top({required this.profiles, required this.shown, required this.choose, required this.actions});
+  const _Top({
+    required this.profiles,
+    required this.shown,
+    required this.choose,
+    required this.addPerson,
+    required this.actions,
+  });
   final List<Profile> profiles;
   final Profile shown;
   final void Function(int id) choose;
+  final VoidCallback? addPerson;
   final List<Widget> actions;
 
   Future<void> _ask(BuildContext context) async {
-    final id = await showModalBottomSheet<int>(
+    final what = await showModalBottomSheet<Object>(
       context: context,
       isScrollControlled: true, // as high as it needs with many profiles, or large text
       useSafeArea: true,
       showDragHandle: true,
       routeSettings: OpenPages.everyone,
-      builder: (context) => _Profiles(profiles, shown),
+      builder: (context) => _Profiles(profiles, shown, adds: addPerson != null),
     );
-    if (id != null) choose(id);
+    if (what is int) choose(what);
+    if (what == _Profiles.another) addPerson?.call();
   }
 
   @override
   Widget build(BuildContext context) {
-    // With one there's nothing to choose, so it's no button
-    final onTap = profiles.length > 1 ? () => _ask(context) : null;
-    final who = _Whose(shown, chooses: onTap != null);
+    // Also for one: the bar cuts a long name, and the list has all of it
+    final who = _Whose(shown, chooses: true);
     return Padding(
       padding: const EdgeInsets.fromLTRB(Look.edge - 4, 4, Look.edge, 4),
       child: Row(
@@ -604,15 +655,13 @@ class _Top extends StatelessWidget {
           Expanded(
             child: Align(
               alignment: AlignmentDirectional.centerStart,
-              child: onTap == null
-                  ? who
-                  : MergeSemantics(
-                      child: Semantics(
-                        button: true,
-                        hint: 'Choose whose records to see',
-                        child: InkWell(onTap: onTap, borderRadius: Look.corner, child: who),
-                      ),
-                    ),
+              child: MergeSemantics(
+                child: Semantics(
+                  button: true,
+                  hint: 'Choose whose records to see',
+                  child: InkWell(onTap: () => _ask(context), borderRadius: Look.corner, child: who),
+                ),
+              ),
             ),
           ),
           ...actions,
@@ -622,11 +671,17 @@ class _Top extends StatelessWidget {
   }
 }
 
-/// The sheet with all of them. It ends with the number of the one that's tapped.
+const addPersonSaid = 'Add another person';
+
+/// The sheet with all of them. It ends with the number of the one that's tapped, or with [another].
 class _Profiles extends StatelessWidget {
-  const _Profiles(this.profiles, this.shown);
+  const _Profiles(this.profiles, this.shown, {required this.adds});
+  static const another = 'another';
   final List<Profile> profiles;
   final Profile shown;
+
+  /// Whether another one can be added.
+  final bool adds;
 
   @override
   Widget build(BuildContext context) => Named(
@@ -648,6 +703,15 @@ class _Profiles extends StatelessWidget {
                 selected: profile == shown,
                 trailing: profile == shown ? const LucideIcon(Lucide.check) : null,
                 onTap: () => Navigator.pop(context, profile.id),
+              ),
+            if (adds)
+              ListTile(
+                leading: const SizedBox(
+                  width: Look.avatar,
+                  child: Center(child: LucideIcon(Lucide.plus)),
+                ),
+                title: const Text(addPersonSaid),
+                onTap: () => Navigator.pop(context, another),
               ),
           ],
         ),

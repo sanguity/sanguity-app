@@ -81,13 +81,16 @@ lacks() {
 on_the_screen() {
   sed -nE 's/.* text="([^"]*)".* content-desc="([^"]*)".*/\1\n\2/p' "$screen" | sed '/^$/d' | without_secret | sed 's/^/  /'
 }
+# (whose records they are stands in the bar, as a button that says what a tap on it does)
 says() {
   look
   if grep -q 'id/aerr_close' "$screen"; then   # a box from before they were hidden (below), so not about our app
     tap 'id/aerr_close' || true
     return 1
   fi
-  local text; for text in "$@"; do grep -qF "\"$text\"" "$screen" || return 1; done
+  local text; for text in "$@"; do
+    grep -qF -e "\"$text\"" -e "\"$text, Choose whose records to see\"" "$screen" || return 1
+  done
 }
 # mentions <pattern...>: whether the screen has them all
 mentions() {
@@ -235,10 +238,12 @@ in_zone() {
   zone_is "$1" || fail "the phone's time zone isn't $1"
 }
 
+# no_crash [--tried]: nor did anything ask for the network. --tried: but for the test that does on purpose
 no_crash() {
   if grep -iE 'FATAL|AndroidRuntime|Unhandled Exception|ANR in|DEBUG *: .*>>>' "$log" | grep -E "om\.sanguity\.app|flutter *: "; then
     fail "the app crashed: see the lines above"
   fi
+  python3 -I scripts/network_log.py "$@" "$log" || fail "the app needs the network, which it doesn't get: see the line above"
 }
 
 # ---------------------------------------------------------------- the scripts that use the release app as a person does

@@ -58,6 +58,13 @@ class Shown<T> extends ChangeNotifier {
     if (mine == _asked && takes()) put(now, broken);
   }
 
+  /// What a change answered, which is how it is now: nothing asked before it counts any more.
+  @protected
+  void answered(T now) {
+    _asked++;
+    if (takes()) put(now, null);
+  }
+
   /// Nothing is shown any more, and no answer on its way counts.
   void clear() {
     _asked++;

@@ -243,7 +243,17 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
   List<Widget> _all(BuildContext context, Overview now) {
     final styles = Theme.of(context).textTheme, doses = _doses.short;
     return [
-      for (final said in now.notices) Note(said),
+      for (final (:id, :said) in now.notices)
+        if (id == Overview.damagedNotice)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Note(said),
+              if (WaysOn.maybeOf(context) case final ways?) _To(saveWhatCanSaid, () => ways.save(context)),
+            ],
+          )
+        else
+          Note(said),
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 4,
@@ -255,6 +265,15 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
       if (widget.add case final add? when now.isEmpty) FilledButton(onPressed: add, child: const Text('Add records')),
       if (now.outside.isNotEmpty || now.outsideNotes.isNotEmpty)
         _Outside(now, open: _open, all: () => widget.place.show(FrameTab.labs)),
+      if (doses?.damagedSaid case final said?)
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Note(said),
+            // Whichever medication's it is: its row there says so, and its page has the line
+            _To('All medications', () => widget.place.show(FrameTab.meds)),
+          ],
+        ),
       if (doses != null && doses.saysSomething)
         TodayCard(
           _doses,

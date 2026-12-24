@@ -4,9 +4,9 @@ import 'dart:io';
 
 import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
 
-/// What the engine answered, by name (scripts/make_med_answers.py and make_overview_answers.py).
+/// What the engine answered, by name (scripts/make_med_answers.py, make_overview_answers.py, make_type_answers.py).
 final recorded = {
-  for (final file in ['medications', 'overview'])
+  for (final file in ['medications', 'overview', 'typing'])
     ...(jsonDecode(File('testdata/$file.json').readAsStringSync()) as Map).cast<String, Map>(),
 };
 

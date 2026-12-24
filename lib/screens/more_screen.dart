@@ -4,6 +4,7 @@ import '../icon.dart';
 import '../lock/lock.dart';
 import '../look.dart';
 import '../lucide.dart';
+import '../opening.dart' show Profile;
 import '../phone/phone.dart' show PhoneFailed;
 import 'frame.dart';
 import 'page.dart';
@@ -15,15 +16,23 @@ class MoreScreen extends StatelessWidget {
     super.key,
     required this.place,
     required this.lock,
+    required this.profile,
     required this.added,
+    required this.also,
     required this.backup,
     required this.about,
   });
   final Place place;
   final Lock lock;
 
+  /// Whose tabs these are.
+  final Profile profile;
+
   /// The part about what was added before.
   final Widget added;
+
+  /// What's kept of them that has no page, below the list.
+  final Widget also;
 
   /// The part about backups.
   final Widget backup;
@@ -43,7 +52,7 @@ class MoreScreen extends StatelessWidget {
         children: [
           Heading(name),
           ...switch (page) {
-            null => [_list(context)],
+            null => [_list(context), also],
             MorePage.added => [added],
             MorePage.backups => [backup],
             MorePage.lock => [if (!lock.phoneHasLock) const Note(noLockSaid), _LockAfter(lock)],
@@ -55,17 +64,19 @@ class MoreScreen extends StatelessWidget {
   );
 
   Widget _list(BuildContext context) {
+    // The app's own, in the tab
+    Widget own(MorePage page, {String? under}) => _row(page.icon, page.said, () => place.open(page), under: under);
+    // About the person whose tabs these are, over the tabs
+    final theirs = RecordsAround.of;
     final rows = [
-      // Pages about the person whose tabs these are, over the tabs
-      _row(Lucide.files, 'Documents', () => RecordsAround.of(context).openDocuments(context)),
-      // The app's own, in the tab
-      for (final page in MorePage.values)
-        _row(
-          page.icon,
-          page.said,
-          () => place.open(page),
-          under: page == MorePage.lock ? '$afterSaid: ${lockAfterSaid[lock.after]}' : null,
-        ),
+      _row(Lucide.files, 'Documents', () => theirs(context).openDocuments(context)),
+      own(MorePage.added),
+      _row(Lucide.user, profile.name, () => theirs(context).openProfile(context)),
+      _row(Lucide.history, MoreRow.changes, () => theirs(context).openChanges(context)),
+      _row(Lucide.upload, MoreRow.export, () => theirs(context).openExport(context)),
+      own(MorePage.backups),
+      own(MorePage.lock, under: '$afterSaid: ${lockAfterSaid[lock.after]}'),
+      own(MorePage.about),
     ];
     return Group(
       padding: const EdgeInsets.symmetric(vertical: 4),

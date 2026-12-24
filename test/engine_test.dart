@@ -259,30 +259,32 @@ void main() {
 
   test("restore gives the backup's keys, and passes on the password as typed", () async {
     channel.loaded();
-    final restoring = engine.restore(' Ten  words ');
+    final restoring = engine.restore(password: ' Ten  words ', replace: true);
     await pumpEventQueue();
     final (head, body) = channel.sent.single;
     expect((head['method'], head['path']), ('POST', '/host/restore'));
-    expect(jsonDecode(utf8.decode(body)), {'password': ' Ten  words '});
+    expect(jsonDecode(utf8.decode(body)), {'password': ' Ten  words ', 'replace': true});
     channel.answer(head['id'], 200, {
       'keys': ['a2V5', 'b2xk'],
       'kept': true,
+      'records': false,
     });
-    final (:keys, :kept) = await restoring;
+    final (:keys, :kept, :records) = await restoring;
     expect(
-      [keys, kept],
+      [keys, kept, records],
       [
         ['a2V5', 'b2xk'],
         true,
+        false,
       ],
     );
   });
 
-  test('restore without a password says that there is none', () async {
+  test('restore without a password says that there is none, and replaces nothing unasked', () async {
     channel.loaded();
     engine.restore().ignore();
     await pumpEventQueue();
-    expect(jsonDecode(utf8.decode(channel.sent.single.$2)), {'password': null});
+    expect(jsonDecode(utf8.decode(channel.sent.single.$2)), {'password': null, 'replace': false});
   });
 
   test('refused to open: whether a restore is there; not if it does not say', () async {
@@ -633,6 +635,57 @@ void main() {
     expect(() => asked = engine.post('/api/profiles', Object()), returnsNormally);
     await expectLater(asked, throwsA(isA<JsonUnsupportedObjectError>()));
     expect(channel.sent, isEmpty);
+  });
+
+  group('reading the words in documents', () {
+    test('one that has just opened does it without being told, and what was said before it was open holds', () async {
+      final opening = engine.open(['a2V5']);
+      engine.readsWords(true);
+      channel.loaded();
+      await pumpEventQueue();
+      channel.answer(channel.sent.single.$1['id'], 200, {});
+      channel.say({'event': 'ready', 'engine': 'abc'});
+      await opening;
+      await pumpEventQueue();
+      expect(channel.readsWords, isEmpty);
+      engine
+        ..readsWords(false)
+        ..readsWords(false);
+      await pumpEventQueue();
+      expect(channel.readsWords, [false]);
+    });
+
+    test('begun in the background: it is told once it can be', () async {
+      engine.readsWords(false);
+      await pumpEventQueue();
+      expect(channel.readsWords, isEmpty);
+      await opened();
+      expect(channel.readsWords, [false]);
+    });
+
+    test('a new screen finds it as an older one left it, so it is told', () async {
+      await opened();
+      expect(channel.readsWords, [true]);
+    });
+
+    test('one at a time, and the last one said is what holds', () async {
+      channel.wordsAsked = [];
+      await opened();
+      engine
+        ..readsWords(false)
+        ..readsWords(true)
+        ..readsWords(false);
+      await pumpEventQueue();
+      expect(channel.readsWords, [true]);
+      channel.answer(channel.wordsAsked!.last, 200, {});
+      await pumpEventQueue();
+      expect(channel.readsWords, [true, false]);
+      channel.answer(channel.wordsAsked!.last, 500, {'detail': 'x'}); // nobody knows then
+      await pumpEventQueue();
+      engine.readsWords(false);
+      await pumpEventQueue();
+      expect(channel.readsWords, [true, false, false]);
+    });
   });
 
   test('close: everything still waiting throws, nothing is sent after', () async {

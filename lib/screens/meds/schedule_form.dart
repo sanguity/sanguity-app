@@ -10,6 +10,7 @@ import '../../lucide.dart';
 import '../../meds.dart';
 import '../../reminders.dart';
 import '../../told.dart';
+import '../../typed_number.dart';
 import '../../when.dart';
 import '../choose.dart';
 import '../page.dart';
@@ -121,6 +122,12 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
 
   Future<void> _save() async {
     setState(_wrong.clear);
+    // The engine reads a comma for the decimals, but only says that this is no number
+    final amounts = _asNeeded ? [_usual] : _times;
+    if (amounts.map((it) => twoWaysSaid(it.amount.text)).nonNulls.firstOrNull case final said?) {
+      setState(() => _wrong['amount'] = said);
+      return showAt(_at['amount']!);
+    }
     final meds = widget.meds,
         med = widget.med.key,
         line = widget.line,
@@ -338,7 +345,7 @@ class _AmountFields extends StatelessWidget {
       TextField(
         controller: amount.amount,
         onChanged: (_) => changed(),
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        keyboardType: numberKeyboard,
         decoration: InputDecoration(label: Text('Amount', semanticsLabel: 'Amount, $of')),
       ),
       TextField(

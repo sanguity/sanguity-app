@@ -1,0 +1,4 @@
+# The most an app file may have, in MB (a million bytes), for each kind of phone: 10 % over what it had when this was written,
+# 107.6 and 110.3 MB. scripts/check_inside.py reads it, and says in GitHub's run what the file has.
+arm64-v8a 118
+x86_64    121

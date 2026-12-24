@@ -16,7 +16,7 @@ NOT_SITE_KINDS = (".pyi", ".typed", ".h", ".md")
 TOOLS = {"_pyrepl", "bdb", "cProfile", "code", "compileall", "doctest", "ensurepip", "idlelib", "modulefinder", "pdb",
          "profile", "pstats", "py_compile", "pyclbr", "pydoc", "pydoc_data", "test", "timeit", "tkinter", "trace", "turtle",
          "turtledemo", "unittest", "venv", "webbrowser", "wsgiref", "zipapp"}
-APP = ("reader_start", "phone_host/__init__", "phone_host/zone")   # of the app's own, beside the engine
+APP = ("reader_start", "phone_host/__init__", "phone_host/eyes", "phone_host/zone")   # of the app's own, beside the engine
 CHECKS = (b"reader_hello", b"reader_start_app", b"reader_check")   # what only the copy scripts/test_android_reader.sh installs has
 KINDS = (".pyc", ".py", ".soref", ".json")   # of the engine and the library. .soref: where serious_python's finder looks for a native module
 # Without one of these a reader wouldn't start, or not read everything
@@ -116,7 +116,8 @@ def check(apks):
                     all_of_it |= {f"{part}/{g}c" if g.endswith(".py") else f"{part}/{g}": None if g.endswith(".py") else crc
                                   for g, crc in goes if g}
             wrong += [f"the reader's check is in the app: {name}" for name in checks_in(z)]
-            wrong += [f"no libreader.so for {abi}" for abi in sorted(native) if f"lib/{abi}/libreader.so" not in z.namelist()]
+            wrong += [f"no {lib} for {abi}" for abi in sorted(native) for lib in ("libreader.so", "libwords.so")
+                      if f"lib/{abi}/{lib}" not in z.namelist()]
     wrong += [f"{name} isn't there" for name in lacking(there)]
     if not all_of_it:
         wrong.append("the app's own Python isn't there to compare with")

@@ -18,6 +18,7 @@ import 'package:flutter/widgets.dart' hide LockState;
 import 'engine/engine.dart';
 import 'lock/lock.dart';
 import 'phone/phone.dart';
+import 'save_sheet.dart';
 
 const unfinishedSaid =
     'Your last backup may not have been saved. If you find a file from it, delete it and make a new one.';
@@ -71,15 +72,20 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
   Backup(this._engine, this._phone, this._lock, {required String folder, required String cache})
     : _files = '$folder/sanguity/tmp/backup',
       _note = File('$cache/saving') {
+    // (first, so that it knows of a return or the lock before this does)
+    _sheet = SaveSheet(
+      _phone,
+      _lock,
+      tookLong: () => _show(Making(canStop: true)),
+      answered: () {
+        _dropNote();
+        _tell();
+      },
+    );
     final binding = WidgetsBinding.instance..addObserver(this);
-    final state = binding.lifecycleState ?? AppLifecycleState.resumed;
-    _inFront = state == AppLifecycleState.resumed;
-    _away = _isAway(state);
+    _away = _isAway(binding.lifecycleState ?? AppLifecycleState.resumed);
     _lock.addListener(_changed);
   }
-
-  /// How long a save may take, in front, before there's a way out.
-  static const _patience = Duration(seconds: 20);
 
   /// How long ago the app may have been left for the phone's prompt, where that's a screen of its own.
   static const _promptTakes = Duration(minutes: 1);
@@ -87,6 +93,7 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
   final Engine _engine;
   final Phone _phone;
   final Lock _lock;
+  late final SaveSheet _sheet;
   final String _files;
   final File _note;
 
@@ -100,16 +107,12 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
   bool _disposed = false;
 
   (String, bool)? _untold; // the file the engine waits to hear of, and whether it was saved
-  bool _saving = false; // until the phone has answered, also after nobody waits for it any more
-  Completer<(bool, String?)>? _stopped; // ends the wait for it
-  Timer? _waited;
   bool _unfinished = false; // a save from before may have been cut short
   bool _noteSeen = false;
 
-  late bool _inFront, _away; // [_away]: hidden, and not back in front since
+  late bool _away; // hidden, and not back in front since
   int _leaves = 0;
   Future<Duration?>? _leftAt; // the first time since the phone was asked for the password
-  Completer<void>? _change;
 
   BackupStep get step => _step;
 
@@ -135,7 +138,7 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
   bool get unfinished => _unfinished && _noteSeen;
 
   /// Whether a save goes on that nobody waits for any more.
-  bool get stillSaving => _saving && _step is AtHome;
+  bool get stillSaving => _sheet.isUp && _step is AtHome;
 
   /// Whether nothing else goes on, so that a button does something.
   bool get isFree => !_busy;
@@ -159,7 +162,7 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
 
   /// "Make a backup".
   Future<void> make() => _alone(() async {
-    if (_saving) return; // the phone has one sheet at a time
+    if (_sheet.isUp) return; // the phone has one sheet at a time
     if (_status == null) {
       final now = _status = _readStatus(await _engine.get(_path));
       if (!now.password) {
@@ -239,9 +242,7 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
 
   /// "Stop waiting": the backup counts as not saved, whatever the phone says after this.
   void stopWaiting() {
-    if (_step case Making(canStop: true)) {
-      if (_stopped case final stopped? when !stopped.isCompleted) stopped.complete((false, null));
-    }
+    if (_step case Making(canStop: true)) _sheet.stopWaiting();
   }
 
   void back() {
@@ -253,16 +254,12 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final wasAway = _away;
-    _inFront = state == AppLifecycleState.resumed;
     if (_isAway(state)) {
       _away = true;
       if (!wasAway) _left();
-    } else if (_inFront) {
+    } else if (state == AppLifecycleState.resumed) {
       _away = false;
-      if (wasAway) {
-        if (_stopped != null) _wait();
-        unawaited(look());
-      }
+      if (wasAway) unawaited(look());
     }
     _changed();
   }
@@ -273,7 +270,6 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
   void _left() {
     _leaves++;
     _leftAt ??= _lock.clock();
-    _waited?.cancel(); // the save sheet may be in front
     if (_step is ShowsPassword) _show(AtHome());
   }
 
@@ -320,7 +316,7 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
       _ => throw EngineRefused(200, brokeSaid),
     };
     _untold = (name, false);
-    await _untilOpen(); // behind another app or the lock Android shows no sheet, and never answers
+    await _sheet.untilOpen();
     if (_disposed) return;
     final (saved, said) = await _save(name);
     if (_disposed) return;
@@ -343,31 +339,11 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  /// Whether it was saved, or why not. From here on nothing writes to the file; the engine may delete it.
   Future<(bool, String?)> _save(String name) async {
     try {
       _note.writeAsStringSync(name, flush: true);
     } catch (_) {} // a full phone needs its backup all the same
-    _saving = true;
-    final stopped = _stopped = Completer();
-    _wait();
-    final came = await Future.any([_answer(name), stopped.future]);
-    _stopped = null;
-    _waited?.cancel();
-    return came;
-  }
-
-  Future<(bool, String?)> _answer(String name) async {
-    (bool, String?) came;
-    try {
-      came = (await _phone.saveFile('$_files/$name', name), null);
-    } catch (e) {
-      came = (false, e is PhoneFailed ? e.said : saveSaid);
-    }
-    _saving = false;
-    if (!_disposed) _dropNote();
-    _tell();
-    return came;
+    return _sheet.save('$_files/$name', name);
   }
 
   void _dropNote() {
@@ -376,38 +352,22 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
     } catch (_) {} // there's none
   }
 
-  void _wait() {
-    _waited?.cancel();
-    if (_away) return; // from the return on
-    _waited = Timer(_patience, () => _show(Making(canStop: true)));
-  }
-
-  Future<void> _untilOpen() async {
-    while (!_disposed && !_isOpen) {
-      await (_change ??= Completer()).future;
-    }
-  }
-
-  bool get _isOpen => _inFront && _lock.state == LockState.open;
-
   /// Whether the app, left while the phone was asked, is in front again within [_promptTakes] of that. Until Android 11 the
   /// passcode is asked for on a screen of its own, which counts as leaving. The time isn't taken from the yes: Android holds
   /// that back until the return, so it may be an old one, and the phone in other hands by now.
   Future<bool> _isBackSoon() async {
-    await _untilOpen();
+    await _sheet.untilOpen();
     final left = await _leftAt, now = await _lock.clock();
     return !_disposed && left != null && now != null && now >= left && now - left < _promptTakes;
   }
 
   /// The app or its lock isn't as it was.
   void _changed() {
-    if (_unfinished && !_noteSeen && _isOpen) {
+    if (_unfinished && !_noteSeen && _sheet.isOpen) {
       _noteSeen = true;
       _dropNote();
       _tell();
     }
-    _change?.complete();
-    _change = null;
   }
 
   void _show(BackupStep step) {
@@ -422,11 +382,10 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
   @override
   void dispose() {
     _disposed = true;
-    _waited?.cancel();
+    _sheet.dispose();
     _step = AtHome();
     _lock.removeListener(_changed);
     WidgetsBinding.instance.removeObserver(this);
-    _changed();
     super.dispose();
   }
 }

@@ -144,7 +144,7 @@ class Reminders extends ChangeNotifier with WidgetsBindingObserver {
   final DateTime Function() _now;
 
   Engine? _engine; // open, or null
-  var _left = Completer<Never>()..future.ignore(); // ends the wait for its answer: closed, it may never give one
+  var _left = Completer<void>(); // ends the wait for its answer: closed, it may never give one
   Future<void>? _running;
   bool _again = false; // asked for while it ran
   bool _clears = false; // whatever is set goes first
@@ -179,8 +179,8 @@ class Reminders extends ChangeNotifier with WidgetsBindingObserver {
   /// They aren't. What's set stays.
   void closed() {
     _engine = null;
-    _left.completeError(StateError('Closed'));
-    _left = Completer()..future.ignore();
+    _left.complete();
+    _left = Completer();
   }
 
   /// There are none any more, or others took their place: nothing of theirs stays, not even a tap, as the number it has may
@@ -270,10 +270,13 @@ class Reminders extends ChangeNotifier with WidgetsBindingObserver {
     }
     final engine = _engine;
     if (engine == null) return;
-    await Future.any([engine.ready, _left.future]); // before that it has said no zone
+    final left = _left.future;
+    await Future.any([engine.ready, left]); // before that it has said no zone
+    if (engine != _engine) return;
     final zone = engine.zone;
-    final answer = _read(await Future.any([engine.get(_path), _left.future]));
+    final said = await Future.any<Object?>([engine.get(_path), left]);
     if (engine != _engine || _clears || _disposed) return; // of records that aren't there any more
+    final answer = _read(said);
     if (engine.zone != zone) {
       _again = true; // nobody knows which of the two it goes by
       return;

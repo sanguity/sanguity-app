@@ -1,7 +1,8 @@
 import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide LockState;
 
 import '../engine/engine.dart';
+import '../lock/lock.dart';
 import '../phone/phone.dart';
 import 'frame.dart' show OpenPages;
 import 'page.dart';
@@ -19,7 +20,14 @@ enum _Next {
 /// Brings a backup back: it has the file picked at once, and brings it back as soon as it's there. Only a backup with a
 /// password asks for anything more.
 class RestoreScreen extends StatefulWidget {
-  const RestoreScreen({super.key, required this.pickFile, required this.useBackup});
+  const RestoreScreen({
+    super.key,
+    required this.pickFile,
+    required this.useBackup,
+    required this.lock,
+    required this.drop,
+    this.replaces = false,
+  });
 
   /// Has the file picked and copied to where the engine takes it from. False is cancelled.
   final Future<bool> Function() pickFile;
@@ -27,6 +35,14 @@ class RestoreScreen extends StatefulWidget {
   /// Throws if there's something to do about it here. Once it returns, the screen under this one shows what came of it.
   /// Whether the backup was opened, so that the password was the right one.
   final Future<bool> Function(String? password) useBackup;
+  final Lock lock;
+
+  /// Deletes the app's copy of the file, unless the engine may still be reading it. One without a password holds all that's
+  /// in it and its keys, so it isn't kept behind the lock, nor once this page has gone, however it goes.
+  final VoidCallback drop;
+
+  /// Whether the backup is to take the place of what's on this phone.
+  final bool replaces;
 
   @override
   State<RestoreScreen> createState() => _RestoreScreenState();
@@ -45,11 +61,21 @@ class _RestoreScreenState extends State<RestoreScreen> {
   @override
   void initState() {
     super.initState();
+    widget.lock.addListener(_locks);
     _pick();
+  }
+
+  /// A file with a password stays: they may have left to fetch that.
+  void _locks() {
+    if (widget.lock.state != LockState.locked || _busy || _next != _Next.again) return;
+    widget.drop();
+    setState(() => _next = _Next.file);
   }
 
   @override
   void dispose() {
+    widget.lock.removeListener(_locks);
+    widget.drop();
     _password.dispose();
     super.dispose();
   }
@@ -146,6 +172,7 @@ class _RestoreScreenState extends State<RestoreScreen> {
           const Said("Waiting for the file… If it doesn't come, close Sanguity and open it again.")
         else ...[
           if (_said case final said?) Said(said),
+          if (_said != null && widget.replaces) const Text(_asItWasSaid),
           FilledButton(
             onPressed: _next == _Next.again ? _use : _pick,
             child: Text(switch (_next) {
@@ -169,10 +196,12 @@ class _RestoreScreenState extends State<RestoreScreen> {
         child: PasswordField(label: 'Password', controller: _password, readOnly: _busy, onDone: _use),
       ),
       if (_said case final said?) Said(said),
+      if (_said != null && widget.replaces && !_bringing) const Text(_asItWasSaid),
       if (_bringing) const Said(_bringingSaid),
       FilledButton(onPressed: _busy ? null : _use, child: const Text('Open the backup')),
     ],
   );
 }
 
+const _asItWasSaid = "What's on this phone is as it was.";
 const _bringingSaid = 'Bringing back your records…';

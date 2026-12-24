@@ -1,14 +1,21 @@
 #!/usr/bin/env bash
-# Fails unless the app asks for exactly its five permissions, none of them the internet, doesn't look for apps
+# Fails unless the app asks for exactly its six permissions, none of them the internet or the microphone, doesn't look for apps
 # to hand selected text to, lets other apps reach only its screen and what takes the files they send, keeps its data out of
 # Android's backups, and has the reader for a person's files: walled off, with its Python, and without the check that runs
-# inside the app or its jobs (scripts/reader_check/). And unless its list of licences has all that's in it.
-# Usage: bash scripts/check_apk.sh <apk>     (needs python3; aapt2 comes from $AAPT2, the PATH or the newest Android build tools)
+# inside the app or its jobs (scripts/reader_check/); that nothing of Google's is in it; and that what reads pictures and words is
+# there, and is no larger than it may be. And unless its list of licences has all that's in it, it's made for
+# Android 16 or later, as Google Play asks, and what's inside is as scripts/check_inside.py says: libraries for memory pages of
+# 16 KB, no address of another machine, no test, no record, and no more megabytes than scripts/app_sizes.txt allows.
+# Usage: bash scripts/check_apk.sh <apk> [--main-part]     (--main-part: of the parts a bundle comes to a phone in, the one
+# without the libraries. It needs python3; aapt2 comes from $AAPT2, the PATH or the newest Android build tools)
 set -euo pipefail
-apk=${1:?Usage: $0 <apk>}
+apk=${1:?Usage: $0 <apk> [--main-part]}
+[[ ${2:-} =~ ^(--main-part)?$ && $# -le 2 ]] || { echo "Usage: $0 <apk> [--main-part]" >&2; exit 2; }
 # The phone's own lock, by its new name and its old one, and word of a restart, to set the reminders again: Android asks the
-# person nothing for these. It asks them for the notifications. The last AndroidX adds; only the app itself can use it
+# person nothing for these. It asks them for the notifications, and for the
+# camera once they scan a page. The last AndroidX adds; only the app itself can use it
 allowed=$(sort <<'NAMES'
+android.permission.CAMERA
 android.permission.POST_NOTIFICATIONS
 android.permission.RECEIVE_BOOT_COMPLETED
 android.permission.USE_BIOMETRIC
@@ -34,6 +41,9 @@ if [ "$names" != "$allowed" ]; then
   echo "  FAIL: the permissions must be exactly:"; sed 's/^/    /' <<<"$allowed"; bad=1
 fi
 
+target=$("$aapt2" dump badging "$apk" | sed -nE "s/^targetSdkVersion:'(.*)'$/\1/p")
+echo "  Made for Android's API: ${target:-not said}"
+[[ $target =~ ^[0-9]+$ && $target -ge 36 ]] || { echo "  FAIL: targetSdkVersion must be 36 or more, or Google Play takes no new app"; bad=1; }
 manifest=$("$aapt2" dump xmltree --file AndroidManifest.xml "$apk")
 [[ $manifest != *PROCESS_TEXT* ]] || { echo "  FAIL: other apps can offer themselves for selected text (PROCESS_TEXT)"; bad=1; }
 # What other apps can start or call. AndroidX's receiver only answers to who has Android's own DUMP, as adb does
@@ -87,6 +97,7 @@ else
 fi
 python3 -I "$(dirname "$0")/pack_reader.py" --check "$apk" || bad=1
 python3 -I "$(dirname "$0")/licences.py" --check "$apk" || bad=1
+python3 -I "$(dirname "$0")/check_inside.py" "$apk" ${2:+"$2"} || bad=1
 if grep -qE '^ *E: instrumentation' <<<"$manifest" || [[ $manifest =~ :(debuggable|testOnly|shell)\(0x[0-9a-f]+\)=$true_ ]]; then
   echo "  FAIL: the manifest lets another program run inside the app, or look into it"; bad=1
 fi
@@ -102,5 +113,26 @@ PY
 then
   echo "  FAIL: the check of the reader is in the app"; bad=1
 fi
+python3 -I - "$apk" "$(dirname "$0")/build_tesseract.sh" <<'PY' || bad=1
+import hashlib, os, re, sys, zipfile, zlib
+most = 12_000_000   # bytes of download, for what reads pictures and words
+with zipfile.ZipFile(sys.argv[1]) as z:
+    wrong = [f"{what} is in the app" for what in ("com.google.android.gms", "com.google.mlkit")
+             if any(what.replace(".", "/").encode() in z.read(n) for n in z.namelist() if n.endswith(".dex"))]
+    wrong += [f"{n} is in the app" for n in z.namelist() if re.search(r"(?i)mlkit|play-services", n)]
+    ours = [n for n in z.namelist() if n.endswith("/libwords.so") or n == "assets/eng.traineddata"]
+    with open(sys.argv[2], encoding="utf-8") as f:
+        should = re.search(r"english=\(eng\.traineddata ([0-9a-f]{64})", f.read())[1]
+    if "assets/eng.traineddata" not in ours or hashlib.sha256(z.read("assets/eng.traineddata")).hexdigest() != should:
+        wrong.append("what Tesseract reads English by isn't in the app, or isn't the file it should be")
+    whole = sum(z.getinfo(n).compress_size for n in ours)
+    each = {n: len(zlib.compress(z.read(n))) for n in ours}   # a phone gets the library for its own processor only
+    load = each.get("assets/eng.traineddata", 0) + max((s for n, s in each.items() if n.startswith("lib/")), default=0)
+    size = os.path.getsize(sys.argv[1])
+    print(f"  Size: {size / 1e6:.1f} MB, {(size - whole) / 1e6:.1f} MB without what reads the words in pictures, which adds {load / 1e6:.1f} MB to a download")
+    if load > most:
+        wrong.append(f"that's more than {most / 1e6:.0f} MB")
+sys.exit("\n".join(f"  FAIL: {what}" for what in wrong) or 0)
+PY
 [ $bad = 0 ] && echo "  OK"
 exit $bad

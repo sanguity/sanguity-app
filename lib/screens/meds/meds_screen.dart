@@ -10,6 +10,7 @@ import '../../meds.dart';
 import '../../opening.dart' show Profile;
 import '../../reminders.dart';
 import '../../told.dart';
+import '../../typing.dart' show savedSaid;
 import '../doses_around.dart';
 import '../frame.dart';
 import '../page.dart';
@@ -27,11 +28,21 @@ class MedsScreen extends StatefulWidget {
     required this.changes,
     required this.told,
     required this.reminders,
+    required this.place,
+    required this.add,
+    required this.change,
   });
   final Profile profile;
   final Changes changes;
   final ToldList told;
   final Reminders reminders;
+
+  /// It can name a medication whose page is to open.
+  final Place place;
+
+  /// To the form for a medication of their own.
+  final VoidCallback add;
+  final ChangeMed change;
 
   @override
   State<MedsScreen> createState() => _MedsScreenState();
@@ -51,10 +62,13 @@ class _MedsScreenState extends State<MedsScreen> {
     _told.addListener(_ask); // what was changed on a medication's page
     _doses.shownBy.add(_ask);
     unawaited(_doses.ask());
+    widget.place.addListener(_openNew);
+    _openNew();
   }
 
   @override
   void dispose() {
+    widget.place.removeListener(_openNew);
     widget.changes.removeListener(_ask);
     _told.removeListener(_ask);
     _doses.shownBy.remove(_ask);
@@ -66,18 +80,33 @@ class _MedsScreenState extends State<MedsScreen> {
     setState(() {}); // for what was told
   }
 
+  void _openNew() => WidgetsBinding.instance
+    ..addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (widget.place.takeMed(widget.profile) case final med?) {
+        _told.add(savedSaid, med, day: null); // also where its page can't be shown
+        unawaited(_open(med));
+      }
+    })
+    ..ensureVisualUpdate();
+
   Future<void> _open(Med med) async {
-    await RecordPage.open(
+    await RecordPage.push(
       context,
       profile: widget.profile,
-      title: med.name,
-      body: (profile) => MedPageBody(
-        meds: _meds,
+      page: (profile) => MedScreen(
         med: med,
         profile: profile,
-        told: _told,
-        changes: widget.changes,
-        reminders: widget.reminders,
+        body: (med, isNow) => MedPageBody(
+          meds: _meds,
+          med: med,
+          isNow: isNow,
+          change: widget.change,
+          profile: profile,
+          told: _told,
+          changes: widget.changes,
+          reminders: widget.reminders,
+        ),
       ),
     );
     if (!mounted) return;
@@ -94,9 +123,10 @@ class _MedsScreenState extends State<MedsScreen> {
         if (_told.all.isNotEmpty) ToldNotes(_told, _meds, key: _notes),
         if (widget.reminders.saysSomething) ReminderNotes(widget.reminders),
         ...switch ((_doses.list, _doses.broken)) {
-          (final list?, _) when list.isEmpty => const [
-            Heading('No medications yet'),
-            Text('Medications in the records you add show here, and you can log each dose.'),
+          (final list?, _) when list.isEmpty => [
+            const Heading('No medications yet'),
+            const Text('Medications in the records you add show here, and you can log each dose.'),
+            _add,
           ],
           (final list?, _) => _all(list),
           (_, final broken?) => [Broken(broken, tryAgain: _ask)],
@@ -106,7 +136,10 @@ class _MedsScreenState extends State<MedsScreen> {
     ),
   );
 
+  Widget get _add => OutlinedButton(onPressed: widget.add, child: const Text('Add a medication'));
+
   List<Widget> _all(MedList list) => [
+    if (list.damagedSaid case final said?) Note(said),
     if (list.today.timed.isNotEmpty || list.today.untimed.isNotEmpty) TodayCard(_doses, list.today),
     if (list.now.rows.isNotEmpty)
       _Card(
@@ -122,6 +155,7 @@ class _MedsScreenState extends State<MedsScreen> {
             ),
         ],
       ),
+    _add,
     if (list.ended.rows.isNotEmpty)
       _Ended(
         count: list.allEnded,

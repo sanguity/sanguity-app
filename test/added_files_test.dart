@@ -132,7 +132,7 @@ void main() {
     );
   });
 
-  testWidgets("records that can't be put together any more: what the engine says, and how a backup comes back", (
+  testWidgets("records that can't be put together any more: what the engine says, and the two ways on", (
     tester,
   ) async {
     const said = "Ben's records are damaged and can't be shown.";
@@ -140,9 +140,9 @@ void main() {
     await openAdding(tester, says: FakeAdding({'GET imports': damaged}));
     await openList(tester);
     expect([find.text(said).evaluate().length, find.text('Try again').evaluate()], [1, isEmpty]);
-    expect(find.text('Save what can be read'), findsNothing); // not before there's a way to
+    expect(find.text('Save what can be read'), findsOneWidget);
     await tester.pushes('Bring back a backup');
-    expect(find.textContaining('That deletes everything that is in Sanguity on this phone'), findsOneWidget);
+    expect(find.textContaining('Everything in Sanguity on this phone is replaced'), findsOneWidget);
   });
 
   everyoneCanUse(

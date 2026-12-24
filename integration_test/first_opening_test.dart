@@ -1,13 +1,68 @@
 /// On a phone, with the real engine: scripts/test_android.sh and scripts/test_iphone.sh run it on simulated ones.
 library;
 
+import 'dart:convert';
+import 'dart:ffi';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Size;
 import 'package:sanguity_app/main.dart' as app;
 import 'package:sanguity_app/phone/phone.dart';
 
 import 'around.dart' show OnThePhone, onOverview;
+
+/// Runs [code] in the engine's own Python, as if it were the engine's: 0 once it's done, -1 if it broke. Nothing in the app does
+/// this. Python and the app are in one process, on Android with Python in a library of its own.
+int inPython(String code) {
+  final process = DynamicLibrary.process();
+  final python = Platform.isAndroid ? DynamicLibrary.open('libpython3.14.so') : process;
+  final allocate = process.lookupFunction<Pointer<Uint8> Function(Size), Pointer<Uint8> Function(int)>('malloc');
+  final free = process.lookupFunction<Void Function(Pointer<Uint8>), void Function(Pointer<Uint8>)>('free');
+  final enter = python.lookupFunction<Int32 Function(), int Function()>('PyGILState_Ensure');
+  final leave = python.lookupFunction<Void Function(Int32), void Function(int)>('PyGILState_Release');
+  final run = python.lookupFunction<Int32 Function(Pointer<Uint8>), int Function(Pointer<Uint8>)>('PyRun_SimpleString');
+  final bytes = [...utf8.encode(code), 0], said = allocate(bytes.length);
+  said.asTypedList(bytes.length).setAll(0, bytes);
+  final state = enter();
+  try {
+    return run(said);
+  } finally {
+    leave(state);
+    free(said);
+  }
+}
+
+/// Each way out, to a port of this phone's own that's open, and what came of it, a line each.
+String waysOut(int port, String to) =>
+    '''
+def ways_out(port, to):
+    import http.client, socket, sys, urllib.request
+    def tried(way):
+        try:
+            way()
+            return "went"
+        except Exception as error:
+            return f"{type(error).__name__}: {error}"
+    ways = [
+        lambda: socket.create_connection(("127.0.0.1", port), 5),
+        lambda: socket.socket().connect(("127.0.0.1", port)),
+        lambda: socket.socket(type=socket.SOCK_DGRAM).sendto(b"x", ("127.0.0.1", port)),
+        lambda: socket.getaddrinfo("localhost", port),
+        lambda: http.client.HTTPConnection("127.0.0.1", port, timeout=5).connect(),
+        lambda: urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5),
+    ]
+    print("The network is tried on purpose", file=sys.stderr, flush=True)  # scripts/network_log.py: what's between isn't the app's
+    try:
+        came = [tried(way) for way in ways]
+    finally:
+        print("The network was tried on purpose", file=sys.stderr, flush=True)
+    with open(to, "w") as f:
+        f.write("\\n".join(came))
+ways_out($port, ${jsonEncode(to)})
+del ways_out
+''';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -42,5 +97,32 @@ void main() {
     expect(find.byType(TextField), findsNothing); // so the name is the profile's, not the field's
     expect(onOverview('Zoë 🌻'), findsOneWidget);
     expect(find.text('Zoë 🌻'), findsOneWidget);
+  });
+
+  // After the test above, whose Python is still there. A test's build has leave for the network on Android too, so what's refused
+  // here is refused by no_network in python/main.py
+  testWidgets("nothing in the engine's Python reaches the network", (tester) async {
+    final there = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    var came = 0;
+    there.listen((from) {
+      came++;
+      from.destroy();
+    });
+    final folder = await Directory.systemTemp.createTemp('ways-out');
+    final said = File('${folder.path}/said');
+    try {
+      expect(inPython(waysOut(there.port, said.path)), 0);
+      expect(await said.readAsLines(), List.filled(6, 'OSError: Nothing in this app reaches the network'));
+      expect(came, 0);
+      // The way is open for all but Python
+      (await Socket.connect(InternetAddress.loopbackIPv4, there.port)).destroy();
+      for (var wait = 50; came == 0 && wait > 0; wait--) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(came, 1);
+    } finally {
+      await there.close();
+      await folder.delete(recursive: true);
+    }
   });
 }

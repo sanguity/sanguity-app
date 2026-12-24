@@ -46,6 +46,7 @@ public class ReaderCheck extends Instrumentation {
             Context app = getTargetContext();
             Intent open = app.getPackageManager().getLaunchIntentForPackage(app.getPackageName());
             app.startActivity(open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            papers(app);
             said.append(inPython()).append('\n').append(secondJob(app)).append('\n').append(endsByItself(app));
         } catch (Throwable e) {
             said.append("FAIL the check broke: ").append(Log.getStackTraceString(e));
@@ -53,6 +54,19 @@ public class ReaderCheck extends Instrumentation {
         Bundle result = new Bundle();
         result.putString("said", said.append('\n').toString());
         finish(Activity.RESULT_OK, result);
+    }
+
+    /** The papers of testdata/papers/, and papers.py, where reader_check.py finds them. */
+    private void papers(Context app) throws Exception {
+        File folder = new File(app.getCacheDir(), "reader-check-papers");
+        folder.mkdirs();
+        byte[] piece = new byte[1 << 16];
+        for (String name : getContext().getAssets().list("papers")) {
+            try (InputStream from = getContext().getAssets().open("papers/" + name);
+                    FileOutputStream to = new FileOutputStream(new File(folder, name))) {
+                for (int n; (n = from.read(piece)) > 0; ) to.write(piece, 0, n);
+            }
+        }
     }
 
     private String inPython() throws Exception {

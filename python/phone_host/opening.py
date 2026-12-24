@@ -1,16 +1,20 @@
-"""Opening the engine with the keys the app hands over, bringing a backup back, and forgetting what was shown: the requests
-the host answers itself.
+"""Opening the engine with the keys the app hands over, bringing a backup back, forgetting what was shown, and holding back the
+reading of words: the requests the host answers itself.
 
   POST /host/open      {"keys": [base64, the current one first]}; {} once it's open, or 503 with why: "space", "key" (not on
-                       this phone, or not these records'), "newer" (records a newer version made) or "failed"; and with
+                       this phone, or not these records'), "newer" (records a newer version made), "damaged" (they can't
+                       be opened, and won't be the next time either) or "failed"; and with
                        restored: whether a backup brought back is there now that hasn't opened yet
-  POST /host/restore   {"password": what was typed, or null}, with the file in its place (main.py); {"keys", "kept"}, kept
-                       being whether those keys open the records already here, which then stay; or 400 with why:
-                       "password" (it has one, and this isn't it), "file" or "newer"; 409 while the phone holds records
-                       that are open, or, with why "busy", while the engine opens or another restore runs; 507 with too
-                       little room
+  POST /host/restore   {"password": what was typed, or null, "replace": whether the person said that the backup is to take the
+                       place of what's here}, with the file in its place (main.py); {"keys", "kept", "records"}, kept being
+                       whether those keys open the records already here, which then stay (never with replace), and records
+                       whether there were any; or 400 with why: "password" (it has one, and this isn't it), "file" or
+                       "newer"; 409 while the phone holds records that are open and replace isn't true, or, with why
+                       "busy", while the engine opens or another restore runs; 507 with too little room
   POST /host/forget    {}, once the pages of documents the engine keeps in memory are gone: the app isn't open to the person
                        any more. It waits for nothing, whatever else goes on, and before the engine is open there are none
+  POST /host/words     {"read": whether the app is on the screen}; {}: the engine reads the words in documents only while it
+                       is, and an engine that has just opened does. The app asks one of these at a time, so the last one holds
 
 One engine runs at a time, and nothing is restored while one opens or runs. An open asked for meanwhile waits its turn, and
 then goes by what it finds: an engine that's open with the same current key is what it asked for. One that's open with
@@ -23,24 +27,38 @@ import asyncio, errno, json, logging, os, sqlite3
 from base64 import b64decode, b64encode
 from collections.abc import Callable
 
-from . import (BROKE_SAID, FAILED_SAID, NEWER_RECORDS_SAID, NO_KEY_SAID, NO_ROOM_SAID, NO_SPACE_SAID, NOT_RESTORED_SAID,
-               OPEN_RECORDS_SAID, RESTORE_BUSY_SAID, raised)
+from . import (BROKE_SAID, DAMAGED_SAID, FAILED_SAID, NEWER_RECORDS_SAID, NO_KEY_SAID, NO_ROOM_SAID, NO_SPACE_SAID,
+               NOT_RESTORED_SAID, OPEN_RECORDS_SAID, RESTORE_BUSY_SAID, raised)
 from .inside import STOP_SECONDS, Inside, stopping
 
 log = logging.getLogger(__name__)
 
 
-def no_space(error):
-    """Whether error, or one it came from, is a full disk: the system's, or SQLite's."""
+def _with_those_behind(error):
     seen = set()
     while error is not None and id(error) not in seen:
         seen.add(id(error))
-        code = getattr(error, "sqlite_errorcode", None) or 0
-        if (isinstance(error, OSError) and error.errno in (errno.ENOSPC, errno.EDQUOT)
-                or code & 0xff == sqlite3.SQLITE_FULL or code == sqlite3.SQLITE_IOERR_SHMSIZE):
-            return True
+        yield error
         error = error.__cause__ or error.__context__
-    return False
+
+
+def _code(error):
+    return getattr(error, "sqlite_errorcode", None) or 0
+
+
+def no_space(error):
+    """Whether error, or one it came from, is a full disk: the system's, or SQLite's."""
+    return any(isinstance(e, OSError) and e.errno in (errno.ENOSPC, errno.EDQUOT)
+               or _code(e) & 0xff == sqlite3.SQLITE_FULL or _code(e) == sqlite3.SQLITE_IOERR_SHMSIZE
+               for e in _with_those_behind(error))
+
+
+def damaged(error):
+    """Whether error, or one it came from, says that the records can't be opened as they are: SQLite does, or the engine
+    in SQLite's place, by its plain DatabaseError with no code. One of the kinds below that is a look that failed, which may
+    work the next time."""
+    return any(_code(e) & 0xff in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB)
+               or type(e) is sqlite3.DatabaseError and not _code(e) for e in _with_those_behind(error))
 
 
 class NoKeys(ValueError):
@@ -52,7 +70,9 @@ def _why_not_open(error):
         return {"detail": NO_SPACE_SAID, "why": "space"}
     why = getattr(error, "why", None)
     said = {"key": NO_KEY_SAID, "newer": NEWER_RECORDS_SAID}.get(why)
-    return {"detail": said, "why": why} if said else {"detail": FAILED_SAID, "why": "failed"}
+    if said:
+        return {"detail": said, "why": why}
+    return {"detail": DAMAGED_SAID, "why": "damaged"} if damaged(error) else {"detail": FAILED_SAID, "why": "failed"}
 
 
 def _why_not_restored(error):
@@ -115,6 +135,12 @@ class Opening:
         if method == "POST" and path == "/host/forget":
             await asyncio.to_thread(self._engine.forget)   # (a page being kept just then holds it up)
             return 200, {}
+        if method == "POST" and path == "/host/words":
+            read = json.loads(body)["read"]
+            if not isinstance(read, bool):
+                raise TypeError("read is neither true nor false")
+            await asyncio.to_thread(self._engine.read_words, read)
+            return 200, {}
         if method != "POST" or path not in ("/host/open", "/host/restore"):
             return 404, {"detail": BROKE_SAID}
         if path == "/host/restore" and self._under_way:
@@ -175,30 +201,33 @@ class Opening:
 
     async def _restore(self, body):
         try:
-            password = json.loads(body)["password"]
+            asked = json.loads(body)
+            password, replace = asked["password"], asked.get("replace", False)
             if not isinstance(password, str | None):
                 raise TypeError("the password isn't text")
-            if self._is_open and not await self._put_away():
+            if not isinstance(replace, bool):   # nothing but a plain true may cost anyone their records
+                raise TypeError("replace is neither true nor false")
+            if self._is_open and not await self._put_away(replace):
                 return 409, {"detail": OPEN_RECORDS_SAID}
             self._none_runs()
-            keys, kept = await asyncio.to_thread(self._engine.restore, password)
-            return 200, {"keys": [b64encode(k).decode() for k in keys], "kept": kept}
+            keys, kept, records = await asyncio.to_thread(self._engine.restore, password, replace)
+            return 200, {"keys": [b64encode(k).decode() for k in keys], "kept": kept, "records": records}
         except BaseException as e:
             if stopping(e):
                 raise
             return _why_not_restored(e)
 
-    async def _put_away(self):
-        """Tell the engine to stop, unless someone's records are open in it: whether it was told. From then on it isn't
-        open, even if it takes longer to end than this waits. What's being asked is answered first, as it may be making
-        the first profile."""
-        if await asyncio.to_thread(self._engine.folder_holds):
+    async def _put_away(self, anyway):
+        """Tell the engine to stop, unless someone's records are open in it, or then too with anyway: whether it was told.
+        From then on it isn't open, even if it takes longer to end than this waits. What's being asked is answered first, as
+        it may be making the first profile."""
+        if not anyway and await asyncio.to_thread(self._engine.folder_holds):
             return False
         self._up, stops = False, False   # nothing new is asked of it
         try:
             if self._asking and (await asyncio.wait(self._asking, timeout=STOP_SECONDS))[1]:
                 raise TimeoutError("a request goes on")
-            stops = not await asyncio.to_thread(self._engine.folder_holds)
+            stops = anyway or not await asyncio.to_thread(self._engine.folder_holds)
         finally:
             self._up = not stops
         if stops:

@@ -110,9 +110,10 @@ class DocumentWords {
 
 /// Asks the engine. Each throws what [Engine.get] does; [Failure] reads it.
 class Documents {
-  Documents(this._engine, int profile) : _at = '/api/profiles/$profile/phone/documents';
+  Documents(this._engine, int profile) : _phone = '/api/profiles/$profile/phone';
   final Engine _engine;
-  final String _at;
+  final String _phone;
+  String get _at => '$_phone/documents';
 
   /// For pages and counts, which the engine's reader does one at a time.
   final turns = Turns();
@@ -124,6 +125,9 @@ class Documents {
   );
 
   Future<DocumentWords> one(String id) async => readAnswer(await _engine.get(_of(id)), DocumentWords.new);
+
+  /// Of how many documents the words are still being read, in a sentence; null: of none.
+  Future<String?> reading() async => readAnswer(await _engine.get('$_phone/words'), (it) => it['said'] as String?);
 
   /// How many pages it has; null: that couldn't be told.
   Future<int?> countPages(String id) async =>

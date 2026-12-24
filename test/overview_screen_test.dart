@@ -11,6 +11,7 @@ import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/screens/labs/lab_page.dart';
 import 'package:sanguity_app/screens/labs/value_row.dart';
 import 'package:sanguity_app/screens/overview_screen.dart';
+import 'package:sanguity_app/screens/page.dart' show Note;
 
 import 'fake_adding.dart' show FakeAdding;
 import 'fake_asker.dart';
@@ -225,6 +226,28 @@ void main() {
     });
   });
 
+  group("a schedule's line that can't be read", () {
+    String damaged(String book) => ((answered('$book.overview')['doses'] as Map)['damaged'] as Map)['said'] as String;
+
+    testWidgets('is said over the doses that can be, with the way to the medications', (tester) async {
+      await openOverview(tester, bookOf('damaged'));
+      expect(find.widgetWithText(Note, damaged('damaged')), findsOneWidget);
+      expect([there('Lisinopril 10 mg'), there('Metformin 500 mg'), there('Mark taken')], [true, true, true]);
+      expect(tester.getTopLeft(find.text(damaged('damaged'))).dy, lessThan(tester.getTopLeft(find.text('Today')).dy));
+      await tester.tapOn(find.text('All medications'));
+      expect(tester.widget<OverviewScreen>(find.byType(OverviewScreen, skipOffstage: false)).place.tab, FrameTab.meds);
+      expect(find.widgetWithText(Note, damaged('damaged')), findsOneWidget); // there too
+      expect(find.text('Taking now'), findsOneWidget);
+    });
+
+    testWidgets('is said where it is all there is, and never that there is nothing to take', (tester) async {
+      await openOverview(tester, bookOf('unreadable'));
+      expect(there(damaged('unreadable')), isTrue);
+      await tester.tapOn(find.text('All medications'));
+      expect([there(damaged('unreadable')), there('No medications yet')], [true, false]);
+    });
+  });
+
   group('nothing at all', () {
     testWidgets('one button, to add records, under the headline', (tester) async {
       await openOverview(tester, bookOf('none'));
@@ -258,7 +281,8 @@ void main() {
     final whole = answered('bens.overview'), doses = whole['doses'] as Map;
     final missing = {
       for (final key in ['empty', 'under', 'outside_said', 'new', 'next', 'backup']) key: without(whole, key),
-      for (final key in ['week_said', 'more', 'more_said', 'none_said']) key: {...whole, 'doses': without(doses, key)},
+      for (final key in ['week_said', 'more', 'more_said', 'none_said', 'damaged'])
+        key: {...whole, 'doses': without(doses, key)},
     };
     for (final MapEntry(:key, :value) in missing.entries) {
       recorded['without'] = {'status': 200, 'answer': value};
@@ -826,7 +850,13 @@ void main() {
 
   test('a short day of the doses goes on with the whole one, and stays as it is over another day', () {
     final short = TodayInShort((answered('many.overview')['doses'] as Map).cast());
-    final whole = TodayInShort({...answered('many.taken'), 'more': 0, 'more_said': null, 'none_said': null}).today;
+    final whole = TodayInShort({
+      ...answered('many.taken'),
+      'more': 0,
+      'more_said': null,
+      'none_said': null,
+      'damaged': null,
+    }).today;
     final now = short.asOf(whole);
     expect([for (final row in now.today.timed) row.id], [for (final row in short.today.timed) row.id]);
     expect([now.today.timed.first.state, now.today.weekSaid], ['taken', whole.weekSaid]);

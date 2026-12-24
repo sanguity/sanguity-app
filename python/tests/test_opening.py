@@ -6,7 +6,7 @@ from unittest import mock
 
 from phone import PYTHON, Phone
 from test_host import KEY, OTHER, READY, WAIT, WORDS, Engine, InProcess, MadeUp, b64, loaded   # it finds phone_host
-from phone_host import (BROKE_SAID, FAILED_SAID, NEWER_RECORDS_SAID, NO_KEY_SAID, NO_ROOM_SAID, NO_SPACE_SAID,
+from phone_host import (BROKE_SAID, DAMAGED_SAID, FAILED_SAID, NEWER_RECORDS_SAID, NO_KEY_SAID, NO_ROOM_SAID, NO_SPACE_SAID,
                         NOT_RESTORED_SAID, OPEN_RECORDS_SAID, RESTORE_BUSY_SAID)
 
 PASSWORD = "Zoë keeps 3 blue spoons"
@@ -83,6 +83,20 @@ class OneAtATime(InProcess):
         self.assertRegex(self.err.getvalue(), rf"^A request failed: OSError{AT}\n$")
         self.assertNotIn(WORDS, self.err.getvalue())
 
+    def test_words_are_read_only_as_the_app_says_whatever_else_goes_on(self):
+        engine = Engine(before_start=self.slow())
+        host = self.loaded(engine)
+        self.opens(host, 0)
+        self.begins()
+        for id, read in ((1, False), (2, True)):
+            self.ask(host, id, json.dumps({"read": read}).encode(), path="/host/words")
+            self.assertEqual(self.answers(1), ({id: (200, {})}, []))
+            self.assertIs(engine.reads, read)
+        for id, odd in ((3, {"read": "no"}), (4, {}), (5, {"read": None})):
+            self.ask(host, id, json.dumps(odd).encode(), path="/host/words")
+            self.assertEqual(self.answers(1)[0], {id: (500, {"detail": BROKE_SAID})})
+        self.assertIs(engine.reads, True)
+
     def test_a_restore_while_it_opens_is_refused(self):
         engine = Engine(before_start=self.slow())
         host = self.loaded(engine)
@@ -95,7 +109,7 @@ class OneAtATime(InProcess):
         self.assertEqual(engine.restores, 0)
 
     def test_during_a_restore_another_is_refused_and_an_open_waits(self):
-        engine = Engine(restore=self.slow(([OTHER, KEY], False)))
+        engine = Engine(restore=self.slow(([OTHER, KEY], False, False)))
         host = self.loaded(engine)
         self.restores(host, 0)
         self.begins()
@@ -104,7 +118,8 @@ class OneAtATime(InProcess):
         self.assertEqual(self.answers(1)[0], {2: (409, {"detail": RESTORE_BUSY_SAID, "why": "busy"})})
         self.assertEqual(engine.app.starts, 0)
         self.going.set()
-        self.assertEqual(self.answers(2), ({0: (200, {"keys": b64(OTHER, KEY), "kept": False}), 1: (200, {})}, [READY]))
+        self.assertEqual(self.answers(2), ({0: (200, {"keys": b64(OTHER, KEY), "kept": False, "records": False}),
+                                            1: (200, {})}, [READY]))
         self.assertEqual(engine.app.starts, 1)
 
     def test_a_profile_being_made_as_a_restore_is_asked_for_is_not_lost(self):
@@ -254,7 +269,7 @@ class OneAtATime(InProcess):
         self.assertEqual(engine.app.starts, 1)
 
     def test_an_open_whose_screen_is_gone_when_its_turn_comes_is_not_run(self):   # it may have an older key
-        engine = Engine(restore=self.slow(([OTHER], False)))
+        engine = Engine(restore=self.slow(([OTHER], False, False)))
         host = self.loaded(engine)
         self.restores(host, 0)
         self.begins()
@@ -295,23 +310,98 @@ class OneAtATime(InProcess):
                 (OSError(errno.ENOSPC, WORDS), 507, {"detail": NO_ROOM_SAID}),
                 (OSError(errno.EIO, WORDS), 500, {"detail": NOT_RESTORED_SAID}),
                 (SystemExit(WORDS), 500, {"detail": NOT_RESTORED_SAID})):
-            def restore(password, error=error):
+            def restore(password, replace, error=error):
                 raise error
             self.restores(self.loaded(Engine(restore=restore)), 1)
             self.assertEqual(self.answers(1)[0], {1: (status, answer)})
 
     def test_the_password_reaches_the_engine_as_typed_or_as_none(self):
-        engine = Engine(restore=mock.Mock(return_value=([OTHER], False)))
+        engine = Engine(restore=mock.Mock(return_value=([OTHER], False, False)))
         host = self.loaded(engine)
         for n, typed in enumerate((None, "", " Zoe\u0308 and 3 spoons ")):
             self.ask(host, n, json.dumps({"password": typed}).encode(), path="/host/restore")
-            self.assertEqual(self.answers(1)[0], {n: (200, {"keys": b64(OTHER), "kept": False})})
-        self.assertEqual(engine.restore.mock_calls, [mock.call(None), mock.call(""), mock.call(" Zoe\u0308 and 3 spoons ")])
+            self.assertEqual(self.answers(1)[0], {n: (200, {"keys": b64(OTHER), "kept": False, "records": False})})
+        self.assertEqual(engine.restore.mock_calls, [mock.call(None, False), mock.call("", False),
+                                                     mock.call(" Zoe\u0308 and 3 spoons ", False)])
 
-    def test_a_restore_says_whether_the_records_here_were_kept(self):
-        for kept in (True, False):
-            self.restores(self.loaded(Engine(restore=lambda password: ([OTHER, KEY], kept))), 1)
-            self.assertEqual(self.answers(1)[0], {1: (200, {"keys": b64(OTHER, KEY), "kept": kept})})
+    def test_a_restore_says_whether_the_records_here_were_kept_and_whether_there_were_any(self):
+        for kept, records in ((True, True), (False, True), (False, False)):
+            self.restores(self.loaded(Engine(restore=lambda password, replace: ([OTHER, KEY], kept, records))), 1)
+            self.assertEqual(self.answers(1)[0], {1: (200, {"keys": b64(OTHER, KEY), "kept": kept, "records": records})})
+
+    def test_only_a_restore_that_says_so_replaces_and_only_true_says_so(self):
+        engine = Engine(restore=mock.Mock(return_value=([OTHER], False, True)))
+        host = self.loaded(engine)
+        for n, said in enumerate(({}, {"replace": False}, {"replace": True})):
+            self.ask(host, n, json.dumps({"password": None, **said}).encode(), path="/host/restore")
+            self.assertEqual(self.answers(1)[0][n][0], 200)
+        self.assertEqual(engine.restore.mock_calls, [mock.call(None, False), mock.call(None, False), mock.call(None, True)])
+        for n, wrong in enumerate((1, "true", None, [True]), 3):
+            self.ask(host, n, json.dumps({"password": None, "replace": wrong}).encode(), path="/host/restore")
+            self.assertEqual(self.answers(1)[0], {n: (500, {"detail": NOT_RESTORED_SAID})})
+        self.assertEqual(engine.restore.call_count, 3)
+
+    def test_open_records_are_put_away_for_a_restore_that_replaces_them(self):
+        engine = Engine(restore=mock.Mock(return_value=([OTHER], False, True)))
+        engine.records = True
+        host = self.loaded(engine)
+        self.opens(host, 0)
+        self.answers(1)
+        self.restores(host, 1)
+        self.assertEqual(self.answers(1), ({1: (409, {"detail": OPEN_RECORDS_SAID})}, []))
+        self.assertEqual(engine.restore.call_count, 0)
+        self.ask(host, 2, json.dumps({"password": None, "replace": True}).encode(), path="/host/restore")
+        self.assertEqual(self.answers(1), ({2: (200, {"keys": b64(OTHER), "kept": False, "records": True})},
+                                           [loaded(records=True)]))   # stopped first
+        self.ask(host, 3)
+        self.assertEqual(self.answers(1)[0], {3: (500, {"detail": BROKE_SAID})})
+
+    def test_a_request_that_does_not_end_stops_a_restore_that_replaces_too(self):
+        asked, going = threading.Event(), threading.Event()
+
+        async def answer(body):
+            asked.set()
+            while not going.is_set():
+                await asyncio.sleep(0.01)
+            return b""
+        engine = Engine(MadeUp(answer))
+        engine.records = True
+        with mock.patch("phone_host.opening.STOP_SECONDS", 0.1):
+            host = self.loaded(engine)
+            self.opens(host, 0)
+            self.answers(1)
+            self.ask(host, 1)
+            self.assertTrue(asked.wait(WAIT))
+            self.ask(host, 2, json.dumps({"password": None, "replace": True}).encode(), path="/host/restore")
+            self.assertEqual(self.answers(1), ({2: (500, {"detail": NOT_RESTORED_SAID})}, []))
+        self.assertEqual(engine.restores, 0)
+        going.set()
+        self.assertEqual(self.hear()[1]["id"], 1)
+        self.ask(host, 3)   # it's open as before
+        self.assertEqual(self.hear()[1]["status"], 200)
+
+    def test_damage_is_told_by_its_kind(self):
+        def error(kind, code=None, behind=None):
+            it = kind(WORDS)
+            it.__cause__ = behind
+            if code is not None:
+                it.sqlite_errorcode = code
+            return it
+        damaged = {"detail": DAMAGED_SAID, "why": "damaged"}
+        failed = {"detail": FAILED_SAID, "why": "failed"}
+        for e, said in (
+                (error(sqlite3.DatabaseError), damaged),   # as the engine says it itself
+                (error(sqlite3.DatabaseError, sqlite3.SQLITE_CORRUPT), damaged),
+                (error(sqlite3.DatabaseError, sqlite3.SQLITE_NOTADB), damaged),
+                (error(sqlite3.OperationalError, sqlite3.SQLITE_CORRUPT | 2 << 8), damaged),   # one of its finer codes
+                (error(SystemExit, behind=error(sqlite3.DatabaseError)), damaged),
+                (error(sqlite3.OperationalError), failed),   # it couldn't be looked at, which may pass
+                (error(sqlite3.OperationalError, sqlite3.SQLITE_IOERR), failed),
+                (error(sqlite3.DatabaseError, sqlite3.SQLITE_AUTH), failed),
+                (error(sqlite3.IntegrityError), failed),
+                (error(sqlite3.DatabaseError, sqlite3.SQLITE_FULL), {"detail": NO_SPACE_SAID, "why": "space"})):
+            self.opens(self.loaded(Engine(before_start=mock.Mock(side_effect=e))), 1)
+            self.assertEqual(self.answers(1)[0], {1: (503, {**said, "restored": False})}, repr(e.__class__))
 
     def test_a_refused_open_says_whether_a_restore_is_there_now(self):   # not as it was before
         for before, after in ((True, False), (False, True)):
@@ -511,6 +601,26 @@ threading.Thread(target=later, daemon=True).start()
         self.assertEqual(phone.ask("POST", "/host/forget"), (200, {}))   # not open yet: nothing to refuse
         self.assertEqual(self.said_by(phone, "GONE"), "KEPT\nGONE\n")
 
+    def test_the_engine_reads_words_only_while_the_app_is_on_the_screen(self):
+        home = self.folder()
+        phone = self.loaded(home, """
+import threading, time, sys
+def later():
+    while not getattr(sys.modules.get("server.phone_words"), "_thread", None):
+        time.sleep(0.01)
+    paused = sys.modules["server.phone_words"]._paused
+    for says in ("READS", "HOLDS", "READS AGAIN"):
+        while paused.is_set() != (says == "HOLDS"):
+            time.sleep(0.01)
+        print(says, file=sys.stderr, flush=True)
+threading.Thread(target=later, daemon=True).start()
+""")
+        self.assertEqual(phone.open(KEY), (200, {}))
+        self.said_by(phone, "READS")
+        for read, says in ((False, "HOLDS"), (True, "READS AGAIN")):
+            self.assertEqual(phone.ask("POST", "/host/words", {"read": read}), (200, {}))
+            self.assertIn(says, self.said_by(phone, says))
+
     def said_by(self, phone, last):
         end = time.monotonic() + WAIT
         while last not in "".join(phone.err) and time.monotonic() < end:
@@ -563,7 +673,7 @@ threading.Thread(target=later, daemon=True).start()
         for end in ("", "-wal", "-shm"):
             with contextlib.suppress(FileNotFoundError):
                 os.remove(self.database(home) + end)
-        self.refused(self.loaded(home, records=True), FAILED_SAID, "failed", KEY)
+        self.refused(self.loaded(home, records=True), DAMAGED_SAID, "damaged", KEY)
         self.assertFalse(os.path.exists(self.database(home)))
 
     def database(self, home):
@@ -585,14 +695,14 @@ threading.Thread(target=later, daemon=True).start()
         """The app's copy of the file picked, where the host looks for it."""
         return shutil.copy(file, os.path.join(home, "sanguity", "tmp", "incoming.sanguity"))
 
-    def restore(self, phone, password=None):
-        return phone.ask("POST", "/host/restore", {"password": password})
+    def restore(self, phone, password=None, replace=False):
+        return phone.ask("POST", "/host/restore", {"password": password, "replace": replace})
 
     def test_back_up_restore_on_an_empty_phone_and_compare(self):
         file, home = self.backed_up(), self.folder()
         phone = self.loaded(home)
         self.incoming(home, file)
-        self.assertEqual(self.restore(phone), (200, {"keys": b64(OTHER), "kept": False}))
+        self.assertEqual(self.restore(phone), (200, {"keys": b64(OTHER), "kept": False, "records": False}))
         self.assertEqual(phone.told, [])   # it was never open
         # the same again, with the file gone, takes nothing back
         self.assertEqual(self.restore(phone), (500, {"detail": NOT_RESTORED_SAID}))
@@ -614,7 +724,7 @@ threading.Thread(target=later, daemon=True).start()
         # as another kind of phone types it: the accent apart, and a space after it
         typed = unicodedata.normalize("NFD", PASSWORD) + " "
         self.assertNotEqual(typed.strip(), PASSWORD)
-        self.assertEqual(self.restore(phone, typed), (200, {"keys": b64(OTHER), "kept": False}))
+        self.assertEqual(self.restore(phone, typed), (200, {"keys": b64(OTHER), "kept": False, "records": False}))
         self.assertEqual(phone.open(OTHER), (200, {}))
         self.assertEqual(self.names(phone), ["Zoë"])
         self.assertEqual(phone.ask("GET", "/api/phone/backup/password"), (200, {"password": PASSWORD}))
@@ -631,7 +741,7 @@ threading.Thread(target=later, daemon=True).start()
         self.assertEqual(self.restore(phone)[1]["why"], "password")   # and the file is still there
         self.assertEqual(phone.told, [loaded()])
         self.assertEqual(phone.ask("GET", "/api/me")[0], 500)   # so it isn't open
-        self.assertEqual(self.restore(phone, PASSWORD), (200, {"keys": b64(OTHER), "kept": False}))
+        self.assertEqual(self.restore(phone, PASSWORD), (200, {"keys": b64(OTHER), "kept": False, "records": False}))
         self.assertEqual(phone.open(OTHER, KEY), (200, {}))   # the same process, started again
         self.assertEqual(self.names(phone), ["Zoë"])
         self.assertEqual(phone.ask("POST", "/api/profiles", {"name": "Ben"})[0], 200)
@@ -646,7 +756,7 @@ threading.Thread(target=later, daemon=True).start()
         self.assertEqual(self.restore(phone)[0], 409)
         with contextlib.closing(sqlite3.connect(self.database(home), isolation_level=None)) as db:
             db.execute("DELETE FROM profiles")   # its folder stays, as when a deletion is stopped part-way
-        self.assertEqual(self.restore(phone), (200, {"keys": b64(OTHER), "kept": False}))
+        self.assertEqual(self.restore(phone), (200, {"keys": b64(OTHER), "kept": False, "records": True}))
         self.assertEqual(phone.open(OTHER, KEY), (200, {}))
         self.assertEqual(self.names(phone), ["Zoë"])
 
@@ -662,6 +772,37 @@ threading.Thread(target=later, daemon=True).start()
         phone.kill()
         self.assertEqual(self.names(self.ready(home, records=True)), ["Ben"])
 
+    def test_a_restore_that_replaces_takes_the_place_of_open_records(self):
+        file, home = self.backed_up(), self.folder()
+        phone = self.ready(home)
+        phone.ask("POST", "/api/profiles", {"name": "Ben"})
+        with open(self.incoming(home, file), "wb") as f:
+            f.write(b"Ben")
+        status, said = self.restore(phone, replace=True)   # one that can't be used changes nothing
+        self.assertEqual((status, said["why"]), (400, "file"))
+        self.assertEqual(phone.open(KEY), (200, {}))
+        self.assertEqual(self.names(phone), ["Ben"])
+        self.incoming(home, file)
+        self.assertEqual(self.restore(phone, replace=True), (200, {"keys": b64(OTHER), "kept": False, "records": True}))
+        self.assertEqual(phone.open(OTHER, KEY), (200, {}))
+        self.assertEqual(self.names(phone), ["Zoë"])
+
+    def test_a_backup_with_the_same_key_replaces_damaged_records_only_once_that_was_said(self):
+        file = self.backed_up()
+        home = os.path.abspath(os.path.join(file, *[".."] * 4))
+        file = shutil.copy(file, self.folder())
+        with open(self.database(home), "r+b") as f:
+            f.seek(4096)
+            f.write(b"\xff" * (os.path.getsize(self.database(home)) - 4096))
+        phone = self.loaded(home, records=True)
+        self.refused(phone, DAMAGED_SAID, "damaged", OTHER)
+        copy = self.incoming(home, file)
+        status, said = self.restore(phone, replace=True)
+        self.assertEqual((status, said), (200, {"keys": b64(OTHER), "kept": False, "records": True}))
+        self.assertFalse(os.path.exists(copy))
+        self.assertEqual(phone.open(OTHER), (200, {}))
+        self.assertEqual(self.names(phone), ["Zoë"])
+
     def test_restore_where_the_key_is_gone(self):
         file, home = self.backed_up(), self.folder()
         phone = self.ready(home)
@@ -670,7 +811,7 @@ threading.Thread(target=later, daemon=True).start()
         phone = self.loaded(home, records=True)
         self.refused(phone, NO_KEY_SAID, "key", OTHER)
         self.incoming(home, file)
-        self.assertEqual(self.restore(phone), (200, {"keys": b64(OTHER), "kept": False}))
+        self.assertEqual(self.restore(phone), (200, {"keys": b64(OTHER), "kept": False, "records": True}))
         self.assertEqual(phone.open(OTHER), (200, {}))
         self.assertEqual(self.names(phone), ["Zoë"])
 
@@ -684,7 +825,7 @@ threading.Thread(target=later, daemon=True).start()
         phone = self.loaded(home, records=True)
         self.refused(phone, NO_KEY_SAID, "key", KEY)
         self.incoming(home, file)
-        self.assertEqual(self.restore(phone), (200, {"keys": b64(OTHER), "kept": True}))
+        self.assertEqual(self.restore(phone), (200, {"keys": b64(OTHER), "kept": True, "records": True}))
         self.assertEqual(phone.open(OTHER, KEY), (200, {}))
         self.assertEqual(sorted(self.names(phone)), ["Ben", "Zoë"])
         phone.kill()
@@ -752,7 +893,7 @@ threading.Thread(target=later, daemon=True).start()
         opening = phone.send("POST", "/host/open", {"keys": b64(OTHER)})   # waits
         self.assertEqual(self.restore(phone), (409, {"detail": RESTORE_BUSY_SAID, "why": "busy"}))
         open(go, "w").close()
-        self.assertEqual(phone.answer(restoring), (200, {"keys": b64(OTHER), "kept": False}))
+        self.assertEqual(phone.answer(restoring), (200, {"keys": b64(OTHER), "kept": False, "records": False}))
         self.assertEqual(phone.answer(opening), (200, {}))
         self.assertEqual(self.names(phone), ["Zoë"])
 
@@ -1001,7 +1142,8 @@ sys.addaudithook(hook)
         os.remove(stop)
         self.assertEqual(self.names(phone), [])
         phone.kill()
-        self.assertRegex("".join(phone.err), rf"^A request failed: ValueError{AT}\n$")
+        words = r"ERROR sanguity\.words: phone_words\._loop, line \d+: no exception\n"   # read in the background, may meet it too
+        self.assertRegex("".join(phone.err), rf"^({words})*A request failed: ValueError{AT}\n({words})*$")
 
     def test_the_engines_own_log_says_only_where_and_what_kind(self):
         phone = self.ready(self.folder(), "import threading, time\n" + f"""

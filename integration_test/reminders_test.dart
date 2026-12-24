@@ -24,7 +24,7 @@ void main() {
       File('${folder.path}/sanguity/tmp/incoming.sanguity')
         ..createSync(recursive: true)
         ..writeAsBytesSync(base64.decode(remindersBackup));
-      final (:keys, :kept) = await engine.restore();
+      final (:keys, :kept, records: _) = await engine.restore();
       expect(kept, isFalse);
       await engine.open(keys);
 

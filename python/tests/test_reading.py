@@ -1,6 +1,6 @@
 """A person's files read for the engine through the app's own host (phone_host/reading.py): main.py in a process of its own, as
 on a phone (phone.py), with the engine of engine.txt. On a phone: integration_test/add_test.dart. Fictional files only."""
-import io, os, re, sys, tempfile, time, types, unittest, zipfile
+import contextlib, io, os, re, sys, tempfile, time, types, unittest, zipfile
 from unittest import mock
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -144,7 +144,8 @@ class Reading(unittest.TestCase):
         open(wait, "w").close()
         job = phone.add(ben, {"labs.csv": LABS})
         self.being_read(phone, before)   # else the page could have the first turn
-        status, said = phone.ask("GET", page)
+        # (a page itself: how many there are may be known already, from reading its words)
+        status, said = phone.ask("GET", f"{page}/1?width=400")
         self.assertEqual((status, said), (409, {"detail": "A file is being read. Try again when it's done.", "busy": True}))
         os.remove(wait)
         self.assertEqual(phone.settled(job)["state"], "review")
@@ -155,7 +156,8 @@ class Reading(unittest.TestCase):
         found = []
         for top, _, names in os.walk(phone.home):
             for name in names:
-                with open(os.path.join(top, name), "rb") as f:
+                # (SQLite's own come and go as the engine reads words: one that went isn't left)
+                with contextlib.suppress(FileNotFoundError), open(os.path.join(top, name), "rb") as f:
                     if raw[:64] in f.read():
                         found.append(os.path.relpath(os.path.join(top, name), phone.home))
         return found

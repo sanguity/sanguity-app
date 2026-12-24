@@ -3,6 +3,8 @@
 /// side. A text can come out of the file itself, so it's only ever shown as plain text.
 library;
 
+import 'package:flutter/foundation.dart' show Listenable;
+
 import 'engine/answer.dart';
 import 'engine/engine.dart';
 import 'when.dart';
@@ -190,6 +192,24 @@ class Added {
 
   /// null: it's there.
   final int? undoneAt;
+}
+
+/// Where questions are answered.
+abstract interface class Answering implements Listenable {
+  /// The question of that [Ask.id] as it's asked by now; null: it isn't any more.
+  Ask? askOf(String id);
+
+  /// What's picked there, whether or not the engine has it yet.
+  Object? pickOf(Ask ask);
+
+  /// Whether they take an answer.
+  bool get canAnswer;
+
+  /// null takes it back.
+  void answer(Ask ask, Object? value);
+
+  /// Why the last answer there wasn't taken, or isn't there any more.
+  String? wrongWith(Ask ask);
 }
 
 /// Asks the engine. Each throws what [Engine.get] does; [Failure] reads it.

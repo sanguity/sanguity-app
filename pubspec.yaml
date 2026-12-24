@@ -10,6 +10,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  # Android's camera, without the package `camera`: that brings its iPhone side too, which can record sound
+  camera_android_camerax: 0.7.6+5
+  camera_platform_interface: 2.15.1
   local_auth: 3.0.4
   material_ui: 1.14.0
   path_provider: ^2.1.7

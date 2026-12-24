@@ -8,6 +8,7 @@ import 'package:sanguity_app/phone/phone.dart';
 import 'fake_adding.dart';
 import 'fake_asker.dart';
 import 'fake_reminder_phone.dart';
+import 'fake_scans.dart';
 import 'fake_world.dart';
 import 'timeline_app.dart';
 
@@ -17,7 +18,13 @@ export 'timeline_app.dart' show Taps, asker, called, lock, world;
 
 /// The app's folder on the phone.
 late Directory folder;
+
+/// The phone's cameras, which leave their photos in the folder it may empty.
+late FakeCameras cameras;
 FakeAdding get adding => world.imports!;
+
+/// The phone's side of the reminders.
+late FakeReminderPhone reminderPhone;
 
 /// A new phone with these people's records, and [says] of the engine.
 Future<void> openAdding(
@@ -36,8 +43,16 @@ Future<void> openAdding(
     ..keys = KeyThere([key])
     ..imports = says ?? FakeAdding();
   asker = FakeAsker();
+  newCameras();
   as?.call();
   await openAgain(tester, restarts: false);
+}
+
+/// The cameras of a phone whose [world] and [folder] are new.
+void newCameras() {
+  world.scans.home = folder.path;
+  cameras = FakeCameras('${folder.path}/cache');
+  Directory(cameras.folder).createSync();
 }
 
 /// The app opened on the same phone; its process was ended before, unless it only lost its screen.
@@ -52,9 +67,10 @@ Future<void> openAgain(WidgetTester tester, {bool restarts = true}) async {
       phone: world,
       lock: lock,
       folder: folder.path,
-      cache: '/nowhere',
+      cache: cameras.folder,
       newProcess: restarts,
-      reminders: FakeReminderPhone(),
+      reminders: reminderPhone = FakeReminderPhone(),
+      camera: cameras.call,
     ),
   );
   await tester.moves();

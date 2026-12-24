@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart' hide LockState;
 import 'documents_app.dart';
 import 'fake_asker.dart';
 import 'fake_documents.dart';
+import 'fake_world.dart';
 import 'labs_app.dart' show labsForEveryone;
 
 void main() {
@@ -139,6 +140,31 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tapThe(find.text('Documents'));
     expect([there("Ada's own letter"), there('Consent form'), there('form')], [true, false, false]);
+  });
+
+  testWidgets('how many documents are still being read, until none is', (tester) async {
+    await openDocuments(tester, ['clinic'], on: World()..scans.words = 'words.two');
+    const said = 'Reading the words in 2 documents';
+    expect(there(said), isTrue);
+    await tester.pump(const Duration(seconds: 5));
+    expect([there(said), world.scans.asked], [true, 2]);
+    world.scans.words = 'words.read';
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
+    expect(there(said), isFalse);
+    await tester.pump(const Duration(minutes: 1));
+    expect(world.scans.asked, 3); // it isn't asked for ever
+  });
+
+  testWidgets('while it is locked nobody asks how many are still being read', (tester) async {
+    await openDocuments(tester, ['clinic'], on: World()..scans.words = 'words.two');
+    await tester.locks();
+    await tester.pump(const Duration(seconds: 6));
+    final before = world.scans.asked;
+    await tester.pump(const Duration(minutes: 1));
+    expect(world.scans.asked, before);
+    await tester.unlocks();
+    expect(world.scans.asked, before + 1);
   });
 
   labsForEveryone('Documents', has: 'A form to fill in', show: (tester) => openDocuments(tester, ['clinic']));

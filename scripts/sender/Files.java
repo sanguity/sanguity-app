@@ -7,12 +7,14 @@ import android.database.MatrixCursor;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 
 /**
- * File n is "Quorvelin n" and a line's end, but for "labs", a spreadsheet with one made-up result. Each comes through a pipe,
- * as a cloud's does.
+ * File n is "Quorvelin n" and a line's end, but for "labs", a spreadsheet with one made-up result, and "carried", the zip that
+ * scripts/build_sender.sh put in. Each comes through a pipe, as a cloud's does.
  */
 public class Files extends ContentProvider {
     @Override
@@ -22,13 +24,13 @@ public class Files extends ContentProvider {
 
     @Override
     public String getType(Uri file) {
-        return isLabs(file) ? "text/csv" : "application/json";
+        return isLabs(file) ? "text/csv" : isCarried(file) ? "application/zip" : "application/json";
     }
 
     @Override
     public Cursor query(Uri file, String[] columns, String where, String[] with, String order) {
         MatrixCursor told = new MatrixCursor(new String[] {OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE});
-        told.addRow(new Object[] {"Quorvelin-" + file.getLastPathSegment() + (isLabs(file) ? ".csv" : ".json"), bytes(file).length});
+        told.addRow(new Object[] {"Quorvelin-" + file.getLastPathSegment() + (isLabs(file) ? ".csv" : isCarried(file) ? ".zip" : ".json"), bytes(file).length});
         return told;
     }
 
@@ -57,7 +59,20 @@ public class Files extends ContentProvider {
         return file.getLastPathSegment().equals("labs");
     }
 
-    private static byte[] bytes(Uri file) {
+    private static boolean isCarried(Uri file) {
+        return file.getLastPathSegment().equals("carried");
+    }
+
+    private byte[] bytes(Uri file) {
+        if (isCarried(file)) {
+            try (InputStream from = getContext().getAssets().open("carried"); ByteArrayOutputStream all = new ByteArrayOutputStream()) {
+                byte[] some = new byte[8192];
+                for (int n; (n = from.read(some)) > 0;) all.write(some, 0, n);
+                return all.toByteArray();
+            } catch (IOException e) {
+                throw new IllegalStateException(e);
+            }
+        }
         if (isLabs(file)) return "Date,Test,Value,Unit\n2026-03-09,Ferritin,41,ng/mL\n".getBytes();
         return ("Quorvelin " + file.getLastPathSegment() + "\n").getBytes();
     }

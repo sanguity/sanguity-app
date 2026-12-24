@@ -76,7 +76,7 @@ enum AddStep {
 }
 
 /// One lot of files.
-class OneImport extends ChangeNotifier {
+class OneImport extends ChangeNotifier implements Answering {
   OneImport._(this._in, this._imports, this.profile, this.title, {this._job, this._isRead = false, DateTime? since})
     : _since = since ?? DateTime.now() {
     if (!_isRead) _startSlow(DateTime.now().difference(_since));
@@ -172,20 +172,23 @@ class OneImport extends ChangeNotifier {
   /// Whether the button adds it.
   bool get takes => canAnswer && _review!.canAdd && !_review!.hasUnknown && !_held && !_answering && _given.isEmpty;
 
-  /// Whether its questions take an answer.
+  @override
   bool get canAnswer => _canSend && !_waits;
 
   bool get _canSend =>
       step == AddStep.review && _review != null && _broken == null && !_sending && !_discarding && !_stopping && _in._isOpen;
 
-  /// What's picked there, whether or not the engine has it yet.
+  @override
+  Ask? askOf(String id) => step == AddStep.review ? _review?.asks.where((it) => it.id == id).firstOrNull : null;
+
+  @override
   Object? pickOf(Ask ask) => _given.containsKey(ask.id) ? _given[ask.id] : ask.picked;
 
   /// The question that was answered last; null: the review has changed by something else since.
   String? get lastAnswered => _lastAnswered;
   String? _lastAnswered;
 
-  /// Why the last answer there wasn't taken, or isn't there any more.
+  @override
   String? wrongWith(Ask ask) => _wrong[ask.id];
 
   /// Its page is there.
@@ -403,7 +406,7 @@ class OneImport extends ChangeNotifier {
     if (step == AddStep.reading) unawaited(again());
   }
 
-  /// What a person says to a question: a value, a list of them, or null to take it back.
+  @override
   void answer(Ask ask, Object? value) {
     if (!canAnswer) return;
     _given.remove(ask.id); // the newest goes last

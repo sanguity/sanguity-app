@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../doses.dart' show justNow;
 import '../engine/answer.dart';
 import '../icon.dart';
 import '../look.dart';
@@ -219,43 +220,96 @@ class Broken extends StatelessWidget {
         );
 }
 
-const bringBackSaid =
-    'A backup can only be brought back to a phone without records. Remove Sanguity from this phone, install it again, '
-    'and choose "I have a backup". That deletes everything that is in Sanguity on this phone, for everyone in it, so '
-    'make sure you have the backup first.';
+/// Where to go from damaged records, for whatever page meets them. Around the app's Navigator, as any page may.
+class WaysOn extends InheritedWidget {
+  const WaysOn({super.key, required this.save, required this.bringBack, required super.child});
 
-/// In the place of a person's records that can't be put together any more, on every tab.
+  /// To the page that saves what can be read of the person that [context]'s page is about.
+  final void Function(BuildContext context) save;
+
+  /// To the page about a backup in the place of what's here.
+  final VoidCallback bringBack;
+
+  /// null: a page by itself, as in a test.
+  static WaysOn? maybeOf(BuildContext context) => context.getInheritedWidgetOfExactType<WaysOn>();
+
+  @override
+  bool updateShouldNotify(WaysOn old) => false; // both are the app's, as long as it's there
+}
+
+const saveWhatCanSaid = 'Save what can be read';
+
+/// In the place of a person's records that can't be put together any more, on every tab and page.
 class Damaged extends StatelessWidget {
-  const Damaged(this.said, {super.key, this.save});
+  const Damaged(this.said, {super.key, this.saves = true});
 
   /// The engine's words.
   final String said;
 
-  /// Saves what can be read to a file; null: there's no way to yet.
-  final VoidCallback? save;
+  /// Whether to offer the page that saves what can be read: not on that page.
+  final bool saves;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    spacing: Look.gap,
-    children: [
-      Semantics(liveRegion: true, child: Note(said)),
-      if (save != null) FilledButton(onPressed: save, child: const Text('Save what can be read')),
-      OutlinedButton(
-        onPressed: () => unawaited(
-          showDialog<void>(
-            context: context,
-            builder: (context) => AlertDialog(
-              scrollable: true,
-              title: const Text('Bring back a backup'),
-              content: const Text(bringBackSaid),
-              actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
-            ),
-          ),
-        ),
-        child: const Text('Bring back a backup'),
-      ),
-    ],
+  Widget build(BuildContext context) {
+    final ways = WaysOn.maybeOf(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: Look.gap,
+      children: [
+        Semantics(liveRegion: true, child: Note(said)),
+        if (ways != null) ...[
+          if (saves) FilledButton(onPressed: () => ways.save(context), child: const Text(saveWhatCanSaid)),
+          OutlinedButton(onPressed: ways.bringBack, child: const Text('Bring back a backup')),
+        ],
+      ],
+    );
+  }
+}
+
+/// Takes no tap for a moment after it came, as that was meant for what stood there before.
+class Late extends StatefulWidget {
+  const Late({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<Late> createState() => _LateState();
+}
+
+class _LateState extends State<Late> {
+  bool _takes = false;
+  late final Timer _soon;
+
+  @override
+  void initState() {
+    super.initState();
+    _soon = Timer(justNow, () => setState(() => _takes = true));
+  }
+
+  @override
+  void dispose() {
+    _soon.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AbsorbPointer(absorbing: !_takes, child: widget.child);
+}
+
+/// For a button that takes records away for good.
+ButtonStyle takesAway(BuildContext context) {
+  final look = Look.of(context);
+  return FilledButton.styleFrom(backgroundColor: look.crit, foregroundColor: look.onFill);
+}
+
+/// A button's words with somebody's name in them, which may take several lines.
+class RoomyWords extends StatelessWidget {
+  const RoomyWords(this.said, {super.key});
+  final String said;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Text(said, textAlign: TextAlign.center),
   );
 }
 

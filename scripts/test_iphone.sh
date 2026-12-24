@@ -160,7 +160,8 @@ in_the_app() {
   grep -q 'All tests passed!' "$said" || fail "integration_test/$test.dart didn't run"
 }
 xcrun simctl keychain "$phone" reset   # a key outlives the app, so one from another run may be there
-in_the_app phone_test
+in_the_app phone_test --dart-define=REPOSITORY="$PWD"   # where a simulated iPhone's app finds the papers it's to read
+{ echo; echo "Pictures and words, iPhone:"; echo; sed -n 's/^.*papers: /- /p' $out/phone_test.txt; } | tee -a "$summary"
 records="$(xcrun simctl get_app_container "$phone" $app data)/Library/Application Support/sanguity"
 xattr "$records" | tee $out/marks.txt
 grep -q com_apple_backup_excludeItem $out/marks.txt || fail "the records' folder isn't kept out of backups"
@@ -195,10 +196,20 @@ echo "== A document found and opened, and a copy of it saved"
 xcrun simctl uninstall "$phone" $app
 xcrun simctl keychain "$phone" reset
 in_the_app documents_test
+echo "== A page scanned, shown under Documents, and found by a word on it"
+xcrun simctl uninstall "$phone" $app
+xcrun simctl keychain "$phone" reset
+in_the_app scan_test --dart-define=PAGE="$PWD/testdata/page.jpg"   # a simulated iPhone reads the Mac's own files
+echo "== What More has: another unit, an Undo, an export, and somebody added and removed"
+xcrun simctl uninstall "$phone" $app
+xcrun simctl keychain "$phone" reset
+in_the_app more_test
 echo "== A dose logged, and the app stopped and opened again"
 stopped_and_again medications_test
 echo "== A file added, and undone once the app was stopped and opened again"
 stopped_and_again adding_test
+echo "== A result and a medication typed in, and the app stopped in the middle of another and opened again"
+stopped_and_again type_in_test
 
 # kept_in <what> <folder>: fails if the password can be read in a file there, or if one couldn't be searched. False if the
 # folder isn't there, or has no file of SQLite's, so that nothing was searched. A file may go away meanwhile, so an error is
@@ -353,16 +364,18 @@ xcrun simctl terminate "$phone" $app
 
 echo "== The password and the names, in what's kept of this run"
 # The phone's log, and what flutter said during each test, where the app's own prints go meanwhile
-for said in "$log" $out/{labs_test,overview_test,documents_test,first_opening_test,{timeline,medications,adding}_test{,-again},backup_make_test,backup_restore_test,backup_restore_test-records-there}.txt; do
+for said in "$log" $out/{labs_test,overview_test,documents_test,scan_test,more_test,first_opening_test,{timeline,medications,adding,type_in}_test{,-again},backup_make_test,backup_restore_test,backup_restore_test-records-there}.txt; do
   grep -q 'sanguity: ready' "$said" || fail "$said doesn't have the app's own lines, so looking in it shows nothing"
 done
-drop "$secret|zoë|ada test|avery|quorvane|fictionamide|hemoglobin|metformin|lisinopril|iron tablets|quorvelin|biopsy" \
+drop "$secret|zoë|ada test|avery|quorvane|fictionamide|hemoglobin|chest x-ray|metformin|lisinopril|iron tablets|quorvelin|colleague|biopsy" \
   || fail "the password, a name, a search or a file's name was logged, or it can't be told"
 
 for said in "$log" $out/*_test*.txt; do
   status=0; search 120 -q "time zone isn't known" "$said" || status=$?
   [ $status = 1 ] || fail "Python doesn't know the phone's time zone, or $said couldn't be searched for that"
 done
+
+python3 -I scripts/network_log.py --tried "$log" $out/*_test*.txt || fail "the app needs the network, which it doesn't get: see the line above"
 
 versions=$(grep -oE 'Python 3\.[0-9.]+, SQLite .*' "$log" | tail -1) || fail "the engine's versions aren't in the log"
 { echo; echo "$versions"; echo; echo "Nothing checks what the iPhone's pictures show: look at them (iphone-run)."; } | tee -a "$summary"

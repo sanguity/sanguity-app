@@ -1,13 +1,16 @@
 """Android's reader as the engine asks for it (phone_host/android_reader.py), with a library made up here in the place of the
 app's; and what the reader's process does (reader_start.py), with the check's own jobs before it
 (scripts/reader_check/reader_hello.py). The rest needs a phone: scripts/test_android_reader.sh."""
-import errno, importlib._bootstrap_external, importlib.util, io, json, os, socket, struct, subprocess, sys, tempfile, unittest, zipfile
+import errno, importlib._bootstrap_external, importlib.util, io, json, os, re, socket, struct, subprocess, sys, tempfile, time, unittest, zipfile
 from unittest import mock
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 
 from phone_host import android_reader   # noqa: E402
+
+sys.path.insert(0, os.path.join(HERE, "tests"))
+from phone import Phone   # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "scripts"))
 import pack_reader   # noqa: E402
@@ -182,15 +185,17 @@ class Packing(unittest.TestCase):
 class Hello(unittest.TestCase):
     """The reader's start in a process of its own, as in the copy of the app the check is run on."""
 
-    def run_it(self, job, before="", **env):
-        with tempfile.TemporaryFile() as f:
+    def run_it(self, job, before="", person=b"", **env):
+        with tempfile.TemporaryFile() as f, tempfile.TemporaryFile() as files:
             f.write(job)
             f.flush()
+            files.write(person or job)
+            files.flush()
             reading, writing = os.pipe()
             code = f"import sys; sys.path[:0] = [{HERE!r}, {HERE + '/engine'!r}]\n{before}\n" \
                    f"import reader_start; sys.modules['reader_start_app'] = reader_start\n" \
-                   f"sys.path.append({CHECK!r}); import reader_hello; reader_hello.main({f.fileno()}, {f.fileno()}, {writing})"
-            done = subprocess.run([sys.executable, "-B", "-c", code], pass_fds=(f.fileno(), writing), capture_output=True, timeout=60,
+                   f"sys.path.append({CHECK!r}); import reader_hello; reader_hello.main({f.fileno()}, {files.fileno()}, {writing})"
+            done = subprocess.run([sys.executable, "-B", "-c", code], pass_fds=(f.fileno(), files.fileno(), writing), capture_output=True, timeout=60,
                                   env=os.environ | env)
             os.close(writing)
         with open(reading, "rb") as f:
@@ -248,10 +253,125 @@ class Hello(unittest.TestCase):
                  "r.serve = lambda job, files, out, alone: __import__('os').write(out, b'\\2\\0\\0\\0\\0\\0\\0\\0o1' if alone else b'')"
         self.assertEqual(self.run_it(b'{"a": 1}', engine)[0], [(b"o", 1)])
 
+    # In the place of Android's decoders and Tesseract, which are behind phone_host/eyes.py
+    EYES = "from phone_host import eyes; eyes._android_words = lambda looked, data, turn: f'Words on a {looked.kind}, {looked.width} wide'"
+
+    def test_the_engine_reads_the_words_in_a_picture_by_eyes(self):
+        with open(os.path.join(os.path.dirname(HERE), "testdata", "page.jpg"), "rb") as f:
+            page = f.read()
+        job = {"target": "server.ocr:read_handed", "args": [{"\0f": [0, len(page), "document.jpg"]}, "jpg"], "settings": {}, "clock": 0}
+        frames, done = self.run_it(json.dumps(job).encode(), self.EYES, person=page)
+        self.assertEqual((done.stdout, done.stderr), (b"", b""))
+        self.assertEqual([kind for kind, _ in frames], [b"u", b"m", b"o"])
+        self.assertRegex(frames[1][1]["text"], r"^Words on a jpg, \d+ wide$")
+        self.assertEqual(frames[2][1]["state"], "read")
+
+    @unittest.skipUnless(sys.platform == "linux", "only there is a process's address space limited")
+    def test_what_eyes_are_asked_has_no_more_memory_than_the_engine_leaves_it(self):
+        def said(takes):
+            eyes = f"from phone_host import eyes; eyes._android_words = lambda *_: str(len(bytes({takes})))"
+            asked = {"hello": True, "eyes": [{"at": 0, "size": 4, "kind": "gray", "width": 2, "height": 2, "turn": 0}]}
+            return self.run_it(json.dumps(asked).encode(), eyes, person=b"\xff" * 4)[0][1][1]
+        self.assertEqual(said(1000 * 1024 ** 2)["eyes"], [{"words": str(1000 * 1024 ** 2)}])
+        self.assertGreater(said(1000 * 1024 ** 2)["taken_kb"], 1000 * 1024)
+        self.assertEqual(said(1600 * 1024 ** 2)["eyes"], [{"no": "MemoryError"}])
+
     def test_without_the_engines_reader_nothing_is_read(self):
         frames, done = self.run_it(b'{"a": 1}', "sys.modules['server.reader'] = None")
         self.assertEqual((frames, done.stdout, done.stderr), ([], b"", b""))
         self.assertNotEqual(done.returncode, 0)
+
+
+class Wall(unittest.TestCase):
+    """What the check makes of the wall (reader_check.py's test_wall), which it tries from the app's own Python as well."""
+    # Run before main.py, which then shuts Python off from the network. Files, services and the reader's answers are made up here;
+    # what asks for a socket of the app's own does so
+    TRY = """
+import os, sys, threading, time
+def wall():
+    while not os.path.exists(os.path.join(os.environ["SANGUITY_APP_HOME"], "go")):
+        time.sleep(0.05)
+    try:
+        sys.path.append({check!r})
+        import reader_check, reader_hello
+        def said(what, by_kind):
+            return {{f"{{kind}}: {{one}}": by_kind[kind] for kind in what for one in what[kind]}}
+        real, app = reader_hello.tries, dict.fromkeys(("open", "list", "service"), "yes")
+        reader_hello.tries = lambda what: said(what, {{**app, "write": "EACCES" if "network" in what else "yes", "network": "EPERM",
+                                                      "local": real({{"local": what["local"]}}).popitem()[1] if "local" in what else ""}})
+        def hello(tries):
+            seen = said(tries, dict.fromkeys(tries, "EACCES"))
+            return {{"tries": {{**seen, "service: activity": "yes", "write: the person's files": "EBADF"}}}}, 0, 0
+        reader_check.hello = hello
+        came = [reader_check.test_wall(), real({{"network": [["127.0.0.1", {there}], ["127.0.0.1", {nowhere}]]}})]
+    except Exception as e:
+        came = f"{{type(e).__name__}}: {{e}}"
+    print("CAME", came, file=sys.stderr, flush=True)
+threading.Thread(target=wall, daemon=True).start()
+"""
+    # As phones of Android 15 and 9 answered
+    HERE = {"open: a": "yes", "local: a": "yes"}
+    NET = {"write: b": "EACCES", "network: c": "EPERM", "network: d": "EPERM"}
+    INSIDE = {"open: a": "ENOENT", "local: a": "EACCES", "write: b": "EACCES", "network: c": "EACCES", "network: d": "EACCES",
+              "write: the person's files": "EBADF"}
+
+    @unittest.skipUnless(sys.platform == "linux", "only there can a socket have a name without a file, as on Android")
+    def test_its_tries_reach_the_phone_from_the_apps_python(self):
+        """Python refuses the app's own sockets (no_network in main.py), and it's the phone's answer that the check needs."""
+        home = self.enterContext(tempfile.TemporaryDirectory())
+        with socket.create_server(("127.0.0.1", 0)) as net, socket.socket() as shut:
+            shut.bind(("127.0.0.1", 0))   # and nobody listens
+            there, nowhere = net.getsockname()[1], shut.getsockname()[1]
+            phone = Phone(home, self.TRY.format(check=CHECK, there=there, nowhere=nowhere))
+            self.addCleanup(phone.end)
+            self.addCleanup(phone.process.kill)
+            self.assertEqual(phone.hear()[1]["event"], "loaded", "".join(phone.err))
+            open(os.path.join(home, "go"), "w").close()
+            until = time.monotonic() + 30
+            while not (came := [line for line in phone.err if line.startswith("CAME ")]) and time.monotonic() < until:
+                time.sleep(0.05)
+        self.assertEqual(came, [f"CAME ['15 tries refused', {{\"network: ['127.0.0.1', {there}]\": 'yes', "
+                                f"\"network: ['127.0.0.1', {nowhere}]\": 'ECONNREFUSED'}}]\n"])
+        self.assertEqual([line for line in phone.err if "kept from the network" in line], [])   # the phone's script fails on one
+
+    def walled_off(self, inside={}, here={}, net={}):
+        import reader_check
+        reader_check.walled_off(self.INSIDE | inside, self.HERE | here, self.NET | net)
+
+    def setUp(self):
+        self.enterContext(mock.patch.dict(os.environ, SANGUITY_APP_HOME="/not/there"))
+        self.enterContext(mock.patch.object(sys, "path", [*sys.path, CHECK]))
+
+    def test_what_phones_answered_is_right(self):
+        self.walled_off()
+        self.walled_off(net={"network: c": "EACCES", "network: d": "EACCES"})
+
+    def test_anything_else_isnt(self):
+        for wrong in ({"inside": {"open: a": "yes"}}, {"inside": {"network: c": "yes"}}, {"here": {"local: a": "ECONNREFUSED"}},
+                      {"inside": {"network: c": "OSError"}}, {"inside": {"local: a": "OSError"}},   # Python's refusal, not the wall's
+                      {"inside": {"network: c": "EPERM"}}, {"inside": {"local: a": "ECONNREFUSED"}},
+                      {"net": {"network: c": "OSError"}}, {"net": {"network: c": "ECONNREFUSED"}}, {"net": {"network: c": "yes"}}):
+            with self.subTest(wrong=wrong), self.assertRaises(AssertionError):
+                self.walled_off(**wrong)
+
+
+class Kept(unittest.TestCase):
+    """A release leaves out, or renames, what no Kotlin asks for (proguard-rules.pro)."""
+
+    def test_all_that_the_c_code_looks_up_keeps_its_name(self):
+        app = os.path.join(os.path.dirname(HERE), "android", "app")
+        with open(os.path.join(app, "src", "main", "cpp", "reader.c"), encoding="utf-8") as c, \
+                open(os.path.join(app, "proguard-rules.pro"), encoding="utf-8") as rules:
+            sought = re.findall(r'GetStaticMethodID\(env, found, "(\w+)", "\((.*?)\)(.+?)"\)', c.read())
+            kept = re.findall(r"static (\S+) (\w+)\((.*?)\);", rules.read())
+        short = {"int": "I", "void": "V", "byte": "B"}
+
+        def written(kind):
+            name = kind.removesuffix("[]")
+            return "[" * (name != kind) + short.get(name, f"L{name.replace('.', '/')};")
+        self.assertEqual(sorted(sought), sorted((name, "".join(map(written, filter(None, takes.split(", ")))), written(gives))
+                                                for gives, name, takes in kept))
+        self.assertGreater(len(sought), 5)
 
 
 if __name__ == "__main__":
