@@ -52,7 +52,7 @@ void main() {
     await tester.picture('adding-review');
     await tester.tapOn('Add 20 records');
     await tester.shown(find.text('20 records added'));
-    expect(find.text('Make a backup now?'), findsOneWidget);
+    await tester.shown(find.text('Make a backup now?')); // it's asked for after the save, so it comes a moment later
     await tester.picture('adding-added');
     await tester.tapOn('Done');
     await tester.tapOn('Timeline');
