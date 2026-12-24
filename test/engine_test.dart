@@ -364,6 +364,22 @@ void main() {
     ]);
   });
 
+  test('put: as post, and the answer comes back', () async {
+    final asked = engine.put('/api/seen', {'import': 3});
+    await opened();
+    final (head, body) = channel.sent.single;
+    expect(
+      [head['method'], head['path'], jsonDecode(utf8.decode(body))],
+      [
+        'PUT',
+        '/api/seen',
+        {'import': 3},
+      ],
+    );
+    channel.answer(head['id'], 200, {'ok': true});
+    expect(await asked, {'ok': true});
+  });
+
   test('delete: no body, and the answer comes back', () async {
     final asked = engine.delete('/api/phone/backup/password');
     await opened();

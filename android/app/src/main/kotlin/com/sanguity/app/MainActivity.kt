@@ -1,5 +1,7 @@
 package com.sanguity.app
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -43,12 +45,22 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
                 }
                 "saveFile" -> files.save(call.argument("path")!!, call.argument("name")!!, result)
                 "pickFile" -> files.pick(call.argument("to")!!, result)
+                "openPage" -> openPage(call.argument("page")!!, result)
                 "timeZone" -> result.success(TimeZone.getDefault().id)
                 "sinceStart" -> result.success(SystemClock.elapsedRealtime())
                 "keepOutOfBackups" -> result.success(null) // the manifest does it: allowBackup and dataExtractionRules
                 else -> result.notImplemented()
             }
         }
+    }
+
+    /** In the phone's browser. Nothing but an https address, so that no other app is started. */
+    private fun openPage(page: String, result: MethodChannel.Result) {
+        val address = Uri.parse(page)
+        val opened = address.scheme == "https" && runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, address).addCategory(Intent.CATEGORY_BROWSABLE))
+        }.isSuccess // it throws where there's no browser
+        if (opened) result.success(null) else result.error("failed", null, null)
     }
 
     /** Runs the work off the main thread, and answers on it. */

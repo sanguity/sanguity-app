@@ -147,6 +147,9 @@ xcrun simctl uninstall "$phone" $app
 in_the_app phone_test --dart-define=INSTALLED_AGAIN=true
 xcrun simctl uninstall "$phone" $app
 xcrun simctl keychain "$phone" reset
+in_the_app labs_test
+xcrun simctl uninstall "$phone" $app
+xcrun simctl keychain "$phone" reset
 in_the_app first_opening_test   # its records stay, so the openings below show the profile it made
 
 # kept_in <what> <folder>: fails if the password can be read in a file there, or if one couldn't be searched. False if the
@@ -265,10 +268,10 @@ with_a_face || fail "the simulated iPhone couldn't be given a face"
 
 echo "== The password and the names, in what's kept of this run"
 # The phone's log, and what flutter said during each test, where the app's own prints go meanwhile
-for said in "$log" $out/{first_opening_test,backup_make_test,backup_restore_test,backup_restore_test-records-there}.txt; do
+for said in "$log" $out/{labs_test,first_opening_test,backup_make_test,backup_restore_test,backup_restore_test-records-there}.txt; do
   grep -q 'sanguity: ready' "$said" || fail "$said doesn't have the app's own lines, so looking in it shows nothing"
 done
-drop "$secret|zoë|ada test" || fail "the password or a name was logged, or it can't be told"
+drop "$secret|zoë|ada test|hemoglobin" || fail "the password or a name was logged, or it can't be told"
 
 for said in "$log" $out/*_test*.txt; do
   status=0; search 120 -q "time zone isn't known" "$said" || status=$?

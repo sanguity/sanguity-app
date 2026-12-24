@@ -44,6 +44,9 @@ import UIKit
     case "pickFile":
       guard let to = about["to"] else { return answer(failed) }
       files.pick(to, answer: answer)
+    case "openPage":  // in the phone's browser, and nothing but an https address
+      guard let page = about["page"].flatMap(URL.init(string:)), page.scheme == "https" else { return answer(failed) }
+      UIApplication.shared.open(page) { opened in answer(opened ? nil : failed) }
     case "timeZone":
       answer(phoneZone())
     case "sinceStart":

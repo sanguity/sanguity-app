@@ -1,0 +1,40 @@
+/// Reading what the engine answered.
+library;
+
+import 'engine.dart';
+
+typedef Json = Map<String, Object?>;
+
+/// An answer that isn't as the app knows it is said as any other fault of the app's.
+T readAnswer<T>(Object? answer, T Function(Json) as) {
+  try {
+    return as((answer as Map).cast<String, Object?>());
+  } on TypeError {
+    throw EngineRefused(200, brokeSaid);
+  } on ArgumentError {
+    throw EngineRefused(200, brokeSaid);
+  } on FormatException {
+    throw EngineRefused(200, brokeSaid);
+  }
+}
+
+/// Each of a list in an answer, for [readAnswer]'s reader.
+List<T> readAll<T>(Object? list, T Function(Json) as) => [
+  for (final one in list as List) as((one as Map).cast<String, Object?>()),
+];
+
+/// What a request came to that didn't work.
+class Failure {
+  Failure(Object error)
+    : said = switch (error) {
+        EngineRefused(:final said) || EngineFailed(:final said) => said,
+        _ => brokeSaid,
+      },
+      refused = error is EngineRefused && error.status >= 400 && error.status < 500;
+
+  /// For the person to read.
+  final String said;
+
+  /// Whether the engine said no, so that nothing was done. Otherwise nobody knows: it may have been done.
+  final bool refused;
+}

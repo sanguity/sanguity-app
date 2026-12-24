@@ -149,6 +149,9 @@ class Engine {
   Future<Object?> post(String path, Object? json) async => _ask('POST', path, body: utf8.encode(jsonEncode(json)));
 
   /// As [get].
+  Future<Object?> put(String path, Object? json) async => _ask('PUT', path, body: utf8.encode(jsonEncode(json)));
+
+  /// As [get].
   Future<Object?> delete(String path) => _ask('DELETE', path);
 
   void close() {

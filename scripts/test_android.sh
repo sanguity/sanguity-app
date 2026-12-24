@@ -27,6 +27,10 @@ in_the_app() {
 }
 in_the_app phone_test
 in_the_app first_opening_test
+in_the_app labs_test
+for said in "$log" $out/labs_test.txt; do
+  lacks "$said" -i hemoglobin || fail "a lab's name was logged: $said"
+done
 
 echo "== The release app"
 adb uninstall $app >/dev/null 2>&1 || true   # the test's build is another app to Android: another key

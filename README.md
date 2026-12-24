@@ -22,6 +22,10 @@ if they add one. It says at its top when a backup counts as saved, and how long 
 `lib/look.dart` has the look: every colour, size of text and corner. `lib/screens/frame.dart` is what's around the records:
 whose they are, and the five tabs. `uv run scripts/make_look.py` makes the icons, the launcher's too, from `assets/icons/`.
 
+Labs (`lib/labs.dart`, `lib/screens/labs/`) shows what the engine says of a person's results: values, flags, ranges, sentences
+and what a chart has are all the engine's, and no screen works one out. The tests go by the engine's own recorded answers in
+`testdata/labs.json`, which `scripts/make_lab_answers.py` makes.
+
 It opens with the phone's own lock, and locks again after it was away for a while (`lib/lock/`).
 
 So three things guard the records:

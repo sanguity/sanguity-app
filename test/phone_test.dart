@@ -129,6 +129,31 @@ void main() {
     }
   });
 
+  test("a page opens in the phone's browser, and only an https one", () async {
+    answers(() => null);
+    await phone.openPage(Uri.parse('https://medlineplus.gov/a?b=c'));
+    expect(
+      [asked.single.method, asked.single.arguments],
+      [
+        'openPage',
+        {'page': 'https://medlineplus.gov/a?b=c'},
+      ],
+    );
+    for (final other in [
+      'http://medlineplus.gov/',
+      'file:///data/user/0',
+      'tel:911',
+      'intent:x#Intent;end',
+      '/a',
+      '',
+    ]) {
+      await expectLater(phone.openPage(Uri.parse(other)), failsSaying(browserSaid));
+    }
+    expect(asked, hasLength(1));
+    answers(broken);
+    await expectLater(phone.openPage(Uri.parse('https://medlineplus.gov/')), failsSaying(browserSaid));
+  });
+
   test("a failure has words for a person, never the phone's own", () async {
     answers(broken);
     await expectLater(phone.keepKeys([one]), failsSaying(keepSaid));

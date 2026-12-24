@@ -16,6 +16,8 @@ const keepSaid =
     "Your phone couldn't keep the key to your records, so nothing was changed. Try again, and if that doesn't help, "
     'restart your phone.';
 
+const browserSaid = "Your phone couldn't open the page in a browser.";
+
 /// What came of reading the key.
 sealed class KeyRead {}
 
@@ -52,6 +54,9 @@ abstract interface class Phone {
   /// Makes the records' folder if there's none, and has the phone leave it out of its backups. At every opening, before
   /// Python starts.
   Future<void> keepOutOfBackups();
+
+  /// Has the phone's own browser open [page], an https address. The app itself never goes on the internet.
+  Future<void> openPage(Uri page);
 }
 
 /// The phone couldn't.
@@ -117,6 +122,12 @@ class RealPhone implements Phone {
 
   @override
   Future<void> keepOutOfBackups() => _ask<void>('keepOutOfBackups', null, failedSaid, within: _keepOutWithin);
+
+  @override
+  Future<void> openPage(Uri page) async {
+    if (!page.isScheme('https')) throw PhoneFailed(browserSaid);
+    await _ask<void>('openPage', {'page': '$page'}, browserSaid);
+  }
 
   /// The zone the phone is set to, by its name ("America/New_York"), or null if it doesn't say. Not in [Phone], as only the
   /// engine asks (engine/bridge.dart).

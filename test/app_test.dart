@@ -97,7 +97,7 @@ void main() {
     world.data = Kept(key, ['Ben']);
     world.keys = KeyThere([key]);
     await open(tester);
-    expect(find.text('Ben'), findsOneWidget);
+    expect(whose('Ben'), findsOneWidget);
     world.log.clear();
     await away(tester);
     expect(world.log.where((it) => it.startsWith('zone')), isEmpty);

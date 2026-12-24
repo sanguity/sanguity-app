@@ -10,9 +10,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/main.dart';
 import 'package:sanguity_app/phone/phone.dart';
+import 'package:sanguity_app/screens/labs/chart.dart';
 
 import 'fake_asker.dart';
+import 'fake_labs.dart';
 import 'fake_world.dart';
+import 'labs_app.dart' as on;
+import 'labs_app.dart' show Taps;
 import 'small_phone.dart';
 
 const long = 'Bartholomew-Featherstonehaugh Wolfeschlegelsteinhausenberger';
@@ -52,6 +56,19 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> lab(WidgetTester tester, String book, String name) async {
+    await on.openLabs(tester, [book]);
+    await tester.openLab(name);
+  }
+
+  Future<void> touch(WidgetTester tester) async {
+    final chart = find.byKey(const ValueKey('chart'));
+    await tester.ensureVisible(find.byType(LabChart));
+    await tester.pumpAndSettle();
+    await tester.tapAt(tester.getTopLeft(chart) + tester.getSize(chart).center(const Offset(60, -20)));
+    await tester.pumpAndSettle();
+  }
+
   final screens = <String, Future<void> Function(WidgetTester)>{
     'welcome': open,
     'welcome-refused': (tester) async {
@@ -75,10 +92,52 @@ void main() {
       await tester.tap(find.text('Ada').first);
       await tester.pumpAndSettle();
     },
-    'labs': (tester) async {
-      await open(tester, names: ['Ben']);
-      await tap(tester, 'Labs');
+    'labs': (tester) => on.openLabs(tester, ['ben']),
+    'labs-more': (tester) async {
+      await on.openLabs(tester, ['ben']);
+      await tester.drag(on.theList, const Offset(0, -420));
+      await tester.pumpAndSettle();
     },
+    'labs-outside': (tester) async {
+      await on.openLabs(tester, ['ben']);
+      await tester.tapOn(on.called('Outside range'));
+    },
+    'labs-nothing-new': (tester) async {
+      await on.openLabs(tester, ['fine']);
+      await tester.tapOn(on.called('New since'));
+    },
+    'labs-odd': (tester) => on.openLabs(tester, ['odd']),
+    'labs-long': (tester) => on.openLabs(tester, ['long']),
+    'labs-none': (tester) => on.openLabs(tester, ['none']),
+    'labs-error': (tester) =>
+        on.openLabs(tester, ['ben'], as: () => on.labs.fails['labs?show=all'] = (500, {'detail': 'It went wrong.'})),
+    'lab': (tester) => lab(tester, 'ben', 'Hemoglobin'),
+    'lab-touched': (tester) async {
+      await lab(tester, 'ben', 'Hemoglobin');
+      await touch(tester);
+    },
+    'lab-about': (tester) async {
+      await lab(tester, 'ben', 'Hemoglobin');
+      await tester.scrollTo(find.text('Read more at MedlinePlus'));
+      await tester.tapOn(find.text('Read more at MedlinePlus'));
+    },
+    'lab-results': (tester) async {
+      await lab(tester, 'ben', 'Hemoglobin');
+      await tester.scrollTo(find.text('What is this test?'));
+    },
+    for (final (name, book, its) in [
+      ('beside', 'odd', 'Number, words (fictional)'),
+      ('beside-flagged', 'odd', 'Flagged words, number (fictional)'),
+      ('ahead', 'odd', 'Ahead (fictional)'),
+      ('two-ranges', 'chart', 'Two ranges'),
+      ('three-flags', 'chart', 'Three flags'),
+      ('many', 'chart', 'Many'),
+      ('one', 'chart', 'One'),
+      ('one-day', 'chart', 'One day'),
+      ('flat', 'chart', 'Flat'),
+      ('long', 'long', rowsOf('long.all').first['name']! as String),
+    ])
+      'lab-$name': (tester) => lab(tester, book, its),
     'more': (tester) async {
       await open(tester, names: ['Ada', 'Ben']);
       await tap(tester, 'More');

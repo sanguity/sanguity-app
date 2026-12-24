@@ -2,6 +2,8 @@
 /// self-hosted app's warm ones (www/css/tokens.css there). Red is only for what's out of its range, or wrong.
 library;
 
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -135,6 +137,9 @@ class Look {
   static const corner = BorderRadius.all(Radius.circular(12)), cardCorner = BorderRadius.all(Radius.circular(18));
   static const _sheetCorner = Radius.circular(24);
 
+  /// Of a value's little bar.
+  static const stripEnd = Radius.circular(3);
+
   /// For the phone's own bars, which lie over the app's page: their icons in the other tone.
   SystemUiOverlayStyle get bars {
     final icons = brightness == Brightness.light ? Brightness.dark : Brightness.light;
@@ -162,6 +167,24 @@ class Look {
   /// A record's value: its figures are all as wide, so that those below each other line up. Not for other text, whose
   /// hyphens it would set apart.
   TextStyle get value => _text(18, FontWeight.w600, ink).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+
+  /// How far what's large already grows with the phone's text: at 200% it's still larger than the words under it.
+  static const largest = 1.4;
+
+  /// The one a lab's page is about.
+  TextStyle largeValue(TextScaler scaler) {
+    const size = 34.0;
+    final less = math.min(1, size * largest / scaler.scale(size));
+    return _text(
+      size * less,
+      FontWeight.w700,
+      ink,
+      height: 1.2,
+    ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+  }
+
+  /// Within a chart, on [range] too.
+  TextStyle get chartText => _text(12, FontWeight.w400, ink2, height: 1.2);
 
   ThemeData get theme {
     const regular = FontWeight.w400, medium = FontWeight.w500, semibold = FontWeight.w600, bold = FontWeight.w700;
