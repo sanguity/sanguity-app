@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # On the simulated Android phone adb is connected to, in flight mode: from one version of the release app to the next. The last
-# one people had gets records, a schedule with reminders, a password and a backup, by taps; the new one goes over it, and all of
+# one people had gets records, a document, a schedule with reminders, a password and a backup, by taps; the new one goes over it, and all of
 # that has to be there. Then the older over the newer, which Android refuses; a month in which nobody opens the app; and the
-# newer one's backup in the older app. Not for a phone of your own: any copy of the app on it goes first, with its records and
+# newer one's backup in the older app, and the older one's in the newer. Not for a phone of your own: any copy of the app on it goes first, with its records and
 # all of Downloads, and its PIN, its clock, its time zone and a few settings are changed. It needs an emulator without Google
 # Play, whose shell can be root.
 # Usage: bash scripts/test_android_update.sh <the last version's apk> <the new one's>
-#   (the first from scripts/build_last.sh; $ANDROID_HOME with a platform and build tools, and Java)
+#   (the first from scripts/build_last.sh; after scripts/samples.py; $ANDROID_HOME with a platform and build tools, and Java)
 # Leaves the phone's log and pictures in out/, but the password in none of them.
 set -euo pipefail
 last=${1:?Usage: $0 <the last version\'s apk> <the new one\'s>} new=${2:?Usage: $0 <the last version\'s apk> <the new one\'s>}
@@ -19,7 +19,9 @@ password=snorvik47quelbast83dromple   # words that no line of Android's own has
 secret=$(sed -E 's/[0-9]+/|/g' <<<"$password")
 kept=/data/data/$app/files/sanguity key=/data/data/$app/no_backup/data-key
 zone=America/Phoenix   # where no clock is ever changed: a month on it's the same hour
-work=$(mktemp -d)
+sample=build/samples/MyChart.zip
+[ -f "$sample" ] || fail "the file to add isn't there: run scripts/samples.py first"
+work=$(mktemp -d); trap 'rm -rf "$work"' EXIT   # the key goes with it
 tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 | sort -V | tail -1)
 
 # ---------------------------------------------------------------- the two versions
@@ -45,7 +47,7 @@ open_app() {
   tap_icon
   until_so 90 "Android to ask for the PIN" asks_pin
   until_so 30 "the lock without Android's prompt" cancel
-  lacks "$screen" -E "\b$name\b|Fictionamide|Ferritin" || fail "locked, and yet a screen reader gets the records"
+  lacks "$screen" -E "\b$name\b|Fictionamide|Ferritin|Knee" || fail "locked, and yet a screen reader gets the records"
   press '"Unlock"'
   type_pin
   whose $name Overview
@@ -70,10 +72,31 @@ seen_now() {
 }
 back() { adb shell input keyevent KEYCODE_BACK; sleep 1; }
 reminds='"Remind me(&#10;[^"]*)?"[^>]* checked="true"'
-# all_of_it: the lab, today's dose and the schedule's line, as this version shows them
-all_of_it() {
+# The document is a file of its own, beside the database: its words are there only if that can still be opened
+the_document() {
+  until_so 60 "the list under More" more_list
+  press '"Documents"'
+  press '"Knee_Letter&#10;[^"]*Opens its page"'
+  until_so 60 "the document's own words" mentions 'quorvelin blenthrop'
+  back
+  until_so 30 "the documents" mentions '"Knee_Letter&#10;'
+  back
+  until_so 30 "the list under More" more_list
+}
+more_list() {
+  mentions '"Documents"' '"Backups"' && return
+  # (one of its pages may be open there, about backups say)
+  if has_part "(text|content-desc)=\"More\\b[^>]* selected=\"true\""; then back; else tap "$more_tab" && sleep 1; fi
+  return 1
+}
+the_lab() {
   to_tab Labs
-  until_so 60 "the lab result" mentions '"Ferritin&#10;41 ng/mL'
+  further_down "the lab result" '"Ferritin&#10;41 ng/mL'
+}
+# all_of_it: the document, the lab, today's dose and the schedule's line, as this version shows them
+all_of_it() {
+  the_document
+  the_lab
   to_tab Meds
   until_so 60 "today's dose, taken" mentions "\"Undo: $dose"
   further_down "the medication, with its schedule" "\"$med&#10;[^\"]*1 tablet at 8:00[^\"]* every day"
@@ -86,7 +109,8 @@ all_of_it() {
 
 # ---------------------------------------------------------------- what's kept
 
-# counts: how many rows each table of the records has, but for the app's own notes: what was opened, asked and read
+# counts: how many rows each table of the records has, but for the app's own notes: what was opened, asked and read. What's in
+# the rows only the screens show (all_of_it): a setting that's lost its value would go unseen
 counts() {
   local end
   for end in "" -wal; do
@@ -103,11 +127,14 @@ for name, in db.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER
 PY
   rm -f "$work"/db*
 }
-# same_counts <what happened>: the app is closed, and has as many of everything as $before
+# files: what was added and the documents, sealed as they are, each with its checksum. Only ever counted in what's printed
+files() { adb shell "su 0 sh -c 'cd $kept/data/profiles && find . -type f -exec sha256sum {} +'" | tr -d '\r' | sort -k 2; }
+# same_counts <what happened>: the app is closed, and has as many of everything as $before, and the very files of $files_before
 same_counts() {
   local now; now=$(counts)
+  [ "$(files)" = "$files_before" ] || fail "the files of the records aren't the same $1"
   [ "$now" = "$before" ] || fail "the records have other counts $1: $(diff <(echo "$before") <(echo "$now") | grep '^[<>]' | xargs)"
-  echo "The same counts of records $1"
+  echo "The same counts of records, and the same $(wc -l <<<"$files_before") files, $1"
 }
 # The reminders still ahead, each with its moment
 those_set() {
@@ -126,9 +153,15 @@ save_backup() {   # from the page about backups. $file: its name
 
 # ================================================================
 
-bash scripts/build_sender.sh "$work/sender.apk"
+# A made-up hospital's export, with a letter as its document that both versions can show
+cp "$sample" "$work/export.zip"
+python3 -I -c 'import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "a") as z:
+    z.writestr("documents/2026-02-14_Knee_Letter.txt", "Dear Ben,\nyour made-up knee has healed: quorvelin blenthrop.\n")' "$work/export.zip"
+bash scripts/build_sender.sh "$work/sender.apk" "$work/export.zip"
 sed -nE "s/^ +'([A-Za-z0-9+\/=]+)';?$/\1/p" integration_test/medications_backup.dart | base64 -d > "$work/ben.sanguity"
 begin
+trap 'rm -rf "$work"; ended' EXIT
 [ "$(adb shell su 0 id -u | tr -d '\r')" = 0 ] || fail "this phone's shell can't be root"
 adb shell svc power stayon true
 adb shell settings put system screen_off_timeout 1800000
@@ -168,16 +201,21 @@ until_so 60 "\"Schedule saved.\"" mentions 'Schedule saved\.'
 back
 until_so 60 "two alarms for each reminder" all_set
 
-step "A lab result, from another app's file"
-adb shell am start -f 0x18000000 -n com.sanguity.sender/.Sender --es how labs
-until_so 60 "the question whose records these are" mentions "Add to $name.{1,6}s records" 'Sent by another app:'
-sleep 2   # a tap just as it comes is taken for one that was meant for what was there before
-press '"Add"'
-until_so 180 "what's in the file" mentions 'Check before adding' 'Ferritin'
-sleep 2
-press '"Add 1 record"'
-until_so 120 "that it was added" mentions '1 record added'
-press '"Done"'
+# add <what the sender sends> <what the review says> <its button> <what's said after>
+add() {
+  adb shell am start -f 0x18000000 -n com.sanguity.sender/.Sender --es how "$1"
+  until_so 60 "the question whose records these are" mentions "Add to $name.{1,6}s records" 'Sent by another app:'
+  sleep 2   # a tap just as it comes is taken for one that was meant for what was there before
+  press '"Add"'
+  until_so 180 "what's in the file" mentions 'Check before adding' "$2"
+  sleep 2
+  press "$3"
+  until_so 120 "that it was added" mentions "$4"
+  press '"Done"'
+}
+step "A lab result and a document, from another app's files"
+add labs Ferritin '"Add 1 record"' '1 record added'
+add carried '[0-9]+ new records' '"Add [0-9]+ records"' '[0-9]+ records added'
 
 step "A password, a backup, and a dose after it"
 to_backups
@@ -191,6 +229,7 @@ press '"Save"'
 until_so 90 "the page to say that new backups open only with the password" says "Backups" "$only_with"
 private=
 save_backup
+first_file=$file
 saved_on=$(sed -nE 's/.*"(Backup: saved on [^"]*)".*/\1/p' "$screen" | head -1)
 to_tab Meds
 press "\"Mark taken: $dose"
@@ -199,9 +238,10 @@ all_of_it
 picture last-version
 until_so 60 "two alarms for each reminder" all_set
 close_app
-before=$(counts) reminders_before=$(those_set)
+before=$(counts) files_before=$(files) reminders_before=$(those_set)
 echo "Its records, by table:"; echo "$before"
-for table in results med_reminders profiles; do grep -qx "$table 1" <<<"$before" || fail "the records have no $table, so counting them shows nothing"; done
+for table in results med_reminders med_doses profiles documents; do grep -qE "^$table [1-9]" <<<"$before" || fail "the records have no $table, so counting them shows nothing"; done
+[ -n "$files_before" ] || fail "the records have no files, so comparing them shows nothing"
 
 step "The new version over it, not opened yet"
 ready_before=$(readies)
@@ -231,7 +271,7 @@ until_so 60 "the reminders to be set again" all_set
 [ "$(those_set)" = "$reminders_before" ] || fail "other reminders are set once the new version was opened"
 close_app
 same_counts "after the update"
-echo "- An update from $last_code to $new_code keeps: $(xargs <<<"$before") (records by table), the lab, today's dose, the schedule's line with \"Remind me\", $(wc -l <<<"$reminders_before") reminders (also before it's opened), the backups' password and day, and the lock asks" | tee -a "$summary"
+echo "- An update from $last_code to $new_code keeps: $(xargs <<<"$before") (records by table), $(wc -l <<<"$files_before") files, a document's words, the lab, today's dose, the schedule's line with \"Remind me\", $(wc -l <<<"$reminders_before") reminders (also before it's opened), the backups' password and day, and the lock asks" | tee -a "$summary"
 
 step "The older version over the newer"
 said=$(limit=300 adb install --no-incremental -r "$work/last.apk" 2>&1) && fail "Android put the older version over the newer"
@@ -267,8 +307,8 @@ picture asks-for-a-backup
 save_backup
 until_so 60 "the backup's reminder to be gone, and the dose's to stay" show 1
 all_of_a_month() {
-  to_tab Labs
-  until_so 60 "the lab result" mentions '"Ferritin&#10;41 ng/mL'
+  the_document
+  the_lab
   to_tab Meds
   until_so 60 "today's dose, not taken" mentions "\"Mark taken: $dose"
   further_down "the medication, with its schedule" "\"$med&#10;[^\"]*1 tablet at 8:00[^\"]* every day"
@@ -292,24 +332,42 @@ back
 nothing_left() {
   local left
   ask_welcome || return 1
+  there "$kept/tmp" || return 1   # else a phone that doesn't answer would say that nothing is there
   for left in "$kept/data.restoring" "$kept/data/sanguity.db" "$kept/tmp/incoming.sanguity" "$key"; do ! there "$left" || return 1; done
 }
 until_so 30 "the welcome again, and nothing left of the refused backup" nothing_left
 # The new version writes the records as the last one does, so its own backup opens there. Once it doesn't, it has to be refused
 # as the one above
 to_picker
-until_so 120 "$file to be picked" tap_file "$file"
-until_so 60 "the app to ask for the password" says "This backup has a password" "Open the backup"
-private=yes
-type_in 1 "$password"
-hide_keyboard
-press '"Open the backup"'
-whose $name Overview
-private=
+# open_backup <file>: once Android's picker is there
+open_backup() {
+  until_so 120 "$1 to be picked" tap_file "$1"
+  until_so 60 "the app to ask for the password" says "This backup has a password" "Open the backup"
+  private=yes
+  type_in 1 "$password"
+  hide_keyboard
+  press '"Open the backup"'
+  whose $name Overview
+  private=
+}
+open_backup "$file"
 all_of_a_month
 close_app
 same_counts "in the older version, from the newer one's backup"
 echo "- The older version refuses a backup of a later one's and keeps nothing of it; the newer one's, whose records are written the same way, it opens" | tee -a "$summary"
+
+step "The older version's backup in the new one, just installed"
+adb uninstall $app
+limit=300 adb install "$work/new.apk"
+tap_icon
+until_so 90 "the welcome" ask_welcome
+to_picker
+open_backup "$first_file"
+all_of_a_month
+close_app
+before=$(grep -v '^med_doses ' <<<"$before")   # the dose was logged after that backup
+same_counts "in the new version, from the older one's backup"
+echo "- The new version, just installed, opens the older one's own backup with its password: the document, the lab and the schedule are there" | tee -a "$summary"
 
 step "The phone's log"
 if ! lacks "$log" -iE "$secret"; then
@@ -318,5 +376,4 @@ if ! lacks "$log" -iE "$secret"; then
 fi
 no_crash
 adb uninstall com.sanguity.sender >/dev/null
-rm -rf "$work"
 echo OK

@@ -300,7 +300,7 @@ jobs:
         with: {name: android-reminders-run, path: out/}
   android-update-run:
     if: ${{ !inputs.only || inputs.only == 'all' || inputs.only == 'from one version to the next' }}
-    needs: android
+    needs: [android, samples]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -332,6 +332,7 @@ jobs:
           key: ${{ steps.last.outputs.cache-primary-key }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: {name: android-apks, path: apks}
+      - *samples
       - *hardware
       - name: From that version to this one, and a month on, on a simulated phone in flight mode
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
