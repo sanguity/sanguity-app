@@ -165,24 +165,43 @@ typedef NamedOne = ({String name, String? daySaid});
 
 /// What's kept of the person that the app has no page for.
 class AlsoSaved {
-  AlsoSaved(Json it) : this._(it, allergies: _named(it['allergies']), conditions: _named(it['conditions']));
-  AlsoSaved._(Json it, {required this.allergies, required this.conditions})
+  AlsoSaved(Json it)
     : said = orNone(it, 'said'),
-      kinds = readAll(it['kinds'], (one) => (kind: one['kind'] as String, said: one['said'] as String))
-          .where((one) => one.kind != 'problems' || allergies == null || conditions == null)
-          .map((one) => one.said)
-          .toList(),
+      _kinds = readAll(it['kinds'], (one) => (kind: one['kind'] as String, said: one['said'] as String)),
+      allergies = _named(it['allergies']),
+      conditions = _named(it['conditions']),
+      allergiesSaid = wordsOrNone(it['allergies_said']),
+      conditionsSaid = wordsOrNone(it['conditions_said']),
       unread = orNone(it, 'unread');
   final String? said, unread;
 
-  /// All of each, by name; null: the engine doesn't say, and then they're only among the [kinds].
+  /// All of each, by name; null: the engine can't tell.
   final List<NamedOne>? allergies, conditions;
 
-  /// How many there are of each other kind, in words.
-  final List<String> kinds;
+  /// What the records say of them beside the names, or without any: that none is known, those that are over.
+  final String? allergiesSaid, conditionsSaid;
+  final List<({String kind, String said})> _kinds;
 
-  bool get hasNames => allergies != null && conditions != null;
-  bool get isEmpty => kinds.isEmpty && (allergies ?? const []).isEmpty && (conditions ?? const []).isEmpty;
+  /// How many allergies and conditions there are, in words: where nothing else tells of them, or only of one of the two.
+  /// An allergy is never left out in silence.
+  String? get countSaid => tells && allergies != null && conditions != null
+      ? null
+      : _kinds.where((one) => one.kind == _both).map((one) => one.said).firstOrNull;
+
+  /// How many there are of each kind, in words, but not of what's told of by name.
+  List<String> get kinds => [
+    ?countSaid,
+    for (final one in _kinds)
+      if (one.kind != _both) one.said,
+  ];
+
+  bool get tellsOfAllergies => (allergies ?? const []).isNotEmpty || allergiesSaid != null;
+  bool get tellsOfConditions => (conditions ?? const []).isNotEmpty || conditionsSaid != null;
+  bool get tells => tellsOfAllergies || tellsOfConditions;
+  bool get isEmpty => _kinds.isEmpty && !tells;
+
+  /// The kind the engine counts the two in.
+  static const _both = 'problems';
 
   static List<NamedOne>? _named(Object? list) =>
       list == null ? null : readAll(list, (one) => (name: one['name'] as String, daySaid: orNone(one, 'day_said')));

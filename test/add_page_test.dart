@@ -11,7 +11,7 @@ import 'package:sanguity_app/lucide.dart';
 import 'package:sanguity_app/phone/phone.dart';
 import 'package:sanguity_app/screens/adding/add_page.dart' show Foot;
 import 'package:sanguity_app/screens/labs/labs_screen.dart';
-import 'package:sanguity_app/screens/more/also.dart' show noAllergyPageSaid;
+import 'package:sanguity_app/screens/adding/review.dart' show whereAllergiesAre;
 import 'package:sanguity_app/screens/page.dart' show Group;
 
 import 'adding_app.dart';
@@ -615,7 +615,7 @@ void main() {
     ) async {
       await openAdding(tester);
       await tester.toReview('export.review');
-      final card = find.ancestor(of: find.text(noAllergyPageSaid), matching: find.byType(Group));
+      final card = find.ancestor(of: find.text(whereAllergiesAre), matching: find.byType(Group));
       expect(find.descendant(of: card, matching: find.text('Allergies')), findsOneWidget);
       expect(
         find.descendant(

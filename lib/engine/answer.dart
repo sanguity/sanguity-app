@@ -22,6 +22,12 @@ T readAnswer<T>(Object? answer, T Function(Json) as) {
 T? orNone<T extends Object>(Json it, String key) =>
     it.containsKey(key) ? it[key] as T? : throw FormatException('Without $key');
 
+/// A sentence that an engine may leave out, or leave empty: null then, so that nothing stands for it on the screen.
+String? wordsOrNone(Object? said) {
+  final words = said as String?;
+  return words == null || words.trim().isEmpty ? null : words;
+}
+
 /// Each of a list in an answer, for [readAnswer]'s reader.
 List<T> readAll<T>(Object? list, T Function(Json) as) => [
   for (final one in list as List) as((one as Map).cast<String, Object?>()),

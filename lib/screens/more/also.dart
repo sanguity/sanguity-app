@@ -60,7 +60,7 @@ class _AlsoSavedPartState extends State<AlsoSavedPart> {
           if (now.unread case final said?) Note(said),
           if (now.isEmpty)
             ...const <Widget>[]
-          else if (now.hasNames)
+          else if (now.tells || now.allergies != null)
             _row(context, now)
           else ...[
             const Heading(alsoSaid, small: true),
@@ -79,15 +79,22 @@ class _AlsoSavedPartState extends State<AlsoSavedPart> {
 
   /// The way to the page. An allergy is told of here already.
   Widget _row(BuildContext context, AlsoSaved now) {
-    final many = now.allergies!.length;
+    final many = now.allergies?.length ?? 0;
+    final said = [
+      if (many > 0) many == 1 ? '1 allergy' : '$many allergies',
+      ?now.allergiesSaid,
+      ?now.countSaid, // there may be an allergy among them
+    ];
     return Group(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: ListTile(
-        leading: many == 0
-            ? const LucideIcon(Lucide.clipboard)
-            : LucideIcon(Lucide.triangleAlert, color: Look.of(context).warn),
+        leading: now.tellsOfAllergies
+            ? LucideIcon(Lucide.triangleAlert, color: Look.of(context).warn)
+            : const LucideIcon(Lucide.clipboard),
         title: const Text(alsoSaid),
-        subtitle: many == 0 ? null : Text(many == 1 ? '1 allergy' : '$many allergies'),
+        subtitle: said.isEmpty
+            ? null
+            : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [for (final one in said) Whole(one)]),
         trailing: const LucideIcon(Lucide.arrowRight),
         onTap: () => RecordsAround.of(context).openAlso(context),
       ),
@@ -97,11 +104,12 @@ class _AlsoSavedPartState extends State<AlsoSavedPart> {
 
 const alsoSaid = 'Also saved';
 
-/// Said of allergies wherever they're named: nothing else in the app has them.
-const noAllergyPageSaid = 'Sanguity has no page for allergies yet. Keep your own note of them.';
+/// Said under the allergies: no other page of the app has them.
+const noteOfAllergies = 'Allergies are shown only here. Keep your own note of them too.';
 
+/// The other kinds, and what's said of those.
 List<Widget> _rest(BuildContext context, AlsoSaved now) => [
-  if (now.kinds.isNotEmpty)
+  if (now.kinds.isNotEmpty) ...[
     Group(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -109,7 +117,8 @@ List<Widget> _rest(BuildContext context, AlsoSaved now) => [
         children: [for (final said in now.kinds) Whole(said)],
       ),
     ),
-  if (now.said case final said?) Text(said, style: Theme.of(context).textTheme.bodySmall),
+    if (now.said case final said?) Text(said, style: Theme.of(context).textTheme.bodySmall),
+  ],
 ];
 
 /// The page of all that: the allergies first, by name.
@@ -155,12 +164,13 @@ class _AlsoPageState extends State<AlsoPage> {
           ...switch ((_also.now, _also.broken)) {
             (final now?, _) => [
               if (now.unread case final said?) Note(said),
-              if (now.allergies case final all? when all.isNotEmpty) ...[
-                _Named('Allergies', all, warns: true),
-                const Text(noAllergyPageSaid),
+              if (now.tellsOfAllergies) ...[
+                _Named('Allergies', now.allergies, said: now.allergiesSaid, warns: true),
+                const Text(noteOfAllergies),
               ],
-              if (now.conditions case final all? when all.isNotEmpty) _Named('Conditions', all),
-              if (now.isEmpty) const Text('Nothing else is saved.') else ..._rest(context, now),
+              if (now.tellsOfConditions) _Named('Conditions', now.conditions, said: now.conditionsSaid),
+              if (now.isEmpty && now.unread == null) const Text('Nothing else is saved.'),
+              ..._rest(context, now),
             ],
             (_, final broken?) => [Broken(broken, tryAgain: _again)],
             _ => const [Waiting()],
@@ -172,9 +182,12 @@ class _AlsoPageState extends State<AlsoPage> {
 }
 
 class _Named extends StatelessWidget {
-  const _Named(this.what, this.all, {this.warns = false});
+  const _Named(this.what, this.all, {required this.said, this.warns = false});
   final String what;
-  final List<NamedOne> all;
+  final List<NamedOne>? all;
+
+  /// What the records say of them, below the names.
+  final String? said;
   final bool warns;
 
   @override
@@ -192,7 +205,7 @@ class _Named extends StatelessWidget {
               Expanded(child: Heading(what, small: true)),
             ],
           ),
-          for (final one in all)
+          for (final one in all ?? const <NamedOne>[])
             MergeSemantics(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -202,6 +215,7 @@ class _Named extends StatelessWidget {
                 ],
               ),
             ),
+          if (said case final said?) Whole(said),
         ],
       ),
     );

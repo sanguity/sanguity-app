@@ -5,10 +5,12 @@ import '../../imports.dart';
 import '../../intake.dart';
 import '../../look.dart';
 import '../../lucide.dart';
-import '../more/also.dart' show noAllergyPageSaid;
 import '../page.dart';
 import '../whole.dart';
 import 'asks.dart';
+
+/// Said under the allergies a file would bring: what's added is found under Medications, Labs and so on, but these aren't.
+const whereAllergiesAre = "Once added, they're under More, then Also saved. Keep your own note of them too.";
 
 /// What a file would bring, in the engine's words and order. Any of them can come out of the file: they're plain text here.
 class ReviewBody extends StatefulWidget {
@@ -187,7 +189,7 @@ class _GroupCard extends StatelessWidget {
                 spacing: 10,
                 children: [
                   LucideIcon(Lucide.triangleAlert, color: Look.of(context).warn),
-                  const Expanded(child: Text(noAllergyPageSaid)),
+                  const Expanded(child: Text(whereAllergiesAre)),
                 ],
               ),
             ),
