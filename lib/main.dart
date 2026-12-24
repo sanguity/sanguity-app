@@ -494,6 +494,7 @@ class _SanguityAppState extends State<SanguityApp> {
                   changes: _changes,
                   phone: widget.phone,
                   told: _toldOf(profile),
+                  reminders: _reminders,
                   kept: kept,
                   openAdded: () => _place.open(MorePage.added),
                   add: () => unawaited(AddingAround.of(context).add()),

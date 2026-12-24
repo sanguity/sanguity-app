@@ -150,7 +150,8 @@ Future<String> startApp(WidgetTester tester, Asker asker) async {
 Finder onOverview(String name) => find.byWidgetPredicate((it) => it is OverviewScreen && it.profile.name == name);
 
 extension OnThePhone on WidgetTester {
-  Iterable<String> get _texts => widgetList<Text>(find.byType(Text)).map((text) => text.data ?? '');
+  Iterable<String> get _texts =>
+      widgetList<Text>(find.byWidgetPredicate((it) => it is Text)).map((text) => text.data ?? '');
 
   /// Waits until the screen has what [finder] looks for, or says what it has instead, but for the password.
   Future<void> shown(Finder finder, {int seconds = 60}) async {
@@ -244,9 +245,12 @@ extension OnThePhone on WidgetTester {
   }
 
   Future<void> shownHome(String name) async {
-    // (what's said of backups is the end of whatever the engine says there)
+    // (what's said of backups comes with whatever else the engine says there)
     await shown(
-      find.descendant(of: onOverview(name), matching: find.textContaining(RegExp('^(Backup:|Last backup) '))),
+      find.descendant(
+        of: onOverview(name),
+        matching: find.textContaining(RegExp('^(Backup:|Last backup |No backup yet|New records )')),
+      ),
       seconds: 120,
     );
     await pump(const Duration(seconds: 1)); // the page over it may still be going

@@ -7,17 +7,21 @@ import 'package:sanguity_app/engine/engine.dart' show Engine, brokeSaid;
 import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/meds.dart' show Meds, TodayInShort;
 import 'package:sanguity_app/overview.dart';
+import 'package:sanguity_app/reminders.dart' show Allowed;
+import 'package:sanguity_app/screens/backup_screen.dart';
 import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/screens/labs/lab_page.dart';
 import 'package:sanguity_app/screens/labs/value_row.dart';
 import 'package:sanguity_app/screens/overview_screen.dart';
 import 'package:sanguity_app/screens/page.dart' show Note;
+import 'package:sanguity_app/screens/reminders.dart' show blockedSaid, notAskedSaid;
 
 import 'fake_adding.dart' show FakeAdding;
 import 'fake_asker.dart';
 import 'fake_channel.dart';
 import 'fake_meds.dart';
 import 'fake_records.dart' show clinic, idOf;
+import 'fake_reminder_phone.dart';
 import 'meds_app.dart' show isTicked;
 import 'overview_app.dart';
 import 'small_phone.dart';
@@ -95,13 +99,14 @@ void main() {
         'Glucose\n',
         'Hemoglobin A1c\n',
         'All labs',
+        backupSaid,
+        'Make a backup',
         'Today',
         'Undo: Lisinopril',
         'Mark taken: $morning',
         'This week: 2 of 14',
         newSaid,
         'Next up: Annual physical',
-        backupSaid,
       ];
       final all = heard(tester);
       final at = [for (final one in order) all.indexWhere((it) => it.startsWith(one))];
@@ -160,14 +165,42 @@ void main() {
       expect(there('5 more in Labs.'), isTrue);
     });
 
-    testWidgets('a backup made is a small line; one to make is a card to Backups', (tester) async {
+    testWidgets('a backup made is a small line; one to make is a warning with the way there', (tester) async {
       await openOverview(tester, bookOf('saved'));
       final line = find.text((answered('saved.overview')['backup'] as Map)['said'] as String);
       expect(line, findsOneWidget);
       expect(find.ancestor(of: line, matching: find.byType(InkWell)), findsNothing);
       await openOverview(tester, bookOf('bens'));
+      expect(find.widgetWithText(Note, backupSaid), findsOneWidget);
+      await tester.tapOn(find.text('Make a backup'));
+      expect(find.byType(BackupScreen), findsOneWidget);
+    });
+
+    testWidgets('a person without records is not warned: a backup of the others is a card at the end', (tester) async {
+      await openOverview(tester, bookOf('none'));
+      expect([find.widgetWithText(Note, backupSaid), find.text('Make a backup')], everyElement(findsNothing));
       await tester.tapOn(find.text(backupSaid));
-      expect(there('Make a backup'), isTrue);
+      expect(find.byType(BackupScreen), findsOneWidget);
+    });
+
+    testWidgets("reminders that can't come are said here too, above today's doses, with the way to change it", (
+      tester,
+    ) async {
+      final phone = FakeReminderPhone()..answer = Allowed.notAsked;
+      const lost = "Some of Ben's reminders won't come.";
+      await openOverview(
+        tester,
+        bookOf('bens'),
+        reminders: phone,
+        as: () => world.reminders = (200, answerOf([due('a', '2099-01-01T08:00:00Z')], notices: [lost])),
+      );
+      double top(String said) => tester.getTopLeft(find.text(said)).dy;
+      final order = [top(backupSaid), top(lost), top(notAskedSaid), top('Today')];
+      expect(order, [...order]..sort());
+      expect(there(blockedSaid), isFalse); // nobody has said no
+      await tester.tapOn(find.text('Allow reminders'));
+      await tester.tapOn(find.text('Continue'));
+      expect([phone.asked, there(notAskedSaid)], [1, false]);
     });
 
     testWidgets("a button that does nothing isn't there: no page of what was added, so no button", (tester) async {
@@ -925,6 +958,7 @@ void main() {
     });
 
     testWidgets('back while the engine has not heard yet: it is told first, once, and then asked', (tester) async {
+      tall(tester);
       final has = bookOf('ada');
       await openOverview(tester, has);
       await moment(tester);
@@ -959,6 +993,7 @@ void main() {
     });
 
     testWidgets("it's told of the one it was shown for, as another's records are chosen", (tester) async {
+      tall(tester);
       final has = bookOf('ada')..shows['2 GET overview'] = 'fine.overview';
       await openOverview(tester, has, names: ['Ada', 'Ben']);
       await moment(tester);
@@ -970,6 +1005,7 @@ void main() {
     });
 
     testWidgets("that doesn't get through: it's new again, and told the next time", (tester) async {
+      tall(tester);
       final has = bookOf('ada')..seenFails = true;
       await openOverview(tester, has);
       await moment(tester);
@@ -987,6 +1023,7 @@ void main() {
       (1100, ['1: 77']),
     ]) {
       testWidgets("one that took another's place has a moment of its own: left after $stays ms", (tester) async {
+        tall(tester);
         final has = bookOf('ada');
         answers('another', 'ada.overview', {
           'new': {'said': 'New: another', 'under': '2 lab results', 'import': 77},
