@@ -81,7 +81,8 @@ jobs:
         run: bash scripts/build_tesseract.sh Android
       # What Gradle downloads is kept from main's last run: Maven Central turns GitHub's machines away now and then (429).
       # Only main fills it, so no pull request leaves anything for another. A release doesn't use it
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - &gradle-kept
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: gradle
         with:
           path: ~/.gradle/caches/modules-2
@@ -189,6 +190,7 @@ jobs:
       - *flutter
       - run: bash scripts/fetch_engine.sh
       - run: bash scripts/package_python.sh Android
+      - *gradle-kept
       - *tesseract-kept
       - *tesseract
       - *samples
@@ -228,6 +230,7 @@ jobs:
           sed -i -E 's/^var\("UPLOAD_MAX_(FILE|TOTAL)_MB", [0-9]+ if PHONE/var("UPLOAD_MAX_\1_MB", 4096 if PHONE/' python/engine/server/config.py
           [ "$(grep -c ' 4096 if PHONE' python/engine/server/config.py)" = 2 ]
       - run: bash scripts/package_python.sh Android
+      - *gradle-kept
       - *tesseract-kept
       - *tesseract
       - *hardware
