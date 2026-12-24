@@ -472,5 +472,5 @@ adb shell locksettings clear --old $pin
 
 versions=$(grep -oE 'Python 3\.[0-9.]+, SQLite .*' "$log" | tail -1) || fail "the engine's versions aren't in the log"
 { echo; echo "$versions"; } | tee -a "$summary"
-no_crash
+no_crash --tried
 echo OK

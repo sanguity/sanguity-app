@@ -106,7 +106,10 @@ wants beyond that, the microphone among it, is taken out again. An iPhone scans 
 isn't used, as it brings its iPhone side, which can record sound; `scripts/check_iphone.py` fails if that comes in. The app
 keeps its data out of Android's backups and its transfers to a new phone; `scripts/check_apk.sh <apk>` checks all of that,
 that other apps can only open the app and send it files, that the reader of files is walled off, and that the licence of
-every part is in the app.
+every part is in the app. It also looks at what's inside (`scripts/check_inside.py`): every library loads on a
+phone with memory pages of 16 KB, our own parts have no address of another machine but the few that are named there, which open
+in the phone's browser or are only said, there's no test and no record, and the file has no more megabytes than
+`scripts/app_sizes.txt` allows. GitHub writes each file's size in the run's summary.
 
 More, About Sanguity has the versions, the license, the licenses of the parts, and the way to report a problem: the
 phone's browser opens one page, which only the phone's own code names, and the app sends nothing. With an engine that has
@@ -191,6 +194,7 @@ bash scripts/test_android.sh build/app/outputs/flutter-apk/app-x86_64-release.ap
 bash scripts/test_android_backup.sh build/app/outputs/flutter-apk/app-x86_64-release.apk   # sets a PIN, moves the clock
 bash scripts/test_android_reminders.sh build/app/outputs/flutter-apk/app-x86_64-release.apk   # the same, and restarts it
 bash scripts/test_android_reader.sh build/app/outputs/flutter-apk/app-x86_64-release.apk   # or an app bundle
+bash scripts/test_android_pages.sh build/app/outputs/flutter-apk/app-x86_64-release.apk    # an emulator with 16 KB pages
 bash scripts/test_iphone.sh                                                                # on a Mac
 ```
 
@@ -199,7 +203,7 @@ backup through Android's own file sheets, everything wiped and brought back, an 
 file cut short is refused as damaged isn't tried on a phone, only in the engine's own tests. `test_android.sh` also sends
 the app files from another one (`scripts/sender/`). Both need an emulator without Google Play. For another Android, 9 for
 example:
-`gh workflow run check.yml --ref <branch> -f api-level=28`.
+`gh workflow run check.yml --ref <branch> -f api-level=28`. With `-f only='the one with 16 KB pages'` only that phone runs.
 
 Both phones add the engine's own made-up samples and ten years of made-up records (`integration_test/add_test.dart`): each
 review has to be the one a computer gave in the same run. What it took is in the run's summary.
@@ -210,6 +214,9 @@ installs. GitHub runs it on the app bundle too, installed in several packages as
 made-up papers in `testdata/papers/` too, and files made to break it (`scripts/reader_check/papers.py`), with no more memory than
 the engine leaves it; on the iPhone `integration_test/phone_test.dart` does. All three scripts run on another Android with the
 line above.
+
+`test_android_pages.sh` opens the release app on a phone with memory pages of 16 KB (the emulator's images `google_apis_ps16k`),
+has another app send it the MyChart sample, adds it and saves a backup. GitHub runs it on `main`, and with the line above.
 
 `test_android_reminders.sh` waits for a real reminder with the app closed, looks at the locked phone, taps the reminder, also
 with Android's save sheet open, takes the phone to another time zone, puts the clock back, and restarts the phone and updates

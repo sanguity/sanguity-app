@@ -1,4 +1,4 @@
-<!-- Another app, for scripts/test_android.sh: it sends files to Sanguity, well and badly. -->
+<!-- Another app, for scripts/test_android.sh and test_android_pages.sh: it sends files to Sanguity, well and badly. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.sanguity.sender"
     android:versionCode="1" android:versionName="1">
     <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35" />

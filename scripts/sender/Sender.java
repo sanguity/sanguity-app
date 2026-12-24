@@ -28,6 +28,10 @@ public class Sender extends Activity {
                 it.setAction(Intent.ACTION_SEND).setPackage(APP).setType("text/csv")
                     .putExtra(Intent.EXTRA_STREAM, Uri.parse("content://com.sanguity.sender/labs"));
                 break;
+            case "carried": // the file this app was built with
+                it.setAction(Intent.ACTION_SEND).setPackage(APP).setType("application/zip")
+                    .putExtra(Intent.EXTRA_STREAM, Uri.parse("content://com.sanguity.sender/carried"));
+                break;
             case "two":
                 it.setAction(Intent.ACTION_SEND_MULTIPLE).setPackage(APP)
                     .putParcelableArrayListExtra(Intent.EXTRA_STREAM, new ArrayList<>(List.of(ONE, TWO)));
