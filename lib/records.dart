@@ -127,7 +127,7 @@ class RecordWords {
       when = When.of(it['at']) ?? When(it['day'] as String),
       end = When.of(it['end']),
       lines = readAll(it['lines'], Line.new),
-      docs = readAll(it['docs'], (one) => one['title'] as String),
+      docs = readAll(it['docs'], (one) => (id: one['id'] as String, title: one['title'] as String)),
       can = {...(it['can'] as List).cast<String>()},
       edits = readAll(
         it['edits'],
@@ -155,8 +155,8 @@ class RecordWords {
   final When? end;
   final List<Line> lines;
 
-  /// The documents' titles.
-  final List<String> docs;
+  /// Its documents, each with the id that opens it (documents.dart).
+  final List<({String id, String title})> docs;
 
   /// What may be put right: "rename", "date", "hide", and more this version may not know.
   final Set<String> can;

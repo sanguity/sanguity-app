@@ -36,6 +36,11 @@ List<Widget> linesOf(List<Line> lines) {
   return cards;
 }
 
+/// A long text by itself, as a card.
+List<Widget> textOf(String text) => linesOf([
+  Line({'label': '', 'said': text}),
+]);
+
 Iterable<Widget> _rowsOf(Line line) sync* {
   if (line.result case final result?) {
     final parts = _inParts(line.said);

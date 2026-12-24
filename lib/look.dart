@@ -65,6 +65,9 @@ class Look {
   final Color brand;
   static const onBrand = Color(0xFFFFFFFF);
 
+  /// A document's page, light in the dark too, and what's written in its place until it's there.
+  static const paper = Color(0xFFFFFFFF), onPaper = Color(0xFF423C3E);
+
   /// Behind a sheet or a question.
   final Color scrim;
 
@@ -140,6 +143,9 @@ class Look {
 
   /// Of a value's little bar.
   static const stripEnd = Radius.circular(3);
+
+  /// Words on [paper].
+  static TextStyle onPaperOf(BuildContext context) => Theme.of(context).textTheme.bodyMedium!.copyWith(color: onPaper);
 
   /// How high a line of a page's plain text is, as large as the person has text.
   static double lineOf(BuildContext context) {

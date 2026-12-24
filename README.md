@@ -34,6 +34,11 @@ Labs (`lib/labs.dart`, `lib/screens/labs/`) shows what the engine says of a pers
 and what a chart has are all the engine's, and no screen works one out. The tests go by the engine's own recorded answers in
 `testdata/labs.json`, which `scripts/make_lab_answers.py` makes.
 
+Documents (`lib/documents.dart`, `lib/screens/documents/`) are under More. The app never opens a person's file: the engine
+has each page drawn elsewhere, and what comes is looked at before it's decoded (`lib/page_picture.dart`). Only the pages near
+the screen are kept, and none at the lock. `lib/document_copy.dart` saves a copy of a file, and says at its top when the app's
+own goes. The tests go by `testdata/documents.json`, which `scripts/make_document_answers.py` makes.
+
 It opens with the phone's own lock, and locks again after it was away for a while (`lib/lock/`).
 
 So three things guard the records:

@@ -79,13 +79,13 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('its documents by title, not as something to open', (tester) async {
+    testWidgets('its documents by title, each to be opened', (tester) async {
       recorded['doc'] = {
         'status': 200,
         'answer': {
           ...answered('clinic.record.$letter'),
           'docs': [
-            {'id': 4, 'title': 'After-visit summary.pdf'},
+            {'id': 'Xk3-a_9', 'title': 'After-visit summary.pdf'},
           ],
         },
       };
@@ -95,7 +95,7 @@ void main() {
       expect(there('Documents'), isTrue);
       expect(
         tester.getSemantics(find.text('After-visit summary.pdf')),
-        isSemantics(hasTapAction: false, isButton: false),
+        isSemantics(hasTapAction: true, isButton: true),
       );
       semantics.dispose();
     });
