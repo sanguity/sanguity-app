@@ -1,0 +1,155 @@
+#!/usr/bin/env bash
+# On the simulated Android phone adb is connected to, in flight mode: brings back a backup with three reminders a day in the
+# release app, closes the app, and sees that they come: by themselves, on a locked phone without a name, after a restart and
+# after an update. A tap on one opens whose it is, behind the lock. From outside, by what the screen and Android say. Not for a
+# phone of your own: any copy of the app on it goes first, with its records and all of Downloads, and its PIN, its clock, its
+# time zone and a few settings are changed. It needs an emulator without Google Play, whose shell can be root.
+# Usage: bash scripts/test_android_reminders.sh <release apk>
+# Leaves the phone's log and pictures in out/.
+set -euo pipefail
+apk=${1:?Usage: $0 <release apk>}
+cd "$(dirname "$0")/.."
+# shellcheck source=scripts/android.sh
+source scripts/android.sh
+home="Records kept on this phone"
+file=reminders.sanguity
+zone=America/New_York
+
+# The alarms Android has for the app, and the reminders the app keeps that haven't come. Only ever counted
+alarms() { adb shell dumpsys alarm | grep -oE "Alarm\{[0-9a-f]+ type 0 .* $app\}" | cut -d' ' -f1 | sort -u | wc -l; }
+kept() { adb shell "su 0 cat /data/data/$app/no_backup/reminders.json" | { grep -oE '"shown":0\b' || true; } | wc -l; }
+# Two alarms for each, and there are many
+all_set() { local now; now=$(kept); [ "$now" -ge 55 ] && [ "$(alarms)" = $((now * 2)) ]; }
+none_set() { [ "$(alarms)" = 0 ]; }
+# How many show. A tag is a reminder's; Android adds one of its own over several
+shown() { adb shell dumpsys notification --noredact | grep -oE "NotificationRecord\(0x[0-9a-f]+: pkg=$app .*tag=[0-9a-f]{16}\b" | sort -u | wc -l; }
+show() { [ "$(shown)" = "$1" ]; }
+clock_is() { adb shell su 0 date "@$(TZ=$zone date -d "$day $1" +%s)" >/dev/null; }
+in_zone() {
+  adb shell su 0 cmd alarm set-timezone "$1" >/dev/null
+  [ "$(adb shell getprop persist.sys.timezone | tr -d '\r')" = "$1" ] || fail "the phone's time zone isn't $1"
+}
+close_app() {
+  adb shell input keyevent KEYCODE_HOME
+  until_so 30 "the app to go behind" behind
+  until_so 60 "the app to be closed" closed_now
+}
+closed_now() { adb shell am kill $app; gone; }
+
+begin
+[ "$(adb shell su 0 id -u | tr -d '\r')" = 0 ] || fail "this phone's shell can't be root"
+adb shell svc power stayon true
+adb shell settings put system screen_off_timeout 1800000
+adb shell settings put global auto_time 0
+adb shell settings put global auto_time_zone 0
+adb shell "rm -rf /sdcard/Download/*"
+from=$(mktemp)
+sed -nE "s/^ +'([A-Za-z0-9+\/=]+)';?$/\1/p" integration_test/reminders_backup.dart | base64 -d > "$from"
+adb push "$from" /sdcard/Download/$file >/dev/null
+rm "$from"
+until_so 120 "a PIN, without Android's own lock screen" has_pin
+in_zone $zone
+day=$(date -d "$(adb shell date +%Y-%m-%d | tr -d '\r') + 1 day" +%Y-%m-%d)
+clock_is 07:57:30
+limit=300 adb install "$apk"
+
+step "A backup with reminders"
+tap_icon
+until_so 90 "the welcome" ask_welcome
+to_picker
+until_so 120 "$file to be picked" tap_file "$file"
+until_so 90 "Ada, the first of them" says "$home" Ada
+until_so 60 "two alarms for each reminder" all_set
+echo "Reminders set: $(kept)"
+adb shell pm grant $app android.permission.POST_NOTIFICATIONS
+close_app
+show 0 || fail "a reminder shows before its time"
+ready_before=$(readies)
+
+step "The one of 8:00, with the app closed"
+until_so 900 "the reminder of 8:00" show 1
+late=$(($(adb shell date +%s | tr -d '\r') - $(TZ=$zone date -d "$day 08:00" +%s)))
+[ $late -ge 0 ] || fail "it came before 8:00"
+echo "The reminder of 8:00 came within $late s of it" | tee -a "$summary"
+[ "$(readies)" = "$ready_before" ] || fail "the records were opened for it"
+
+step "On the locked phone"
+adb shell settings put secure lock_screen_show_notifications 1
+adb shell settings put secure lock_screen_allow_private_notifications 0
+adb shell input keyevent KEYCODE_SLEEP
+sleep 8
+adb shell input keyevent KEYCODE_WAKEUP
+without_name() { look; grep -qE '"Sanguity: a dose is due"' "$screen"; }
+until_so 30 "the reminder on the locked phone" without_name
+picture locked-phone
+lacks "$screen" -w Ben || fail "the locked phone shows the name"
+phone_opened() {
+  adb shell wm dismiss-keyguard
+  sleep 2
+  no_lock_screen && return
+  adb shell input text $pin
+  adb shell input keyevent KEYCODE_ENTER
+  sleep 2
+  no_lock_screen
+}
+until_so 60 "the phone to be unlocked" phone_opened
+
+step "A tap on it"
+adb shell cmd statusbar expand-notifications
+until_so 60 "the reminder, with the name" tap '"Sanguity: a dose is due for Ben"'
+until_so 90 "Android to ask for the PIN" asks_pin
+adb shell input keyevent KEYCODE_BACK
+until_so 30 "the lock" says "Sanguity is locked" Unlock
+lacks "$screen" -wE "Ada|Ben|Medications" || fail "locked, and yet a screen reader gets whose it is"
+press '"Unlock"'
+type_pin
+on_screen "whose it is" Medications Ben
+until_so 30 "it to be gone" show 0
+
+step "Another app can't choose what's opened"
+close_app
+adb shell am force-stop $app
+until_so 30 "no alarms, as Android forgets them with a stop" none_set
+adb shell am start -n $app/.MainActivity -a $app.OPEN.0123456789abcdef -d "sanguity:/x" >/dev/null
+type_pin
+on_screen "as at any opening" "$home" Ben
+until_so 60 "the reminders to be set again" all_set
+
+step "Another time zone"
+close_app
+in_zone Asia/Tokyo
+sleep 5
+until_so 60 "the reminders to be set still" all_set
+in_zone $zone
+
+step "Restarted, and never opened"
+adb shell locksettings clear --old $pin
+clock_is 09:50
+kill "$logging" 2>/dev/null || true
+adb reboot
+limit=300 adb wait-for-device
+started() { [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; }
+until_so 300 "the phone to start" started
+follow_log
+until_so 120 "the phone to be done starting" settled
+until_so 120 "the reminders to be set again" all_set
+show 0 || fail "a reminder shows before its time"
+ready_before=$(readies)
+clock_is 10:10:30
+until_so 120 "the reminder of 10:00" show 1
+
+step "Updated, and never opened"
+limit=300 adb install -r "$apk"
+until_so 120 "the reminders to be set again" all_set
+before=$(shown)   # Android may take the other one away with the old version
+clock_is 12:10:30
+until_so 120 "the reminder of 12:00" show $((before + 1))
+[ "$(readies)" = "$ready_before" ] || fail "the records were opened for them"
+adb shell cmd statusbar expand-notifications
+sleep 2
+picture in-the-shade
+
+step "The phone's log"
+no_crash
+lacks "$log" -iE "is due for|fictionamide" || fail "the log has a reminder's words"
+echo OK

@@ -8,10 +8,16 @@ import 'dart:ui' show ImageByteFormat;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
+import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/main.dart';
 import 'package:sanguity_app/phone/phone.dart';
+import 'package:sanguity_app/reminders.dart';
+import 'package:sanguity_app/screens/page.dart';
+import 'package:sanguity_app/screens/reminders.dart';
 
 import 'fake_asker.dart';
+import 'fake_channel.dart';
+import 'fake_reminder_phone.dart';
 import 'fake_world.dart';
 import 'small_phone.dart';
 
@@ -52,6 +58,34 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// What stands on top of Medications, on a page of its own.
+  Future<void> reminders(WidgetTester tester, Allowed allowed, {bool asks = false}) async {
+    final channel = FakeChannel(), engine = Engine(channel);
+    channel.ready();
+    final theirs = Reminders(FakeReminderPhone()..answer = allowed)..opened(engine);
+    await tester.pumpWidget(
+      alone(
+        Scaffold(
+          body: SafeArea(
+            child: TabBody('Medications', children: [const Heading('Medications'), ReminderNotes(theirs)]),
+          ),
+        ),
+      ),
+    );
+    channel.answer(
+      channel.sent.last.$1['id'],
+      200,
+      answerOf(
+        [due('a', '2099-01-01T08:00:00Z')],
+        ['Not every reminder for Ben could be worked out. Open Medications to check the schedule.'],
+      ),
+    );
+    await tester.pumpAndSettle();
+    if (asks) await tap(tester, 'Allow reminders');
+    theirs.dispose();
+    engine.close();
+  }
+
   final screens = <String, Future<void> Function(WidgetTester)>{
     'welcome': open,
     'welcome-refused': (tester) async {
@@ -75,6 +109,9 @@ void main() {
       await tester.tap(find.text('Ada').first);
       await tester.pumpAndSettle();
     },
+    'reminders-no': (tester) => reminders(tester, Allowed.no),
+    'reminders-not-asked': (tester) => reminders(tester, Allowed.notAsked),
+    'reminders-question': (tester) => reminders(tester, Allowed.notAsked, asks: true),
     'labs': (tester) async {
       await open(tester, names: ['Ben']);
       await tap(tester, 'Labs');

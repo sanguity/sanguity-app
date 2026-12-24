@@ -1,0 +1,322 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/widgets.dart';
+import 'package:sanguity_app/engine/engine.dart';
+import 'package:sanguity_app/reminders.dart';
+
+import 'fake_asker.dart';
+import 'fake_channel.dart';
+import 'fake_reminder_phone.dart';
+
+void main() {
+  final messenger = TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
+  late FakeReminderPhone phone;
+  late FakeChannel channel;
+  late Engine engine;
+  late Reminders reminders;
+  const one = '2026-12-12T01:00:00Z', two = '2026-12-12T13:00:00Z';
+
+  FakeChannel openChannel() => FakeChannel()
+    ..say({'event': 'loaded', 'records': true, 'restored': false, 'open': true})
+    ..say({'event': 'ready', 'engine': 'abc'});
+
+  setUp(() async {
+    await appIs(AppLifecycleState.resumed);
+    phone = FakeReminderPhone();
+    engine = Engine(channel = openChannel());
+    reminders = Reminders(phone, now: () => DateTime.utc(2026, 12, 11, 17));
+    addTearDown(() {
+      reminders.dispose();
+      engine.close();
+    });
+  });
+
+  /// What was asked and not yet answered.
+  int asked() => channel.sent.length;
+
+  /// The engine's next answer.
+  Future<void> answers(Object? body, {int status = 200}) async {
+    await pumpEventQueue();
+    channel.answer(channel.sent.last.$1['id'], status, body);
+    await pumpEventQueue();
+  }
+
+  Future<void> opens(Object? body) async {
+    reminders.opened(engine);
+    await answers(body);
+  }
+
+  test('the records open: the engine is asked, and the phone gets each as it is', () async {
+    await opens(answerOf([due('a', one), due('b', two, name: 'Ada', profile: 2), due('c', two, profile: null)]));
+    expect(channel.sent.single.$1, containsPair('path', '/api/phone/reminders'));
+    final (:all, :everyones, :of) = phone.told.single;
+    expect(
+      [for (final it in all) (it.id, it.at, it.said, it.profile)],
+      [
+        ('a', DateTime.utc(2026, 12, 12, 1), 'Sanguity: a dose is due for Ben', 1),
+        ('b', DateTime.utc(2026, 12, 12, 13), 'Sanguity: a dose is due for Ada', 2),
+        ('c', DateTime.utc(2026, 12, 12, 13), 'Sanguity: a dose is due for Ben', null),
+      ],
+    );
+    expect([everyones, of], [false, <int>{}]);
+  });
+
+  test('an answer with none takes them all away; an error, or one that is odd as a whole, touches nothing', () async {
+    await opens(answerOf([due('a', one)], ['Not every reminder for Ben could be worked out.']));
+    expect(phone.last, ['a']);
+    for (final (body, status) in <(Object?, int)>[
+      ({'detail': brokeSaid}, 500),
+      (null, 200),
+      ([], 200),
+      ({'reminders': <Object>[]}, 200),
+      ({'reminders': 'none', 'notices': <Object>[]}, 200),
+      (
+        answerOf([
+          {'id': 'a'},
+        ]),
+        200,
+      ),
+    ]) {
+      reminders.changed();
+      await answers(body, status: status);
+      expect([phone.told.length, reminders.notices.length], [1, 1], reason: '$body');
+    }
+    reminders.changed();
+    await answers(answerOf([]));
+    expect([phone.told.length, phone.last, reminders.notices], [2, isEmpty, isEmpty]);
+  });
+
+  test('what is odd in an answer is left out, or cut', () async {
+    await opens(
+      answerOf(
+        [
+          due('past', '2026-12-11T16:59:59Z'),
+          due('now', '2026-12-11T17:00:00Z'),
+          due('no day', '2026-02-30T01:00:00Z'),
+          due('local', '2027-01-01T01:00:00'),
+          due('words', 'tomorrow'),
+          due('', one),
+          due('a/b', one),
+          {...due('whose', one), 'profile': '1'},
+          {...due('silent', one), 'said': ' '},
+          {'id': 'half', 'at': one},
+          null,
+          'one',
+          due('late', two),
+          {...due('long', one), 'said': '🌻' * 300},
+          due('late', one),
+        ],
+        ['Said.', 3],
+      ),
+    );
+    expect(phone.last, ['long', 'late']);
+    expect(phone.told.single.all.first.said, '🌻' * 200);
+    expect(reminders.notices, ['Said.']);
+  });
+
+  test('never more than 64: the next ones', () async {
+    final all = [
+      for (var n = 0; n < 99; n++) due('n$n', DateTime.utc(2027, 1, 1, n).toIso8601String().replaceFirst('.000', '')),
+    ];
+    await opens(answerOf([...all.reversed]));
+    expect(phone.last, [for (var n = 0; n < 64; n++) 'n$n']);
+  });
+
+  test('set again when the app is left and returned to, and when the clock or its zone is another', () async {
+    await opens(answerOf([due('a', one)]));
+    for (final occasion in <FutureOr<void> Function()>[
+      () => appIs(AppLifecycleState.paused),
+      () => appIs(AppLifecycleState.resumed),
+      () => phone.clock(),
+      () => reminders.changed(),
+      () => reminders.opened(engine),
+    ]) {
+      final before = (asked(), phone.told.length);
+      await occasion();
+      await answers(answerOf([due('a', one)]));
+      expect((asked(), phone.told.length), (before.$1 + 1, before.$2 + 1));
+    }
+  });
+
+  test('one at a time; what changes meanwhile is asked for once more, after it', () async {
+    phone.takes = Completer();
+    await opens(answerOf([due('a', one)]));
+    reminders
+      ..changed(profile: 1)
+      ..changed(profile: 2)
+      ..changed(profile: 2);
+    await pumpEventQueue();
+    expect([asked(), phone.told.length], [1, 1]);
+    phone.takes!.complete();
+    phone.takes = null;
+    await answers(answerOf([]));
+    expect(
+      [asked(), phone.told.length, phone.told.last.of],
+      [
+        2,
+        2,
+        {1, 2},
+      ],
+    );
+    reminders.changed(); // while the engine is still answering
+    await pumpEventQueue();
+    reminders.changed(profile: 3);
+    await answers(answerOf([]));
+    await answers(answerOf([]));
+    expect([for (final it in phone.told.skip(2)) (it.everyones, it.of.join())], [(true, ''), (false, '3')]);
+  });
+
+  test('whose dose was logged is told until the phone has heard it', () async {
+    await opens(answerOf([due('a', one)]));
+    reminders.changed(profile: 1);
+    await answers({'detail': brokeSaid}, status: 500);
+    phone.fails = true;
+    phone.clock();
+    await answers(answerOf([]));
+    phone.fails = false;
+    phone.clock();
+    await answers(answerOf([]));
+    phone.clock();
+    await answers(answerOf([]));
+    expect(
+      [for (final it in phone.told.skip(1)) it.of],
+      [
+        {1},
+        {1},
+        <int>{},
+      ],
+    );
+  });
+
+  test('closed records: nothing is asked, what is set stays, and an answer still to come sets nothing', () async {
+    await opens(answerOf([due('a', one)]));
+    reminders.changed();
+    await pumpEventQueue();
+    reminders.closed();
+    await answers(answerOf([]));
+    reminders.changed();
+    await pumpEventQueue();
+    expect([asked(), phone.told.length], [2, 1]);
+  });
+
+  test('other records: all goes at once, also while the engine never answers', () async {
+    await opens(answerOf([due('a', one)], ['Said.']));
+    reminders.changed();
+    await pumpEventQueue();
+    reminders.closed();
+    await reminders.clear();
+    expect([phone.last, phone.told.last.everyones, reminders.notices], [isEmpty, true, isEmpty]);
+    // One that the phone didn't hear of comes before the next answer
+    phone.fails = true;
+    await reminders.clear();
+    phone.fails = false;
+    final before = phone.told.length;
+    reminders.opened(engine);
+    await answers(answerOf([due('b', one)]));
+    expect([for (final it in phone.told.skip(before)) it.all.length], [0, 1]);
+  });
+
+  testWidgets('a phone that never says it has set them: after 20 seconds the next occasion tries again', (
+    tester,
+  ) async {
+    phone.takes = Completer();
+    // Their own, in this test's time
+    reminders.dispose();
+    engine.close();
+    engine = Engine(channel = openChannel());
+    reminders = Reminders(phone, now: () => DateTime.utc(2026, 12, 11, 17));
+    await tester.pump();
+    reminders.opened(engine);
+    await tester.pump();
+    channel.answer(channel.sent.last.$1['id'], 200, answerOf([due('a', one)]));
+    await tester.pump();
+    reminders.changed();
+    await tester.pump(const Duration(milliseconds: 19900));
+    expect([asked(), phone.told.length], [1, 1]);
+    phone.takes = null;
+    await tester.pump(const Duration(milliseconds: 200));
+    channel.answer(channel.sent.last.$1['id'], 200, answerOf([due('a', one)]));
+    await tester.pump();
+    expect([asked(), phone.told.length], [2, 2]);
+  });
+
+  test('leave: said to be missing only where there are doses to remind of; given, they are set again', () async {
+    phone.answer = Allowed.no;
+    await opens(answerOf([due('backup', one, profile: null)]));
+    expect([reminders.blocked, reminders.saysSomething], [null, false]);
+    reminders.changed();
+    await answers(answerOf([due('a', one)]));
+    expect([reminders.blocked, reminders.saysSomething], [Allowed.no, true]);
+    final before = phone.told.length;
+    await appIs(AppLifecycleState.paused);
+    phone.answer = Allowed.yes; // in the phone's settings
+    await appIs(AppLifecycleState.resumed);
+    await answers(answerOf([due('a', one)]));
+    expect([reminders.blocked, phone.told.length > before], [null, true]);
+  });
+
+  group('the real phone', () {
+    const name = MethodChannel('sanguity/reminders');
+    final calls = <MethodCall>[];
+    void says(Object? Function(MethodCall) answer) {
+      calls.clear();
+      messenger.setMockMethodCallHandler(name, (call) async {
+        calls.add(call);
+        return answer(call);
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(name, null));
+    }
+
+    const real = RealReminderPhone();
+
+    test('they are handed over as numbers and words', () async {
+      says((_) => null);
+      await real.set(
+        [
+          Reminder('a', DateTime.utc(2026, 12, 12, 1), 'Said.', 3),
+          Reminder('b', DateTime.utc(2026, 12, 12, 1), 'Said.', null),
+        ],
+        of: {3},
+      );
+      expect(calls.single.arguments, {
+        'reminders': [
+          {'id': 'a', 'at': 1797037200000, 'said': 'Said.', 'profile': 3},
+          {'id': 'b', 'at': 1797037200000, 'said': 'Said.'},
+        ],
+        'everyones': false,
+        'of': [3],
+      });
+    });
+
+    test('a tap, none, and what the phone says of the leave', () async {
+      says((_) => {'profile': 3});
+      expect(await real.takeTap(), (profile: 3));
+      says((_) => {'profile': null});
+      expect(await real.takeTap(), (profile: null));
+      says((_) => null);
+      expect(await real.takeTap(), isNull);
+      for (final allowed in Allowed.values) {
+        says((_) => allowed.name);
+        expect([await real.allowed(), await real.ask()], [allowed, allowed]);
+      }
+      expect(calls.last.arguments, {'quietly': false});
+    });
+
+    test('a phone that fails, or has no such side, breaks nothing', () async {
+      for (final broken in [true, false]) {
+        if (broken) says((_) => throw PlatformException(code: 'failed'));
+        if (!broken) messenger.setMockMethodCallHandler(name, null);
+        final engine = Engine(channel = openChannel());
+        final theirs = Reminders(real, now: () => DateTime.utc(2026))..opened(engine);
+        await answers(answerOf([due('a', one)]));
+        await theirs.ask();
+        await theirs.openSettings();
+        expect([theirs.tap, theirs.blocked], [null, null]);
+        theirs.dispose();
+        engine.close();
+      }
+    });
+  });
+}

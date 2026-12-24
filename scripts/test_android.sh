@@ -27,6 +27,7 @@ in_the_app() {
 }
 in_the_app phone_test
 in_the_app first_opening_test
+in_the_app reminders_test
 
 echo "== The release app"
 adb uninstall $app >/dev/null 2>&1 || true   # the test's build is another app to Android: another key

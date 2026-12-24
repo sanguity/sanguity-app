@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:path_provider/path_provider.dart';
 import 'package:serious_python/bridge.dart';
 
@@ -13,6 +13,7 @@ import 'lock/lock_screen.dart';
 import 'look.dart';
 import 'opening.dart';
 import 'phone/phone.dart';
+import 'reminders.dart';
 import 'screens/backup_screen.dart';
 import 'screens/couldnt_open_screen.dart';
 import 'screens/frame.dart';
@@ -73,6 +74,7 @@ class SanguityApp extends StatefulWidget {
     required this.folder,
     required this.cache,
     this.newProcess = false,
+    this.reminders = const RealReminderPhone(),
   });
 
   /// Called once, and again for each new try; the engine is closed first, and with the app's screen.
@@ -93,13 +95,17 @@ class SanguityApp extends StatefulWidget {
   /// the screen and keep the process.
   final bool newProcess;
 
+  /// What shows the reminders.
+  final ReminderPhone reminders;
+
   @override
   State<SanguityApp> createState() => _SanguityAppState();
 }
 
 class _SanguityAppState extends State<SanguityApp> {
-  late final _opening = Opening(widget.open, widget.phone, widget.lock);
+  late final _opening = Opening(widget.open, widget.phone, widget.lock, broughtBack: () => _reminders.clear());
   late final _last = LastProfile(File('${widget.folder}/profile.json'));
+  late final Reminders _reminders;
   final _place = Place();
   final _pages = OpenPages();
   bool _backupAsked = false;
@@ -111,10 +117,52 @@ class _SanguityAppState extends State<SanguityApp> {
     // Left by a run that ended. Here, as some screens come without the engine's start, which deletes it too, and as a file
     // can only be picked once Python runs
     if (widget.newProcess) _deleteCopy();
+    _opening.addListener(_closePages);
+    _reminders = Reminders(widget.reminders); // after the opening, as it says
     _opening
-      ..addListener(_closePages)
+      ..addListener(_remind)
       ..begin();
+    _reminders.addListener(_openTapped);
+    widget.lock.addListener(_openTapped);
   }
+
+  /// The reminders are the open records'. Where there are none they go; where they only can't be opened they stay.
+  void _remind() {
+    switch (_opening.stage) {
+      case Home():
+        _reminders.opened(_opening.engine!);
+        unawaited(_openTapped());
+      case Welcome():
+        _reminders.closed();
+        unawaited(_reminders.clear());
+        _reminders.dropTap();
+      case StillOpening():
+        _reminders.closed();
+      case NoKey() || KeyUnread() || CouldntOpen():
+        _reminders.closed();
+        _reminders.dropTap();
+    }
+  }
+
+  /// A reminder was tapped: once the records are open and unlocked, the Medications of whose dose it is, or Backups. The
+  /// number counts only if these records have it.
+  Future<void> _openTapped() async {
+    final tap = _reminders.tap;
+    if (tap == null || widget.lock.state != LockState.open || _opening.stage is! Home) return;
+    _reminders.dropTap();
+    if (!_has(tap) || !await _pages.closeAll() || !mounted || !_has(tap)) return;
+    if (tap.profile case final id?) {
+      _last.choose(id);
+      _place.show(FrameTab.meds);
+    } else {
+      _place.open(MorePage.backups);
+    }
+  }
+
+  bool _has(Tap tap) => switch (_opening.stage) {
+    Home(:final profiles) => tap.profile == null || profiles.any((profile) => profile.id == tap.profile),
+    _ => false,
+  };
 
   List<Profile> _people = const []; // as last told
   bool _areOpen = false; // their records
@@ -128,6 +176,7 @@ class _SanguityAppState extends State<SanguityApp> {
     final there = {for (final profile in _people) profile.person};
     final lost =
         wereOpen && _pages.keepOnly(_areOpen ? _people : const [], before: before, whose: Frame.whose(before, _last));
+    if (_areOpen && before.any((profile) => !there.contains(profile.person))) _reminders.changed();
     if (!before.any((profile) => there.contains(profile.person))) {
       _last.forget();
       _place.startAfresh();
@@ -149,6 +198,8 @@ class _SanguityAppState extends State<SanguityApp> {
 
   @override
   void dispose() {
+    widget.lock.removeListener(_openTapped);
+    _reminders.dispose();
     _opening.dispose();
     _place.dispose();
     _last.dispose();

@@ -22,6 +22,11 @@ if they add one. It says at its top when a backup counts as saved, and how long 
 `lib/look.dart` has the look: every colour, size of text and corner. `lib/screens/frame.dart` is what's around the records:
 whose they are, and the five tabs. `uv run scripts/make_look.py` makes the icons, the launcher's too, from `assets/icons/`.
 
+`lib/reminders.dart` has the phone remind of a dose that's due, or of a backup, by itself and with the app closed. The engine
+says which and when; the phone's side is `PhoneReminders`, in Kotlin and in Swift. A reminder says whose dose it is and never
+which. Android brings one up to ten minutes late, or up to an hour late when the phone has lain unused for long: exact alarms
+would need a permission of their own.
+
 It opens with the phone's own lock, and locks again after it was away for a while (`lib/lock/`).
 
 So three things guard the records:
@@ -36,7 +41,8 @@ So three things guard the records:
   reset it. Without the file nothing brings the records back from a lost phone.
 
 Android 9 and up, iOS 15 and up. The Android app people install has no internet permission, only the two for the phone's
-lock, and keeps its data out of Android's backups and its transfers to a new phone; `scripts/check_apk.sh <apk>` checks
+lock, one to show reminders, which Android 13 and up asks about once the first is turned on, and one to hear of a restart and
+set them again. It keeps its data out of Android's backups and its transfers to a new phone; `scripts/check_apk.sh <apk>` checks
 all of that.
 
 ## Building it
@@ -69,6 +75,7 @@ Every pull request also builds both apps on GitHub and runs them on a simulated 
 # Not on your own phone: they remove the app and its records
 bash scripts/test_android.sh build/app/outputs/flutter-apk/app-x86_64-release.apk
 bash scripts/test_android_backup.sh build/app/outputs/flutter-apk/app-x86_64-release.apk   # sets a PIN, moves the clock
+bash scripts/test_android_reminders.sh build/app/outputs/flutter-apk/app-x86_64-release.apk   # the same, and restarts it
 bash scripts/test_iphone.sh                                                                # on a Mac
 ```
 
@@ -77,6 +84,10 @@ backup through Android's own file sheets, everything wiped and brought back, and
 file cut short is refused as damaged isn't tried on a phone, only in the engine's own tests. The script needs an emulator
 without Google Play. For another Android, 9 for example:
 `gh workflow run check.yml --ref <branch> -f api-level=28`.
+
+`test_android_reminders.sh` waits for a real reminder with the app closed, looks at the locked phone, taps the reminder, and
+restarts the phone and updates the app without opening it. On the iPhone only the phone's own side is tried, in `phone_test.dart`:
+that a reminder comes at its moment, and that it's taken away. Tapping one there, and the question for leave, are for people.
 
 On the iPhone nothing can tap the system's own screens, so two parts of the app are replaced there, in the tests' code only:
 the file sheets by a copy to and from the app's folder, and the lock's prompt by a yes. The lock itself is in the pictures the

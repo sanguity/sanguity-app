@@ -66,6 +66,10 @@ class World extends FakePhone with FakeBackups {
   /// The time zones the phone and Python have.
   String zone = 'America/New_York', pythonsZone = 'America/New_York';
 
+  /// What the engine says of the reminders, and how often it was asked. (Not in [log], as it's asked beside everything.)
+  (int, Object?) reminders = (200, const {'reminders': <Object>[], 'notices': <Object>[]});
+  int remindersAsked = 0;
+
   /// More files than the profiles', so the engine says there may be records.
   bool leftovers = false;
 
@@ -153,6 +157,10 @@ class World extends FakePhone with FakeBackups {
 
   Future<(int, Object?)> _answer(_WorldChannel screen, String method, String path, Object? asked) async {
     final post = method == 'POST';
+    if (path == '/api/phone/reminders') {
+      remindersAsked++;
+      return openKey == null ? (500, {'detail': brokeSaid}) : reminders;
+    }
     await step('$path${post ? '' : '?'}');
     switch (path) {
       case '/host/open':

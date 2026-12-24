@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The channel's name in Android's settings. -->
+    <string name="reminders">Reminders</string>
+    <!-- What a locked phone shows in place of a reminder's own words, which have a name. -->
+    <string name="reminder_dose">Sanguity: a dose is due</string>
+    <string name="reminder_backup">Sanguity: it\'s time to save a backup</string>
+</resources>

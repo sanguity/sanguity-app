@@ -12,7 +12,6 @@ cd "$(dirname "$0")/.."
 # shellcheck source=scripts/android.sh
 source scripts/android.sh
 name=Ben              # adb can't type an accent
-pin=1234
 password=snorvik47quelbast83dromple   # words that no line of Android's own has
 secret=$(sed -E 's/[0-9]+/|/g' <<<"$password")
 home="Records kept on this phone"
@@ -21,57 +20,8 @@ only_with="New backups open only with your password."
 kept=/data/data/$app/files/sanguity          # the engine's folders
 key=/data/data/$app/no_backup/data-key       # the key to them, wrapped
 
-step() { echo; echo "== $*"; }
-picture() { adb exec-out screencap -p > "$out/$1.png"; }
-# mentions <pattern...>: whether the screen has them all
-mentions() {
-  look
-  local pattern; for pattern in "$@"; do grep -qE "$pattern" "$screen" || return 1; done
-}
-keyboard_up() { local now; now=$(adb shell dumpsys input_method) && grep -q 'mInputShown=true' <<<"$now"; }
-# (Back would leave the page if no keyboard were up)
-hide_keyboard() {
-  keyboard_up || return 0
-  adb shell input keyevent KEYCODE_BACK
-  sleep 1
-}
-# press <pattern>: taps it once it's on the screen, further down the page too
-press() { until_so 60 "$1 on the screen" press_now "$1"; }
-press_now() {
-  tap "$1" && return
-  if keyboard_up; then hide_keyboard; else adb shell input swipe 500 1500 500 900 300; fi
-  return 1
-}
-# type_in <which field> <text without spaces>: the text is never said, not even by an adb that hangs
-type_in() {
-  until_so 30 "text field $1" tap 'class="android.widget.EditText"' "$1"
-  sleep 1
-  adb shell input text "$2" 2>/dev/null || fail "couldn't type in text field $1"
-}
-
 # ---------------------------------------------------------------- the lock
 
-# The phone's own, where the PIN goes: a field, or, in Android 17, only keys under the words the app gives it. Never one of
-# the app's own parts, whose fields for a password look the same
-prompt='password="true"|"Unlock Sanguity"'
-# on_theirs <pattern>: whether a part of the screen that isn't the app's had it at the last look
-on_theirs() { grep -vF "package=\"$app\"" "$screen" | grep -E "$1" >/dev/null; }
-asks_pin() { look; on_theirs "$prompt"; }
-no_prompt() { look; [ -s "$screen" ] && ! on_theirs "$prompt"; }
-pin_goes_in() { look; on_theirs 'password="true"|(text|content-desc)="1"'; }
-type_pin() {
-  local digit
-  until_so 60 "Android to ask for the PIN" asks_pin
-  until_so 30 "a field or keys for the PIN" pin_goes_in
-  sleep 1
-  if on_theirs 'password="true"'; then
-    adb shell input text $pin
-    adb shell input keyevent KEYCODE_ENTER
-  else
-    for digit in $(fold -w1 <<<$pin) Enter; do until_so 30 "the PIN's key $digit" tap "(text|content-desc)=\"$digit\""; done
-  fi
-  until_so 30 "Android's prompt to go" no_prompt
-}
 # Locked, as a screen reader gets it: Android's prompt is cancelled, as only the window in front is read
 cancel() {
   if asks_pin; then adb shell input keyevent KEYCODE_BACK; sleep 1; return 1; fi
@@ -97,8 +47,6 @@ stop() {
 
 # ---------------------------------------------------------------- Android's own sheets
 
-in_sheet() { mentions 'package="[^"]*documentsui"'; }
-no_sheet() { look; [ -s "$screen" ] && ! grep -qE 'package="[^"]*documentsui"' "$screen"; }
 remove_task() {
   local id
   id=$(adb shell am stack list | tr -d '\r' | awk -v app="$app/" '/(Stack|Task) id=/ {split($2, part, "="); id = part[2]} index($0, app) {print id}')
@@ -108,30 +56,6 @@ remove_task() {
 files() { adb shell "cd /sdcard/Download && stat -c '%s %n' * 2>/dev/null || true" | tr -d '\r'; }
 same_files() { [ "$(files)" = "$1" ]; }
 save_button='resource-id="android:id/button1"[^>]*enabled="true"'
-# Where <file> is in the picker, once it's in the same place twice, so that no list moves under the tap: $x and $y
-find_file() {
-  local was
-  if ! find_part "text=\"$1\""; then
-    tap 'text="Downloads"' || tap 'content-desc="Show roots"' || true
-    sleep 1
-    return 1
-  fi
-  was="$x $y"
-  find_part "text=\"$1\"" && [ "$x $y" = "$was" ]
-}
-# Only a picker that goes has taken the tap. One that stays is tapped again, but not before it had time to go: a second tap
-# would land in the app. $from is the phone's own time at the last tap
-tap_file() {
-  local n
-  find_file "$1" || return 1
-  from=$(adb shell "date +%s.%N; input tap $x $y" | tr -d '\r')
-  for n in 1 2 3 4 5 6 7 8; do
-    ! no_sheet || return 0
-    sleep 1
-  done
-  echo "The picker is still there, $n looks after the tap"
-  return 1
-}
 # From Home: until Android's save sheet is in front. Where Home doesn't know who can open a new backup, the first tap only
 # makes it say so
 to_sheet() {
@@ -157,13 +81,6 @@ save_there() {
 }
 
 # ---------------------------------------------------------------- bringing a backup back
-
-# From Welcome: one tap, and Android's own picker is there
-to_picker() {
-  press '"I have a backup"'
-  until_so 60 "Android's file picker" in_sheet
-}
-ask_welcome() { says "Welcome to Sanguity" "I have a backup"; }
 
 ended_or_picking() { gone || in_sheet; }
 # The app ended as a phone short on memory does it, the moment <condition> is true after the tap on the file. $x and $y: where
@@ -209,17 +126,6 @@ left_behind() {
   ! there $key || what="$what its key kept,"
   ! there $kept/data/ready.json || what="$what in place but not opened yet,"
   echo "${what:- nothing}"
-}
-
-# An Android that's still starting, whatever it says, brings up its lock screen once there's a PIN, and that covers the app.
-# The PIN is then taken away and set again
-has_pin() {
-  settled || return 1
-  adb shell locksettings set-pin $pin
-  sleep 5
-  if no_lock_screen; then return 0; fi
-  adb shell locksettings clear --old $pin
-  return 1
 }
 
 # ================================================================

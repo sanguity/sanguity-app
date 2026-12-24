@@ -5,10 +5,12 @@
 library;
 
 import 'dart:convert';
+import 'dart:io' show Platform;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:sanguity_app/phone/phone.dart';
+import 'package:sanguity_app/reminders.dart';
 
 const installedAgain = bool.fromEnvironment('INSTALLED_AGAIN');
 
@@ -48,4 +50,31 @@ void main() {
     await phone.keepOutOfBackups();
     await phone.keepOutOfBackups();
   });
+
+  testWidgets('reminders: set in place of the ones before, brought at their moment, and taken away', (tester) async {
+    const reminders = RealReminderPhone();
+    Reminder after(String id, Duration time) =>
+        Reminder(id, DateTime.now().toUtc().add(time), 'Sanguity: a dose is due for Zoë', 1);
+    const far = Duration(days: 2);
+    // Android gives no leave without its question, so none shows there
+    await reminders.ask(quietly: Platform.isIOS);
+    await reminders.set([after('a', far), after('b', far)], everyones: true);
+    expect(await reminders.counts(), (waiting: 2, shown: 0));
+    await reminders.set([after('b', far), after('c', Duration(seconds: Platform.isIOS ? 8 : 0))]);
+    // An iPhone brings it by itself. On Android its alarm may take ten minutes, but one that's due comes as they're set
+    for (var wait = 60; (await reminders.counts()).waiting > 1 && wait > 0; wait--) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+      if (Platform.isAndroid) await reminders.set([after('b', far)]);
+    }
+    expect(await reminders.counts(), (waiting: 1, shown: Platform.isIOS ? 1 : 0));
+    expect(await reminders.takeTap(), isNull);
+    // It has only just come, and stays; until its dose is logged
+    await reminders.set([after('b', far)]);
+    expect((await reminders.counts()).shown, Platform.isIOS ? 1 : 0);
+    await reminders.set([after('b', far)], of: {1});
+    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+    expect(await reminders.counts(), (waiting: 1, shown: 0));
+    await reminders.set(const [], everyones: true);
+    expect(await reminders.counts(), (waiting: 0, shown: 0));
+  }, skip: installedAgain);
 }

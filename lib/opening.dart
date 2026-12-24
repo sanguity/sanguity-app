@@ -83,7 +83,8 @@ class CouldntOpen extends Stage {
 
 class Opening extends ChangeNotifier with WidgetsBindingObserver {
   /// [_openEngine] starts Python, or joins the one that runs. It's called for each try, the last engine closed first.
-  Opening(this._openEngine, this._phone, this._lock) {
+  /// [broughtBack] is waited for as soon as a backup's records have taken the place of what was there.
+  Opening(this._openEngine, this._phone, this._lock, {this._broughtBack}) {
     final binding = WidgetsBinding.instance..addObserver(this);
     _inFront = (binding.lifecycleState ?? AppLifecycleState.resumed) == AppLifecycleState.resumed;
     _lock.addListener(_changed);
@@ -92,6 +93,7 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
   final Engine Function() _openEngine;
   final Phone _phone;
   final Lock _lock;
+  final Future<void> Function()? _broughtBack;
 
   Stage _stage = StillOpening();
   Engine? _engine;
@@ -362,6 +364,7 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
       _show(CouldntOpen(e.said));
       return false;
     }
+    if (!kept) await _broughtBack?.call();
     _people = {};
     _backupKey = keys.first;
     _kept = kept;
