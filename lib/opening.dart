@@ -326,7 +326,8 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
     if (!await _opens(keys)) return null;
     final now = await _phone.readKeys();
     if (now is! KeyThere || now.keys.first != keys.first) {
-      _show(CouldntOpen(failedSaid)); // records made now could never be opened again
+      // Records made now could never be opened again. A phone that didn't say, as a slow one doesn't, may have the key
+      _show(now is KeyUnreadable ? KeyUnread() : CouldntOpen(failedSaid));
       return null;
     }
     var profiles = await _profiles();

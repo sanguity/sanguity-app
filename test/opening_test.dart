@@ -332,10 +332,10 @@ void main() {
       );
     });
 
-    for (final (what, read) in [
-      ('another', KeyThere([other, key])),
-      ('none', KeyNone()),
-      ('one that cannot be read', KeyUnreadable()),
+    for (final (what, read, shown) in [
+      ('another', KeyThere([other, key]), couldnt(failedSaid)),
+      ('none', KeyNone(), couldnt(failedSaid)),
+      ('one that cannot be read', KeyUnreadable(), isA<KeyUnread>()), // a slow phone too
     ]) {
       test('opened, but the phone now has $what: no profile is made', () async {
         world.keys = KeyThere([key]);
@@ -345,8 +345,9 @@ void main() {
           read,
         ]);
         expect(await starts(), isNull);
-        expect(opening.stage, couldnt(failedSaid));
+        expect(opening.stage, shown);
         expect([world.data!.names, keeps()], [isEmpty, 0]);
+        expect(await triesAgain(), isA<Welcome>());
       });
     }
 
