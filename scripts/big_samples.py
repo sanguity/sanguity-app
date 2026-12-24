@@ -94,14 +94,14 @@ def pdf(repository):
 
 
 def scan():
-    """30 pages as the phone's scanner leaves them, each with a comment of its own, so that no two are the same file."""
+    """30 pages as the phone's scanner leaves them, no two of them the same."""
     with open(os.path.join(samples.ROOT, "testdata", "page.jpg"), "rb") as f:
         page = f.read()
     os.makedirs(os.path.join(OUT, "Scan 30 pages"))
-    for n in range(30):
-        words = f"page {n}".encode()
+    table = page.index(b"\xff\xdb") + 4 + 64   # its first table of steps, whose last is the finest
+    for n in range(30):   # each a little different: the same page twice is refused, whatever is noted beside it
         with open(os.path.join(OUT, "Scan 30 pages", str(n)), "wb") as f:
-            f.write(page[:2] + b"\xff\xfe" + (2 + len(words)).to_bytes(2, "big") + words + page[2:])
+            f.write(page[:table] + bytes([1 + (page[table] + n) % 255]) + page[table + 1:])
 
 
 def main(wanted):

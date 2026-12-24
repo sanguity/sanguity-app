@@ -86,7 +86,12 @@ void main() {
     var most = before;
     final looking = Timer.periodic(const Duration(milliseconds: 100), (_) => most = max(most, ProcessInfo.currentRss));
     try {
-      final said = await doses.during(work(), pause: const Duration(milliseconds: 300));
+      final String said;
+      try {
+        said = await doses.during(work(), pause: const Duration(milliseconds: 300));
+      } on EngineRefused catch (e) {
+        fail('$name: ${e.status} ${e.said}'); // its own words don't say
+      }
       final (many, longest, refused) = doses.held();
       int second(DateTime at) => at.millisecondsSinceEpoch ~/ 1000;
       debugPrintSynchronously(
