@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/document_copy.dart';
-import 'package:sanguity_app/documents.dart';
 import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/phone/phone.dart';
 
@@ -92,11 +91,22 @@ void main() {
   });
 
   testWidgets('a damaged one: why, and no button that could only fail', (tester) async {
-    expect(answeredDocument('clinic.damaged')['said'], damagedSaid);
+    final damagedSaid = answeredDocument('clinic.damaged')['said'] as String;
     final id = documentOf('clinic', 'Document');
     await openDocuments(tester, ['clinic'], as: () => documents.now('GET documents/$id', 'clinic.damaged'));
     await tester.openOne('Document');
     expect([there(damagedSaid), save.evaluate(), there('Anyone with this file can read it.')], [true, isEmpty, false]);
+  });
+
+  testWidgets('whether it can be saved is the engine\'s to say, whatever else it says', (tester) async {
+    final id = documentOf('clinic', 'After-visit page');
+    recordedDocuments['unsaved'] = {
+      'status': 200,
+      'answer': {...answeredDocument('clinic.After-visit page'), 'saves': false},
+    };
+    await openDocuments(tester, ['clinic'], as: () => documents.now('GET documents/$id', 'unsaved'));
+    await tester.openOne('After-visit page');
+    expect([save.evaluate(), there('Anyone with this file can read it.')], [isEmpty, false]);
   });
 
   testWidgets("one that isn't there any more says so, with nothing to try", (tester) async {
@@ -137,7 +147,14 @@ void main() {
       final phone = await openNotes(tester);
       documents.now(copied, 'clinic.copy.damaged');
       await tester.tapThe(save);
-      expect([there(damagedSaid), phone.paths, documents.times(done)], [true, isEmpty, 1]);
+      expect(
+        [
+          there(recordedDocuments['clinic.copy.damaged']!['answer']['detail'] as String),
+          phone.paths,
+          documents.times(done),
+        ],
+        [true, isEmpty, 1],
+      );
     });
 
     for (final name in ['../profile.json', '', 'a/b']) {
@@ -198,6 +215,35 @@ void main() {
       await tester.drawn();
       expect(there(copyLeftSaid), isTrue);
     });
+
+    testWidgets('the page closed while the sheet is up: it goes at once', (tester) async {
+      final up = Completer<bool>();
+      await openNotes(tester, up: up);
+      await tester.tapThe(save);
+      await tester.back();
+      expect(documents.times(done), 1);
+      up.complete(true);
+      await tester.drawn();
+    });
+
+    for (final (moment, then) in <(String, Future<void> Function(WidgetTester))>[
+      ('the lock', (tester) => tester.locks()),
+      ('the page closing', (tester) => tester.back()),
+    ]) {
+      testWidgets("it couldn't be cleared: that is tried again at $moment", (tester) async {
+        await openNotes(tester);
+        documents.doneFails = 1;
+        await tester.tapThe(save);
+        expect([there(copySavedSaid), documents.times(done)], [true, 1]);
+        await then(tester);
+        await tester.drawn();
+        expect(documents.times(done), 2);
+        if (moment == 'the lock') await tester.unlocks();
+        await tester.pumpWidget(const SizedBox());
+        await tester.drawn();
+        expect(documents.times(done), 2); // it's gone, so nothing more
+      });
+    }
 
     testWidgets('the page closed before it was made: no sheet, and it goes', (tester) async {
       final phone = await openNotes(tester);

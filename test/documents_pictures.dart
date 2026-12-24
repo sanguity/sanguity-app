@@ -57,6 +57,12 @@ final documentsPictures = <String, Future<void> Function(WidgetTester)>{
     await _toPages(tester);
     await tester.tapThe(find.byTooltip('Make page 1 larger'));
   },
+  'documents-larger-below': (tester) async {
+    await _one(tester, 'ben', 'After-visit letter');
+    await _toPages(tester);
+    await tester.tapThe(find.byTooltip('Make page 1 larger'));
+    await tester.down(300);
+  },
   'documents-busy': (tester) async {
     await _one(
       tester,

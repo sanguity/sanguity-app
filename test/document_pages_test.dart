@@ -132,6 +132,23 @@ void main() {
     expect([there('Try again'), pictures.evaluate().isNotEmpty], [false, true]);
   });
 
+  for (final status in [500, 507]) {
+    testWidgets('one that went wrong, $status, can be tried again', (tester) async {
+      await openPages(
+        tester,
+        'ben',
+        'Chest X-ray report',
+        as: () => documents.page = (_, _, _) => (status, {'detail': 'It went wrong.'}),
+      );
+      await to(tester, 'Page 1 of 1');
+      expect(there('It went wrong.'), isTrue);
+      documents.page = null;
+      await tester.tapThe(find.text('Try again'));
+      await tester.drawn();
+      expect([there('It went wrong.'), pictures.evaluate().length], [false, 1]);
+    });
+  }
+
   for (final (what, png) in [
     ('too wide', pagePng(600)),
     ('too high', pagePng(400, 5000)),
@@ -142,7 +159,11 @@ void main() {
       await openPages(tester, 'ben', 'Chest X-ray report', as: () => documents.page = (_, _, _) => (200, png));
       await to(tester, 'Page 1 of 1');
       await tester.drawn();
-      expect([there(notShownSaid), pictures.evaluate(), there('Try again')], [true, isEmpty, false]);
+      expect([there(notShownSaid), pictures.evaluate()], [true, isEmpty]);
+      documents.page = null;
+      await tester.tapThe(find.text('Try again'));
+      await tester.drawn();
+      expect([there(notShownSaid), pictures.evaluate().length], [false, 1]);
     });
   }
 
@@ -259,6 +280,50 @@ void main() {
       expect(there('Page 1 of 3'), isTrue);
     });
 
+    for (final locks in [false, true]) {
+      testWidgets('once known it stays, though the engine forgot it${locks ? ' at the lock' : ''}', (tester) async {
+        final id = documentOf('ben', record);
+        await openPages(tester, 'ben', record);
+        await to(tester, 'Page 3 of 400');
+        double at() => tester
+            .state<ScrollableState>(find.descendant(of: thePage, matching: find.byType(Scrollable)).first)
+            .position
+            .pixels;
+        final before = at();
+        recordedDocuments['forgotten'] = {
+          'status': 200,
+          'answer': {...answeredDocument('ben.$record'), 'pages': null},
+        };
+        documents.now('GET documents/$id', 'forgotten');
+        if (locks) {
+          await tester.locks();
+          await tester.unlocks();
+        } else {
+          await appIs(AppLifecycleState.paused);
+          await appIs(AppLifecycleState.resumed);
+        }
+        await tester.pumpAndSettle();
+        await tester.drawn();
+        expect(documents.times('GET documents/$id'), greaterThan(1));
+        expect([there('Page 3 of 400'), at(), there('Counting the pages…')], [true, before, false]);
+        expect(documents.times('GET documents/$id/pages'), 0);
+      });
+    }
+
+    testWidgets("couldn't be told as something went wrong: the pages stay, and it's tried again", (tester) async {
+      recordedDocuments['wrong'] = {
+        'status': 500,
+        'answer': {'detail': 'It went wrong.'},
+      };
+      await openPages(tester, 'clinic', letter, as: () => documents.now(count, 'wrong'));
+      await to(tester, 'It went wrong.');
+      expect([there('Page 1'), pictures.evaluate().length], [true, 1]);
+      documents.now(count, 'clinic.count');
+      await tester.tapThe(find.text('Try again'));
+      await tester.drawn();
+      expect(there('Page 1 of 3'), isTrue);
+    });
+
     testWidgets("one that opens only with a password: the engine's words, and no pages", (tester) async {
       await openPages(
         tester,
@@ -338,6 +403,41 @@ void main() {
         await tester.tapThe(find.byTooltip('Make page 1 smaller'));
       }
       expect(wide(tester), 328);
+    });
+
+    testWidgets('its number and its buttons stay in sight all the way down, and go with it', (tester) async {
+      await openPages(tester, 'clinic', 'Consent form');
+      await to(tester, 'Page 1 of 3');
+      await tester.drawn();
+      final smaller = find.byTooltip('Make page 1 smaller'),
+          top = tester.getTopLeft(thePage).dy + 4; // its circle is 40 in a target of 48
+      for (var i = 0; i < 3; i++) {
+        await tester.tapThe(find.byTooltip('Make page 1 larger'));
+      }
+      for (var i = 0; i < 6; i++) {
+        await tester.down(200);
+        expect(smaller.hitTestable(), findsOneWidget, reason: 'after ${(i + 1) * 200}');
+        expect(tester.getTopLeft(smaller).dy, closeTo(top, 1));
+        expect(tester.getTopLeft(find.text('Page 1 of 3')).dy, inInclusiveRange(top, top + 48));
+      }
+      // What was in the middle of the screen stays there
+      final middle = tester.getRect(thePage).center;
+      double part() {
+        final its = tester.getRect(pictures.first);
+        return (middle.dy - its.top) / its.height;
+      }
+
+      final before = part();
+      await tester.tap(smaller);
+      await tester.drawn();
+      expect([wide(tester), part()], [984, closeTo(before, .01)]);
+      expect(smaller.hitTestable(), findsOneWidget);
+      for (var i = 0; i < 12 && smaller.hitTestable().evaluate().isNotEmpty; i++) {
+        await tester.down(200);
+      }
+      await tester.down(60);
+      expect(smaller.hitTestable(), findsNothing);
+      expect(tester.getTopLeft(find.byTooltip('Make page 2 larger')).dy, closeTo(top, 1));
     });
 
     testWidgets('with a double tap, where it was tapped, and back', (tester) async {
