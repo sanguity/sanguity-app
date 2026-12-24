@@ -168,10 +168,12 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
     _change = null;
   }
 
-  /// An iPhone gives the key only while it's unlocked and the app is in front.
+  /// An iPhone gives the key only while it's unlocked and the app is in front. The phone may also be in another time zone by
+  /// now: first, before a screen asks the engine for anything. The app's screens hear of a return after this.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _inFront = state == AppLifecycleState.resumed;
+    if (_inFront) _engine?.checkZone();
     _changed();
     if (state != AppLifecycleState.resumed) return;
     _busy ? _cameBack = true : _readAgain();

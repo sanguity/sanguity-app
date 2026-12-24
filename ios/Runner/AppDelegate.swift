@@ -53,6 +53,8 @@ import UIKit
       call.method == "pickToAdd" ? adding.pick(most, answer: answer) : adding.takeSent(most, answer: answer)
     case "stopCopying":
       answer(nil)  // the iPhone copies them itself, before it hands them over
+    case "timeZone":
+      answer(phoneZone())
     case "sinceStart":
       // Not CLOCK_MONOTONIC, which the iPhone works out from the time of day
       answer(Int(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1_000_000))
@@ -64,4 +66,17 @@ import UIKit
       answer(FlutterMethodNotImplemented)
     }
   }
+}
+
+/// The phone's time zone, by the link iOS keeps to its file. Not TimeZone.current, which is TZ's where that's set: the
+/// engine keeps the last zone it got there, so another one would never be seen. It's only for where the link can't be read.
+private func phoneZone() -> String {
+  for link in ["/var/db/timezone/localtime", "/etc/localtime"] {  // an iPhone's, and a simulated one's: the Mac's
+    if let file = try? FileManager.default.destinationOfSymbolicLink(atPath: link),
+      let folder = file.range(of: "zoneinfo/", options: .backwards)
+    {
+      return String(file[folder.upperBound...])
+    }
+  }
+  return TimeZone.current.identifier
 }

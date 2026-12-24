@@ -1,4 +1,5 @@
-/// What only the phone itself can do: keep the key to the records, open its file sheets, tell a time nobody can set.
+/// What only the phone itself can do: keep the key to the records, open its file sheets, tell a time nobody can set, and its
+/// time zone.
 /// The other side is PhoneKey and PhoneFiles, in Kotlin and in Swift.
 library;
 
@@ -278,6 +279,16 @@ class RealPhone implements Phone {
 
   @override
   Future<void> keepOutOfBackups() => _ask<void>('keepOutOfBackups', null, failedSaid, within: _keepOutWithin);
+
+  /// The zone the phone is set to, by its name ("America/New_York"), or null if it doesn't say. Not in [Phone], as only the
+  /// engine asks (engine/bridge.dart).
+  Future<String?> timeZone() async {
+    try {
+      return await _channel.invokeMethod<String>('timeZone').timeout(const Duration(seconds: 5));
+    } catch (_) {
+      return null; // the app opens without it
+    }
+  }
 
   Future<T?> _ask<T>(String what, Object? about, String said, {Duration? within}) async {
     try {

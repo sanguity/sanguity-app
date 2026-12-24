@@ -55,6 +55,27 @@ void main() {
     expect(await phone.readKeys(), isA<KeyUnreadable>());
   });
 
+  test("the phone's time zone, or none, and never an error", () async {
+    answers(() => 'America/New_York');
+    expect(await phone.timeZone(), 'America/New_York');
+    expect(asked.single.method, 'timeZone');
+    answers(() => null);
+    expect(await phone.timeZone(), isNull);
+    answers(broken);
+    expect(await phone.timeZone(), isNull);
+    messenger.setMockMethodCallHandler(channel, null);
+    expect(await phone.timeZone(), isNull);
+  });
+
+  testWidgets('a phone that never says its time zone does not hold the opening up', (tester) async {
+    messenger.setMockMethodCallHandler(channel, (_) => Completer<Object?>().future);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    var done = false;
+    unawaited(phone.timeZone().then((zone) => done = zone == null));
+    await tester.pump(const Duration(seconds: 6));
+    expect(done, isTrue);
+  });
+
   test('keys are handed over whole, and what is no key never is', () async {
     answers(() => null);
     await phone.keepKeys([one, two]);

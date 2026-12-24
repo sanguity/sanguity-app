@@ -93,6 +93,25 @@ void main() {
     expect(channel.closed, isTrue);
   });
 
+  testWidgets("back to the app: a new time zone is the first that Python gets, and the page stays", (tester) async {
+    world.data = Kept(key, ['Ben']);
+    world.keys = KeyThere([key]);
+    await open(tester);
+    expect(whose('Ben'), findsOneWidget);
+    world.log.clear();
+    await away(tester);
+    expect(world.log.where((it) => it.startsWith('zone')), isEmpty);
+    world.zone = 'Asia/Tokyo';
+    world.log.clear();
+    await away(tester);
+    expect(world.log.first, 'zone Asia/Tokyo');
+    expect(world.log.skip(1), contains(startsWith('/api/phone/backup')));
+    expect(world.log.where((it) => it.startsWith('/host/') || it == 'engine'), isEmpty);
+    world.log.clear();
+    await away(tester);
+    expect(world.log.where((it) => it.startsWith('zone')), isEmpty);
+  });
+
   testWidgets('an engine that says nothing for a minute: it says so', (tester) async {
     await tester.pumpWidget(
       SanguityApp(
@@ -1042,5 +1061,23 @@ void main() {
     asker.answer = Asked.yes;
     await tap(tester, 'Unlock');
     expect([world.unsent, world.mosts], [isEmpty, [2 << 30]]);
+  });
+
+  testWidgets('back to the app by a file from another one, in a new time zone: the zone is the first that Python gets', (
+    tester,
+  ) async {
+    world
+      ..data = Kept(key, ['Ben'])
+      ..keys = KeyThere([key]);
+    await open(tester);
+    world
+      ..zone = 'Asia/Tokyo'
+      ..log.clear()
+      ..send(['visits.zip']);
+    await away(tester);
+    expect(world.log.first, 'zone Asia/Tokyo');
+    expect(world.log.where((it) => it.startsWith('zone') || it.startsWith('/host/') || it == 'engine'), hasLength(1));
+    expect([world.unsent, world.mosts], [isEmpty, [2 << 30]]);
+    expect(whose('Ben'), findsOneWidget);
   });
 }

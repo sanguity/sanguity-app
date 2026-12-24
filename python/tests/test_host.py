@@ -1,12 +1,14 @@
 """The host: what it answers, and new screens, over a small made-up engine, which test_opening.py uses too. Fictional names
 only."""
 import asyncio, base64, contextlib, hashlib, io, json, os, queue, sys, threading, time, unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from phone_host import BROKE_SAID, FAILED_SAID   # noqa: E402
 from phone_host.frames import pack, unpack   # noqa: E402
 from phone_host.host import Host   # noqa: E402
+from phone_host.inside import LARGEST   # noqa: E402
 
 WORDS = "Ben's words in /data/ben"   # what an exception says, and nobody may repeat
 WAIT = 10
@@ -14,8 +16,12 @@ KEY, OTHER = b"k" * 32, b"o" * 32   # nobody's
 READY = {"event": "ready", "engine": "made-up"}
 
 
-def loaded(records=False, restored=False, open=False):
-    return {"event": "loaded", "records": records, "restored": restored, "open": open}
+os.environ["TZ"] = "UTC"   # this process's phone's, as phone.py's
+time.tzset()
+
+
+def loaded(records=False, restored=False, open=False, zone="UTC"):
+    return {"event": "loaded", "records": records, "restored": restored, "open": open, "zone": zone}
 
 
 def b64(*keys):
@@ -144,6 +150,66 @@ class Answers(InProcess):
         self.ask(self.ready(answer), 1)
         self.assertEqual(hashlib.sha256(self.hear()[2]).hexdigest(), hashlib.sha256(large).hexdigest())
 
+    def broke(self, id):
+        return 1, self.said(id, 500), json.dumps({"detail": BROKE_SAID}).encode()
+
+    def test_an_answer_over_64_mb_says_so_in_its_place(self):
+        async def answer(body):
+            return bytes(LARGEST + int(body))
+        with contextlib.redirect_stderr(io.StringIO()):
+            host = self.ready(answer)
+            self.ask(host, 1, b"1")
+            port, head, body = self.hear()
+            self.assertEqual((port, head, body[:1000]), self.broke(1))   # not all of it, or a failure would print it
+            self.ask(host, 2, b"0")
+            _, head, body = self.hear()
+        self.assertEqual((head["id"], head["status"], len(body)), (2, 200, 64 * 1024 ** 2))
+
+    def test_an_answer_that_cannot_be_packed_or_sent_says_so_in_its_place(self):   # the screen would wait for ever
+        async def answer(body):
+            return body
+
+        def refuse(do, error):
+            def done(*args):
+                if any(b"Ben" in a for a in args if isinstance(a, bytes)):
+                    raise error(WORDS)
+                return do(*args)
+            return done
+        for part, error in (("pack", MemoryError), ("pack", UnicodeError), ("send", RuntimeError)):
+            with self.subTest(part, error=error), self.assertLogs("phone_host", "ERROR") as log:
+                host = self.ready(answer)
+                with (mock.patch("phone_host.host.pack", refuse(pack, error)) if part == "pack" else
+                      mock.patch.object(host, "_send", refuse(host._send, error))):
+                    self.ask(host, 1, b"Ben's")
+                    self.assertEqual(self.hear(), self.broke(1))
+                    self.ask(host, 2, b"whole")
+                    self.assertEqual(self.hear()[2], b"whole")
+            self.assertNotIn("Ben", "".join(log.output))
+            self.assertIn(error.__name__, "".join(log.output))
+
+    def test_with_nobody_to_send_to_it_is_only_logged(self):
+        async def answer(body):
+            return body
+        host = self.ready(answer)
+        send, tries = host._send, []
+
+        def gone(port, data):
+            tries.append(unpack(data)[0])
+            raise RuntimeError(WORDS)
+        host._send = gone
+        with self.assertLogs("phone_host", "ERROR") as log:
+            self.ask(host, 1)
+            host._soon(host._tell, 1, READY)   # an event has nobody waiting, so there's no word in its place
+            end = time.monotonic() + WAIT
+            while len(tries) < 3 and time.monotonic() < end:
+                time.sleep(0.01)
+            time.sleep(0.1)
+        self.assertCountEqual(tries, [{**self.said(1, 200), "type": "text/plain"}, self.said(1, 500), READY])
+        self.assertNotIn("Ben", "".join(log.output))
+        host._send = send
+        self.ask(host, 2, b"whole")
+        self.assertEqual(self.hear()[2], b"whole")
+
     def test_a_route_that_raises_answers_500(self):
         async def answer(body):
             raise SystemExit(WORDS) if body == b"exit" else ValueError(WORDS)
@@ -216,6 +282,81 @@ class Answers(InProcess):
             for id, path in ((1, "/"), (2, "/host/open"), (3, "/host/restore")):
                 self.ask(host, id, path=path)
                 self.assertEqual(self.hear()[1], self.said(id, 500))
+
+
+class Zones(InProcess):
+    """The phone's time zone, as it changes while the host runs."""
+    def setUp(self):
+        self.addCleanup(time.tzset)
+        self.enterContext(mock.patch.dict(os.environ, TZ="America/New_York"))
+        time.tzset()
+
+    def zone(self, host, name, port=1):
+        host.handle(port, pack({"event": "zone", "name": name}))
+
+    async def day(self, body):
+        return time.strftime("%d", time.localtime(1798173000)).encode()   # 25 December 2026, 04:30 UTC
+
+    def test_the_screen_is_told_that_one_nobody_knows_was_not_set(self):
+        host = self.loaded_in("America/New_York")
+        with self.assertLogs("phone_host", "ERROR") as log:
+            self.zone(host, "Mars/Olympus")
+            self.assertEqual(self.hear(), (1, {"event": "zone", "zone": None}, b""))
+        self.assertNotIn("TZ", os.environ)
+        self.assertNotIn("Mars", "".join(log.output))
+        self.zone(host, "America/New_York")
+        self.assertEqual(self.hear()[1], {"event": "zone", "zone": "America/New_York"})
+
+    def test_the_next_request_goes_by_it_and_the_screen_is_told(self):
+        host = self.host(lambda: Engine(MadeUp(self.day)))
+        self.assertEqual(self.hear()[1], loaded(zone="America/New_York"))
+        self.opens(host, 0)
+        self.answers(1)
+        self.ask(host, 1)
+        self.assertEqual(self.hear()[2], b"24")
+        self.zone(host, "Asia/Tokyo")
+        self.zone(host, "Asia/Tokyo")   # it has that one
+        self.ask(host, 2)
+        for _ in range(2):
+            self.assertEqual(self.hear(), (1, {"event": "zone", "zone": "Asia/Tokyo"}, b""))
+        self.assertEqual(self.hear()[2], b"25")
+        host.restarted({"engine": 2})
+        self.assertEqual(self.hear()[:2], (2, loaded(open=True, zone="Asia/Tokyo")))
+
+    def test_a_request_being_answered_is_answered(self):
+        asked, going = threading.Event(), threading.Event()
+
+        async def answer(body):
+            asked.set()
+            while not going.is_set():
+                await asyncio.sleep(0.01)
+            return await self.day(body)
+        host = self.host(lambda: Engine(MadeUp(answer)))
+        self.hear()
+        self.opens(host, 0)
+        self.answers(1)
+        self.ask(host, 1)
+        self.assertTrue(asked.wait(WAIT))
+        self.zone(host, "Asia/Tokyo")
+        self.assertEqual(self.hear()[1], {"event": "zone", "zone": "Asia/Tokyo"})
+        going.set()
+        self.assertEqual(self.hear(), (1, {"id": 1, "status": 200, "type": "text/plain"}, b"25"))
+        self.assertEqual(host._opening._engine.app.starts, 1)
+
+    def test_only_the_screens_own_port_is_heard(self):
+        host = self.loaded_in("America/New_York")
+        self.zone(host, "Asia/Tokyo", port=2)
+        host.restarted({"engine": 3})
+        self.zone(host, "Asia/Tokyo", port=1)   # the old screen's, on its way
+        self.assertEqual(self.hear()[:2], (3, loaded(zone="America/New_York")))
+        host.stop()
+        self.assertTrue(self.sent.empty())
+        self.assertEqual(os.environ["TZ"], "America/New_York")
+
+    def loaded_in(self, zone):
+        host = self.host(Engine)
+        self.assertEqual(self.hear()[1], loaded(zone=zone))
+        return host
 
 
 class Reconnecting(InProcess):

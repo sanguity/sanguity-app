@@ -353,6 +353,19 @@ def hook(event, args):
             time.sleep(0.01)
 sys.addaudithook(hook)
 """
+# Each time there's a file {go} and the next number: the day the engine takes a reading for, and its today at that moment.
+DAYS = """
+import itertools, os, sys, threading, time
+def say():
+    for n in itertools.count():
+        while not os.path.exists({go!r} + str(n)):
+            time.sleep(0.01)
+        from server import clock, summary
+        clock.start("2026-12-25T04:30:00+00:00")
+        print("DAYS", summary.local_day("2026-12-25T04:30:00Z"), clock.today(), os.environ.get("TZ"), file=sys.stderr, flush=True)
+threading.Thread(target=say, daemon=True).start()
+"""
+ZONE_SAID = "The phone's time zone isn't known\n"
 
 
 class Opening(unittest.TestCase):
@@ -369,8 +382,8 @@ class Opening(unittest.TestCase):
         self.addCleanup(shutil.rmtree, home, ignore_errors=True)
         return home
 
-    def phone(self, home, first=""):
-        phone = Phone(home, first)
+    def phone(self, home, first="", **how):
+        phone = Phone(home, first, **how)
         self.addCleanup(self.over, phone, home)
         return phone
 
@@ -715,6 +728,46 @@ class Opening(unittest.TestCase):
         self.assertEqual(sorted(self.names(phone)), sorted(names))
         phone.kill()
         self.quiet(phone)
+
+    def days(self, home, *zones):
+        """What the engine makes of 04:30 UTC on 25 December, on a phone in the first zone, and then, in the same process, in
+        each of the others: its whole standard error."""
+        go = os.path.join(self.folder(), "go")
+        phone = self.phone(home, DAYS.format(go=go), zone=zones[0])
+        self.assertEqual(phone.hear()[1], loaded(zone=zones[0] if zones[0] in ("America/New_York", "Asia/Tokyo") else None))
+        self.assertEqual(phone.open(KEY), (200, {}), "".join(phone.err))
+        for n, zone in enumerate(zones):
+            if n:
+                phone.zone(zone)
+                self.assertEqual(phone.ask("GET", "/api/me")[0], 200)   # it's taken before the next request
+            open(go + str(n), "w").close()
+            end = time.monotonic() + WAIT
+            while "".join(phone.err).count("DAYS") <= n and time.monotonic() < end:
+                time.sleep(0.01)
+        phone.kill()
+        return "".join(phone.err)
+
+    def test_the_phones_day(self):   # 23:30 in New York: with UTC it would be the next day's
+        home = self.folder()
+        there, then = "DAYS 2026-12-24 2026-12-24 America/New_York\n", "DAYS 2026-12-25 2026-12-25 Asia/Tokyo\n"
+        self.assertEqual(self.days(home, "America/New_York", "Asia/Tokyo"), there + then)
+        self.assertEqual(self.days(home, "Asia/Tokyo", "America/New_York"), then + there)
+
+    def test_another_zone_python_does_not_know_ends_the_last_one(self):   # the C library asks the phone from then on
+        there = "DAYS 2026-12-24 2026-12-24 America/New_York\n"
+        for zone in ("Mars/Olympus", "America", "", "../etc/passwd", "a\0b", "\ud800", None, 5, ["Asia/Tokyo"]):
+            with self.subTest(zone):
+                self.assertRegex(self.days(self.folder(), "America/New_York", zone),
+                                 "^" + there + ZONE_SAID + r"DAYS (\S+) \1 None\n$")
+
+    def test_a_zone_after_one_python_does_not_know(self):
+        self.assertRegex(self.days(self.folder(), None, "America/New_York"),
+                         ZONE_SAID + r"DAYS (\S+) \1 None\nDAYS 2026-12-24 2026-12-24 America/New_York\n$")
+
+    def test_a_zone_python_does_not_know_stops_nothing(self):   # it goes by the C library's then, as with none
+        for zone in ("Mars/Olympus", "America", "", "../etc/passwd", None):
+            with self.subTest(zone):
+                self.assertRegex(self.days(self.folder(), zone), ZONE_SAID + r"DAYS (\S+) \1 None\n$")
 
     def test_a_blank_or_200_letter_name_is_refused_in_the_engines_words(self):
         phone = self.ready(self.folder())

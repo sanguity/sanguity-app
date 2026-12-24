@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Runs the app on the simulated Android phone adb is connected to, in flight mode: first the tests in integration_test/,
-# then the release app, opened in the ways a person opens it, and with a file from another app. Not for a phone of
-# your own: any copy of the app on it goes first, with its records, and flight mode and a few settings stay changed. It needs
-# an emulator without Google Play, whose shell can be root.
+# then the release app, opened in the ways a person opens it, in other time zones, and with a file from another app. Not for a
+# phone of your own: any copy of the app on it goes first, with its records, and flight mode, the clock, the time zone and a few
+# settings stay changed. It needs an emulator without Google Play, whose shell can be root.
 # Usage: bash scripts/test_android.sh <release apk>     (the engine fetched, and packaged for Android)
 # Leaves the phone's log and a picture of each opening in out/, and the figures in $GITHUB_STEP_SUMMARY.
 set -euo pipefail
@@ -88,13 +88,60 @@ tap_icon
 opening "after the app was stopped" "Records kept on this phone" "$name"
 [ "$(process)" != "$pid" ] || fail "the process wasn't stopped"
 
-echo "== Files from another app"
-tmp=/data/data/$app/files/sanguity/tmp
-home="Records kept on this phone"
+echo "== Other time zones"
 bash scripts/build_sender.sh "$carried/sender.apk"
 adb install "$carried/sender.apk"
 # send <how>: the other app sends something (scripts/sender/Sender.java). The flags: another of its screens each time
 send() { adb shell am start -f 0x18000000 -n com.sanguity.sender/.Sender --es how "$1"; }
+
+# The engine's day, by the name it gives a backup: all it says of it for now
+in_zone() {
+  adb shell su 0 cmd alarm set-timezone "$1" >/dev/null
+  [ "$(adb shell getprop persist.sys.timezone | tr -d '\r')" = "$1" ] || fail "the phone's time zone isn't $1"
+}
+offers() {
+  says "Sanguity-backup-$1.sanguity" && return
+  tap '"Make a backup"' || true
+  return 1
+}
+adb shell settings put global auto_time 0
+adb shell settings put global auto_time_zone 0
+evening=$(TZ=America/New_York date +%Y-%m-%d); next=$(date -d "$evening + 1 day" +%Y-%m-%d)
+in_zone America/New_York
+adb shell su 0 date "@$(TZ=America/New_York date -d "$evening 23:30" +%s)" >/dev/null
+adb shell am force-stop $app
+until_so 30 "the process to stop" gone
+tap_icon
+opening "at 23:30 in New York, when it's tomorrow in UTC" "Records kept on this phone" "$name"
+until_so 90 "a backup of the evening, $evening" offers "$evening"
+adb exec-out screencap -p > $out/day-evening.png
+pid=$(process)
+# back_in <zone> <day> <command...>: the app is left, the phone goes there, and the command returns to the app: the same one,
+# still open
+back_in() {
+  adb shell input keyevent KEYCODE_BACK   # from Android's save sheet
+  on_screen "back from the save sheet" "Records kept on this phone" "$name"
+  adb shell input keyevent KEYCODE_HOME
+  until_so 30 "the app to go behind" behind
+  in_zone "$1"
+  "${@:3}"
+  on_screen "back, in $1" "Records kept on this phone" "$name"
+  until_so 90 "a backup of $2, the day in $1" offers "$2"
+  adb exec-out screencap -p > "$out/day-${1#*/}.png"
+  same_process "back, in $1"
+  [ "$(readies)" = "$opened" ] || fail "the engine was opened again for another time zone"
+}
+back_in Asia/Tokyo "$next" tap_icon
+back_in America/New_York "$evening" tap_icon
+# Another app brings it back too: with a file, and by starting the app's screen itself, where the first one is shown
+back_in Asia/Tokyo "$next" send one
+back_in America/New_York "$evening" send inside
+adb shell input keyevent KEYCODE_BACK
+lacks "$log" "time zone isn't known" || fail "Python doesn't know the phone's time zone"
+
+echo "== Files from another app"
+tmp=/data/data/$app/files/sanguity/tmp
+home="Records kept on this phone"
 begun() { ! gone; }
 stopped() { adb shell am force-stop $app; until_so 30 "the process to stop" gone; }
 # The lots that were copied: a folder each. The app holds one until it's taken, which no screen does yet

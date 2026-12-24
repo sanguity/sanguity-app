@@ -11,6 +11,7 @@ import android.view.WindowManager
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.util.TimeZone
 import java.util.concurrent.Executors
 
 /** Also the phone's side of lib/phone/phone.dart. An error is answered without its words: they may hold a path. */
@@ -98,6 +99,7 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
                 "pickToAdd" -> adding.pick(call.argument<Number>("most")!!.toLong(), result)
                 "takeSent" -> adding.takeSent(call.argument<Number>("most")!!.toLong(), result)
                 "stopCopying" -> adding.stopCopying(result)
+                "timeZone" -> result.success(TimeZone.getDefault().id)
                 "sinceStart" -> result.success(SystemClock.elapsedRealtime())
                 "keepOutOfBackups" -> result.success(null) // the manifest does it: allowBackup and dataExtractionRules
                 else -> result.notImplemented()

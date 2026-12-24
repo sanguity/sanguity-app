@@ -27,8 +27,8 @@ class FakeChannel implements Channel {
 
   void sayBytes(Uint8List frame) => _messages.add(frame);
   void say(Map<String, Object?> head, [List<int> body = const []]) => sayBytes(pack(head, body));
-  void loaded({bool records = false, bool restored = false, bool open = false}) =>
-      say({'event': 'loaded', 'records': records, 'restored': restored, 'open': open});
+  void loaded({bool records = false, bool restored = false, bool open = false, String? zone}) =>
+      say({'event': 'loaded', 'records': records, 'restored': restored, 'open': open, 'zone': zone});
 
   /// Open, as a new screen is told of an engine that is.
   void ready() {
