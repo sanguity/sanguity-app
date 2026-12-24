@@ -395,31 +395,43 @@ class _MedPageBodyState extends State<MedPageBody> {
               padding: const EdgeInsets.symmetric(horizontal: Look.edge, vertical: 6),
               child: Said(saves ? savingSaid : _refused!.said),
             ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            // Remove away from the others, and never under one: with large letters those go under each other, beside it
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Wrap(
-                    children: [
-                      if (line.can.contains('edit')) button('Change', () => _edit(line)),
-                      if (line.can.contains('pause'))
-                        button(
-                          line.paused ? 'Resume' : 'Pause',
-                          () => _change(line.id, () => widget.meds.pause(_key, line.id, !line.paused)),
-                        ),
-                    ],
-                  ),
-                ),
-                if (line.can.contains('remove')) button('Remove', () => _remove(line)),
-              ],
-            ),
-          ),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: _doesOf(line, button)),
         ],
       ),
     );
+  }
+
+  /// Remove away from the others, and never right under one: with large letters those go under each other, beside it, and with
+  /// larger ones still it has a line of its own, as no word is torn.
+  Widget _doesOf(ScheduleLine line, Widget Function(String does, VoidCallback then) button) {
+    final others = Wrap(
+      children: [
+        if (line.can.contains('edit')) button('Change', () => _edit(line)),
+        if (line.can.contains('pause'))
+          button(
+            line.paused ? 'Resume' : 'Pause',
+            () => _change(line.id, () => widget.meds.pause(_key, line.id, !line.paused)),
+          ),
+      ],
+    );
+    if (!line.can.contains('remove')) return others;
+    final remove = button('Remove', () => _remove(line));
+    return MediaQuery.textScalerOf(context).scale(10) > 22
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: Look.gap,
+            children: [
+              others,
+              Align(alignment: Alignment.centerRight, child: remove),
+            ],
+          )
+        : Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: others),
+              remove,
+            ],
+          );
   }
 
   /// One of the lists, if there's anything in it.

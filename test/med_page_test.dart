@@ -246,6 +246,29 @@ void main() {
       });
     }
 
+    testWidgets('with letters larger still Remove has a line of its own, and no word is torn', (tester) async {
+      for (final text in [2.3, 3.1]) {
+        await tester.pumpWidget(const SizedBox());
+        smallPhone(tester, text: text);
+        final meds = FakeMeds({'GET medications': 'told.list'})..has(page: 'told.page', lines: 'told.lines.paused');
+        await openPage(tester, meds, 'Metformin 500 mg');
+        Rect of(String said) => tester.getRect(find.widgetWithText(TextButton, said));
+        expect(of('Remove').top, greaterThanOrEqualTo(of('Resume').bottom + 12), reason: '$text');
+        expect(of('Remove').right, greaterThan(300), reason: '$text');
+        for (final said in ['Change', 'Resume', 'Remove']) {
+          final words = tester.renderObject<RenderParagraph>(
+            find.descendant(of: find.widgetWithText(TextButton, said), matching: find.byType(RichText)),
+          );
+          expect(
+            words.size.width,
+            greaterThanOrEqualTo(words.getMaxIntrinsicWidth(double.infinity) - .5),
+            reason: said,
+          );
+        }
+        expect(tester.takeException(), isNull);
+      }
+    });
+
     testWidgets('"On" while the phone shows none: that is said there too, with the way to change it', (tester) async {
       final phone = FakeReminderPhone()..answer = Allowed.no;
       await openMeds(tester, bensMeds(), reminders: phone);
