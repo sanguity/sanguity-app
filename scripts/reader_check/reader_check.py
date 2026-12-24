@@ -7,6 +7,7 @@ from phone_host import android_reader
 
 HOME = os.path.join(os.environ["SANGUITY_APP_HOME"], "sanguity")
 PACKAGE = "com.sanguity.app"
+ANDROID_10 = 29
 ISOLATED = range(90_000, 100_000)   # the user numbers Android gives walled-off processes, in each hundred thousand
 lines = []
 
@@ -90,6 +91,34 @@ def test_more_of_the_engine():
             f"after {least:.2f} s and {small['peak_kb'] // 1024} MB")
 
 
+def test_few_processes():
+    n = hello(processes=True)[0]["processes"]
+    assert 0 < n < 64, f"it could start {n}, with its threads"
+    return f"{n} beside its own threads and 8 more, and then no others"
+
+
+def test_own_place():
+    """What the reader does with its place in the person's files, or theirs with it, is nothing to the app's."""
+    with tempfile.NamedTemporaryFile() as f, tempfile.TemporaryFile() as job:
+        f.write(b"a person's file")
+        f.flush()
+        job.write(b'{"hello": true}')
+        job.flush()
+        files = os.open(f.name, os.O_RDONLY)
+        try:
+            pipe, stop = android_reader.start(job.fileno(), files)
+            try:
+                while select.select([pipe], [], [], 60)[0] and os.read(pipe, 1 << 16):
+                    pass
+            finally:
+                os.close(pipe)
+                stop()
+            at = os.lseek(files, 0, os.SEEK_CUR)
+            assert at == 0, f"the app's place in the file is now {at}"
+        finally:
+            os.close(files)
+
+
 def test_wall():
     local = "sanguity-reader-check"
     db = "files/sanguity/data/sanguity.db"
@@ -106,7 +135,9 @@ def test_wall():
         listening.bind("\0" + local)
         listening.listen()
         here = reader_start.tries(mine)   # outside the wall the same tries get through, so they can
-        inside = hello(tries={k: mine.get(k, []) + others.get(k, []) for k in {**mine, **others}})[0]["tries"]
+        inside = hello(tries={k: mine.get(k, []) + others.get(k, []) for k in {**mine, **others}} | {"service": mine["service"] + ["activity"]})[0]["tries"]
+    # One that's open to it, asked for in the same way: so the key store's refusal is no broken question
+    assert inside.pop("service: activity") == "yes", "it couldn't ask for any service, so its tries say nothing"
     net = reader_start.tries(others)
     lines.extend(f"     {what}: walled off {got}, the app itself {(here | net).get(what)}" for what, got in sorted(inside.items()))
     assert set(here.values()) == {"yes"}, "the app itself couldn't do what it may, so the wall isn't what refused it"
@@ -124,6 +155,35 @@ def test_a_new_one_each_time():
     assert len({a["uid"], b["uid"], os.getuid()}) == 3, "the same user twice"
     assert all(r["uid"] % 100_000 in ISOLATED for r in (a, b)), "not walled off"
     return f"processes {a['pid']} and {b['pid']}, users {a['uid']} and {b['uid']}"
+
+
+def test_overlapping():
+    """A second reader asked for while the first is still at work: never in the first one's process."""
+    first, who = hanging()
+    second = Reading()
+    third = None
+    try:
+        if platform.android_ver().api_level >= ANDROID_10:   # both at once
+            assert second.frame(40) == (b"u", None)
+            said = second.frame(60)[1]
+            assert said["pid"] != who["pid"] and said["uid"] != who["uid"], "the same process for both"
+            assert not select.select([first.pipe], [], [], 0)[0], "the first ended with the second"
+            return f"processes {who['pid']} and {said['pid']} side by side"
+        assert second.frame(35) is None, "a second one was started beside the first"
+        took = time.monotonic() - second.asked
+        assert not select.select([first.pipe], [], [], 0)[0], "the first ended with the second"
+        third = Reading()
+        time.sleep(8)
+        assert not select.select([third.pipe], [], [], 0)[0], "it didn't wait for the first"
+        first.stop()
+        assert third.frame(20) == (b"u", None)
+        said = third.frame(60)[1]
+        assert said["pid"] != who["pid"] and said["uid"] != who["uid"], "the same process for both"
+        return f"the second refused after {took:.0f} s, the third started once the first was stopped"
+    finally:
+        for r in (first, second, third):
+            if r:
+                r.done()
 
 
 def test_stopped():
@@ -159,7 +219,8 @@ def wait_for_the_engine():
 
 
 wait_for_the_engine()
-for test in (test_hello, test_more_of_the_engine, test_wall, test_a_new_one_each_time, test_stopped, test_killed):
+for test in (test_hello, test_more_of_the_engine, test_wall, test_own_place, test_few_processes, test_a_new_one_each_time,
+             test_overlapping, test_stopped, test_killed):
     try:
         lines.append(f"ok {test.__name__}: {test()}")
     except Exception as e:

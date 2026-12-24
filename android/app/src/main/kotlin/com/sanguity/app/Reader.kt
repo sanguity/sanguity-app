@@ -40,15 +40,16 @@ object Reader {
         }
     }
 
-    /** From cpp/reader.c. The last three are ours to close. Never throws. */
+    /** From cpp/reader.c. The last three are ours to close, also when this throws. */
     @JvmStatic
     fun start(pipe: Int, job: Int, files: Int, out: Int) {
         val reading = Reading(context, listOf(job, files, out).map(ParcelFileDescriptor::adoptFd))
         synchronized(readings) { readings.put(pipe, reading) }?.stop()
-        starts.execute {
-            last?.awaitEnd()
-            last = reading
-            reading.begin()
+        try {
+            starts.execute { if (reading.awaitTurn(last)) last = reading.also { it.begin() } else reading.stop() }
+        } catch (e: Throwable) { // no memory for its thread
+            stop(pipe)
+            throw e
         }
     }
 
@@ -61,11 +62,27 @@ object Reader {
 
 /** One job, from asking for its process to that one's end. Closing our copy of the pipe is all it takes to say it failed. */
 private class Reading(private val context: Context, private val files: List<ParcelFileDescriptor>) : ServiceConnection {
+    private val asked = SystemClock.elapsedRealtime()
     private val settled = CountDownLatch(1) // the job is handed over, or nothing will come of it
     private val ended = CountDownLatch(1)
     private var reader: IBinder? = null
     private var bound = false
-    private var over = false
+    @Volatile private var over = false
+
+    /**
+     * Waits for the last one's process to end; whether this one may start. From Android 10 on each has a process of its own by
+     * its name, so it goes ahead after a while, beside the other. Before, only one can be there: it waits as long as the engine
+     * does, and otherwise there's no reader.
+     */
+    fun awaitTurn(last: Reading?): Boolean {
+        val named = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+        val until = asked + if (named) BESIDE_MILLIS else TURN_MILLIS
+        while (last != null && !last.ended.await(100, TimeUnit.MILLISECONDS)) {
+            if (over) return false
+            if (SystemClock.elapsedRealtime() >= until) return named
+        }
+        return !over
+    }
 
     fun begin() {
         synchronized(this) {
@@ -74,11 +91,6 @@ private class Reading(private val context: Context, private val files: List<Parc
             if (!bind()) stop()
         }
         if (!settled.await(START_SECONDS, TimeUnit.SECONDS)) stop()
-    }
-
-    /** Until its process is gone, or for as long as that may take: a new one of the same name would be the old one. */
-    fun awaitEnd() {
-        ended.await(END_SECONDS, TimeUnit.SECONDS)
     }
 
     /** Android ends a walled-off process that nothing is bound to, whatever that is doing. */
@@ -115,6 +127,8 @@ private class Reading(private val context: Context, private val files: List<Parc
             if (!service.transact(ReaderService.READ, data, null, IBinder.FLAG_ONEWAY)) gone()
         } catch (e: RemoteException) {
             gone()
+        } catch (e: RuntimeException) { // no room for the copies
+            gone()
         } finally {
             data.recycle() // with the copies in it
         }
@@ -133,8 +147,9 @@ private class Reading(private val context: Context, private val files: List<Parc
     override fun onBindingDied(name: ComponentName) = gone()
 
     private companion object {
-        const val START_SECONDS = 20L // less than the engine waits for a reader's first word
-        const val END_SECONDS = 5L
+        const val START_SECONDS = 20L
+        const val BESIDE_MILLIS = 5_000L // with the above, less than the 30 s the engine waits for a reader's first word
+        const val TURN_MILLIS = 28_000L // and so is this
     }
 }
 

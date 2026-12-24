@@ -21,6 +21,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 /** Opens the app, then runs reader_check.py in its Python, and adds what only Java can try. Each check is a line. */
@@ -45,7 +46,7 @@ public class ReaderCheck extends Instrumentation {
             Context app = getTargetContext();
             Intent open = app.getPackageManager().getLaunchIntentForPackage(app.getPackageName());
             app.startActivity(open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            said.append(inPython()).append('\n').append(secondJob(app));
+            said.append(inPython()).append('\n').append(secondJob(app)).append('\n').append(endsByItself(app));
         } catch (Throwable e) {
             said.append("FAIL the check broke: ").append(Log.getStackTraceString(e));
         }
@@ -70,26 +71,58 @@ public class ReaderCheck extends Instrumentation {
         return "FAIL the app's Python didn't start in 90 s";
     }
 
-    /** A reader that has a job is given another, by way of the same connection. */
-    private String secondJob(Context app) throws Exception {
+    private static File job(Context app, String text) throws Exception {
         File job = new File(app.getCacheDir(), "reader-check");
         try (FileOutputStream to = new FileOutputStream(job)) {
-            to.write("{\"hello\": true, \"hang\": true}".getBytes(StandardCharsets.UTF_8));
+            to.write(text.getBytes(StandardCharsets.UTF_8));
         }
-        BlockingQueue<IBinder> found = new ArrayBlockingQueue<>(1);
-        ServiceConnection connection = new ServiceConnection() {
-            @Override
-            public void onServiceConnected(ComponentName name, IBinder service) {
-                found.offer(service);
-            }
+        return job;
+    }
 
-            @Override
-            public void onServiceDisconnected(ComponentName name) {}
-        };
-        Intent reader = new Intent().setClassName(app, "com.sanguity.app.ReaderService");
-        app.bindService(reader, connection, Context.BIND_AUTO_CREATE);
+    /** A connection of the check's own to a reader, which stays until it's let go. */
+    private static class Bound implements ServiceConnection {
+        private final BlockingQueue<IBinder> found = new ArrayBlockingQueue<>(1);
+
+        IBinder to(Context app) throws Exception {
+            Intent reader = new Intent().setClassName(app, "com.sanguity.app.ReaderService");
+            app.bindService(reader, this, Context.BIND_AUTO_CREATE);
+            return found.poll(20, TimeUnit.SECONDS);
+        }
+
+        @Override
+        public void onServiceConnected(ComponentName name, IBinder service) {
+            found.offer(service);
+        }
+
+        @Override
+        public void onServiceDisconnected(ComponentName name) {}
+    }
+
+    /** A reader that's done ends its own process, also while the app holds on to it. */
+    private String endsByItself(Context app) throws Exception {
+        File job = job(app, "{\"hello\": true}");
+        Bound connection = new Bound();
         try {
-            IBinder service = found.poll(20, TimeUnit.SECONDS);
+            IBinder service = connection.to(app);
+            if (service == null) return "FAIL test_ends_by_itself: no reader";
+            CountDownLatch ended = new CountDownLatch(1);
+            service.linkToDeath(ended::countDown, 0);
+            ParcelFileDescriptor answer = ask(service, job);
+            if (events(answer, 20_000) != OsConstants.POLLIN) return "FAIL test_ends_by_itself: no answer";
+            boolean gone = ended.await(60, TimeUnit.SECONDS);
+            return gone ? "ok test_ends_by_itself" : "FAIL test_ends_by_itself: its process is still there";
+        } finally {
+            app.unbindService(connection);
+            job.delete();
+        }
+    }
+
+    /** A reader that has a job is given another, by way of the same connection. */
+    private String secondJob(Context app) throws Exception {
+        File job = job(app, "{\"hello\": true, \"hang\": true}");
+        Bound connection = new Bound();
+        try {
+            IBinder service = connection.to(app);
             if (service == null) return "FAIL test_second_job_refused: no reader";
             ParcelFileDescriptor first = ask(service, job);
             if (events(first, 20_000) != OsConstants.POLLIN) return "FAIL test_second_job_refused: the first job got no answer";

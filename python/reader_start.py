@@ -44,16 +44,18 @@ def frame(out_fd, kind, value=None):
 
 def hello(job, files_fd, out_fd):
     """Answers with what this process is, whether every importer is there, and what it can reach of what "tries" names, after
-    importing the engine's modules in "imports", which other jobs need. With "hang" it says who it is and never ends."""
+    importing the engine's modules in "imports", which other jobs need. With "processes" it counts how many it can start. With "hang" it says who it is and
+    never ends."""
     frame(out_fd, b"u")
     if job.get("hang"):
         frame(out_fd, b"m", {"pid": os.getpid(), "uid": os.getuid()})
         while True:
             pass
     try:
+        os.lseek(files_fd, 1, os.SEEK_SET)   # its own place in the file, not the app's
         frame(out_fd, b"o", {"python": sys.version.split()[0], "pid": os.getpid(), "uid": os.getuid(), **importers(),
                              "imported": [importlib.import_module(name).__name__ for name in job.get("imports", ())],
-                             "tries": tries(job.get("tries") or {}, files_fd), "peak_kb": peak_kb()})
+                             "tries": tries(job.get("tries") or {}, files_fd), "processes": job.get("processes") and processes(), "peak_kb": peak_kb()})
     except Exception as e:
         frame(out_fd, b"c", type(e).__name__)
     os.close(out_fd)
@@ -65,8 +67,37 @@ def importers():
     from server import importers
     found = importers.importers()
     there = {i.name for i in pkgutil.iter_modules(importers.__path__) if not i.ispkg and not i.name.startswith("_")}
-    return {"formats": [m.NAME for m in found], "pypdf": pypdf.__version__,
+    return {"formats": [m.NAME for m in found], "pypdf": pypdf.__version__, "zone": zone(),
             "missing": sorted(there - importers.NOT_IMPORTERS - {m.__name__.rsplit(".", 1)[-1] for m in found})}
+
+
+def zone():
+    """What Paris is ahead of UTC in July, or None where Python has no time zones: as the app's own Python, so the reader's."""
+    import datetime, zoneinfo
+    try:
+        return str(zoneinfo.ZoneInfo("Europe/Paris").utcoffset(datetime.datetime(2026, 7, 1)))
+    except zoneinfo.ZoneInfoNotFoundError:
+        return None
+
+
+def processes():
+    """How many it can have at once, 100 at most, after some threads, which count as well."""
+    import subprocess, threading
+    enough, started = threading.Event(), []
+    threads = [threading.Thread(target=enough.wait) for _ in range(8)]
+    try:
+        for t in threads:
+            t.start()
+        while len(started) < 100:
+            started.append(subprocess.Popen(["/system/bin/sleep", "60"]))
+    except BlockingIOError:   # EAGAIN: no more
+        pass
+    finally:
+        enough.set()
+        for p in started:
+            p.kill()
+            p.wait()
+    return len(started)
 
 
 def peak_kb():

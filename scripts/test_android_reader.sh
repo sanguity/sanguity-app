@@ -29,6 +29,8 @@ if [ "$kind" = aab ]; then
   unzip -qj "$work/app.apks" '*.apk' -d "$work/apks"
   [ "$(adb shell pm path $app | wc -l)" -gt 1 ] || fail "the app was installed in one package"
   ! grep -q ' lib/' <<<"$(unzip -l "$work"/apks/base-master*.apk)" || fail "the main package has the native parts, so nothing was split"
+  [ "$(unzip -l "$package" | grep -oE 'base/lib/[^/]+' | sort -u | xargs)" = 'base/lib/arm64-v8a base/lib/x86_64' ] || fail "the bundle has parts for other processors than the two the app is built for"
+  bash scripts/check_apk.sh "$work/apks/base-master.apk" || fail "the main package isn't as it should be"
   python3 -I scripts/pack_reader.py --check "$work"/apks/*.apk || fail "the reader's Python isn't as it should be in the packages"
 else
   cp "$package" "$work/app.apk"
@@ -55,7 +57,7 @@ kill_when_asked() {
 kill_when_asked & killing=$!
 limit=600 adb shell am instrument -w $app.check/.ReaderCheck | tr -d '\r' | tee "$said" || fail "the check didn't end"
 kill "$killing" 2>/dev/null || true
-for test in hello more_of_the_engine wall a_new_one_each_time stopped killed second_job_refused; do
+for test in hello more_of_the_engine wall own_place few_processes a_new_one_each_time overlapping stopped killed second_job_refused ends_by_itself; do
   grep -q "^ok test_$test" "$said" || fail "test_$test"
 done
 ! grep -q '^FAIL' "$said" || fail "see the lines above"

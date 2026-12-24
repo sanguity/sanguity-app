@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <unistd.h>
 
 #define EXPORT __attribute__((visibility("default")))
@@ -54,17 +55,15 @@ static int went_well(JNIEnv *env, int attached) {
     return !thrown;
 }
 
-// A copy of an open file that can only be read, whatever the app may do with its own; or -errno
+// An open file, opened anew: to be read only, and with a place in it and settings of its own, whatever the app does with its
+// one. Or -errno. Where it can't be, a copy will do if the app can only read it too
 static int to_read(int fd) {
+    char path[32];
     int how = fcntl(fd, F_GETFL), copy;
     if (how < 0) return -errno;
-    if ((how & O_ACCMODE) == O_RDONLY) {
-        copy = fcntl(fd, F_DUPFD_CLOEXEC, 3);
-    } else {
-        char path[32];
-        snprintf(path, sizeof path, "/proc/self/fd/%d", fd);
-        copy = open(path, O_RDONLY | O_CLOEXEC);
-    }
+    snprintf(path, sizeof path, "/proc/self/fd/%d", fd);
+    copy = open(path, O_RDONLY | O_CLOEXEC);
+    if (copy < 0 && (how & O_ACCMODE) == O_RDONLY) copy = fcntl(fd, F_DUPFD_CLOEXEC, 3);
     return copy < 0 ? -errno : copy;
 }
 
@@ -131,13 +130,17 @@ static const char **strings(JNIEnv *env, jobjectArray from) {
     return to;
 }
 
+// Processes and threads together, of this user number, which is the reader's alone. Android's own threads are some 20
+#define MOST_TASKS 64
+
 // Python, run to its end
 JNIEXPORT void JNICALL Java_com_sanguity_app_ReaderService_run(JNIEnv *env, jobject self, jstring script, jobjectArray paths,
                                                                jobjectArray keys, jobjectArray values) {
     void *lib = dlopen("libdart_bridge.so", RTLD_NOW);
     int (*run)(const sp_run_config_t *) = lib ? (int (*)(const sp_run_config_t *))dlsym(lib, "serious_python_run") : NULL;
     const char *source = (*env)->GetStringUTFChars(env, script, NULL);
-    if (!run || !source) return;
+    struct rlimit most = {MOST_TASKS, MOST_TASKS};
+    if (!run || !source || setrlimit(RLIMIT_NPROC, &most) != 0) return;
     sp_run_config_t config = {.mode = 1, .script_source = source, .module_paths = strings(env, paths),
                               .env_keys = strings(env, keys), .env_values = strings(env, values), .sync = 1};
     run(&config);
