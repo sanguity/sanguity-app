@@ -29,7 +29,7 @@ class _ChangesPageState extends State<ChangesPage> {
   late final _list = ShownChanges(widget.lock, widget.more);
   final _held = Held(); // for a moment after the rows moved, no tap is for the one under it
   String? _undoing; // the row
-  ({String id, String said})? _wrong;
+  ({String id, Failure broken})? _wrong;
   bool _asks = false;
 
   @override
@@ -98,7 +98,7 @@ class _ChangesPageState extends State<ChangesPage> {
     if (!mounted) return;
     setState(() {
       _undoing = null;
-      _wrong = broken == null ? null : (id: row.id, said: broken.said);
+      _wrong = broken == null ? null : (id: row.id, broken: broken);
     });
   }
 
@@ -118,7 +118,8 @@ class _ChangesPageState extends State<ChangesPage> {
               _one(const Heading(MoreRow.changes)),
               if (now?.unread case final said?) _one(Note(said)),
               // (where its row is gone, or it was never here)
-              if (wrong != null && !rows.any((row) => row.id == wrong.id)) _one(Wrong(wrong.said)),
+              if (wrong != null && !rows.any((row) => row.id == wrong.id))
+                _one(wrong.broken.damaged ? Damaged(wrong.broken.said) : Wrong(wrong.broken.said)),
               ...switch ((now, _list.broken)) {
                 (final now?, _) => [
                   if (now.said case final said?) _one(Said(said)),
@@ -172,7 +173,8 @@ class _ChangesPageState extends State<ChangesPage> {
                 ),
               ),
             ),
-          if (wrong != null && wrong.id == row.id) Wrong(wrong.said),
+          if (wrong != null && wrong.id == row.id)
+            wrong.broken.damaged ? Damaged(wrong.broken.said) : Wrong(wrong.broken.said),
         ],
       ),
     );

@@ -95,6 +95,21 @@ void main() {
     expect([there(answeredMore('ben.undone.again')['detail'] as String), there(same['said'] as String)], [true, false]);
   });
 
+  for (final isGone in [false, true]) {
+    testWidgets('refused as the records are damaged: the two ways on, its row ${isGone ? 'gone' : 'there'}', (
+      tester,
+    ) async {
+      final more = await open(tester);
+      more.next.add((isGone ? 404 : 409, {'detail': 'They are damaged.', 'damaged': true}));
+      if (isGone) more.shows[get] = 'ben.changes.undone';
+      await says(tester, same);
+      expect([there(same['said'] as String), there('They are damaged.')], [!isGone, true]);
+      for (final way in ['Save what can be read', 'Bring back a backup']) {
+        expect(there(way), isTrue, reason: way);
+      }
+    });
+  }
+
   testWidgets('right after the rows moved no tap is for the one that came under it', (tester) async {
     final more = await open(tester);
     more.next.add('ben.undone');
