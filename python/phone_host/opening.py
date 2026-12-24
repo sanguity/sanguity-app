@@ -14,14 +14,14 @@ then goes by what it finds: an engine that's open with the same current key is w
 another key is refused, since the app would take its own for the one the records are kept with. A restore never waits: a
 second one would clear what the first has just brought back.
 
-No key or password is kept here, and nothing here logs more than an error's type.
+No key or password is kept here, and nothing here logs an error's words.
 """
 import asyncio, errno, json, logging, os, sqlite3
 from base64 import b64decode, b64encode
 from collections.abc import Callable
 
 from . import (BROKE_SAID, FAILED_SAID, NEWER_RECORDS_SAID, NO_KEY_SAID, NO_ROOM_SAID, NO_SPACE_SAID, NOT_RESTORED_SAID,
-               OPEN_RECORDS_SAID, RESTORE_BUSY_SAID)
+               OPEN_RECORDS_SAID, RESTORE_BUSY_SAID, raised)
 from .inside import STOP_SECONDS, Inside, stopping
 
 log = logging.getLogger(__name__)
@@ -59,7 +59,7 @@ def _why_not_restored(error):
         return 400, {"detail": said, "why": why}
     if said and getattr(error, "status", None) == 507:
         return 507, {"detail": said}
-    log.error("The restore failed: %s", type(error).__name__)
+    log.error("The restore failed: %s", raised(error))
     return (507, {"detail": NO_ROOM_SAID}) if no_space(error) else (500, {"detail": NOT_RESTORED_SAID})
 
 
@@ -141,7 +141,7 @@ class Opening:
         except BaseException as e:   # SystemExit: the engine refuses to start
             if stopping(e):
                 raise
-            log.error("The engine didn't start: %s", type(e).__name__)
+            log.error("The engine didn't start: %s", raised(e))
             return self._refused(_why_not_open(e))
         self._tell(self._ready())
         return 200, {}
@@ -151,7 +151,7 @@ class Opening:
         try:
             restored = self._engine.restored_waiting()
         except Exception as e:   # then nothing more may be brought back over what's here
-            log.error("Whether a restore is there can't be told: %s", type(e).__name__)
+            log.error("Whether a restore is there can't be told: %s", raised(e))
             restored = False
         return 503, {**why, "restored": restored}
 
