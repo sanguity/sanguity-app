@@ -1,0 +1,183 @@
+/// Adding files to one person's records, as the engine tells of it. Every sentence, count and order here is the engine's
+/// (server/phone_review.py, routes_phone_add.py and history.py there): nothing is counted, compared or put into words on this
+/// side. A text can come out of the file itself, so it's only ever shown as plain text.
+library;
+
+import 'engine/answer.dart';
+import 'engine/engine.dart';
+import 'when.dart';
+
+/// How far one is, by the engine's names for it. In [nothing] there's nothing to add, or it was turned down.
+enum ReviewState { reading, review, nothing, saving, saved, failed }
+
+typedef ReviewRow = ({String what, String? value, When? day, bool ahead});
+typedef ReviewGroup = ({String name, int n, List<ReviewRow> rows, int more});
+
+/// [open]: to be looked at first. [read]: noticed while the files were read, in the reader's words; else the app's own.
+typedef ReviewNote = ({bool open, String said, bool read});
+
+/// What a file would bring, or brought.
+class Review {
+  Review(Json it)
+    : state = ReviewState.values.byName(it['state'] as String),
+      title = it['title'] as String,
+      from = When.of(it['from']),
+      to = When.of(it['to']),
+      headline = it['headline'] as String?,
+      already = it['already'] as String?,
+      groups = readAll(
+        it['groups'],
+        (one) => (
+          name: one['name'] as String,
+          n: one['n'] as int,
+          rows: readAll(
+            one['rows'],
+            (row) => (
+              what: row['what'] as String,
+              value: row['value'] as String?,
+              day: When.of(row['day']),
+              ahead: row['ahead'] as bool,
+            ),
+          ),
+          more: one['more'] as int,
+        ),
+      ),
+      later = it['later'] as String?,
+      notes = readAll(
+        it['notes'],
+        (one) => (open: one['open'] as bool, said: one['said'] as String, read: one['read'] as bool),
+      ),
+      asks = (it['asks'] as List).length,
+      button = it['button'] as String?,
+      canAdd = it['can_add'] as bool,
+      said = it['said'] as String?,
+      stays = it['stays'] as String?,
+      mark = it['mark'] as String;
+  final ReviewState state;
+
+  /// What kind of file it is, in words.
+  final String title;
+  final When? from, to;
+  final String? headline, already, later, button, said;
+
+  /// What undoing it leaves, once it's saved.
+  final String? stays;
+  final List<ReviewGroup> groups;
+  final List<ReviewNote> notes;
+
+  /// How many questions it has.
+  final int asks;
+  final bool canAdd;
+
+  /// Stands for all that's said and asked here: only what has this one is added.
+  final String mark;
+}
+
+/// One that waits, or went on without the app.
+class Job {
+  Job(Json it)
+    : id = it['id'] as int,
+      state = it['state'] as String,
+      title = it['title'] as String? ?? it['label'] as String?,
+      created = it['created'] as int;
+  final int id;
+
+  /// "queued", "running", "preview", "done", "failed" or "discarded".
+  final String state;
+
+  /// The file's name.
+  final String? title;
+
+  /// In seconds since 1970.
+  final int created;
+}
+
+/// Something that was added before.
+class Added {
+  Added(Json it)
+    : id = it['id'] as int,
+      at = it['at'] as int,
+      label = it['name'] as String? ?? it['label'] as String,
+      job = it['job'] as int?,
+      canUndo = it['can_undo'] as bool,
+      note = it['note'] as String?,
+      undoneAt = switch (it['state']) {
+        'active' => null,
+        'undone' => it['undone_at'] as int,
+        _ => throw const FormatException('Not a state of an import'),
+      };
+  final int id;
+
+  /// In seconds since 1970, as [undoneAt]. With the [id] it says which one is meant.
+  final int at;
+  final String label;
+  final int? job;
+  final bool canUndo;
+
+  /// What stays when it's undone, or did.
+  final String? note;
+
+  /// null: it's there.
+  final int? undoneAt;
+}
+
+/// Asks the engine. Each throws what [Engine.get] does; [Failure] reads it.
+class Imports {
+  Imports(this.engine, int profile) : _at = '/api/profiles/$profile';
+  final Engine engine;
+  final String _at;
+
+  /// The files at sanguity/tmp/adding, called [names], as one import: its number. It can take minutes. [once] names it to
+  /// [stop] until then.
+  Future<int> add(List<String> names, {required String once}) async =>
+      readAnswer(await engine.post('$_at/phone/add', {'names': names}, once: once), (it) => it['id'] as int);
+
+  Future<Review> review(int job) async => readAnswer(await engine.get('$_at/jobs/$job/review'), Review.new);
+
+  /// Saves it, where the engine still says what [mark] stands for. A refusal of status 409 has the review as it is now.
+  Future<Review> save(int job, String mark) async =>
+      readAnswer(await engine.post('$_at/jobs/$job/add', {'mark': mark}), Review.new);
+
+  Future<void> discard(int job) => engine.post('$_at/jobs/$job/discard', const <String, Object?>{});
+
+  /// Ends the one import that's named: by its number, or by the word it was sent with until it has one. false: there's
+  /// nothing of that name to end just now, or it's being saved.
+  Future<bool> stop({int? job, String? once}) async => readAnswer(
+    await engine.post('/api/phone/reading/stop', job != null ? {'job': job} : {'once': once}),
+    (it) => it['stopped'] as bool,
+  );
+
+  Future<Job> job(int id) async => readAnswer(await engine.get('$_at/jobs/$id'), Job.new);
+
+  /// The latest, or all that wait to be checked, the newest first.
+  Future<List<Job>> jobs({bool waiting = false}) async => _each(
+    await engine.get('$_at/jobs', query: {if (waiting) 'state': 'preview'}),
+    Job.new,
+  );
+
+  /// The newest first.
+  Future<List<Added>> added() async =>
+      readAnswer(await engine.get('$_at/imports'), (it) => readAll(it['imports'], Added.new));
+
+  /// As it is once it's undone.
+  Future<Added> undo(Added it) async => readAnswer(
+    await engine.post('$_at/imports/${it.id}/undo', const <String, Object?>{}, query: {'at': '${it.at}'}),
+    Added.new,
+  );
+
+  static List<T> _each<T>(Object? list, T Function(Json) as) =>
+      readAnswer({'all': list}, (it) => readAll(it['all'], as));
+}
+
+/// What a refusal of a save says besides its words.
+extension OfReviews on Failure {
+  /// The review as it is now, where the engine told.
+  Review? get review {
+    if (!answer.containsKey('review')) return null;
+    try {
+      return readAnswer(answer['review'], Review.new);
+    } on EngineRefused {
+      return null;
+    }
+  }
+}

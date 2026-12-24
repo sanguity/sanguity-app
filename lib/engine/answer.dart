@@ -31,6 +31,8 @@ class Failure {
         _ => brokeSaid,
       },
       refused = error is EngineRefused && error.status >= 400 && error.status < 500,
+      busy = error is EngineRefused && error.answer['busy'] == true,
+      damaged = error is EngineRefused && error.answer['damaged'] == true,
       answer = error is EngineRefused ? error.answer : const {};
 
   /// For the person to read.
@@ -38,6 +40,12 @@ class Failure {
 
   /// Whether the engine said no, so that nothing was done. Otherwise nobody knows: it may have been done.
   final bool refused;
+
+  /// Whether the same may work when it's asked for again. Otherwise the app doesn't ask again by itself.
+  final bool busy;
+
+  /// Whether this person's records can't be put together any more, whatever is asked of them.
+  final bool damaged;
 
   /// All of a refusal: it can tell what's there now.
   final Map<Object?, Object?> answer;

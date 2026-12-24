@@ -1,0 +1,231 @@
+#!/usr/bin/env python3
+"""Makes testdata/adding.json, the engine's own answers about adding files that the widget tests go by: what a file brings, in
+words, what came of adding it, the list of what was added, and undoing it. Nothing in it is written by hand: the engine's own
+made-up samples go through its routes, as the app sends them. Fictional data only.
+
+  python3 -I scripts/make_add_answers.py <a checkout of sanguity/sanguity at the commit in engine.txt>   (or an export of it with commit.txt)
+
+with a Python that has the packages in python/requirements.txt and that checkout's requirements for tests. With --next the
+commit may be another one, which engine.txt is to name next. With --files it makes what the test on simulated phones adds
+instead (integration_test/files_to_add.dart).
+"""
+import base64, contextlib, json, os, subprocess, sys, textwrap, threading
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ENGINE = os.path.abspath(sys.argv[1])
+with open(os.path.join(HERE, "engine.txt"), encoding="ascii") as f:
+    wanted = f.read().strip()
+if os.path.exists(os.path.join(ENGINE, "commit.txt")):   # an export: git archive <commit> | tar -x, and its commit written there
+    with open(os.path.join(ENGINE, "commit.txt"), encoding="ascii") as f:
+        found = f.read().strip()
+else:
+    found = subprocess.run(["git", "-C", ENGINE, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+if "--next" in sys.argv:   # a commit that engine.txt is to name next
+    print(f"From {found}, not the one in engine.txt")
+elif found != wanted:
+    sys.exit(f"The checkout is at {found}, and engine.txt says {wanted}")
+sys.path.insert(0, os.path.join(ENGINE, "tests"))
+
+import test_phone_add as add   # noqa: E402  (first: it sets phone mode's environment and a temporary folder)
+import test_phone_review as made   # noqa: E402
+from server import clock, jobs, reader, sandbox, settings   # noqa: E402
+
+LONG = "Comprehensive metabolic panel with estimated glomerular filtration rate and a reflex to a direct measurement, "
+kept = {}
+
+
+class Book:
+    """One profile; each answer kept is named "book.what"."""
+    def __init__(self, name):
+        self.name = name
+        self.pid = made.inside("POST", "/api/profiles", {"name": "Ben"}).json()["id"]
+
+    def ask(self, what, method, path, body=None):
+        r = made.inside(method, f"/api/profiles/{self.pid}/{path}", body)
+        answer = r.json()
+        if what:
+            if f"{self.name}.{what}" in kept:
+                raise ValueError(what)
+            kept[f"{self.name}.{what}"] = {"asked": f"{method} {path}", **({"body": body} if body is not None else {}), "status": r.status_code, "answer": answer}
+        return answer
+
+    def send(self, what, files):
+        """files ({name: bytes}) as the app hands them over: the job's number."""
+        add.leave([raw if isinstance(raw, bytes) else raw.encode() for raw in files.values()])
+        return self.ask(what and f"{what}.sent", "POST", "phone/add", {"names": list(files)})["id"]
+
+    def read(self, what, files):
+        """... and once they're read: (its number, its review)."""
+        jid = self.send(what, files)
+        made.settled(self.pid, jid)
+        return jid, self.review(what, jid)
+
+    def review(self, what, jid):
+        return self.ask(what, "GET", f"jobs/{jid}/review")
+
+    def add(self, what, jid, review):
+        self.ask(what and f"{what}.add", "POST", f"jobs/{jid}/add", {"mark": review["mark"]})
+        made.settled(self.pid, jid)
+        return self.review(what and f"{what}.saved", jid)
+
+    def undo(self, what, iid, at=None):
+        return self.ask(what, "POST", f"imports/{iid}/undo" + (f"?at={at}" if at else ""))
+
+
+@contextlib.contextmanager
+def held():
+    """No file is read on until the block ends."""
+    gate, its = threading.Event(), sandbox.reader
+
+    def waits(job, files):
+        job, files = os.dup(job), os.dup(files)
+        gate.wait(5)   # (the engine waits for a reader as it recovers)
+        try:
+            return its(job, files)
+        finally:
+            os.close(job)
+            os.close(files)
+    sandbox.reader = waits
+    try:
+        yield
+    finally:
+        gate.set()
+        sandbox.reader = its
+
+
+def mychart():
+    b = Book("mychart")
+    b.ask("imports.none", "GET", "imports")
+    files = {"MyChart.zip": add.MYCHART}
+    with held():
+        jid = b.send(None, files)
+        b.review("reading", jid)
+        b.ask("jobs.reading", "GET", f"jobs/{jid}")
+    made.settled(b.pid, jid)
+    r = b.review("review", jid)
+    b.ask("jobs.waiting", "GET", "jobs?state=preview")
+    b.ask("old", "POST", f"jobs/{jid}/add", {"mark": "0" * 32})
+    b.add("review", jid, r)
+    b.ask("twice", "POST", f"jobs/{jid}/add", {"mark": r["mark"]})
+    b.ask("jobs.none", "GET", "jobs?state=preview")
+    imports = b.ask("imports", "GET", "imports")["imports"]
+    b.read("again", files)
+    jid, r = b.read("more", {"labs.csv": made.HEAD + "2026-03-09,Ferritin,41,ng/mL,20-200\n2026-03-09,Glucose,91,mg/dL,70-99\n"})
+    b.ask("discard", "POST", f"jobs/{jid}/discard")
+    b.review("discarded", jid)
+    b.ask("discard.again", "POST", f"jobs/{jid}/discard")
+    one = imports[0]
+    b.undo("undo", one["id"], one["at"])
+    b.undo("undo.again", one["id"], one["at"])
+    b.ask("imports.undone", "GET", "imports")
+
+
+def partly():
+    """Some of it is here already, and one is dated ahead."""
+    b = Book("partly")
+    rows = "2026-10-02,Hemoglobin,11.4,g/dL,11.7-15.5\n2026-10-02,White cells,6.1,K/uL,4-11\n"
+    b.add(None, *b.read(None, {"first.csv": made.HEAD + rows}))
+    b.read("review", {"labs.csv": made.HEAD + rows + "2026-12-02,Hemoglobin,11.9,g/dL,11.7-15.5\n2026-12-02,Glucose,104,mg/dL,70-99\n2027-12-02,Glucose,99,mg/dL,70-99\n"})
+
+
+def one():
+    b = Book("one")
+    b.add("review", *b.read("review", {"labs.csv": made.HEAD + "2026-10-02,Hemoglobin,11.4,g/dL,11.7-15.5\n"}))
+
+
+def fails():
+    b = Book("failed")
+    b.read("unknown", {"holiday.txt": "nothing of the sort"})
+    add.leave([b""])
+    b.ask("empty", "POST", "phone/add", {"names": ["labs.csv"]})
+    with held():
+        jid = b.send(None, {"MyChart.zip": add.MYCHART})
+        with made.database() as db:
+            jobs.recover(db)   # as at the next start
+        b.review("interrupted", jid)
+        b.ask("interrupted.job", "GET", f"jobs/{jid}")
+    b.ask("gone", "GET", "jobs/999999/review")
+
+
+def stops():
+    b = Book("stopped")
+    jid = b.send(None, {"MyChart.zip": add.MYCHART})
+    for _ in range(2000):
+        if made.inside("POST", "/api/phone/reading/stop", {"job": jid}).json()["stopped"]:
+            break
+    made.settled(b.pid, jid)
+    b.review("review", jid)
+
+
+def asks():
+    b = Book("asks")
+    b.read("unit", {"labs.csv": made.HEAD + "2026-10-02,Vitamin D,72,,\n2026-10-02,Hemoglobin,11.4,g/dL,11.7-15.5\n"})
+    b.read("columns", {"odd.csv": "When,What,How much,Of\n2026-10-02,Ferritin,41,ng/mL\n2026-10-03,Ferritin,44,ng/mL\n"})
+
+
+def everything():
+    """An export with a bit of all: most groups, and changes to what's here."""
+    b = Book("export")
+    v, by = made.visit, {"at": 1770000000, "by": "phone"}
+    files = lambda n: {"Sanguity-export.zip": add.zipped({k: x.encode() for k, x in n.items()})}   # noqa: E731
+    here = made.an_export([v(1, "Fictipril 5 mg", "2026-10-01", k="med"), v(2, "Office visit", "2026-01-05"), v(3, "Eye exam", "2026-01-06")])
+    b.add(None, *b.read(None, files(here)))
+    kinds = ("rx", "visit", "stay", "immunization", "procedure", "imaging", "study", "letter", "document", "message", "contact", "lab", "claim")
+    fix = {"edits": [{"action": "hide", "key": "fict:visit:1", "value": {"was": {"k": "med", "t": "2026-10-01", "title": "x"}}, **by},
+                     {"action": "rename", "key": "fict:visit:2", "value": {"title": "Check-up", "was": {"k": "visit", "t": "2020-01-01", "title": "x"}}, **by},
+                     {"action": "hide", "key": "fict:visit:3", "value": {"was": {"k": "visit", "t": "2020-01-01", "title": "x"}}, **by}]}
+    more = {"doses": [{"med": "fictipril", "t": f"2026-12-{d:02}T08:00", "status": "taken", **by} for d in range(1, 11)],
+            "journal": [{"id": 1, "kind": "note", "t": "2026-01-01T10:00", "title": "Kept", "note": "Fictional", **by}],
+            "problems": [{"name": "Fictional rhinitis", "type": "Problem", "date": "2020-04-01"}, {"name": "Penicillin", "type": "Allergy", "date": "2010-01-01"}]}
+    events = [v(100 + i, f"A fictional {k}", f"2026-0{1 + i % 9}-1{i % 9}", k=k) for i, k in enumerate(kinds)]
+    jid, r = b.read("review", files(made.an_export(events, fix, **more)))
+    b.add("review", jid, r)
+    # changed since: a schedule for a medication the import brought
+    b.ask("imports", "GET", "imports")
+
+
+def stay():
+    """What the person changed since stays when the import is undone."""
+    b = Book("stays")
+    files = made.an_export([made.visit(1, "Fictipril 5 mg", "2026-10-01", k="med"), made.visit(2, "Office visit", "2026-01-05")])
+    b.add(None, *b.read(None, {"Sanguity-export.zip": add.zipped({k: x.encode() for k, x in files.items()})}))
+    listed = b.ask(None, "GET", "phone/medications")["now"][0]
+    new = b.ask(None, "GET", f"phone/medications/{listed['key']}/schedule")["new"]
+    b.ask(None, "POST", f"phone/medications/{listed['key']}/schedule", {**new, "times": [{"at": "08:00", "amount": "1", "unit": "tablet"}]})
+    imports = b.ask("imports", "GET", "imports")["imports"]
+    b.review("review", imports[0]["job"])
+    b.undo("undo", imports[0]["id"], imports[0]["at"])
+
+
+def long():
+    b = Book("long")
+    rows = "".join(f"2026-10-{d:02},{LONG}{d},{d},ng/mL,\n".replace(LONG, f'"{LONG}').replace(f",{d},ng", f'",{d},ng', 1) for d in range(1, 6))
+    b.read("review", {"L" * 180 + ".csv": made.HEAD + rows})
+
+
+def main():
+    add.setUpModule()
+    try:
+        clock.start(made.NOW)
+        with made.database() as db:
+            settings.put(db, "dates.timeZone", "America/Chicago", uid=made.mode.person_id())
+        for book in (mychart, partly, one, fails, stops, asks, everything, stay, long):
+            book()
+        with open(os.path.join(HERE, "testdata", "adding.json"), "w", encoding="utf-8") as f:
+            f.write("{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in kept.items()) + "\n}\n")
+        print(f"{len(kept)} answers")
+    finally:
+        clock.start(None)
+        add.tearDownModule()
+
+
+def files():
+    """The MyChart sample, which the test on simulated phones adds."""
+    with open(os.path.join(HERE, "integration_test", "files_to_add.dart"), "w", encoding="ascii") as f:
+        f.write("/// Made by scripts/make_add_answers.py: the engine's made-up MyChart export, as the zip a portal gives.\n"
+                "library;\n\nconst myChart =\n")
+        f.write("\n".join(f"    '{part}'" for part in textwrap.wrap(base64.b64encode(add.MYCHART).decode(), 112)) + ";\n")
+    print(f"{len(add.MYCHART)} bytes")
+
+
+files() if "--files" in sys.argv else main()
