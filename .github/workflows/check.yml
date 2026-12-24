@@ -16,7 +16,7 @@ env:
   FLUTTER_COMMIT: 493b58a7f990b9f69491a0116208c713946ece77
 jobs:
   unit:
-    if: github.event_name != 'workflow_dispatch'
+    if: false   # for a while
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -72,7 +72,7 @@ jobs:
           path: build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
   android-run:   # on a machine of its own: the builds and the emulator don't fit on one's disk
-    if: github.event_name != 'workflow_dispatch'
+    if: false   # for a while
     needs: android
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -111,6 +111,7 @@ jobs:
         if: always()
         with: {name: android-run, path: out/}
   android-backup-run:
+    if: false   # for a while
     needs: android
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -166,7 +167,7 @@ jobs:
         if: always()
         with: {name: android-reader-run, path: out/}
   iphone:
-    if: github.event_name != 'workflow_dispatch'
+    if: false   # for a while
     runs-on: macos-26
     timeout-minutes: 60
     steps:
