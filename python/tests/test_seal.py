@@ -11,9 +11,11 @@ SOURCE = os.path.join(ROOT, "android", "app", "src", "main", "cpp", "seal.c")
 sys.path.insert(0, HERE)
 
 TRIES = """
-import ctypes, json, os, socket, sys, tempfile, threading
+import ctypes, json, os, signal, socket, sys, tempfile, threading
 sys.path.insert(0, sys.argv[1])
 import reader_hello
+set_to = signal.signal
+signal.signal = lambda *it: (set_to(*it), None)[1]   # as Python says it where Android's crash handler had the signal
 kept = socket.socketpair()
 wrong = []
 said = reader_hello.sealed_doors(lambda: wrong.append(ctypes.CDLL(sys.argv[2]).reader_seal(0) if sys.argv[2:] else None))

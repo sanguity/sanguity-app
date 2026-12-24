@@ -44,14 +44,16 @@ def hello(job, files_fd, out_fd, seal):
     frame(out_fd, b"u")
     tried = {"tries": tries(job.get("tries") or {}, files_fd), "processes": job.get("processes") and processes()}
     if job.get("doors"):
-        tried["doors"] = sealed_doors(seal)
+        try:
+            tried["doors"] = sealed_doors(seal)
+        except Exception as e:
+            return frame(out_fd, b"c", f"{type(e).__name__}, line {e.__traceback__.tb_next.tb_lineno}")
     else:
         seal()
     if job.get("watched"):   # not on Android 9, whose Linux can't
         tried["watched"] = ctypes.CDLL("libreader.so").reader_seal(1) == 0
     began = kb("VmSize")
     if job.get("crash"):
-        ctypes.CDLL(None).prctl(15, b"broken-for-test", 0, 0, 0)   # the thread's name, which Android logs
         ctypes.string_at(0)
     if job.get("hang"):
         frame(out_fd, b"m", {"pid": os.getpid(), "uid": os.getuid()})
@@ -229,7 +231,7 @@ def sealed_doors(seal):
     def older():
         sealed.wait()
         held.update(doors.tried(raw=False))
-    thread = threading.Thread(target=older)
+    thread = threading.Thread(target=older, daemon=True)   # an error here mustn't leave the process waiting for it
     thread.start()
     said = {"before": doors.tried()}
     try:
@@ -291,7 +293,7 @@ class Doors:
             "socket: internet": lambda: socket.socket(socket.AF_INET, socket.SOCK_STREAM).close(),
             "socket: internet, 6": lambda: socket.socket(socket.AF_INET6, socket.SOCK_DGRAM).close(),
             "socket: local": lambda: socket.socket(socket.AF_UNIX, socket.SOCK_STREAM).close(),
-            "socket: kernel": lambda: socket.socket(socket.AF_NETLINK, socket.SOCK_RAW).close(),
+            "socket: kernel": lambda: socket.socket(16, socket.SOCK_RAW).close(),   # AF_NETLINK
             "socketpair": lambda: [s.close() for s in socket.socketpair()],
             "connect": lambda: by_c("connect", self.loose[0], nobody),
             "sendto": lambda: self.asked("sendto", self.loose[0].fileno(), b"x", 1, 0, address, len(address)),
@@ -301,7 +303,7 @@ class Doors:
             "accept": lambda: self.asked("accept", self.pair[0].fileno(), None, None),
             "fork": forked,
             "a program": ran,
-            "a program, spawned": spawned,
+            **({"a program, spawned": spawned} if hasattr(os, "posix_spawn") else {}),   # Android's Python has none
             "exec": lambda: os.execv("/no/such/program", ["it"]),
             "ptrace": lambda: self.asked("ptrace", 16, nothing, None, None),   # PTRACE_ATTACH
             "process_vm_readv": lambda: self.asked("process_vm_readv", nothing, None, 0, None, 0, 0),
@@ -326,4 +328,5 @@ class Doors:
                 out[name] = "SIGSYS" if took else "yes" if got >= 0 else errno.errorcode.get(error, str(error))
             return out
         finally:
-            signal.signal(signal.SIGSYS, was)
+            if was is not None:   # Android's crash handler has it, which Python can't put back: this process ends soon
+                signal.signal(signal.SIGSYS, was)

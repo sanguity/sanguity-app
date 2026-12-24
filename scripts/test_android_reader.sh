@@ -93,7 +93,6 @@ echo "Pictures were opened in $(wc -l <<<"$opened") processes, none of them the 
 # What the reader's seal (cpp/seal.c) refused to Android's own code and the engine's, in the readers that were watched
 refused=$(grep 'type=1326' "$log" | sed -nE 's/.* comm="?([^" ]+)"? .*syscall=([0-9]+) .*/- call \2, asked for by \1/p' | sort | uniq -c) || true
 { echo; echo "Refused by the reader's seal, and lived with:"; echo "${refused:-nothing that the log has}"; } | tee -a "$summary"
-meant='broken-for-test'   # the check's own (reader_hello.py)
 no_crash
 # a_file_is_added's and the papers' (testdata/papers/): the released app read them, and the app and its reader both ran
 lacks "$log" -iE 'ada test|hemoglobin|labs\.csv|hematocrit|ferritin|example laboratory|page is turned|the second page' || fail "the phone's log has something of a person's file"

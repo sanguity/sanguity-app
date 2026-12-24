@@ -183,7 +183,7 @@ def sealed(said):
     """Fails unless it's the seal that shut each door, and in every thread; how many. SIGSYS: Android ends every app for that call."""
     before, after = said["before"], said["after"]
     refused = {what for what, got in before.items() if got in ("EACCES", "EPERM", "SIGSYS")}   # before it was sealed
-    mine = {"socket: local", "socketpair", "connect", "sendto", "sendmsg", "bind", "fork", "a program", "a program, spawned", "exec", "ptrace"}
+    mine = {"socket: local", "socketpair", "connect", "sendto", "sendmsg", "bind", "fork", "a program", "exec", "ptrace"}
     assert mine <= set(before) - refused, f"refused before it was sealed: {sorted(mine & refused)}"
     wrong = {what: got for what, got in after.items() if got not in ("SIGSYS", "ENOSYS" if what in reader_hello.UNSEEN else "EPERM")}
     assert not wrong and set(after) == set(before), f"not refused by the seal: {wrong}"
@@ -200,7 +200,8 @@ def test_lives_on():
 
 
 def test_broken():
-    """A file that breaks the reader: the app knows at once, though Android can't write down how, and the next one starts."""
+    """A file that breaks the reader: the app knows at once, and the next one starts. Android's crash handler can't write anything
+    down, as that takes a socket and a process."""
     r = Reading(crash=True, watched=True)
     try:
         assert r.frame(30) == (b"u", None)
