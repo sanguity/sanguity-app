@@ -9,6 +9,11 @@ import 'package:sanguity_app/engine/frames.dart';
 class FakeChannel implements Channel {
   final _messages = StreamController<Uint8List>(sync: true);
   final sent = <(Map<String, Object?>, Uint8List)>[];
+
+  /// Whether the engine was to read words, each time it was told. That's beside all else, so it isn't in [sent]; it's answered
+  /// at once, unless the test does it: by its number in [wordsAsked].
+  List<bool> readsWords = [];
+  List<Object?>? wordsAsked;
   bool delivers = true, breaks = false, closed = false;
 
   @override
@@ -18,8 +23,16 @@ class FakeChannel implements Channel {
   bool send(Uint8List bytes) {
     if (closed) throw StateError('sent after close');
     if (breaks) throw ArgumentError('/data/user/0');
-    if (delivers) sent.add(unpack(bytes));
-    return delivers;
+    if (!delivers) return false;
+    final it = unpack(bytes);
+    if (it.$1['path'] != '/host/words') {
+      sent.add(it);
+    } else {
+      final id = it.$1['id'];
+      readsWords.add((jsonDecode(utf8.decode(it.$2)) as Map)['read'] as bool);
+      wordsAsked == null ? scheduleMicrotask(() => closed ? null : answer(id, 200, {})) : wordsAsked!.add(id);
+    }
+    return true;
   }
 
   @override

@@ -180,6 +180,31 @@ class Engine {
     if (_loaded.isCompleted) await _send('POST', '/host/forget');
   }
 
+  /// Whether the engine may read the words in documents: only while the app is on the screen. One that has just opened does,
+  /// and one that was open before this screen does as that one's last word was, so nobody knows. The last one said is what
+  /// holds, however fast they come.
+  void readsWords(bool read) {
+    _reads = read;
+    if (!_tellsReads) unawaited(_tellReads());
+  }
+
+  bool _reads = true, _tellsReads = false, _wasOpen = false;
+  bool? _toldReads; // null: nobody knows
+
+  Future<void> _tellReads() async {
+    _tellsReads = true;
+    try {
+      while (_ready.isCompleted && _failed == null && _reads != _toldReads) {
+        final read = _toldReads = _reads;
+        await _send('POST', '/host/words', body: utf8.encode(jsonEncode({'read': read})));
+      }
+    } catch (_) {
+      _toldReads = null; // the next time it's said
+    } finally {
+      _tellsReads = false;
+    }
+  }
+
   /// As [get]. [once] marks what's to be done once, however often it's sent: another one each time, and the same one only
   /// for the very same request sent again.
   Future<Object?> post(String path, Object? json, {String? once, Map<String, String> query = const {}}) async =>
@@ -268,6 +293,7 @@ class Engine {
     _handed = null;
     checkZone();
     if (!news.open && _ready.isCompleted) _ready = Completer()..future.ignore();
+    _wasOpen = news.open;
     onLoaded?.call(news);
   }
 
@@ -287,6 +313,8 @@ class Engine {
         final version = head['engine'];
         if (version is String) _version = version;
         if (!_ready.isCompleted) _ready.complete(); // it's said again when a new screen asks
+        _toldReads = _wasOpen ? null : true;
+        readsWords(_reads);
       case {'event': 'zone'}:
         final last = _zone, zone = head['zone'];
         _zone = zone is String ? zone : null;

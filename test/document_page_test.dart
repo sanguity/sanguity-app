@@ -10,6 +10,7 @@ import 'documents_app.dart';
 import 'fake_asker.dart';
 import 'fake_documents.dart';
 import 'fake_records.dart';
+import 'fake_scans.dart';
 import 'fake_world.dart';
 import 'labs_app.dart' show labsForEveryone;
 import 'timeline_app.dart' as timeline;
@@ -51,6 +52,35 @@ void main() {
     );
     expect(documents.pages, isEmpty);
   });
+
+  testWidgets(
+    'a scan whose words are being read: what its page says of them is asked for again once one more is read',
+    (tester) async {
+      (int, Object?) scan(String name) => (200, recordedScans[name]!['answer']);
+      String saidIn(String name) => (recordedScans[name]!['answer'] as Map)['words_said'] as String;
+      final get = 'GET documents/$notes';
+      await openDocuments(
+        tester,
+        ['ben'],
+        on: World()..scans.words = 'words.two',
+        as: () => documents.more['1 $get'] = scan('unread'),
+      );
+      world.scans.telling = Completer(); // that it's being read comes after the document
+    await tester.openOne('Quorvane visit notes');
+    world.scans.telling!.complete();
+    await tester.drawn();
+      expect(there(saidIn('unread')), isTrue);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.drawn();
+      expect(documents.times(get), 1); // each time it's opened is written down
+      documents.more['1 $get'] = scan('unreadable');
+      world.scans.words = 'words.read';
+      await tester.pump(const Duration(seconds: 5));
+      await tester.drawn();
+      expect(there(saidIn('unreadable')), isTrue);
+      expect(documents.times(get), 2);
+    },
+  );
 
   testWidgets('a record it belongs to opens, and from there the document', (tester) async {
     final phone = _Sheet();

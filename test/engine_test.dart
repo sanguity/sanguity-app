@@ -637,6 +637,57 @@ void main() {
     expect(channel.sent, isEmpty);
   });
 
+  group('reading the words in documents', () {
+    test('one that has just opened does it without being told, and what was said before it was open holds', () async {
+      final opening = engine.open(['a2V5']);
+      engine.readsWords(true);
+      channel.loaded();
+      await pumpEventQueue();
+      channel.answer(channel.sent.single.$1['id'], 200, {});
+      channel.say({'event': 'ready', 'engine': 'abc'});
+      await opening;
+      await pumpEventQueue();
+      expect(channel.readsWords, isEmpty);
+      engine
+        ..readsWords(false)
+        ..readsWords(false);
+      await pumpEventQueue();
+      expect(channel.readsWords, [false]);
+    });
+
+    test('begun in the background: it is told once it can be', () async {
+      engine.readsWords(false);
+      await pumpEventQueue();
+      expect(channel.readsWords, isEmpty);
+      await opened();
+      expect(channel.readsWords, [false]);
+    });
+
+    test('a new screen finds it as an older one left it, so it is told', () async {
+      await opened();
+      expect(channel.readsWords, [true]);
+    });
+
+    test('one at a time, and the last one said is what holds', () async {
+      channel.wordsAsked = [];
+      await opened();
+      engine
+        ..readsWords(false)
+        ..readsWords(true)
+        ..readsWords(false);
+      await pumpEventQueue();
+      expect(channel.readsWords, [true]);
+      channel.answer(channel.wordsAsked!.last, 200, {});
+      await pumpEventQueue();
+      expect(channel.readsWords, [true, false]);
+      channel.answer(channel.wordsAsked!.last, 500, {'detail': 'x'}); // nobody knows then
+      await pumpEventQueue();
+      engine.readsWords(false);
+      await pumpEventQueue();
+      expect(channel.readsWords, [true, false, false]);
+    });
+  });
+
   test('close: everything still waiting throws, nothing is sent after', () async {
     await opened();
     final waiting = expectLater(engine.get('/api/1'), failed(brokeSaid));

@@ -204,7 +204,8 @@ void main() {
     await tester.pump();
     python.ready();
     await tester.pump();
-    final (head, _) = python.sent.single;
+    // (beside what the engine is told of reading words)
+    final (head, _) = python.sent.singleWhere((it) => it.$1['path'] != '/host/words');
     expect((head['method'], head['path']), ('GET', '/api/me'));
     python.say({'id': head['id'], 'status': 200, 'type': 'application/json'}, utf8.encode('{"name": "Zoë"}'));
     await tester.pump();

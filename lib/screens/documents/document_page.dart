@@ -18,6 +18,7 @@ import '../records_around.dart';
 import '../timeline/card.dart';
 import '../timeline/record_line.dart';
 import 'document_pages.dart';
+import 'reading_words.dart';
 
 /// One document: what's known of it, a copy of its file to save, and its pages or its text.
 class DocumentPage extends StatefulWidget {
@@ -52,25 +53,36 @@ class DocumentPage extends StatefulWidget {
 class _DocumentPageState extends State<DocumentPage> {
   late final _document = Shown(widget.lock, () => widget.documents.one(widget.id));
   late final _copy = DocumentCopy(widget.documents, widget.id, widget.phone, widget.lock, folder: widget.folder);
+  late final _reading = ReadingWords(widget.lock, widget.documents)..addListener(_readOn);
   final _scroll = ScrollController();
+  String? _wasReading;
 
   @override
   void initState() {
     super.initState();
     widget.changes.addListener(_again);
     unawaited(_document.again());
+    unawaited(_reading.again());
   }
 
   @override
   void dispose() {
     widget.changes.removeListener(_again);
     _document.dispose();
+    _reading.dispose();
     _copy.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
   void _again() => unawaited(_document.again());
+
+  /// The words of one more document were read: this one's may have been, where it says something of them.
+  void _readOn() {
+    final now = _reading.now?.said, before = _wasReading;
+    _wasReading = now;
+    if (before != null && _document.now?.wordsSaid != null) _again();
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
