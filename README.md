@@ -215,7 +215,7 @@ and its words are read. Each time the records have to be whole or as before, wit
 
 How long a phone takes over far bigger files than those, and how much memory, is measured by hand, on Android:
 `gh workflow run check.yml --ref <branch> -f api-level=35 -f only='how long the biggest files take'`. The files are made there
-(`scripts/big_samples.py`), up to an Apple Health export of 2 GB, beyond what the app takes.
+(`scripts/big_samples.py`), up to an Apple Health export of 1000 MB.
 
 `test_android_reader.sh` tries the wall around the reader, from inside it, in the release app: its check is a package of its
 own that Android runs inside the app (`scripts/reader_check/`), and the jobs it asks for are put only in the copy it

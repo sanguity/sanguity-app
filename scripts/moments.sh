@@ -8,9 +8,10 @@
 #   moments_gone        whether the app that was opened last has ended
 #   moments_said        all that the app has said so far
 #   moments_room <MB>   leaves the phone so much room and no more; <all> gives it all back
+#   moments_reader      fails unless the reader is at work on a file by now, and prints how it can tell; or says why it can't
 #   moments_go_on       deletes moments/hold
 # One phone at a time can be full, and only here: nothing else on it is asked to work meanwhile.
-moment_lines() { moments_said | grep -aoE '(Moment|Fill): .*' || true; }
+moment_lines() { moments_said | grep -aoE '(Moment|Fill): .*|Reader *.?$' || true; }
 more_lines_than() { [ "$(moment_lines | wc -l)" -gt "$1" ]; }
 # moment <step>: the app is opened for it, and ends itself. It can ask for the phone to be filled meanwhile
 moment() {
@@ -23,6 +24,7 @@ moment() {
     line=$(moment_lines | sed -n "${seen}p" | tr -d '\r')
     case $line in
       "Fill: "*) moments_room "${line#Fill: }"; moments_go_on ;;
+      Reader*) moments_reader; moments_go_on ;;
       "Moment: $step | ok"*)
         echo "$line"
         until_so 60 "the app to have ended itself ($step)" moments_gone
@@ -36,7 +38,7 @@ moment() {
 all_moments() {
   local step n=100 began=$SECONDS
   moments_folder
-  for step in begin unpacking reading review saving-early saving saving-late saved undoing-early undoing undone scanning words words-again \
+  for step in begin unpacking reading review saving-early saving saving-late saved undone undoing-early undoing scanning words words-again \
       full-unpacking full-reading; do
     n=$((n + 1)); moments_next $n $step; moment $step; moments_room all
   done

@@ -1,7 +1,8 @@
 """Big files to add on a simulated phone (integration_test/measure_test.dart), all made up, for the run by hand that measures how
 long a phone takes over them and how much memory. Never kept: they're made anew each time. After scripts/fetch_engine.sh:
     uv run --no-project --python 3.14 --with-requirements python/requirements.txt python scripts/big_samples.py [name...]
-Leaves them in build/big/: those whose names begin with one of the words given, or all."""
+Leaves them in build/big/: those whose names begin with one of the words given, or all but Apple's of 2 GB, which is beyond
+what the app takes."""
 import datetime, json, os, sys, tempfile, zipfile
 
 import samples   # beside this one: the engine's own made-up exports
@@ -112,10 +113,11 @@ def main(wanted):
         samples.fetched(repository)
         for name, make in {"Apple 100 MB.zip": lambda: apple("Apple 100 MB.zip", 100 * MB),
                            "Apple 480 MB.zip": lambda: apple("Apple 480 MB.zip", 480 * MB),
+                           "Apple 1000 MB.zip": lambda: apple("Apple 1000 MB.zip", 1000 * MB),
                            "Apple 2 GB.zip": lambda: apple("Apple 2 GB.zip", 2000 * MB), "MyChart 500 files.zip": lambda: mychart(repository),
                            "FHIR 30 MB.json": lambda: fhir("FHIR 30 MB.json", 30 * MB, True),
                            "FHIR 30 MB, dense.json": lambda: fhir("FHIR 30 MB, dense.json", 30 * MB, False), "PDF 40 pages.pdf": lambda: pdf(repository), "Scan 30 pages": scan}.items():
-            if not wanted or any(name.startswith(w) for w in wanted):
+            if any(name.startswith(w) for w in wanted) if wanted else name != "Apple 2 GB.zip":
                 make()
                 path = os.path.join(OUT, name)
                 print(f"{name}: {os.path.getsize(path) / 1e6:.1f} MB" if os.path.isfile(path) else name)

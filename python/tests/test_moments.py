@@ -2,7 +2,8 @@
 the other: the next start has the records as they were or whole, and says how the import stands. With the app's own host in a
 process of its own (phone.py). While a file is unpacked and read: test_reading.py. On a phone, and with a full one:
 integration_test/moments.dart. Fictional files only."""
-import os, signal, sys, tempfile, unittest
+import datetime, json, os, signal, sys, tempfile, unittest
+from urllib.parse import quote
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [HERE, os.path.join(HERE, "tests")]
@@ -10,7 +11,14 @@ sys.path[:0] = [HERE, os.path.join(HERE, "tests")]
 from phone import Phone   # noqa: E402
 
 KEY = b"k" * 32   # nobody's
-LABS = b"Date,Test,Result,Unit,Range\n2026-03-14,Hemoglobin,12.9,g/dL,13.5 - 17.5\n2026-04-14,Platelets,210,10*3/uL,150 - 400\n"
+# Results day after day, more than a list shows at once, and two medications
+FILES = {"summary.json": json.dumps({"resourceType": "Bundle", "type": "collection", "entry": [{"resource": r} for r in [
+    *({"resourceType": "Observation", "id": f"result-{n}", "status": "final", "category": [{"coding": [{"code": "laboratory"}]}],
+       "code": {"text": test}, "effectiveDateTime": str(datetime.date(2026, 1, 1) + datetime.timedelta(n)),
+       "valueQuantity": {"value": 10 + n / 10, "unit": "g/dL"}} for n in range(110) for test in ("Hemoglobin", "Ferritin")),
+    *({"resourceType": "MedicationRequest", "id": f"order-{n}", "status": status, "intent": "order", "authoredOn": "2026-03-14",
+       "medicationCodeableConcept": {"text": name}, "dosageInstruction": [{"text": "Take 1 tablet daily"}]}
+      for n, (name, status) in enumerate([("Fictionamide 10 mg tablet", "active"), ("Quorvane 5 mg tablet", "stopped")]))]]}).encode()}
 BENS = b"Date,Test,Result,Unit,Range\n2025-02-01,Ferritin,41,ng/mL,15 - 150\n"
 STEPS = 8   # how many moments of a save and of an undo
 # Run before main.py. While the app's folder has a file "steps", each statement that writes to the records is counted in it; with
@@ -19,9 +27,16 @@ STEP = """
 import os, signal, threading
 from phone_host import reading
 real, lock, at = reading.reader_for_this_phone, threading.Lock(), os.environ["SANGUITY_APP_HOME"]
+mine = threading.local()   # a transaction that only reads isn't counted: how many there are goes by how often it's asked how things stand
 def step(sql):
-    words = sql.split(None, 1)
-    if not words or words[0].upper() not in ("BEGIN", "INSERT", "UPDATE", "DELETE", "REPLACE", "COMMIT") or not os.path.exists(at + "/steps"):
+    word, writes = sql.split(None, 1)[:1], sql.upper().startswith("BEGIN IMMEDIATE")
+    if writes or word == ["BEGIN"]:
+        mine.writes = writes
+    if word == ["COMMIT"]:
+        writes = getattr(mine, "writes", False)
+    if not writes and word not in (["INSERT"], ["UPDATE"], ["DELETE"], ["REPLACE"]):
+        return
+    if not os.path.exists(at + "/steps"):
         return
     with lock:
         with open(at + "/steps", "a") as f:
@@ -48,7 +63,7 @@ class Moments(unittest.TestCase):
         self.home = self.enterContext(tempfile.TemporaryDirectory())
         self.phone = self.opened()
         self.ada, self.ben = (self.phone.ask("POST", "/api/profiles", {"name": name})[1]["id"] for name in ("Ada Test", "Ben Test"))
-        self.save(self.ben, BENS)
+        self.save(self.ben, {"labs.csv": BENS})
         self.bens = self.records(self.ben)
         self.none = self.records(self.ada)
 
@@ -60,18 +75,30 @@ class Moments(unittest.TestCase):
         self.assertEqual(phone.open(KEY)[0], 200)
         return phone
 
-    def save(self, pid, raw):
-        job = self.phone.add(pid, {"labs.csv": raw})
+    def save(self, pid, files):
+        job = self.phone.add(pid, files)
         self.assertEqual(self.phone.save(job, self.phone.settled(job))["state"], "saved")
 
     def records(self, pid):
-        """What the screens show of them."""
+        """What the screens show of them, each list to its end."""
         out = []
-        for what in ("timeline", "labs", "documents"):
-            status, said = self.phone.ask("GET", f"/api/profiles/{pid}/phone/{what}")
-            self.assertEqual(status, 200, said)
-            out.append(said)
+        for what, more in (("timeline", {"next": "after"}), ("labs", {"next": "after"}), ("documents", {"next": "after"}),
+                           ("medications", {"now_next": "now", "ended_next": "ended"})):
+            path = f"/api/profiles/{pid}/phone/{what}"
+            first = self.asked(path)
+            out.append(first)
+            for its, asks in more.items():
+                at = first[its]
+                while at is not None:
+                    out.append(self.asked(f"{path}?{asks}={quote(str(at))}"))
+                    self.assertNotEqual(out[-1][its], at)
+                    at = out[-1][its]
         return out
+
+    def asked(self, path):
+        status, said = self.phone.ask("GET", path)
+        self.assertEqual(status, 200, said)
+        return said
 
     def imports(self):
         return self.phone.ask("GET", f"/api/profiles/{self.ada}/imports")[1]["imports"]
@@ -105,7 +132,7 @@ class Moments(unittest.TestCase):
 
     def waiting(self):
         """The file read again: its import at the review, and what that says."""
-        job = self.phone.add(self.ada, {"labs.csv": LABS})
+        job = self.phone.add(self.ada, FILES)
         return job, self.phone.settled(job)
 
     def test_at_the_review(self):
@@ -128,22 +155,28 @@ class Moments(unittest.TestCase):
             self.assertEqual((self.phone.settled(job), self.records(self.ada)), (review, self.none), step)
         self.assertEqual(self.phone.save(job, review)["state"], "saved")
         whole = self.records(self.ada)
-        self.assertNotEqual(whole, self.none)
+        for name in ("Hemoglobin", "Ferritin", "Fictionamide", "Quorvane"):
+            self.assertIn(name, json.dumps(whole))
+        self.assertGreater(len(whole), len(self.none))   # (more than one page of something)
         self.phone.kill()
         self.phone = self.opened()
         self.assertEqual((self.phone.settled(job)["state"], self.records(self.ada)), ("saved", whole))
 
     def test_while_it_is_undone(self):
         """All of it is there, and can be undone."""
-        self.save(self.ada, LABS)
+        self.save(self.ada, FILES)
         total = self.counted(lambda: self.assertEqual(self.phone.ask("POST", self.undo())[0], 200))
-        self.save(self.ada, LABS)
+        self.save(self.ada, FILES)
         whole, undo = self.records(self.ada), self.undo()
         for step in steps(total):
+            its = int(undo.split("/")[-2])
             self.ends_at(step, "POST", undo)
-            if (now := self.records(self.ada)) != whole:   # what follows once it's all gone can be cut short too
+            now = self.records(self.ada)
+            # The list of imports says the same as the records do
+            self.assertEqual([i["state"] == "undone" for i in self.imports() if i["id"] == its], [now != whole], step)
+            if now != whole:   # what follows once it's all gone can be cut short too
                 self.assertEqual(now, self.none, step)
-                self.save(self.ada, LABS)
+                self.save(self.ada, FILES)
                 whole, undo = self.records(self.ada), self.undo()
         self.assertEqual(self.phone.ask("POST", undo)[0], 200)
         self.phone.kill()

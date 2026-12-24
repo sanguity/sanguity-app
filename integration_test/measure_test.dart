@@ -20,10 +20,25 @@ import 'adds.dart';
 
 const big = String.fromEnvironment('BIG');
 
-/// The longest the screen stood still since it was last asked: the time between two pictures of something that always moves.
+/// The longest the screen stood still since it was last asked: the time between two pictures of something that always moves. And
+/// where it was over 0.3 s, what was [doing] then, and what the thread that makes the pictures did meanwhile.
 class _Moving extends StatefulWidget {
-  const _Moving();
-  static var longest = Duration.zero;
+  const _Moving({super.key});
+  static var longest = Duration.zero, doing = '';
+  static final stills = <String>[];
+
+  /// How long this thread has worked since it began, and how long it was ready to and had no processor, in ms. The rest it waited
+  /// for something else. (0, 0) from a phone that doesn't say.
+  static (int, int) worked() {
+    try {
+      final said = File('/proc/thread-self/schedstat').readAsStringSync().split(' ');
+      return (int.parse(said[0]) ~/ 1000000, int.parse(said[1]) ~/ 1000000);
+    } on FileSystemException {
+      return (0, 0);
+    }
+  }
+
+  static void now(String what) => doing = what;
   static Duration still() {
     final said = longest;
     longest = Duration.zero;
@@ -35,10 +50,19 @@ class _Moving extends StatefulWidget {
 }
 
 class _MovingState extends State<_Moving> with SingleTickerProviderStateMixin {
-  final _since = Stopwatch()..start();
+  final _since = Stopwatch()..start(), _all = Stopwatch()..start();
+  var _worked = _Moving.worked();
   late final _turning = AnimationController(vsync: this, duration: const Duration(seconds: 1))
     ..addListener(() {
-      if (_since.elapsed > _Moving.longest) _Moving.longest = _since.elapsed;
+      final now = _Moving.worked(), still = _since.elapsed;
+      if (still > _Moving.longest) _Moving.longest = still;
+      if (still.inMilliseconds > 300) {
+        _Moving.stills.add(
+          '${still.inMilliseconds} ms while ${_Moving.doing}, ${seconds(_all.elapsed)} s in: '
+          '${now.$1 - _worked.$1} ms of work, ${now.$2 - _worked.$2} ms without a processor',
+        );
+      }
+      _worked = now;
       _since.reset();
     })
     ..repeat();
@@ -76,9 +100,11 @@ void main() {
 
   /// [work], measured: a line that says so.
   Future<void> measured(WidgetTester tester, String name, Future<String> Function() work) async {
-    await tester.pumpWidget(const _Moving());
+    _Moving.now('nothing was added');
+    await tester.pumpWidget(_Moving(key: ValueKey(name)));
     await Future<void>.delayed(const Duration(seconds: 2));
     _Moving.still();
+    _Moving.stills.clear();
     doses.held();
     await doses.during(Future<void>.delayed(const Duration(seconds: 3)));
     final aloneStill = _Moving.still().inMilliseconds, alone = doses.held().$2.inMilliseconds;
@@ -99,6 +125,9 @@ void main() {
         'stood still ${_Moving.still().inMilliseconds} ms at most ($aloneStill alone) | $many doses, the longest wait '
         '${longest.inMilliseconds} ms ($alone alone), $refused times refused at first | from ${second(from)} to ${second(DateTime.now())}',
       );
+      for (final it in _Moving.stills) {
+        debugPrintSynchronously('Stood still: $name | $it');
+      }
     } finally {
       looking.cancel();
     }
@@ -112,14 +141,18 @@ void main() {
     testWidgets(name, (tester) async {
       final person = await adds.profile('Ben Test');
       await measured(tester, name, () async {
+        _Moving.now('it was laid there');
         await adds.laid(file.path);
+        _Moving.now('it was taken in');
         final whole = Stopwatch()..start(), job = await adds.post(person, name), taken = whole.elapsed;
+        _Moving.now('it was read');
         final review = await adds.settled(job, within: const Duration(minutes: 25)), read = whole.elapsed;
         if (review['state'] != 'review') {
           return 'taken in after ${seconds(taken)} s, ${review['state']} after ${seconds(read)} s';
         }
+        _Moving.now('it was saved');
         await adds.save(job, review);
-        return 'taken in after ${seconds(taken)} s, read after ${seconds(read)} s, saved after ${seconds(whole.elapsed)} s';
+        return 'taken in after ${seconds(taken)} s, read in ${seconds(read - taken)} s, saved after ${seconds(whole.elapsed)} s';
       });
       await engine.delete('/api/profiles/$person', {'confirm_name': 'Ben Test'}); // so that the next has its room
     }, timeout: const Timeout(Duration(minutes: 40)));
@@ -134,8 +167,10 @@ void main() {
         await page.copy('${folder.path}/$n');
       }
       final whole = Stopwatch()..start();
+      _Moving.now('it was saved');
       await engine.post('/api/profiles/$person/phone/scan', {'pages': pages.length, 'title': 'Letter', 'day': null});
       final saved = whole.elapsed;
+      _Moving.now('its words were read');
       // The words are read later, by themselves
       var quiet = 0;
       while (quiet < 20) {
