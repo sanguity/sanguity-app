@@ -1,6 +1,6 @@
 """Opening the engine and restoring: requests that come together, over test_host.py's made-up engine, then main.py with the
 real engine, each time in a process and folder of its own (phone.py). Fictional names only."""
-import asyncio, contextlib, errno, io, json, os, queue, shutil, signal, sqlite3, tempfile, threading, time, unicodedata
+import asyncio, base64, contextlib, errno, io, json, os, queue, re, shutil, signal, sqlite3, tempfile, threading, time, unicodedata
 import unittest
 from unittest import mock
 
@@ -442,6 +442,30 @@ class Opening(unittest.TestCase):
         self.assertEqual(self.names(phone), ["Ben"])
         phone.kill()
         self.quiet(phone)
+
+    def test_a_dose_sent_twice_is_logged_once_and_is_there_after_the_app_was_killed(self):
+        with open(os.path.join(PYTHON, "..", "integration_test", "medications_backup.dart"), encoding="ascii") as f:
+            file = base64.b64decode("".join(re.findall(r"^    '(.+)'", f.read(), re.M)))
+        home = self.folder()
+        phone = self.loaded(home)
+        with open(os.path.join(home, "sanguity", "tmp", "incoming.sanguity"), "wb") as f:
+            f.write(file)
+        status, back = phone.ask("POST", "/host/restore", {"password": None})
+        self.assertEqual((status, back.get("kept")), (200, False))
+        keys = [base64.b64decode(k) for k in back["keys"]]
+        self.assertEqual(phone.open(*keys), (200, {}))
+        pid = phone.ask("GET", "/api/me")[1]["profiles"][0]["id"]
+        meds, doses = f"/api/profiles/{pid}/phone/medications", f"/api/profiles/{pid}/phone/doses"
+        row = phone.ask("GET", meds)[1]["any_time"][0]
+        dose = {"dose": row["id"], "state": "taken", "seen": row["seen"]}
+        first, again = (phone.ask("POST", doses, dose, once="one tap") for _ in range(2))
+        self.assertEqual((first[0], again), (201, first))
+        status, other = phone.ask("POST", doses, dose, once="another tap")   # that knows nothing of the first
+        self.assertEqual((status, len(other["doses"])), (409, 1))
+        phone.kill()
+        phone = self.loaded(home, records=True)
+        self.assertEqual(phone.open(*keys), (200, {}))
+        self.assertEqual([d["id"] for d in phone.ask("GET", meds)[1]["any_time"][0]["logged"]], [first[1]["logged_id"]])
 
     def test_the_next_start_needs_the_same_key(self):   # stopped as a phone does: killed
         home = self.folder()

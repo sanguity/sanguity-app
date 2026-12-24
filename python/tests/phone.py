@@ -51,11 +51,12 @@ class Phone:
         self.process.stdin.write(json.dumps(what) + "\n")
         self.process.stdin.flush()
 
-    def send(self, method, path, body=None):
-        """A request, its body JSON or bytes as they are: its id."""
+    def send(self, method, path, body=None, once=None):
+        """A request, its body JSON or bytes as they are: its id. once: the same for the same one sent again."""
         from phone_host.frames import pack
         self.next_id += 1
-        head = {"id": self.next_id, "method": method, "path": path, "query": "", "type": "application/json"}
+        head = {"id": self.next_id, "method": method, "path": path, "query": "", "type": "application/json",
+                **({"once": once} if once else {})}
         raw = b"" if body is None else body if isinstance(body, bytes) else json.dumps(body).encode()
         self._tell(port=self.port, data=b64encode(pack(head, raw)).decode())
         return self.next_id
@@ -74,8 +75,8 @@ class Phone:
         assert (port, head["id"], head["type"]) == (self.port, id, "application/json"), (port, head)
         return head["status"], json.loads(said)
 
-    def ask(self, method, path, body=None):
-        return self.answer(self.send(method, path, body))
+    def ask(self, method, path, body=None, once=None):
+        return self.answer(self.send(method, path, body, once))
 
     def open(self, *keys):
         """The app hands these keys, bytes, over: (status, answer)."""

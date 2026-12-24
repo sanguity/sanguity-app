@@ -2,17 +2,18 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart' hide LockState;
 
-import '../../asks.dart';
-import '../../day_watch.dart';
+import '../../changes.dart';
+import '../../engine/answer.dart';
 import '../../engine/engine.dart';
 import '../../labs.dart';
 import '../../lock/lock.dart';
 import '../../look.dart';
 import '../../opening.dart' show Profile;
 import '../../phone/phone.dart';
+import '../../shown.dart';
 import '../frame.dart';
-import '../long.dart';
 import '../page.dart';
+import '../timeline/card.dart';
 import 'lab_page.dart';
 import 'parts.dart';
 import 'value_row.dart';
@@ -28,14 +29,14 @@ class LabsScreen extends StatefulWidget {
     required this.profile,
     required this.place,
     required this.lock,
-    required this.watch,
+    required this.changes,
     required this.phone,
   });
   final Engine engine;
   final Profile profile;
   final Place place;
   final Lock lock;
-  final DayWatch watch;
+  final Changes changes;
   final Phone phone;
 
   @override
@@ -44,17 +45,11 @@ class LabsScreen extends StatefulWidget {
 
 class _LabsScreenState extends State<LabsScreen> with WidgetsBindingObserver {
   late final _labs = Labs(widget.engine, widget.profile.id);
-  late final _list = Asks(
-    widget.lock,
-    () => _labs.list(_show),
-    (until) => until.goesOn,
-    (until) => _labs.listAnd(_show, until),
-  );
+  late final _list = _ShownLabs(widget.lock, _labs);
   final _scroll = ScrollController();
-  Show _show = Show.all;
-  Map<Show, int>? _counts; // of the last list, for while another is on its way; empty over an error
   int? _shown; // the newest there was in the list that was on the screen, until that's told
   late bool _isHere;
+  bool _toldMeanwhile = false;
 
   bool get _isTab => widget.place.tab == FrameTab.labs;
 
@@ -63,9 +58,9 @@ class _LabsScreenState extends State<LabsScreen> with WidgetsBindingObserver {
     super.initState();
     _isHere = _isTab;
     WidgetsBinding.instance.addObserver(this);
-    widget.watch.addListener(_again);
+    widget.changes.addListener(_told);
     widget.place.addListener(_moved);
-    _list.addListener(_came);
+    _list.addListener(_look);
     unawaited(_list.again());
   }
 
@@ -73,7 +68,7 @@ class _LabsScreenState extends State<LabsScreen> with WidgetsBindingObserver {
   void dispose() {
     _leave();
     WidgetsBinding.instance.removeObserver(this);
-    widget.watch.removeListener(_again);
+    widget.changes.removeListener(_told);
     widget.place.removeListener(_moved);
     _list.dispose();
     _scroll.dispose();
@@ -82,10 +77,10 @@ class _LabsScreenState extends State<LabsScreen> with WidgetsBindingObserver {
 
   void _again() => unawaited(_list.again());
 
-  void _came() {
-    if (_list.now case final now?) _counts = now.counts;
-    if (_list.broken != null && _counts != null) _counts = const {};
-    _look();
+  /// The records or the days may be others. It's asked at once, on any tab, and once more as they come back to this one.
+  void _told() {
+    if (!_isHere) _toldMeanwhile = true;
+    _again();
   }
 
   /// Once it's drawn: whether the list is on the screen, not under another tab, a page or the lock.
@@ -98,7 +93,11 @@ class _LabsScreenState extends State<LabsScreen> with WidgetsBindingObserver {
   void _moved() {
     if (_isTab == _isHere) return;
     _isHere = _isTab;
-    if (_isHere) return _look();
+    if (_isHere) {
+      if (_toldMeanwhile) _again();
+      _toldMeanwhile = false;
+      return _look();
+    }
     _leave();
     _again(); // so that nothing is New once they're back
   }
@@ -117,9 +116,8 @@ class _LabsScreenState extends State<LabsScreen> with WidgetsBindingObserver {
   }
 
   void _choose(Show show) {
-    setState(() => _show = show);
     if (_scroll.hasClients) _scroll.jumpTo(0);
-    unawaited(_list.anew());
+    _list.choose(show);
   }
 
   Future<void> _open(LabRow row) async {
@@ -132,7 +130,7 @@ class _LabsScreenState extends State<LabsScreen> with WidgetsBindingObserver {
         labKey: row.key,
         labs: _labs,
         lock: widget.lock,
-        watch: widget.watch,
+        changes: widget.changes,
         phone: widget.phone,
       ),
     );
@@ -146,21 +144,21 @@ class _LabsScreenState extends State<LabsScreen> with WidgetsBindingObserver {
       listenable: _list,
       builder: (context, _) {
         final now = _list.now;
-        final isEmpty = now != null && now.groups.isEmpty && _show == Show.all;
+        final isEmpty = now != null && now.groups.isEmpty && _list.show == Show.all;
         return AsksAsScrolled(
           _list,
           child: LongPage(
             key: const PageStorageKey('labs'),
             controller: _scroll,
             parts: [
-              if (_counts case final counts? when !isEmpty)
+              if (_list.counts case final counts? when !isEmpty)
                 _one(
                   Choices(
                     'shows',
                     of: {
                       for (final show in Show.values) show: [show.said, ?counts[show]].join(' '),
                     },
-                    chosen: _show,
+                    chosen: _list.show,
                     choose: _choose,
                   ),
                 ),
@@ -187,6 +185,38 @@ class _LabsScreenState extends State<LabsScreen> with WidgetsBindingObserver {
     for (final group in now.groups) _GroupOf(group, _open),
     if (now.goesOn) _one(RestOf(_list)),
   ];
+}
+
+/// The labs that [show] lists.
+class _ShownLabs extends ShownPages<LabList> {
+  _ShownLabs(super.lock, this._labs);
+  final Labs _labs;
+
+  Show get show => _show;
+  Show _show = Show.all;
+
+  /// Of the last list, also while another is on its way; empty over an error.
+  Map<Show, int>? get counts => _counts;
+  Map<Show, int>? _counts;
+
+  @override
+  Future<LabList> first() => _labs.list(show);
+  @override
+  bool goesOn(LabList here) => here.goesOn;
+  @override
+  Future<LabList> withNext(LabList here) => _labs.listAnd(show, here);
+
+  void choose(Show show) {
+    _show = show;
+    unawaited(anew());
+  }
+
+  @override
+  void put(LabList? now, Failure? broken) {
+    if (now != null) _counts = now.counts;
+    if (broken != null && _counts != null) _counts = const {};
+    super.put(now, broken);
+  }
 }
 
 /// A card with a panel's labs, under its name.

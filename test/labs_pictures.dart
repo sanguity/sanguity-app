@@ -1,0 +1,70 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:sanguity_app/screens/labs/chart.dart';
+
+import 'fake_labs.dart';
+import 'labs_app.dart';
+
+// What pictures.dart shows of Labs.
+
+Future<void> lab(WidgetTester tester, String book, String name) async {
+  await openLabs(tester, [book]);
+  await tester.openLab(name);
+}
+
+Future<void> touch(WidgetTester tester) async {
+  final chart = find.byKey(const ValueKey('chart'));
+  await tester.ensureVisible(find.byType(LabChart));
+  await tester.pumpAndSettle();
+  await tester.tapAt(tester.getTopLeft(chart) + tester.getSize(chart).center(const Offset(60, -20)));
+  await tester.pumpAndSettle();
+}
+
+final labsPictures = <String, Future<void> Function(WidgetTester)>{
+  'labs': (tester) => openLabs(tester, ['ben']),
+  'labs-more': (tester) async {
+    await openLabs(tester, ['ben']);
+    await tester.drag(theList, const Offset(0, -420));
+    await tester.pumpAndSettle();
+  },
+  'labs-outside': (tester) async {
+    await openLabs(tester, ['ben']);
+    await tester.tapOn(called('Outside range'));
+  },
+  'labs-nothing-new': (tester) async {
+    await openLabs(tester, ['fine']);
+    await tester.tapOn(called('New since'));
+  },
+  'labs-odd': (tester) => openLabs(tester, ['odd']),
+  'labs-long': (tester) => openLabs(tester, ['long']),
+  'labs-none': (tester) => openLabs(tester, ['none']),
+  'labs-error': (tester) =>
+      openLabs(tester, ['ben'], as: () => labs.fails['labs?show=all'] = (500, {'detail': 'It went wrong.'})),
+  'lab': (tester) => lab(tester, 'ben', 'Hemoglobin'),
+  'lab-touched': (tester) async {
+    await lab(tester, 'ben', 'Hemoglobin');
+    await touch(tester);
+  },
+  'lab-about': (tester) async {
+    await lab(tester, 'ben', 'Hemoglobin');
+    await tester.scrollTo(find.text('Read more at MedlinePlus'));
+    await tester.tapOn(find.text('Read more at MedlinePlus'));
+  },
+  'lab-results': (tester) async {
+    await lab(tester, 'ben', 'Hemoglobin');
+    await tester.scrollTo(find.text('What is this test?'));
+  },
+  for (final (name, book, its) in [
+    ('beside', 'odd', 'Number, words (fictional)'),
+    ('beside-flagged', 'odd', 'Flagged words, number (fictional)'),
+    ('ahead', 'odd', 'Ahead (fictional)'),
+    ('two-ranges', 'chart', 'Two ranges'),
+    ('three-flags', 'chart', 'Three flags'),
+    ('many', 'chart', 'Many'),
+    ('one', 'chart', 'One'),
+    ('one-day', 'chart', 'One day'),
+    ('flat', 'chart', 'Flat'),
+    ('long', 'long', rowsOf('long.all').first['name']! as String),
+  ])
+    'lab-$name': (tester) => lab(tester, book, its),
+};

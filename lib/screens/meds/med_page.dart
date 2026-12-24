@@ -1,0 +1,464 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../changes.dart';
+import '../../doses.dart' show Held;
+import '../../look.dart';
+import '../../meds.dart';
+import '../../opening.dart' show Profile;
+import '../../reminders.dart';
+import '../../told.dart';
+import '../frame.dart';
+import '../page.dart';
+import 'dose_form.dart';
+import 'dose_rows.dart' show savingSaid;
+import 'form.dart' show isHere, showAt;
+import 'meds_screen.dart' show Low, divided;
+import 'schedule_form.dart';
+import 'told.dart';
+
+/// What there is about one medication, below its name.
+class MedPageBody extends StatefulWidget {
+  const MedPageBody({
+    super.key,
+    required this.meds,
+    required this.med,
+    required this.profile,
+    required this.told,
+    required this.changes,
+    required this.reminders,
+  });
+  final Meds meds;
+
+  final Med med;
+  final Profile profile;
+  final ToldList told;
+  final Changes changes;
+  final Reminders reminders;
+
+  @override
+  State<MedPageBody> createState() => _MedPageBodyState();
+}
+
+class _MedPageBodyState extends State<MedPageBody> {
+  MedPage? _page;
+  Schedule? _schedule;
+  String? _broken;
+  final _rows = <MedRows, Part<MedRow>>{};
+  int _asked = 0;
+
+  int? _saving; // the line whose change is on its way
+  ({int line, String said})? _refused; // why one wasn't made
+  final _held = Held();
+  String get _key => widget.med.key;
+  final _notes = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.changes.addListener(_ask);
+    widget.told.addListener(_heard);
+    unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    widget.changes.removeListener(_ask);
+    widget.told.removeListener(_heard);
+    _held.dispose();
+    super.dispose();
+  }
+
+  /// Something was told, or closed.
+  void _heard() {
+    if (widget.told.news?.med.key == _key) showAt(_notes);
+    _ask();
+  }
+
+  void _ask() {
+    unawaited(_load());
+    setState(() {}); // for what was told
+  }
+
+  /// All of it anew, as long as it was. Only the last one asked for counts.
+  Future<void> _load() async {
+    final mine = ++_asked, before = _refused;
+    try {
+      final (page, schedule) = await (widget.meds.page(_key), widget.meds.schedule(_key)).wait;
+      final rows = {...page.rows};
+      for (final kind in MedRows.values) {
+        final was = _rows[kind]?.rows.length ?? 0;
+        while (rows[kind]!.next != null && rows[kind]!.rows.length < was) {
+          rows[kind] = rows[kind]!.and(await _next(kind, rows[kind]!));
+        }
+      }
+      if (!mounted || mine != _asked) return;
+      setState(() {
+        _page = page;
+        _schedule = schedule;
+        _broken = null;
+        _rows.addAll(rows);
+        if (_refused == before) _refused = null; // what's shown is how it is now
+      });
+      if (page.today?.day case final day?) widget.told.day = day;
+    } catch (error) {
+      if (!mounted || mine != _asked) return;
+      final first = error is ParallelWaitError ? _firstOf(error) : error;
+      setState(() {
+        _page = null;
+        _broken = Failure(first).said;
+      });
+    }
+  }
+
+  static Object _firstOf(ParallelWaitError<Object?, Object?> error) => switch (error.errors) {
+    (final AsyncError one, _) || (_, final AsyncError one) => one.error,
+    _ => error,
+  };
+
+  Future<Part<MedRow>> _next(MedRows kind, Part<MedRow> from) async =>
+      (await widget.meds.page(_key, {kind.query: '${from.next}'})).rows[kind]!;
+
+  Future<void> _showMore(MedRows kind) async {
+    final from = _rows[kind]!;
+    final more = await _next(kind, from);
+    if (mounted && identical(_rows[kind], from)) setState(() => _rows[kind] = from.and(more));
+  }
+
+  /// One change of the line [id]; what's here shows it only once the engine has it.
+  Future<void> _change(int id, Future<Done> Function() what) async {
+    if (_saving != null || _held.holds('schedule')) return;
+    setState(() {
+      _saving = id;
+      _refused = null;
+    });
+    ({int line, String said})? refused;
+    try {
+      final done = await what();
+      widget.reminders.changed();
+      widget.told.add(done.said, widget.med, day: done.day);
+    } catch (error) {
+      final failure = Failure(error);
+      if (!failure.refused) widget.reminders.changed(); // it may have been done
+      if (!isHere(this)) return widget.told.failed(failure.said, widget.med);
+      refused = (line: id, said: failure.said);
+    }
+    if (!mounted) return;
+    await _load(); // refused or lost too: what's there now
+    if (!mounted) return;
+    _held.hold('schedule');
+    setState(() {
+      _saving = null;
+      _refused = refused;
+    });
+  }
+
+  Future<void> _remove(ScheduleLine line) async {
+    final sure = await _sure(context, title: 'Remove this from the schedule?', about: line.said, yes: 'Remove');
+    if (sure && mounted) await _change(line.id, () => widget.meds.remove(_key, line.id));
+  }
+
+  Future<void> _undo(MedRow row) async {
+    final sure = await _sure(context, title: 'Take this dose out of the log?', about: row.said, yes: 'Take it out');
+    if (sure && mounted) await widget.told.undo(widget.meds, row.id!, widget.med);
+  }
+
+  Future<void> _edit(ScheduleLine? line) async {
+    final schedule = _schedule!;
+    await RecordPage.open(
+      context,
+      profile: widget.profile,
+      title: line == null ? 'New schedule' : 'Change the schedule',
+      body: (_) => ScheduleForm(
+        meds: widget.meds,
+        med: widget.med,
+        schedule: schedule,
+        line: line,
+        told: widget.told,
+        reminders: widget.reminders,
+      ),
+    );
+    if (mounted) _ask();
+  }
+
+  Future<void> _log() async {
+    final page = _page!;
+    await RecordPage.open(
+      context,
+      profile: widget.profile,
+      title: 'Log a dose',
+      body: (_) => DoseForm(meds: widget.meds, med: widget.med, page: page, told: widget.told, changes: widget.changes),
+    );
+    if (mounted) _ask();
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: Look.gap,
+    children: [
+      if (ToldNotes.any(widget.told, of: widget.med)) ToldNotes(widget.told, widget.meds, key: _notes, of: widget.med),
+      ...switch ((_page, _schedule, _broken)) {
+        (_, _, final said?) => [Broken(said, tryAgain: _ask)],
+        (final page?, final schedule?, _) => _all(page, schedule),
+        _ => const [Waiting()],
+      },
+    ],
+  );
+
+  List<Widget> _all(MedPage page, Schedule schedule) => [
+    _About(page),
+    if (page.today != null) FilledButton(onPressed: _log, child: const Text('Log a dose')),
+    if (schedule.lines.isNotEmpty || schedule.fresh != null) ...[
+      const Heading('Schedule', small: true),
+      for (final line in schedule.lines) _lineCard(line),
+      if (_refused case (:final line, :final said) when !schedule.lines.any((it) => it.id == line)) Said(said),
+      if (schedule.fresh != null)
+        OutlinedButton(
+          onPressed: () => _edit(null),
+          child: Text(schedule.lines.isEmpty ? 'Add a schedule' : 'Add another line'),
+        ),
+    ],
+    if (page.supply case final supply?) ...[const Heading('Supply', small: true), _SupplyCard(supply)],
+    ..._list(MedRows.log, 'Doses logged', page.weekSaid),
+    ..._list(MedRows.changes, 'Dose changes'),
+    ..._list(MedRows.fills, 'Pharmacy fills'),
+    ..._list(MedRows.listings, 'In the records'),
+  ];
+
+  Widget _lineCard(ScheduleLine line) {
+    final saves = _saving == line.id, styles = Theme.of(context).textTheme;
+    Widget button(String does, VoidCallback then) => TextButton(
+      onPressed: _saving != null ? null : then,
+      child: Text(does, semanticsLabel: '$does: ${line.said}'),
+    );
+    return Group(
+      key: ValueKey(line.id),
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Look.edge, 6, Look.edge, 2),
+            child: MergeSemantics(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(line.said),
+                  if (!line.can.contains('remind')) Text(line.stateSaid, style: styles.bodySmall),
+                ],
+              ),
+            ),
+          ),
+          if (line.can.contains('remind'))
+            SwitchListTile(
+              title: const Text('Remind me'),
+              subtitle: Text(line.stateSaid),
+              value: line.reminds,
+              onChanged: _saving != null ? null : (on) => _change(line.id, () => widget.meds.remind(_key, line.id, on)),
+            ),
+          if (saves || _refused?.line == line.id)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Look.edge, vertical: 6),
+              child: Said(saves ? savingSaid : _refused!.said),
+            ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Wrap(
+              children: [
+                if (line.can.contains('edit')) button('Change', () => _edit(line)),
+                if (line.can.contains('pause'))
+                  button(
+                    line.paused ? 'Resume' : 'Pause',
+                    () => _change(line.id, () => widget.meds.pause(_key, line.id, !line.paused)),
+                  ),
+                if (line.can.contains('remove')) button('Remove', () => _remove(line)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// One of the lists, if there's anything in it.
+  List<Widget> _list(MedRows kind, String heading, [String? about]) {
+    final list = _rows[kind]!;
+    if (list.rows.isEmpty) return const [];
+    return [
+      Heading(heading, small: true),
+      if (about != null) Text(about),
+      Group(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ...divided([
+              for (final row in list.rows)
+                _Row(row, undo: kind == MedRows.log && row.id != null ? () => _undo(row) : null),
+            ]),
+            if (list.next != null) _ShowMore('Show more: $heading', () => _showMore(kind), key: ValueKey(list.next)),
+          ],
+        ),
+      ),
+    ];
+  }
+}
+
+/// Asks before something is taken away; [about] is what.
+Future<bool> _sure(BuildContext context, {required String title, required String about, required String yes}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: Text(title),
+        content: Text(about),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: Text(yes)),
+        ],
+      ),
+    ) ??
+    false;
+
+class _About extends StatelessWidget {
+  const _About(this.page);
+  final MedPage page;
+
+  @override
+  Widget build(BuildContext context) {
+    final small = Theme.of(context).textTheme.bodySmall;
+    return Group(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 6,
+        children: [
+          Text(page.kindSaid, style: small),
+          if (page.doseSaid case final said?) Text(said),
+          if (page.sinceSaid case final said?) Text(said),
+          Text(page.found, style: small),
+          for (final fact in page.facts) _Fact(fact.label, [fact.said]),
+          for (final it in page.change) _Fact(it.label, [it.said, 'In the records: ${it.listed}']),
+          if (page.again.isNotEmpty) _Fact('Started again', page.again),
+        ],
+      ),
+    );
+  }
+}
+
+class _Fact extends StatelessWidget {
+  const _Fact(this.label, this.said);
+  final String label;
+  final List<String> said;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: Theme.of(context).textTheme.bodySmall),
+        for (final it in said) Text(it),
+      ],
+    ),
+  );
+}
+
+class _SupplyCard extends StatelessWidget {
+  const _SupplyCard(this.supply);
+  final Supply supply;
+
+  @override
+  Widget build(BuildContext context) => Group(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 6,
+      children: [
+        if (supply.lowSaid case final said?) Low(said),
+        for (final it in supply.lines) Text(it),
+        for (final it in supply.counts) Text(it, style: Theme.of(context).textTheme.bodySmall),
+      ],
+    ),
+  );
+}
+
+class _Row extends StatelessWidget {
+  const _Row(this.row, {this.undo});
+  final MedRow row;
+  final VoidCallback? undo;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(Look.edge, 10, 8, 10),
+    child: Row(
+      children: [
+        Expanded(
+          child: MergeSemantics(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(row.said),
+                for (final it in row.more) Text(it, style: Theme.of(context).textTheme.bodySmall),
+              ],
+            ),
+          ),
+        ),
+        if (undo != null)
+          TextButton(
+            onPressed: undo,
+            child: Text('Undo', semanticsLabel: 'Undo: ${row.said}'),
+          ),
+      ],
+    ),
+  );
+}
+
+/// At the end of a list that goes on. Not by itself as one scrolls: what's below the list could then never be reached.
+class _ShowMore extends StatefulWidget {
+  const _ShowMore(this.label, this.ask, {super.key});
+  final String label;
+
+  /// Throws what the engine's answer does. This goes once it's done.
+  final Future<void> Function() ask;
+
+  @override
+  State<_ShowMore> createState() => _ShowMoreState();
+}
+
+class _ShowMoreState extends State<_ShowMore> {
+  bool _asks = false;
+  String? _broken;
+
+  Future<void> _ask() async {
+    setState(() {
+      _asks = true;
+      _broken = null;
+    });
+    String? broken;
+    try {
+      await widget.ask();
+    } catch (error) {
+      broken = Failure(error).said;
+    }
+    if (!mounted) return;
+    setState(() {
+      _asks = false;
+      _broken = broken;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 4),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (_broken case final said?) Padding(padding: const EdgeInsets.all(12), child: Said(said)),
+        TextButton(
+          onPressed: _asks ? null : _ask,
+          child: Text('Show more', semanticsLabel: widget.label),
+        ),
+      ],
+    ),
+  );
+}

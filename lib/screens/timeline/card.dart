@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../look.dart';
+import '../../look.dart';
 
 /// Parts below each other as a page's (PageBody), for more than fits a screen many times over: each is made as it comes.
 class LongPage extends StatelessWidget {

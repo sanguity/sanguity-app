@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../asks.dart';
 import '../../look.dart';
+import '../../shown.dart';
 import '../page.dart';
 
 /// One of a few, by a tap. [name] is the whole row's place among what's scrolled.
@@ -75,7 +75,7 @@ class Lined extends StatelessWidget {
 /// Around what scrolls, to have what follows asked for before its place is on the screen.
 class AsksAsScrolled extends StatelessWidget {
   const AsksAsScrolled(this.asks, {super.key, required this.child});
-  final Asks<Object> asks;
+  final ShownPages<Object> asks;
   final Widget child;
 
   bool _look(int depth, ScrollMetrics at) {
@@ -98,7 +98,7 @@ class AsksAsScrolled extends StatelessWidget {
 /// At the end of a list that goes on: that the rest is on its way, or why it isn't there.
 class RestOf extends StatelessWidget {
   const RestOf(this.asks, {super.key});
-  final Asks<Object> asks;
+  final ShownPages<Object> asks;
 
   @override
   Widget build(BuildContext context) => switch (asks.moreBroken) {

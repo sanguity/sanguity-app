@@ -52,8 +52,11 @@ class EngineFailed implements Exception {
 
 /// The engine said no, or gave no answer that can be used.
 class EngineRefused implements Exception {
-  EngineRefused(this.status, this.said, [this.why, this.restored = false]);
+  EngineRefused(this.status, this.said, [this.why, this.restored = false, this.answer = const {}]);
   final int status;
+
+  /// All that the engine said: with a refusal it can tell what's there now.
+  final Map<Object?, Object?> answer;
 
   /// The reason in one word, where the app may do something about it (python/phone_host/opening.py has them all).
   final String? why;
@@ -145,8 +148,13 @@ class Engine {
   Future<Object?> get(String path, {Map<String, String> query = const {}}) =>
       _ask('GET', path, query: Uri(queryParameters: query).query);
 
+  /// As [get]. [once] marks what's to be done once, however often it's sent: another one each time, and the same one only
+  /// for the very same request sent again.
+  Future<Object?> post(String path, Object? json, {String? once}) async =>
+      _ask('POST', path, body: utf8.encode(jsonEncode(json)), once: once);
+
   /// As [get].
-  Future<Object?> post(String path, Object? json) async => _ask('POST', path, body: utf8.encode(jsonEncode(json)));
+  Future<Object?> patch(String path, Object? json) async => _ask('PATCH', path, body: utf8.encode(jsonEncode(json)));
 
   /// As [get].
   Future<Object?> put(String path, Object? json) async => _ask('PUT', path, body: utf8.encode(jsonEncode(json)));
@@ -162,19 +170,25 @@ class Engine {
     _channel.close();
   }
 
-  Future<Object?> _ask(String method, String path, {String query = '', List<int> body = const []}) async {
+  Future<Object?> _ask(String method, String path, {String query = '', List<int> body = const [], String? once}) async {
     await ready;
-    return _send(method, path, query: query, body: body);
+    return _send(method, path, query: query, body: body, once: once);
   }
 
-  Future<Object?> _send(String method, String path, {String query = '', List<int> body = const []}) async {
+  Future<Object?> _send(
+    String method,
+    String path, {
+    String query = '',
+    List<int> body = const [],
+    String? once,
+  }) async {
     while (_checking != null) {
       await _checking;
     }
     if (_closed) throw EngineFailed(brokeSaid);
     if (_failed case final said?) throw EngineFailed(said);
     final id = ++_lastId;
-    final head = {'id': id, 'method': method, 'path': path, 'query': query, 'type': 'application/json'};
+    final head = {'id': id, 'method': method, 'path': path, 'query': query, 'type': 'application/json', 'once': ?once};
     final asked = Completer<Object?>();
     _waiting[id] = (path, asked);
     bool sent;
@@ -259,7 +273,7 @@ class Engine {
       final Map<Object?, Object?> no = code >= 400 && json is Map ? json : const {};
       final detail = no['detail'], why = no['why'], restored = no['restored'] == true;
       asked.completeError(
-        EngineRefused(code, detail is String ? detail : brokeSaid, why is String ? why : null, restored),
+        EngineRefused(code, detail is String ? detail : brokeSaid, why is String ? why : null, restored, no),
       );
     }
   }

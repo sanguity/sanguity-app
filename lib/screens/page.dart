@@ -207,3 +207,15 @@ class Waiting extends StatelessWidget {
     child: Center(child: CircularProgressIndicator(semanticsLabel: 'Loading')),
   );
 }
+
+/// Why something wasn't taken, said where it was typed.
+class Wrong extends StatelessWidget {
+  const Wrong(this.said, {super.key});
+  final String said;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Text(said, style: Theme.of(context).textTheme.bodyMedium!.copyWith(color: Look.of(context).crit)),
+  );
+}

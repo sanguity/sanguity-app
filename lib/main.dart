@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:serious_python/bridge.dart';
 
-import 'day_watch.dart';
+import 'changes.dart';
 import 'engine/bridge.dart';
 import 'engine/engine.dart';
 import 'last_profile.dart';
@@ -19,11 +19,15 @@ import 'screens/couldnt_open_screen.dart';
 import 'screens/frame.dart';
 import 'screens/home_screen.dart';
 import 'screens/labs/labs_screen.dart';
+import 'screens/meds/meds_screen.dart';
 import 'screens/more_screen.dart';
 import 'screens/no_key_screen.dart';
 import 'screens/page.dart';
+import 'screens/records_around.dart';
 import 'screens/restore_screen.dart';
+import 'screens/timeline/timeline_screen.dart';
 import 'screens/welcome_screen.dart';
+import 'told.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -75,6 +79,7 @@ class SanguityApp extends StatefulWidget {
     required this.folder,
     required this.cache,
     this.newProcess = false,
+    this.now = DateTime.now,
   });
 
   /// Called once, and again for each new try; the engine is closed first, and with the app's screen.
@@ -95,6 +100,9 @@ class SanguityApp extends StatefulWidget {
   /// the screen and keep the process.
   final bool newProcess;
 
+  /// The phone's clock.
+  final DateTime Function() now;
+
   @override
   State<SanguityApp> createState() => _SanguityAppState();
 }
@@ -102,9 +110,10 @@ class SanguityApp extends StatefulWidget {
 class _SanguityAppState extends State<SanguityApp> {
   late final _opening = Opening(widget.open, widget.phone, widget.lock);
   late final _last = LastProfile(File('${widget.folder}/profile.json'));
+  late final Changes _changes;
   final _place = Place();
   final _pages = OpenPages();
-  late final DayWatch _watch;
+  final _told = <int, ToldList>{}; // by person
   bool _backupAsked = false;
   bool _copyIsDone = false; // the file to bring back was tried from here, and the engine doesn't read it any more
 
@@ -115,9 +124,9 @@ class _SanguityAppState extends State<SanguityApp> {
     // can only be picked once Python runs
     if (widget.newProcess) _deleteCopy();
     _opening.addListener(_closePages);
-    _watch = DayWatch(); // after the opening: as the app comes back, that hands the time zone over first
+    _changes = Changes(widget.now); // after the opening: as the app comes back, that hands the time zone over first
     _opening
-      ..onZone = _watch.changed
+      ..onZone = _changes.told
       ..begin();
   }
 
@@ -133,6 +142,7 @@ class _SanguityAppState extends State<SanguityApp> {
     final there = {for (final profile in _people) profile.person};
     final lost =
         wereOpen && _pages.keepOnly(_areOpen ? _people : const [], before: before, whose: Frame.whose(before, _last));
+    _told.removeWhere((person, _) => !there.contains(person));
     if (!before.any((profile) => there.contains(profile.person))) {
       _last.forget();
       _place.startAfresh();
@@ -154,8 +164,8 @@ class _SanguityAppState extends State<SanguityApp> {
 
   @override
   void dispose() {
-    _watch.dispose();
     _opening.dispose();
+    _changes.dispose();
     _place.dispose();
     _last.dispose();
     super.dispose();
@@ -206,18 +216,32 @@ class _SanguityAppState extends State<SanguityApp> {
         place: _place,
         last: _last,
         profiles: profiles,
+        actions: [SearchButton(_place)],
+        around: (profile, tabs) => RecordsAround(
+          engine: _opening.engine!,
+          profile: profile,
+          place: _place,
+          lock: widget.lock,
+          changes: _changes,
+          child: tabs,
+        ),
         screen: (tab, profile) => switch (tab) {
           FrameTab.overview => HomeScreen(name: profile.name, lock: widget.lock, kept: kept, backup: backup),
-          FrameTab.meds => const NothingYet('Medications'),
+          FrameTab.meds => MedsScreen(
+            engine: _opening.engine!,
+            profile: profile,
+            changes: _changes,
+            told: _told.putIfAbsent(profile.person, ToldList.new),
+          ),
           FrameTab.labs => LabsScreen(
             engine: _opening.engine!,
             profile: profile,
             place: _place,
             lock: widget.lock,
-            watch: _watch,
+            changes: _changes,
             phone: widget.phone,
           ),
-          FrameTab.timeline => NothingYet(tab.said),
+          FrameTab.timeline => TimelineScreen(place: _place, lock: widget.lock, changes: _changes),
           FrameTab.more => MoreScreen(place: _place, lock: widget.lock, backup: backup),
         },
       ),

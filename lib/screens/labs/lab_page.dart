@@ -2,17 +2,17 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart' hide LockState;
 
-import '../../asks.dart';
-import '../../day_watch.dart';
+import '../../changes.dart';
 import '../../engine/answer.dart';
 import '../../labs.dart';
 import '../../lock/lock.dart';
 import '../../look.dart';
 import '../../opening.dart' show Profile;
 import '../../phone/phone.dart';
+import '../../shown.dart';
 import '../frame.dart';
-import '../long.dart';
 import '../page.dart';
+import '../timeline/card.dart';
 import 'chart.dart';
 import 'parts.dart';
 import 'value.dart';
@@ -27,7 +27,7 @@ class LabPage extends StatefulWidget {
     required this.labKey,
     required this.labs,
     required this.lock,
-    required this.watch,
+    required this.changes,
     required this.phone,
   });
   final Profile profile;
@@ -37,7 +37,7 @@ class LabPage extends StatefulWidget {
   final String labKey;
   final Labs labs;
   final Lock lock;
-  final DayWatch watch;
+  final Changes changes;
   final Phone phone;
 
   @override
@@ -45,19 +45,19 @@ class LabPage extends StatefulWidget {
 }
 
 class _LabPageState extends State<LabPage> {
-  late final _lab = _AsksSpans(widget.lock, widget.labs, widget.labKey);
+  late final _lab = _ShownLab(widget.lock, widget.labs, widget.labKey);
   String? _browserSaid;
 
   @override
   void initState() {
     super.initState();
-    widget.watch.addListener(_again);
+    widget.changes.addListener(_again);
     unawaited(_lab.again());
   }
 
   @override
   void dispose() {
-    widget.watch.removeListener(_again);
+    widget.changes.removeListener(_again);
     _lab.dispose();
     super.dispose();
   }
@@ -108,7 +108,7 @@ class _LabPageState extends State<LabPage> {
               ...switch ((now, _lab.broken)) {
                 (final now?, _) => _all(now),
                 (_, final broken?) => [
-                  _one(_lab.isGone ? _Gone(broken.said) : Broken(broken.said, tryAgain: _tryAgain)),
+                  _one(broken.isGone ? _Gone(broken.said) : Broken(broken.said, tryAgain: _tryAgain)),
                 ],
                 _ => [_one(const Waiting())],
               },
@@ -134,54 +134,52 @@ class _LabPageState extends State<LabPage> {
 }
 
 /// A lab's page, of the span the person chose, for as long as the page is open; until then the engine's own.
-class _AsksSpans extends Asks<Lab> {
-  _AsksSpans(Lock lock, Labs labs, String key) : this._(lock, labs, key, _Chosen());
-  _AsksSpans._(Lock lock, Labs labs, String key, this._its)
-    : super(
-        lock,
-        () => labs.lab(key, _its.span),
-        (until) => until.goesOn,
-        (until) => labs.labAnd(key, _its.span, until),
-      );
-  final _Chosen _its;
+class _ShownLab extends ShownPages<Lab> {
+  _ShownLab(super.lock, this._labs, this._key);
+  final Labs _labs;
+  final String _key;
   bool _isOld = false; // what's shown: the records may have changed since
-  String? _spanBroken;
 
-  Span? get span => _its.span;
+  Span? get span => _span;
+  Span? _span;
 
   /// Why the span last chosen isn't there. The one before it still is.
   String? get spanBroken => _spanBroken;
+  String? _spanBroken;
+
+  @override
+  Future<Lab> first() => _labs.lab(_key, span);
+  @override
+  bool goesOn(Lab here) => here.goesOn;
+  @override
+  Future<Lab> withNext(Lab here) => _labs.labAnd(_key, span, here);
 
   void choose(Span span) {
-    _its.span = span;
+    _span = span;
     _spanBroken = null;
-    notifyListeners();
+    tell();
     unawaited(again());
   }
 
-  /// The records or the day may be others.
+  /// The records or the days may be others.
   void changed() {
     _isOld = true;
     unawaited(again());
   }
 
   @override
-  void put(Lab? now, [Object? wrong]) {
+  void put(Lab? now, Failure? broken) {
     final before = this.now;
-    if (wrong != null && before != null && span != null && span != before.span && !Asks.saysGone(wrong)) {
-      _its.span = before.span; // for another try too
+    if (broken != null && before != null && span != null && span != before.span && !broken.isGone) {
+      _span = before.span; // for another try too
       if (!_isOld) {
-        _spanBroken = Failure(wrong).said;
-        return super.put(before);
+        _spanBroken = broken.said;
+        return super.put(before, null);
       }
     }
     if (now != null) _isOld = false;
-    super.put(now, wrong);
+    super.put(now, broken);
   }
-}
-
-class _Chosen {
-  Span? span;
 }
 
 /// The lab isn't there any more.

@@ -16,17 +16,30 @@ begin
 
 # shellcheck source=scripts/env.sh
 source scripts/env.sh
-# in_the_app <test>: one test in integration_test/, in a build of its own, on a phone without the app
+# in_the_app <test> <flutter's options...>: one test in integration_test/, in a build of its own, on a phone without the app,
+# or, where $again is set, with the app and its data as they are. What flutter says goes to out/, under the test's name
 in_the_app() {
-  local said=$out/$1.txt
-  echo "== integration_test/$1.dart"
-  adb uninstall $app >/dev/null 2>&1 || true
-  timeout 1500 flutter test "integration_test/$1.dart" --reporter expanded | tee "$said" \
-    || fail "integration_test/$1.dart failed, or took over 25 minutes"
-  grep -q 'All tests passed!' "$said" || fail "integration_test/$1.dart didn't run"
+  local test=$1 said=$out/$1${again:+-again}.txt; shift
+  echo "== integration_test/$test.dart $*"
+  [ -n "${again:-}" ] || adb uninstall $app >/dev/null 2>&1 || true
+  timeout 1500 flutter test "integration_test/$test.dart" --reporter expanded "$@" | tee "$said" \
+    || fail "integration_test/$test.dart failed, or took over 25 minutes"
+  grep -q 'All tests passed!' "$said" || fail "integration_test/$test.dart didn't run"
 }
 in_the_app phone_test
 in_the_app first_opening_test
+stopped_and_again() {   # <test> <what the log may not have>: once, and after the app was stopped
+  local said
+  in_the_app $1 --no-uninstall
+  adb shell am force-stop $app
+  until_so 30 "the process to stop" gone
+  again=yes in_the_app $1 --no-uninstall --dart-define=OPENED_AGAIN=true
+  for said in "$log" $out/$1*.txt; do
+    lacks "$said" -iE "$2" || fail "a name or a search was logged: $said"
+  done
+}
+stopped_and_again timeline_test 'avery|quorvane'
+stopped_and_again medications_test 'fictionamide'
 in_the_app labs_test
 for said in "$log" $out/labs_test.txt; do
   lacks "$said" -i hemoglobin || fail "a lab's name was logged: $said"
@@ -88,17 +101,12 @@ opening "after the app was stopped" "Records kept on this phone" "$name"
 [ "$(process)" != "$pid" ] || fail "the process wasn't stopped"
 
 # The engine's day, by the name it gives a backup: all it says of it for now
-in_zone() {
-  adb shell su 0 cmd alarm set-timezone "$1" >/dev/null
-  [ "$(adb shell getprop persist.sys.timezone | tr -d '\r')" = "$1" ] || fail "the phone's time zone isn't $1"
-}
 offers() {
   says "Sanguity-backup-$1.sanguity" && return
   tap '"Make a backup"' || true
   return 1
 }
 adb shell settings put global auto_time 0
-adb shell settings put global auto_time_zone 0
 evening=$(TZ=America/New_York date +%Y-%m-%d); next=$(date -d "$evening + 1 day" +%Y-%m-%d)
 in_zone America/New_York
 adb shell su 0 date "@$(TZ=America/New_York date -d "$evening 23:30" +%s)" >/dev/null
