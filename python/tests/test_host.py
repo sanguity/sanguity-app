@@ -68,9 +68,9 @@ class Engine:
     def opened_with(self, key):
         return self.keys[0] == key
 
-    def restore(self, password):
+    def restore(self, password, replace):
         self.restores += 1
-        return [OTHER], False
+        return [OTHER], False, self.records
 
     def forget(self):
         self.forgot = getattr(self, "forgot", 0) + 1

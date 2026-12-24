@@ -21,6 +21,8 @@ def raised(error):
 BROKE_SAID = ("Something went wrong inside the app. If you were saving something, check whether it's there before you try "
               "again.")
 NO_SPACE_SAID = "This phone is out of space, so Sanguity can't open your records. Free some space, then try again."
+DAMAGED_SAID = ("The records on this phone are damaged, so Sanguity can't open them. Nothing was changed. Try again, and if that "
+                "doesn't help, bring back a backup.")
 FAILED_SAID = ("Something in the app went wrong as it opened. Your records haven't been changed. Try again, and if that doesn't "
                "help, restart your phone.")
 NO_KEY_SAID = "The key to these records isn't on this phone."
