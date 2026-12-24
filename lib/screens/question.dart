@@ -65,6 +65,7 @@ class Question extends StatelessWidget {
     );
     return AlertDialog(
       scrollable: true,
+      insetPadding: _around(context),
       title: Text(title),
       content: about,
       actionsOverflowButtonSpacing: _apart,
@@ -78,6 +79,10 @@ class Question extends StatelessWidget {
 
 /// Between two buttons that are over each other, as they are with large letters.
 const _apart = 8.0;
+
+/// Beside a question: with large letters no more than a page has, so that more of what's said is in sight. null: as usual.
+EdgeInsets? _around(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(16) > 24 ? const EdgeInsets.all(Look.edge) : null;
 
 Widget _parts(List<String> said) => Column(
   crossAxisAlignment: CrossAxisAlignment.start,
@@ -103,6 +108,7 @@ class Notice extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AlertDialog(
     scrollable: true,
+    insetPadding: _around(context),
     title: switch (title) {
       final title? => Text(title),
       null => null,
