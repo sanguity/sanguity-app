@@ -453,6 +453,11 @@ void main() {
       await tester.pumpAndSettle();
     },
     'add-review-export': (tester) => adding(tester, 'export.review'),
+    'add-review-allergy': (tester) async {
+      await adding(tester, 'export.review');
+      await tester.ensureVisible(find.text('Allergies'));
+      await tester.pumpAndSettle();
+    },
     'add-review-ahead': (tester) => adding(tester, 'partly.review'),
     'add-review-long': (tester) => adding(tester, 'long.review'),
     'ask-columns': (tester) => adding(tester, 'columns.review'),
@@ -525,7 +530,14 @@ void main() {
       await adding(tester);
       await tap(tester, "Don't add");
     },
-    'add-nothing-new': (tester) => adding(tester, 'mychart.again'),
+    // As the engine is to say it where something was left out
+    'add-nothing-new': (tester) => adding(
+      tester,
+      but('mychart.again', {
+        'said': 'Everything that can be added is here already.',
+        'left': "3 things can't be added. See below.",
+      }),
+    ),
     'add-failed': (tester) => adding(tester, 'failed.unknown'),
     'add-stopped': (tester) async {
       await add.openAdding(tester);

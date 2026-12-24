@@ -26,18 +26,22 @@ Future<void> _more(
 Future<void> _damaged(WidgetTester tester, {List<String> names = const ['Ben']}) =>
     openMore(tester, names: names, as: () => world.more.shows['GET phone/also'] = 'ben.damaged');
 
-/// As the engine is to say it once it names them.
-Future<void> _names(WidgetTester tester) async {
+/// As the engine is to say it once it names them; not [named], in sentences alone.
+Future<void> _names(WidgetTester tester, {bool named = true}) async {
   recordedMore['names.also'] = {
     'status': 200,
     'answer': {
       ...answeredMore('ben.also'),
       'allergies': [
-        {'name': 'Penicillin', 'day': '2019-05-04', 'day_said': 'Noted May 4, 2019'},
+        if (named) {'name': 'Penicillin', 'day': '2019-05-04', 'day_said': 'Noted May 4, 2019'},
       ],
+      'allergies_said': named
+          ? 'Recorded as resolved or inactive: Latex.'
+          : 'In the record\'s own words: “No known drug allergies except penicillin”.',
       'conditions': [
-        {'name': 'Fictional rhinitis', 'day': null, 'day_said': null},
+        if (named) {'name': 'Fictional rhinitis', 'day': null, 'day_said': null},
       ],
+      'conditions_said': named ? null : 'Recorded as not current: Fictional rhinitis (resolved).',
     },
   };
   await openMore(tester, as: () => world.more.shows['GET phone/also'] = 'names.also');
@@ -65,6 +69,11 @@ final morePictures = <String, Future<void> Function(WidgetTester)>{
   'more-allergy': (tester) => _names(tester),
   'more-also-page': (tester) async {
     await _names(tester);
+    await tester.on('Also saved');
+  },
+  'more-allergy-said': (tester) => _names(tester, named: false),
+  'more-also-page-said': (tester) async {
+    await _names(tester, named: false);
     await tester.on('Also saved');
   },
   'more-long': (tester) => openMore(tester, book: 'long', names: [_long, 'Ben']),
