@@ -37,7 +37,9 @@ class DocumentPages extends StatefulWidget {
 
 class _DocumentPagesState extends State<DocumentPages> {
   final _looks = PageLooks();
-  int? _counted;
+
+  /// Once known it stays, though the engine forgets it: a document's pages are always as many.
+  late int? _counted = widget.count;
   bool _isCounted = false; // the engine has answered, if only that it can't tell
   bool _counts = false;
   Failure? _broken;
@@ -51,7 +53,13 @@ class _DocumentPagesState extends State<DocumentPages> {
     super.initState();
     widget.lock.addListener(_opens);
     // After the first page has asked, which is what the person waits for
-    if (widget.count == null) WidgetsBinding.instance.addPostFrameCallback((_) => _count());
+    if (_counted == null) WidgetsBinding.instance.addPostFrameCallback((_) => _count());
+  }
+
+  @override
+  void didUpdateWidget(DocumentPages old) {
+    super.didUpdateWidget(old);
+    _counted = widget.count ?? _counted;
   }
 
   @override
@@ -61,7 +69,7 @@ class _DocumentPagesState extends State<DocumentPages> {
   }
 
   void _opens() {
-    if (widget.lock.state == LockState.open && widget.count == null && !_isCounted && _broken == null) _count();
+    if (widget.lock.state == LockState.open && _counted == null && !_isCounted && _broken == null) _count();
   }
 
   Future<void> _count() async {
@@ -74,7 +82,7 @@ class _DocumentPagesState extends State<DocumentPages> {
         asked = true;
         return widget.documents.countPages(widget.id);
       });
-      _counted = counted;
+      _counted ??= counted;
       _isCounted = asked;
     } catch (error) {
       _broken = Failure(error);
@@ -91,9 +99,11 @@ class _DocumentPagesState extends State<DocumentPages> {
 
   @override
   Widget build(BuildContext context) {
-    final count = widget.count ?? _counted, broken = _broken;
-    final tries = broken?.answer['busy'] == true;
-    if (count == null && broken != null && !tries) return SliverToBoxAdapter(child: Said(broken.said));
+    final count = _counted, broken = _broken;
+    // Not one that only went wrong: its pages may well be there
+    if (count == null && broken != null && broken.isFinal && !broken.isGone) {
+      return SliverToBoxAdapter(child: Said(broken.said));
+    }
     final shown = count ?? (_isCounted ? _drawn + (_ended ? 0 : 1) : 1);
     return SliverMainAxisGroup(
       slivers: [
@@ -120,11 +130,12 @@ class _DocumentPagesState extends State<DocumentPages> {
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.only(top: Look.gap),
-              child: broken == null
-                  ? const Text(
-                      'Counting the pages…',
-                    ) // nothing that moves: the first page is there to be read meanwhile
-                  : Broken(broken.said, tryAgain: () => unawaited(_count())),
+              child: switch (broken) {
+                // Nothing that moves: the first page is there to be read meanwhile
+                null => const Text('Counting the pages…'),
+                Failure(isFinal: true, :final said) => Said(said),
+                Failure(:final said) => Broken(said, tryAgain: () => unawaited(_count())),
+              },
             ),
           ),
       ],

@@ -58,10 +58,6 @@ class DocumentList {
 
 enum ShownAs { pages, text, no }
 
-/// The engine's words (DAMAGED_SAID there) for a file it can't read: no copy of that one can be saved either. Nothing else in
-/// its answer says so.
-const damagedSaid = "This document can't be read: its file is damaged or missing on this phone.";
-
 /// One document in words.
 class DocumentWords {
   DocumentWords(Json it)
@@ -77,6 +73,7 @@ class DocumentWords {
       text = it['text'] as String?,
       said = it['said'] as String?,
       size = (it['file'] as Map)['size_said'] as String?,
+      saves = it['saves'] as bool,
       sharedSaid = (it['file'] as Map)['said'] as String,
       wordsSaid = it['words_said'] as String? {
     if ((shown == ShownAs.text) != (text != null)) throw const FormatException('Text without its words');
@@ -100,6 +97,9 @@ class DocumentWords {
 
   /// Of its file; null where that isn't known.
   final String? size;
+
+  /// Whether a copy of its file can be made.
+  final bool saves;
 
   /// Who can read a copy of it.
   final String sharedSaid;

@@ -7,6 +7,7 @@ import 'package:serious_python/bridge.dart';
 
 import 'adding.dart';
 import 'changes.dart';
+import 'document_copy.dart';
 import 'engine/bridge.dart';
 import 'engine/engine.dart';
 import 'last_profile.dart';
@@ -138,6 +139,7 @@ class _SanguityAppState extends State<SanguityApp> {
     // can only be picked once Python runs
     if (widget.newProcess) _deleteCopy();
     _adding.begin();
+    DocumentCopy.deleteLeft(widget.folder);
     _opening.addListener(_closePages);
     widget.lock.addListener(_locks);
     // After the opening, both: as the app comes back, that hands the time zone over first

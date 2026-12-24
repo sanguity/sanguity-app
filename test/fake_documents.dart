@@ -45,6 +45,9 @@ class FakeDocuments {
   /// How many pages are being made, and the most there ever were at once.
   int making = 0, most = 0;
 
+  /// How many times clearing a copy still fails.
+  int doneFails = 0;
+
   int times(String what) => asked.where((ask) => ask == what).length;
 
   /// What the profile 1 is answered from now on.
@@ -71,7 +74,9 @@ class FakeDocuments {
     }
     final name = shows['$profile $what'];
     await holds[what]?.future;
-    if (what.endsWith('/copy/done')) return (200, const <String, Object?>{});
+    if (what.endsWith('/copy/done')) {
+      return doneFails-- > 0 ? (500, {'detail': brokeSaid}) : (200, const <String, Object?>{});
+    }
     final it = recordedDocuments[name];
     return it == null ? (500, {'detail': brokeSaid}) : (it['status'] as int, it['answer']);
   }

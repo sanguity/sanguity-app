@@ -3,7 +3,8 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/rendering.dart' show RenderImage;
+import 'package:flutter/rendering.dart'
+    show BoxHitTestResult, PipelineOwner, RenderAbstractViewport, RenderImage, RenderProxyBox;
 import 'package:material_ui/material_ui.dart' hide LockState;
 
 import '../../documents.dart';
@@ -150,10 +151,11 @@ class _PageOnPaperState extends State<PageOnPaper> {
       );
     } on FormatException {
       said = notShownSaid;
+      tries = true;
     } catch (error) {
       final failure = Failure(error);
       said = failure.said;
-      tries = failure.answer['busy'] == true;
+      tries = !failure.isFinal;
       isGone = failure.isGone;
     }
     if (!isWanted()) return picture?.dispose();
@@ -209,8 +211,16 @@ class _PageOnPaperState extends State<PageOnPaper> {
     );
   }
 
+  /// What's in the middle of the screen stays there, once the page's top is off it.
   void _step(double by) {
-    _show(_zoom + by);
+    final paper = _paper.currentContext?.findRenderObject();
+    final screen = widget.scroll.position.context.storageContext.findRenderObject();
+    Offset? middle;
+    if (paper is RenderBox && screen is RenderBox) {
+      final its = paper.localToGlobal(Offset.zero) & paper.size, seen = screen.localToGlobal(Offset.zero) & screen.size;
+      if (its.top < seen.top) middle = Offset(its.center.dx, math.min(seen.center.dy, its.bottom));
+    }
+    _show(_zoom + by, to: middle);
     _ask();
   }
 
@@ -249,38 +259,49 @@ class _PageOnPaperState extends State<PageOnPaper> {
       padding: EdgeInsets.only(top: widget.n == 1 ? 0 : Look.gap),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        verticalDirection: VerticalDirection.up, // the row comes last, so that it's over the paper
         children: [
-          Row(
-            children: [
-              Expanded(
-                // (the picture says it too)
-                child: ExcludeSemantics(
-                  excluding: picture != null,
-                  child: Text(_name, style: Theme.of(context).textTheme.bodySmall),
-                ),
-              ),
-              if (picture != null) ...[
-                if (_zoom > 1)
-                  IconButton(
-                    onPressed: () => _step(-1),
-                    tooltip: 'Make page ${widget.n} smaller',
-                    icon: const LucideIcon(Lucide.minus),
-                  ),
-                IconButton(
-                  onPressed: _zoom < _largest ? () => _step(1) : null,
-                  tooltip: 'Make page ${widget.n} larger',
-                  icon: const LucideIcon(Lucide.plus),
-                ),
-              ] else
-                const SizedBox(height: 48), // as high as with them
-            ],
-          ),
           if (said != null)
             Group(child: _tries ? Broken(said, tryAgain: _tryAgain) : Said(said))
           else
             KeyedSubtree(key: _paper, child: picture == null ? _blank() : _larger(picture)),
+          _InSight(
+            scroll: widget.scroll,
+            within: said == null ? _height : 0,
+            child: ColoredBox(color: Theme.of(context).scaffoldBackgroundColor, child: _bar(context)),
+          ),
         ],
       ),
+    );
+  }
+
+  /// Its number, and what makes it larger and smaller.
+  Widget _bar(BuildContext context) {
+    final picture = _picture;
+    return Row(
+      children: [
+        Expanded(
+          // (the picture says it too)
+          child: ExcludeSemantics(
+            excluding: picture != null,
+            child: Text(_name, style: Theme.of(context).textTheme.bodySmall),
+          ),
+        ),
+        if (picture != null) ...[
+          if (_zoom > 1)
+            IconButton(
+              onPressed: () => _step(-1),
+              tooltip: 'Make page ${widget.n} smaller',
+              icon: const LucideIcon(Lucide.minus),
+            ),
+          IconButton(
+            onPressed: _zoom < _largest ? () => _step(1) : null,
+            tooltip: 'Make page ${widget.n} larger',
+            icon: const LucideIcon(Lucide.plus),
+          ),
+        ] else
+          const SizedBox(height: 48), // as high as with them
+      ],
     );
   }
 
@@ -327,6 +348,76 @@ class _PageOnPaperState extends State<PageOnPaper> {
         ),
       ),
     ),
+  );
+}
+
+/// Keeps [child] in sight at the screen's top while what's below it, [within] high, is scrolled past.
+class _InSight extends SingleChildRenderObjectWidget {
+  const _InSight({required this.scroll, required this.within, required super.child});
+  final ScrollController scroll;
+  final double within;
+
+  @override
+  _RenderInSight createRenderObject(BuildContext context) => _RenderInSight(scroll, within);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderInSight it) => it.sets(scroll, within);
+}
+
+class _RenderInSight extends RenderProxyBox {
+  _RenderInSight(this._scroll, this._within);
+  ScrollController _scroll;
+  double _within;
+
+  void sets(ScrollController scroll, double within) {
+    if (attached && scroll != _scroll) {
+      _scroll.removeListener(_scrolled);
+      scroll.addListener(_scrolled);
+    }
+    _scroll = scroll;
+    _within = within;
+    _scrolled();
+  }
+
+  void _scrolled() {
+    markNeedsPaint();
+    markNeedsSemanticsUpdate();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _scroll.addListener(_scrolled);
+  }
+
+  @override
+  void detach() {
+    _scroll.removeListener(_scrolled);
+    super.detach();
+  }
+
+  /// How far down it's moved.
+  Offset get _by {
+    final screen = RenderAbstractViewport.maybeOf(this);
+    if (screen == null) return Offset.zero;
+    return Offset(0, (-localToGlobal(Offset.zero, ancestor: screen).dy).clamp(0, _within));
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) => super.paint(context, offset + _by);
+
+  @override
+  void applyPaintTransform(RenderObject child, Matrix4 transform) {
+    final by = _by;
+    transform.translateByDouble(by.dx, by.dy, 0, 1);
+  }
+
+  /// Not within its own box alone: it's drawn beside that.
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) => result.addWithPaintOffset(
+    offset: _by,
+    position: position,
+    hitTest: (result, position) => child?.hitTest(result, position: position) ?? false,
   );
 }
 

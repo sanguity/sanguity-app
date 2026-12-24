@@ -225,6 +225,34 @@ void main() {
       expect([find.text('I have a backup').evaluate().length, copy.existsSync()], [1, true]);
     });
 
+    for (final newProcess in [true, false]) {
+      testWidgets("a document's copy is gone on the first screen, locked and before the engine, "
+          '${newProcess ? 'in a new process' : 'also where the process was kept'}; only that', (tester) async {
+        final its = File('$folder/sanguity/tmp/document/2026-12-09 Zoë.txt')
+          ..createSync(recursive: true)
+          ..writeAsStringSync('Zoë');
+        final beside = File('$folder/sanguity/tmp/other')..writeAsStringSync('Zoë');
+        final there = <bool>[];
+        await tester.pumpWidget(
+          SanguityApp(
+            open: () {
+              there.add(its.existsSync());
+              return Engine(FakeChannel());
+            },
+            phone: FakePhone(),
+            lock: newLock(FakeAsker()..answer = Asked.no),
+            folder: folder,
+            cache: '/nowhere',
+            newProcess: newProcess,
+          ),
+        );
+        expect([its.parent.existsSync(), beside.existsSync(), copy.existsSync()], [false, true, !newProcess]);
+        await tester.pump();
+        expect(there, [false]);
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+
     testWidgets("an ended run's that can't be deleted: the app opens", (tester) async {
       copy.deleteSync();
       File('${copy.path}/in the way').createSync(recursive: true); // a folder that isn't empty

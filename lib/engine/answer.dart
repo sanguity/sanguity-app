@@ -34,6 +34,7 @@ class Failure {
         EngineRefused(:final said) || EngineFailed(:final said) => said,
         _ => brokeSaid,
       },
+      status = error is EngineRefused ? error.status : null,
       refused = error is EngineRefused && error.status >= 400 && error.status < 500,
       isGone = error is EngineRefused && error.status == 404,
       answer = error is EngineRefused ? error.answer : const {};
@@ -41,11 +42,17 @@ class Failure {
   /// For the person to read.
   final String said;
 
+  /// The engine's number for it (HTTP's); null: it gave no answer.
+  final int? status;
+
   /// Whether the engine said no, so that nothing was done. Otherwise nobody knows: it may have been done.
   final bool refused;
 
   /// What was asked for isn't there, or not any more.
   final bool isGone;
+
+  /// Whether the engine's no stands: not while it's only busy, nor where something went wrong.
+  bool get isFinal => isGone || status == 409 && answer['busy'] != true;
 
   /// All of a refusal: it can tell what's there now.
   final Map<Object?, Object?> answer;
