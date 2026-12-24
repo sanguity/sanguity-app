@@ -44,6 +44,8 @@ import UIKit
     case "pickFile":
       guard let to = about["to"] else { return answer(failed) }
       files.pick(to, answer: answer)
+    case "timeZone":
+      answer(TimeZone.current.identifier)
     case "sinceStart":
       // Not CLOCK_MONOTONIC, which the iPhone works out from the time of day
       answer(Int(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1_000_000))

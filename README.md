@@ -10,7 +10,9 @@ The screens are [Flutter](https://flutter.dev) (`lib/`). Behind them Sanguity's 
 inside the app (`python/`), through [serious_python](https://pub.dev/packages/serious_python). The screens reach it
 through a small host (`python/phone_host/`) inside the app's own process: no port is opened. The engine isn't kept
 here: it comes from [sanguity/sanguity](https://github.com/sanguity/sanguity), at the commit in `engine.txt`. The key to
-the records is in the phone's own secure storage, and the app hands it to the engine at each opening.
+the records is in the phone's own secure storage, and the app hands it to the engine at each opening. It hands over the phone's
+time zone too, as Python starts, for the engine's days: after a change of zone the old one holds until the phone has ended the
+app's process.
 
 `lib/opening.dart` decides at each opening what a person sees: a welcome where there are no records, the records, or that
 their key isn't there. It alone makes a key, keeps one, or has a backup brought back, and says at its top by which rules.

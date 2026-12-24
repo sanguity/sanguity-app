@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:serious_python/bridge.dart';
 import 'package:serious_python/serious_python.dart';
 
+import '../phone/phone.dart' show RealPhone;
 import 'engine.dart';
 import 'frames.dart';
 
@@ -140,14 +141,19 @@ class _PhonePython implements Python {
   @override
   bool get isRunning => DartBridge.instance.isPythonInitialized;
 
+  /// The time zone holds for as long as the app's process lives: one the phone is set to later counts from the next.
   @override
-  Future<String?> start() async => SeriousPython.run(
-    appFileName: 'start',
-    environmentVariables: {
-      'SANGUITY_APP_PORT': '${_bridge.port}',
-      'SANGUITY_APP_HOME': (await getApplicationSupportDirectory()).path,
-    },
-  );
+  Future<String?> start() async {
+    final zone = await const RealPhone().timeZone();
+    return SeriousPython.run(
+      appFileName: 'start',
+      environmentVariables: {
+        'SANGUITY_APP_PORT': '${_bridge.port}',
+        'SANGUITY_APP_HOME': (await getApplicationSupportDirectory()).path,
+        'TZ': ?zone,
+      },
+    );
+  }
 
   @override
   void signal() => DartBridge.instance.signalDartSession({'engine': _bridge.port});
