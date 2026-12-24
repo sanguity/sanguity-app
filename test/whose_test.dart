@@ -177,14 +177,18 @@ void main() {
 
   testWidgets('picked for one, they stay hers whatever the tabs show meanwhile', (tester) async {
     await openAdding(tester, names: ['Ben', 'Ada']);
-    final up = world.adding = Completer<void>();
-    await tester.pickFile();
     await tester.tap(find.text('Ben').first);
     await tester.pumpAndSettle();
     await tester.pushes('Ada');
+    await tester.pumpAndSettle();
+    final up = world.adding = Completer<void>();
+    await tester.pickFile();
+    await tester.tap(find.text('Ada').first);
+    await tester.pumpAndSettle();
+    await tester.pushes('Ben');
     up.complete();
     await tester.moves();
-    expect(sent().single.$1, '1');
+    expect(sent().single.$1, '2');
     expect(find.textContaining('MyChart.zip'), findsNothing);
   });
 

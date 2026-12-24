@@ -424,6 +424,24 @@ void main() {
       expect(adding.all('POST jobs/1/add').last.body, {'mark': answered('mychart.review')['mark']});
     });
 
+    testWidgets('one that changed while the app was locked says so, and takes no tap at once', (tester) async {
+      await openAdding(tester);
+      await tester.toReview('partly.review');
+      asker.answer = null;
+      await tester.awayFor(const Duration(hours: 1));
+      adding.says['GET jobs/1/review'] = 'mychart.review';
+      asker.answer = Asked.yes;
+      await tester.tap(find.text('Unlock'));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text(changedSaid), findsOneWidget);
+      expect(find.text('20 new records'), findsOneWidget);
+      expect(isOn(tester, 'Add 20 records'), isFalse);
+      await tester.later();
+      expect(isOn(tester, 'Add 20 records'), isTrue);
+    });
+
     testWidgets("one that was added already says so instead of adding it twice", (tester) async {
       await openAdding(tester);
       await tester.toReview();
