@@ -70,8 +70,9 @@ go with an app store's rules: the exception below is only for Sanguity's own wor
 - A new Python package mostly needs nothing. If it has Rust in it, `python3 scripts/licences.py --rust` gets the texts of that.
 - A package with a compiled library needs a list of what's in it from its makers (an SBOM), or a line in `IN_C` there.
 - What others wrote in a package is sometimes only told in the comments of its sources, which the app's compiled files don't
-  have. So packaging looks at the sources first, and stops at a line about a copyright or a licence that isn't in the list:
-  its text goes in `scripts/licences/inside/`, or the line in `JUDGED` if it adds nothing.
+  have. So packaging looks at the sources first, Python's own library among them, and stops at a line about a copyright or a
+  licence that isn't in the list: its text goes in `scripts/licences/inside/` (of Python's library, at the end of
+  `python-parts.txt`), or the line in `JUDGED` if it adds nothing. Without that look there's no list, and no app.
 - Something built in another way, such as a library in C, a font, or one that Gradle fetches, is one line in `PARTS`, and its
   text in `scripts/licences/`.
 - `python3 scripts/licences.py --check <app>` compares a finished app with its list.
@@ -80,8 +81,8 @@ It doesn't see:
 
 - what a package's makers left out of their SBOM, or what's in a compiled library whose line in `PARTS` or `IN_C` is there but
   no longer tells all: when `cryptography`, `cffi` or `argon2-cffi-bindings` changes its version, look at what it's built from;
-- a notice that stands only in the sources of a compiled library, or in a comment of Python's own library or of a Dart package.
-  Python's others are in `python-parts.txt`, by its own documentation: look at that when Python changes its version;
+- a notice that stands only in the sources of a compiled library, or in a comment of a Dart package. The first part of
+  `python-parts.txt` is from Python's own documentation: look at that when Python changes its version;
 - a `.jar` or `.aar` that a Flutter plugin brings in its own folder, not by Gradle, and code that Xcode builds into the app or
   a plugin without a framework of its own;
 - that a text in `scripts/licences/` is still the one of the release in the app.

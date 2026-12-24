@@ -1,6 +1,6 @@
 """scripts/licences.py: what's in the app has its licence in the app's list, and one that can't go with an app store stops
 the build, with its name. On packages made up here, and on the list itself."""
-import contextlib, io, json, os, sys, tempfile, unittest, unittest.mock, zipfile
+import contextlib, io, json, os, shutil, subprocess, sys, tempfile, unittest, unittest.mock, zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -19,11 +19,14 @@ def write(path, text=""):
 class Build(unittest.TestCase):
     """A checkout after packaging, in small: one Python package, one Dart package, Python and the engine."""
 
+    LIBRARY = "build/build_python_3.14.1/python/lib/python3.14"
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = folder.name
-        write(self.at("build/build_python_3.14.1/python/lib/python3.14/LICENSE.txt"), "The licence of Python")
+        write(self.at(f"{self.LIBRARY}/LICENSE.txt"), "The licence of Python")
+        write(self.at(f"{self.LIBRARY}/os.py"), "import sys\n")
         write(self.at("build/python-app/engine/server/main.pyc"))
         write(self.at("build/python-app/engine/server/passwords/README.md"), "MIT, by the list's makers")
         write(self.at("build/python-app/engine/server/passwords/common.txt.gz"))
@@ -60,8 +63,10 @@ class Build(unittest.TestCase):
             if text is not None:
                 write(self.at(f"pub/{name}/LICENSE"), text)
 
-    def collect(self, phone="Android"):
-        """{name: its texts}"""
+    def collect(self, phone="Android", looked=True):
+        """{name: its texts}. looked: as if the sources had been looked through."""
+        if looked:
+            write(self.at(licences.LOOKED), licences.looked_at(self.root))
         found = {}
         for names, text in licences.collect(self.root, phone):
             for name in names:
@@ -187,14 +192,67 @@ class Build(unittest.TestCase):
     def test_a_notice_that_stands_only_in_a_source_stops_the_build(self):
         for text in ("# Copyright (c) 2001 Somebody Else\n", "x = 1   # taken from there, under its LICENCE\n", "    # license: made up\n",
                      "def f():\n    # © Somebody\n    return 1\n", "# from a program under the GPL\n",
-                     '"""A thing.\n\nCopyright 2001 Somebody Else.\n"""\n'):
+                     '"""A thing.\n\nCopyright 2001 Somebody Else.\n"""\n', "# (c) 2019 Jane Roe, BSD\n", "# (C) Jane Roe\n", "# MIT, by Jane Roe\n",
+                     "# from there, BSD\n", '"""A thing.\n\nReleased under the MIT license\n"""\n', '"""A thing.\n\n(c) Jane Roe\n"""\n'):
             with self.subTest(text):
                 self.assertIn("new/a.py", self.sources("new", text))
 
     def test_what_the_list_has_already_does_not(self):
-        for text in ("# Copyright (c) 2020   The makers\n", "# (MIT License)\n", "x = 'copyright'\n", '"""It takes a license_info."""\n', "x = 1\n"):
+        for text in ("# Copyright (c) 2020   The makers\n", "# (MIT License)\n", "x = 'copyright'\n", "# we commit, to submit(c)\n", '"""It takes a license_info."""\n', "x = 1\n"):
             with self.subTest(text):
                 self.assertEqual(self.sources("new", text), "")
+
+    def test_a_name_on_the_line_after_the_copyright_is_read_with_it(self):
+        for text in ("# Copyright (c)\n#\n#   Jane Roe\n", '"""A thing.\n\nCopyright 2001-2003,\nJane Roe\n"""\n', "# (c) 2001 by\n# Jane Roe\n"):
+            with self.subTest(text):
+                self.assertIn("Jane Roe", self.sources("new", text))
+        self.assertNotIn("Jane Roe", self.sources("new", "# Copyright 2001 Somebody\n# Jane Roe\n"))
+
+    def test_pythons_own_library_is_looked_at_too(self):
+        write(self.at(f"{self.LIBRARY}/thing/a.py"), "# Copyright 2001 Somebody Else\n")
+        self.assertIn("thing/a.py", self.sources("new", ""))
+        for text in ("# Copyright 2007 Google, Inc.\n# Licensed to PSF under a Contributor Agreement.\n", "# Copyright (c) 2003-2010 Python Software Foundation\n",
+                     "# Copyright 2001-2022 by Vinay Sajip. All Rights Reserved.\n", "# license: PSFL\n", "x = '\xa9'   # COPYRIGHT SIGN\n"):
+            with self.subTest(text):
+                write(self.at(f"{self.LIBRARY}/thing/a.py"), text)
+                self.assertEqual(self.sources("new", ""), "")
+        self.assertIn("new/a.py", self.sources("new", "# Licensed to PSF under a Contributor Agreement.\n"))   # that's for Python's only
+
+    def test_a_library_of_python_without_sources_is_no_looked_at_one(self):
+        os.remove(self.at(f"{self.LIBRARY}/os.py"))
+        with self.assertRaises(SystemExit):
+            self.sources("new", "")
+
+    def test_no_list_without_the_look_at_the_sources(self):
+        with self.assertRaises(SystemExit) as e:
+            self.collect(looked=False)
+        self.assertIn("--sources", str(e.exception.code))
+        self.assertEqual(self.sources("new", "x = 1\n"), "")
+        os.rename(self.at("build/python-parts/arm64-v8a/new/a.py"), self.at("build/python-parts/arm64-v8a/new/a.pyc"))
+        self.collect(looked=False)   # compiled since then, and still the same packages
+
+    def test_a_look_at_other_packages_or_one_that_found_something_does_not_count(self):
+        self.assertEqual(self.sources("new", "x = 1\n"), "")
+        self.package("newer", "License-Expression: MIT", {"LICENSE": MIT}, files={"newer/a.py": "# Copyright Somebody Else\n"})
+        with self.assertRaises(SystemExit):
+            self.collect(looked=False)
+        self.collect()
+        self.assertNotEqual(licences.sources(self.root), [])
+        with self.assertRaises(SystemExit):   # nor does the mark from before it
+            self.collect(looked=False)
+
+    def test_packaging_that_stops_leaves_no_list_behind(self):
+        """The real scripts/package_python.sh, in a checkout whose engine isn't the one it names."""
+        write(self.at("engine.txt"), "one")
+        write(self.at("python/engine/commit.txt"), "another")
+        write(self.at("scripts/package_python.sh"))
+        shutil.copy(os.path.join(ROOT, "scripts", "package_python.sh"), self.at("scripts/package_python.sh"))
+        for file in (licences.LIST, licences.LOOKED):
+            write(self.at(file), "old")
+        done = subprocess.run(["bash", self.at("scripts/package_python.sh"), "Android"], capture_output=True)
+        self.assertNotEqual(done.returncode, 0)
+        for file in (licences.LIST, licences.LOOKED):
+            self.assertFalse(os.path.exists(self.at(file)), file)
 
     def test_a_package_with_work_of_others_is_looked_at_with_that(self):
         self.assertEqual(self.sources("pypdf", "# Copyright (c) Django Software Foundation and individual contributors.\n"), "")
@@ -322,6 +380,10 @@ class BuiltApp(unittest.TestCase):
 
     def test_another_python_than_the_list_was_made_for(self):
         self.assertIn("Python", self.check(self.apk(listed=[[["Python"], "older"], self.LISTED[1]])))
+
+    def test_a_part_of_pythons_library_nobody_looked_through(self):
+        library = self.stored({"LICENSE.txt": "Python's", "math.soref": "libmath.so", "idlelib/a.pyc": ""})
+        self.assertIn("idlelib", self.check(self.apk({"assets/stdlib.zip": library})))
 
     def test_an_app_without_its_list_or_its_own_licence(self):
         for file in ("assets/licences.json", "LICENSE", "LICENSE-EXCEPTION.md"):

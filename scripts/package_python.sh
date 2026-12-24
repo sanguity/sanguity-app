@@ -4,6 +4,8 @@
 set -euo pipefail
 case "${1:-}" in Android|iOS) ;; *) echo "Usage: $0 Android|iOS" >&2; exit 2 ;; esac
 cd "$(dirname "$0")/.."
+# First of all: no app can be built without its list, so an older one can't hide that this packaging stopped
+rm -f assets/licences.json build/licences-looked.txt
 cmp -s python/engine/commit.txt engine.txt || {
   echo "python/engine/ isn't the engine engine.txt names: run bash scripts/fetch_engine.sh first" >&2; exit 1; }
 source scripts/env.sh

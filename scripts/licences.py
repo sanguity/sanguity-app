@@ -1,8 +1,9 @@
 """The licences of what's in the app and isn't Sanguity's own, for its page Licenses. Flutter's page lists what's written in
 Dart, and Flutter itself; this adds Python, its packages and what's built into them.
 
-    python3 scripts/licences.py --sources            whether the packages' sources, before they're compiled, name anybody the
-                                                     list doesn't; scripts/package_python.sh runs it first
+    python3 scripts/licences.py --sources            whether the sources of the packages, before they're compiled, and of
+                                                     Python's library name anybody the list doesn't, which the next one
+                                                     asks for; scripts/package_python.sh runs both
     python3 scripts/licences.py Android|iOS          writes assets/licences.json; scripts/package_python.sh runs it
     python3 scripts/licences.py --check <app>...     whether all that's in a built .apk or .app is in its list
     python3 scripts/licences.py --rust [<folder>]... gets the texts for scripts/licences/rust.json, from crates.io
@@ -14,12 +15,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEXTS = os.path.join(ROOT, "scripts", "licences")
 LIST = "assets/licences.json"
 ENGINE = "build/python-app/engine/"
+LOOKED = "build/licences-looked.txt"   # left by --sources, asked for by Android|iOS
 
 # The licences that can stand beside the AGPL-3.0 with the app store exception (LICENSE-EXCEPTION.md): they let the app be
 # passed on under an app store's rules too. The exception is only for the work of those who gave it, so a GPL of anyone
 # else's isn't among them. Not here means nobody has decided yet: that's for the app's owner, not for whoever builds it
-ALLOWED = {"0BSD", "APAFML", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause", "CC0-1.0", "ISC", "LOINC",
-           "MIT", "MIT-0", "PSF-2.0", "Unicode-3.0", "Unicode-DFS-2016", "Unlicense", "Zlib", "bzip2-1.0.6", "public-domain"}
+ALLOWED = {"0BSD", "APAFML", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause", "CC0-1.0", "HPND", "ISC",
+           "LOINC", "MIT", "MIT-0", "PSF-2.0", "Unicode-3.0", "Unicode-DFS-2016", "Unlicense", "Zlib", "bzip2-1.0.6", "public-domain"}
 # What packages from before the licences had short names call theirs
 OLD_NAMES = {"Apache License, Version 2.0": "Apache-2.0", "BSD": "BSD-2-Clause"}
 
@@ -29,7 +31,7 @@ BOTH, ANDROID, IPHONE = ("Android", "iOS"), ("Android",), ("iOS",)
 #   of a built app finds of it there: the names of its libraries or fonts, or on Android the start of its name in Gradle
 # Those without such a name are built into Python's or a package's library, where nothing tells them apart
 PARTS = [
-    ("Parts of others in Python", "MIT AND BSD-2-Clause AND BSD-3-Clause AND Zlib AND Unicode-3.0", "python-parts.txt", BOTH, ()),
+    ("Parts of others in Python", "MIT AND BSD-2-Clause AND BSD-3-Clause AND HPND AND Zlib AND Unicode-3.0", "python-parts.txt", BOTH, ()),
     ("HACL*", "MIT", "hacl.txt", BOTH, ()),
     ("OpenSSL", "Apache-2.0", "openssl.txt", BOTH, ("crypto_python", "ssl_python")),
     ("SQLite", "public-domain", "sqlite.txt", ANDROID, ("sqlite3_python",)),   # an iPhone has its own, and its own bzip2
@@ -59,10 +61,24 @@ IN_C = {"argon2-cffi-bindings": "Argon2", "cffi": "libffi"}
 # The texts are in scripts/licences/inside/<package>.txt
 INSIDE = {"cffi": "MIT", "click": "BSD-3-Clause", "pyasn1-modules": "BSD-2-Clause", "pyopenssl": "Apache-2.0",
           "pypdf": "BSD-3-Clause AND APAFML AND MIT AND Unicode-3.0", "uvicorn": "BSD-3-Clause"}
-# A line in a comment that may be about somebody's rights; a longer text only counts if it names somebody, or the GPL
-NOTICE, NOTICE_IN_TEXT = (re.compile(rf"(?i)copyright|©|\b[AL]?GPL|{more}") for more in ("licen[cs]e", "all rights reserved"))
+# A line in a comment that may be about somebody's rights; a longer text only counts if it names somebody, or a licence by name
+NOTICE, NOTICE_IN_TEXT = (re.compile(rf"(?i)copyright(?! sign)|©|(?<!\w)\(c\)|\b[AL]?GPL|(?-i:\b(?:BSD|MIT)\b)|{more}")
+                          for more in ("licen[cs]e", "all rights reserved"))
+NAMELESS = re.compile(r"(?i)(copyright|©|\(c\))(copyright|©|\(c\)|by|[\d\s,.:-])*")   # the name is on the next line
 # Such lines that were looked at and add nothing to the list: they point to the package's own licence, or to one that's in it
 JUDGED = {
+    # Python's library, which is under Python's own licence. What it asks for another's sake is in python-parts.txt
+    "Python": {
+        "contributors and the copyright notice", "Set 'copyright' and 'credits' in builtins", "See C source code for _functools credits/copyright",
+        "copyright: Copyright 2008 by Armin Ronacher", "license: Python License", "license: PSFL",
+        "SPDX-License-Identifier: PSF-2.0 AND (MIT OR Apache-2.0", "SPDX-FileCopyrightText: Copyright (c) 2015-2021 MagicStack Inc. http://magic.io",
+        "(c) Copyright CNRI, All Rights Reserved. NO WARRANTY", "(c) Copyright 2000 Guido van Rossum",
+        "Copyright (C) 2000 Luke Kenneth Casson Leighton <lkcl@samba.org>", "Copyright (C) 1999-2001 Gregory P. Ward",
+        "Copyright (C) 2000 Bastian Kleineidam", "1) GNU GPLv2",   # or Python's, of which we take the second
+        # The system or the file format of that name
+        "platforms, but also a BSD style - aka SVR3", "Object File Format) was the base of SVR3 and BSD 4.2 systems",
+        "BSD-based systems usually use a size of 104 or 108 and Windows does", 'Shelf implementation using the "BSD" db interface',
+        "On some platforms (e.g. DragonFly BSD) setting IPV6_V6ONLY to 0", "On DragonFly BSD, UF_NOUNLINK removal fails with EISDIR, not EPERM"},
     "argon2-cffi": {"SPDX-License-Identifier: MIT"},
     "argon2-cffi-bindings": {"SPDX-License-Identifier: MIT"},
     "cffi": {"license"},
@@ -77,6 +93,10 @@ JUDGED = {
               "All rights reserved. This software is available under a BSD license;"},
     "uvicorn": {"https://docs.python.org/3/license.html#psf-license"},   # Python's own is in the list
 }
+# These given to the Python Software Foundation, whose licence is in the list
+PSF = re.compile(r"(?i)licensed to (the )?PSF\b|copyright \(c\) [\d, -]+python software foundation")
+# What's in Python's library as its makers give it, and in no app: nobody looks through these, so an app that has one is stopped
+NOT_IN_APP = {"curses", "ensurepip", "idlelib", "test", "tkinter", "turtle", "turtledemo", "wsgiref"}
 # The files in the engine that aren't Sanguity's own: name, licence, and the file there with its text
 OTHERS_DATA = {
     "server/passwords/common.txt.gz": ("Common passwords (SecLists)", "MIT", "server/passwords/README.md"),
@@ -199,40 +219,96 @@ def flat(text):
     return " ".join(text.split())
 
 
-def notices(path):
-    """The lines of a source that may be about somebody's rights: in its comments, and in its texts of several lines."""
+def blocks(path):
+    """(its lines, what to look for in it) of each comment in a source, with those right under it, and of each long text."""
+    lines, last = [], 0
     with open(path, "rb") as f:
         for token in tokenize.tokenize(f.readline):
             if token.type == tokenize.COMMENT:
-                lines, sought = [token.string], NOTICE
+                if lines and token.start[0] != last + 1:
+                    yield lines, NOTICE
+                    lines = []
+                lines, last = [*lines, token.string], token.start[0]
             elif token.type == tokenize.STRING and token.string.endswith(('"""', "'''")):
-                lines, sought = token.string.splitlines(), NOTICE_IN_TEXT
-            else:
-                continue
-            yield from (flat(line).strip(" #\"'():.*") for line in lines if sought.search(line))
+                yield token.string.splitlines(), NOTICE_IN_TEXT
+    if lines:
+        yield lines, NOTICE
+
+
+def bare(line):
+    """A line without what a comment or a text has around its words. The brackets of a (c) belong to them."""
+    line = re.sub(r"(?i)^\((?!c\))", "", flat(line).lstrip(" #\"'):.*"))
+    return re.sub(r"(?i)(?<!\(c)\)$", "", line.rstrip(" #\"'(:.*")).rstrip(" #\"'(:.*")
+
+
+def notices(path):
+    """The lines of a source that may be about somebody's rights, each with the block it's in."""
+    for lines, sought in blocks(path):
+        lines = [bare(line) for line in lines]
+        whole = flat(" ".join(lines))
+        for at, line in enumerate(lines):
+            if sought.search(line):
+                if NAMELESS.fullmatch(line):
+                    line = flat(f"{line} {next(filter(None, lines[at + 1:]), '')}")
+                yield line, whole
+
+
+def look(top, files, name, listed, wrong):
+    """Adds to wrong what these files say of somebody's rights and the list doesn't have."""
+    for file in sorted(files):
+        try:
+            for line, whole in notices(os.path.join(top, file)):
+                if not (line in listed or line in JUDGED.get(name, ()) or name == "Python" and (PSF.search(whole) or PSF.search(line))):
+                    wrong.append(f"{file} in {name}: whose is it? {line}")
+        except (tokenize.TokenError, SyntaxError, UnicodeDecodeError):
+            wrong.append(f"{file} in {name}: it can't be read")
+
+
+def python_of(root):
+    """The folder of the library of the packager's own Python, of the same release as the app's; None if there's none."""
+    found = glob.glob(os.path.join(glob.escape(root), "build/build_python_*/python/lib/python3.*/LICENSE.txt"))
+    return os.path.dirname(max(found, key=os.path.getmtime)) if found else None
+
+
+def sources_in(top):
+    return {os.path.relpath(os.path.join(folder, f), top) for folder, _, names in os.walk(top) for f in names if f.endswith(".py")}
 
 
 def sources(root):
-    """What the packages' sources say of somebody's rights and the list doesn't have: a list of words."""
+    """What the sources of the packages and of Python's library say of somebody's rights and the list doesn't have: a list of
+    words. If there's nothing, a mark is left for collect."""
     parts, wrong, seen = os.path.join(root, "build", "python-parts"), [], 0
+    if os.path.exists(mark := os.path.join(root, LOOKED)):
+        os.remove(mark)
     for top in sorted(glob.glob(os.path.join(glob.escape(parts), "*"))):
-        left = {os.path.relpath(os.path.join(folder, f), top) for folder, _, names in os.walk(top) for f in names if f.endswith(".py")}
+        left = sources_in(top)
         seen += len(left)
         for info, name, _, text, brought in each(parts):
-            if os.path.dirname(info) != top:
-                continue
-            listed = flat(text + (read(TEXTS, "inside", f"{plain(name)}.txt") if plain(name) in INSIDE else ""))
-            for file in sorted(left.intersection(brought or ())):
-                left.remove(file)
-                try:
-                    wrong += [f"{file} in {name}: whose is it? {line}" for line in notices(os.path.join(top, file))
-                              if line not in listed and line not in JUDGED.get(plain(name), ())]
-                except (tokenize.TokenError, SyntaxError, UnicodeDecodeError):
-                    wrong.append(f"{file} in {name}: it can't be read")
+            if os.path.dirname(info) == top:
+                name = plain(name)
+                its = left.intersection(brought or ())
+                left -= its
+                look(top, its, name, flat(text + (read(TEXTS, "inside", f"{name}.txt") if name in INSIDE else "")), wrong)
         wrong += [f"{file}: no package brought it" for file in sorted(left)]
     if not seen:
         sys.exit("No sources in build/python-parts: scripts/package_python.sh looks at them before they're compiled")
+    top = python_of(root)
+    library = {f for f in sources_in(top) if f.split("/")[0].removesuffix(".py") not in {*NOT_IN_APP, "site-packages"}} if top else ()
+    if not library:
+        sys.exit("No sources of Python's library in build/build_python_*: scripts/package_python.sh gets them")
+    look(top, library, "Python", flat(read(top, "LICENSE.txt") + read(TEXTS, "python-parts.txt")), wrong)
+    if not wrong:
+        with open(mark, "w", encoding="ascii") as f:
+            f.write(looked_at(root))
     return list(dict.fromkeys(wrong))
+
+
+def looked_at(root):
+    """A sum of which files the packages have, sources and all, and of which Python there is: as long as the packages in
+    build/python-parts are those that were looked at, it stays the same, compiled or not."""
+    records = sorted(glob.glob(os.path.join(glob.escape(root), "build/python-parts/*/*.dist-info/RECORD")))
+    said = [os.path.relpath(python_of(root) or root, root), *(os.path.relpath(p, root) + "\n" + read(p) for p in records)]
+    return hashlib.sha256("\0".join(said).encode()).hexdigest()
 
 
 def dart(root, wrong):
@@ -283,13 +359,15 @@ def collect(root, phone):
     found += packages(os.path.join(root, "build", "python-parts"), rust, wrong)
     if not found:
         sys.exit("No Python packages in build/python-parts: run bash scripts/package_python.sh")
+    mark = os.path.join(root, LOOKED)
+    if not os.path.exists(mark) or read(mark) != looked_at(root):
+        wrong.append("Nobody has looked through the sources of these packages (--sources): run bash scripts/package_python.sh")
     there = {plain(name.removesuffix(" (Python)")) for name, _ in found if name.endswith(" (Python)")}
     for line in read(root, "python/requirements.txt").splitlines():
         if (name := plain(re.split(r"[=<>~!;\[ #]", line)[0])) and name not in there:
             wrong.append(f"{name}: requirements.txt asks for it, and it isn't among the packages")
     # The packager's own Python, of the same release: its licence is the same file, and the check of a built app compares it
-    pythons = glob.glob(os.path.join(glob.escape(root), "build/build_python_*/python/lib/python3.*/LICENSE.txt"))
-    python = read(max(pythons, key=os.path.getmtime)) if pythons else ""
+    python = read(python_of(root), "LICENSE.txt") if python_of(root) else ""
     judge("Python", "PSF-2.0", python, wrong)
     found.append(("Python", python))
     for name, says, file, phones, _ in PARTS:
@@ -341,6 +419,9 @@ def check(app):
     names = {name for some, _ in listed for name in some}
     if at("stdlib/LICENSE.txt") not in [text for some, text in listed if "Python" in some]:
         wrong.append("Python's licence isn't the one of the Python in it")
+    library = {m[1] for n in files if (m := re.search(r"(?:^|/)stdlib/([^/.]+)(?:/|\.pyc?$)", n))}
+    wrong += [f"{name} of Python's library is in it, and nobody looked through its sources (NOT_IN_APP)"
+              for name in sorted(library & NOT_IN_APP)]
     packages_ = {m[1] for n in files if (m := re.search(r"(?:^|/)site-packages/([^/]+)-[^/-]+\.dist-info/", n))}
     if not packages_:
         wrong.append("its Python packages can't be found")
@@ -401,9 +482,9 @@ def main(args):
         get_rust(args[1:] or [os.path.join(ROOT, "build", "python-parts")])
     elif args == ["--sources"]:
         if wrong := sources(ROOT):
-            sys.exit("These packages say something of somebody's rights that the app's list doesn't have. It belongs in "
-                     "scripts/licences/inside/ (INSIDE), or in JUDGED:\n" + "\n".join(wrong))
-        print("Licences: the packages' sources name nobody the list doesn't")
+            sys.exit("These say something of somebody's rights that the app's list doesn't have. It belongs in scripts/licences/inside/ "
+                     "(INSIDE) or, of Python's library, python-parts.txt, or else in JUDGED:\n" + "\n".join(wrong))
+        print("Licences: the sources of the packages and of Python's library name nobody the list doesn't")
     elif args[:1] == ["--check"] and args[1:]:
         wrong = [what for app in args[1:] for what in check(app)]
         sys.exit("\n".join(f"  FAIL: {what}" for what in wrong) or 0)
