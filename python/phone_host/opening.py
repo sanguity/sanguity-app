@@ -16,7 +16,7 @@ second one would clear what the first has just brought back.
 
 No key or password is kept here, and nothing here logs more than an error's type.
 """
-import asyncio, errno, json, logging, sqlite3
+import asyncio, errno, json, logging, os, sqlite3
 from base64 import b64decode, b64encode
 from collections.abc import Callable
 
@@ -75,9 +75,11 @@ class Opening:
         self._asking = set()   # the tasks that wait for the engine's answer
 
     def news(self) -> list[dict]:
-        """For a new screen. An opening moves the records' folders about, so meanwhile it's what was there before."""
+        """For a new screen. An opening moves the records' folders about, so meanwhile it's what was there before. zone is
+        the one Python has, so that the app needn't hand over the same."""
         there = self._there or self._look()
-        return [{"event": "loaded", **there, "open": self._is_open}, *([self._ready()] if self._is_open else [])]
+        return [{"event": "loaded", **there, "open": self._is_open, "zone": os.environ.get("TZ")},
+                *([self._ready()] if self._is_open else [])]
 
     @property
     def _is_open(self):

@@ -1,6 +1,7 @@
 """Where Python starts inside the app: the engine's folders and phone mode, the log, and the host (phone_host/) on the
-bridge. The app sets SANGUITY_APP_PORT (the bridge's port) and SANGUITY_APP_HOME (its private folder: everything is kept
-in sanguity/ there). The bridge runs the file `start`, which runs this one as __main__."""
+bridge. The app sets SANGUITY_APP_PORT (the bridge's port), SANGUITY_APP_HOME (its private folder: everything is kept in
+sanguity/ there) and TZ (the phone's time zone, by its name, for the engine's days). The bridge runs the file `start`, which
+runs this one as __main__."""
 import dart_bridge
 import sys, threading
 
@@ -110,7 +111,9 @@ def set_up(port):
     """The host, started, with the screen on port."""
     keep_the_log_quiet()
     import phone_host
+    from phone_host import zone
     from phone_host.host import Host
+    zone.take(os.environ.get("TZ"))
     engine = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(phone_host.__file__))), "engine")
     home = os.path.join(os.environ["SANGUITY_APP_HOME"], "sanguity")
     os.environ.update({name: os.path.join(home, path) for name, path in (FOLDERS | FILES).items()}, SANGUITY_PHONE="1")
