@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
@@ -10,7 +11,6 @@ import 'package:sanguity_app/screens/labs/labs_screen.dart';
 import 'package:sanguity_app/screens/labs/value.dart';
 import 'package:sanguity_app/when.dart';
 
-import 'fake_asker.dart';
 import 'fake_labs.dart';
 import 'labs_app.dart';
 import 'small_phone.dart';
@@ -281,18 +281,98 @@ void main() {
     final answers = Completer<void>();
     await openLabs(tester, ['ben'], as: () => labs.holds['labs/'] = answers);
     await tester.tapOn(find.text('Hemoglobin'), settles: false);
-    asker.answer = Asked.no;
-    await appIs(AppLifecycleState.paused);
-    world.now += const Duration(hours: 1);
-    await appIs(AppLifecycleState.resumed);
-    await tester.pump(const Duration(seconds: 1));
+    await tester.locks();
     answers.complete();
     await tester.pumpAndSettle();
-    expect([lock.state, find.byType(LabChart).evaluate()], [LockState.locked, isEmpty]);
+    final page = '1 labs/${keyOf('ben', 'Hemoglobin')}', before = labs.times(page);
+    expect(lock.state, LockState.locked);
+    expect(find.byType(LabChart, skipOffstage: false), findsNothing);
+    final again = labs.holds['labs/'] = Completer<void>();
     asker.answer = Asked.yes;
     await tester.tap(find.text('Unlock'));
+    await tester.pump(const Duration(seconds: 1)); // open, and nothing of what came behind the lock is there
+    expect(lock.state, LockState.open);
+    expect(find.byType(LabChart, skipOffstage: false), findsNothing);
+    again.complete();
     await tester.pumpAndSettle();
+    expect(labs.times(page), before + 1);
     expect(find.byType(LabChart), findsOneWidget);
+  });
+
+  group('a span that could not be had', () {
+    final page = 'labs/${keyOf('ben', 'Hemoglobin')}';
+
+    testWidgets('leaves the chart, the chips and the span there were, and says why', (tester) async {
+      onAPhone(tester);
+      await openPage(tester, 'ben', 'Hemoglobin');
+      labs.fails['$page?span=1y'] = (500, {'detail': 'It went wrong.'});
+      await tester.tapOn(find.text('1 year'));
+      bool isChosen(String said) => tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, said)).selected;
+      expect(find.text('It went wrong.'), findsOneWidget);
+      expect([find.byType(LabChart).evaluate().length, isChosen('1 year'), isChosen('2 years')], [1, false, true]);
+      labs.fails.clear();
+      await tester.tapOn(find.text('1 year')); // the way to try again
+      expect(find.text('It went wrong.'), findsNothing);
+      expect([find.byType(LabChart).evaluate().length, isChosen('1 year')], [1, true]);
+    });
+
+    testWidgets('but nothing old stays where the records may have changed meanwhile', (tester) async {
+      onAPhone(tester);
+      await openPage(tester, 'ben', 'Hemoglobin');
+      labs.fails[page] = labs.fails['$page?span=1y'] = (500, {'detail': 'It went wrong.'});
+      final answers = labs.holds['$page?span=1y'] = Completer<void>();
+      await tester.tapOn(find.text('1 year'), settles: false);
+      engine.onZone!();
+      await tester.pump();
+      answers.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(LabChart), findsNothing);
+      labs.fails.clear();
+      await tester.tapOn(find.text('Try again'));
+      expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '2 years')).selected, isTrue);
+      expect(find.byType(LabChart), findsOneWidget);
+    });
+  });
+
+  testWidgets("the chart's unit is the numbers', where words lead", (tester) async {
+    onAPhone(tester);
+    await openPage(tester, 'odd', 'Flagged words, number (fictional)');
+    await tester.ensureVisible(find.byType(LabChart));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('chart')));
+    await tester.pump();
+    expect(
+      find.descendant(of: find.byType(LabChart), matching: find.text('15.08 mg/L', findRichText: true)),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a second result at the same time has its own flag, in words', (tester) async {
+    onAPhone(tester);
+    final page = jsonDecode(jsonEncode(answered('odd.Tie (fictional)'))) as Map;
+    final other = (page['also'] as List).single as Map;
+    other['flag'] = 'high';
+    other['flag_said'] = 'High';
+    await openLabs(tester, ['odd'], as: () => labs.fails['labs/'] = (200, page));
+    await tester.openLab('Tie (fictional)');
+    expect(
+      await tester.allSaid(),
+      containsAllInOrder(['12 ng/mL', 'Low', '30.25 ng/mL', 'High', 'May 1, 2026 · csv-labs']),
+    );
+  });
+
+  testWidgets('very long words are of the usual size, their flag before them, and a flagged number is over them', (
+    tester,
+  ) async {
+    smallPhone(tester, text: 2);
+    final page = jsonDecode(jsonEncode(answered('odd.Flagged words, number (fictional)'))) as Map;
+    (page['value'] as Map)['said'] = 'Detected again and again. ' * 77;
+    await openLabs(tester, ['odd'], as: () => labs.fails['labs/'] = (200, page));
+    await tester.openLab('Flagged words, number (fictional)');
+    final [number, words] = tester.widgetList<ValueWords>(find.byType(ValueWords)).take(2).toList();
+    expect([number.value.said, number.isLarge, words.isLarge], ['15.08', true, false]);
+    expect(tester.getRect(find.text('High')).bottom, lessThan(640));
+    expect(tester.getTopLeft(find.text('Flagged')).dy, lessThan(tester.getTopLeft(find.byType(ValueWords).at(1)).dy));
   });
 
   for (final (book, name, has) in [

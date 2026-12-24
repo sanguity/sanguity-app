@@ -72,6 +72,15 @@ extension Taps on WidgetTester {
     await tapOn(find.text(name).first);
   }
 
+  /// Behind the lock, after an hour away, with the phone saying no.
+  Future<void> locks() async {
+    asker.answer = Asked.no;
+    await appIs(AppLifecycleState.paused);
+    world.now += const Duration(hours: 1);
+    await appIs(AppLifecycleState.resumed);
+    await pump(const Duration(seconds: 1));
+  }
+
   /// Another profile, whatever still loads.
   Future<void> choose(String from, String to) async {
     await tap(find.text(from));

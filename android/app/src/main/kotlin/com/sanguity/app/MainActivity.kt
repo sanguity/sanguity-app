@@ -54,11 +54,10 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
         }
     }
 
-    /** In the phone's browser. Nothing but an https address, so that no other app is started. */
+    /** In the phone's browser. Nothing but a page about a test: testPages in lib/phone/phone.dart says why it's by the letters. */
     private fun openPage(page: String, result: MethodChannel.Result) {
-        val address = Uri.parse(page)
-        val opened = address.scheme == "https" && runCatching {
-            startActivity(Intent(Intent.ACTION_VIEW, address).addCategory(Intent.CATEGORY_BROWSABLE))
+        val opened = page.startsWith("https://medlineplus.gov/") && runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page)).addCategory(Intent.CATEGORY_BROWSABLE))
         }.isSuccess // it throws where there's no browser
         if (opened) result.success(null) else result.error("failed", null, null)
     }

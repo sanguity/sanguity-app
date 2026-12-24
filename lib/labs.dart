@@ -266,9 +266,8 @@ class About {
 
 /// A page on the internet about a test.
 class TestPage {
-  TestPage(Json it) : url = Uri.parse(it['url'] as String), title = it['title'] as String, site = it['site'] as String;
-  final Uri url;
-  final String title, site;
+  TestPage(Json it) : url = it['url'] as String, title = it['title'] as String, site = it['site'] as String;
+  final String url, title, site;
 }
 
 /// One lab, with its results as far as they were asked for.

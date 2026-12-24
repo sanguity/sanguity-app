@@ -52,7 +52,7 @@ class _LabsScreenState extends State<LabsScreen> with WidgetsBindingObserver {
   );
   final _scroll = ScrollController();
   Show _show = Show.all;
-  Map<Show, int>? _counts; // of the last list, for while another is on its way
+  Map<Show, int>? _counts; // of the last list, for while another is on its way; empty over an error
   int? _shown; // the newest there was in the list that was on the screen, until that's told
   late bool _isHere;
 
@@ -84,6 +84,7 @@ class _LabsScreenState extends State<LabsScreen> with WidgetsBindingObserver {
 
   void _came() {
     if (_list.now case final now?) _counts = now.counts;
+    if (_list.broken != null && _counts != null) _counts = const {};
     _look();
   }
 
@@ -156,7 +157,9 @@ class _LabsScreenState extends State<LabsScreen> with WidgetsBindingObserver {
                 _one(
                   Choices(
                     'shows',
-                    of: {for (final show in Show.values) show: '${show.said} ${counts[show]}'},
+                    of: {
+                      for (final show in Show.values) show: [show.said, ?counts[show]].join(' '),
+                    },
                     chosen: _show,
                     choose: _choose,
                   ),

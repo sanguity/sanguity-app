@@ -37,6 +37,8 @@ class Asks<T extends Object> extends ChangeNotifier {
   /// Whether what follows is on its way.
   bool get asksMore => _asksMore;
 
+  static bool saysGone(Object wrong) => wrong is EngineRefused && wrong.status == 404;
+
   /// It's [broken] as what was asked for isn't there any more.
   bool get isGone => _isGone;
 
@@ -47,7 +49,7 @@ class Asks<T extends Object> extends ChangeNotifier {
   Future<void> anew() {
     _asked++;
     _pages = 1;
-    _put(null);
+    put(null);
     return again();
   }
 
@@ -66,7 +68,7 @@ class Asks<T extends Object> extends ChangeNotifier {
     }
     if (_disposed) return;
     if (mine != _asked) return _last;
-    if (_takes()) _put(now, wrong);
+    if (_takes()) put(now, wrong);
   }
 
   /// What follows, once however often it's asked for. [again] says whether it's tried once more after it failed.
@@ -104,10 +106,11 @@ class Asks<T extends Object> extends ChangeNotifier {
     return !_dropped;
   }
 
-  void _put(T? now, [Object? wrong]) {
+  @protected
+  void put(T? now, [Object? wrong]) {
     _now = now;
     _broken = wrong == null ? null : Failure(wrong);
-    _isGone = wrong is EngineRefused && wrong.status == 404;
+    _isGone = wrong != null && saysGone(wrong);
     _moreBroken = null;
     notifyListeners();
   }

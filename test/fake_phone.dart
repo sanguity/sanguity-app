@@ -47,9 +47,9 @@ class FakePhone implements Phone {
   bool browserFails = false;
 
   @override
-  Future<void> openPage(Uri page) async {
+  Future<void> openPage(String page) async {
     if (browserFails) throw PhoneFailed(browserSaid);
-    opened.add('$page');
+    opened.add(page);
   }
 
   @override

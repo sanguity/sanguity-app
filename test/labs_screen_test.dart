@@ -1,13 +1,17 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
 import 'package:sanguity_app/icon.dart';
+import 'package:sanguity_app/labs.dart';
 import 'package:sanguity_app/lock/lock.dart';
+import 'package:sanguity_app/look.dart';
 import 'package:sanguity_app/lucide.dart';
 import 'package:sanguity_app/screens/labs/value.dart';
+import 'package:sanguity_app/screens/labs/value_row.dart';
 
 import 'fake_asker.dart';
 import 'fake_labs.dart';
@@ -20,6 +24,8 @@ const outsideSaid = '3 of 7 labs are outside their reference range at their late
 Finder row(String name) => find.ancestor(of: find.text(name), matching: find.byType(InkWell)).first;
 Finder inRow(String name, Finder what) => find.descendant(of: row(name), matching: what);
 Finder icon(Lucide which) => find.byWidgetPredicate((it) => it is LucideIcon && it.icon == which);
+
+String _saidOn(ChoiceChip chip) => ((chip.label as ConstrainedBox).child! as Text).data!;
 
 void main() {
   setUpAll(realLetters);
@@ -88,7 +94,7 @@ void main() {
       expect(
         tester.getSemantics(called('Hemoglobin\n')),
         isSemantics(
-          label: 'Hemoglobin\n11.4 g/dL\nLow\nNov 12, 2026\n↓ 0.1 since Aug 4, 2026\nNew',
+          label: 'Hemoglobin\n11.4 g/dL\nLow\nNov 12, 2026\nRange 11.7–15.5\n↓ 0.1 since Aug 4, 2026\nNew',
           isButton: true,
           hasTapAction: true,
         ),
@@ -122,12 +128,12 @@ void main() {
           heard,
           containsAll([
             'No range (fictional)\n<6 mg/L\nJun 1, 2026\nno reference range\nchange not worked out since May 1, 2026',
-            'Tie (fictional)\n12 ng/mL\nLow\n30.25 ng/mL\nMay 1, 2026',
-            'Ahead (fictional)\n130 µg/dL\nHigh\nMar 1, 2027\nDated ahead',
+            'Tie (fictional)\n12 ng/mL\nLow\n30.25 ng/mL\nMay 1, 2026\nRange 20–200',
+            'Ahead (fictional)\n130 µg/dL\nHigh\nMar 1, 2027\nRange 60–120\nDated ahead',
             'At least (fictional)\n75 mL/min\nFeb 10, 2026\nRange ≥ 60',
             'Marked (fictional)\n5 mg/dL\nFlagged\nFeb 10, 2026',
             // one lab, two rows
-            'Flagged words, number (fictional)\n15.08 mg/L\nHigh\nMay 10, 2026',
+            'Flagged words, number (fictional)\n15.08 mg/L\nHigh\nMay 10, 2026\nRange 3–10',
             'Flagged words, number (fictional)\nDetected that day\nFlagged\nMay 10, 2026\nref Not detected',
             'Virus antibody (fictional)\nNon-reactive\nJan 10, 2026\ngiven in words, not judged here',
           ]),
@@ -432,6 +438,99 @@ void main() {
       await tester.tapOn(find.text('Try again'));
       expect(find.text('Hemoglobin'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('over an error the chips are there without the counts of before', (tester) async {
+    onAPhone(tester);
+    await openLabs(tester, ['ben']);
+    labs.fails['labs?show=outside'] = (500, {'detail': 'It went wrong.'});
+    await tester.tapOn(find.text('Outside range 3'));
+    expect(find.text('It went wrong.'), findsOneWidget);
+    expect(
+      [for (final it in tester.widgetList<ChoiceChip>(find.byType(ChoiceChip))) _saidOn(it)],
+      ['All', 'Outside range', 'New since you last looked'],
+    );
+    await tester.tapOn(find.text('All'));
+    expect(find.text('Outside range 3'), findsOneWidget);
+    expect(find.text('Platelets'), findsOneWidget);
+  });
+
+  group('the range', () {
+    /// Every row there is, of every list recorded.
+    final rows = {
+      for (final name in recorded.keys)
+        if (answered(name)['groups'] != null)
+          for (final it in rowsOf(name)) '${it['id']} ${jsonEncode(it['value'])}': it,
+    };
+
+    for (final width in [360.0, 390.0]) {
+      for (final text in [1.0, 1.3, 2.0]) {
+        testWidgets('is said in every row that has one, $width wide, text at ${text * 100}%, and always read out', (
+          tester,
+        ) async {
+          final semantics = tester.ensureSemantics();
+          smallPhone(tester, text: text);
+          tester.view.physicalSize = Size(width, 640);
+          var strips = 0, ranges = 0;
+          for (final it in rows.values) {
+            final row = LabRow(it), said = row.latest.value.rangeSaid;
+            await tester.pumpWidget(
+              alone(
+                Material(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(horizontal: Look.edge),
+                    child: Builder(builder: (context) => ValueRow.ofLab(context, row, onTap: () {})),
+                  ),
+                ),
+              ),
+            );
+            expect(tester.takeException(), isNull);
+            final isStrip = find.byType(Strip).evaluate().isNotEmpty;
+            if (isStrip) strips++;
+            if (said == null) continue;
+            ranges++;
+            expect(find.text(said), isStrip ? findsNothing : findsOneWidget, reason: row.name);
+            expect(tester.getSemantics(find.byType(ValueRow)).label.split('\n'), contains(said), reason: row.name);
+          }
+          expect(ranges, greaterThan(100));
+          expect(strips, text == 1 ? greaterThan(0) : greaterThanOrEqualTo(0));
+          semantics.dispose();
+        });
+      }
+    }
+
+    testWidgets("the strip's mark is red where the value is flagged, and only there", (tester) async {
+      onAPhone(tester);
+      await openLabs(tester, ['ben']);
+      for (final (name, color) in [('Hemoglobin', Look.light.crit), ('Platelets', Look.light.lab)]) {
+        final strip = find.descendant(of: inRow(name, find.byType(Strip)), matching: find.byType(CustomPaint));
+        expect(
+          strip,
+          paints
+            ..circle(color: Look.light.surface)
+            ..circle(color: color),
+          reason: name,
+        );
+      }
+    });
+  });
+
+  testWidgets('a second result at the same time is drawn in the row too, with its own flag', (tester) async {
+    onAPhone(tester);
+    final list = jsonDecode(jsonEncode(answered('odd.all'))) as Map;
+    for (final group in list['groups'] as List) {
+      for (final row in (group as Map)['labs'] as List) {
+        if ((row as Map)['name'] != 'Tie (fictional)') continue;
+        final other = (row['also'] as List).single as Map;
+        other['flag'] = 'high';
+        other['flag_said'] = 'High';
+      }
+    }
+    await openLabs(tester, ['odd'], as: () => labs.fails['labs?show=all'] = (200, list));
+    await tester.scrollTo(find.text('Tie (fictional)'));
+    for (final said in ['12 ng/mL', 'Low', '30.25 ng/mL', 'High']) {
+      expect(inRow('Tie (fictional)', find.text(said, findRichText: true)), findsOneWidget, reason: said);
     }
   });
 

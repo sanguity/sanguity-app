@@ -55,7 +55,7 @@ class CopyingPhone implements Phone {
   @override
   Future<void> keepOutOfBackups() => _real.keepOutOfBackups();
   @override
-  Future<void> openPage(Uri page) => _real.openPage(page);
+  Future<void> openPage(String page) => _real.openPage(page);
 }
 
 /// In the place of the phone's prompt, which nothing can answer on a simulated iPhone.

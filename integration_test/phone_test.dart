@@ -6,6 +6,7 @@ library;
 
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:sanguity_app/phone/phone.dart';
@@ -42,6 +43,23 @@ void main() {
     expect(before, greaterThan(Duration.zero));
     expect(passed, greaterThan(const Duration(milliseconds: 900)));
     expect(passed, lessThan(waited.elapsed + const Duration(milliseconds: 100)));
+  });
+
+  // Asked past the app's own check. One it takes isn't tried, as the browser would then be in front
+  testWidgets("the phone's side opens no page but one about a test", (tester) async {
+    for (final page in [
+      'https://medlineplus.gov.evil.example/',
+      'https://medlineplus.gov@evil.example/',
+      r'https://medlineplus.gov\@evil.example/',
+      'http://medlineplus.gov/',
+      'https://medlineplus.gov',
+    ]) {
+      await expectLater(
+        const MethodChannel('sanguity/phone').invokeMethod<void>('openPage', {'page': page}),
+        throwsA(isA<PlatformException>()),
+        reason: page,
+      );
+    }
   });
 
   testWidgets("the records' folder is kept out of backups, at every opening", (tester) async {

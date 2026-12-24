@@ -55,9 +55,13 @@ abstract interface class Phone {
   /// Python starts.
   Future<void> keepOutOfBackups();
 
-  /// Has the phone's own browser open [page], an https address. The app itself never goes on the internet.
-  Future<void> openPage(Uri page);
+  /// Has the phone's own browser open [page], one of [testPages]. The app itself never goes on the internet.
+  Future<void> openPage(String page);
 }
+
+/// All the pages about tests are there, and the browser is sent nowhere else: MainActivity.kt and AppDelegate.swift each check
+/// it too. By the letters, before anything reads them as an address: up to that slash every reader takes the same site.
+const testPages = 'https://medlineplus.gov/';
 
 /// The phone couldn't.
 class PhoneFailed implements Exception {
@@ -124,9 +128,9 @@ class RealPhone implements Phone {
   Future<void> keepOutOfBackups() => _ask<void>('keepOutOfBackups', null, failedSaid, within: _keepOutWithin);
 
   @override
-  Future<void> openPage(Uri page) async {
-    if (!page.isScheme('https')) throw PhoneFailed(browserSaid);
-    await _ask<void>('openPage', {'page': '$page'}, browserSaid);
+  Future<void> openPage(String page) async {
+    if (!page.startsWith(testPages)) throw PhoneFailed(browserSaid);
+    await _ask<void>('openPage', {'page': page}, browserSaid);
   }
 
   /// The zone the phone is set to, by its name ("America/New_York"), or null if it doesn't say. Not in [Phone], as only the

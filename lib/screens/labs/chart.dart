@@ -21,6 +21,8 @@ class LabChart extends StatefulWidget {
 
 class _LabChartState extends State<LabChart> {
   ChartPoint? _touched;
+  ChartPlot? _plot; // kept from one touch to the next
+  double _readout = 0;
 
   @override
   void didUpdateWidget(LabChart old) {
@@ -29,16 +31,25 @@ class _LabChartState extends State<LabChart> {
   }
 
   @override
+  void dispose() {
+    _plot?.dispose();
+    super.dispose();
+  }
+
+  ChartPlot _plotIn(BuildContext context, double width) {
+    final plot = _plot, look = Look.of(context), scaler = MediaQuery.textScalerOf(context);
+    final words = MaterialLocalizations.of(context);
+    if (plot != null && plot.isOf(widget.chart, width, look, scaler, words)) return plot;
+    plot?.dispose();
+    _readout = _readoutHeight(context, width);
+    return _plot = ChartPlot(widget.chart, width, look, scaler, words);
+  }
+
+  @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, space) {
       final chart = widget.chart, look = Look.of(context), small = Theme.of(context).textTheme.bodySmall!;
-      final plot = ChartPlot(
-        chart,
-        space.maxWidth,
-        look,
-        MediaQuery.textScalerOf(context),
-        MaterialLocalizations.of(context),
-      );
+      final plot = _plotIn(context, space.maxWidth);
       void touch(Offset at) {
         final nearest = plot.nearest(at);
         if (nearest != _touched) setState(() => _touched = nearest);
@@ -49,7 +60,7 @@ class _LabChartState extends State<LabChart> {
         spacing: 8,
         children: [
           ConstrainedBox(
-            constraints: BoxConstraints(minHeight: _readoutHeight(context, space.maxWidth)),
+            constraints: BoxConstraints(minHeight: _readout),
             child: MergeSemantics(
               child: Semantics(
                 liveRegion: true,
@@ -181,7 +192,8 @@ class _KeyPainter extends CustomPainter {
 /// Where everything of a chart is, for the width there is. It places what the engine worked out, and works out nothing of
 /// the results.
 class ChartPlot {
-  ChartPlot(this.chart, double width, this.look, this._scaler, MaterialLocalizations words) {
+  ChartPlot(this.chart, this._width, this.look, this._scaler, this._words) {
+    final width = _width, words = _words;
     final levels = [for (final level in chart.levels) (level.y, _written(level.said))];
     final ticks = [
       for (final tick in chart.ticks)
@@ -234,7 +246,10 @@ class ChartPlot {
   static const _dot = 6.0;
   final Chart chart;
   final Look look;
+  final double _width;
   final TextScaler _scaler;
+  final MaterialLocalizations _words;
+  final _all = <TextPainter>[];
   late final Size size;
 
   /// Where the values are.
@@ -255,11 +270,24 @@ class ChartPlot {
   double _x(double t) => plot.left + _dot + (plot.width - _dot) * _part(t, chart.from, chart.to);
   double _y(double y) => plot.bottom - plot.height * _up(y);
 
-  TextPainter _written(String said) => TextPainter(
-    text: TextSpan(text: said, style: look.chartText),
-    textDirection: TextDirection.ltr,
-    textScaler: _scaler,
-  )..layout();
+  bool isOf(Chart chart, double width, Look look, TextScaler scaler, MaterialLocalizations words) =>
+      chart == this.chart && width == _width && look == this.look && scaler == _scaler && words == _words;
+
+  TextPainter _written(String said) {
+    final words = TextPainter(
+      text: TextSpan(text: said, style: look.chartText),
+      textDirection: TextDirection.ltr,
+      textScaler: _scaler,
+    )..layout();
+    _all.add(words);
+    return words;
+  }
+
+  void dispose() {
+    for (final words in _all) {
+      words.dispose();
+    }
+  }
 
   /// Each range's words once, in a corner of a band of it where no line and no other words are.
   void _nameBands() {

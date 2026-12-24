@@ -9,12 +9,13 @@ import 'value.dart';
 /// A lab's row, or a result's: what it is, with small lines under that; the strip; the value with its flag. Nothing in it is
 /// ever cut short. Where the words want more room, the strip goes first, and then the value goes under the rest.
 ///
-/// A screen reader hears it as one: the title, the values with their unit and flag, then the lines.
+/// A screen reader hears it as one: the title, the values with their unit and flag, then the lines, always with the range.
 class ValueRow extends StatelessWidget {
   const ValueRow({
     super.key,
     required this.title,
     this.isNew = false,
+    this.first = const [],
     required this.lines,
     required this.value,
     this.also = const [],
@@ -23,7 +24,9 @@ class ValueRow extends StatelessWidget {
   });
   final String title;
   final bool isNew;
-  final List<String> lines;
+
+  /// The small lines: its range is between [first] and [lines], unless the strip shows it. [lines] never have it.
+  final List<String> first, lines;
   final LabValue value;
 
   /// Others at the same time.
@@ -40,24 +43,21 @@ class ValueRow extends StatelessWidget {
       key: key,
       title: row.name,
       isNew: row.isNew,
-      lines: [
-        latest.value.day.said(context),
-        if (latest.isOld) latest.ageSaid,
-        ...linesOf(latest.value, saysRange: latest.value.place == null),
-        ?changeOf(context, latest),
-      ],
+      first: [latest.value.day.said(context), if (latest.isOld) latest.ageSaid],
+      lines: [...linesOf(latest.value), ?changeOf(context, latest)],
       value: latest.value,
       also: latest.also,
       onTap: onTap,
     );
   }
 
-  /// What's said of a value beside its flag.
-  static List<String> linesOf(LabValue value, {bool saysRange = true}) => [
-    if (saysRange) ?value.rangeSaid,
-    ?value.reportedSaid,
-    ?value.note,
-    ?value.aheadSaid,
+  /// What's said of a value beside its flag and its range.
+  static List<String> linesOf(LabValue value) => [?value.reportedSaid, ?value.note, ?value.aheadSaid];
+
+  /// Of [other], beside [value]: a range that isn't the same is said too.
+  List<String> _linesOf(LabValue other) => [
+    if (other.rangeSaid != value.rangeSaid) ?other.rangeSaid,
+    ...linesOf(other),
   ];
 
   static List<String> _heard(LabValue value) => [value.withUnit, ?value.flagSaid];
@@ -67,7 +67,9 @@ class ValueRow extends StatelessWidget {
     final label = [
       title,
       ..._heard(value),
-      for (final other in also) ...[..._heard(other), ...linesOf(other, saysRange: false)],
+      for (final other in also) ...[..._heard(other), ..._linesOf(other)],
+      ...first,
+      ?value.rangeSaid,
       ...lines,
       if (isNew) NewWord.said,
     ].join('\n');
@@ -109,15 +111,14 @@ class ValueRow extends StatelessWidget {
     // The title's longest word and the day aren't broken apart either
     final leastTitle = [
       for (final word in title.split(' ')) wide(TextSpan(text: word, style: titleStyle)),
-      if (lines.isNotEmpty) wide(TextSpan(text: lines.first, style: small)),
+      if (first.isNotEmpty) wide(TextSpan(text: first.first, style: small)),
     ].reduce(math.max);
     final titleWide = wide(TextSpan(text: title, style: titleStyle));
     final beside = math.max(valueWide, 96.0); // so that most strips are below each other
     final withStrip = space.maxWidth - beside - Strip.size.width - 2 * _gap,
         without = space.maxWidth - valueWide - _gap;
     final place = hasStrip ? value.place : null;
-    final isBeside =
-        leastTitle <= without && titleWide <= 2 * without && also.every((it) => linesOf(it, saysRange: false).isEmpty);
+    final isBeside = leastTitle <= without && titleWide <= 2 * without && also.every((it) => _linesOf(it).isEmpty);
     final showsStrip = isBeside && place != null && math.max(leastTitle, titleWide) <= withStrip;
 
     final words = Column(
@@ -131,7 +132,7 @@ class ValueRow extends StatelessWidget {
             if (isNew) const NewWord(),
           ],
         ),
-        for (final line in lines) Text(line, style: small),
+        for (final line in [...first, if (!showsStrip) ?value.rangeSaid, ...lines]) Text(line, style: small),
       ],
     );
     Widget values(CrossAxisAlignment align, {required bool saysAll}) => Column(
@@ -141,7 +142,7 @@ class ValueRow extends StatelessWidget {
           ValueWords(it, align: align == CrossAxisAlignment.end ? TextAlign.end : null),
           if (it.flag case final flag?) FlagWord(flag, it.flagSaid!),
           if (saysAll && it != value)
-            for (final line in linesOf(it, saysRange: false)) Text(line, style: small),
+            for (final line in _linesOf(it)) Text(line, style: small),
         ],
       ],
     );

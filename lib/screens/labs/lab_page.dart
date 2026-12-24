@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart' hide LockState;
 
 import '../../asks.dart';
 import '../../day_watch.dart';
+import '../../engine/answer.dart';
 import '../../labs.dart';
 import '../../lock/lock.dart';
 import '../../look.dart';
@@ -44,13 +45,7 @@ class LabPage extends StatefulWidget {
 }
 
 class _LabPageState extends State<LabPage> {
-  late final _lab = Asks(
-    widget.lock,
-    () => widget.labs.lab(widget.labKey, _span),
-    (until) => until.goesOn,
-    (until) => widget.labs.labAnd(widget.labKey, _span, until),
-  );
-  Span? _span; // the one the person chose, for as long as the page is open
+  late final _lab = _AsksSpans(widget.lock, widget.labs, widget.labKey);
   String? _browserSaid;
 
   @override
@@ -67,12 +62,7 @@ class _LabPageState extends State<LabPage> {
     super.dispose();
   }
 
-  void _again() => unawaited(_lab.again());
-
-  void _choose(Span span) {
-    setState(() => _span = span);
-    _again();
-  }
+  void _again() => _lab.changed();
 
   /// The app itself doesn't go there: the phone's browser does, once the person says so.
   Future<void> _read(TestPage page) async {
@@ -82,7 +72,7 @@ class _LabPageState extends State<LabPage> {
         scrollable: true,
         title: Text('Open ${page.site}?'),
         content: Text(
-          "“${page.title}” opens in your phone's browser, on the internet. ${page.url.host} can see that this page was "
+          "“${page.title}” opens in your phone's browser, on the internet. ${Uri.parse(page.url).host} can see that this page was "
           'opened from your phone. Nothing from your records is sent.',
         ),
         actions: [
@@ -135,11 +125,63 @@ class _LabPageState extends State<LabPage> {
 
   List<Widget> _all(Lab now) => [
     _one(_Top(now)),
-    if (now.chart case final chart?) _one(_ChartCard(now, chart, chosen: _span ?? now.span, choose: _choose)),
+    if (now.chart case final chart?)
+      _one(_ChartCard(now, chart, chosen: _lab.span ?? now.span, choose: _lab.choose, broken: _lab.spanBroken)),
     if (now.about != null || now.page != null) _one(_AboutCard(now, _read, _browserSaid)),
     if (now.results.isNotEmpty) _Results(now.results),
     if (now.goesOn) _one(RestOf(_lab)),
   ];
+}
+
+/// A lab's page, of the span the person chose, for as long as the page is open; until then the engine's own.
+class _AsksSpans extends Asks<Lab> {
+  _AsksSpans(Lock lock, Labs labs, String key) : this._(lock, labs, key, _Chosen());
+  _AsksSpans._(Lock lock, Labs labs, String key, this._its)
+    : super(
+        lock,
+        () => labs.lab(key, _its.span),
+        (until) => until.goesOn,
+        (until) => labs.labAnd(key, _its.span, until),
+      );
+  final _Chosen _its;
+  bool _isOld = false; // what's shown: the records may have changed since
+  String? _spanBroken;
+
+  Span? get span => _its.span;
+
+  /// Why the span last chosen isn't there. The one before it still is.
+  String? get spanBroken => _spanBroken;
+
+  void choose(Span span) {
+    _its.span = span;
+    _spanBroken = null;
+    notifyListeners();
+    unawaited(again());
+  }
+
+  /// The records or the day may be others.
+  void changed() {
+    _isOld = true;
+    unawaited(again());
+  }
+
+  @override
+  void put(Lab? now, [Object? wrong]) {
+    final before = this.now;
+    if (wrong != null && before != null && span != null && span != before.span && !Asks.saysGone(wrong)) {
+      _its.span = before.span; // for another try too
+      if (!_isOld) {
+        _spanBroken = Failure(wrong).said;
+        return super.put(before);
+      }
+    }
+    if (now != null) _isOld = false;
+    super.put(now, wrong);
+  }
+}
+
+class _Chosen {
+  Span? span;
 }
 
 /// The lab isn't there any more.
@@ -158,21 +200,27 @@ class _Gone extends StatelessWidget {
   );
 }
 
-/// What leads, and the other of its day right under it, where a flagged one is as large: neither is ever further down.
+/// What leads, and the other of its day right under it, where a flagged one is as large: neither is ever further down. Under
+/// long words it would be, so a flagged one is then over them.
 class _Top extends StatelessWidget {
   const _Top(this.lab);
   final Lab lab;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    spacing: 12,
-    children: [
-      _LatestWords(lab.latest),
-      if (lab.beside case final beside?) ...[const Divider(), _LatestWords(beside, isLarge: beside.value.flag != null)],
-      if (lab.recordedSaid case final said?) Text(said, style: Theme.of(context).textTheme.bodySmall),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final beside = lab.beside, isOver = beside?.value.flag != null && _LatestWords.isLong(lab.latest.value);
+    final other = beside == null ? null : _LatestWords(beside, isLarge: beside.value.flag != null);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        if (isOver) ...[?other, const Divider()],
+        _LatestWords(lab.latest),
+        if (!isOver && other != null) ...[const Divider(), other],
+        if (lab.recordedSaid case final said?) Text(said, style: Theme.of(context).textTheme.bodySmall),
+      ],
+    );
+  }
 }
 
 class _LatestWords extends StatelessWidget {
@@ -192,33 +240,49 @@ class _LatestWords extends StatelessWidget {
           _flagged(value, isLarge: isLarge),
           for (final other in it.also) ...[
             _flagged(other, isLarge: isLarge && other.flag != null),
-            for (final line in ValueRow.linesOf(other)) Text(line, style: small),
+            for (final line in [?other.rangeSaid, ...ValueRow.linesOf(other)]) Text(line, style: small),
           ],
           Text([value.day.said(context), ?it.fromSaid].join(' · '), style: small),
           if (it.isOld) Text(it.ageSaid, style: small),
-          for (final line in ValueRow.linesOf(value)) Text(line, style: small),
+          for (final line in [?value.rangeSaid, ...ValueRow.linesOf(value)]) Text(line, style: small),
           if (change != null) Text(change, style: small),
         ],
       ),
     );
   }
 
-  static Widget _flagged(LabValue value, {required bool isLarge}) => Wrap(
-    spacing: 12,
-    crossAxisAlignment: WrapCrossAlignment.center,
-    children: [
-      ValueWords(value, isLarge: isLarge),
-      if (value.flag case final flag?) FlagWord(flag, value.flagSaid!),
-    ],
-  );
+  /// Long words are of the usual size, with their flag before them: after them it could be screens away.
+  static Widget _flagged(LabValue value, {required bool isLarge}) {
+    final flag = switch (value.flag) {
+      final flag? => FlagWord(flag, value.flagSaid!),
+      _ => null,
+    };
+    if (isLong(value)) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [?flag, ValueWords(value)]);
+    }
+    return Wrap(
+      spacing: 12,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        ValueWords(value, isLarge: isLarge),
+        ?flag,
+      ],
+    );
+  }
+
+  /// More than a few words, which a report can give for a result.
+  static bool isLong(LabValue value) => value.said.length > 60;
 }
 
 class _ChartCard extends StatelessWidget {
-  const _ChartCard(this.lab, this.chart, {required this.chosen, required this.choose});
+  const _ChartCard(this.lab, this.chart, {required this.chosen, required this.choose, required this.broken});
   final Lab lab;
   final Chart chart;
   final Span chosen;
   final void Function(Span span) choose;
+
+  /// Why the one last chosen isn't there.
+  final String? broken;
 
   @override
   Widget build(BuildContext context) => Group(
@@ -227,6 +291,7 @@ class _ChartCard extends StatelessWidget {
       spacing: 12,
       children: [
         Choices('spans', of: {for (final span in Span.values) span: span.said}, chosen: chosen, choose: choose),
+        if (broken case final said?) Said(said),
         if (chosen != lab.span)
           const SizedBox(height: 260, child: Waiting()) // not another span's chart under this one's name
         else if (chart.points.isEmpty)

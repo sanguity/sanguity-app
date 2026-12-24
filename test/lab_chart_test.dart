@@ -250,6 +250,121 @@ void main() {
     expect(scroll.pixels, greaterThan(80));
   });
 
+  testWidgets('every result in its range has a dot, the first one too', (tester) async {
+    final chart = chartOf('ben.Hemoglobin'), points = plotOf(chart).points;
+    await show(tester, chart);
+    final dots = [
+      for (final (method, args) in painted())
+        if (method == #drawCircle && (args[2] as Paint).color.toARGB32() == look.lab.toARGB32()) args[0] as Offset,
+    ];
+    expect(dots, [
+      for (final (index, point) in chart.points.indexed)
+        if (point.flag == null) points[index],
+    ]);
+    expect(dots, contains(points.first));
+  });
+
+  test("points lie as far apart as their days do, each at its value's height by the levels", () {
+    for (final name in ['chart.Two ranges', 'ten.Hemoglobin.all', 'ben.Hemoglobin', 'chart.One day']) {
+      final chart = chartOf(name), plot = plotOf(chart), first = chart.points.first, last = chart.points.last;
+      for (final (index, point) in chart.points.indexed) {
+        if (last.t == first.t) continue;
+        final part = (point.t - first.t) / (last.t - first.t);
+        expect(
+          plot.points[index].dx,
+          closeTo(plot.points.first.dx + (plot.points.last.dx - plot.points.first.dx) * part, .1),
+          reason: name,
+        );
+      }
+      // By two points of other values, which the levels' own places aren't
+      final other = chart.points.indexWhere((it) => it.y != first.y);
+      final up = (plot.points[other].dy - plot.points.first.dy) / (chart.points[other].y - first.y);
+      var levels = 0;
+      for (final level in chart.levels) {
+        for (final (words, at) in plot.labels) {
+          if (words.text!.toPlainText() != level.said || at.dx >= plot.plot.left) continue;
+          levels++;
+          expect(at.dy + words.height / 2, closeTo(plot.points.first.dy + up * (level.y - first.y), .1), reason: name);
+        }
+      }
+      expect(levels, greaterThan(1), reason: name);
+    }
+  });
+
+  test("a range's words are in a band of that range", () {
+    var written = 0;
+    for (final name in recorded.keys) {
+      final its = answered(name)['chart'] as Map?;
+      if (its == null || (its['points'] as List).isEmpty) continue;
+      final chart = chartOf(name), plot = plotOf(chart);
+      for (final (words, at) in plot.labels) {
+        final said = words.text!.toPlainText();
+        if (at.dx < plot.plot.left || at.dy > plot.plot.bottom) continue;
+        written++;
+        final within = [
+          for (final (index, band) in plot.bands.indexed)
+            if (band.contains(at) && band.contains((at & words.size).bottomRight)) chart.bands[index].said,
+        ];
+        expect(within, contains(said), reason: name);
+      }
+    }
+    expect(written, greaterThan(10));
+  });
+
+  testWidgets("the ring is around the result that's read out", (tester) async {
+    final chart = chartOf('chart.Two ranges'), points = plotOf(chart).points;
+    await show(tester, chart);
+    for (final (index, point) in chart.points.indexed) {
+      await tester.tapAt(at(tester, chart, index));
+      await tester.pump();
+      expect(shown(tester), contains('${point.said} mg/L'));
+      final rings = [
+        for (final (method, args) in painted())
+          if (method == #drawCircle && (args[2] as Paint).color.toARGB32() == look.ink.toARGB32()) args[0] as Offset,
+      ];
+      expect(rings, [points[index]]);
+    }
+  });
+
+  testWidgets('another chart has no result touched', (tester) async {
+    await show(tester, chartOf('ben.Hemoglobin'));
+    await tester.tap(canvas);
+    await tester.pump();
+    expect(find.text('Touch the chart to see a result.'), findsNothing);
+    await show(tester, chartOf('chart.Two ranges'));
+    expect(find.text('Touch the chart to see a result.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('it is laid out once, not at each move of a finger', (tester) async {
+    final chart = chartOf('ben.Hemoglobin');
+    await show(tester, chart);
+    Object plot() => (tester.widget<CustomPaint>(canvas).painter! as dynamic).it as Object;
+    final before = plot();
+    await tester.tapAt(at(tester, chart, 0));
+    await tester.pump();
+    await tester.tapAt(at(tester, chart, 6));
+    await tester.pump();
+    expect(plot(), same(before));
+    await show(tester, chart, text: 2);
+    expect(plot(), isNot(same(before)));
+  });
+
+  test("a flag's word is the engine's own", () {
+    final words = <String, Set<String>>{};
+    void look(Object? it) {
+      if (it is List) it.forEach(look);
+      if (it is! Map) return;
+      if (it case {'flag': final String flag, 'flag_said': final String said}) (words[flag] ??= {}).add(said);
+      it.values.forEach(look);
+    }
+
+    recorded.values.forEach(look);
+    expect(words, {
+      for (final flag in Flag.values) flag.name: {flag.said},
+    });
+  });
+
   testWidgets('a screen reader hears it as one sentence', (tester) async {
     final semantics = tester.ensureSemantics();
     await show(tester, chartOf('chart.Many'));
