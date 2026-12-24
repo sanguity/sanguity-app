@@ -28,15 +28,16 @@ in_the_app() {
     || fail "integration_test/$test.dart failed, or took over 25 minutes"
   grep -q 'All tests passed!' "$said" || fail "integration_test/$test.dart didn't run"
 }
-# Android's question about the camera, the only one the app has it ask here (asked: android.sh fails at any other)
-allow_camera() { asked=yes until_so 60 "Android to ask about the camera" tap 'id/permission_allow(_foreground_only)?_button"'; }
+# allow <what>: Android's question about the camera or reminders, the only ones the app has it ask here (asked: android.sh fails
+# at any other)
+allow() { asked=yes until_so 60 "Android to ask about $1" tap 'id/permission_allow(_foreground_only)?_button"'; }
 # What a test says, and a picture of the screen where it asks for one
 pictures_of() {
   local line
   while IFS= read -r line; do
     printf '%s\n' "$line"
     if [[ $line =~ Picture:\ ([a-z-]+) ]]; then adb exec-out screencap -p < /dev/null > "$out/${BASH_REMATCH[1]}.png" || true; fi
-    if [[ $line == *'Allow: the camera'* ]]; then allow_camera < /dev/null; fi
+    if [[ $line =~ Allow:\ (the camera|reminders) ]]; then allow "${BASH_REMATCH[1]}" < /dev/null; fi
   done
 }
 in_the_app phone_test
