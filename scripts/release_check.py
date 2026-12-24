@@ -207,7 +207,7 @@ def built(folder, tag, code):
             good, said, _ = ask_tool("bash", os.path.join(os.path.dirname(os.path.abspath(__file__)), "check_apk.sh"), path)
             print(f"{name}:\n{no_orders(said)}")
             if not good:
-                wrong.append(f"{name} hasn't the walls the app must have: the lines above that begin with FAIL say which. Mend that, "
+                wrong.append(f"{name} hasn't the walls or the list of licences the app must have: the lines above that begin with FAIL say which. Mend that, "
                              "then tag the commit that has it.")
     return wrong
 

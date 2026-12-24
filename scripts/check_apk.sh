@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Fails unless the app asks for exactly its three permissions, none of them the internet, doesn't look for apps
 # to hand selected text to, keeps its data out of Android's backups, and has the reader for a person's files: walled off, with
-# its Python, and without the check that runs inside the app (scripts/reader_check/); that nothing of Google's is in it; and that
-# what reads pictures and words is there, and is no larger than it may be. Says how large the app is.
+# its Python, and without the check that runs inside the app (scripts/reader_check/); that nothing of Google's is in it; that
+# what reads pictures and words is there, and is no larger than it may be; and that its list of licences has all that's in it.
+# Says how large the app is.
 # Usage: bash scripts/check_apk.sh <apk>     (needs python3; aapt2 comes from $AAPT2, the PATH or the newest Android build tools)
 set -euo pipefail
 apk=${1:?Usage: $0 <apk>}
@@ -66,6 +67,7 @@ else
   echo "  FAIL: ReaderService must be isolatedProcess, not exported, with a process of its own, but is: ${service:-not there}"; bad=1
 fi
 python3 -I "$(dirname "$0")/pack_reader.py" --check "$apk" || bad=1
+python3 -I "$(dirname "$0")/licences.py" --check "$apk" || bad=1
 if grep -qE '^ *E: instrumentation' <<<"$manifest" || [[ $manifest =~ :(debuggable|testOnly|shell)\(0x[0-9a-f]+\)=$true_ ]]; then
   echo "  FAIL: the manifest lets another program run inside the app, or look into it"; bad=1
 fi

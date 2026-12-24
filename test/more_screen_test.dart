@@ -29,7 +29,12 @@ void main() {
     await tester.pumpWidget(
       alone(
         Scaffold(
-          body: MoreScreen(place: place, lock: lock, backup: const Text('The part about backups')),
+          body: MoreScreen(
+            place: place,
+            lock: lock,
+            backup: const Text('The part about backups'),
+            about: const Text('The page about the app'),
+          ),
         ),
       ),
     );
@@ -56,7 +61,7 @@ void main() {
     for (final (said, has) in [
       ('Backups', 'The part about backups'),
       ('Lock', 'Lock again after'),
-      ('About Sanguity', 'Licenses'),
+      ('About Sanguity', 'The page about the app'),
     ]) {
       await show(tester, page: null);
       expect([find.text('More').evaluate().length, find.text(has).evaluate()], [1, isEmpty]);
@@ -117,38 +122,7 @@ void main() {
     expect([shown(tester), lock.after], [minute, minute]);
   });
 
-  testWidgets("About: the licenses, with the letters' and the icons'", (tester) async {
-    /// They're read from files, and by another isolate, for which a test's own clock doesn't wait.
-    Future<void> comes(Finder what) async {
-      for (var i = 0; i < 100 && what.evaluate().isEmpty; i++) {
-        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-        await tester.pump(const Duration(milliseconds: 50));
-      }
-      expect(what, findsWidgets);
-      await tester.pumpAndSettle();
-    }
-
-    for (final (what, says) in [('Inter (letters)', 'The Inter Project Authors'), ('Lucide (icons)', 'Cole Bemis')]) {
-      await show(tester, page: MorePage.about);
-      await tester.ensureVisible(find.text('Licenses'));
-      await tester.tap(find.text('Licenses'));
-      await tester.pump();
-      await comes(find.descendant(of: find.byType(LicensePage), matching: find.byType(ListTile)));
-      await tester.scrollUntilVisible(find.text(what), 200, scrollable: find.byType(Scrollable).last);
-      expect(find.text(what), findsOneWidget); // once, however often the page was opened
-      await tester.tap(find.text(what));
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.textContaining(says), 200, scrollable: find.byType(Scrollable).last);
-      await tester.pumpWidget(const SizedBox());
-    }
-  });
-
   everyoneCanUse('More', last: 'About Sanguity', show: (tester) => show(tester, page: null));
-  everyoneCanUse(
-    'About',
-    last: 'Licenses',
-    show: (tester) => show(tester, page: MorePage.about),
-  );
   everyoneCanUse('the lock', last: '15 minutes', show: (tester) => show(tester, hasLock: false));
   everyoneCanUse(
     'a choice that cannot be kept',

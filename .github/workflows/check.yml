@@ -3,7 +3,7 @@ on:
   pull_request:
   push:
     branches: [main]
-  workflow_dispatch:   # only the backup and the reader on simulated Android phones, of another Android
+  workflow_dispatch:   # only the simulated Android phones, the reader's too, of another Android
     inputs:
       api-level: {description: "Android's API level: 28 is Android 9, the oldest the app is for, 37.0 is Android 17", default: '28'}
 permissions:
@@ -35,6 +35,7 @@ jobs:
           flutter pub get --enforce-lockfile
       - run: flutter analyze
       - run: flutter test
+      - run: bash scripts/test_kotlin.sh
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with: {version: 0.13.13}
       - run: bash scripts/fetch_engine.sh
@@ -71,7 +72,7 @@ jobs:
         run: |
           source scripts/env.sh
           flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64
-      - name: No permissions but the lock's, no backups, a walled-off reader
+      - name: No permissions but the lock's, no backups, a walled-off reader, every licence
         run: |
           bash scripts/check_apk.sh build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
           bash scripts/check_apk.sh build/app/outputs/flutter-apk/app-x86_64-release.apk
@@ -100,7 +101,6 @@ jobs:
           path: build/tesseract
           key: ${{ steps.tesseract.outputs.cache-primary-key }}
   android-run:   # on a machine of its own: the builds and the emulator don't fit on one's disk
-    if: github.event_name != 'workflow_dispatch'
     needs: android
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -127,7 +127,7 @@ jobs:
       - name: Run it on a simulated phone, in flight mode
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
-          api-level: 35
+          api-level: ${{ inputs.api-level || 35 }}
           target: google_apis
           arch: x86_64
           profile: pixel_7
@@ -205,10 +205,27 @@ jobs:
       - *flutter
       - run: bash scripts/fetch_engine.sh
       - run: bash scripts/package_python.sh iOS
+      - name: No archive without the script
+        run: |
+          source scripts/env.sh
+          if flutter build ipa --release --no-codesign > "$RUNNER_TEMP/alone.txt" 2>&1; then
+            echo "FAIL: an archive was made without scripts/archive_iphone.sh"; exit 1
+          fi
+          grep 'run bash scripts/archive_iphone.sh instead' "$RUNNER_TEMP/alone.txt" || { tail -40 "$RUNNER_TEMP/alone.txt"; exit 1; }
+      - name: Build it for a real iPhone, unsigned, and look at what's in it
+        run: bash scripts/archive_iphone.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:   # no phone opens it before it's signed
+          name: iphone-app-unsigned
+          path: build/ios/archive/Runner.xcarchive/Products/Applications
+          retention-days: 7
       - name: Build the app
         run: |
           source scripts/env.sh
           flutter build ios --simulator --debug
+      - name: Its list of licences has all that's in it
+        run: python3 scripts/licences.py --check build/ios/iphonesimulator/Runner.app
       - name: Run it on a simulated iPhone
         run: bash scripts/test_iphone.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

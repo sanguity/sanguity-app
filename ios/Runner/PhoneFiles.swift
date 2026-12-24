@@ -45,14 +45,10 @@ final class PhoneFiles: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentati
   }
 
   private func show(_ picker: UIDocumentPickerViewController) {
-    let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
-    var top = (windows.first { $0.isKeyWindow } ?? windows.first)?.rootViewController
-    while let above = top?.presentedViewController, !above.isBeingDismissed { top = above }
     picker.delegate = self
     picker.presentationController?.delegate = self
     sheet = picker
-    top?.present(picker, animated: true)
-    if picker.presentingViewController == nil { finish(nil) }  // it won't be shown, so nothing would ever answer
+    if !present(picker) { finish(nil) }
   }
 
   func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
@@ -91,15 +87,31 @@ final class PhoneFiles: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentati
   }
 }
 
+/// Shows the sheet over whatever is in front. False if it won't be shown, so that nothing would ever answer.
+func present(_ sheet: UIViewController) -> Bool {
+  let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
+  var top = (windows.first { $0.isKeyWindow } ?? windows.first)?.rootViewController
+  while let above = top?.presentedViewController, !above.isBeingDismissed { top = above }
+  top?.present(sheet, animated: true)
+  return sheet.presentingViewController != nil
+}
+
 /// All a failure ever says: an error's own words may hold a path.
 let failed = FlutterError(code: "failed", message: nil, details: nil)
 
-/// Runs the work on the queue, then hands what came of it to `then` on the main thread.
+/// Runs the work on the queue, then hands what came of it to `then` on the main thread. An error is logged by its kind, its
+/// number and the line that asked, as lib/log.dart does it.
 func aside<T>(
-  _ queue: DispatchQueue, _ work: @escaping @Sendable () throws -> T, then: @escaping (Result<T, Error>) -> Void
+  _ queue: DispatchQueue, _ work: @escaping @Sendable () throws -> T, file: String = #fileID, line: Int = #line,
+  then: @escaping (Result<T, Error>) -> Void
 ) {
   queue.async {
     let done = Result { try work() }
+    if case .failure(let error) = done {
+      let kind = error as NSError
+      let at = (error as? PhoneError).map { "\($0.file):\($0.line) < " } ?? ""
+      NSLog("%@", "sanguity: the iPhone's side: \(kind.domain) \(kind.code), at \(at)\(file):\(line)")
+    }
     DispatchQueue.main.async { then(done) }
   }
 }

@@ -10,6 +10,8 @@ from phone_host import (BROKE_SAID, FAILED_SAID, NEWER_RECORDS_SAID, NO_KEY_SAID
                         NOT_RESTORED_SAID, OPEN_RECORDS_SAID, RESTORE_BUSY_SAID)
 
 PASSWORD = "Zoë keeps 3 blue spoons"
+# What the log says after an error's kind: functions by their module's name, with the line. No path has room there
+AT = r", at [\w.<>]+:\d+( < [\w.<>]+:\d+){0,7}"
 
 
 class OneAtATime(InProcess):
@@ -436,7 +438,10 @@ class Opening(unittest.TestCase):
         phone = self.loaded(self.folder())
         self.assertEqual(phone.open(KEY), (200, {}))
         with open(os.path.join(PYTHON, "..", "engine.txt"), encoding="ascii") as f:
-            self.assertEqual(phone.told, [{"event": "ready", "engine": f.read().strip()}])
+            engine = f.read().strip()
+        if os.path.exists(os.path.join(PYTHON, "engine", "draft.txt")):   # scripts/fetch_engine.sh: it's no release
+            engine += " (draft)"
+        self.assertEqual(phone.told, [{"event": "ready", "engine": engine}])
         self.assertEqual(self.names(phone), [])
         self.assertEqual(phone.ask("POST", "/api/profiles", {"name": "Ben"})[0], 200)
         self.assertEqual(self.names(phone), ["Ben"])
@@ -457,8 +462,8 @@ class Opening(unittest.TestCase):
         self.assertEqual(self.names(phone), ["Ben"])
         phone.kill()
         self.assertEqual(os.listdir(home), ["sanguity"])
-        self.assertEqual("".join(phone.err), "The engine didn't start: NoKeys\nThe engine didn't start: NoKey\n"
-                                             "An open was refused: the engine is open with another key\n")
+        self.assertRegex("".join(phone.err), rf"^The engine didn't start: NoKeys{AT}\nThe engine didn't start: NoKey{AT}\n"
+                                             r"An open was refused: the engine is open with another key\n$")
 
     def test_a_new_first_key_then_opens_what_is_there(self):   # as after a restore: the new one, then the old
         home = self.folder()
@@ -719,7 +724,7 @@ class Opening(unittest.TestCase):
         phone.kill()
         self.assertEqual(len(phone.out), 1)
         for line in phone.err:
-            self.assertRegex(line, r"^(The engine didn't start|The restore failed): [A-Za-z]+\n$")
+            self.assertRegex(line, rf"^(The engine didn't start|The restore failed): [A-Za-z]+{AT}\n$")
 
     def test_names_are_kept_exactly(self):
         names, phone = ["Zoë 🌻", "نور", "O'Brien-Søndergård"], self.ready(self.folder())
@@ -828,7 +833,7 @@ sys.meta_path.insert(0, Missing())
         self.assertEqual(phone.open(KEY), (200, {}))
         self.assertEqual(self.names(phone), [])
         phone.kill()
-        self.assertEqual("".join(phone.err), "The host didn't start: ImportError\n")
+        self.assertRegex("".join(phone.err), rf"^The host didn't start: ImportError{AT}\n$")
 
     def unpacked(self, home):
         """The mark serious_python leaves on Android once the app's Python is unpacked."""
@@ -852,7 +857,7 @@ sys.meta_path.insert(0, Damaged())
             self.assertEqual(phone.hear(), (phone.port, {"event": "failed", "said": FAILED_SAID}, b""))
             phone.kill()
             self.assertFalse(os.path.exists(mark))
-            self.assertRegex("".join(phone.err), r"^The (engine wasn't loaded|host didn't start): EOFError\n$")
+            self.assertRegex("".join(phone.err), rf"^The (engine wasn't loaded|host didn't start): EOFError{AT}\n$")
 
     def test_a_whole_one_is_not(self):
         home = self.folder()
@@ -913,7 +918,8 @@ sys.addaudithook(hook)
         for kind in ("ValueError", "SystemExit"):
             phone = self.failed(f"{kind}({WORDS!r})", FAILED_SAID, "failed")
             phone.kill()
-            self.assertEqual("".join(phone.err), f"The engine didn't start: {kind}\n")
+            self.assertRegex("".join(phone.err), rf"^The engine didn't start: {kind}{AT}\n$")
+            self.assertIn(" < server.main.lifespan:", phone.err[0])
             self.assertEqual(len(phone.out), 1)
 
     def test_an_error_in_the_engine_answers_in_the_apps_words(self):
@@ -926,7 +932,7 @@ sys.addaudithook(hook)
         os.remove(stop)
         self.assertEqual(self.names(phone), [])
         phone.kill()
-        self.assertEqual("".join(phone.err), "A request failed: ValueError\n")
+        self.assertRegex("".join(phone.err), rf"^A request failed: ValueError{AT}\n$")
 
     def test_the_engines_own_log_says_only_where_and_what_kind(self):
         phone = self.ready(self.folder(), "import threading, time\n" + f"""

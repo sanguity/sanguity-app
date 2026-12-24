@@ -1,4 +1,6 @@
 import javax.inject.Inject
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import org.gradle.process.ExecOperations
 
 plugins {
@@ -104,8 +106,35 @@ abstract class PackReader : DefaultTask() {
     }
 }
 
+/** The names of the libraries that aren't the app's or Flutter's plugins', for scripts/licences.py --check. */
+@DisableCachingByDefault(because = "it only writes a list")
+abstract class ListLibraries : DefaultTask() {
+    @get:Input
+    abstract val names: SetProperty<String>
+
+    @get:OutputDirectory
+    abstract val out: DirectoryProperty
+
+    @TaskAction
+    fun list() = out.file("libraries.txt").get().asFile.writeText(names.get().sorted().joinToString("\n", postfix = "\n"))
+}
+
 androidComponents {
     onVariants { variant ->
+        val list = tasks.register<ListLibraries>("list${variant.name.replaceFirstChar(Char::uppercase)}Libraries") {
+            names = variant.runtimeConfiguration.incoming.resolutionResult.rootComponent.map { root ->
+                val seen = mutableSetOf(root)
+                val next = ArrayDeque(seen)
+                while (next.isNotEmpty()) {
+                    val needed = next.removeFirst().dependencies.map {
+                        (it as? ResolvedDependencyResult ?: throw GradleException("${it.requested} isn't there")).selected
+                    }
+                    needed.filterTo(next) { seen.add(it) }
+                }
+                seen.mapNotNull { it.id as? ModuleComponentIdentifier }.map { "${it.group}:${it.module}:${it.version}" }.toSet()
+            }
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(list, ListLibraries::out)
         val pack = tasks.register<PackReader>("pack${variant.name.replaceFirstChar(Char::uppercase)}Reader") {
             dependsOn(":serious_python_android:preBuild") // makes the zips
             val made = project(":serious_python_android").file("src/main/assets")

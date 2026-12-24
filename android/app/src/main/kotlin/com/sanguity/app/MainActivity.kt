@@ -1,8 +1,15 @@
 package com.sanguity.app
 
+import android.annotation.SuppressLint
+import android.app.ActivityManager
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.util.Log
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -13,9 +20,11 @@ import java.util.concurrent.Executors
 /** Also the phone's side of lib/phone/phone.dart. An error is answered without its words: they may hold a path. */
 class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's own lock needs one to show itself in
     private val files = PhoneFiles(this) // now: Android takes no new sheets once the activity has started
+    private val adding = PhoneAdding(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         Reader.ready(this) // before the engine's Python, which starts with the screen
+        bare(intent) // before Flutter reads it
         super.onCreate(savedInstanceState)
         // No picture of the records in the app switcher. Before Android 13 only FLAG_SECURE does it, and it stops
         // screenshots too
@@ -24,10 +33,80 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
         } else {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
+        if (!isTheOne()) {
+            // Flutter's part goes before it's shown, or its Dart side would begin, as another run of the app
+            supportFragmentManager.executePendingTransactions()
+            supportFragmentManager.beginTransaction()
+                .apply { supportFragmentManager.fragments.forEach(::remove) }.commitNow()
+            return finish()
+        }
+        one = this
+        // One that's opened as it was had its intent already
+        if (savedInstanceState == null) adding.sent(intent) else adding.restore(savedInstanceState)
+    }
+
+    /**
+     * Takes out all that's in [intent] but PhoneAdding's mark. Any app can start this screen, and Flutter would do as extras of
+     * its own say: use another engine, begin elsewhere in the Dart code. Flutter's tools send some to a build for trying out.
+     */
+    private fun bare(intent: Intent) {
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) return
+        val mark = try {
+            intent.getStringExtra(PhoneAdding.MARK)
+        } catch (e: RuntimeException) { // something in it that can't be read
+            null
+        }
+        intent.replaceExtras(null as Bundle?)
+        if (mark != null) intent.putExtra(PhoneAdding.MARK, mark)
+    }
+
+    /**
+     * Another app can have Android make a second screen, in a task of its own or inside that app's, where that app could put
+     * its own over it. The app has one engine and one lock, so there's one screen: the first is shown then, or a new one in
+     * a task of the app's own. This one never begins.
+     */
+    private fun isTheOne(): Boolean {
+        val first = one?.takeIf { !it.isFinishing && !it.isDestroyed }
+        if (first != null && show(first.taskId)) {
+            first.adding.sent(intent)
+            return false
+        }
+        first?.finish() // Android doesn't list its task, so it can't be shown: another takes its place
+        // One the app started itself is in a task of its own. Android 9 may list that task only later, so without the mark
+        // this could go on for ever. And being the first in a task isn't enough: the other app's screen may just have ended
+        if (PhoneAdding.isOurs(intent.getStringExtra(PhoneAdding.MARK)) || isTaskRoot && ourTask(taskId) != null) return true
+        finish() // first: Android would only hand the intent to this one, the front one of its kind
+        startActivity(
+            Intent.makeMainActivity(ComponentName(this, MainActivity::class.java))
+                .putExtra(PhoneAdding.MARK, PhoneAdding.hand(null))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        return false
+    }
+
+    /** Whether the task could be brought to the front. */
+    private fun show(task: Int) = runCatching { ourTask(task)?.moveToFront() }.getOrNull() != null
+
+    /** Android lists the tasks that this app's screen began, and none that another app's did. */
+    @Suppress("DEPRECATION") // taskId is Android 10's
+    private fun ourTask(task: Int) = (getSystemService(ACTIVITY_SERVICE) as ActivityManager).appTasks
+        .firstOrNull { runCatching { it.taskInfo.id }.getOrNull() == task } // it may be gone by now
+
+    override fun onNewIntent(intent: Intent) {
+        bare(intent)
+        super.onNewIntent(intent)
+        adding.sent(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        adding.save(outState)
     }
 
     override fun onDestroy() {
         files.stop()
+        adding.stop(forGood = isFinishing)
+        if (one === this) one = null
         super.onDestroy()
     }
 
@@ -35,6 +114,7 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
         super.configureFlutterEngine(flutterEngine)
         val key = PhoneKey(applicationContext)
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "sanguity/phone")
+        adding.tell = { channel.invokeMethod(it, null) }
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "readKey" -> aside(result) { key.read() }
@@ -44,22 +124,49 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
                 }
                 "saveFile" -> files.save(call.argument("path")!!, call.argument("name")!!, result)
                 "pickFile" -> files.pick(call.argument("to")!!, result)
+                "pickToAdd" -> adding.pick(call.argument<Number>("most")!!.toLong(), result)
+                "takeSent" -> adding.takeSent(call.argument<Number>("most")!!.toLong(), result)
+                "stopCopying" -> adding.stopCopying(result)
                 "timeZone" -> result.success(TimeZone.getDefault().id)
                 "sinceStart" -> result.success(SystemClock.elapsedRealtime())
+                "about" -> {
+                    val version = packageManager.getPackageInfo(packageName, 0).versionName
+                    val phone = "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}"
+                    result.success(mapOf("version" to version, "phone" to phone))
+                }
+                "openIssues" -> openIssues(result)
                 "keepOutOfBackups" -> result.success(null) // the manifest does it: allowBackup and dataExtractionRules
                 else -> result.notImplemented()
             }
         }
     }
 
-    /** Runs the work off the main thread, and answers on it. */
+    /** In the phone's browser. The app can open this one page, and Dart can't name another. */
+    private fun openIssues(result: MethodChannel.Result) {
+        val page = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/sanguity/sanguity-app/issues"))
+        val opened = runCatching { startActivity(page) }.isSuccess // it throws where there's no browser
+        if (opened) result.success(null) else result.error("failed", null, null)
+    }
+
+    /**
+     * Runs the work off the main thread, and answers on it. An error is logged by its kind and the lines of code it went
+     * through, never its words, as lib/log.dart does it.
+     */
     private fun aside(result: MethodChannel.Result, work: () -> String?) = keyThread.execute {
         val done = runCatching(work) // the Keystore throws Errors too
+        done.onFailure { error ->
+            val lines = error.stackTrace.take(8).joinToString(" < ") { "${it.className}.${it.methodName}:${it.lineNumber}" }
+            Log.e("sanguity", "Android's side: ${error.javaClass.name}, at $lines")
+        }
         runOnUiThread { done.fold(result::success) { result.error("failed", null, null) } }
     }
 
     private companion object {
         /** One for the whole process: a new screen's work on the key waits for an old one's. */
         val keyThread = Executors.newSingleThreadExecutor()
+
+        /** The app's screen. */
+        @SuppressLint("StaticFieldLeak") // it's let go as it's destroyed
+        var one: MainActivity? = null
     }
 }

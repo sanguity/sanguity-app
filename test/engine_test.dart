@@ -223,10 +223,12 @@ void main() {
     expect(jsonDecode(utf8.decode(body)), {
       'keys': ['a2V5', 'b2xk'],
     });
+    expect(engine.version, isNull);
     channel.say({'event': 'ready', 'engine': 'abc'});
     channel.answer(head['id'], 200, {});
     await opening;
     expect(came, ['loaded true true false', 'ready']);
+    expect(engine.version, 'abc');
     await pumpEventQueue();
     expect(channel.sent.last.$1['path'], '/api/me');
     channel.answer(channel.sent.last.$1['id'], 200, 'me');

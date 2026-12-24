@@ -55,6 +55,12 @@ void main() {
     await phone.keepOutOfBackups();
   });
 
+  testWidgets('the phone says which app this is, and what it is itself', (tester) async {
+    final about = await phone.about();
+    expect(about.version, matches(r'^\d+\.\d+\.\d+$'));
+    expect(about.phone, matches(r'^\S.*, (Android|iOS) \d'));
+  });
+
   testWidgets(
     'the iPhone reads the words in pictures and draws pages, for Python',
     (tester) async {
