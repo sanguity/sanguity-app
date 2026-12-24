@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sanguity_app/screens/labs/lab_page.dart';
 import 'package:sanguity_app/screens/record_notes.dart';
+import 'package:sanguity_app/screens/whole.dart';
 
 import 'fake_labs.dart';
 import 'fake_records.dart';
@@ -18,7 +19,7 @@ void main() {
     }
 
     await show('Labs');
-    final value = find.text('11.4 g/dL', findRichText: true);
+    final value = find.text(whole('11.4 g/dL'), findRichText: true);
     expect(value, findsOneWidget);
     await show('Timeline');
     labs.books[1] = 'ada'; // what the engine answers from here on

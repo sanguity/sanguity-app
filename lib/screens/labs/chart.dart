@@ -147,11 +147,12 @@ class _Readout extends StatelessWidget {
             children: [
               if (unit.isNotEmpty)
                 TextSpan(
-                  text: ' $unit',
+                  text: unitAfter(unit),
                   style: small.copyWith(color: look.ink2),
                 ),
             ],
           ),
+          semanticsLabel: unit.isEmpty ? point.said : '${point.said} $unit',
         ),
         if (point.flag case final flag?) FlagWord(flag, flag.said),
         Text(point.day.said(context), style: small),

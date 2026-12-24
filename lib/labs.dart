@@ -17,6 +17,14 @@ enum Flag {
   final String said;
 }
 
+/// A flag and its word, as an answer has them; null without one. It's never shown by its colour alone.
+typedef Flagged = ({Flag flag, String said});
+Flagged? flaggedOf(Json it) => switch ((_flag(it), it['flag_said'] as String?)) {
+  (final flag?, final said?) => (flag: flag, said: said),
+  (null, null) => null,
+  _ => throw const FormatException('A flag and its word go together'),
+};
+
 Flag? _flag(Json it) => it['flag'] == null ? null : Flag.values.byName(it['flag'] as String);
 double _number(Object? it) => (it as num).toDouble();
 double? _numberOrNone(Object? it) => it == null ? null : _number(it);
@@ -116,7 +124,7 @@ class LabGroup {
 enum Show {
   all('All'),
   outside('Outside range'),
-  since('New since you last looked');
+  since('New');
 
   const Show(this.said);
   final String said;
