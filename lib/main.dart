@@ -505,7 +505,12 @@ class _SanguityAppState extends State<SanguityApp> {
                 place: _place,
                 lock: widget.lock,
                 profile: profile,
-                also: AlsoSavedPart(more: More(_opening.engine!, profile.id), lock: widget.lock, changes: _changes),
+                around: (list) => AlsoSavedPart(
+                  more: More(_opening.engine!, profile.id),
+                  lock: widget.lock,
+                  changes: _changes,
+                  list: list,
+                ),
                 added: AddedFiles(
                   engine: _opening.engine!,
                   profile: profile,

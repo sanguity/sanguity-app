@@ -116,7 +116,7 @@ void main() {
       await isSaid(tester);
     });
 
-    for (final (row, what) in [('Ben', 'profile'), (MoreRow.changes, 'changes')]) {
+    for (final (row, what) in [("Ben's profile", 'profile'), (MoreRow.changes, 'changes')]) {
       testWidgets("More's page: $what", (tester) async {
         final more = await openMore(tester);
         more.shows['GET phone/$what'] = 'damaged';

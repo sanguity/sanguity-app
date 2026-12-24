@@ -143,7 +143,7 @@ void main() {
     expect(more.sentSaid, ['PUT phone/profile {"key":"name","value":"Benedict"}']);
     expect([there('Save'), typed(tester)], [false, 'Benedict']);
     await tester.back();
-    expect(find.text('Benedict'), findsNWidgets(2)); // in the bar and in More's list
+    expect([there('Benedict'), there("Benedict's profile")], [true, true]); // in the bar and in More's list
     expect(there('Leave without saving?'), isFalse);
   });
 
@@ -353,7 +353,7 @@ void main() {
     );
     more.shows['2 $get'] = 'long.profile';
     final waits = more.holds[get] = Completer();
-    await tester.tapOn(find.widgetWithText(ListTile, 'Ben'), settles: false);
+    await tester.tapOn(find.widgetWithText(ListTile, "Ben's profile"), settles: false);
     await tester.pump(const Duration(seconds: 1));
     await tester.binding.handlePopRoute();
     await tester.pump(const Duration(seconds: 1));
@@ -361,7 +361,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.tapOn(find.widgetWithText(ListTile, 'Ada'), settles: false);
     await tester.pump(const Duration(seconds: 1));
-    await tester.tapOn(find.widgetWithText(ListTile, 'Ada'), settles: false);
+    await tester.tapOn(find.widgetWithText(ListTile, "Ada's profile"), settles: false);
     await tester.pump(const Duration(seconds: 1));
     waits.complete();
     await tester.pumpAndSettle();
@@ -371,7 +371,7 @@ void main() {
   testWidgets("one that comes behind the lock isn't shown, and is asked for once it's open", (tester) async {
     final more = await openMore(tester);
     final waits = more.holds[get] = Completer();
-    await tester.tapOn(find.widgetWithText(ListTile, 'Ben'), settles: false);
+    await tester.tapOn(find.widgetWithText(ListTile, "Ben's profile"), settles: false);
     await tester.pump(const Duration(seconds: 1));
     final asked = more.asked.where((it) => it == get).length;
     await tester.locks();

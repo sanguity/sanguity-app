@@ -14,6 +14,7 @@ import '../records.dart';
 import 'documents/document_page.dart';
 import 'documents/documents_page.dart';
 import 'frame.dart';
+import 'more/also.dart';
 import 'more/changes_page.dart';
 import 'more/export_page.dart';
 import 'more/profile_page.dart';
@@ -135,6 +136,15 @@ class RecordsAroundState extends State<RecordsAround> implements RecordsHere {
       context,
       profile: widget.profile,
       page: (profile) => ChangesPage(profile: profile, more: more, lock: widget.lock, changes: widget.changes),
+    ),
+  );
+
+  /// What's kept of them that has no page of its own.
+  void openAlso(BuildContext context) => unawaited(
+    RecordPage.push(
+      context,
+      profile: widget.profile,
+      page: (profile) => AlsoPage(profile: profile, more: more, lock: widget.lock, changes: widget.changes),
     ),
   );
 

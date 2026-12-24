@@ -5,6 +5,7 @@ import '../../imports.dart';
 import '../../intake.dart';
 import '../../look.dart';
 import '../../lucide.dart';
+import '../more/also.dart' show noAllergyPageSaid;
 import '../page.dart';
 import 'asks.dart';
 
@@ -174,6 +175,18 @@ class _GroupCard extends StatelessWidget {
               ),
             ),
           ),
+          if (group.name == 'Allergies')
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Look.edge, 0, Look.edge, 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 10,
+                children: [
+                  LucideIcon(Lucide.triangleAlert, color: Look.of(context).warn),
+                  const Expanded(child: Text(noAllergyPageSaid)),
+                ],
+              ),
+            ),
           if (isOpen) ...[
             for (final (index, row) in group.rows.indexed) ...[
               _Row(row),

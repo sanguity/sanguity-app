@@ -63,7 +63,7 @@ extension MoreTaps on WidgetTester {
   Future<void> on(String said) => tapOn(find.text(said).last);
 
   /// The row of the person's profile, which is named after them.
-  Future<void> openProfile([String name = 'Ben']) => tapOn(find.widgetWithText(ListTile, name));
+  Future<void> openProfile([String name = 'Ben']) => tapOn(find.widgetWithText(ListTile, "$name's profile"));
 
   /// What takes no tap for a moment does by now.
   Future<void> waits() async {
