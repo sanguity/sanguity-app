@@ -18,6 +18,45 @@ export 'labs_app.dart' show Taps, asker, called, lock, tab, theList, world;
 
 late FakeReminderPhone reminders;
 
+/// "Also saved" as the engine is to say it, made up on what it says now: the one place in the tests with its fields' names. A
+/// list that's null is one it can't tell, and then [counts] can have how many there are.
+void alsoSays({
+  List<(String, String?)>? allergies = const [],
+  List<(String, String?)>? conditions = const [],
+  String? allergiesSaid,
+  String? conditionsSaid,
+  bool noneKnown = false,
+  List<String> counts = const [],
+  bool others = true,
+}) {
+  List<Object?>? are(List<(String, String?)>? ones) => ones == null
+      ? null
+      : [
+          for (final (name, day) in ones) {'name': name, 'day': day == null ? null : '2019-05-04', 'day_said': day},
+        ];
+  final now = answeredMore('ben.also');
+  final kinds = [
+    for (final said in counts) {'kind': 'allergies', 'n': 1, 'said': said},
+    if (others)
+      for (final one in now['kinds'] as List)
+        if ((one as Map)['kind'] != 'problems') one,
+  ];
+  recordedMore['names.also'] = {
+    'status': 200,
+    'answer': {
+      ...now,
+      'said': kinds.isEmpty ? null : now['said'],
+      'kinds': kinds,
+      'allergies': are(allergies),
+      'allergies_said': allergiesSaid,
+      'allergies_none': noneKnown,
+      'conditions': are(conditions),
+      'conditions_said': conditionsSaid,
+    },
+  };
+  world.more.shows['GET phone/also'] = 'names.also';
+}
+
 /// The app opened, with these people's records, on More. What the engine has of them is [book]'s; [as] is done before;
 /// without [goes] it stays where it opened.
 Future<FakeMore> openMore(

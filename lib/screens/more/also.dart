@@ -60,7 +60,7 @@ class _AlsoSavedPartState extends State<AlsoSavedPart> {
           if (now.unread case final said?) Note(said),
           if (now.isEmpty)
             ...const <Widget>[]
-          else if (now.tells || now.allergies != null)
+          else if (now.tells)
             _row(context, now)
           else ...[
             const Heading(alsoSaid, small: true),
@@ -80,15 +80,11 @@ class _AlsoSavedPartState extends State<AlsoSavedPart> {
   /// The way to the page. An allergy is told of here already.
   Widget _row(BuildContext context, AlsoSaved now) {
     final many = now.allergies?.length ?? 0;
-    final said = [
-      if (many > 0) many == 1 ? '1 allergy' : '$many allergies',
-      ?now.allergiesSaid,
-      ?now.countSaid, // there may be an allergy among them
-    ];
+    final said = [if (many > 0) many == 1 ? '1 allergy' : '$many allergies', ?now.allergiesSaid];
     return Group(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: ListTile(
-        leading: now.tellsOfAllergies
+        leading: now.warnsOfAllergies
             ? LucideIcon(Lucide.triangleAlert, color: Look.of(context).warn)
             : const LucideIcon(Lucide.clipboard),
         title: const Text(alsoSaid),
@@ -165,8 +161,8 @@ class _AlsoPageState extends State<AlsoPage> {
             (final now?, _) => [
               if (now.unread case final said?) Note(said),
               if (now.tellsOfAllergies) ...[
-                _Named('Allergies', now.allergies, said: now.allergiesSaid, warns: true),
-                const Text(noteOfAllergies),
+                _Named('Allergies', now.allergies, said: now.allergiesSaid, warns: now.warnsOfAllergies),
+                if (now.warnsOfAllergies) const Text(noteOfAllergies),
               ],
               if (now.tellsOfConditions) _Named('Conditions', now.conditions, said: now.conditionsSaid),
               if (now.isEmpty && now.unread == null) const Text('Nothing else is saved.'),

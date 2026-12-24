@@ -28,23 +28,19 @@ Future<void> _damaged(WidgetTester tester, {List<String> names = const ['Ben']})
 
 /// As the engine is to say it once it names them; not [named], in sentences alone.
 Future<void> _names(WidgetTester tester, {bool named = true}) async {
-  recordedMore['names.also'] = {
-    'status': 200,
-    'answer': {
-      ...answeredMore('ben.also'),
-      'allergies': [
-        if (named) {'name': 'Penicillin', 'day': '2019-05-04', 'day_said': 'Noted May 4, 2019'},
-      ],
-      'allergies_said': named
-          ? 'Recorded as resolved or inactive: Latex.'
-          : 'In the record\'s own words: “No known drug allergies except penicillin”.',
-      'conditions': [
-        if (named) {'name': 'Fictional rhinitis', 'day': null, 'day_said': null},
-      ],
-      'conditions_said': named ? null : 'Recorded as not current: Fictional rhinitis (resolved).',
-    },
-  };
-  await openMore(tester, as: () => world.more.shows['GET phone/also'] = 'names.also');
+  await openMore(
+    tester,
+    as: () => named
+        ? alsoSays(
+            allergies: [('Penicillin', 'Noted May 4, 2019')],
+            allergiesSaid: 'Recorded as resolved or inactive: Latex.',
+            conditions: [('Fictional rhinitis', null)],
+          )
+        : alsoSays(
+            allergiesSaid: 'In the record\'s own words: “No known drug allergies except penicillin”.',
+            conditionsSaid: 'Recorded as not current: Fictional rhinitis (resolved).',
+          ),
+  );
   await _down(tester, 2000);
 }
 
@@ -74,6 +70,20 @@ final morePictures = <String, Future<void> Function(WidgetTester)>{
   'more-allergy-said': (tester) => _names(tester, named: false),
   'more-also-page-said': (tester) async {
     await _names(tester, named: false);
+    await tester.on('Also saved');
+  },
+  'more-allergy-none': (tester) async {
+    await openMore(
+      tester,
+      as: () => alsoSays(allergiesSaid: 'No known allergies (as recorded by Clinic A).', noneKnown: true),
+    );
+    await _down(tester, 2000);
+  },
+  'more-also-page-none': (tester) async {
+    await openMore(
+      tester,
+      as: () => alsoSays(allergiesSaid: 'No known allergies (as recorded by Clinic A).', noneKnown: true),
+    );
     await tester.on('Also saved');
   },
   'more-long': (tester) => openMore(tester, book: 'long', names: [_long, 'Ben']),
