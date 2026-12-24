@@ -113,7 +113,7 @@ def set_up(port):
     import phone_host
     from phone_host import zone
     from phone_host.host import Host
-    zone.check()
+    zone.take(os.environ.get("TZ"))
     engine = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(phone_host.__file__))), "engine")
     home = os.path.join(os.environ["SANGUITY_APP_HOME"], "sanguity")
     os.environ.update({name: os.path.join(home, path) for name, path in (FOLDERS | FILES).items()}, SANGUITY_PHONE="1")

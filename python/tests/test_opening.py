@@ -753,11 +753,12 @@ class Opening(unittest.TestCase):
         self.assertEqual(self.days(home, "America/New_York", "Asia/Tokyo"), there + then)
         self.assertEqual(self.days(home, "Asia/Tokyo", "America/New_York"), then + there)
 
-    def test_another_zone_python_does_not_know_changes_nothing(self):
+    def test_another_zone_python_does_not_know_ends_the_last_one(self):   # the C library asks the phone from then on
         there = "DAYS 2026-12-24 2026-12-24 America/New_York\n"
         for zone in ("Mars/Olympus", "America", "", "../etc/passwd", "a\0b", "\ud800", None, 5, ["Asia/Tokyo"]):
             with self.subTest(zone):
-                self.assertEqual(self.days(self.folder(), "America/New_York", zone), there + ZONE_SAID + there)
+                self.assertRegex(self.days(self.folder(), "America/New_York", zone),
+                                 "^" + there + ZONE_SAID + r"DAYS (\S+) \1 None\n$")
 
     def test_a_zone_after_one_python_does_not_know(self):
         self.assertRegex(self.days(self.folder(), None, "America/New_York"),

@@ -3,7 +3,7 @@ import asyncio, contextlib, io, os, sys, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from phone_host.inside import Inside   # noqa: E402
+from phone_host.inside import LARGEST, Inside, TooBig   # noqa: E402
 
 WORDS = "Ben's words"
 
@@ -51,6 +51,26 @@ class Asking(unittest.TestCase):
             self.assertEqual(run(Inside(app).ask("GET", "/")), (200, "", b"done"))
         self.assertIn("ValueError", err.getvalue())
         self.assertNotIn(WORDS, err.getvalue())
+
+    def test_an_answer_too_big_is_stopped_as_it_comes(self):   # whole, it would take the memory first
+        for swallows in (False, True):
+            sent = []
+
+            async def app(scope, receive, send):
+                await receive()
+                await send({"type": "http.response.start", "status": 200, "headers": []})
+                for n in range(256):
+                    sent.append(n)
+                    try:
+                        await send({"type": "http.response.body", "body": bytes(1 << 20), "more_body": n < 255})
+                    except Exception:
+                        if not swallows:
+                            raise
+                        self.assertEqual((await receive())["type"], "http.disconnect")
+                        return
+            with self.subTest(swallows=swallows), self.assertRaises(TooBig):
+                run(Inside(app).ask("GET", "/"))
+            self.assertEqual(len(sent), LARGEST // (1 << 20) + 1)
 
     def test_no_whole_answer_raises(self):   # SystemExit too, which would otherwise end the event loop
         def app(error):

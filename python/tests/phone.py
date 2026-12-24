@@ -61,7 +61,7 @@ class Phone:
         return self.next_id
 
     def zone(self, name):
-        """The app says the phone has another time zone now. Nothing answers that."""
+        """The app says the phone has another time zone now. It hears an event back."""
         head = json.dumps({"event": "zone", "name": name}).encode()   # not pack, which half a character stops; Dart's doesn't
         self._tell(port=self.port, data=b64encode(len(head).to_bytes(4, "big") + head).decode())
 

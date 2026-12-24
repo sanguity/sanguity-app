@@ -1,7 +1,7 @@
 """The host: takes the app's frames, asks the engine, and sends the answers and the news back: loaded (the engine is in
-memory, and what's on the phone), ready (it's open), zone (the days are another time zone's now) and failed (it couldn't be
+memory, and what's on the phone), ready (it's open), zone (the one the days go by now) and failed (it couldn't be
 loaded). It answers what's under /host/ itself (opening.py). The app sends one piece of news too, zone, with the phone's new
-one (zone.py); nothing answers that.
+one (zone.py), and hears zone back.
 
 One event loop, in a thread of its own, does all of it, so nothing here needs a lock: what Dart's thread calls only
 hands the work over. An answer goes to the port its request came from, or, once a new screen has a new port, nowhere. One
@@ -15,7 +15,6 @@ from .frames import pack, unpack
 from .inside import STOP_SECONDS
 from .opening import Opening, no_space
 
-LARGEST = 64 * 1024 ** 2   # an answer's body, in bytes. The bridge copies it, and a small phone hasn't room for much more
 SESSION = "engine"   # this host's label among a new Dart session's ports
 BROKE = "application/json", json.dumps({"detail": BROKE_SAID}).encode()   # an answer's type and body
 log = logging.getLogger(__name__)
@@ -107,8 +106,8 @@ class Host:
         try:
             head, body = unpack(data)
             if head.get("event") == "zone":   # at once, so the next request goes by it; those under way go on
-                if zone.change(head.get("name")):
-                    self._tell(port, {"event": "zone"})
+                name = head.get("name")
+                self._tell(port, {"event": "zone", "zone": name if zone.take(name) else None})
                 return
             if type(head.get("id")) is not int:
                 raise ValueError("no id")
@@ -135,9 +134,6 @@ class Host:
             status, kind, said = 500, "", b""
         if status >= 500 and not kind.startswith("application/json"):   # "Internal Server Error" isn't for a person
             kind, said = BROKE
-        if len(said) > LARGEST:
-            log.error("An answer was too big to send")
-            status, kind, said = 500, *BROKE
         if not self._tell(port, {"id": head["id"], "status": status, "type": kind}, said):
             # someone waits for it, so a small one goes in its place
             self._tell(port, {"id": head["id"], "status": 500, "type": BROKE[0]}, BROKE[1])

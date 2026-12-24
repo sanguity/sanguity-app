@@ -76,7 +76,8 @@ class Engine {
 
   final Channel _channel;
   final Future<String?> Function()? _phoneZone;
-  String? _zone; // the last one Python got
+  String? _zone; // Python's, by its own word: null if it couldn't set the last one
+  String? _handed; // the one on its way to it
   Future<void>? _checking; // the phone is asked for it
   var _loaded = Completer<Loaded>();
   var _ready = Completer<void>();
@@ -112,8 +113,8 @@ class Engine {
   Future<void> _handOver(Future<String?> Function() ask) async {
     try {
       final zone = await ask();
-      if (zone == null || zone == _zone || _failed != null) return;
-      if (_channel.send(pack({'event': 'zone', 'name': zone}))) _zone = zone;
+      if (zone == null || zone == (_handed ?? _zone) || _failed != null) return;
+      if (_channel.send(pack({'event': 'zone', 'name': zone}))) _handed = zone;
     } catch (_) {} // the days stay as they were, and the next return tries again
   }
 
@@ -206,6 +207,7 @@ class Engine {
     if (_loaded.isCompleted) _loaded = Completer();
     _loaded.complete(news);
     _zone = zone;
+    _handed = null;
     checkZone();
     if (!news.open && _ready.isCompleted) _ready = Completer()..future.ignore();
     onLoaded?.call(news);
@@ -226,7 +228,10 @@ class Engine {
       case {'event': 'ready'}:
         if (!_ready.isCompleted) _ready.complete(); // it's said again when a new screen asks
       case {'event': 'zone'}:
-        onZone?.call();
+        final last = _zone, zone = head['zone'];
+        _zone = zone is String ? zone : null;
+        _handed = null;
+        if (_zone != last) onZone?.call();
       case {'event': 'failed'}:
         final said = head['said'];
         _fail(said is String ? said : failedSaid);

@@ -15,22 +15,14 @@ def _known(name):
         return False
 
 
-def _settle():
+def take(name) -> bool:
+    """Whether it was set. For one nobody knows, or none, TZ goes: the C library then asks the phone itself, while the zone
+    from before would be wrong without a word."""
+    known = _known(name)
+    if known:
+        os.environ["TZ"] = name
+    else:
+        os.environ.pop("TZ", None)
     if hasattr(time, "tzset"):   # a phone's Python may have none, but its C library looks at TZ each time
         time.tzset()
-
-
-def check():
-    """As Python starts: without a TZ that's known, the C library asks the phone itself."""
-    if not _known(os.environ.get("TZ")):
-        os.environ.pop("TZ", None)
-        _settle()
-
-
-def change(name) -> bool:
-    """Whether it's another than before. One nobody knows changes nothing."""
-    if name == os.environ.get("TZ") or not _known(name):
-        return False
-    os.environ["TZ"] = name
-    _settle()
-    return True
+    return known

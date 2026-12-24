@@ -107,12 +107,16 @@ void main() {
       await openedThere();
       engine.checkZone();
       engine.get('/one').ignore();
+      await pumpEventQueue(); // it waits for the first
       engine.checkZone();
-      asked[1].complete('Asia/Tokyo');
+      asked[1].complete('America/New_York');
       await pumpEventQueue();
-      expect(got(), ['Asia/Tokyo']);
-      await says('Europe/Paris');
-      expect(got(), ['Asia/Tokyo', 'Europe/Paris', '/one']);
+      expect(got(), isEmpty);
+      engine.get('/two').ignore();
+      await pumpEventQueue();
+      expect(got(), isEmpty);
+      await says('Asia/Tokyo');
+      expect(got(), ['Asia/Tokyo', '/one', '/two']);
     });
 
     test('a request under way is answered all the same', () async {
@@ -161,11 +165,25 @@ void main() {
     test('the pages are told only when Python says that the days changed', () async {
       await openedThere();
       engine.checkZone();
-      await says('Mars/Olympus');
+      await says('Asia/Tokyo');
       expect(changes, 0);
-      channel.say({'event': 'zone'});
-      await pumpEventQueue();
-      expect(changes, 1);
+      for (var n = 0; n < 2; n++) {
+        channel.say({'event': 'zone', 'zone': 'Asia/Tokyo'});
+        await pumpEventQueue();
+        expect(changes, 1);
+      }
+    });
+
+    test('one that Python could not set is handed over again at the next return, and so is the one before', () async {
+      await openedThere();
+      for (final zone in ['Mars/Olympus', 'Mars/Olympus', 'America/New_York']) {
+        engine.checkZone();
+        await says(zone);
+        channel.say({'event': 'zone', 'zone': zone.startsWith('Mars') ? null : zone});
+        await pumpEventQueue();
+      }
+      expect(got(), ['Mars/Olympus', 'Mars/Olympus', 'America/New_York']);
+      expect(changes, 2); // the days went by the phone's own word meanwhile
     });
   });
 

@@ -265,7 +265,7 @@ class _WorldChannel extends FakeChannel {
     final (head, body) = request;
     if (head['event'] == 'zone') {
       world.log.add('zone ${world.pythonsZone = head['name'] as String}');
-      return say({'event': 'zone'});
+      return say({'event': 'zone', 'zone': world.pythonsZone});
     }
     final asked = body.isEmpty ? null : jsonDecode(utf8.decode(body));
     final (status, said) = await world._answer(this, head['method'] as String, head['path'] as String, asked);

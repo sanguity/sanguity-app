@@ -7,7 +7,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from phone_host import BROKE_SAID, FAILED_SAID   # noqa: E402
 from phone_host.frames import pack, unpack   # noqa: E402
-from phone_host.host import LARGEST, Host   # noqa: E402
+from phone_host.host import Host   # noqa: E402
+from phone_host.inside import LARGEST   # noqa: E402
 
 WORDS = "Ben's words in /data/ben"   # what an exception says, and nobody may repeat
 WAIT = 10
@@ -296,7 +297,17 @@ class Zones(InProcess):
     async def day(self, body):
         return time.strftime("%d", time.localtime(1798173000)).encode()   # 25 December 2026, 04:30 UTC
 
-    def test_the_next_request_goes_by_it_and_the_screen_is_told_once(self):
+    def test_the_screen_is_told_that_one_nobody_knows_was_not_set(self):
+        host = self.loaded_in("America/New_York")
+        with self.assertLogs("phone_host", "ERROR") as log:
+            self.zone(host, "Mars/Olympus")
+            self.assertEqual(self.hear(), (1, {"event": "zone", "zone": None}, b""))
+        self.assertNotIn("TZ", os.environ)
+        self.assertNotIn("Mars", "".join(log.output))
+        self.zone(host, "America/New_York")
+        self.assertEqual(self.hear()[1], {"event": "zone", "zone": "America/New_York"})
+
+    def test_the_next_request_goes_by_it_and_the_screen_is_told(self):
         host = self.host(lambda: Engine(MadeUp(self.day)))
         self.assertEqual(self.hear()[1], loaded(zone="America/New_York"))
         self.opens(host, 0)
@@ -306,7 +317,8 @@ class Zones(InProcess):
         self.zone(host, "Asia/Tokyo")
         self.zone(host, "Asia/Tokyo")   # it has that one
         self.ask(host, 2)
-        self.assertEqual(self.hear(), (1, {"event": "zone"}, b""))
+        for _ in range(2):
+            self.assertEqual(self.hear(), (1, {"event": "zone", "zone": "Asia/Tokyo"}, b""))
         self.assertEqual(self.hear()[2], b"25")
         host.restarted({"engine": 2})
         self.assertEqual(self.hear()[:2], (2, loaded(open=True, zone="Asia/Tokyo")))
@@ -326,7 +338,7 @@ class Zones(InProcess):
         self.ask(host, 1)
         self.assertTrue(asked.wait(WAIT))
         self.zone(host, "Asia/Tokyo")
-        self.assertEqual(self.hear()[1], {"event": "zone"})
+        self.assertEqual(self.hear()[1], {"event": "zone", "zone": "Asia/Tokyo"})
         going.set()
         self.assertEqual(self.hear(), (1, {"id": 1, "status": 200, "type": "text/plain"}, b"25"))
         self.assertEqual(host._opening._engine.app.starts, 1)
