@@ -11,3 +11,4 @@ build/
 __pycache__/
 out/
 /assets/licences.json
+*.p12

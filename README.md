@@ -92,7 +92,7 @@ It doesn't see:
 flutter analyze
 flutter test
 bash scripts/fetch_engine.sh             # once, and when engine.txt changes
-uv run --no-project --python 3.14 --with-requirements python/requirements.txt python -m unittest discover -s python/tests
+uv run --no-project --python 3.14 --with-requirements python/requirements.txt --with pyyaml==6.0.5 python -m unittest discover -s python/tests
 ```
 
 To see the screens without a phone: `PICTURES=<folder> flutter test test/pictures.dart` puts a picture of each in the folder.
@@ -122,6 +122,10 @@ On the iPhone nothing can tap the system's own screens, so two parts of the app 
 the file sheets by a copy to and from the app's folder, and the lock's prompt by a yes. The lock itself is in the pictures the
 script takes of the app as it is (`iphone-run`): it asks for the passcode, stays locked after another app, and opens for a
 simulated face. Nothing checks those pictures: look at them.
+
+## Releasing it
+
+A tag has GitHub build, check and sign the Android app, and leave it as a draft: [docs/releasing.md](docs/releasing.md).
 
 ## License
 

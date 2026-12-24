@@ -55,8 +55,11 @@ android {
 
     buildTypes {
         release {
-            // Debug keys: enough to install and try a build, not to publish one.
-            signingConfig = signingConfigs.getByName("debug")
+            // Debug keys: enough to install and try a build, not to publish one. A release is built without any key
+            // (.github/workflows/release.yml) and signed elsewhere
+            if (!providers.gradleProperty("unsigned").isPresent) {
+                signingConfig = signingConfigs.getByName("debug")
+            }
         }
     }
 }
