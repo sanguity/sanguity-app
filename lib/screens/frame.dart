@@ -38,7 +38,12 @@ class Place extends ChangeNotifier {
   FrameTab _tab = FrameTab.overview;
   MorePage? _page;
 
+  bool _searches = false;
+
   FrameTab get tab => _tab;
+
+  /// Whether the Timeline is searched. What for is only in its field.
+  bool get searches => _searches;
 
   /// The one open under More, whichever tab shows. null is More's own list.
   MorePage? get page => _page;
@@ -54,13 +59,17 @@ class Place extends ChangeNotifier {
   void startAfresh() {
     _tab = FrameTab.overview;
     _page = null;
+    _searches = false;
     _scrolled = PageStorageBucket();
     notifyListeners();
   }
 
-  /// A tap on a tab. On More's while it shows: back to its list.
+  /// A tap on a tab. On More's while it shows: back to its list; on the Timeline's: its search ends.
   void show(FrameTab tab) {
-    if (tab == _tab) _page = null;
+    if (tab == _tab) {
+      _page = null;
+      _searches = false;
+    }
     _tab = tab;
     notifyListeners();
   }
@@ -71,9 +80,23 @@ class Place extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// From a page of More to its list, from any other tab to the Overview.
+  void search() {
+    _tab = FrameTab.timeline;
+    _searches = true;
+    notifyListeners();
+  }
+
+  void endSearch() {
+    if (!_searches) return;
+    _searches = false;
+    notifyListeners();
+  }
+
+  /// From a page of More to its list, from the search to the Timeline, from any other tab to the Overview.
   void back() {
-    if (_tab == FrameTab.more && _page != null) {
+    if (_tab == FrameTab.timeline && _searches) {
+      _searches = false;
+    } else if (_tab == FrameTab.more && _page != null) {
       _page = null;
     } else {
       _tab = FrameTab.overview;
@@ -108,6 +131,11 @@ class Frame extends StatelessWidget {
   static Profile whose(List<Profile> profiles, LastProfile last) =>
       profiles.firstWhere((profile) => profile.id == last.id, orElse: () => profiles.first);
 
+  void _choose(int id) {
+    if (id != whose(profiles, last).id) place.endSearch(); // it's the one person's
+    last.choose(id);
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([place, last]),
@@ -127,7 +155,7 @@ class Frame extends StatelessWidget {
                 if (tab == FrameTab.more && place.page != null)
                   BackBar(place.back)
                 else
-                  _Top(profiles: profiles, shown: shown, choose: last.choose, actions: actions),
+                  _Top(profiles: profiles, shown: shown, choose: _choose, actions: actions),
                 Expanded(
                   child: PageStorage(
                     bucket: place.scrolled,
@@ -217,11 +245,14 @@ class _Whose extends StatelessWidget {
 
 /// The bar of a page with a way back.
 class BackBar extends StatelessWidget {
-  const BackBar(this.back, {super.key, this.profile});
+  const BackBar(this.back, {super.key, this.profile, this.button});
   final VoidCallback back;
 
   /// Whose page it is, where the tabs don't show it.
   final Profile? profile;
+
+  /// At the bar's end.
+  final Widget? button;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -230,6 +261,7 @@ class BackBar extends StatelessWidget {
       children: [
         BackArrow(back),
         if (profile case final profile?) Expanded(child: _Whose(profile)),
+        ?button,
       ],
     ),
   );
@@ -238,18 +270,40 @@ class BackBar extends StatelessWidget {
 /// A page about one thing among a person's records, over the tabs: a lab, a medication, a record. It's a route of the
 /// app's, so the lock covers it too, and [OpenPages] closes it once that person isn't there any more.
 class RecordPage extends StatelessWidget {
-  const RecordPage._(this.profile, this.title, this.body);
+  const RecordPage({super.key, required this.profile, required this.title, this.button, required this.child});
   final Profile profile;
-  final String title;
-  final Widget Function(Profile profile) body;
 
-  /// [title] is what it's about; [body] is all that's below that. Ends once the page is closed.
+  /// What it's about.
+  final String title;
+
+  /// What can be done with it, at the end of the bar.
+  final Widget? button;
+
+  /// All that's below the bar, and scrolls by itself.
+  final Widget child;
+
+  /// [body] is all that's below the [title]. Ends once the page is closed.
   static Future<void> open(
     BuildContext context, {
     required Profile profile,
     required String title,
     required Widget Function(Profile profile) body,
-  }) => Navigator.of(context).push(_RecordRoute(profile, title, body));
+  }) => push(
+    context,
+    profile: profile,
+    page: (profile) => RecordPage(
+      profile: profile,
+      title: title,
+      child: PageBody(children: [Heading(title), body(profile)]),
+    ),
+  );
+
+  /// For a page that makes its own [RecordPage], as its title or its button change.
+  static Future<void> push(
+    BuildContext context, {
+    required Profile profile,
+    required Widget Function(Profile profile) page,
+  }) => Navigator.of(context).push(_RecordRoute(profile, page));
 
   @override
   Widget build(BuildContext context) => Named(
@@ -258,8 +312,8 @@ class RecordPage extends StatelessWidget {
       body: SafeArea(
         child: Column(
           children: [
-            BackBar(() => Navigator.maybePop(context), profile: profile),
-            Expanded(child: PageBody(children: [Heading(title), body(profile)])),
+            BackBar(() => Navigator.maybePop(context), profile: profile, button: button),
+            Expanded(child: child),
           ],
         ),
       ),
@@ -268,16 +322,15 @@ class RecordPage extends StatelessWidget {
 }
 
 class _RecordRoute extends PageRoute<void> with MaterialRouteTransitionMixin<void> {
-  _RecordRoute(this.profile, this.title, this.body);
+  _RecordRoute(this.profile, this.page);
   Profile profile;
-  final String title;
-  final Widget Function(Profile profile) body;
+  final Widget Function(Profile profile) page;
 
   @override
   bool get maintainState => true;
 
   @override
-  Widget buildContent(BuildContext context) => RecordPage._(profile, title, body);
+  Widget buildContent(BuildContext context) => page(profile);
 
   void renamed(Profile now) {
     if (now.name == profile.name) return;

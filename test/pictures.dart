@@ -6,14 +6,17 @@ import 'dart:io';
 import 'dart:ui' show ImageByteFormat;
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/main.dart';
 import 'package:sanguity_app/phone/phone.dart';
 
 import 'fake_asker.dart';
+import 'fake_records.dart';
 import 'fake_world.dart';
 import 'small_phone.dart';
+import 'timeline_app.dart' show Taps, openTimeline;
 
 const long = 'Bartholomew-Featherstonehaugh Wolfeschlegelsteinhausenberger';
 
@@ -22,7 +25,11 @@ void main() {
   if (folder == null) throw StateError('Where to? PICTURES=<folder> flutter test test/pictures.dart');
   Directory(folder).createSync(recursive: true);
   WidgetsApp.debugAllowBannerOverride = false;
-  setUpAll(realLetters);
+  setUpAll(() async {
+    await realLetters();
+    // The signs in Flutter's own calendar and clock
+    await (FontLoader('MaterialIcons')..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
+  });
 
   late World world;
   late FakeAsker asker;
@@ -52,7 +59,72 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// A record's page, once these were tapped there.
+  Future<void> record(WidgetTester tester, FakeRecords records, String title, [List<String> then = const []]) async {
+    await openTimeline(tester, records);
+    await tester.open(title);
+    for (final what in then) {
+      what == '...' ? await tester.tapOn(find.byTooltip('Correct this record')) : await tap(tester, what);
+    }
+    await tester.later();
+  }
+
+  final office = idOf('clinic.list', 'Office visit');
   final screens = <String, Future<void> Function(WidgetTester)>{
+    'timeline': (tester) => openTimeline(tester, bens()),
+    'timeline-kinds': (tester) async {
+      await openTimeline(tester, clinic());
+      await tester.tapOn(find.byType(ChoiceChip).at(3));
+    },
+    'timeline-end': (tester) async {
+      await openTimeline(tester, FakeRecords({'timeline': 'later.list'}));
+      await tester.drag(find.byType(Scrollable).last, const Offset(0, -900));
+      await tester.pumpAndSettle();
+    },
+    'timeline-long': (tester) => openTimeline(tester, longs()),
+    'timeline-none': (tester) => openTimeline(tester, FakeRecords({'timeline': 'none.list'})),
+    'timeline-broken': (tester) => openTimeline(tester, FakeRecords({})),
+    'search': (tester) async {
+      await openTimeline(tester, bens());
+      await tester.tapOn(find.byTooltip('Search'));
+    },
+    'search-found': (tester) async {
+      await openTimeline(tester, clinic());
+      await tester.search('iron');
+    },
+    'search-nothing': (tester) async {
+      await openTimeline(tester, clinic());
+      await tester.search('nothing has this');
+    },
+    'record': (tester) => record(tester, bens(), 'Office visit'),
+    'record-labs': (tester) async {
+      await record(tester, bens(), '5 lab results');
+      await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -260));
+      await tester.pumpAndSettle();
+    },
+    'record-messages': (tester) => record(tester, clinic(), 'Iron'),
+    'record-long-name': (tester) => record(tester, longs(), '2 lab results'),
+    'record-long': (tester) => record(tester, longs(), 'A very long letter'),
+    'record-same': (tester) => record(tester, clinic(), '4 lab results'),
+    'record-corrected': (tester) =>
+        record(tester, clinic()..shows['records/$office'] = 'clinic.renamed', 'Office visit'),
+    'record-menu': (tester) => record(tester, clinic(), 'Office visit', ['...']),
+    'record-rename': (tester) => record(tester, clinic(), 'Office visit', ['...', 'Rename']),
+    'record-rename-refused': (tester) async {
+      await record(tester, clinic()..next.add('clinic.rename.empty'), 'Office visit', ['...', 'Rename']);
+      await tester.enterText(find.byType(TextField), ' ');
+      await tap(tester, 'Save');
+      await tester.later();
+    },
+    'record-date': (tester) => record(tester, clinic(), 'Office visit', ['...', 'Change the day or time']),
+    'record-date-day': (tester) => record(tester, clinic(), 'Office visit', ['...', 'Change the day or time', 'Day']),
+    'record-date-time': (tester) => record(tester, clinic(), 'Office visit', ['...', 'Change the day or time', 'Time']),
+    'timeline-hidden': (tester) => record(
+      tester,
+      clinic()..then('clinic.hide', {'timeline': 'clinic.list.hidden', 'records/$office': 'clinic.record.hidden'}),
+      'Office visit',
+      ['...', 'Hide'],
+    ),
     'welcome': open,
     'welcome-refused': (tester) async {
       await open(tester);

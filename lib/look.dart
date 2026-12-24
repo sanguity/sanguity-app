@@ -135,6 +135,9 @@ class Look {
   static const corner = BorderRadius.all(Radius.circular(12)), cardCorner = BorderRadius.all(Radius.circular(18));
   static const _sheetCorner = Radius.circular(24);
 
+  /// Of a value's little bar.
+  static const stripEnd = Radius.circular(3);
+
   /// For the phone's own bars, which lie over the app's page: their icons in the other tone.
   SystemUiOverlayStyle get bars {
     final icons = brightness == Brightness.light ? Brightness.dark : Brightness.light;
