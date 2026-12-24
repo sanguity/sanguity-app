@@ -367,6 +367,7 @@ class Moments {
 
   /// The phone is as full as the last step left it.
   Future<void> fullOpening() async {
+    _nothingPlain('before the engine starts');
     try {
       await engine.open([kept['key']! as String]);
     } on EngineRefused catch (e) {
@@ -557,6 +558,7 @@ class Moments {
 
   /// At the review, whatever became of the save that was cut short: that is all there, or nothing of it.
   Future<void> _toReview() async {
+    _nothingPlain('before the engine starts');
     await engine.open([kept['key']! as String]);
     final state = (await adds.settled(job))['state'];
     // (the first that was saved whole is what the others have to be)
