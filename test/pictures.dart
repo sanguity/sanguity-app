@@ -381,6 +381,16 @@ void main() {
       await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -500));
       await tester.pumpAndSettle();
     },
+    'ask-columns-twice-top': (tester) => adding(tester, 'columns.twice'),
+    'ask-columns-before': (tester) => adding(
+      tester,
+      but('columns.answered', {
+        'asks': [
+          for (final ask in (add_book.recorded['columns.answered']!['answer'] as Map)['asks'] as List)
+            {...ask as Map, 'must': false, 'why': 'As you picked before.'},
+        ],
+      }),
+    ),
     'ask-columns-again': (tester) => adding(tester, 'columns.next'),
     'ask-unit': (tester) => adding(tester, 'unit.review'),
     'ask-unit-answered': (tester) => adding(tester, 'unit.apart'),

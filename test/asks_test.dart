@@ -16,6 +16,7 @@ const post = 'POST jobs/1/review';
 const day = 'Which column has the day of each result?', name = 'Which column has the name of each test?';
 const when = '“When” (2025-04-01, 2025-05-02)', what = '“What” (Ferritin, Ferritin)', of = '“Of” (ng/mL, ng/mL)';
 const apart = 'Keep them as their own chart, “Quixotin (mmol/L)”';
+const own = 'Keep it as a test of its own';
 const goOn = 'Pick an answer to go on';
 
 void main() {
@@ -47,6 +48,36 @@ void main() {
     await tester.pickFile();
     await tester.later();
   }
+
+  Future<void> locks(WidgetTester tester) async {
+    asker.answer = null;
+    await tester.awayFor(const Duration(hours: 1));
+  }
+
+  /// Open again, and what's asked for then is drawn: a moment hasn't gone by.
+  Future<void> unlocks(WidgetTester tester) async {
+    asker.answer = Asked.yes;
+    await tester.tap(find.text('Unlock'));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+  }
+
+  /// The name's question, with one more to pick from.
+  (int, Object?) more({String picked = '0'}) => but('name.review', {
+    'mark': 'one more, $picked',
+    'asks': [
+      {
+        ...((answered('name.review')['asks'] as List).single as Map).cast<String, Object?>(),
+        'picked': picked,
+        'options': [
+          {'value': '7', 'said': '“Quixotin Serum”', 'own': false},
+          {'value': '0', 'said': '“Quixotin Level”', 'own': false},
+          {'value': 'own', 'said': own, 'own': true},
+        ],
+      },
+    ],
+  });
 
   group('an answer', () {
     testWidgets('is sent as it is given, and what the engine then says is what can be added', (tester) async {
@@ -167,7 +198,133 @@ void main() {
     });
   });
 
+  group('a review that changed by itself', () {
+    testWidgets('takes no answer for a moment, as the tap was meant for what was there before', (tester) async {
+      await opens(tester, 'name.review');
+      await locks(tester);
+      adding.says['GET jobs/1/review'] = more();
+      await unlocks(tester);
+      expect(find.text(changedSaid), findsOneWidget);
+      await tester.ensureVisible(find.text(own));
+      await tester.pump();
+      await tester.tap(find.text(own));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect([given(), find.text(changedSaid).evaluate().length], [isEmpty, 1]);
+      await tester.later();
+      await picks(tester, find.text(own));
+      expect(given(), hasLength(1));
+    });
+
+    testWidgets('nor after an "Add" that was refused for it', (tester) async {
+      await openAdding(tester);
+      await tester.toReview('name.review');
+      adding.says['POST jobs/1/add'] = (409, {'detail': 'It changed.', 'review': more().$2});
+      await tester.tap(find.text('Add 1 record'));
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.text(changedSaid), findsOneWidget);
+      await tester.ensureVisible(find.text(own));
+      await tester.pump();
+      await tester.tap(find.text(own));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(given(), isEmpty);
+    });
+
+    testWidgets('nor as it was read again within the moment', (tester) async {
+      await openAdding(tester);
+      await tester.toReview('columns.answered');
+      adding.says['POST jobs/1/add'] = 'columns.next';
+      adding.says[post] = 'columns.again';
+      await tester.tap(find.text('Read the spreadsheet'));
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await picks(tester, find.text('Yes, pick them again'));
+      expect(given(), isEmpty);
+      await tester.later();
+      await picks(tester, find.text('Yes, pick them again'));
+      expect(given(), hasLength(1));
+    });
+
+    testWidgets('nor in the sheet of a long list', (tester) async {
+      await opens(tester, 'payments.review', also: {'asks': lots()});
+      await tester.pushes('Pick from 9');
+      await tester.pumpAndSettle();
+      adding.says['GET jobs/1/review'] = but('payments.review', {'mark': 'another', 'asks': lots(' too')});
+      await appIs(AppLifecycleState.paused);
+      await appIs(AppLifecycleState.resumed);
+      await locks(tester);
+      await unlocks(tester);
+      expect(find.text('“Category 1 too” (1)').hitTestable(), findsOneWidget);
+      await tester.tap(find.text('“Category 1 too” (1)'));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(given(), isEmpty);
+    });
+
+    testWidgets('says so until the next review comes, not until the next tap', (tester) async {
+      await opens(tester, 'name.review');
+      await locks(tester);
+      adding.says['GET jobs/1/review'] = more();
+      await unlocks(tester);
+      await tester.later();
+      final late = adding.holds[post] = Completer();
+      adding.says[post] = more(picked: 'own');
+      await picks(tester, find.text(own));
+      expect(find.text(changedSaid), findsOneWidget);
+      late.complete();
+      await tester.moves();
+      expect([find.text(changedSaid).evaluate(), isPicked(tester, find.text(own))], [isEmpty, isTrue]);
+    });
+
+    testWidgets("after the person's own answer the next one needn't wait", (tester) async {
+      await opens(tester, 'columns.review');
+      await picks(tester, option(day, when));
+      await tester.pump(const Duration(milliseconds: 50));
+      await picks(tester, option(name, what));
+      expect(given(), hasLength(2));
+    });
+
+    testWidgets('is seen before an answer that waited behind the lock is sent, and still says that it changed', (
+      tester,
+    ) async {
+      await opens(tester, 'columns.review');
+      final late = adding.holds[post] = Completer();
+      await picks(tester, option(day, when));
+      await picks(tester, option(name, what));
+      await locks(tester);
+      // Another import has changed it meanwhile, and the first answer was lost with that
+      final columns = answered('columns.review');
+      adding.says['GET jobs/1/review'] = (200, {...columns, 'mark': 'another', 'title': 'Another title'});
+      adding.says[post] = but('columns.one', {'title': 'Another title'});
+      late.complete();
+      await tester.moves();
+      final looks = adding.asked.length;
+      await unlocks(tester);
+      await tester.moves();
+      expect([for (final ask in adding.asked.skip(looks)) ask.what].where((it) => it.contains('jobs/1/review')), [
+        'GET jobs/1/review',
+        post,
+      ]);
+      expect(find.text(changedSaid), findsOneWidget);
+    });
+  });
+
   group('that is not taken:', () {
+    testWidgets('what was said of it goes with the next answer', (tester) async {
+      await opens(tester, 'name.review');
+      final keeps = adding.says[post]!;
+      adding.says[post] = 'unit.refused';
+      await picks(tester, find.text(own));
+      await tester.moves();
+      final said = answered('unit.refused')['detail'] as String;
+      expect(find.text(said), findsOneWidget);
+      adding.says[post] = keeps;
+      await picks(tester, find.text(own));
+      await tester.moves();
+      expect([find.text(said).evaluate(), isPicked(tester, find.text(own))], [isEmpty, isTrue]);
+    });
+
     testWidgets("the engine's words on its card, which shows what the engine has", (tester) async {
       await opens(tester, 'columns.one');
       adding.says[post] = 'unit.refused';
@@ -269,6 +426,68 @@ void main() {
       expect(find.text('Quixotin (mmol/L)'), findsOneWidget);
     });
 
+    testWidgets("an answer that wasn't kept is said, and that something else changed", (tester) async {
+      await opens(tester, 'name.review');
+      final late = adding.holds[post] = Completer();
+      await picks(tester, find.text(own));
+      await locks(tester);
+      adding.says['GET jobs/1/review'] = more();
+      late.complete();
+      await tester.moves();
+      await unlocks(tester);
+      expect([isPicked(tester, find.text(own)), isPicked(tester, find.text('“Quixotin Level”'))], [false, true]);
+      expect([find.text(notAnsweredSaid).evaluate().length, find.text(changedSaid).evaluate().length], [1, 1]);
+    });
+
+    testWidgets("one that was lost, with a newer one to the same question that waits: nothing is said of it", (
+      tester,
+    ) async {
+      await opens(tester, 'columns.review');
+      final late = adding.holds[post] = Completer();
+      final keeps = adding.says[post]!;
+      adding.says[post] = FakeAdding.lost;
+      await picks(tester, option(day, when));
+      await picks(tester, option(day, of));
+      await locks(tester);
+      late.complete();
+      await tester.moves();
+      adding.says[post] = keeps;
+      await unlocks(tester);
+      await tester.moves();
+      expect(isPicked(tester, option(day, of)), isTrue);
+      expect([find.text(notAnsweredSaid).evaluate(), find.text(changedSaid).evaluate()], [isEmpty, isEmpty]);
+    });
+
+    testWidgets("one that was kept is told as neither, and what shows takes no tap at once", (tester) async {
+      await opens(tester, 'name.review');
+      final late = adding.holds[post] = Completer();
+      await picks(tester, find.text(own));
+      await locks(tester);
+      adding.says['GET jobs/1/review'] = more(picked: 'own');
+      late.complete();
+      await tester.moves();
+      await unlocks(tester);
+      expect(isPicked(tester, find.text(own)), isTrue);
+      expect([find.text(notAnsweredSaid).evaluate(), find.text(changedSaid).evaluate()], [isEmpty, isEmpty]);
+      await tester.tap(find.text('“Quixotin Level”'));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(given(), hasLength(1));
+    });
+
+    testWidgets('a reply that comes once it is open again: what holds is asked for', (tester) async {
+      await opens(tester, 'name.review');
+      final late = adding.holds[post] = Completer();
+      await picks(tester, find.text(own));
+      await locks(tester);
+      await unlocks(tester);
+      late.complete();
+      await tester.moves();
+      expect(isPicked(tester, find.text(own)), isTrue);
+      expect(find.text(notAnsweredSaid), findsNothing);
+      await tester.later();
+      expect(isOn(tester, 'Add 1 record'), isTrue);
+    });
+
     testWidgets('what was answered is there after going back, and after the app was closed', (tester) async {
       await opens(tester, 'columns.review');
       await picks(tester, option(day, when));
@@ -323,6 +542,21 @@ void main() {
       expect(find.text(changedSaid), findsNothing);
     });
 
+    testWidgets('an answer that still waited as the file is read again is of no use to the next review', (tester) async {
+      await opens(tester, 'columns.review');
+      adding.says[post] = adding.says['GET jobs/1/review'] = 'columns.again.add';
+      final late = adding.holds[post] = Completer();
+      await picks(tester, option(day, when));
+      await picks(tester, option(name, what));
+      late.complete();
+      await tester.moves();
+      adding.says['GET jobs/1/review'] = 'columns.review';
+      await tester.nextLook();
+      await tester.later();
+      expect(find.text('Answer this first'), findsWidgets);
+      expect(given(), hasLength(1));
+    });
+
     testWidgets('read again before the app was told: no change is spoken of either', (tester) async {
       await openAdding(tester);
       await tester.toReview('columns.answered');
@@ -366,15 +600,15 @@ void main() {
       await opens(tester, 'name.review');
       await tester.pushes('Lab results'); // closed by hand
       await tester.pumpAndSettle();
-      final own = find.text('Keep it as a test of its own');
-      final before = tester.getTopLeft(own).dy;
-      Focus.of(tester.element(own)).requestFocus();
+      final its = find.text(own);
+      final before = tester.getTopLeft(its).dy;
+      Focus.of(tester.element(its)).requestFocus();
       await tester.pump();
       final focus = FocusManager.instance.primaryFocus;
-      await picks(tester, own);
+      await picks(tester, its);
       await tester.later();
       expect(find.text('13 ng/mL'), findsNothing);
-      expect(tester.getTopLeft(own).dy, closeTo(before, .5));
+      expect(tester.getTopLeft(its).dy, closeTo(before, .5));
       expect([focus, FocusManager.instance.primaryFocus!.hasFocus], [FocusManager.instance.primaryFocus, isTrue]);
     });
 
@@ -468,6 +702,66 @@ void main() {
       expect(find.text("This isn't asked any more."), findsOneWidget);
       await tester.pushes('Done');
       expect(find.text('Reading MyChart.zip'), findsOneWidget);
+    });
+  });
+
+  testWidgets('the sheet of an import that ended elsewhere says that nothing is asked any more', (tester) async {
+    await opens(tester, 'payments.review', also: {'asks': lots()});
+    await tester.pushes('Pick from 9');
+    await tester.pumpAndSettle();
+    adding.says['GET jobs/1/review'] = (404, {'detail': 'It is gone.'});
+    await locks(tester);
+    await unlocks(tester);
+    await tester.moves();
+    expect(find.text("This isn't asked any more."), findsOneWidget);
+  });
+
+  group('picked as for an earlier file', () {
+    Map<String, Object?> earlier(String from, String mark) => {
+      'mark': mark,
+      'asks': [
+        for (final ask in answered(from)['asks'] as List)
+          {...(ask as Map).cast<String, Object?>(), 'must': false, 'why': 'As you picked before.'},
+      ],
+    };
+
+    testWidgets('it reads as a suggestion, not as an answer of theirs', (tester) async {
+      await openAdding(tester);
+      await tester.toReview(but('columns.answered', earlier('columns.answered', 'x')));
+      expect(find.text('As you picked before.'), findsNWidgets(4));
+      expect(isPicked(tester, option(day, when)), isTrue);
+      expect([find.text('Answered').evaluate(), find.text('Take the answer back').evaluate()], [isEmpty, isEmpty]);
+      expect(isOn(tester, 'Read the spreadsheet'), isTrue);
+    });
+
+    testWidgets("one column for two things: what's wrong still stands at the button", (tester) async {
+      await openAdding(tester);
+      await tester.toReview(but('columns.twice', earlier('columns.twice', 'x')));
+      final said = find.text(answered('columns.twice')['said'] as String);
+      expect(said, findsOneWidget);
+      expect(find.ancestor(of: said, matching: find.byType(TextButton)), findsOneWidget);
+    });
+  });
+
+  testWidgets("an option's value can be any text", (tester) async {
+    final ask = (lots().single as Map).cast<String, Object?>();
+    await opens(
+      tester,
+      'payments.review',
+      also: {
+        'asks': [
+          {
+            ...ask,
+            'options': [
+              for (final value in ['none', '', '{"a": 1}']) {'value': value, 'said': 'The value $value', 'own': false},
+            ],
+          },
+        ],
+      },
+    );
+    await picks(tester, find.text('The value none'));
+    expect(given().single, {
+      ask['id']: ['none'],
     });
   });
 

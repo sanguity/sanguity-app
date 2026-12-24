@@ -131,6 +131,21 @@ void main() {
     expect([told().evaluate(), find.textContaining('Reading ').evaluate().length], [isEmpty, 1]);
   });
 
+  testWidgets("a stop is told though the engine couldn't be asked at first", (tester) async {
+    await openAdding(tester);
+    await tester.pickFile();
+    adding.says['GET jobs/1'] = FakeAdding.lost;
+    await openAgain(tester);
+    await tester.pumpAndSettle();
+    expect(told(), findsNothing);
+    adding.says
+      ..['GET jobs/1'] = 'failed.interrupted.job'
+      ..['GET jobs/1/review'] = 'failed.interrupted';
+    await tester.nextLook();
+    await tester.pumpAndSettle();
+    expect(find.text(interrupted), findsOneWidget);
+  });
+
   testWidgets('it says whose file it was, where there are several people', (tester) async {
     await openAdding(tester, names: ['Ben', 'Ada']);
     await tester.sends(['MyChart.zip']);

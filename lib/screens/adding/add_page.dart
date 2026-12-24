@@ -41,6 +41,7 @@ class _AddPageState extends State<AddPage> {
 
   final _place = SamePlace();
   final _cards = <String, GlobalKey>{}; // the questions', by id
+  final _why = GlobalKey(); // the engine's words over them
   Review? _drawn;
   String? _line; // as drawn
 
@@ -50,10 +51,10 @@ class _AddPageState extends State<AddPage> {
     super.dispose();
   }
 
-  /// To the first question that has no answer.
+  /// To the first question that has no answer, or else to what's wrong with them.
   void _goToOpen(Review it) {
-    final open = it.asks.where((ask) => ask.must && _one.pickOf(ask) == null).firstOrNull ?? it.asks.firstOrNull;
-    final card = _cards[open?.id]?.currentContext;
+    final open = it.asks.where((ask) => ask.must && _one.pickOf(ask) == null).firstOrNull;
+    final card = (_cards[open?.id] ?? _why).currentContext ?? _cards[it.asks.firstOrNull?.id]?.currentContext;
     if (card == null) return;
     unawaited(
       Scrollable.ensureVisible(
@@ -140,19 +141,22 @@ class _AddPageState extends State<AddPage> {
   );
 
   Widget _review(AddStep step) {
-    final it = _one.review;
+    final it = _one.review, isOther = it?.mark != _drawn?.mark;
     if (it != _drawn) {
       // What was answered changes what's over the cards too, and with many questions which of them are here
       if (_one.lastAnswered case final id? when _drawn != null) _place.keep(_cards, id);
       _drawn = it;
     }
     // It says why this isn't what they saw, or isn't added: nobody may miss it
-    if (_line != _one.line) {
+    if (_line != _one.line || isOther) {
       _line = _one.line;
       if (_line != null) WidgetsBinding.instance.addPostFrameCallback((_) => _place.hasClients ? _place.jumpTo(0) : null);
     }
     // (with questions, what's in the way stands at the button; else it's no answer of theirs that's missing)
-    final hasOpen = it != null && it.state == ReviewState.review && !it.canAdd && it.asks.any((ask) => ask.must);
+    final hasOpen =
+        it != null && it.state == ReviewState.review && !it.canAdd && (it.isReadAgain || it.asks.any((ask) => ask.must));
+    // Large letters leave no room there for a sentence besides both buttons: then it stands over the questions
+    final isShort = it?.said != null && MediaQuery.textScalerOf(context).scale(16) > 24;
     // What's on the screen now is what a tap adds
     if (it != null) WidgetsBinding.instance.addPostFrameCallback((_) => _one.drawn());
     return _page(
@@ -162,7 +166,7 @@ class _AddPageState extends State<AddPage> {
           const Waiting()
         else ...[
           if (_one.line case final line?) Semantics(liveRegion: true, child: Note(line)),
-          ReviewBody(_one, keyOf: (id) => _cards[id] ??= GlobalKey(), saysWhy: !hasOpen),
+          ReviewBody(_one, keyOf: (id) => _cards[id] ??= GlobalKey(), saysWhy: !hasOpen || isShort, why: _why),
         ],
       ],
       place: _place,
@@ -172,7 +176,7 @@ class _AddPageState extends State<AddPage> {
             TextButton(
               style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
               onPressed: () => _goToOpen(it),
-              child: Text(it.said ?? 'Pick an answer to go on', textAlign: TextAlign.center),
+              child: Text(isShort ? 'See what to change' : it.said ?? 'Pick an answer to go on', textAlign: TextAlign.center),
             ),
           FilledButton(
             onPressed: _one.takes ? () => unawaited(_one.save()) : null,

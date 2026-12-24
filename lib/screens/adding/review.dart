@@ -10,7 +10,7 @@ import 'asks.dart';
 
 /// What a file would bring, in the engine's words and order. Any of them can come out of the file: they're plain text here.
 class ReviewBody extends StatefulWidget {
-  const ReviewBody(this.one, {super.key, required this.keyOf, required this.saysWhy});
+  const ReviewBody(this.one, {super.key, required this.keyOf, required this.saysWhy, required this.why});
 
   /// Its review is there.
   final OneImport one;
@@ -20,6 +20,9 @@ class ReviewBody extends StatefulWidget {
 
   /// Whether the engine's words about it are said here.
   final bool saysWhy;
+
+  /// A key for those words.
+  final Key why;
 
   @override
   State<ReviewBody> createState() => _ReviewBodyState();
@@ -61,7 +64,7 @@ class _ReviewBodyState extends State<ReviewBody> {
             if (it.already case final already?) Text(already),
           ],
         ),
-        if (it.said case final said? when widget.saysWhy) Note(said),
+        if (it.said case final said? when widget.saysWhy) Note(said, key: widget.why),
         if (it.hasUnknown) const Note(cantAskSaid),
         for (final first in [true, false])
           for (final ask in it.asks)

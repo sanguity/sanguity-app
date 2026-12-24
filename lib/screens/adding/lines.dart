@@ -54,11 +54,15 @@ class _AddingLinesState extends State<AddingLines> {
     if (!_adding.copying) {
       _copies?.cancel();
       _copies = null;
-      if (_stopped && _adding.offered == null) widget.intake.tell(widget.profile, stoppedSaid);
       if (_saysCopying) setState(() => _saysCopying = _stopped = false);
     } else {
       _copies ??= Timer(_moment, () => setState(() => _saysCopying = true));
     }
+  }
+
+  Future<void> _stop() async {
+    final AddingLines(:intake, :profile) = widget; // the lock can take these tabs away meanwhile
+    if (await _adding.stop()) intake.tell(profile, stoppedSaid);
   }
 
   /// What a line says, whether that's read out as it comes, and its icon.
@@ -82,7 +86,7 @@ class _AddingLinesState extends State<AddingLines> {
             ? null
             : () {
                 setState(() => _stopped = true);
-                _adding.stop();
+                unawaited(_stop());
               },
       ),
     if (around.waiting case final files?)

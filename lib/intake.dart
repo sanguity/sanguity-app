@@ -7,7 +7,10 @@
 ///   - A look that failed is followed by another. Only after several in a row it's said that nobody knows.
 ///   - An answer that comes once the app was locked isn't shown: it's asked for again. Only the import's number is taken.
 ///   - Answers go to the engine one at a time, in the order they were given, and only while the app is open. Until the
-///     engine has them all nothing is added. What it says after the last one is what shows.
+///     engine has them all nothing is added. What it says after the last one is what shows. One that nobody knows of is
+///     looked for in the next review, and it's said if it isn't there.
+///   - A review that changed by anything but their own answer takes no answers for that moment either, and says that it
+///     changed until the next one comes.
 ///   - While a file is read there's a note of it on the phone, for the next opening to say that the app stopped meanwhile. It
 ///     has numbers only, as it can be read by anyone who gets at the app's folder.
 library;
@@ -105,9 +108,12 @@ class OneImport extends ChangeNotifier {
   bool _stopping = false, _wasStopped = false, _discarding = false;
   bool _sending = false; // to be added
   bool _unsure = false; // whether it was added
-  bool _held = false; // the review takes no tap yet
+  bool _held = false; // the review isn't added yet
+  bool _waits = false; // nor takes answers, as it's another one by something else than an answer
+  int _openedAt = 0; // which opening of the lock the review is from
   bool _shows = false;
   final _given = <String, Object?>{}; // answers by question that the engine may not have yet, the first one first
+  final _unheard = <String, (Object?, String)>{}; // those nobody knows of, and what's said if the next review hasn't them
   final _wrong = <String, String>{}; // why one wasn't taken
   bool _answering = false;
   bool _isOurs = false; // the next review can be another one because of what was answered or sent here
@@ -161,7 +167,9 @@ class OneImport extends ChangeNotifier {
   bool get takes => canAnswer && _review!.canAdd && !_review!.hasUnknown && !_held && !_answering && _given.isEmpty;
 
   /// Whether its questions take an answer.
-  bool get canAnswer =>
+  bool get canAnswer => _canSend && !_waits;
+
+  bool get _canSend =>
       step == AddStep.review && _review != null && _broken == null && !_sending && !_discarding && !_stopping && _in._isOpen;
 
   /// What's picked there, whether or not the engine has it yet.
@@ -211,7 +219,10 @@ class OneImport extends ChangeNotifier {
   Future<void> again() async {
     final job = _job;
     if (job == null || _ended != null || _sending || _answering || _disposed || !_in._isOpen) return;
-    if (!canAnswer || _given.isEmpty) await _look(job);
+    // (what waited behind the lock goes to a review that's from after it)
+    if (!_canSend || _given.isEmpty || _openedAt != _in._opened) {
+      if (!await _look(job)) return;
+    }
     if (_given.isNotEmpty) await _sendAnswers();
   }
 
@@ -251,7 +262,10 @@ class OneImport extends ChangeNotifier {
     final before = _review;
     isOurs |= _isOurs;
     _isOurs = false;
+    if (now.state == ReviewState.review && _saysLost(now)) isOurs = false;
     if (!isOurs) _lastAnswered = null;
+    final isSameOpening = _openedAt == _in._opened;
+    _openedAt = _in._opened;
     _broken = null;
     _failed = 0;
     _unsure = false;
@@ -261,8 +275,10 @@ class OneImport extends ChangeNotifier {
       _hasLabs = now.groups.any((group) => group.name == _labs);
       if (sent != null) line ??= now.mark == sent ? sentSaid ?? notAddedSaid : isOurs ? null : changedSaid; // it wasn't added
       if (now.mark != before?.mark) {
-        _line = line ?? (before?.state == ReviewState.review && !isOurs ? changedSaid : null);
+        final wasRead = !_waits; // else what it said stays
+        _line = line ?? (before?.state != ReviewState.review ? null : !isOurs ? changedSaid : wasRead ? null : _line);
         _held = before != null || !_isRead;
+        _waits = _held && (_waits || !isOurs || sent != null || !isSameOpening);
         _hold?.cancel();
       } else if (line != null) {
         _line = line;
@@ -275,6 +291,7 @@ class OneImport extends ChangeNotifier {
     }
     if (now.state != ReviewState.review) {
       _given.clear();
+      _unheard.clear();
       _wrong.clear();
     }
     _review = now;
@@ -285,6 +302,20 @@ class OneImport extends ChangeNotifier {
     }
     _tell();
     if (now.state == ReviewState.saved && before?.state != ReviewState.saved) _in._saved(this);
+  }
+
+  /// Whether an answer that nobody knew of isn't in this review. It's said at its question.
+  bool _saysLost(Review now) {
+    var isOne = false;
+    for (final MapEntry(key: ask, value: (value, said)) in _unheard.entries) {
+      if (_given.containsKey(ask) && !identical(_given[ask], value)) continue; // there's a newer one
+      final has = now.asks.where((it) => it.id == ask).firstOrNull;
+      if (has != null && _isSame(has.picked, value)) continue;
+      isOne = true;
+      _wrong[ask] = said;
+    }
+    _unheard.clear();
+    return isOne;
   }
 
   void _end(String said) {
@@ -301,7 +332,7 @@ class OneImport extends ChangeNotifier {
   void drawn() {
     if (!_held || (_hold?.isActive ?? false)) return;
     _hold = Timer(justNow, () {
-      _held = false;
+      _held = _waits = false;
       _tell();
     });
   }
@@ -350,7 +381,6 @@ class OneImport extends ChangeNotifier {
     _given[ask.id] = value;
     _lastAnswered = ask.id;
     _wrong.remove(ask.id);
-    _line = null;
     _tell();
     unawaited(_sendAnswers());
   }
@@ -358,13 +388,7 @@ class OneImport extends ChangeNotifier {
   Future<void> _sendAnswers() async {
     if (_answering) return;
     _answering = true;
-    var looks = false; // whether the engine has to be asked what holds
-    while (canAnswer && (_given.isNotEmpty || looks)) {
-      if (_given.isEmpty) {
-        looks = false;
-        await _look(_job!);
-        continue;
-      }
+    while (_canSend && _given.isNotEmpty) {
       final MapEntry(key: ask, :value) = _given.entries.first;
       final mine = ++_asked, opened = _in._opened;
       _next?.cancel();
@@ -377,27 +401,27 @@ class OneImport extends ChangeNotifier {
       }
       if (_disposed) return;
       final isStill = _isStill(mine, opened);
-      if (isStill && failure != null) {
-        _isOurs = !failure.refused; // it may have been kept
-        final isKnown = await _look(_job!);
-        if (_disposed) return;
-        if (!isKnown) break; // it's sent again with the others, at the next look
-      }
-      if (_given.containsKey(ask) && identical(_given[ask], value)) {
-        _given.remove(ask);
-        if (isStill && failure != null && step == AddStep.review) {
-          final has = _review!.asks.where((it) => it.id == ask).firstOrNull;
-          if (failure.refused) {
-            _wrong[ask] = failure.said;
-          } else if (has != null && !_isSame(has.picked, value)) {
-            _wrong[ask] = failure.said == brokeSaid ? notAnsweredSaid : failure.said;
+      if (now == null || !isStill) {
+        final isRefused = failure?.refused ?? false;
+        if (!isRefused) {
+          _isOurs = true; // it can have been kept
+          _unheard[ask] = (value, failure == null || failure.said == brokeSaid ? notAnsweredSaid : failure.said);
+        }
+        if (isStill) {
+          final isKnown = await _look(_job!);
+          if (_disposed) return;
+          if (!isKnown) {
+            _unheard.remove(ask);
+            break; // it's sent again with the others, at the next look
           }
         }
+        if (isRefused && step == AddStep.review && (!_given.containsKey(ask) || identical(_given[ask], value))) {
+          _wrong[ask] = failure!.said;
+        }
       }
-      if (!isStill) {
-        _isOurs = looks = true; // it can have been kept, and what it says now isn't known
-      } else if (now != null) {
-        looks = false;
+      if (_given.containsKey(ask) && identical(_given[ask], value)) _given.remove(ask);
+      if (!isStill) break; // what it says now isn't known
+      if (now != null) {
         _put(now, isOurs: true);
       } else {
         _tell();
@@ -405,7 +429,7 @@ class OneImport extends ChangeNotifier {
     }
     _answering = false;
     _tell();
-    if (looks) unawaited(again());
+    if (_openedAt != _in._opened) unawaited(again()); // locked meanwhile
   }
 
   static bool _isSame(Object? one, Object? other) =>
@@ -666,8 +690,9 @@ class Intake extends ChangeNotifier {
   void left(OneImport one) {
     one._shows = false;
     if (!one.isOver || !_all.contains(one)) return;
-    // "Nothing new" would wait at the engine for ever, and nobody can add it
-    if (one.step == AddStep.nothing && one._job != null && !one.wasStopped) one._imports.discard(one._job!).ignore();
+    // "Nothing new" would wait at the engine for ever, and nobody can add it. One that was discarded there, as a stop does,
+    // has no headline
+    if (one.step == AddStep.nothing && one._review?.headline != null) one._imports.discard(one._job!).ignore();
     _remove(one);
   }
 
@@ -828,7 +853,11 @@ class Intake extends ChangeNotifier {
           if (job.state == 'failed') said = (await imports.review(id)).said;
         }
       } catch (error) {
-        if (!Failure(error).refused) continue; // the next opening asks again
+        if (!Failure(error).refused) {
+          if (_disposed || engine != _engine) return;
+          _recoverLater(engine);
+          continue;
+        }
       }
       if (_disposed || engine != _engine || !_before.contains(noted)) return;
       switch (job?.state) {

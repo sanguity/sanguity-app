@@ -397,6 +397,21 @@ void main() {
       expect(find.text(stoppedSaid), findsOneWidget);
     });
 
+    testWidgets('one the engine has as "Nothing new" by then is thrown away as any other, else it would wait there', (
+      tester,
+    ) async {
+      await openAdding(tester, says: FakeAdding({'POST jobs/1/discard': 'mychart.discard'}));
+      await tester.pickFile();
+      adding.says
+        ..['GET jobs/1/review'] = 'mychart.again'
+        ..['POST stop'] = (200, {'stopped': false});
+      await tester.pushes('Stop');
+      await tester.pumpAndSettle();
+      await tester.pushes('Close');
+      await tester.pumpAndSettle();
+      expect(adding.all('POST jobs/1/discard'), hasLength(1));
+    });
+
     testWidgets("what is being saved can't be stopped any more", (tester) async {
       await openAdding(tester);
       await tester.pickFile();
@@ -464,6 +479,37 @@ void main() {
       expect(find.text('Copying…'), findsNothing);
       expect(find.text(stoppedSaid), findsOneWidget);
       await tester.pushes('OK');
+      expect(find.text(stoppedSaid), findsNothing);
+    });
+
+    testWidgets('stopped as it was done: the file is read, and nobody says it was stopped', (tester) async {
+      await openAdding(tester);
+      world.adding = Completer();
+      await tester.pickFile();
+      world.copying.value = true;
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pump();
+      await tester.pushes('Stop');
+      world.copying.value = false; // the phone says this first
+      await tester.moves();
+      expect(find.text(stoppedSaid), findsNothing);
+      world.adding!.complete();
+      await tester.moves();
+      expect(find.text('Reading MyChart.zip'), findsOneWidget);
+      await tester.back();
+      expect(find.text(stoppedSaid), findsNothing);
+    });
+
+    testWidgets('one from another app, stopped as it was done: the same', (tester) async {
+      await openAdding(tester);
+      world.copying.value = true;
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pump();
+      await tester.pushes('Stop');
+      world.copying.value = false;
+      world.send(['ada.pdf']);
+      await tester.moves();
+      expect(find.text("Add to Ben's records?"), findsOneWidget);
       expect(find.text(stoppedSaid), findsNothing);
     });
 
@@ -650,6 +696,24 @@ void main() {
         final semantics = tester.ensureSemantics();
         expect(tester.getSemantics(find.text(said)), isSemantics(isLiveRegion: true));
         semantics.dispose();
+      }
+    });
+
+    testWidgets('one that changes again under the same words is shown from its top again', (tester) async {
+      tester.view.physicalSize = const Size(1080, 1920);
+      addTearDown(tester.view.reset);
+      await openAdding(tester);
+      await tester.toReview('export.review');
+      for (final (mark, review) in [('one', 'mychart.review'), ('two', 'mychart.review')]) {
+        await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -3000));
+        await tester.pumpAndSettle();
+        asker.answer = null;
+        await tester.awayFor(const Duration(hours: 1));
+        adding.says['GET jobs/1/review'] = but(review, {'mark': mark});
+        asker.answer = Asked.yes;
+        await tester.tap(find.text('Unlock'));
+        await tester.moves();
+        expect(find.text(changedSaid).hitTestable(), findsOneWidget, reason: mark);
       }
     });
 

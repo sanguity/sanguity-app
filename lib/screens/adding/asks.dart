@@ -116,7 +116,7 @@ class _Options extends StatelessWidget {
               subtitle: own(option),
             ),
           CheckboxListTile(
-            key: const ValueKey('none'),
+            key: const ValueKey(0), // the options' are text, and can be any
             controlAffinity: ListTileControlAffinity.leading,
             value: ticked?.isEmpty ?? false,
             onChanged: can ? (on) => one.answer(ask, on! || !ask.must ? const <String>[] : null) : null,
