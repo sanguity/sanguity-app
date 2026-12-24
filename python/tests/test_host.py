@@ -75,6 +75,9 @@ class Engine:
     def forget(self):
         self.forgot = getattr(self, "forgot", 0) + 1
 
+    def read_words(self, read):
+        self.reads = read
+
 
 class InProcess(unittest.TestCase):
     def host(self, load, port=1):

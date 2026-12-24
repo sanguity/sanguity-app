@@ -158,7 +158,8 @@ class Reading(unittest.TestCase):
         open(wait, "w").close()
         job = phone.add(ben, {"labs.csv": LABS})
         self.being_read(phone, before)   # else the page could have the first turn
-        status, said = phone.ask("GET", page)
+        # (a page itself: how many there are may be known already, from reading its words)
+        status, said = phone.ask("GET", f"{page}/1?width=400")
         self.assertEqual((status, said), (409, {"detail": "A file is being read. Try again when it's done.", "busy": True}))
         os.remove(wait)
         self.assertEqual(phone.settled(job)["state"], "review")
