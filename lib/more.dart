@@ -160,14 +160,32 @@ class ChangeRows {
       ChangeRows._([...rows, ...more.rows], next: more.next, said: said, unread: unread ?? more.unread);
 }
 
+/// An allergy or a condition, and its day if there's one.
+typedef NamedOne = ({String name, When? day});
+
 /// What's kept of the person that the app has no page for.
 class AlsoSaved {
-  AlsoSaved(Json it)
+  AlsoSaved(Json it) : this._(it, allergies: _named(it['allergies']), conditions: _named(it['conditions']));
+  AlsoSaved._(Json it, {required this.allergies, required this.conditions})
     : said = orNone(it, 'said'),
-      kinds = readAll(it['kinds'], (one) => one['said'] as String),
+      kinds = readAll(it['kinds'], (one) => (kind: one['kind'] as String, said: one['said'] as String))
+          .where((one) => one.kind != 'problems' || allergies == null || conditions == null)
+          .map((one) => one.said)
+          .toList(),
       unread = orNone(it, 'unread');
   final String? said, unread;
+
+  /// All of each, by name; null: the engine doesn't say, and then they're only among the [kinds].
+  final List<NamedOne>? allergies, conditions;
+
+  /// How many there are of each other kind, in words.
   final List<String> kinds;
+
+  bool get hasNames => allergies != null && conditions != null;
+  bool get isEmpty => kinds.isEmpty && (allergies ?? const []).isEmpty && (conditions ?? const []).isEmpty;
+
+  static List<NamedOne>? _named(Object? list) =>
+      list == null ? null : readAll(list, (one) => (name: one['name'] as String, day: When.of(one['day'])));
 }
 
 /// The file an export made, under the app's folder for passing files; and what couldn't be read, so isn't in it.

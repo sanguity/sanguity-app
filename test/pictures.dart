@@ -188,7 +188,7 @@ void main() {
   Future<void> addedFiles(WidgetTester tester, Map<String, Object> says) async {
     await add.openAdding(tester, says: FakeAdding(says));
     await tap(tester, 'More');
-    await tap(tester, 'Added files');
+    await tap(tester, 'What you added');
   }
 
   final office = idOf('clinic.list', 'Office visit');
@@ -571,6 +571,7 @@ void main() {
       });
       await tap(tester, 'Epic MyChart export');
       await tap(tester, 'Undo');
+      await tester.pump(const Duration(seconds: 1)); // the question takes a tap only then
       await tap(tester, 'Undo');
     },
     'damaged': (tester) => addedFiles(tester, {

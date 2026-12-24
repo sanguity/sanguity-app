@@ -245,7 +245,6 @@ class _MedPageBodyState extends State<MedPageBody> {
         title: 'Remove ${med.name}?',
         about: own.asks!,
         yes: 'Remove',
-        no: 'Keep it',
       );
       if (!sure || !mounted) return;
       setState(() => _isRemoving = true);

@@ -12,8 +12,10 @@ import '../../opening.dart' show Profile;
 import '../../records.dart';
 import '../../shown.dart';
 import '../frame.dart';
+import '../labs/value.dart';
 import '../page.dart';
 import '../records_around.dart';
+import '../whole.dart';
 import 'card.dart';
 import 'correct.dart';
 import 'record_line.dart';
@@ -281,7 +283,8 @@ class _Head extends StatelessWidget {
         Text(it.kindSaid, style: small),
         Text(start),
         if (it.end case final end?) Text('Until ${end.said(context)}'),
-        if (it.under.isNotEmpty && it.under != it.kindSaid) Text(it.under, style: small),
+        if (it.flagged case (:final flag, :final said)?) FlagWord(flag, said),
+        if (it.under.isNotEmpty && it.under != it.kindSaid) Whole(it.under, style: small),
       ],
     );
   }
@@ -314,7 +317,7 @@ class _Done extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        isNews ? Said(said) : Text(said),
+        isNews ? Said(said) : Whole(said),
         if (more case final more?) Text(more, style: Theme.of(context).textTheme.bodySmall),
         Align(
           alignment: AlignmentDirectional.centerEnd,
@@ -339,7 +342,7 @@ class _Possible extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
       children: [
-        Text(match.said),
+        Whole(match.said),
         if (match.day case final day?) Text(day.said(context), style: Theme.of(context).textTheme.bodySmall),
         Wrap(
           spacing: 8,

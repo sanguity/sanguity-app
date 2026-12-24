@@ -121,7 +121,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
                   Choices(
                     'kinds of documents',
                     of: {
-                      _all: 'Everything',
+                      _all: 'All',
                       for (final it in _list.kinds) it.kind: now == null ? it.said : '${it.said} ${it.n}',
                     },
                     chosen: _list.kind ?? _all,
@@ -133,7 +133,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
                 (final now?, _) => [
                   if (now.noneSaid case final said?) _one(Said(said)),
                   if (now.rows.isEmpty && !isWhole)
-                    _one(OutlinedButton(onPressed: _look, child: const Text('Show everything'))),
+                    _one(OutlinedButton(onPressed: _look, child: const Text('Show all'))),
                   if (now.rows.isNotEmpty)
                     LongGroup(
                       padding: const EdgeInsets.symmetric(vertical: 4),

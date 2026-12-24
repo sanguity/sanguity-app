@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/lock/lock.dart' show Asked;
 import 'package:sanguity_app/screens/frame.dart';
+import 'package:sanguity_app/screens/labs/value.dart';
 import 'package:sanguity_app/typed_number.dart';
 import 'package:sanguity_app/typing.dart';
 
@@ -290,6 +291,8 @@ void main() {
     await tester.hemoglobin();
     await tester.readBack();
     expect(find.textContaining("is here already, so it won't be saved again"), findsOneWidget);
+    // Nothing would be saved, so nothing says "Save"
+    expect([there('Save'), tester.takes('Done')], [false, true]);
     typing.next['read'] = [];
     await tester.on('Yes, save it again');
     expect(last('read'), recordedTyping['ben.here.again']!['body']);
@@ -297,6 +300,40 @@ void main() {
     await tester.on('Save 1 result');
     expect(last('save'), recordedTyping['ben.here.again.saved']!['body']);
     expect(there('Saved'), isTrue);
+  });
+
+  testWidgets("Done, where all of it is here already, closes the page and saves nothing", (tester) async {
+    await openTyping(tester);
+    typing.next['read'] = [for (var i = 0; i < 9; i++) 'ben.here'];
+    await tester.toType('Lab results');
+    await tester.hemoglobin();
+    await tester.readBack();
+    await tester.on('Done');
+    expect([there('What will be saved'), find.byType(AlertDialog).evaluate()], [false, isEmpty]);
+    expect(typing.all('save'), isEmpty);
+    expect(note().existsSync(), isFalse);
+  });
+
+  testWidgets('a result outside its range has its sign and word where it is read back, from an engine that tells', (
+    tester,
+  ) async {
+    recordedTyping['ben.flagged'] = {
+      'status': 200,
+      'answer': {
+        ...recordedTyping['ben.here.again']!['answer'] as Map,
+        'flags': [
+          null,
+          {'flag': 'low', 'flag_said': 'Low'},
+        ],
+      },
+    };
+    addTearDown(() => recordedTyping.remove('ben.flagged'));
+    await openTyping(tester);
+    typing.next['read'] = [for (var i = 0; i < 9; i++) 'ben.flagged'];
+    await tester.toType('Lab results');
+    await tester.hemoglobin();
+    await tester.readBack();
+    expect(tester.widget<FlagWord>(find.byType(FlagWord)).said, 'Low');
   });
 
   testWidgets('an answer that got lost: the same is sent again with its key, and is one import', (tester) async {

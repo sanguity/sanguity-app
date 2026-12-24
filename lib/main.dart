@@ -41,6 +41,7 @@ import 'screens/more_screen.dart';
 import 'screens/no_key_screen.dart';
 import 'screens/overview_screen.dart';
 import 'screens/page.dart';
+import 'screens/question.dart';
 import 'screens/records_around.dart';
 import 'screens/replace_page.dart';
 import 'screens/restore_screen.dart';
@@ -245,20 +246,8 @@ class _SanguityAppState extends State<SanguityApp> {
         showDialog<void>(
           context: _pages.navigator!.context,
           routeSettings: OpenPages.told,
-          builder: (context) => AlertDialog(
-            scrollable: true,
-            content: Text(damaged),
-            actions: [
-              TextButton(
-                onPressed: () {
-                  Navigator.pop(context);
-                  _saveWhatCan(context);
-                },
-                child: const Text(saveWhatCanSaid),
-              ),
-              TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK')),
-            ],
-          ),
+          builder: (context) =>
+              Notice(about: Text(damaged), does: saveWhatCanSaid, then: () => _saveWhatCan(context)),
         ),
       );
     }
@@ -353,12 +342,7 @@ class _SanguityAppState extends State<SanguityApp> {
     unawaited(
       showDialog<void>(
         context: _pages.navigator!.context,
-        builder: (context) => AlertDialog(
-          scrollable: true,
-          title: Text(what),
-          content: Text(how),
-          actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
-        ),
+        builder: (_) => Notice(title: what, about: Text(how)),
       ),
     );
   }
@@ -522,7 +506,12 @@ class _SanguityAppState extends State<SanguityApp> {
                 place: _place,
                 lock: widget.lock,
                 profile: profile,
-                also: AlsoSavedPart(more: More(_opening.engine!, profile.id), lock: widget.lock, changes: _changes),
+                around: (list) => AlsoSavedPart(
+                  more: More(_opening.engine!, profile.id),
+                  lock: widget.lock,
+                  changes: _changes,
+                  list: list,
+                ),
                 added: AddedFiles(
                   engine: _opening.engine!,
                   profile: profile,
@@ -563,11 +552,7 @@ class _SanguityAppState extends State<SanguityApp> {
   Future<void> _say(String said) => showDialog<void>(
     context: _pages.navigator!.context,
     routeSettings: OpenPages.told,
-    builder: (context) => AlertDialog(
-      scrollable: true,
-      content: Text(said),
-      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
-    ),
+    builder: (_) => Notice(about: Text(said)),
   );
 
   /// To the page that saves what can be read, of whomever [context]'s page is about, or else the tabs, or of [of].

@@ -87,6 +87,7 @@ class Review {
       from = When.of(it['from']),
       to = When.of(it['to']),
       headline = it['headline'] as String?,
+      left = it['left'] as String?,
       already = it['already'] as String?,
       groups = readAll(
         it['groups'],
@@ -123,6 +124,9 @@ class Review {
   final String title;
   final When? from, to;
   final String? headline, already, later, button, said;
+
+  /// That some of it can't be added, and how much: for the top, as what's said of each is under the records.
+  final String? left;
 
   /// What undoing it leaves, once it's saved.
   final String? stays;
@@ -171,6 +175,7 @@ class Added {
     : id = it['id'] as int,
       at = it['at'] as int,
       label = it['name'] as String? ?? it['label'] as String,
+      file = it['file'] as String?,
       job = it['job'] as int?,
       canUndo = it['can_undo'] as bool,
       note = it['note'] as String?,
@@ -183,7 +188,13 @@ class Added {
 
   /// In seconds since 1970, as [undoneAt]. With the [id] it says which one is meant.
   final int at;
+
+  /// What kind of thing it was.
   final String label;
+
+  /// The file's own name; null where it was no file, and from an engine that doesn't tell.
+  final String? file;
+  String get title => file ?? label;
   final int? job;
   final bool canUndo;
 

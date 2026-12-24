@@ -164,7 +164,7 @@ class _RestoreScreenState extends State<RestoreScreen> {
   Widget _filePage() {
     if (_bringing) return const StepPage(title: _bringingSaid, live: true, hasBack: false, children: []);
     return StepPage(
-      title: 'Bring back your records',
+      title: 'Bring back a backup',
       back: _back,
       children: [
         // Back would be no way out of a copy that stalls: Android still counts the file as being picked, and takes no other

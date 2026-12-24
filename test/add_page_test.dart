@@ -5,9 +5,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/imports.dart' show cantAskSaid;
 import 'package:sanguity_app/intake.dart';
+import 'package:sanguity_app/icon.dart';
 import 'package:sanguity_app/lock/lock.dart';
+import 'package:sanguity_app/lucide.dart';
 import 'package:sanguity_app/phone/phone.dart';
 import 'package:sanguity_app/screens/labs/labs_screen.dart';
+import 'package:sanguity_app/screens/more/also.dart' show noAllergyPageSaid;
+import 'package:sanguity_app/screens/page.dart' show Group;
 
 import 'adding_app.dart';
 import 'fake_adding.dart';
@@ -344,7 +348,7 @@ void main() {
     await tester.later();
     await tester.pushes("Don't add");
     adding.says['GET jobs?state=preview'] = 'mychart.jobs.waiting';
-    await tester.pushes('Throw away');
+    await tester.pushes('Stop adding');
     await tester.awayFor(const Duration(hours: 1));
     await tester.moves();
     expect(find.textContaining('Ready to check'), findsNothing);
@@ -375,7 +379,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(adding.all('POST stop').single.body, {'job': 1});
       expect(find.text(stoppedSaid), findsOneWidget);
-      expect(find.text('Pick another file'), findsOneWidget);
+      expect(find.text('Choose another file'), findsOneWidget);
       await tester.pushes('Close');
       await tester.pumpAndSettle();
       expect(find.textContaining('MyChart.zip'), findsNothing);
@@ -545,11 +549,18 @@ void main() {
     expect(filesAreThere(), isFalse);
     world.toAdd = ['other.csv'];
     adding.says['POST phone/add'] = (202, {'id': 1});
-    await tester.pushes('Pick another file');
+    await tester.pushes('Choose another file');
     expect(find.text('Reading other.csv'), findsOneWidget);
   });
 
   group('the review', () {
+    testWidgets("how much can't be added is said at the top, over the records", (tester) async {
+      const left = "3 things can't be added. See below.";
+      await openAdding(tester);
+      await tester.toReview(but('mychart.review', {'left': left}));
+      expect(tester.getTopLeft(find.text(left)).dy, lessThan(tester.getTopLeft(find.text('Lab results')).dy));
+    });
+
     testWidgets('its groups open and close, with rows, days and what is left out', (tester) async {
       await openAdding(tester);
       await tester.toReview();
@@ -573,6 +584,15 @@ void main() {
       expect(tester.getTopLeft(find.text(said)).dy, lessThan(tester.getTopLeft(find.text('Lab results')).dy));
       expect(find.text('Noticed while reading these files'), findsNothing);
       expect(find.text('Saved, but not shown in this version: 1 claim and 1 journal entry'), findsOneWidget);
+    });
+
+    testWidgets('an allergy has the sign, and that the app has no page for it, though its card is closed', (tester) async {
+      await openAdding(tester);
+      await tester.toReview('export.review');
+      final card = find.ancestor(of: find.text(noAllergyPageSaid), matching: find.byType(Group));
+      expect(find.descendant(of: card, matching: find.text('Allergies')), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.byWidgetPredicate((it) => it is LucideIcon && it.icon == Lucide.triangleAlert)), findsOneWidget);
+      expect(find.text('Penicillin'), findsNothing);
     });
 
     testWidgets('a day that has yet to come is told in words, and what is here already', (tester) async {
@@ -758,12 +778,12 @@ void main() {
       }
     });
 
-    testWidgets("a \"Throw away\" that's refused: how it is now is asked, and it isn't gone", (tester) async {
+    testWidgets("a \"Stop adding\" that's refused: how it is now is asked, and it isn't gone", (tester) async {
       await openAdding(tester, says: FakeAdding({'POST jobs/1/discard': (409, {'detail': 'Not now.'})}));
       await tester.toReview();
       final asked = adding.all('GET jobs/1/review').length;
       await tester.pushes("Don't add");
-      await tester.pushes('Throw away');
+      await tester.pushes('Stop adding');
       expect(adding.all('GET jobs/1/review').length, asked + 1);
       expect([find.text('Not now.').evaluate().length, find.text('Add 20 records').evaluate().length], [1, 1]);
     });
@@ -792,7 +812,7 @@ void main() {
       await tester.toReview();
       final late = adding.holds['POST jobs/1/discard'] = Completer();
       await tester.pushes("Don't add");
-      await tester.pushes('Throw away');
+      await tester.pushes('Stop adding');
       world.send(['ada.pdf']);
       await tester.moves();
       expect(find.text("Add to Ben's records?"), findsOneWidget);
@@ -807,7 +827,7 @@ void main() {
       await tester.toReview();
       final late = adding.holds['POST jobs/1/discard'] = Completer();
       await tester.pushes("Don't add");
-      await tester.pushes('Throw away');
+      await tester.pushes('Stop adding');
       await tester.tap(find.byTooltip('Back'));
       await tester.moves();
       await tester.tap(find.byTooltip('Add records'));
@@ -860,11 +880,11 @@ void main() {
       await openAdding(tester, says: FakeAdding({'POST jobs/1/discard': 'mychart.discard'}));
       await tester.toReview();
       await tester.pushes("Don't add");
-      expect(find.text('Throw this away?'), findsOneWidget);
-      await tester.pushes('Keep it');
+      expect(find.text('Stop adding this?'), findsOneWidget);
+      await tester.pushes('Cancel');
       expect(adding.all('POST jobs/1/discard'), isEmpty);
       await tester.pushes("Don't add");
-      await tester.pushes('Throw away');
+      await tester.pushes('Stop adding');
       await tester.pumpAndSettle();
       expect(adding.all('POST jobs/1/discard'), hasLength(1));
       expect(find.text('There are no records here yet'), findsOneWidget);
@@ -879,7 +899,7 @@ void main() {
         await openAdding(tester, says: FakeAdding({'POST jobs/1/discard': 'mychart.discard'}));
         await tester.toReview(book);
         expect(find.text(said), findsOneWidget);
-        expect(find.text('Pick another file'), findsOneWidget);
+        expect(find.text('Choose another file'), findsOneWidget);
         await tester.pushes('Close');
         await tester.pumpAndSettle();
         expect(find.textContaining('MyChart.zip'), findsNothing);
@@ -895,7 +915,7 @@ void main() {
       Future<void> leaves() async {
         expect([for (final said in [its['headline'], its['said']]) find.text(said as String).evaluate().length], [1, 1]);
         expect([find.text('Add').evaluate(), find.text("Don't add").evaluate()], [isEmpty, isEmpty]);
-        expect([isOn(tester, 'Pick another file'), isOn(tester, 'Close')], [true, true]);
+        expect([isOn(tester, 'Choose another file'), isOn(tester, 'Close')], [true, true]);
         await tester.pushes('Close');
         await tester.pumpAndSettle();
         expect(find.textContaining('MyChart.zip'), findsNothing);

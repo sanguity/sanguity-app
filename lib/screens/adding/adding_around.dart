@@ -16,6 +16,7 @@ import '../../scanning.dart';
 import '../../typing.dart' show LostTyping, savedSaid;
 import '../frame.dart';
 import '../pages_screen.dart';
+import '../question.dart';
 import '../typing/type_form.dart' show TypeKit;
 import '../typing/type_labs_screen.dart';
 import '../typing/type_med_screen.dart';
@@ -73,7 +74,10 @@ class AddingAround extends StatefulWidget {
   /// The frame.
   final Widget child;
 
-  static AddingAroundState of(BuildContext context) => context.findAncestorStateOfType<AddingAroundState>()!;
+  static AddingAroundState of(BuildContext context) => maybeOf(context)!;
+
+  /// null: a page by itself, as in a test.
+  static AddingAroundState? maybeOf(BuildContext context) => context.findAncestorStateOfType<AddingAroundState>();
 
   @override
   State<AddingAround> createState() => AddingAroundState();
@@ -157,29 +161,22 @@ class AddingAroundState extends State<AddingAround> {
     }
   }
 
-  /// A notice, and what was tapped in it. [closed]: the person closed it, and not the app, as for a reminder they tapped: then
-  /// they may not have read it.
-  Future<({bool closed, T? answer})> _tell<T>(WidgetBuilder dialog) async {
+  /// A notice. Whether the person closed it, and not the app, as for a reminder they tapped: then they may not have read it.
+  Future<bool> _tell(WidgetBuilder dialog) async {
     var closed = false;
-    final answer = await showDialog<T>(
+    await showDialog<void>(
       context: context,
       routeSettings: OpenPages.told,
-      builder: (context) => PopScope<T>(
+      builder: (context) => PopScope<void>(
         onPopInvokedWithResult: (didPop, _) => closed |= didPop,
         child: Builder(builder: dialog),
       ),
     );
-    return (closed: closed, answer: answer);
+    return closed;
   }
 
   /// Whether the person closed it.
-  Future<bool> _say(String said) async => (await _tell<void>(
-    (context) => AlertDialog(
-      scrollable: true,
-      content: Text(said),
-      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
-    ),
-  )).closed;
+  Future<bool> _say(String said) => _tell((_) => Notice(about: Text(said)));
 
   /// What was being typed as the app ended.
   Future<void> _sayLost(LostTyping it) async {
@@ -195,22 +192,20 @@ class AddingAroundState extends State<AddingAround> {
 
   Future<void> _sayCutShort(CutShort it) async {
     final said = it.said, whose = widget.profiles.length > 1 ? ', for ${it.profile.name}' : '';
-    final (:closed, answer: again) = await _tell<bool>(
-      (context) => AlertDialog(
-        scrollable: true,
-        title: it.title == null || said == null ? null : Text('${it.title!}$whose'),
-        content: Text(
+    var again = false;
+    final closed = await _tell(
+      (_) => Notice(
+        title: it.title == null || said == null ? null : '${it.title!}$whose',
+        about: Text(
           said ??
               'Sanguity stopped while it was reading ${it.title ?? 'a file'}${whose.replaceFirst(',', '')}. Nothing was saved.',
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Pick it again')),
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('OK')),
-        ],
+        does: 'Pick it again',
+        then: () => again = true,
       ),
     );
     if (closed) _intake.saidCutShort(it);
-    if (again != true || !mounted) return;
+    if (!again || !mounted) return;
     _show(it.profile);
     pick(it.profile);
   }

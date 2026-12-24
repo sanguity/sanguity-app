@@ -88,7 +88,7 @@ class _ExportPageState extends State<ExportPage> {
       FilledButton(
         // (not before they've read who can read the file, or that it can't be said)
         onPressed: _page.now == null && _page.broken == null ? null : () => unawaited(_export.make()),
-        child: const Text('Export everything'),
+        child: RoomyWords("Export ${widget.profile.name}'s records"),
       ),
     ],
     ExportStep.making => [

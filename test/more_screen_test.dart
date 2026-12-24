@@ -34,7 +34,7 @@ void main() {
             place: place,
             lock: lock,
             profile: const Profile(1, 'Ben'),
-            also: const Text('What is also saved'),
+            around: (list) => list,
             added: const Text('What was added'),
             backup: const Text('The part about backups'),
             about: const Text('The page about the app'),
@@ -63,7 +63,7 @@ void main() {
 
   testWidgets('the list: each opens its page', (tester) async {
     for (final (said, has) in [
-      ('Added files', 'What was added'),
+      ('What you added', 'What was added'),
       ('Backups', 'The part about backups'),
       ('Lock', 'Lock again after'),
       ('About Sanguity', 'The page about the app'),
@@ -80,10 +80,9 @@ void main() {
     await show(tester, page: null);
     double top(String said) => tester.getTopLeft(find.text(said)).dy;
     const all = [
-      'Documents', 'Added files', 'Ben', 'Changes you made', 'Export', 'Backups', 'Lock', 'About Sanguity', //
-      'What is also saved',
+      'Documents', 'What you added', "Ben's profile", 'Changes you made', 'Export', 'Backups', 'Lock', 'About Sanguity',
     ];
-    expect(find.byType(ListTile), findsNWidgets(all.length - 1));
+    expect(find.byType(ListTile), findsNWidgets(all.length));
     expect([...all]..sort((a, b) => top(a).compareTo(top(b))), all);
   });
 
@@ -138,7 +137,7 @@ void main() {
     expect([shown(tester), lock.after], [minute, minute]);
   });
 
-  everyoneCanUse('More', last: 'What is also saved', show: (tester) => show(tester, page: null));
+  everyoneCanUse('More', last: 'About Sanguity', show: (tester) => show(tester, page: null));
   everyoneCanUse('the lock', last: '15 minutes', show: (tester) => show(tester, hasLock: false));
   everyoneCanUse(
     'a choice that cannot be kept',

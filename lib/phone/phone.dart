@@ -20,7 +20,7 @@ const keepSaid =
     'restart your phone.';
 const issuesSaid = "Your phone couldn't open the page. You can find it at github.com/sanguity/sanguity-app/issues.";
 const copySaid = "Sanguity couldn't copy that. Try again, or choose another copy.";
-const noRoomSaid = "There isn't enough room on this phone to copy that. Make some room, then try again.";
+const noRoomSaid = "There isn't enough space on this phone to copy that. Free some space, then try again.";
 const stillCopyingSaid = 'Sanguity is still copying other files. Wait a moment, then try again.';
 const droppedSaid = "Some files that were sent to Sanguity weren't kept. Send them again.";
 const noFileSaid = 'What was sent to Sanguity has no file in it.';
@@ -36,7 +36,7 @@ const noCameraSaid = 'Sanguity found no camera on this phone. You can add a file
 const noLightSaid = "The light couldn't be turned on.";
 const photoSaid = "That picture didn't come out. Take it again.";
 const noRoomForPhotoSaid =
-    "There isn't enough room on this phone for another page. Make some room, then take it again.";
+    "There isn't enough space on this phone for another page. Free some space, then take it again.";
 const settingsSaid = "Your phone couldn't open its settings. Open them yourself, and look for Sanguity there.";
 
 /// What came of reading the key.

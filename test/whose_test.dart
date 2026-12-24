@@ -265,7 +265,7 @@ void main() {
     expect(find.text(stoppedSaid), findsNothing);
   });
 
-  testWidgets('"Pick another file" on one\'s page over another\'s opens the page of what was picked', (tester) async {
+  testWidgets('"Choose another file" on one\'s page over another\'s opens the page of what was picked', (tester) async {
     await openAdding(tester, names: ['Ben', 'Ada']);
     await tester.pickFile(['ben.pdf']);
     adding.says['POST phone/add'] = 'failed.empty';
@@ -276,7 +276,7 @@ void main() {
     adding.says['POST phone/add'] = (202, {'id': 2});
     adding.says['GET jobs/2/review'] = 'mychart.reading';
     world.toAdd = ['next.pdf'];
-    await tester.pushes('Pick another file');
+    await tester.pushes('Choose another file');
     await tester.moves();
     expect([sent().last, find.text('Reading next.pdf').evaluate().length], [('2', 'next.pdf'), 1]);
   });

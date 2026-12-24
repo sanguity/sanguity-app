@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../labs.dart';
 import '../../look.dart';
+import '../whole.dart';
 import 'value.dart';
 
 /// A lab's row, or a result's: what it is, with small lines under that; the strip; the value with its flag. Nothing in it is
@@ -132,7 +133,7 @@ class ValueRow extends StatelessWidget {
             if (isNew) const NewWord(),
           ],
         ),
-        for (final line in [...first, if (!showsStrip) ?value.rangeSaid, ...lines]) Text(line, style: small),
+        for (final line in [...first, if (!showsStrip) ?value.rangeSaid, ...lines]) Whole(line, style: small),
       ],
     );
     Widget values(CrossAxisAlignment align, {required bool saysAll}) => Column(
@@ -142,7 +143,7 @@ class ValueRow extends StatelessWidget {
           ValueWords(it, align: align == CrossAxisAlignment.end ? TextAlign.end : null),
           if (it.flag case final flag?) FlagWord(flag, it.flagSaid!),
           if (saysAll && it != value)
-            for (final line in _linesOf(it)) Text(line, style: small),
+            for (final line in _linesOf(it)) Whole(line, style: small),
         ],
       ],
     );

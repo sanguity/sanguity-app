@@ -7,6 +7,7 @@ import '../../changes.dart';
 import '../../engine/engine.dart';
 import '../../imports.dart' show Ask;
 import '../../intake.dart';
+import '../../labs.dart' show Flagged;
 import '../../lock/lock.dart';
 import '../../look.dart';
 import '../../meds.dart' show Failure, Med;
@@ -17,8 +18,10 @@ import '../../when.dart';
 import '../adding/asks.dart';
 import '../choose.dart';
 import '../frame.dart';
+import '../labs/value.dart';
 import '../meds/form.dart';
 import '../page.dart';
+import '../whole.dart';
 
 /// What the forms need of the app.
 class TypeKit {
@@ -259,10 +262,13 @@ abstract class ReadBackState<T extends StatefulWidget> extends TypeState<T> {
       ),
     ),
     if (saving) const Said('Saving…'),
-    FilledButton(
-      onPressed: typed.takes && !saving ? () => unawaited(_save()) : null,
-      child: RoomyWords(typed.isOfFields ? typed.now!.button ?? 'Save' : 'Save'),
-    ),
+    if (typed.isAllHere)
+      FilledButton(onPressed: typed.takes && !saving ? leave : null, child: const Text('Done'))
+    else
+      FilledButton(
+        onPressed: typed.takes && !saving ? () => unawaited(_save()) : null,
+        child: RoomyWords(typed.isOfFields ? typed.now!.button ?? 'Save' : 'Save'),
+      ),
     TextButton(onPressed: () => Navigator.maybePop(context), child: const Text('Cancel')),
   ];
 
@@ -287,7 +293,7 @@ abstract class ReadBackState<T extends StatefulWidget> extends TypeState<T> {
     ] else ...[
       _Lines(saved.said),
       Text(
-        "In ${profile.name}'s records now. To take $those out again: Undo here, or later in More, then Added files.",
+        "In ${profile.name}'s records now. To take $those out again: Undo here, or later in $inMoreSaid.",
       ),
       if (_notUndone case final said?) Wrong(said),
       FilledButton(onPressed: () => Navigator.maybePop(context), child: const Text('Done')),
@@ -349,7 +355,7 @@ class _ReadBack extends StatelessWidget {
 /// The day, and what's of that day.
 class _Lines extends StatelessWidget {
   const _Lines(this.said);
-  final List<String> said;
+  final List<({String said, Flagged? flagged})> said;
 
   @override
   Widget build(BuildContext context) => Group(
@@ -357,8 +363,17 @@ class _Lines extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 10,
       children: [
-        for (final (index, line) in said.indexed)
-          Text(line, style: index == 0 ? Theme.of(context).textTheme.titleSmall : null),
+        for (final (index, (:said, :flagged)) in said.indexed)
+          MergeSemantics(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 2,
+              children: [
+                Whole(said, style: index == 0 ? Theme.of(context).textTheme.titleSmall : null),
+                if (flagged case (:final flag, said: final word)?) FlagWord(flag, word),
+              ],
+            ),
+          ),
       ],
     ),
   );

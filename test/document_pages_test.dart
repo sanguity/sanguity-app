@@ -221,7 +221,7 @@ void main() {
     expect(held, isNotEmpty);
     await tester.drag(thePage, const Offset(0, 3000));
     await tester.drawn();
-    await tester.tapThe(find.text('After-visit letter').last); // the record it belongs to
+    await tester.tapThe(find.text('Its record on the Timeline'));
     await tester.pumpAndSettle();
     expect(held, isEmpty);
     await tester.binding.handlePopRoute();
@@ -401,6 +401,7 @@ void main() {
     testWidgets('with the button: twice as wide, asked for twice as sharp, and back', (tester) async {
       await openPages(tester, 'ben', 'Chest X-ray report');
       await to(tester, 'Page 1 of 1');
+      await tester.down(120);
       await tester.drawn();
       expect([wide(tester), find.byTooltip('Make page 1 smaller').evaluate()], [328, isEmpty]);
       await tester.tapThe(find.byTooltip('Make page 1 larger'));
@@ -461,6 +462,7 @@ void main() {
     testWidgets('with a double tap, where it was tapped, and back', (tester) async {
       await openPages(tester, 'ben', 'Chest X-ray report');
       await to(tester, 'Page 1 of 1');
+      await tester.down(120);
       await tester.drawn();
       Future<void> twice(Offset at) async {
         await tester.tapAt(at);
@@ -485,6 +487,7 @@ void main() {
     testWidgets('with two fingers, and what is between them stays there', (tester) async {
       await openPages(tester, 'ben', 'Chest X-ray report');
       await to(tester, 'Page 1 of 1');
+      await tester.down(120);
       await tester.drawn();
       final its = tester.getRect(pictures.first), middle = Offset(its.center.dx, its.top + 90);
       final before = (middle.dy - its.top) / its.height;
@@ -509,6 +512,7 @@ void main() {
     testWidgets('with two fingers of which one stays: it is no scrolling', (tester) async {
       await openPages(tester, 'ben', 'Chest X-ray report');
       await to(tester, 'Page 1 of 1');
+      await tester.down(120);
       await tester.drawn();
       final its = tester.getRect(pictures.first), at = Offset(its.center.dx, its.top + 40);
       final stays = await tester.startGesture(at, pointer: 7);
@@ -526,6 +530,7 @@ void main() {
     testWidgets('one finger scrolls the page, and a larger one sideways', (tester) async {
       await openPages(tester, 'ben', 'Chest X-ray report');
       await to(tester, 'Page 1 of 1');
+      await tester.down(120);
       await tester.drawn();
       await tester.tapThe(find.byTooltip('Make page 1 larger'));
       final before = tester.getTopLeft(pictures.first);

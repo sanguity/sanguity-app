@@ -33,7 +33,7 @@ final labsPictures = <String, Future<void> Function(WidgetTester)>{
   },
   'labs-nothing-new': (tester) async {
     await openLabs(tester, ['fine']);
-    await tester.tapOn(called('New since'));
+    await tester.tapOn(find.text('New 0'));
   },
   'labs-odd': (tester) => openLabs(tester, ['odd']),
   'labs-long': (tester) => openLabs(tester, ['long']),

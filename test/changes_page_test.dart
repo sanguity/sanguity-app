@@ -27,7 +27,7 @@ void main() {
     await tester.tapOn(undoOf(row));
     semantics.dispose();
     await tester.waits();
-    await tester.on(yes ? 'Undo' : 'Keep it');
+    await tester.on(yes ? 'Undo' : 'Cancel');
   }
 
   testWidgets('the rows as they come, in their order', (tester) async {
@@ -43,7 +43,7 @@ void main() {
     await tester.tapOn(undoOf(renamed));
     semantics.dispose();
     expect(there(renamed['again'] as String), isTrue);
-    await tester.on('Keep it');
+    await tester.on('Cancel');
     expect(more.sent, isEmpty);
   });
 

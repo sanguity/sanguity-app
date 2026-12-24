@@ -14,7 +14,7 @@ import 'more_app.dart';
 import 'small_phone.dart';
 
 void main() {
-  const post = 'POST phone/export', gone = 'DELETE phone/export', all = 'Export everything';
+  const post = 'POST phone/export', gone = 'DELETE phone/export', all = "Export Ben's records";
   final name = answeredMore('ben.export')['name'] as String;
   final left = answeredMore('ben.export.unread')['said'] as String;
   final whoCanRead = (answeredMore('ben.profile')['export'] as Map)['said'] as String;
@@ -28,7 +28,7 @@ void main() {
   /// What was asked about the export, the phone's sheet with it.
   List<String> steps(FakeMore more) => more.asked.where((it) => it.endsWith('phone/export')).toList();
 
-  /// "Export everything", without waiting for its end.
+  /// "Export Ben's records", without waiting for its end.
   Future<void> makes(WidgetTester tester) async {
     await tester.tapOn(find.text(all), settles: false);
     await tester.pump(const Duration(seconds: 1));

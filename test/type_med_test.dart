@@ -304,7 +304,7 @@ void main() {
       await tester.on('Remove');
       expect(there('Remove Fictionamide XR?'), isTrue);
       expect(there(asks), isTrue);
-      await tester.on('Keep it');
+      await tester.on('Cancel');
       expect(typing.all('remove'), isEmpty);
       typing.saved = () => has(5);
       await tester.tapOn(find.text('Remove').first);
@@ -446,7 +446,7 @@ void main() {
     everyoneCanUse('its page', last: 'Remove', show: (tester) => its(tester));
     everyoneCanUse(
       'the question',
-      last: 'Keep it',
+      last: 'Cancel',
       show: (tester) async {
         await its(tester);
         await tester.on('Remove');

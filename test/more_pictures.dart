@@ -26,6 +26,24 @@ Future<void> _more(
 Future<void> _damaged(WidgetTester tester, {List<String> names = const ['Ben']}) =>
     openMore(tester, names: names, as: () => world.more.shows['GET phone/also'] = 'ben.damaged');
 
+/// As the engine is to say it once it names them.
+Future<void> _names(WidgetTester tester) async {
+  recordedMore['names.also'] = {
+    'status': 200,
+    'answer': {
+      ...answeredMore('ben.also'),
+      'allergies': [
+        {'name': 'Penicillin', 'day': '2019-05-04'},
+      ],
+      'conditions': [
+        {'name': 'Fictional rhinitis', 'day': null},
+      ],
+    },
+  };
+  await openMore(tester, as: () => world.more.shows['GET phone/also'] = 'names.also');
+  await _down(tester, 2000);
+}
+
 Future<void> _down(WidgetTester tester, double by) async {
   await tester.drag(find.byType(Scrollable).last, Offset(0, -by));
   await tester.pumpAndSettle();
@@ -36,7 +54,7 @@ Future<void> _export(WidgetTester tester, String answer, {bool saves = true}) as
   world.saves = saves;
   more.next.add(answer);
   await tester.on(MoreRow.export);
-  await tester.on('Export everything');
+  await tester.on("Export Ben's records");
 }
 
 final morePictures = <String, Future<void> Function(WidgetTester)>{
@@ -44,11 +62,13 @@ final morePictures = <String, Future<void> Function(WidgetTester)>{
     await openMore(tester, as: () => world.more.shows['GET phone/also'] = 'ben.also.unread');
     await _down(tester, 2000);
   },
-  'more-long': (tester) => openMore(tester, book: 'long', names: [_long, 'Ben']),
-  'more-damaged': (tester) async {
-    await _damaged(tester);
-    await _down(tester, 2000);
+  'more-allergy': (tester) => _names(tester),
+  'more-also-page': (tester) async {
+    await _names(tester);
+    await tester.on('Also saved');
   },
+  'more-long': (tester) => openMore(tester, book: 'long', names: [_long, 'Ben']),
+  'more-damaged': _damaged,
   'more-people': (tester) async {
     await openMore(tester);
     await tester.tapOn(find.text('Ben').first);
@@ -151,7 +171,7 @@ final morePictures = <String, Future<void> Function(WidgetTester)>{
     final more = await openMore(tester);
     await tester.on(MoreRow.export);
     more.holds['POST phone/export'] = Completer();
-    await tester.tapOn(find.text('Export everything'), settles: false);
+    await tester.tapOn(find.text("Export Ben's records"), settles: false);
     await tester.pump(const Duration(seconds: 2));
   },
   'more-export-left': (tester) => _export(tester, 'ben.export.unread'),

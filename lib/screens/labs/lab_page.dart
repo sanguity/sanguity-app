@@ -12,7 +12,9 @@ import '../../phone/phone.dart';
 import '../../shown.dart';
 import '../frame.dart';
 import '../page.dart';
+import '../question.dart';
 import '../timeline/card.dart';
+import '../whole.dart';
 import 'chart.dart';
 import 'parts.dart';
 import 'value.dart';
@@ -83,22 +85,16 @@ class _LabPageState extends State<LabPage> {
 
   /// The app itself doesn't go there: the phone's browser does, once the person says so.
   Future<void> _read(TestPage page) async {
-    final opens = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: Text('Open ${page.site}?'),
-        content: Text(
-          "“${page.title}” opens in your phone's browser, on the internet. ${Uri.parse(page.url).host} can see that this page was "
-          'opened from your phone. Nothing from your records is sent.',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Open')),
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-        ],
-      ),
+    final opens = await Question.ask(
+      context,
+      title: 'Open ${page.site}?',
+      about: [
+        "“${page.title}” opens in your phone's browser, on the internet. ${Uri.parse(page.url).host} can see that this page "
+            'was opened from your phone. Nothing from your records is sent.',
+      ],
+      does: 'Open',
     );
-    if (opens != true || !mounted) return;
+    if (!opens || !mounted) return;
     String? said;
     try {
       await widget.phone.openPage(page.url);
@@ -264,12 +260,12 @@ class _LatestWords extends StatelessWidget {
           _flagged(value, isLarge: isLarge),
           for (final other in it.also) ...[
             _flagged(other, isLarge: isLarge && other.flag != null),
-            for (final line in [?other.rangeSaid, ...ValueRow.linesOf(other)]) Text(line, style: small),
+            for (final line in [?other.rangeSaid, ...ValueRow.linesOf(other)]) Whole(line, style: small),
           ],
           Text([value.day.said(context), ?it.fromSaid].join(' · '), style: small),
           if (it.isOld) Text(it.ageSaid, style: small),
-          for (final line in [?value.rangeSaid, ...ValueRow.linesOf(value)]) Text(line, style: small),
-          if (change != null) Text(change, style: small),
+          for (final line in [?value.rangeSaid, ...ValueRow.linesOf(value)]) Whole(line, style: small),
+          if (change != null) Whole(change, style: small),
         ],
       ),
     );
@@ -319,7 +315,7 @@ class _ChartCard extends StatelessWidget {
         if (chosen != lab.span)
           const SizedBox(height: 260, child: Waiting()) // not another span's chart under this one's name
         else if (chart.points.isEmpty)
-          Text(chart.said)
+          Whole(chart.said)
         else
           LabChart(chart, unit: lab.numbers.first.value.unit),
       ],

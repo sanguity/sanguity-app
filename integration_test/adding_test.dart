@@ -94,7 +94,7 @@ void main() {
 
     Future<void> undo(String file, String added) async {
       await tester.tapOn('More');
-      await tester.tapOn('Added files');
+      await tester.tapOn('What you added');
       await tester.tapOn(file);
       await tester.shown(find.text(added));
       await tester.picture('adding-undo');

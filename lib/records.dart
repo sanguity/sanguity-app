@@ -4,6 +4,7 @@ library;
 
 import 'engine/answer.dart';
 import 'engine/engine.dart';
+import 'labs.dart' show Flagged, flaggedOf;
 import 'when.dart';
 
 /// The kinds the Timeline has, by the engine's names for them (SHOWN there).
@@ -17,10 +18,14 @@ class RecordRow {
       kind = _kind(it),
       title = it['title'] as String,
       under = it['under'] as String,
+      flagged = flaggedOf(it),
       day = When(it['day'] as String);
   final int id;
   final Kind kind;
   final String title, under;
+
+  /// That results of it are outside their range, and how many; null for none, and from an engine that says it in [under].
+  final Flagged? flagged;
   final When day;
 }
 
@@ -95,19 +100,13 @@ class Line {
   final Result? result;
 }
 
-enum Flag { low, high, flagged }
-
 class Result {
   Result(Json it)
-    : flag = it['flag'] == null ? null : Flag.values.byName(it['flag'] as String),
-      flagSaid = it['flag_said'] as String?,
+    : flagged = flaggedOf(it),
       rangeSaid = it['range_said'] as String?,
-      place = (it['place'] as num?)?.toDouble() {
-    // A flag is never shown by its colour alone
-    if ((flag == null) != (flagSaid == null)) throw const FormatException('A flag without its word');
-  }
-  final Flag? flag;
-  final String? flagSaid, rangeSaid;
+      place = (it['place'] as num?)?.toDouble();
+  final Flagged? flagged;
+  final String? rangeSaid;
 
   /// Where it lies on a strip whose middle half is the range, from 0 to 1; null without one.
   final double? place;
@@ -124,6 +123,7 @@ class RecordWords {
       kindSaid = it['kind_said'] as String,
       title = it['title'] as String,
       under = it['under'] as String,
+      flagged = flaggedOf(it),
       when = When.of(it['at']) ?? When(it['day'] as String),
       end = When.of(it['end']),
       lines = readAll(it['lines'], Line.new),
@@ -147,6 +147,9 @@ class RecordWords {
   final int id;
   final Kind kind;
   final String kindSaid, title, under;
+
+  /// As its row in the list has it.
+  final Flagged? flagged;
 
   /// Its day, and its time if it has one.
   final When when;

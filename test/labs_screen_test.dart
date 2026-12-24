@@ -12,6 +12,7 @@ import 'package:sanguity_app/look.dart';
 import 'package:sanguity_app/lucide.dart';
 import 'package:sanguity_app/screens/labs/value.dart';
 import 'package:sanguity_app/screens/labs/value_row.dart';
+import 'package:sanguity_app/screens/whole.dart';
 
 import 'fake_asker.dart';
 import 'fake_labs.dart';
@@ -51,7 +52,7 @@ void main() {
         containsAllInOrder([
           'All 7',
           'Outside range 3',
-          'New since you last looked 5',
+          'New 5',
           outsideSaid,
           'CBC w/o diff',
           'Hemoglobin',
@@ -73,7 +74,7 @@ void main() {
       onAPhone(tester);
       await openLabs(tester, ['ben']);
       for (final text in ['11.4 g/dL', 'Low', 'Nov 12, 2026', '↓ 0.1 since Aug 4, 2026', 'New']) {
-        expect(inRow('Hemoglobin', find.text(text, findRichText: true)), findsOneWidget, reason: text);
+        expect(inRow('Hemoglobin', find.text(whole(text), findRichText: true)), findsOneWidget, reason: text);
       }
       expect(inRow('Hemoglobin', icon(Lucide.arrowDown)), findsOneWidget);
       expect(inRow('Hemoglobin', find.byType(Strip)), findsOneWidget);
@@ -174,7 +175,7 @@ void main() {
         await tester.allSaid(),
         allOf(containsAll(['Hemoglobin', 'Glucose', 'Hemoglobin A1c']), isNot(contains('Platelets'))),
       );
-      await tester.tapOn(find.text('New since you last looked 5'));
+      await tester.tapOn(find.text('New 5'));
       expect(find.text('3 of 5 labs are outside their reference range at their latest new results.'), findsOneWidget);
       expect(tester.widget<ChoiceChip>(find.byType(ChoiceChip).last).selected, isTrue);
     });
@@ -197,7 +198,7 @@ void main() {
       await tester.tapOn(find.text('Outside range 0'));
       expect(find.text('None of the 2 labs is outside its reference range at its latest result.'), findsOneWidget);
       expect(find.text("No lab's latest result is flagged."), findsOneWidget);
-      await tester.tapOn(find.text('New since you last looked 0'));
+      await tester.tapOn(find.text('New 0'));
       expect(find.text('Nothing new since you last looked.'), findsOneWidget);
     });
 
@@ -276,7 +277,7 @@ void main() {
       tester.state<ScrollableState>(theList).position.jumpTo(0);
       await tester.pumpAndSettle();
       expect(find.text('New'), findsNothing);
-      expect(find.text('New since you last looked 0'), findsOneWidget);
+      expect(find.text('New 0'), findsOneWidget);
     });
 
     testWidgets("on leaving for another profile it's the first one's that is marked", (tester) async {
@@ -449,7 +450,7 @@ void main() {
     expect(find.text('It went wrong.'), findsOneWidget);
     expect(
       [for (final it in tester.widgetList<ChoiceChip>(find.byType(ChoiceChip))) _saidOn(it)],
-      ['All', 'Outside range', 'New since you last looked'],
+      ['All', 'Outside range', 'New'],
     );
     await tester.tapOn(find.text('All'));
     expect(find.text('Outside range 3'), findsOneWidget);
@@ -530,7 +531,7 @@ void main() {
     await openLabs(tester, ['odd'], as: () => labs.fails['labs?show=all'] = (200, list));
     await tester.scrollTo(find.text('Tie (fictional)'));
     for (final said in ['12 ng/mL', 'Low', '30.25 ng/mL', 'High']) {
-      expect(inRow('Tie (fictional)', find.text(said, findRichText: true)), findsOneWidget, reason: said);
+      expect(inRow('Tie (fictional)', find.text(whole(said), findRichText: true)), findsOneWidget, reason: said);
     }
   });
 
@@ -555,12 +556,16 @@ void main() {
         tester.getRect(find.text(name)).bottom,
         lessThanOrEqualTo(tester.getRect(inRow(name, find.byType(ValueWords))).top),
       );
-      expect(find.text('1234567.89 nanomol/min/mg protein', findRichText: true), findsOneWidget);
+      expect(find.text(whole('1234567.89 nanomol/min/mg protein'), findRichText: true), findsOneWidget);
     });
 
     testWidgets('at 200% too', (tester) async {
       smallPhone(tester, text: 2);
       await openLabs(tester, ['ben']);
+      for (final chip in tester.renderObjectList<RenderBox>(find.byType(ChoiceChip))) {
+        final its = chip.localToGlobal(Offset.zero) & chip.size;
+        expect([its.left >= 0, its.right <= 360], [true, true]); // none is cut off
+      }
       expect(find.byType(Strip), findsNothing);
     });
   });

@@ -246,7 +246,7 @@ class _DateFormState extends _Form<DateForm> {
   Widget build(BuildContext context) => sheet(_dateSaid(widget.when), [
     Chosen(
       label: 'Day',
-      value: MaterialLocalizations.of(context).formatFullDate(_day),
+      value: When.onDay(_day).said(context),
       choose: _saving ? null : _chooseDay,
     ),
     if (widget.when.hasTime) Chosen(label: 'Time', value: _time.format(context), choose: _saving ? null : _chooseTime),
