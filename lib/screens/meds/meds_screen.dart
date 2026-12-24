@@ -10,11 +10,11 @@ import '../../meds.dart';
 import '../../opening.dart' show Profile;
 import '../../reminders.dart';
 import '../../told.dart';
-import '../../typing.dart' show savedSaid;
 import '../doses_around.dart';
 import '../frame.dart';
 import '../page.dart';
 import '../reminders.dart';
+import '../whole.dart';
 import 'dose_rows.dart';
 import 'form.dart' show showAt;
 import 'med_page.dart';
@@ -84,8 +84,8 @@ class _MedsScreenState extends State<MedsScreen> {
     ..addPostFrameCallback((_) {
       if (!mounted) return;
       if (widget.place.takeMed(widget.profile) case final med?) {
-        _told.add(savedSaid, med, day: null); // also where its page can't be shown
-        unawaited(_open(med));
+        _told.add(med.said, med.med, day: null); // also where its page can't be shown
+        unawaited(_open(med.med));
       }
     })
     ..ensureVisualUpdate();

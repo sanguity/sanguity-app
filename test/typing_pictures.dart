@@ -232,6 +232,21 @@ final typingPictures = <String, Future<void> Function(WidgetTester)>{
     typing.next['med'] = [FakeTyping.lost];
     await tester.on('Save');
   },
+  'typing-med-damaged': (tester) async {
+    recordedTyping['damaged'] = {
+      'status': 409,
+      'answer': {
+        'detail':
+            "Some of Ben's records can't be read, so this medication may not be saved. Save what can be read, or bring back a "
+            'backup.',
+        'damaged': true,
+      },
+    };
+    await _med(tester);
+    await tester.chooseDay('Started', 2);
+    typing.next['med'] = ['damaged'];
+    await tester.on('Save');
+  },
   'typing-labs-check': (tester) async {
     await _labs(tester);
     await tester.hemoglobin();

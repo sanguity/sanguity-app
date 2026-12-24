@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart' show RenderEditable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
 import 'package:sanguity_app/screens/meds/med_page.dart' show MedPageBody, removedSaid;
+import 'package:sanguity_app/screens/more/export_page.dart';
 import 'package:sanguity_app/typing.dart';
 
 import 'fake_meds.dart';
@@ -43,6 +45,9 @@ void main() {
     await tester.on('Save');
     expect(typing.all('med').single.body, start);
     expect(there('Your own entry'), isTrue);
+    // Its first line has the strength and the dose
+    expect([there('Fictionamide 10 mg · 1 tablet in the morning'), there('Dr. Ada Quorvane')], [true, true]);
+    expect([there('Strength'), there('Dose and instructions')], [false, false]);
     expect(there('Add a schedule'), isTrue);
     await tester.tapOn(find.byTooltip('Back'));
     expect(there('Taking now'), isTrue);
@@ -82,6 +87,68 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets("saved, it says that nothing reminds of it yet; not of one that's over, which has no schedule to add", (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.toType('A medication');
+    expect(there('The name and the day it started are needed. The rest can stay empty.'), isTrue);
+    await fill(tester);
+    await chooseStart(tester);
+    await tester.on('Save');
+    expect([there(savedMedSaid), there('Add a schedule')], [true, true]);
+    await open(tester);
+    typing.next['med'] = ['meds.added.2'];
+    typing.saved = () => meds
+      ..shows['GET medications'] = 'meds.list.2'
+      ..has(page: 'meds.page.2', lines: 'meds.schedule.2');
+    await tester.toType('A medication');
+    await fill(tester);
+    await chooseStart(tester);
+    await tester.chooseDay('Stopped', 20);
+    await tester.on('Save');
+    expect([there(savedSaid), there(savedMedSaid), there('Add a schedule')], [true, false, false]);
+  });
+
+  testWidgets("records that can't be read: whether it's saved isn't known, and the two ways on are there", (
+    tester,
+  ) async {
+    const said = "Some of Ben's records can't be read, so this medication may not be saved.";
+    recordedTyping['damaged'] = {
+      'status': 409,
+      'answer': {'detail': said, 'damaged': true},
+    };
+    await open(tester);
+    await tester.toType('A medication');
+    await fill(tester);
+    await chooseStart(tester);
+    typing.next['med'] = ['damaged'];
+    await tester.on('Save');
+    expect(find.text(said).hitTestable(), findsOneWidget); // scrolled to
+    expect([there(unsureMedSaid), there('Bring back a backup')], [false, true]);
+    expect(textOf(tester, 'Name'), 'Fictionamide');
+    await tester.on('Save what can be read');
+    expect(find.byType(ExportPage), findsOneWidget);
+  });
+
+  testWidgets('with large letters a field is as high as what is in it, and stays one line', (tester) async {
+    smallPhone(tester, text: 2);
+    await open(tester);
+    await tester.toType('A medication');
+    final low = tester.getSize(field('Dose and instructions')).height;
+    await tester.type('Dose and instructions', '1 tablet in the morning,\nwith food');
+    expect(textOf(tester, 'Dose and instructions'), isNot(contains('\n')));
+    final all = tester.renderObject<RenderEditable>(
+      find
+          .descendant(
+            of: field('Dose and instructions'),
+            matching: find.byElementPredicate((it) => it.renderObject is RenderEditable),
+          )
+          .last,
+    );
+    expect([all.maxScrollExtent, tester.getSize(field('Dose and instructions')).height > low], [0, true]);
+  });
+
   testWidgets("where its page can't be shown it's said all the same that it's saved", (tester) async {
     await openTyping(tester, book: 'meds');
     await tester.toType('A medication');
@@ -89,7 +156,7 @@ void main() {
     await chooseStart(tester);
     await tester.on('Save');
     expect(there('Try again'), isTrue);
-    expect(there(savedSaid), isTrue);
+    expect(there(savedMedSaid), isTrue);
   });
 
   testWidgets('an answer that got lost: sent again with the same key it is one medication, and its page is found', (
@@ -298,12 +365,12 @@ void main() {
       await fill(tester);
       await chooseStart(tester);
       await tester.on('Save');
-      expect(there(savedSaid), isTrue);
+      expect(there(savedMedSaid), isTrue);
       typing.saved = () => has(5);
       await tester.tapOn(find.text('Remove').first);
       await tester.on('Remove');
       expect(there(removedSaid), isTrue);
-      expect(there(savedSaid), isFalse);
+      expect(there(savedMedSaid), isFalse);
     });
 
     testWidgets("while it's removed no dose is logged and no schedule added", (tester) async {

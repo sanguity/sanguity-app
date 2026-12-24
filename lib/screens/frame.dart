@@ -83,17 +83,17 @@ class Place extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// A medication whose page Medications opens once it shows, and whose it is.
-  (int, Med)? _med;
+  /// A medication whose page Medications opens once it shows, whose it is, and what's said of it there.
+  (int, ({Med med, String said}))? _med;
 
-  void openMed(Profile profile, Med med) {
+  void openMed(Profile profile, Med med, {required String said}) {
     _tab = FrameTab.meds;
-    _med = (profile.person, med);
+    _med = (profile.person, (med: med, said: said));
     notifyListeners();
   }
 
   /// That medication, if it's this person's: told once.
-  Med? takeMed(Profile profile) {
+  ({Med med, String said})? takeMed(Profile profile) {
     final med = _med;
     _med = null;
     return med?.$1 == profile.person ? med!.$2 : null;

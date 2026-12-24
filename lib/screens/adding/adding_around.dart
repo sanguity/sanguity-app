@@ -56,7 +56,7 @@ class AddingAround extends StatefulWidget {
   final Future<Profile?> Function(String name, {required String once}) addProfile;
 
   /// What the forms to type in need, given the way to a medication's page.
-  final TypeKit Function(void Function(Profile profile, Med med) openMed) typing;
+  final TypeKit Function(void Function(Profile profile, Med med, {required String said}) openMed) typing;
 
   final Scanning scanning;
   final Scan Function(Profile profile) startScan;
@@ -377,10 +377,10 @@ class AddingAroundState extends State<AddingAround> {
     ).whenComplete(_kit.note.clear),
   );
 
-  void _openMed(Profile profile, Med med) {
+  void _openMed(Profile profile, Med med, {required String said}) {
     _show(profile);
     if (profile.person != _shown.person) return _intake.tell(profile, savedSaid); // another's tabs are there
-    widget.place.openMed(profile, med);
+    widget.place.openMed(profile, med, said: said);
   }
 
   /// To the form for a change of a medication of the person's own, from its page.

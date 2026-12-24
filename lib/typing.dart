@@ -31,6 +31,7 @@ export 'engine/answer.dart' show Json;
 const unsureSaid =
     "That didn't work, and it may be saved already. Tap Save again to find out: the same is never saved twice.";
 const savedSaid = 'What you typed is saved.';
+const savedMedSaid = 'Saved. To be reminded of it, add a schedule.';
 const unsureLateSaid = "What you typed may be saved. Look whether it's there before you type it again.";
 const unsureMedSaid = "That didn't work. It may be saved. Look in Medications before you save it again.";
 const undoneUnsureSaid =

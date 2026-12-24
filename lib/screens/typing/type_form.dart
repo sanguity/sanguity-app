@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:material_ui/material_ui.dart';
 
 import '../../changes.dart';
@@ -38,7 +39,7 @@ class TypeKit {
   final Intake intake;
 
   /// To the page of a medication that was just typed in, which says that it's saved.
-  final void Function(Profile profile, Med med) openMed;
+  final void Function(Profile profile, Med med, {required String said}) openMed;
 }
 
 const emptySaid = "What you don't know can stay empty.";
@@ -376,6 +377,7 @@ class TypeField extends StatefulWidget {
     this.saysAll = true,
     this.keyboard = TextInputType.text,
     this.isLong = false,
+    this.grows = false,
     this.end,
   });
   final String label;
@@ -391,6 +393,9 @@ class TypeField extends StatefulWidget {
 
   /// Whether it takes several lines.
   final bool isLong;
+
+  /// Whether it's as high as what's in it, which is still one line: with large letters nothing of it is out of sight.
+  final bool grows;
   final Widget? end;
 
   @override
@@ -420,7 +425,8 @@ class _TypeFieldState extends State<TypeField> {
       textInputAction: widget.isLong ? TextInputAction.newline : TextInputAction.next,
       textCapitalization: widget.isLong ? TextCapitalization.sentences : TextCapitalization.none,
       minLines: widget.isLong ? 3 : null,
-      maxLines: widget.isLong ? null : 1,
+      maxLines: widget.isLong || widget.grows ? null : 1,
+      inputFormatters: [if (widget.grows) FilteringTextInputFormatter.singleLineFormatter],
       decoration: InputDecoration(
         label: Text(widget.label, semanticsLabel: widget.spoken),
         // (as a widget: an iPhone is told of errorText only once the field is come to again)
