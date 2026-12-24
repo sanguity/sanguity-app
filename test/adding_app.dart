@@ -43,11 +43,16 @@ Future<void> openAdding(
     ..keys = KeyThere([key])
     ..imports = says ?? FakeAdding();
   asker = FakeAsker();
+  newCameras();
+  as?.call();
+  await openAgain(tester, restarts: false);
+}
+
+/// The cameras of a phone whose [world] and [folder] are new.
+void newCameras() {
   world.scans.home = folder.path;
   cameras = FakeCameras('${folder.path}/cache');
   Directory(cameras.folder).createSync();
-  as?.call();
-  await openAgain(tester, restarts: false);
 }
 
 /// The app opened on the same phone; its process was ended before, unless it only lost its screen.

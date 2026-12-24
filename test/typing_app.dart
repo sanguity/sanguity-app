@@ -8,7 +8,7 @@ import 'package:sanguity_app/phone/phone.dart';
 import 'package:sanguity_app/screens/page.dart' show Wrong;
 import 'package:sanguity_app/typing.dart';
 
-import 'adding_app.dart' show folder, openAgain, world;
+import 'adding_app.dart' show folder, newCameras, openAgain, world;
 import 'fake_asker.dart';
 import 'fake_meds.dart';
 import 'fake_typing.dart';
@@ -38,6 +38,7 @@ Future<void> openTyping(WidgetTester tester, {String book = 'ben', List<String> 
     ..meds = FakeMeds({'GET medications': 'meds.list', 'GET overview': 'none.overview'})
     ..typing = FakeTyping(book);
   app.asker = FakeAsker();
+  newCameras();
   await openAgain(tester, restarts: false);
 }
 
