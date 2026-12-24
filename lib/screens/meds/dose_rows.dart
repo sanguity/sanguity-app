@@ -73,9 +73,9 @@ class _TimedRow extends StatelessWidget {
             onTap: saves
                 ? null
                 : !logged
-                ? () => doses.log(row, row.key, 'taken')
+                ? () => doses.log(row, 'taken')
                 : id != null
-                ? () => doses.undo(row, row.key, id)
+                ? () => doses.undo(row, id)
                 : null,
           ),
           const SizedBox(width: 4),
@@ -90,7 +90,7 @@ class _TimedRow extends StatelessWidget {
             ),
           ),
           if (!logged || id != null)
-            _More(row.what, () => _more(context, doses, row, row.key, row.what, logged ? id : null)),
+            _More(row.what, saves ? null : () => _more(context, doses, row, row.what, logged ? id : null)),
         ],
       ),
     );
@@ -127,7 +127,7 @@ class _UntimedRow extends StatelessWidget {
                       Text(it.said, style: Theme.of(context).textTheme.bodySmall),
                       if (it.id case final id?)
                         TextButton(
-                          onPressed: saves ? null : () => doses.undo(row, row.key, id),
+                          onPressed: saves ? null : () => doses.undo(row, id),
                           child: Text('Undo', semanticsLabel: 'Undo: ${row.name}, ${it.said}'),
                         ),
                     ],
@@ -137,14 +137,14 @@ class _UntimedRow extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: OutlinedButton(
-                    onPressed: saves ? null : () => doses.log(row, row.key, 'taken'),
+                    onPressed: saves ? null : () => doses.log(row, 'taken'),
                     child: Text(row.doSaid, semanticsLabel: '${row.doSaid}: $what'),
                   ),
                 ),
               ],
             ),
           ),
-          _More(what, () => _more(context, doses, row, row.key, what, null)),
+          _More(what, saves ? null : () => _more(context, doses, row, what, null)),
         ],
       ),
     );
@@ -245,7 +245,7 @@ class _Box extends StatelessWidget {
 class _More extends StatelessWidget {
   const _More(this.what, this.open);
   final String what;
-  final VoidCallback open;
+  final VoidCallback? open;
 
   @override
   Widget build(BuildContext context) => IconButton(
@@ -255,7 +255,8 @@ class _More extends StatelessWidget {
 }
 
 /// The other things that can be said of a dose. [undo] is what's logged of it already.
-Future<void> _more(BuildContext context, Doses doses, Dose row, String key, String what, int? undo) async {
+Future<void> _more(BuildContext context, Doses doses, TodaysDose row, String what, int? undo) async {
+  final pages = Navigator.of(context); // the row can be gone before it's chosen
   final chosen = await showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
@@ -263,12 +264,13 @@ Future<void> _more(BuildContext context, Doses doses, Dose row, String key, Stri
     showDragHandle: true,
     builder: (context) => _Choices(what, logged: undo != null),
   );
-  if (chosen == null || !context.mounted) return;
-  if (undo != null) return doses.undo(row, key, undo);
-  if (chosen != 'at') return doses.log(row, key, chosen);
-  final at = await askTime(context, TimeOfDay.now());
-  if (at == null || !context.mounted) return;
-  doses.log(row, key, 'taken', at: hhmm(at));
+  if (chosen == null || doses.isGone(row, undoes: undo != null)) return;
+  if (undo != null) return doses.undo(row, undo, meant: true);
+  if (chosen != 'at') return doses.log(row, chosen, meant: true);
+  if (!pages.mounted) return;
+  final at = await askTime(pages.context, TimeOfDay.now());
+  if (at == null || doses.isGone(row)) return;
+  doses.log(row, 'taken', at: hhmm(at), meant: true);
 }
 
 /// As the engine takes a time.

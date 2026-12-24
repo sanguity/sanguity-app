@@ -179,7 +179,7 @@ void main() {
       expect(called('Undo: $morning'), findsOneWidget);
     });
 
-    testWidgets('something else said of it from "..." while it is being saved: let go of', (tester) async {
+    testWidgets('while it is being saved nothing else can be said of it from "..."', (tester) async {
       final meds = bensMeds()..next.add('ben.taken');
       await openMeds(tester, meds);
       final hold = meds.holds = Completer<void>();
@@ -187,8 +187,7 @@ void main() {
       await tester.tap(called('More for $morning'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      await tester.tap(find.text('Mark skipped'));
-      await tester.pump();
+      expect(find.text('Mark skipped'), findsNothing);
       meds.shows['GET medications'] = 'ben.list.taken';
       hold.complete();
       meds.holds = null;
@@ -245,13 +244,14 @@ void main() {
     }
 
     testWidgets('taken at another time: the time chosen goes with it, and is said with its day', (tester) async {
-      final meds = bensMeds()..next.add('ben.at');
+      final meds = bensMeds()..next.add('since.at');
       await openMeds(tester, meds);
       await tester.tapOn(called('More for $morning'));
       await tester.tapOn(find.text('Taken at another time…'));
-      await tester.pickTime(9, 5, 'AM');
-      expect([sent(meds, 'state'), sent(meds, 'at')], ['taken', '09:05']);
-      expect(find.text(answered('ben.at')['logged_said'] as String), findsOneWidget);
+      meds.shows['GET medications'] = 'since.list.at';
+      await tester.pickTime(9, 15, 'AM');
+      expect([sent(meds, 'state'), sent(meds, 'at')], ['taken', '09:15']);
+      expect(find.text(answered('since.at')['logged_said'] as String), findsOneWidget);
     });
 
     testWidgets('a time still to come is refused at the row, and nothing looks logged', (tester) async {
@@ -302,6 +302,105 @@ void main() {
         expect(find.byType(AlertDialog), findsNothing);
       });
     }
+  });
+
+  group('what a row says', () {
+    const med = 'Metformin 500 mg';
+    final at = answered('since.at')['logged_said'] as String;
+    const undone = 'Undone: the dose is gone from the log.', gone = "Nothing was logged. The day's list has changed.";
+    FakeMeds since() => FakeMeds({'GET medications': 'since.list'})..has(page: 'since.page', lines: 'since.lines');
+    void isAsAfter(FakeMeds meds, String what) => meds
+      ..shows['GET medications'] = 'since.list.$what'
+      ..has(page: 'since.page.$what', lines: 'since.lines');
+    Future<void> openIts(WidgetTester tester) => tester.tapOn(find.widgetWithText(ListTile, med));
+
+    testWidgets('that a dose is logged goes with the dose, wherever it was taken back', (tester) async {
+      final meds = since()..next.addAll(['since.at', 'since.at.undone']);
+      await openMeds(tester, meds);
+      await tester.tapOn(called('More for $morning'));
+      await tester.tapOn(find.text('Taken at another time…'));
+      isAsAfter(meds, 'at');
+      await tester.pickTime(9, 15, 'AM');
+      expect(find.text(at), findsOneWidget);
+      await openIts(tester);
+      isAsAfter(meds, 'at.undone');
+      await tester.tapOn(called('Undo: Taken · Dec 11'));
+      await tester.tapOn(find.text('Take it out'));
+      expect(meds.changes.last.what, recorded['since.at.undone']!['asked']);
+      await tester.tapOn(find.byTooltip('Back'));
+      expect([called('Mark taken: $morning').evaluate().length, find.text(at).evaluate()], [1, isEmpty]);
+    });
+
+    testWidgets('that one is undone goes once another is logged', (tester) async {
+      final meds = since()..next.addAll(['since.row', 'since.row.undone', 'since.form']);
+      await openMeds(tester, meds);
+      meds.shows['GET medications'] = 'since.list.row';
+      await tester.tapOn(called('Mark taken: $morning'));
+      await tester.later();
+      meds.shows['GET medications'] = 'since.list';
+      await tester.tapOn(called('Undo: $morning'));
+      expect(find.text(undone), findsOneWidget);
+      await openIts(tester);
+      await tester.tapOn(find.text('Log a dose').last);
+      isAsAfter(meds, 'form');
+      await tester.tapOn(find.text('Save'));
+      await tester.tapOn(find.byTooltip('Back'));
+      expect(find.text(undone), findsNothing);
+    });
+
+    testWidgets('that nothing was logged goes once the dose that was in the way is gone', (tester) async {
+      final meds = since()..next.add('since.row.unseen');
+      await openMeds(tester, meds);
+      isAsAfter(meds, 'form');
+      await tester.tapOn(called('Mark taken: $morning'));
+      final said = find.text(answered('since.row.unseen')['detail'] as String);
+      expect(said, findsOneWidget);
+      isAsAfter(meds, 'form.undone');
+      await appIs(AppLifecycleState.paused);
+      await appIs(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(said, findsNothing);
+    });
+
+    for (final time in [false, true]) {
+      testWidgets('the day ends under ${time ? 'the time dialog' : '"..."'}: nothing is sent, and it says so', (
+        tester,
+      ) async {
+        final meds = since();
+        await openMeds(tester, meds);
+        await tester.tapOn(called('More for $morning'));
+        if (time) await tester.tapOn(find.text('Taken at another time…'));
+        isAsAfter(meds, 'newday');
+        engine.onZone!();
+        await tester.pumpAndSettle();
+        if (time) {
+          await tester.pickTime(12, 5, 'AM');
+        } else {
+          await tester.tapOn(find.text('Taken at another time…'));
+        }
+        expect([meds.changes, find.text(gone).evaluate().length], [isEmpty, 1]);
+        expect(find.descendant(of: find.byType(AlertDialog), matching: find.text(med)), findsOneWidget);
+        expect(find.byType(Dialog), findsOneWidget); // and no time is asked for
+        await tester.tapOn(find.text('OK'));
+        expect(find.text(gone), findsNothing);
+      });
+    }
+
+    testWidgets('chosen from "..." right as the list came anew: the same dose, so it is sent as it was shown', (
+      tester,
+    ) async {
+      final meds = since()..next.add('since.row.unseen');
+      await openMeds(tester, meds);
+      await tester.tapOn(called('More for $morning'));
+      isAsAfter(meds, 'form');
+      engine.onZone!();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.text('Mark taken').last);
+      await tester.pumpAndSettle();
+      expect(meds.changes.single.body, recorded['since.row.unseen']!['body']);
+      expect(find.text(answered('since.row.unseen')['detail'] as String), findsOneWidget);
+    });
   });
 
   group('an answer that got lost', () {
@@ -392,6 +491,25 @@ void main() {
       meds.holds = null;
       await tester.pumpAndSettle();
       expect(meds.changes.map((ask) => ask.profile), ['1', '1']);
+    });
+
+    testWidgets('back again before the last one was logged: the list is read once it was', (tester) async {
+      final meds = bensMeds()
+        ..shows['2 GET medications'] = 'none.list'
+        ..next.add('ben.taken');
+      await openMeds(tester, meds, names: ['Ada', 'Ben']);
+      final hold = meds.holdsChanges = Completer<void>();
+      await tester.tapOn(called('Mark taken: $morning'), settles: false);
+      await switchTo(tester, 'Ben');
+      await switchTo(tester, 'Ada');
+      await tester.pumpAndSettle();
+      expect(called('Mark taken: $morning'), findsOneWidget);
+      meds
+        ..shows['GET medications'] = 'ben.list.taken'
+        ..holdsChanges = null;
+      hold.complete();
+      await tester.pumpAndSettle();
+      expect(called('Undo: $morning'), findsOneWidget);
     });
 
     testWidgets('locked while an answer is on its way: nothing is drawn or read out', (tester) async {

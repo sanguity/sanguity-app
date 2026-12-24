@@ -11,6 +11,7 @@ import '../../lucide.dart';
 import '../../meds.dart';
 import '../../opening.dart' show Profile;
 import '../../reminders.dart';
+import '../../told.dart';
 import '../frame.dart';
 import '../page.dart';
 import 'dose_rows.dart';
@@ -25,11 +26,13 @@ class MedsScreen extends StatefulWidget {
     required this.engine,
     required this.profile,
     required this.watch,
+    required this.told,
     this.reminders = const Reminders(),
   });
   final Engine engine;
   final Profile profile;
   final DayWatch watch;
+  final ToldList told;
   final Reminders reminders;
 
   @override
@@ -38,8 +41,8 @@ class MedsScreen extends StatefulWidget {
 
 class _MedsScreenState extends State<MedsScreen> {
   late final _meds = Meds(widget.engine, widget.profile.id);
-  late final _doses = Doses(_meds, _tell);
-  late final _told = ToldList(_meds);
+  late final _told = widget.told;
+  late final _doses = Doses(_meds, _told);
   final _notes = GlobalKey();
   bool _showsEnded = false;
 
@@ -47,14 +50,17 @@ class _MedsScreenState extends State<MedsScreen> {
   void initState() {
     super.initState();
     widget.watch.addListener(_ask);
-    _told.addListener(_ask); // what was changed on a medication's page
+    _told
+      ..addListener(_ask) // what was changed on a medication's page
+      ..over = _tell;
     unawaited(_doses.ask());
   }
 
   @override
   void dispose() {
     widget.watch.removeListener(_ask);
-    _told.removeListener(_ask); // not disposed: a change on its way may still tell it something
+    _told.removeListener(_ask);
+    if (_told.over == _tell) _told.over = null;
     _doses.dispose();
     super.dispose();
   }
@@ -64,27 +70,27 @@ class _MedsScreenState extends State<MedsScreen> {
     setState(() {}); // for what was told
   }
 
-  /// Over the page, as the row it's about is gone.
-  void _tell(String said) => unawaited(
+  /// Over whatever is open, as the row or the form it's about is gone.
+  void _tell(String said, Med med) => unawaited(
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
         scrollable: true,
+        title: Text(med.name),
         content: Text(said),
         actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
       ),
     ),
   );
 
-  Future<void> _open(String key, String name) async {
+  Future<void> _open(Med med) async {
     await RecordPage.open(
       context,
       profile: widget.profile,
-      title: name,
+      title: med.name,
       body: (profile) => MedPageBody(
         meds: _meds,
-        med: key,
-        name: name,
+        med: med,
         profile: profile,
         told: _told,
         watch: widget.watch,
@@ -102,7 +108,7 @@ class _MedsScreenState extends State<MedsScreen> {
     builder: (context, _) => TabBody(
       'Medications',
       children: [
-        if (_told.all.isNotEmpty) ToldNotes(_told, key: _notes),
+        if (_told.all.isNotEmpty) ToldNotes(_told, _meds, key: _notes),
         ...switch ((_doses.list, _doses.broken)) {
           (final list?, _) when list.isEmpty => const [
             Heading('No medications yet'),
@@ -128,7 +134,7 @@ class _MedsScreenState extends State<MedsScreen> {
               name: med.name,
               said: [med.under, ?med.scheduleSaid, ?med.supplySaid],
               low: med.lowSaid,
-              open: () => _open(med.key, med.name),
+              open: () => _open((key: med.key, name: med.name)),
             ),
         ],
       ),
@@ -139,7 +145,7 @@ class _MedsScreenState extends State<MedsScreen> {
         more: list.ended.next == null ? null : MoreAsScrolled(_doses.moreEnded, key: ValueKey(list.ended.next)),
         rows: [
           for (final med in list.ended.rows)
-            _MedRow(name: med.name, said: [med.under], open: () => _open(med.key, med.name)),
+            _MedRow(name: med.name, said: [med.under], open: () => _open((key: med.key, name: med.name))),
         ],
       ),
   ];

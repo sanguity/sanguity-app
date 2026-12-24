@@ -8,11 +8,12 @@ import '../../look.dart';
 import '../../meds.dart';
 import '../../opening.dart' show Profile;
 import '../../reminders.dart';
+import '../../told.dart';
 import '../frame.dart';
 import '../page.dart';
 import 'dose_form.dart';
 import 'dose_rows.dart' show savingSaid;
-import 'form.dart' show showAt;
+import 'form.dart' show isHere, showAt;
 import 'meds_screen.dart' show Low, divided;
 import 'schedule_form.dart';
 import 'told.dart';
@@ -23,7 +24,6 @@ class MedPageBody extends StatefulWidget {
     super.key,
     required this.meds,
     required this.med,
-    required this.name,
     required this.profile,
     required this.told,
     required this.watch,
@@ -31,8 +31,7 @@ class MedPageBody extends StatefulWidget {
   });
   final Meds meds;
 
-  /// The engine's name for it, and its own.
-  final String med, name;
+  final Med med;
   final Profile profile;
   final ToldList told;
   final DayWatch watch;
@@ -52,6 +51,7 @@ class _MedPageBodyState extends State<MedPageBody> {
   int? _saving; // the line whose change is on its way
   ({int line, String said})? _refused; // why one wasn't made
   final _held = Held();
+  String get _key => widget.med.key;
   final _notes = GlobalKey();
 
   @override
@@ -72,7 +72,7 @@ class _MedPageBodyState extends State<MedPageBody> {
 
   /// Something was told, or closed.
   void _heard() {
-    if (widget.told.isNews) showAt(_notes);
+    if (widget.told.news?.med.key == _key) showAt(_notes);
     _ask();
   }
 
@@ -83,9 +83,9 @@ class _MedPageBodyState extends State<MedPageBody> {
 
   /// All of it anew, as long as it was. Only the last one asked for counts.
   Future<void> _load() async {
-    final mine = ++_asked;
+    final mine = ++_asked, before = _refused;
     try {
-      final (page, schedule) = await (widget.meds.page(widget.med), widget.meds.schedule(widget.med)).wait;
+      final (page, schedule) = await (widget.meds.page(_key), widget.meds.schedule(_key)).wait;
       final rows = {...page.rows};
       for (final kind in MedRows.values) {
         final was = _rows[kind]?.rows.length ?? 0;
@@ -99,7 +99,9 @@ class _MedPageBodyState extends State<MedPageBody> {
         _schedule = schedule;
         _broken = null;
         _rows.addAll(rows);
+        if (_refused == before) _refused = null; // what's shown is how it is now
       });
+      if (page.today?.day case final day?) widget.told.day = day;
     } catch (error) {
       if (!mounted || mine != _asked) return;
       final first = error is ParallelWaitError ? _firstOf(error) : error;
@@ -116,7 +118,7 @@ class _MedPageBodyState extends State<MedPageBody> {
   };
 
   Future<Part<MedRow>> _next(MedRows kind, Part<MedRow> from) async =>
-      (await widget.meds.page(widget.med, {kind.query: '${from.next}'})).rows[kind]!;
+      (await widget.meds.page(_key, {kind.query: '${from.next}'})).rows[kind]!;
 
   Future<void> _showMore(MedRows kind) async {
     final from = _rows[kind]!;
@@ -125,7 +127,7 @@ class _MedPageBodyState extends State<MedPageBody> {
   }
 
   /// One change of the line [id]; what's here shows it only once the engine has it.
-  Future<void> _change(int id, Future<String> Function() what) async {
+  Future<void> _change(int id, Future<Done> Function() what) async {
     if (_saving != null || _held.holds('schedule')) return;
     setState(() {
       _saving = id;
@@ -133,11 +135,14 @@ class _MedPageBodyState extends State<MedPageBody> {
     });
     ({int line, String said})? refused;
     try {
-      final said = await what();
+      final done = await what();
       widget.reminders.changed();
-      widget.told.add(said);
+      widget.told.add(done.said, widget.med, day: done.day);
     } catch (error) {
-      refused = (line: id, said: Failure(error).said);
+      final failure = Failure(error);
+      if (!failure.refused) widget.reminders.changed(); // it may have been done
+      if (!isHere(this)) return widget.told.failed(failure.said, widget.med);
+      refused = (line: id, said: failure.said);
     }
     if (!mounted) return;
     await _load(); // refused or lost too: what's there now
@@ -151,12 +156,12 @@ class _MedPageBodyState extends State<MedPageBody> {
 
   Future<void> _remove(ScheduleLine line) async {
     final sure = await _sure(context, title: 'Remove this from the schedule?', about: line.said, yes: 'Remove');
-    if (sure && mounted) await _change(line.id, () => widget.meds.remove(widget.med, line.id));
+    if (sure && mounted) await _change(line.id, () => widget.meds.remove(_key, line.id));
   }
 
   Future<void> _undo(MedRow row) async {
     final sure = await _sure(context, title: 'Take this dose out of the log?', about: row.said, yes: 'Take it out');
-    if (sure && mounted) await widget.told.undo(row.id!);
+    if (sure && mounted) await widget.told.undo(widget.meds, row.id!, widget.med);
   }
 
   Future<void> _edit(ScheduleLine? line) async {
@@ -168,7 +173,6 @@ class _MedPageBodyState extends State<MedPageBody> {
       body: (_) => ScheduleForm(
         meds: widget.meds,
         med: widget.med,
-        name: widget.name,
         schedule: schedule,
         line: line,
         told: widget.told,
@@ -184,7 +188,7 @@ class _MedPageBodyState extends State<MedPageBody> {
       context,
       profile: widget.profile,
       title: 'Log a dose',
-      body: (_) => DoseForm(meds: widget.meds, med: widget.med, name: widget.name, page: page, told: widget.told),
+      body: (_) => DoseForm(meds: widget.meds, med: widget.med, page: page, told: widget.told, watch: widget.watch),
     );
     if (mounted) _ask();
   }
@@ -194,7 +198,7 @@ class _MedPageBodyState extends State<MedPageBody> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: Look.gap,
     children: [
-      if (widget.told.all.isNotEmpty) ToldNotes(widget.told, key: _notes),
+      if (ToldNotes.any(widget.told, of: widget.med)) ToldNotes(widget.told, widget.meds, key: _notes, of: widget.med),
       ...switch ((_page, _schedule, _broken)) {
         (_, _, final said?) => [Broken(said, tryAgain: _ask)],
         (final page?, final schedule?, _) => _all(page, schedule),
@@ -252,9 +256,7 @@ class _MedPageBodyState extends State<MedPageBody> {
               title: const Text('Remind me'),
               subtitle: Text(line.stateSaid),
               value: line.reminds,
-              onChanged: _saving != null
-                  ? null
-                  : (on) => _change(line.id, () => widget.meds.remind(widget.med, line.id, on)),
+              onChanged: _saving != null ? null : (on) => _change(line.id, () => widget.meds.remind(_key, line.id, on)),
             ),
           if (saves || _refused?.line == line.id)
             Padding(
@@ -269,7 +271,7 @@ class _MedPageBodyState extends State<MedPageBody> {
                 if (line.can.contains('pause'))
                   button(
                     line.paused ? 'Resume' : 'Pause',
-                    () => _change(line.id, () => widget.meds.pause(widget.med, line.id, !line.paused)),
+                    () => _change(line.id, () => widget.meds.pause(_key, line.id, !line.paused)),
                   ),
                 if (line.can.contains('remove')) button('Remove', () => _remove(line)),
               ],

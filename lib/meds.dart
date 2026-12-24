@@ -69,18 +69,33 @@ class Dose {
   final List<int> seen;
 }
 
+/// A medication: the engine's name for it, and its own.
+typedef Med = ({String key, String name});
+
+/// One of today's rows.
+sealed class TodaysDose extends Dose {
+  TodaysDose(super.it) : med = (key: it['key'] as String, name: it['name'] as String);
+  final Med med;
+  String get name => med.name;
+
+  /// What's logged of it, so that two answers can be told apart.
+  Object get _logged;
+
+  /// Whether the same is logged of it as of [other], and beside the same doses of its medication.
+  bool isLoggedAs(TodaysDose? other) => _logged == other?._logged;
+  bool isShownAs(TodaysDose? other) => isLoggedAs(other) && '$seen' == '${other?.seen}';
+}
+
 /// One of today's with a time.
-class TimedDose extends Dose {
+class TimedDose extends TodaysDose {
   TimedDose(super.it)
-    : key = it['key'] as String,
-      name = it['name'] as String,
-      atSaid = it['at_said'] as String,
+    : atSaid = it['at_said'] as String,
       amountSaid = it['amount_said'] as String?,
       state = it['state'] as String?,
       said = it['said'] as String?,
       loggedId = it['logged_id'] as int?,
       what = it['what'] as String;
-  final String key, name, atSaid, what;
+  final String atSaid, what;
   final String? amountSaid;
 
   /// "taken", "late" or "skipped"; null while nothing is logged. [said] has it in words.
@@ -88,30 +103,34 @@ class TimedDose extends Dose {
 
   /// What takes it back; null also for one that came from another app.
   final int? loggedId;
+
+  @override
+  Object get _logged => (state, loggedId);
 }
 
 /// A medication that's taken today at no time of its own, with what's logged of it.
-class UntimedDose extends Dose {
+class UntimedDose extends TodaysDose {
   UntimedDose(super.it)
-    : key = it['key'] as String,
-      name = it['name'] as String,
-      atSaid = it['at_said'] as String,
+    : atSaid = it['at_said'] as String,
       amountSaid = it['amount_said'] as String?,
       doSaid = it['do_said'] as String,
       logged = _all(it['logged'], (one) => (id: one['id'] as int?, said: one['said'] as String));
-  final String key, name, atSaid, doSaid;
+  final String atSaid, doSaid;
   final String? amountSaid;
   final List<({int? id, String said})> logged;
+
+  @override
+  Object get _logged => logged.join();
 }
 
 class Today {
   Today(Json it)
-    : day = it['day'] as String,
+    : day = DateTime.parse(it['day'] as String),
       timed = _all(it['today'], TimedDose.new),
       untimed = _all(it['any_time'], UntimedDose.new),
       weekSaid = it['week_said'] as String?,
       _asTold = jsonEncode([it['day'], it['today'], it['any_time']]);
-  final String day;
+  final DateTime day;
   final List<TimedDose> timed;
   final List<UntimedDose> untimed;
   final String? weekSaid;
@@ -120,7 +139,7 @@ class Today {
   bool same(Today other) => _asTold == other._asTold;
 
   /// The row a dose was tapped on, as it is now.
-  Dose? row(String id) => [...timed, ...untimed].where((row) => row.id == id).firstOrNull;
+  TodaysDose? row(String id) => [...timed, ...untimed].where((row) => row.id == id).firstOrNull;
 }
 
 /// A part of a long list, and where the engine goes on.
@@ -318,6 +337,9 @@ class Schedule {
   final List<({String id, String said})> days;
 }
 
+/// What the engine said of a change of a schedule, and its day then.
+typedef Done = ({String said, DateTime day});
+
 /// Asks the engine. Each throws what [Engine.get] does; [Failure] reads it.
 class Meds {
   Meds(this._engine, int profile) : _at = '/api/profiles/$profile/phone';
@@ -348,19 +370,19 @@ class Meds {
 
   Future<Schedule> schedule(String key) async => _read(await _engine.get(_schedule(key)), Schedule.new);
 
-  Future<String> add(String key, Json line, {required String once}) async =>
+  Future<Done> add(String key, Json line, {required String once}) async =>
       _done(await _engine.post(_schedule(key), line, once: once));
 
-  Future<String> change(String key, int id, Json line) async => _done(await _engine.put(_schedule(key, id), line));
+  Future<Done> change(String key, int id, Json line) async => _done(await _engine.put(_schedule(key, id), line));
 
-  Future<String> remind(String key, int id, bool on) async =>
-      _done(await _engine.patch(_schedule(key, id), {'on': on}));
+  Future<Done> remind(String key, int id, bool on) async => _done(await _engine.patch(_schedule(key, id), {'on': on}));
 
-  Future<String> pause(String key, int id, bool paused) async =>
+  Future<Done> pause(String key, int id, bool paused) async =>
       _done(await _engine.patch(_schedule(key, id), {'paused': paused}));
 
-  Future<String> remove(String key, int id) async => _done(await _engine.delete(_schedule(key, id)));
+  Future<Done> remove(String key, int id) async => _done(await _engine.delete(_schedule(key, id)));
 
   String _schedule(String key, [int? id]) => '$_at/medications/$key/schedule${id == null ? '' : '/$id'}';
-  static String _done(Object? answer) => _read(answer, (it) => it['done_said'] as String);
+  static Done _done(Object? answer) =>
+      _read(answer, (it) => (said: it['done_said'] as String, day: DateTime.parse(it['day'] as String)));
 }

@@ -24,6 +24,7 @@ import 'screens/no_key_screen.dart';
 import 'screens/page.dart';
 import 'screens/restore_screen.dart';
 import 'screens/welcome_screen.dart';
+import 'told.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -109,6 +110,7 @@ class _SanguityAppState extends State<SanguityApp> {
   late final DayWatch _watch;
   final _place = Place();
   final _pages = OpenPages();
+  final _told = <int, ToldList>{}; // by person
   bool _backupAsked = false;
   bool _copyIsDone = false; // the file to bring back was tried from here, and the engine doesn't read it any more
 
@@ -137,6 +139,7 @@ class _SanguityAppState extends State<SanguityApp> {
     final there = {for (final profile in _people) profile.person};
     final lost =
         wereOpen && _pages.keepOnly(_areOpen ? _people : const [], before: before, whose: Frame.whose(before, _last));
+    _told.removeWhere((person, _) => !there.contains(person));
     if (!before.any((profile) => there.contains(profile.person))) {
       _last.forget();
       _place.startAfresh();
@@ -212,7 +215,12 @@ class _SanguityAppState extends State<SanguityApp> {
         profiles: profiles,
         screen: (tab, profile) => switch (tab) {
           FrameTab.overview => HomeScreen(name: profile.name, lock: widget.lock, kept: kept, backup: backup),
-          FrameTab.meds => MedsScreen(engine: _opening.engine!, profile: profile, watch: _watch),
+          FrameTab.meds => MedsScreen(
+            engine: _opening.engine!,
+            profile: profile,
+            watch: _watch,
+            told: _told.putIfAbsent(profile.person, ToldList.new),
+          ),
           FrameTab.labs || FrameTab.timeline => NothingYet(tab.said),
           FrameTab.more => MoreScreen(place: _place, lock: widget.lock, backup: backup),
         },

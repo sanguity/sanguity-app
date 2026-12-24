@@ -2,7 +2,10 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../engine/engine.dart' show brokeSaid;
 import '../../look.dart';
+import '../../meds.dart';
+import '../../told.dart';
 import '../frame.dart';
 import '../page.dart';
 
@@ -45,6 +48,13 @@ abstract class FormOnPage<T extends StatefulWidget> extends State<T> {
       ..pop();
   }
 
+  /// An answer got lost, and what's there now can be what was sent: the page behind shows it, and the person is told to look.
+  void leaveUnsure(ToldList told, Med med) {
+    if (!isHere(this)) return told.failed(brokeSaid, med);
+    told.add(brokeSaid, med, day: told.day);
+    leave();
+  }
+
   /// Save and Cancel.
   Widget buttons(VoidCallback save) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -56,6 +66,9 @@ abstract class FormOnPage<T extends StatefulWidget> extends State<T> {
     ],
   );
 }
+
+/// Whether a page can still say something: not once it's been left, though it may still be going off the screen.
+bool isHere(State state) => state.mounted && (ModalRoute.of(state.context)?.isActive ?? true);
 
 /// Scrolls to what's said, once it's drawn.
 void showAt(GlobalKey what) => WidgetsBinding.instance.addPostFrameCallback((_) {

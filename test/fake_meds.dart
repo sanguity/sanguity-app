@@ -30,6 +30,9 @@ class FakeMeds {
 
   /// While it's set nothing is answered.
   Completer<void>? holds;
+
+  /// The same, of what's to be changed.
+  Completer<void>? holdsChanges;
   final asked = <Ask>[];
 
   /// What was asked to be changed.
@@ -56,6 +59,7 @@ class FakeMeds {
       await holds?.future;
     } else {
       await holds?.future;
+      await holdsChanges?.future;
       final then = next.isEmpty ? throw StateError('Nobody said what comes of $what') : next.removeAt(0);
       name = then is String Function() ? then() : then;
     }

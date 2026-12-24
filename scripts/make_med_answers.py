@@ -4,7 +4,7 @@ integration_test/medications_backup.dart, a backup the engine made that the test
 either is written by hand: the made-up medications go through the engine's tests' own ways in, and what's kept is what the
 engine answered. Fictional data only.
 
-  python3 -I scripts/make_med_answers.py <a checkout of sanguity/sanguity at the commit in engine.txt>
+  python3 -I scripts/make_med_answers.py <a checkout of sanguity/sanguity at the commit in engine.txt>   (or an export of it with commit.txt)
 
 with a Python that has the packages in python/requirements.txt and that checkout's requirements for tests. The backup is
 another one each time, as its keys are new, so it's only made with --backup. In the
@@ -16,7 +16,11 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENGINE = os.path.abspath(sys.argv[1])
 with open(os.path.join(HERE, "engine.txt"), encoding="ascii") as f:
     wanted = f.read().strip()
-found = subprocess.run(["git", "-C", ENGINE, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+if os.path.exists(os.path.join(ENGINE, "commit.txt")):   # an export: git archive <commit> | tar -x, and its commit written there
+    with open(os.path.join(ENGINE, "commit.txt"), encoding="ascii") as f:
+        found = f.read().strip()
+else:
+    found = subprocess.run(["git", "-C", ENGINE, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
 if found != wanted:
     sys.exit(f"The checkout is at {found}, and engine.txt says {wanted}")
 sys.path.insert(0, os.path.join(ENGINE, "tests"))
@@ -155,6 +159,9 @@ def scheduled():
     b.line("changed.meanwhile", "PUT", "metformin", form, line["id"])
     b.page("page.changed", "metformin")
     b.lines("lines.changed", "metformin")
+    b.list("list.changed")
+    b.page("lisinopril", "lisinopril")   # another one, meanwhile
+    b.lines("lisinopril.lines", "lisinopril")
     b.tap("tap.changed", morning)
     for what, body in (("on", {"on": True}), ("off", {"on": False}), ("paused", {"paused": True}), ("resumed", {"paused": False})):
         b.line(what, "PATCH", "metformin", body, line["id"])
@@ -242,6 +249,46 @@ def many():
     b.page("changes.listings", "changeol", f"?listings={other['listings']['next']}")
 
 
+def shown_since():
+    """What's on the screen while the same thing is changed elsewhere in the app, or the day ends."""
+    b = Book("since", usual())
+    row = next(r for r in b.list()["today"] if r["name"].startswith("Metformin"))
+    log = b.page("page", "metformin")["log"]
+    b.lines("lines", "metformin")
+
+    def now(what):
+        b.list(f"list.{what}")
+        b.page(f"page.{what}", "metformin")
+
+    # logged on Today with a time, and taken out of the medication's log
+    did = b.tap("at", row, at="09:15")["logged_id"]
+    now("at")
+    b.undo("at.undone", did)
+    now("at.undone")
+    # logged and undone on Today, then logged from the medication's page, and that undone
+    did = b.tap("row", row)["logged_id"]
+    b.list("list.row")
+    b.undo("row.undone", did)
+    form = {"dose": log["dose"]["id"], "state": "taken", "seen": log["dose"]["seen"]}
+    did = b.ask("form", "POST", "doses", form)["logged_id"]
+    now("form")
+    b.tap("row.unseen", row)
+    b.undo("form.undone", did)
+    now("form.undone")
+    # logged a minute before midnight, and looked for after it
+    b.wall = "2026-12-11T23:59"
+    did = b.ask("form.last", "POST", "doses", form)["logged_id"]
+    b.wall = "2026-12-12T00:10"
+    now("newday.logged")
+    b.undo(None, did)
+    # the form of the day before, sent after midnight, and then the new day's
+    now("newday")
+    b.ask("form.late", "POST", "doses", form)
+    b.undo(None, b.ask("form.late.at", "POST", "doses", {**form, "at": "00:05"})["logged_id"])
+    log = b.page(None, "metformin")["log"]
+    b.ask("form.newday", "POST", "doses", {"dose": log["dose"]["id"], "state": "taken", "seen": log["dose"]["seen"], "at": "00:05"})
+
+
 def empty():
     b = Book("none", made.profile("New"))
     b.list()
@@ -254,7 +301,7 @@ def main():
     made.setUpModule()
     try:
         made.settle()
-        for book in (tapped, scheduled, said_at_length, rules, long, many, empty):
+        for book in (tapped, scheduled, said_at_length, rules, long, many, empty, shown_since):
             book()
         with open(os.path.join(HERE, "testdata", "medications.json"), "w", encoding="utf-8") as f:
             f.write("{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in kept.items()) + "\n}\n")

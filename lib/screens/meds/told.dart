@@ -4,82 +4,55 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../look.dart';
 import '../../meds.dart';
+import '../../told.dart';
 import '../page.dart';
 
-/// What the engine said of a change, which stays until the person closes it: it can say which dose to mark Skipped. It's one
-/// person's, on their tab and on a medication's page over it. Whoever listens shows what may have changed anew.
-class ToldList extends ChangeNotifier {
-  ToldList(this._meds);
-  final Meds _meds;
-  final all = <Told>[];
-
-  /// Whether the last of them has just come.
-  bool isNews = false;
-
-  /// [undo] is the dose it says was logged.
-  void add(String said, {int? undo}) {
-    all
-      ..removeWhere((told) => told.said == said)
-      ..add(Told(said, undo));
-    isNews = true;
-    notifyListeners();
-    isNews = false;
-  }
-
-  void close(Told told) {
-    all.remove(told);
-    notifyListeners();
-  }
-
-  /// Takes the dose [id] back; [told], which said that it was logged, goes with it.
-  Future<void> undo(int id, [Told? told]) async {
-    if (told?.undoing ?? false) return;
-    told?.undoing = true;
-    notifyListeners();
-    try {
-      final done = await _meds.undo(id);
-      all.remove(told);
-      add(done.said);
-    } catch (error) {
-      final failure = Failure(error);
-      if (failure.refused) all.remove(told); // it isn't there any more
-      told?.undoing = false;
-      add(failure.said);
-    }
-  }
-}
-
-class Told {
-  Told(this.said, this.undo);
-  final String said;
-  final int? undo;
-  bool undoing = false;
-}
-
-/// All that was said, each with a way to close it.
+/// What was said, each with a way to close it. On a medication's own page only what's about that one ([of]); elsewhere each
+/// has its medication's name.
 class ToldNotes extends StatelessWidget {
-  const ToldNotes(this.told, {super.key});
+  const ToldNotes(this.told, this.meds, {super.key, this.of});
   final ToldList told;
+  final Meds meds;
+  final Med? of;
+
+  static bool any(ToldList told, {Med? of}) => _shown(told, of).isNotEmpty;
+  static Iterable<Told> _shown(ToldList told, Med? of) => told.all.where((it) => of == null || it.med.key == of.key);
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: Look.gap,
     children: [
-      for (final it in told.all)
+      for (final it in _shown(told, of))
         Group(
           key: ObjectKey(it),
           padding: const EdgeInsets.fromLTRB(Look.edge, 14, 8, 4),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(padding: const EdgeInsets.only(right: 8), child: Said(it.said)),
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 4,
+                  children: [
+                    if (of == null) Heading(it.med.name, small: true),
+                    Said(it.said),
+                    // It can say "today"
+                    if (it.day case final day? when told.day != null && day != told.day)
+                      Text(
+                        'Said on ${MaterialLocalizations.of(context).formatShortDate(day)}',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                  ],
+                ),
+              ),
               Wrap(
                 alignment: WrapAlignment.end,
                 children: [
                   if (it.undo case final id?)
                     TextButton(
-                      onPressed: it.undoing ? null : () => unawaited(told.undo(id, it)),
+                      onPressed: it.undoing ? null : () => unawaited(told.undo(meds, id, it.med)),
                       child: const Text('Undo'),
                     ),
                   TextButton(onPressed: () => told.close(it), child: const Text('OK')),

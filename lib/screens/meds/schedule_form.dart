@@ -9,10 +9,10 @@ import '../../look.dart';
 import '../../lucide.dart';
 import '../../meds.dart';
 import '../../reminders.dart';
+import '../../told.dart';
 import '../page.dart';
 import 'dose_rows.dart' show hhmm;
 import 'form.dart';
-import 'told.dart';
 
 /// A line of a medication's schedule, a new one or one that's there. What may be in it is the engine's to say: it refuses
 /// what may not, with words that are shown at that field.
@@ -24,14 +24,13 @@ class ScheduleForm extends StatefulWidget {
     super.key,
     required this.meds,
     required this.med,
-    required this.name,
     required this.schedule,
     required this.line,
     required this.told,
     required this.reminders,
   });
   final Meds meds;
-  final String med, name;
+  final Med med;
   final Schedule schedule;
 
   /// null: a new one.
@@ -117,7 +116,11 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
 
   Future<void> _save() async {
     setState(_wrong.clear);
-    final meds = widget.meds, med = widget.med, line = widget.line, told = widget.told, reminders = widget.reminders;
+    final meds = widget.meds,
+        med = widget.med.key,
+        line = widget.line,
+        told = widget.told,
+        reminders = widget.reminders;
     if (_lost && await _mayBeThere()) return;
     final body = _now, as = jsonEncode(body);
     if (as != _sent) {
@@ -125,20 +128,23 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
       _once = Meds.newOnce();
     }
     try {
-      final said = line == null
+      final done = line == null
           ? await meds.add(med, body, once: _once)
           : await meds.change(med, line.id, {...body, 'was': _was});
       // Also where the person has left the page meanwhile
       reminders.changed();
-      told.add(said);
+      told.add(done.said, widget.med, day: done.day);
       leave();
     } catch (error) {
       final failure = Failure(error);
-      if (!failure.refused && line == null) {
-        _lost = true;
-        if (await _mayBeThere()) return;
+      if (!failure.refused) {
+        reminders.changed(); // it may have been saved
+        if (line == null) {
+          _lost = true;
+          if (await _mayBeThere()) return;
+        }
       }
-      if (!mounted) return;
+      if (!isHere(this)) return told.failed(failure.said, widget.med);
       final now = failure.schedule?.lines.where((it) => it.id == line?.id).firstOrNull;
       final field = _fields.contains(failure.field) ? failure.field! : '';
       setState(() {
@@ -157,9 +163,12 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
   Future<bool> _mayBeThere() async {
     final Schedule now;
     try {
-      now = await widget.meds.schedule(widget.med);
+      now = await widget.meds.schedule(widget.med.key);
     } catch (_) {
-      if (!mounted) return true;
+      if (!isHere(this)) {
+        widget.told.failed(brokeSaid, widget.med);
+        return true;
+      }
       setState(() => _wrong[''] = brokeSaid); // still not known: the next Save reads it again
       showAt(_at['']!);
       return true;
@@ -170,8 +179,7 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
       return false;
     }
     widget.reminders.changed();
-    widget.told.add(brokeSaid);
-    leave();
+    leaveUnsure(widget.told, widget.med);
     return true;
   }
 
@@ -228,7 +236,7 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: Look.gap,
         children: [
-          Text(widget.name),
+          Text(widget.med.name),
           _switch('As needed', _asNeeded, (on) => _asNeeded = on),
           if (_asNeeded) ...[
             const Heading('Usual amount (optional)', small: true),
