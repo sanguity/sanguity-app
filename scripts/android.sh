@@ -15,9 +15,17 @@ fail() {
   look
   on_the_screen >&2
   [ -n "$private" ] || adb exec-out screencap -p > $out/failed.png || true
+  echo "What went wrong in the app, by its own words (lib/log.dart, python/phone_host/):" >&2
+  what_broke | without_secret >&2 || true
   echo "The app's last lines in the phone's log:" >&2
-  grep -E " (flutter|flet.python|E AndroidRuntime|F libc|F DEBUG|ActivityManager) *: " "$log" 2>/dev/null | tail -40 | without_secret >&2 || true
+  grep -E " (flutter|flet.python|sanguity|E AndroidRuntime|F libc|F DEBUG|ActivityManager) *: " "$log" 2>/dev/null | tail -40 | without_secret >&2 || true
   exit 1
+}
+# The kinds of errors and the lines of code they went through. Apart from the rest, which can be long. The one warning is there
+# at every opening
+what_broke() {
+  LC_ALL=C grep -aE ' E (flet\.python|sanguity) *: |flutter *: sanguity: ' "$log" \
+    | grep -avE 'sanguity: ready|WARNING py\.warnings' | tail -40
 }
 # Every adb command has a limit: $limit, or 60 s. One that's hung can't be waited for by until_so.
 # In the foreground: put behind, as timeout does by itself, adb stops where it reads the terminal

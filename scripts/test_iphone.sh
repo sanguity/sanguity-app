@@ -17,9 +17,18 @@ secret=$(sed -nE "s/^const password = '([a-z0-9]+)';$/\1/p" integration_test/aro
 fail() {
   echo "FAIL: $*" >&2
   [ -z "$phone" ] || [ -n "$private" ] || xcrun simctl io "$phone" screenshot $out/failed.png || true
+  echo "What went wrong in the app, by its own words (lib/log.dart, python/phone_host/):" >&2
+  what_broke | without_secret >&2 || true
   echo "The app's last lines in the log:" >&2
   tail -40 "$log" | without_secret >&2 || true
   exit 1
+}
+# The kinds of errors and the lines of code they went through. Apart from the rest, as the iPhone itself writes far more than
+# the app. What Python writes to stderr is there, as dart_bridge's errors. The one warning is there at every opening. During a
+# test Flutter has the app's own prints, so those are in what it said
+what_broke() {
+  LC_ALL=C grep -ahsE ' E  Runner\[.*\(dart_bridge\) |sanguity: ' "$log" "$out"/*_test*.txt \
+    | grep -avE 'sanguity: ready|WARNING py\.warnings' | tail -40
 }
 # (By bytes, as every search here: a Mac's sed and grep can give up on some that are no text)
 without_secret() { LC_ALL=C perl -pe "s/(?:$secret)/(the password)/gi"; }

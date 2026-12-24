@@ -3,6 +3,7 @@ package com.sanguity.app
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.util.Log
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -52,9 +53,16 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
         }
     }
 
-    /** Runs the work off the main thread, and answers on it. */
+    /**
+     * Runs the work off the main thread, and answers on it. An error is logged by its kind and the lines of code it went
+     * through, never its words, as lib/log.dart does it.
+     */
     private fun aside(result: MethodChannel.Result, work: () -> String?) = keyThread.execute {
         val done = runCatching(work) // the Keystore throws Errors too
+        done.onFailure { error ->
+            val lines = error.stackTrace.take(8).joinToString(" < ") { "${it.className}.${it.methodName}:${it.lineNumber}" }
+            Log.e("sanguity", "Android's side: ${error.javaClass.name}, at $lines")
+        }
         runOnUiThread { done.fold(result::success) { result.error("failed", null, null) } }
     }
 
