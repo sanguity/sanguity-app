@@ -27,6 +27,6 @@ python3 scripts/check_iphone.py "$app"
 python3 scripts/licences.py --check "$app"
 # Python finds the app's own code for pictures by these names (python/phone_host/eyes.py), and nothing else in the app uses them
 exported=$(xcrun dyld_info -exports "$app/Runner")
-for name in eyes_page eyes_words eyes_free; do
+for name in eyes_page eyes_words eyes_free eyes_stop; do
   grep -qw "_$name" <<<"$exported" || { echo "FAIL: the app doesn't let Python find $name" >&2; exit 1; }
 done

@@ -38,7 +38,7 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *from, void *reserved) {
     if (!(found = (*env)->FindClass(env, "com/sanguity/app/Pictures"))) return JNI_ERR;
     if (!(english = (*env)->GetStaticMethodID(env, found, "english", "()[B"))) return JNI_ERR;
     if (!(grey = (*env)->GetStaticMethodID(env, found, "grey", "(Ljava/nio/ByteBuffer;[I)[B"))) return JNI_ERR;
-    if (!(picture = (*env)->GetStaticMethodID(env, found, "picture", "(Ljava/nio/ByteBuffer;I)[B"))) return JNI_ERR;
+    if (!(picture = (*env)->GetStaticMethodID(env, found, "picture", "(Ljava/nio/ByteBuffer;III)[B"))) return JNI_ERR;
     if (!(page = (*env)->GetStaticMethodID(env, found, "page", "(III)[B"))) return JNI_ERR;
     if (!(pictures = (*env)->NewGlobalRef(env, found))) return JNI_ERR;
     if (!(found = (*env)->FindClass(env, "java/lang/OutOfMemoryError"))) return JNI_ERR;
@@ -200,15 +200,16 @@ EXPORT int64_t reader_english(void **out) {
     return given(env, attached, (*env)->CallStaticObjectMethod(env, pictures, english), out);
 }
 
-// A picture's pixels, a byte for each
+// A picture's pixels, a byte for each. *width, *height: what it says they are, and then what there is
 EXPORT int64_t reader_grey(const void *data, int64_t size, int *width, int *height, void **out) {
     int attached;
-    jint sides[2] = {0, 0};
+    jint sides[2] = {*width, *height};
     jbyteArray made = NULL;
     JNIEnv *env = java_with_room(&attached);
     if (!env) return -ENOMEM;
     jobject held = (*env)->NewDirectByteBuffer(env, (void *)data, size);
     jintArray wide_high = held ? (*env)->NewIntArray(env, 2) : NULL;
+    if (wide_high) (*env)->SetIntArrayRegion(env, wide_high, 0, 2, sides);
     if (wide_high) made = (*env)->CallStaticObjectMethod(env, pictures, grey, held, wide_high);
     if (made && !(*env)->ExceptionCheck(env)) (*env)->GetIntArrayRegion(env, wide_high, 0, 2, sides);
     *width = sides[0];
@@ -237,8 +238,10 @@ static int only(int fd, int64_t at, int64_t size) {
     return own;
 }
 
-// A page as a PNG: of the PDF that's `size` bytes from `at` of the open file `pdf`, or, where that's -1, of the picture `data`
-EXPORT int64_t reader_page(const void *data, int64_t size, int pdf, int64_t at, int number, int width, void **out) {
+// A page as a PNG: of the PDF that's `size` bytes from `at` of the open file `pdf`, or, where that's -1, of the picture `data`,
+// which is `wide` x `high` as far as anybody knows, or 0
+EXPORT int64_t reader_page(const void *data, int64_t size, int pdf, int64_t at, int number, int width, int wide,
+                           int high, void **out) {
     int attached, file = -1;
     jbyteArray made = NULL;
     if (pdf >= 0 && (file = only(pdf, at, size)) < 0) return file;
@@ -251,7 +254,7 @@ EXPORT int64_t reader_page(const void *data, int64_t size, int pdf, int64_t at, 
         made = (*env)->CallStaticObjectMethod(env, pictures, page, file, number, width);   // which closes it
     } else {
         jobject held = (*env)->NewDirectByteBuffer(env, (void *)data, size);
-        if (held) made = (*env)->CallStaticObjectMethod(env, pictures, picture, held, width);
+        if (held) made = (*env)->CallStaticObjectMethod(env, pictures, picture, held, width, wide, high);
     }
     return given(env, attached, made, out);
 }

@@ -1,7 +1,7 @@
 """Run in the app on a simulated iPhone, in its own Python (integration_test/phone_test.dart): what papers.py asks, of the
 iPhone's own code by way of phone_host/eyes.py, in a thread, as the engine's reader has one there. Leaves a line for each check at
 $SAID, and at last "all of it" if nothing was wrong."""
-import os, sys, tempfile, threading, time, traceback, types
+import ctypes, os, sys, tempfile, threading, time, traceback, types
 
 HERE = os.path.join(os.environ["REPOSITORY"], "scripts", "reader_check")
 lines = []
@@ -12,11 +12,42 @@ def memory():
     return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024 ** 2
 
 
+class Ended(BaseException):
+    """As the engine's, which it raises in a reader's thread to stop it."""
+
+
+def stopped(words, picture_of, folder):
+    """The engine stops the thread that waits for words: it ends at once, and the next call works."""
+    import papers
+    from phone_host import eyes
+    ended = []
+
+    def reads():
+        try:
+            words(kind="jpg", data=papers.load(folder, "big.jpg"), width=7000, height=8571, turn=0)
+            ended.append("it was read before it could be stopped")
+        except Ended:
+            ended.append("stopped")
+    thread = threading.Thread(target=reads)
+    thread.start()
+    while not eyes._alone.locked() and thread.is_alive():
+        time.sleep(0.01)
+    time.sleep(1)   # it's in the phone's code
+    ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(thread.ident), ctypes.py_object(Ended))
+    at = time.monotonic()
+    thread.join(5)
+    assert not thread.is_alive() and time.monotonic() - at < 2, "the thread that waits doesn't end"
+    waited = time.monotonic() - at
+    assert papers.size(papers.whole(picture_of, papers.load(folder, "page.png"), "page.png", 0, 300))[0] == 300
+    return f"{ended[0]} after {waited:.1f} s, and the next one was there after {time.monotonic() - at:.1f} s"
+
+
 def look():
     from phone_host import eyes
     sys.path.append(HERE)
     import papers
-    papers.FINDS_ITS_WAY = True
+    papers.FINDS_ITS_WAY = papers.TIFF = True
+    lines.append(f"what the phone says is free for the app: {eyes._free() // 10**6} MB (0: it doesn't say)")
     lines.append(f"before the first of them the app had {memory()} MB at most")
 
     def words(**picture):
@@ -28,7 +59,7 @@ def look():
             f.flush()
             return eyes.picture_of(types.SimpleNamespace(fd=f.fileno(), at=at, size=size, name=name), page, width)
     wrong = 0
-    for name, check in papers.CHECKS:
+    for name, check in [*papers.CHECKS, ("one that's stopped", stopped)]:
         at = time.monotonic()
         try:
             note = check(words, picture_of, os.path.join(os.environ["REPOSITORY"], "testdata", "papers"))

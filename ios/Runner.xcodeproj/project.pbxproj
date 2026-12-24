@@ -356,6 +356,7 @@
 					"-Wl,-u,_eyes_page",
 					"-Wl,-u,_eyes_words",
 					"-Wl,-u,_eyes_free",
+					"-Wl,-u,_eyes_stop",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.sanguity.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -519,6 +520,7 @@
 					"-Wl,-u,_eyes_page",
 					"-Wl,-u,_eyes_words",
 					"-Wl,-u,_eyes_free",
+					"-Wl,-u,_eyes_stop",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.sanguity.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";

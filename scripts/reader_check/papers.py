@@ -6,7 +6,10 @@ raise ValueError as phone_host/eyes.py's do, and the folder of the papers. Pytho
 import hashlib, struct, zlib
 
 WIDTH, HEIGHT = 1240, 1754   # the page's
-FINDS_ITS_WAY = False   # whether words that stand on their head are read too: an iPhone does (iphone_check.py), Tesseract doesn't
+# Whether words that stand on their head are read too, and in the same order. An iPhone does (iphone_check.py), Tesseract doesn't: so
+# on an iPhone these checks don't prove that a picture's turn is passed on rightly
+FINDS_ITS_WAY = False
+TIFF = False   # whether a page of a TIFF can be drawn: on an iPhone
 
 
 def load(folder, name):
@@ -47,6 +50,20 @@ def whole(picture_of, data, name, page=0, width=1080):
     return picture_of(data, 0, len(data), name, page, width)
 
 
+def tiff(more):
+    """A TIFF of 64 x 64 grey pixels, with more of these entries, {tag: (type, value)}, or others in their place."""
+    entries = {256: (3, 64), 257: (3, 64), 258: (3, 8), 259: (3, 1), 262: (3, 1), 273: (4, 1000), 277: (3, 1), 278: (3, 64), 279: (4, 4096), **more}
+    body = b"".join(struct.pack("<HHI", tag, kind, 1) + struct.pack("<I", value) for tag, (kind, value) in sorted(entries.items()))
+    return (b"II*\0" + struct.pack("<IH", 8, len(entries)) + body + bytes(4)).ljust(1000, b"\0") + b"\x80" * 4096
+
+
+# What the phones have decoders for and the engine doesn't take, or what only says it's something else
+STRANGE = [("a Photoshop file", b"8BPS\0\1" + bytes(6) + struct.pack(">HIIHH", 1, 64, 64, 8, 1) + bytes(12) + b"\0\0" + b"\x80" * 4096),
+           ("a HEIC", b"\0\0\0\x18ftypheic\0\0\0\0mif1heic" + bytes(400)), ("a camera's raw file", tiff({50706: (1, 1)})),
+           ("one that says only what its pixels are", tiff({262: (3, 32803)})), ("a Canon's", b"II*\0\x10\0\0\0CR\2\0" + bytes(400)),
+           ("a PDF for a picture", b"%PDF-1.4\n" + bytes(400)), ("an icon", b"\0\0\1\0\1\0" + bytes(400))]
+
+
 def in_order(said):
     """Whether the page was read from its top to its bottom."""
     places = [said.find(w) for w in ("Laboratory", "Hemoglobin", "appointment")]
@@ -67,7 +84,7 @@ def page_words(words, folder):
     data = blank(600, 800)
     said = words(kind="png", data=data, width=600, height=800, turn=0)
     assert said == "", f"on an empty sheet it read {said!r}"
-    return note
+    return note + (": that its turn is passed on rightly isn't proven here" if "SAME" in note else "")
 
 
 def pages(words, picture_of, folder):
@@ -92,6 +109,8 @@ def photos(words, picture_of, folder):
     page = load(folder, "page.png")
     some = picture_of(b"before it" + page + b"after it", 9, len(page), "page.png", 0, 2000)
     assert size(some) == (WIDTH, HEIGHT), f"it was made larger than it is: {size(some)}"
+    for ending in ("gif", "webp", "bmp", *(["tif"] if TIFF else [])):
+        assert size(whole(picture_of, load(folder, f"small.{ending}"), f"a.{ending}")) == (120, 80), f"a small {ending} isn't drawn"
     long = whole(picture_of, blank(300, 9000), "a.png", 0, 300)
     assert size(long)[1] <= 4096, f"a long page is {size(long)}"
 
@@ -104,7 +123,9 @@ def refused(words, picture_of, folder):
            ("a PDF with a password", load(folder, "locked.pdf"), "a.pdf", 0), ("random bytes for a PDF", noise, "a.pdf", 0),
            ("random bytes for a JPEG", noise, "a.jpg", 0), ("a JPEG's first bytes and random ones", jpg[:300] + noise, "a.jpg", 0),
            ("a page that isn't there", pdf, "a.pdf", 3), ("nothing at all", b"", "a.pdf", 0),
-           ("too much to hold whole", blank(6000, 9000, laced=True, kind=6), "a.png", 0)]
+           ("too much to hold whole", blank(6000, 9000, laced=True, kind=6), "a.png", 0),
+           ("a JPEG that says its size twice", jpg[:2] + b"\xff\0" + jpg[2:], "a.jpg", 0), ("a very long one", blank(70_000, 1), "a.png", 0),
+           *((what, data, "a.tif", 0) for what, data in STRANGE)]
     for what, data, name, page in bad:
         try:
             whole(picture_of, data, name, page)
@@ -113,7 +134,7 @@ def refused(words, picture_of, folder):
         else:
             raise AssertionError(f"{what} gave a page")
         kind = name[2:]
-        if kind == "pdf" or page:
+        if kind in ("pdf", "tif") or page:
             continue
         try:
             said = words(kind=kind, data=data, width=1000, height=1000, turn=0)

@@ -77,6 +77,11 @@ def main():
     held[0x0112] = 6
     save("held.jpg", bytes_of(lying, "JPEG", quality=60, exif=held))
 
+    # The other kinds the engine takes
+    small = page.crop((100, 100, 700, 500)).resize((120, 80))
+    for ending, kind in (("gif", "GIF"), ("tif", "TIFF"), ("webp", "WEBP"), ("bmp", "BMP")):
+        save(f"small.{ending}", bytes_of(small, kind))
+
     # 60 million pixels, the most that's read, in the kind of JPEG that has to be held whole: the page in a corner of a white sheet
     big = Image.new("RGB", (7000, 8571), "white")
     big.paste(page.resize((2480, 3508)).convert("RGB"), (200, 200))

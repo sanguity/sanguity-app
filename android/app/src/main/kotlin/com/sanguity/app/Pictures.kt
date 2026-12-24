@@ -45,13 +45,17 @@ object Pictures {
     @JvmStatic
     fun english(): ByteArray = checkNotNull(context).assets.open("eng.traineddata").use { it.readBytes() }
 
-    /** The picture as it's stored, a byte for each pixel, on white, and its width and height in `size`: half as wide or less if it's big. */
+    /**
+     * The picture as it's stored, a byte for each pixel, on white. `size`: the width and height eyes.py found in it, which it must
+     * have here too; and then those of what's given back: half as wide or less if it's big.
+     */
     @JvmStatic
     fun grey(data: ByteBuffer, size: IntArray): ByteArray {
         behindTheWall()
         val how = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeStream(Bytes(data), null, how)
         require(how.outWidth > 0 && how.outHeight > 0 && how.outWidth.toLong() * how.outHeight <= MOST)
+        require(how.outWidth == size[0] && how.outHeight == size[1])
         how.inJustDecodeBounds = false
         how.inSampleSize = 1
         while ((how.outWidth / how.inSampleSize).toLong() * (how.outHeight / how.inSampleSize) > ENOUGH) how.inSampleSize *= 2
@@ -75,14 +79,16 @@ object Pictures {
         return grey
     }
 
-    /** The picture as it was taken, as a PNG, no wider than `width`. */
+    /** The picture as it was taken, as a PNG, no wider than `width`. `wide`, `high`: what eyes.py found in it, or 0 if it didn't look. */
     @JvmStatic
-    fun picture(data: ByteBuffer, width: Int): ByteArray {
+    fun picture(data: ByteBuffer, width: Int, wide: Int, high: Int): ByteArray {
         behindTheWall()
         // One that's cut short or damaged throws, where BitmapFactory would fill it up
         val picture = ImageDecoder.decodeBitmap(ImageDecoder.createSource(data)) { decoder, info, _ ->
             val w = info.size.width
             val h = info.size.height
+            // Here a photo taken on its side is upright already
+            require(wide == 0 || (w == wide && h == high) || (w == high && h == wide))
             val streams = info.mimeType == "image/jpeg" || info.mimeType == "image/png"
             require(w.toLong() * h <= if (streams) MOST else MOST_WHOLE)
             val scale = min(1f, scale(w, h, width))

@@ -35,8 +35,9 @@ static uint8_t *upright(const uint8_t *grey, int width, int height, int turn, in
 }
 
 // The words, as UTF-8, in *text, which words_free takes back; or -errno. grey: width x height bytes, 0 is black. turn: how far
-// it has to be turned clockwise to stand upright, 0, 90, 180 or 270. data: English's, as tessdata_fast has it.
-EXPORT int words_in(const uint8_t *grey, int width, int height, int turn, const char *data, int size, char **text) {
+// it has to be turned clockwise to stand upright, 0, 90, 180 or 270. data: English's, as tessdata_fast has it. most_ms: when
+// so many thousandths of a second have gone it stops, and *text is what was read by then.
+EXPORT int words_in(const uint8_t *grey, int width, int height, int turn, const char *data, int size, int most_ms, char **text) {
     int by = 1, wide, high, error = 0;
     *text = NULL;
     if (width < 1 || height < 1 || size < 1 || turn < 0 || turn > 270 || turn % 90) return -EINVAL;
@@ -54,6 +55,14 @@ EXPORT int words_in(const uint8_t *grey, int width, int height, int turn, const 
         TessBaseAPISetImage(tesseract, picture, wide, high, 1, wide);   // a copy
     }
     free(picture);
+    ETEXT_DESC *clock = error ? NULL : TessMonitorCreate();
+    if (clock) {
+        TessMonitorSetDeadlineMSecs(clock, most_ms);
+        TessBaseAPIRecognize(tesseract, clock);   // its answer isn't needed: the words so far are there even if it was stopped
+        TessMonitorDelete(clock);
+    } else if (!error) {
+        error = -ENOMEM;
+    }
     if (!error && !(*text = TessBaseAPIGetUTF8Text(tesseract))) error = -EINVAL;
     TessBaseAPIDelete(tesseract);
     return error;
