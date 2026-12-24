@@ -14,40 +14,11 @@ source scripts/android.sh
 file=reminders.sanguity
 zone=America/New_York
 
-# The alarms Android has for the app, and the reminders the app keeps. Only ever counted
-alarms() { adb shell dumpsys alarm | { grep -oE "Alarm\{[0-9a-f]+ type 0 .* $app\}" || true; } | cut -d' ' -f1 | sort -u | wc -l; }
-reminders() {   # reminders <what's asked of each, in Python: the reminder is it, the phone's time now>
-  adb shell "su 0 cat /data/data/$app/no_backup/reminders.json" \
-    | python3 -I -c "import json, sys; now = int(sys.argv[1]) * 1000; print(sum(bool($1) for it in json.load(sys.stdin)['all']))" \
-      "$(adb shell date +%s | tr -d '\r')" 2>/dev/null || echo 0
-}
-ahead() { reminders 'it["at"] > now and not it["shown"]'; }
-brought() { reminders 'it["shown"]'; }
-# Two alarms for each, and there are many
-all_set() { local now; now=$(ahead); [ "$now" -ge 55 ] && [ "$(alarms)" = $((now * 2)) ]; }
-none_set() { [ "$(alarms)" = 0 ]; }
-# How many show. A tag is a reminder's; Android adds one of its own over several
-records() { adb shell dumpsys notification --noredact | { grep -oE "NotificationRecord\(0x[0-9a-f]+: pkg=$app .*tag=[0-9a-f]{16}\b" || true; } | cut -d: -f1 | sort -u; }
-shown() { records | wc -l; }
-show() { [ "$(shown)" = "$1" ]; }
-clock_is() { adb shell su 0 date "@$(TZ=$zone date -d "$day $1" +%s)" >/dev/null; }
-has_part() { says && grep -qE "$1" "$screen"; }
-# whose <name> <tab>: whose records show, and that this tab is the chosen one, each by itself and whatever is said after it
-whose() {
-  until_so 90 "the records of $1" has_part "(text|content-desc)=\"$1\\b"
-  until_so 30 "$2 to be the chosen tab" has_part "(text|content-desc)=\"$2\\b[^>]* selected=\"true\""
-}
 how_late() {
   local late; late=$(($(adb shell date +%s | tr -d '\r') - $(TZ=$zone date -d "$day $1" +%s)))
   [ $late -ge 0 ] || fail "it came before $1"
   echo "The reminder of $1 came within $late s of it" | tee -a "$summary"
 }
-close_app() {
-  adb shell input keyevent KEYCODE_HOME
-  until_so 30 "the app to go behind" behind
-  until_so 60 "the app to be closed" closed_now
-}
-closed_now() { adb shell am kill $app; gone; }
 
 begin
 [ "$(adb shell su 0 id -u | tr -d '\r')" = 0 ] || fail "this phone's shell can't be root"
