@@ -24,6 +24,10 @@ network, a new one for each job (`android/app/src/main/kotlin/com/sanguity/app/R
 (`python/phone_host/android_reader.py`), and `python/reader_start.py` is where it starts. Its Python lies loose in the app's
 package, put there by the build (`scripts/pack_reader.py`), and it goes by the phone's time zone as well.
 
+`lib/adding.dart` holds the files a person picks, or sends from another app, until a screen takes them: with the lock open,
+and once. Another app may say anything of what it sends, so on both phones only the bytes are copied, up to a limit.
+`testdata/kinds.json` has the kinds of files other apps can send: those the engine reads, which a test compares.
+
 `lib/look.dart` has the look: every colour, size of text and corner. `lib/screens/frame.dart` is what's around the records:
 whose they are, and the five tabs. `uv run scripts/make_look.py` makes the icons, the launcher's too, from `assets/icons/`.
 
@@ -64,6 +68,7 @@ flutter build ios --simulator --debug    # on a Mac, after packaging for iOS
 ```bash
 flutter analyze
 flutter test
+bash scripts/test_kotlin.sh              # needs kotlinc and java
 bash scripts/fetch_engine.sh             # once, and when engine.txt changes
 uv run --no-project --python 3.14 --with-requirements python/requirements.txt python -m unittest discover -s python/tests
 ```
@@ -87,8 +92,9 @@ bash scripts/test_iphone.sh                                                     
 
 `test_android_backup.sh` uses the release app as a person does, by what the screen says and by taps: the lock with a PIN, a
 backup through Android's own file sheets, everything wiped and brought back, and the app ended at bad moments. That a backup
-file cut short is refused as damaged isn't tried on a phone, only in the engine's own tests. The script needs an emulator
-without Google Play. For another Android, 9 for example:
+file cut short is refused as damaged isn't tried on a phone, only in the engine's own tests. `test_android.sh` also sends
+the app files from another one (`scripts/sender/`). Both need an emulator without Google Play. For another Android, 9 for
+example:
 `gh workflow run check.yml --ref <branch> -f api-level=28`.
 
 `test_android_reader.sh` tries the wall around the reader, from inside it, in the release app: its check is a package of its

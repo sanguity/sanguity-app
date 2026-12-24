@@ -139,4 +139,209 @@ void main() {
     await expectLater(phone.saveFile('/a/b', 'c'), failsSaying(saveSaid));
     await expectLater(phone.pickFile('/a/b'), failsSaying(pickSaid));
   });
+
+  group('files to add:', () {
+    const most = 1000;
+
+    /// The phone's side says something by itself.
+    Future<void> says(String what) => messenger.handlePlatformMessage(
+      channel.name,
+      channel.codec.encodeMethodCall(MethodCall(what)),
+      (_) {},
+    );
+
+    const lot = 'adding-01234567-89ab-cdef-0123-456789abcdef';
+    Map<String, Object?> told(List<Object?> names, {Object? folder = lot, Object? picked = false}) => {
+      'folder': folder,
+      'names': names,
+      'picked': picked,
+    };
+    Matcher copied(List<String> names, {bool picked = false}) => isA<Copied>()
+        .having((it) => it.folder, 'folder', lot)
+        .having((it) => it.names, 'names', names)
+        .having((it) => it.picked, 'picked', picked);
+
+    Never code(String code) => throw PlatformException(code: code, message: '/data/user/0');
+
+    test('the names of what was picked, under the limit asked for; null when nothing was', () async {
+      answers(() => told(['MyChart.zip', 'labs.pdf'], picked: true));
+      expect(await phone.pickToAdd(most: most), copied(['MyChart.zip', 'labs.pdf'], picked: true));
+      expect([asked.single.method, asked.single.arguments], [
+        'pickToAdd',
+        {'most': most},
+      ]);
+      answers(() => null);
+      expect(await phone.pickToAdd(most: most), isNull);
+    });
+
+    test('stopped: as if nothing was picked', () async {
+      answers(() => code('stopped'));
+      expect(await phone.pickToAdd(most: most), isNull);
+    });
+
+    test("a failure has words for a person, never the phone's own", () async {
+      for (final (why, matcher) in [
+        ('big', isA<TooBig>().having((e) => e.said, 'said', tooBigSaid)),
+        ('many', isA<TooBig>().having((e) => e.said, 'said', tooManySaid)),
+        ('room', isA<CopyFailed>().having((e) => e.said, 'said', noRoomSaid)),
+        ('none', isA<CopyFailed>().having((e) => e.said, 'said', noFileSaid)),
+        ('busy', isA<CopyFailed>().having((e) => e.said, 'said', stillCopyingSaid)),
+        ('dropped', isA<CopyFailed>().having((e) => e.said, 'said', droppedSaid)),
+        ('failed', isA<CopyFailed>().having((e) => e.said, 'said', copySaid)),
+        ('odd', isA<CopyFailed>().having((e) => e.said, 'said', copySaid)),
+      ]) {
+        answers(() => code(why));
+        await expectLater(phone.pickToAdd(most: most), throwsA(matcher));
+      }
+      for (final odd in [
+        'odd',
+        <String, Object?>{},
+        told(['a'], picked: 'yes'),
+        for (final folder in [null, 'adding', 'adding-../../data', '../adding-$lot', '$lot/..']) told(['a'], folder: folder),
+      ]) {
+        answers(() => odd);
+        await expectLater(phone.pickToAdd(most: most), throwsA(isA<CopyFailed>()));
+      }
+      messenger.setMockMethodCallHandler(channel, null); // nobody there at all
+      await expectLater(phone.pickToAdd(most: most), throwsA(isA<CopyFailed>()));
+    });
+
+    test('a name is only ever a name', () {
+      for (final (told, name) in [
+        ('MyChart.zip', 'MyChart.zip'),
+        ('Befunde Zoë 2026.pdf', 'Befunde Zoë 2026.pdf'),
+        ('../../databases/data', 'data'),
+        (r'C:\Users\Ben\labs.csv', 'labs.csv'),
+        ('/', 'File'),
+        ('a/..', 'File'),
+        ('.', 'File'),
+        ('', 'File'),
+        ('  \n', 'File'),
+        (null, 'File'),
+        (12, 'File'),
+        ('labs\u0000\n\u0085\u2028.pdf', 'labs.pdf'),
+        ('labs\u202efdp.exe\u2066\u200f\u061c\ufeff', 'labsfdp.exe'),
+        ('\ud800labs.pdf', 'labs.pdf'), // half a letter
+        ('labs', 'labs'), // an ending isn't guessed
+        ('${'a' * 300}.pdf', '${'a' * 196}.pdf'),
+        ('a.${'b' * 300}', 'a.${'b' * 198}'),
+        ('😀' * 300, '😀' * 200),
+      ]) {
+        expect(nameOf(told), name);
+      }
+    });
+
+    test('what was sent before anybody listened, and what comes later, each once', () async {
+      final waiting = [
+        told(['one.zip']),
+        told(['../two.zip', 'three.pdf']),
+      ];
+      answers(() => waiting.isEmpty ? null : waiting.removeAt(0));
+      final came = <Copied>[];
+      final sub = phone.sent(most: most).listen(came.add);
+      await pumpEventQueue();
+      expect(came, [
+        copied(['one.zip']),
+        copied(['two.zip', 'three.pdf']),
+      ]);
+      expect(asked.map((call) => (call.method, (call.arguments as Map)['most'])).toSet(), {('takeSent', most)});
+      await says('sent'); // nothing new there after all
+      await pumpEventQueue();
+      expect(came, hasLength(2));
+      waiting.add(told(['four.csv']));
+      await says('sent');
+      await pumpEventQueue();
+      expect(came.last, copied(['four.csv']));
+      await sub.cancel();
+      waiting.add(told(['five.csv']));
+      await says('sent');
+      await pumpEventQueue();
+      expect([came.length, waiting.length], [3, 1]);
+    });
+
+    test('while it is paused, nothing is copied: the next one waits on the phone', () async {
+      final waiting = [
+        told(['one.zip']),
+        told(['two.zip']),
+      ];
+      answers(() => waiting.isEmpty ? null : waiting.removeAt(0));
+      final came = <Copied>[];
+      late final StreamSubscription<Copied> sub;
+      sub = phone.sent(most: most).listen((it) {
+        came.add(it);
+        sub.pause();
+      });
+      await pumpEventQueue();
+      await says('sent');
+      await pumpEventQueue();
+      expect([came.length, asked.length], [1, 1]);
+      sub.resume();
+      await pumpEventQueue();
+      expect([came.length, asked.length], [2, 2]);
+      await sub.cancel();
+    });
+
+    test("one that couldn't be copied is said, one that was stopped isn't, and the next comes all the same", () async {
+      final waiting = ['big', 'stopped', 'failed', null];
+      answers(() {
+        if (waiting.isEmpty) return null;
+        final why = waiting.removeAt(0);
+        return why == null ? told(['last.pdf']) : code(why);
+      });
+      final came = <Object>[];
+      final sub = phone.sent(most: most).listen(came.add, onError: came.add);
+      await pumpEventQueue();
+      expect(came, [
+        isA<TooBig>(),
+        isA<CopyFailed>(),
+        copied(['last.pdf']),
+      ]);
+      await sub.cancel();
+    });
+
+    test("while the phone is at something else, it isn't asked again and again", () async {
+      var busy = true;
+      answers(() => busy ? code('busy') : asked.length == 2 ? told(['one.zip']) : null);
+      final came = <Copied>[];
+      final sub = phone.sent(most: most).listen(came.add);
+      await pumpEventQueue();
+      expect([came.length, asked.length], [0, 1]);
+      busy = false;
+      await says('sent');
+      await pumpEventQueue();
+      expect(came, [
+        copied(['one.zip']),
+      ]);
+      await sub.cancel();
+    });
+
+    test("a phone that never can: it's said once, not for ever", () async {
+      messenger.setMockMethodCallHandler(channel, null);
+      final came = <Object>[];
+      final sub = phone.sent(most: most).listen(came.add, onError: came.add);
+      await pumpEventQueue();
+      expect(came, [isA<CopyFailed>()]);
+      await sub.cancel();
+    });
+
+    test('copying shows from when the phone says so until it is over, and can be stopped', () async {
+      final answer = Completer<Object?>();
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method != 'stopCopying') return answer.future;
+        answer.completeError(PlatformException(code: 'stopped'));
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final picked = phone.pickToAdd(most: most);
+      await pumpEventQueue();
+      expect(phone.copying.value, isFalse); // the picker is up
+      await says('copying');
+      expect(phone.copying.value, isTrue);
+      await phone.stopCopying();
+      expect(await picked, isNull);
+      expect(phone.copying.value, isFalse);
+      await says('copying'); // too late to be about anything
+      expect(phone.copying.value, isFalse);
+    });
+  });
 }

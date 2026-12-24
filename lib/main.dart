@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:serious_python/bridge.dart';
 
+import 'adding.dart';
 import 'changes.dart';
 import 'engine/bridge.dart';
 import 'engine/engine.dart';
@@ -79,6 +80,7 @@ class SanguityApp extends StatefulWidget {
     required this.cache,
     this.newProcess = false,
     this.now = DateTime.now,
+    this.mostToAdd = 2 << 30,
   });
 
   /// Called once, and again for each new try; the engine is closed first, and with the app's screen.
@@ -102,12 +104,16 @@ class SanguityApp extends StatefulWidget {
   /// The phone's clock.
   final DateTime Function() now;
 
+  /// How many bytes of files may be added at once: 2 GB, until the engine says what it takes.
+  final int mostToAdd;
+
   @override
   State<SanguityApp> createState() => _SanguityAppState();
 }
 
 class _SanguityAppState extends State<SanguityApp> {
   late final _opening = Opening(widget.open, widget.phone, widget.lock);
+  late final _adding = Adding(widget.phone, widget.lock, _opening, folder: widget.folder, most: widget.mostToAdd);
   late final _last = LastProfile(File('${widget.folder}/profile.json'));
   late final Changes _changes;
   final _place = Place();
@@ -122,6 +128,7 @@ class _SanguityAppState extends State<SanguityApp> {
     // Left by a run that ended. Here, as some screens come without the engine's start, which deletes it too, and as a file
     // can only be picked once Python runs
     if (widget.newProcess) _deleteCopy();
+    _adding.begin();
     _opening.addListener(_closePages);
     _changes = Changes(widget.now); // after the opening: as the app comes back, that hands the time zone over first
     _opening
@@ -163,6 +170,7 @@ class _SanguityAppState extends State<SanguityApp> {
 
   @override
   void dispose() {
+    _adding.dispose();
     _opening.dispose();
     _changes.dispose();
     _place.dispose();

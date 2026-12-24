@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:sanguity_app/phone/phone.dart';
 
 /// The phone, played by the test: set what it answers, look at what it was asked.
@@ -14,6 +16,71 @@ class FakePhone implements Phone {
 
   /// Whether that call throws [PhoneFailed].
   bool keepFails = false, saveFails = false, pickFails = false, backupsFail = false;
+
+  /// The app's own folder, where the files of [toAdd] and of what's sent are then put; null: nowhere.
+  String? home;
+  int _lots = 0;
+
+  Copied _copied(List<String> names, {required bool picked}) {
+    final folder = 'adding-${(_lots++).toRadixString(16).padLeft(36, '0')}';
+    if (home case final home?) {
+      for (final (index, name) in names.indexed) {
+        File('$home/sanguity/tmp/$folder/$index')
+          ..createSync(recursive: true)
+          ..writeAsStringSync(name);
+      }
+    }
+    return Copied(folder, names, picked: picked);
+  }
+
+  /// What picking files to add comes to: their names, or null for none; or [addFails]. While [adding] is set it goes on.
+  List<String>? toAdd;
+  PhoneFailed? addFails;
+  Completer<void>? adding;
+
+  /// The limits files were asked for with, and how often the copying was stopped.
+  final mosts = <int>[];
+  int stops = 0;
+
+  @override
+  final ValueNotifier<bool> copying = ValueNotifier(false);
+
+  /// What other apps sent and nobody took yet: names, or a failure.
+  final unsent = <Object>[];
+  StreamController<Copied>? _sent;
+
+  void send(Object sent) {
+    unsent.add(sent);
+    _deliver();
+  }
+
+  void _deliver() {
+    while (unsent.isNotEmpty && (_sent?.hasListener ?? false) && !_sent!.isPaused) {
+      switch (unsent.removeAt(0)) {
+        case final List<String> names:
+          _sent!.add(_copied(names, picked: false));
+        case final failure:
+          _sent!.addError(failure);
+      }
+    }
+  }
+
+  @override
+  Stream<Copied> sent({required int most}) {
+    mosts.add(most);
+    return (_sent = StreamController(sync: true, onListen: _deliver, onResume: _deliver)).stream;
+  }
+
+  @override
+  Future<Copied?> pickToAdd({required int most}) async {
+    mosts.add(most);
+    await adding?.future;
+    if (addFails case final failure?) throw failure;
+    return toAdd == null ? null : _copied(toAdd!, picked: true);
+  }
+
+  @override
+  Future<void> stopCopying() async => stops++;
 
   /// The names files were saved under, and how often the folder was kept out of backups.
   final saved = <String>[];

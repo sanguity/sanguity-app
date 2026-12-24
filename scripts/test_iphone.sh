@@ -275,12 +275,49 @@ with_a_face() {
 }
 with_a_face || fail "the simulated iPhone couldn't be given a face"
 
+echo "== A file from another app, while the app is closed and locked"
+sent=$carried/Quorvelin-labs.json
+echo '{"resourceType": "Bundle", "type": "collection"}' > "$sent"
+tmp="$(xcrun simctl get_app_container "$phone" $app data)/Library/Application Support/sanguity/tmp"
+# The first file of each lot that was copied. The app holds a lot until it's taken, which no screen does yet
+lots() { find "$tmp" -path '*/adding*/0' ! -path '*.part/*' 2>/dev/null; }
+copied() { [ -n "$(lots)" ]; }
+face() { xcrun simctl spawn "$phone" notifyutil -p com.apple.BiometricKit_Sim.pearl.match; }
+still_locked() { sleep 15; ! copied || fail "the file was copied while the app was locked"; }
+xcrun simctl terminate "$phone" $app || true
+! copied || fail "there's a file before any was sent"
+xcrun simctl openurl "$phone" "file://$sent" || fail "the simulated iPhone doesn't open files"
+still_locked
+xcrun simctl io "$phone" screenshot $out/iphone-sent-locked.png
+face
+until_so 60 "the file to be copied" copied
+cmp "$sent" "$(lots)" || fail "the copy isn't the file"
+xcrun simctl io "$phone" screenshot $out/iphone-sent-open.png
+xcrun simctl terminate "$phone" $app
+
+# Sent again, and the app ended before anybody unlocked it: the file waits for the next start, and only for that one
+xcrun simctl openurl "$phone" "file://$sent"
+still_locked
+xcrun simctl terminate "$phone" $app
+xcrun simctl launch "$phone" $app
+still_locked
+face
+until_so 60 "the file to be copied, after the app was ended" copied
+cmp "$sent" "$(lots)" || fail "the copy isn't the file, after the app was ended"
+xcrun simctl terminate "$phone" $app
+xcrun simctl launch "$phone" $app
+still_locked
+face
+sleep 15
+! copied || fail "the file was offered a second time"
+xcrun simctl terminate "$phone" $app
+
 echo "== The password and the names, in what's kept of this run"
 # The phone's log, and what flutter said during each test, where the app's own prints go meanwhile
 for said in "$log" $out/{first_opening_test,{timeline,medications}_test{,-again},backup_make_test,backup_restore_test,backup_restore_test-records-there}.txt; do
   grep -q 'sanguity: ready' "$said" || fail "$said doesn't have the app's own lines, so looking in it shows nothing"
 done
-drop "$secret|zoë|ada test|avery|quorvane|fictionamide" || fail "the password, a name or a search was logged, or it can't be told"
+drop "$secret|zoë|ada test|avery|quorvane|fictionamide|quorvelin" || fail "the password, a name, a search or a file's name was logged, or it can't be told"
 
 for said in "$log" $out/*_test*.txt; do
   status=0; search 120 -q "time zone isn't known" "$said" || status=$?

@@ -1046,4 +1046,38 @@ void main() {
       expect(log, logged);
     });
   }
+
+  testWidgets('a file from another app, while it is locked: taken from the phone once it is open, and not named before', (
+    tester,
+  ) async {
+    world
+      ..data = Kept(key, ['Zoë'])
+      ..keys = KeyThere([key])
+      ..send(['MyChart.zip']);
+    asker.answer = Asked.no;
+    await open(tester);
+    expect([lock.state, world.unsent.length], [LockState.locked, 1]);
+    expect(find.textContaining('MyChart', findRichText: true, skipOffstage: false), findsNothing);
+    asker.answer = Asked.yes;
+    await tap(tester, 'Unlock');
+    expect([world.unsent, world.mosts], [isEmpty, [2 << 30]]);
+  });
+
+  testWidgets('back to the app by a file from another one, in a new time zone: the zone is the first that Python gets', (
+    tester,
+  ) async {
+    world
+      ..data = Kept(key, ['Ben'])
+      ..keys = KeyThere([key]);
+    await open(tester);
+    world
+      ..zone = 'Asia/Tokyo'
+      ..log.clear()
+      ..send(['visits.zip']);
+    await away(tester);
+    expect(world.log.first, 'zone Asia/Tokyo');
+    expect(world.log.where((it) => it.startsWith('zone') || it.startsWith('/host/') || it == 'engine'), hasLength(1));
+    expect([world.unsent, world.mosts], [isEmpty, [2 << 30]]);
+    expect(whose('Ben'), findsOneWidget);
+  });
 }
