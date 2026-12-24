@@ -23,6 +23,22 @@ sys.excepthook = lambda kind, error, _: broke("Python stopped", kind, error)
 threading.excepthook = lambda e: broke("A thread stopped", e.exc_type, e.exc_value)
 sys.unraisablehook = lambda e: broke("Python went on after", e.exc_type, e.exc_value)
 
+WAYS_OUT = {"socket.connect", "socket.bind", "socket.sendto", "socket.sendmsg", "socket.getaddrinfo", "socket.getnameinfo",
+            "socket.gethostbyname", "socket.gethostbyaddr", "urllib.Request"}
+
+
+def no_network(event, _):
+    """Python asks this before each of these, whosever code it is, and once added it can't be taken out. On Android the app has
+    no leave for the network anyway; an iPhone knows no such leave. Nothing inside the app needs an exception: the event loop's
+    own two sockets are made as a pair, which is none of these, and the reader is reached by a pipe. The log never says where to."""
+    if event in WAYS_OUT:
+        print(f"Python was kept from the network: {event}", file=sys.stderr, flush=True)
+        raise OSError("Nothing in this app reaches the network")
+
+
+# Before the host, the engine or any package is imported
+sys.addaudithook(no_network)
+
 import contextlib, functools, logging, os, platform, queue, types   # noqa: E402
 
 sessions = queue.SimpleQueue()   # each new screen's ports, by label. Dart's thread only leaves them here
