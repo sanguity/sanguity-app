@@ -345,6 +345,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Yearly check-up');
       await tester.tapOn(save(), settles: false);
       await tester.back();
+      await tester.reads(find.text('Leave'));
       await tester.tap(find.text('Leave'));
       await tester.pumpAndSettle();
       await tester.back();
@@ -363,6 +364,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Yearly check-up');
       await tester.tapOn(save(), settles: false);
       await tester.back();
+      await tester.reads(find.text('Leave'));
       await tester.tap(find.text('Leave'));
       await tester.pumpAndSettle();
       await tester.back();
@@ -384,6 +386,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Yearly check-up');
       await tester.tapOn(save(), settles: false);
       await tester.back();
+      await tester.reads(find.text('Leave'));
       await tester.tap(find.text('Leave'));
       await tester.pumpAndSettle();
       await tester.back();

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sanguity_app/doses.dart' show justNow;
 import 'package:sanguity_app/look.dart';
 import 'package:sanguity_app/screens/question.dart';
 
@@ -33,6 +34,28 @@ Future<List<bool>> asks(WidgetTester tester, {bool loses = false, bool isLate = 
   await tester.pumpAndSettle();
   return said;
 }
+
+/// What's between the brackets of a call that starts at [from] in [text].
+String _call(String text, int from) {
+  var open = 1, at = from;
+  while (open > 0) {
+    open += switch (text[at++]) {
+      '(' => 1,
+      ')' => -1,
+      _ => 0,
+    };
+  }
+  return text.substring(from, at - 1);
+}
+
+/// The questions where nothing is lost. A new one fails the test below until it says "loses: true", which makes it late, or is
+/// put here.
+const _losesNothing = {
+  'about_screen.dart: Open the page',
+  'changes_page.dart: Undo', // what was changed is put back, and the change can be made again
+  'lab_page.dart: Open',
+  'whose.dart: Add',
+};
 
 void main() {
   setUpAll(realLetters);
@@ -112,6 +135,38 @@ void main() {
     await tester.tap(does);
     await tester.pumpAndSettle();
     expect(said, [true]);
+  });
+
+  testWidgets('one that loses something is late wherever it is asked from: a double tap loses nothing', (tester) async {
+    final said = await asks(tester, loses: true);
+    await tester.tap(does, warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(said, isEmpty);
+    await tester.pump(justNow);
+    await tester.pumpAndSettle();
+    await tester.tap(does);
+    await tester.pumpAndSettle();
+    expect(said, [true]);
+  });
+
+  test('every question of the app is late where something is lost, and those where nothing is are known', () {
+    final others = <String>{};
+    var late = 0;
+    for (final file in Directory('lib').listSync(recursive: true).whereType<File>()) {
+      if (!file.path.endsWith('.dart') || file.path.endsWith('/question.dart')) continue;
+      final text = file.readAsStringSync();
+      for (final at in RegExp(r'\bQuestion(\.ask)?\(').allMatches(text)) {
+        final asked = _call(text, at.end);
+        final does = RegExp(r"\bdoes: '?([^',]*)").firstMatch(asked)!.group(1);
+        if (asked.contains('loses: true')) {
+          late++;
+        } else {
+          others.add('${file.uri.pathSegments.last}: $does');
+        }
+      }
+    }
+    expect(late, greaterThan(5)); // (it finds them)
+    expect(others, _losesNothing);
   });
 
   testWidgets('a notice is closed first, and its way on comes last', (tester) async {

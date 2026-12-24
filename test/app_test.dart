@@ -60,6 +60,7 @@ void main() {
   Future<void> tap(WidgetTester tester, String text) async {
     await tester.ensureVisible(find.text(text));
     await tester.pumpAndSettle();
+    await tester.reads(find.text(text));
     await tester.tap(find.text(text));
     await tester.pumpAndSettle();
   }

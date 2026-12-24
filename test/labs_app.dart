@@ -52,6 +52,7 @@ extension Taps on WidgetTester {
       await ensureVisible(what);
       await pumpAndSettle();
     }
+    await reads(what);
     await tap(what);
     settles ? await pumpAndSettle() : await pump(const Duration(milliseconds: 300));
   }

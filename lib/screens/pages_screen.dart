@@ -163,7 +163,7 @@ class _PagesScreenState extends State<PagesScreen> {
   }
 
   Future<void> _delete(ScannedPage page, int n) async {
-    final sure = await Question.ask(context, title: 'Delete page $n?', does: 'Delete', loses: true, isLate: true);
+    final sure = await Question.ask(context, title: 'Delete page $n?', does: 'Delete', loses: true);
     if (sure && mounted) _scan.delete(page);
   }
 

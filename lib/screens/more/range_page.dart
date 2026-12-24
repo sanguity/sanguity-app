@@ -121,7 +121,6 @@ class _RangePageState extends FormOnPage<RangePage> {
       about: [widget.field.rows[widget.at!]],
       does: 'Remove',
       loses: true,
-      isLate: true,
     );
     if (!sure || !mounted) return;
     await _send([

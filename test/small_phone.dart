@@ -2,7 +2,10 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sanguity_app/doses.dart' show justNow;
 import 'package:sanguity_app/look.dart';
+import 'package:sanguity_app/screens/page.dart' show Late;
+import 'package:sanguity_app/screens/question.dart';
 
 /// A phone of 360×640, in light or dark, with text at [text] times its size.
 void smallPhone(WidgetTester tester, {Brightness brightness = Brightness.light, double text = 1}) {
@@ -56,9 +59,20 @@ Future<List<String>> tooSmall(WidgetTester tester) async {
   }
 }
 
+extension Reads on WidgetTester {
+  /// Reads a question as a person does, before [what] in it is tapped: what loses something takes no tap in its first second.
+  Future<void> reads(Finder what) async {
+    final late = find.descendant(of: find.byType(Question), matching: find.byType(Late));
+    if (find.descendant(of: late, matching: what).evaluate().isEmpty) return;
+    await pump(justNow);
+    await pump();
+  }
+}
+
 /// It fits, no text is cut short, everything can be scrolled to, and Flutter's guidelines hold all the way down. [cut] is a
 /// field's name that may be cut short here: the tests' letters are twice as wide as a phone's.
 Future<void> everyoneCanUseIt(WidgetTester tester, {required String last, String? cut}) async {
+  await tester.reads(find.text(last));
   final semantics = tester.ensureSemantics();
   Future<void> look() async {
     expect(tester.takeException(), isNull); // an overflow is one

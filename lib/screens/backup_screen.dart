@@ -239,5 +239,4 @@ Future<bool> _sureToTurnOff(BuildContext context) => Question.ask(
   about: const ['New backups will open without it. Any you saved with it still need it.'],
   does: 'Turn it off',
   loses: true,
-  isLate: true,
 );

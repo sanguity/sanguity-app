@@ -567,6 +567,7 @@ void main() {
         await tester.tap(find.byTooltip('Back').last);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
+        await tester.reads(find.text('Leave'));
         await tester.tap(find.text('Leave'));
         await tester.pump();
         final reading = meds.readings!.first;
@@ -999,6 +1000,7 @@ void main() {
       await tester.tap(find.byTooltip('Back').last);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
+      await tester.reads(find.text('Leave'));
       await tester.tap(find.text('Leave'));
       await tester.pump();
       final save = meds.readings!.first;

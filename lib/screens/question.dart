@@ -28,10 +28,11 @@ class Question extends StatelessWidget {
   /// null: not just now.
   final VoidCallback? yes, no;
 
-  /// Whether something goes with it.
+  /// Whether something goes with it. What does it then takes no tap in the first second: a second tap on what asked, by a hand
+  /// that shakes, would else be a yes to a question nobody has read.
   final bool loses;
 
-  /// Whether what does it takes no tap for a moment: where the tap that asked could be meant twice.
+  /// Whether it's as late where nothing goes with it.
   final bool isLate;
 
   /// Whether to do it. Back and a tap beside it are a no. [about] is said in as many parts.
@@ -72,7 +73,7 @@ class Question extends StatelessWidget {
       actionsOverflowButtonSpacing: _apart,
       actions: [
         TextButton(onPressed: no, child: const Text('Cancel')),
-        isLate ? Late(child: button) : button,
+        loses || isLate ? Late(child: button) : button,
       ],
     );
   }

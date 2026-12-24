@@ -179,7 +179,6 @@ class _AddedPageState extends State<_AddedPage> {
       about: ["What this brought goes from ${who.name}'s records. You can add the file again.", ?_it.note],
       does: 'Undo',
       loses: true,
-      isLate: true,
     );
     if (!sure || !mounted || _undoing) return;
     setState(() {

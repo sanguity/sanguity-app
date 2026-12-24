@@ -51,6 +51,7 @@ void main() {
       ),
       findsOneWidget,
     );
+    await tester.reads(find.text('Use the backup'));
     await tester.tap(find.text('Use the backup'));
     await tester.pumpAndSettle();
     expect(answers, [true]);
