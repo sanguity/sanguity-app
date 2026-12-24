@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -7,15 +6,14 @@ import '../changes.dart';
 import '../corrections.dart';
 import '../engine/engine.dart';
 import '../lock/lock.dart';
-import '../look.dart';
 import '../opening.dart' show Profile;
 import '../records.dart';
 import 'frame.dart';
-import 'page.dart';
+import 'record_notes.dart';
 import 'timeline/record_page.dart';
 
-/// Around one person's tabs: any of them opens a record by [of], and what was put right in one is said here, whichever tab
-/// it was opened from. With one [Corrections] for all of them, one thing at a time is put right, and sent once.
+/// Around one person's tabs: any of them, and any page over them, opens a record by [of], and what was put right in one is
+/// said where it was opened from. With one [Corrections] for all of them, one thing at a time is put right, and sent once.
 class RecordsAround extends StatefulWidget {
   const RecordsAround({
     super.key,
@@ -35,36 +33,41 @@ class RecordsAround extends StatefulWidget {
   /// The tabs.
   final Widget child;
 
-  static RecordsAroundState of(BuildContext context) => context.findAncestorStateOfType<RecordsAroundState>()!;
+  /// From a tab, or from a page that RecordPage.push or RecordPage.open put over one.
+  static RecordsAroundState of(BuildContext context) => RecordsScope.maybeOf(context)! as RecordsAroundState;
 
   @override
   State<RecordsAround> createState() => RecordsAroundState();
 }
 
-class RecordsAroundState extends State<RecordsAround> {
+class RecordsAroundState extends State<RecordsAround> implements RecordsHere {
   late final Records records;
-  late final Corrections _corrections;
+  @override
+  late final Corrections corrections;
+  @override
+  final places = NotePlaces();
   late FrameTab _tab = widget.place.tab;
 
   @override
   void initState() {
     super.initState();
     records = Records(widget.engine, widget.profile.id);
-    _corrections = Corrections(records, widget.changes.told);
+    corrections = Corrections(records, widget.changes.told);
     widget.place.addListener(_moved);
   }
 
   @override
   void dispose() {
     widget.place.removeListener(_moved);
-    _corrections.dispose();
+    corrections.dispose();
+    places.dispose();
     super.dispose();
   }
 
   void _moved() {
     if (widget.place.tab == _tab) return;
     _tab = widget.place.tab;
-    _corrections.left();
+    corrections.left();
   }
 
   /// Opens the page of a record. Its [title] shows until the record is there.
@@ -77,80 +80,13 @@ class RecordsAroundState extends State<RecordsAround> {
         id: id,
         title: title,
         records: records,
-        corrections: _corrections,
+        corrections: corrections,
         lock: widget.lock,
         changes: widget.changes,
       ),
     ),
   );
 
-  /// What the tabs keep of the height, however little a keyboard leaves: a field with large letters, and some of what's
-  /// below it.
-  static const _tabsKeep = 140.0;
-
-  /// Less than its button isn't a note.
-  static const _least = 56.0;
-
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, space) {
-      final most = math.min(space.maxHeight * .35, space.maxHeight - _tabsKeep);
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(child: widget.child),
-          if (most >= _least) _Notes(_corrections, most: most),
-        ],
-      );
-    },
-  );
-}
-
-/// What was hidden, each with its Undo, over the tabs' foot until the person leaves the tab.
-class _Notes extends StatelessWidget {
-  const _Notes(this.corrections, {required this.most});
-  final Corrections corrections;
-
-  /// Its height at most.
-  final double most;
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: corrections,
-    builder: (context, _) {
-      if (corrections.notes.isEmpty) return const SizedBox.shrink();
-      final look = Look.of(context);
-      return DecoratedBox(
-        decoration: BoxDecoration(
-          color: look.raised,
-          border: Border(top: BorderSide(color: look.ring)),
-        ),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: most),
-          child: SingleChildScrollView(
-            reverse: true, // the last one first
-            padding: const EdgeInsets.fromLTRB(Look.edge, 10, 8, 4),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final note in corrections.notes) ...[
-                  Said(note.said),
-                  if (note.wrong case final wrong?) Said(wrong),
-                  Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: note.undo == null
-                        ? TextButton(onPressed: () => corrections.close(note), child: const Text('OK'))
-                        : TextButton(
-                            onPressed: corrections.takes ? () => unawaited(corrections.unhide(note)) : null,
-                            child: const Text('Undo'),
-                          ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      );
-    },
-  );
+  Widget build(BuildContext context) => RecordsScope(this, child: RecordNotes(child: widget.child));
 }

@@ -1,9 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:sanguity_app/corrections.dart';
 import 'package:sanguity_app/engine/answer.dart';
+import 'package:sanguity_app/opening.dart' show Profile;
 import 'package:sanguity_app/records.dart';
+import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/screens/home_screen.dart';
 import 'package:sanguity_app/screens/records_around.dart';
+import 'package:sanguity_app/screens/timeline/timeline_screen.dart';
 
 import 'fake_records.dart';
 import 'timeline_app.dart';
@@ -23,10 +29,64 @@ void main() {
     await tester.pumpAndSettle();
     await tester.correct('Hide');
     await tester.later();
-    expect([there('Records kept on this phone'), there('Hidden: “Office visit”'), there('Undo')], everyElement(isTrue));
+    expect([there('Records kept on this phone'), there('Hidden'), there('Undo')], everyElement(isTrue));
     await tester.tap(find.text('Timeline'));
     await tester.pumpAndSettle();
     expect([there('Undo'), there('Office visit'), there('After-visit letter')], [false, false, true]);
+  });
+
+  testWidgets("a lab's page opens one too; hidden from there, the lab says so, with its Undo", (tester) async {
+    Finder note() => find.text('Hidden', skipOffstage: false); // also under the page
+
+    /// A stand-in, on which the record was opened and hidden.
+    Future<FakeRecords> hidden() async {
+      final records = clinic()
+        ..then('clinic.hide', {'records/$visit': 'clinic.record.hidden', 'timeline': 'clinic.list.hidden'});
+      await openTimeline(tester, records);
+      final list = tester.element(find.byType(TimelineScreen));
+      unawaited(
+        RecordPage.open(
+          list,
+          profile: const Profile(1, 'Ben'),
+          title: 'Ferritin',
+          body: (_) => Builder(
+            builder: (context) => OutlinedButton(
+              onPressed: () => RecordsAround.of(context).open(context, id: visit, title: 'Office visit'),
+              child: const Text('Its visit'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tapOn(find.text('Its visit'));
+      await tester.correct('Hide');
+      await tester.later();
+      expect([there('Ferritin'), there('Its visit')], [true, true]);
+      expect(note(), findsOneWidget);
+      expect(find.text('Undo').hitTestable(), findsOneWidget);
+      return records;
+    }
+
+    final records = await hidden();
+    records.then('clinic.undo.hide', {'records/$visit': 'clinic.record.$visit', 'timeline': 'clinic.list'});
+    await tester.tapOn(find.text('Undo'));
+    expect(records.changes.last.$1, 'DELETE edits/${answered('clinic.hide')['id']}');
+    expect([there('Ferritin'), note().evaluate()], [true, isEmpty]);
+
+    await hidden();
+    await tester.back();
+    expect([there('Ferritin'), note().evaluate().length, there('Undo')], [false, 1, true]);
+  });
+
+  test('a note nobody saw stays when the tab is left', () {
+    final corrections = Corrections(_Answers(), () {})..tell('No.');
+    addTearDown(corrections.dispose);
+    corrections.left();
+    expect(corrections.notes, hasLength(1));
+    corrections
+      ..drawn()
+      ..left();
+    expect(corrections.notes, isEmpty);
   });
 
   test("a page that can't show what came of one doesn't stop the next", () async {

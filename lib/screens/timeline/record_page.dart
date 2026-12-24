@@ -162,6 +162,7 @@ class _OneRecordPageState extends State<OneRecordPage> {
       return RecordPage(
         profile: widget.profile,
         title: _title,
+        hasNotes: false,
         button: it == null || !Correction.values.any((one) => it.can.contains(one.name))
             ? null
             : IconButton(

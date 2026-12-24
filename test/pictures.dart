@@ -2,6 +2,7 @@
 /// `PICTURES=/some/folder flutter test test/pictures.dart`
 library;
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show ImageByteFormat;
 
@@ -10,7 +11,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/main.dart';
+import 'package:sanguity_app/opening.dart' show Profile;
 import 'package:sanguity_app/phone/phone.dart';
+import 'package:sanguity_app/screens/frame.dart';
+import 'package:sanguity_app/screens/records_around.dart';
+import 'package:sanguity_app/screens/timeline/timeline_screen.dart';
 
 import 'fake_asker.dart';
 import 'fake_records.dart';
@@ -110,6 +115,36 @@ void main() {
       await record(tester, records, 'Office visit', ['...', 'Hide']);
       await tester.search('iron');
       tester.view.viewInsets = const FakeViewPadding(bottom: 2 * 260); // the keyboard, which isn't drawn
+      await tester.pumpAndSettle();
+    },
+    'lab-hidden': (tester) async {
+      await openTimeline(
+        tester,
+        clinic()..then('clinic.hide', {'timeline': 'clinic.list.hidden', 'records/$office': 'clinic.record.hidden'}),
+      );
+      final open = RecordPage.open(
+        tester.element(find.byType(TimelineScreen)),
+        profile: const Profile(1, 'Ben'),
+        title: 'A stand-in for a lab',
+        body: (_) => Builder(
+          builder: (context) => OutlinedButton(
+            onPressed: () => RecordsAround.of(context).open(context, id: office, title: 'Office visit'),
+            child: const Text('Its visit'),
+          ),
+        ),
+      );
+      unawaited(open);
+      await tester.pumpAndSettle();
+      await tap(tester, 'Its visit');
+      await tester.correct('Hide');
+      await tester.later();
+    },
+    'timeline-hidden-on-its-side': (tester) async {
+      await record(tester, clinic()..then('clinic.hide', {'timeline': 'clinic.list.hidden'}), 'Office visit', [
+        '...',
+        'Hide',
+      ]);
+      tester.view.physicalSize = tester.view.physicalSize.flipped;
       await tester.pumpAndSettle();
     },
     'record': (tester) => record(tester, bens(), 'Office visit'),
@@ -224,7 +259,7 @@ void main() {
             ..physicalSize = size * 2;
           await show(tester);
           final drawn = tester.binding.renderViews.first;
-          final picture = (drawn.debugLayer! as OffsetLayer).toImageSync(Offset.zero & size * 2);
+          final picture = (drawn.debugLayer! as OffsetLayer).toImageSync(Offset.zero & tester.view.physicalSize);
           await tester.runAsync(() async {
             final bytes = await picture.toByteData(format: ImageByteFormat.png);
             File('$folder/$file').writeAsBytesSync(bytes!.buffer.asUint8List());

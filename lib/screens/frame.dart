@@ -10,6 +10,7 @@ import '../look.dart';
 import '../lucide.dart';
 import '../opening.dart' show Profile;
 import 'page.dart';
+import 'record_notes.dart';
 
 enum FrameTab {
   overview('Overview', Lucide.layoutGrid),
@@ -279,7 +280,14 @@ class BackBar extends StatelessWidget {
 /// A page about one thing among a person's records, over the tabs: a lab, a medication, a record. It's a route of the
 /// app's, so the lock covers it too, and [OpenPages] closes it once that person isn't there any more.
 class RecordPage extends StatelessWidget {
-  const RecordPage({super.key, required this.profile, required this.title, this.button, required this.child});
+  const RecordPage({
+    super.key,
+    required this.profile,
+    required this.title,
+    this.button,
+    this.hasNotes = true,
+    required this.child,
+  });
   final Profile profile;
 
   /// What it's about.
@@ -287,6 +295,9 @@ class RecordPage extends StatelessWidget {
 
   /// What can be done with it, at the end of the bar.
   final Widget? button;
+
+  /// Whether what was put right in a record opened from here is said here. Not on a record's own page.
+  final bool hasNotes;
 
   /// All that's below the bar, and scrolls by itself.
   final Widget child;
@@ -312,7 +323,12 @@ class RecordPage extends StatelessWidget {
     BuildContext context, {
     required Profile profile,
     required Widget Function(Profile profile) page,
-  }) => Navigator.of(context).push(_RecordRoute(profile, page));
+  }) {
+    // A route isn't below the page it's opened from, so what that page has around it is handed on
+    final here = RecordsScope.maybeOf(context);
+    return Navigator.of(context)
+        .push(_RecordRoute(profile, here == null ? page : (profile) => RecordsScope(here, child: page(profile))));
+  }
 
   @override
   Widget build(BuildContext context) => Named(
@@ -322,7 +338,7 @@ class RecordPage extends StatelessWidget {
         child: Column(
           children: [
             BackBar(() => Navigator.maybePop(context), profile: profile, button: button),
-            Expanded(child: child),
+            Expanded(child: hasNotes ? RecordNotes(child: child) : child),
           ],
         ),
       ),

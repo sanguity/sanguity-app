@@ -29,7 +29,19 @@ class Sent {
 
 /// What's said over the tab, as the page it's about is closed.
 class ListNote {
-  ListNote(this.said, {this.event, this.undo});
+  /// The record with this [title] is hidden.
+  ListNote.hidden(String title, {required int this.event, required this.undo})
+    : word = 'Hidden',
+      more = '“$title”',
+      said = 'Hidden: “$title”';
+
+  /// What came of a correction.
+  ListNote(this.said) : word = 'Correction', more = said, event = null, undo = null;
+
+  /// In sight whatever the room, and the rest as far as there's any.
+  final String word, more;
+
+  /// All of it, for a screen reader.
   final String said;
 
   /// The record that was hidden, and what brings it back; null where that isn't known.
@@ -37,6 +49,8 @@ class ListNote {
 
   /// Why it didn't come back.
   String? wrong;
+
+  bool _wasDrawn = false;
 }
 
 /// So long a second tap still belongs to the first.
@@ -107,7 +121,7 @@ class Corrections extends ChangeNotifier {
     done: (undo) {
       // Without [undo], as that answer got lost, it can only be brought back from a list of what was put right. This version
       // has none yet; the way there goes into this note
-      notes.add(ListNote('Hidden: “${it.title}”', event: it.id, undo: undo));
+      notes.add(ListNote.hidden(it.title, event: it.id, undo: undo));
       close();
     },
   );
@@ -139,11 +153,18 @@ class Corrections extends ChangeNotifier {
     _tell();
   }
 
-  /// The person left the tab.
+  /// The notes are on the screen.
+  void drawn() {
+    for (final note in notes) {
+      note._wasDrawn = true;
+    }
+  }
+
+  /// The person left the tab. What was never drawn stays: nobody can have seen it.
   void left() {
-    if (notes.isEmpty) return;
-    notes.clear();
-    _tell();
+    final before = notes.length;
+    notes.removeWhere((note) => note._wasDrawn);
+    if (notes.length != before) _tell();
   }
 
   static bool _hasNew(RecordWords? now, Set<int> before) =>

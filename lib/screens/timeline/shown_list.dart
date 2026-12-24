@@ -75,6 +75,7 @@ class ShownList extends Shown<Listed> {
   Future<void> more({bool again = false}) async {
     final list = now;
     if (list?.next == null || _asksMore || _moreBroken != null && !again) return;
+    if (!takes()) return; // behind the lock it would be dropped, and asked for again and again
     _asksMore = true;
     _moreBroken = null;
     notifyListeners();

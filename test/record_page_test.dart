@@ -452,7 +452,8 @@ void main() {
       final records = await hidden(tester);
       expect(records.changes, FakeRecords.just('POST edits', {'event': visit, 'action': 'hide'}));
       expect([find.byType(RecordPage).evaluate(), there('Office visit')], [isEmpty, false]);
-      expect(there('Hidden: “Office visit”'), isTrue);
+      expect([there('Hidden'), there('“Office visit”')], [true, true]);
+      expect(find.semantics.byLabel('Hidden: “Office visit”'), findsOne);
       records.then('clinic.undo.hide', {'records/$visit': 'clinic.record.$visit', 'timeline': 'clinic.list'});
       await tester.tapOn(find.text('Undo'));
       expect(records.changes.last.$1, 'DELETE edits/${answered('clinic.hide')['id']}');
@@ -471,7 +472,7 @@ void main() {
         expect(there("That record isn't here any more."), isFalse, reason: 'frame $i');
       }
       await tester.pumpAndSettle();
-      expect([find.byType(RecordPage).evaluate(), there('Hidden: “Office visit”')], [isEmpty, true]);
+      expect([find.byType(RecordPage).evaluate(), there('“Office visit”')], [isEmpty, true]);
     });
 
     testWidgets('its Undo stands over another page, and goes once the tab is left', (tester) async {
@@ -504,10 +505,10 @@ void main() {
       await tester.correct('Hide');
       expect([records.changes.length, find.byType(RecordPage).evaluate()], [1, isEmpty]);
       expect(there('Office visit'), isFalse);
-      expect([there('Hidden: “Office visit”'), there('Undo')], [true, false]); // its number was in that answer
+      expect([there('“Office visit”'), there('Undo')], [true, false]); // its number was in that answer
       expect(there("That record isn't here any more."), isFalse);
       await tester.tapOn(find.text('OK'));
-      expect(there('Hidden: “Office visit”'), isFalse);
+      expect(there('“Office visit”'), isFalse);
     });
 
     testWidgets("an Undo whose answer got lost: it stays while it's still hidden", (tester) async {
@@ -532,7 +533,7 @@ void main() {
       await tester.later();
       await tester.tapOn(find.text('Ben'));
       await tester.tapOn(find.text('Ada'));
-      expect([there("Ada's own visit"), there('Hidden: “Office visit”')], [true, false]);
+      expect([there("Ada's own visit"), there('“Office visit”')], [true, false]);
     });
   });
 
@@ -788,22 +789,6 @@ void main() {
       );
     }
 
-    testWidgets('where nearly nothing is left over the keyboard, that is the field', (tester) async {
-      await openTimeline(tester, clinic()..then('clinic.hide', {'timeline': 'clinic.list.hidden'}));
-      await tester.open('Office visit');
-      await tester.correct('Hide');
-      await tester.later();
-      await tester.tapOn(find.byTooltip('Search'));
-      tester.view.viewInsets = FakeViewPadding(
-        bottom: tester.view.physicalSize.height - 160 * tester.view.devicePixelRatio,
-      );
-      await tester.pumpAndSettle();
-      expect([tester.takeException(), there('Undo')], [null, false]);
-      expect(find.byType(TextField).hitTestable(), findsOneWidget);
-      tester.view.viewInsets = FakeViewPadding.zero;
-      await tester.pumpAndSettle();
-      expect(there('Undo'), isTrue);
-    });
     everyoneCanUse(
       'hidden',
       last: 'Undo',

@@ -70,13 +70,14 @@ void main() {
       await tester.tapOn(find.widgetWithText(ChoiceChip, 'Letters & docs'));
       expect([there('After-visit letter'), there('1 lab result')], [true, false]);
       expect(records.asked.last.$1, 'GET timeline?kind=letter');
-      final moved = tester.state<ScrollableState>(find.byType(Scrollable).first).position.pixels;
+      final row = find.ancestor(of: find.byType(ChoiceChip).first, matching: find.byType(Scrollable)).first;
+      final moved = tester.state<ScrollableState>(row).position.pixels;
       expect(moved, greaterThan(0));
       await tester.tap(find.text('Labs').last); // the tab
       await tester.pumpAndSettle();
       await tester.tap(find.text('Timeline'));
       await tester.pumpAndSettle();
-      expect(tester.state<ScrollableState>(find.byType(Scrollable).first).position.pixels, moved);
+      expect(tester.state<ScrollableState>(row).position.pixels, moved);
       expect(there('After-visit letter'), isTrue);
     });
 
@@ -179,6 +180,35 @@ void main() {
       first.complete();
       await tester.pumpAndSettle(); // which a spinner that stays never does
       expect([find.byType(CircularProgressIndicator).evaluate(), records.times('GET $after')], [isEmpty, 2]);
+    });
+
+    testWidgets('one on its way as the app locks is asked for again once it is open, and nothing meanwhile', (
+      tester,
+    ) async {
+      final records = many(), after = Uri.decodeFull(recorded['many.list.2']!['asked'] as String).split('phone/').last;
+      records.holds[after] = Completer();
+      await openTimeline(tester, records);
+      final at = tester.state<ScrollableState>(list()).position;
+      for (var i = 0; i < 20; i++) {
+        at.jumpTo(at.maxScrollExtent);
+        await tester.pump();
+      }
+      asker.up = Completer();
+      await appIs(AppLifecycleState.paused);
+      world.now += const Duration(hours: 1);
+      await appIs(AppLifecycleState.resumed);
+      await tester.moves();
+      expect(lock.state, isNot(LockState.open));
+      records.holds.remove(after)!.complete();
+      await tester.pump(const Duration(milliseconds: 16));
+      final asked = records.asked.length;
+      for (var i = 0; i < 180; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(records.asked.length - asked, 0); // over three seconds
+      asker.up!.complete(Asked.yes);
+      await tester.pumpAndSettle();
+      expect(records.times('GET $after'), 2);
     });
 
     testWidgets('one that fails says so at the end, and is asked for again there', (tester) async {
