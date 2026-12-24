@@ -32,6 +32,24 @@ import 'timeline_app.dart' show Taps, openTimeline;
 
 const long = 'Bartholomew-Featherstonehaugh Wolfeschlegelsteinhausenberger';
 
+/// A question with thirty to pick from.
+final longList = but('payments.review', {
+  'can_add': true,
+  'asks': [
+    {
+      ...(add_book.recorded['payments.review']!['answer'] as Map)['asks'][1] as Map,
+      'options': [
+        for (final (i, said) in [
+          for (final what in ['Dental', 'Eye care', 'Groceries', 'Medical', 'Pharmacy', 'Therapy'])
+            for (final who in ['Ada', 'Ben', 'Mia', 'Sam', 'Tom']) '“$what, $who” (${what.length})',
+        ].indexed)
+          {'value': '$i', 'said': said, 'own': false},
+      ],
+      'picked': ['3', '17'],
+    },
+  ],
+});
+
 void main() {
   final folder = Platform.environment['PICTURES'];
   if (folder == null) throw StateError('Where to? PICTURES=<folder> flutter test test/pictures.dart');
@@ -354,7 +372,38 @@ void main() {
     'add-review-export': (tester) => adding(tester, 'export.review'),
     'add-review-ahead': (tester) => adding(tester, 'partly.review'),
     'add-review-long': (tester) => adding(tester, 'long.review'),
-    'add-review-asks': (tester) => adding(tester, 'asks.columns'),
+    'ask-columns': (tester) => adding(tester, 'columns.review'),
+    'ask-columns-twice': (tester) async {
+      await adding(tester, 'columns.twice');
+      await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -500));
+      await tester.pumpAndSettle();
+    },
+    'ask-columns-again': (tester) => adding(tester, 'columns.next'),
+    'ask-unit': (tester) => adding(tester, 'unit.review'),
+    'ask-unit-answered': (tester) => adding(tester, 'unit.apart'),
+    'ask-unit-refused': (tester) async {
+      await adding(tester, 'unit.review');
+      add.adding.says['POST jobs/1/review'] = 'unit.refused';
+      await tap(tester, 'Keep them as their own chart, “Quixotin (mmol/L)”');
+    },
+    'ask-name': (tester) => adding(tester, 'name.review'),
+    'ask-payments': (tester) => adding(tester, 'payments.answered'),
+    'ask-payments-lower': (tester) async {
+      await adding(tester, 'payments.answered');
+      await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -400));
+      await tester.pumpAndSettle();
+    },
+    'ask-sign': (tester) async {
+      await adding(tester, 'payments.sign');
+      await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -5000));
+      await tester.pumpAndSettle();
+    },
+    'ask-forty': (tester) => adding(tester, 'many.review'),
+    'ask-long-list': (tester) => adding(tester, longList),
+    'ask-long-list-sheet': (tester) async {
+      await adding(tester, longList);
+      await tap(tester, 'Pick from 30');
+    },
     'add-review-notes': (tester) => adding(
       tester,
       but('mychart.review', {

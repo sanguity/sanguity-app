@@ -342,14 +342,6 @@ void main() {
       expect(find.text("2 are here already and won't be added again"), findsOneWidget);
     });
 
-    testWidgets("one with questions can't be added yet, and says so", (tester) async {
-      await openAdding(tester);
-      await tester.toReview('asks.columns');
-      expect(find.text('4 questions first'), findsOneWidget);
-      expect(find.textContaining("this version can't ask it yet"), findsOneWidget);
-      expect(isOn(tester, (answered('asks.columns')['button'] as String?) ?? 'Add'), isFalse);
-    });
-
     testWidgets('a tap just as it comes adds nothing', (tester) async {
       await openAdding(tester);
       await tester.pickFile();
@@ -549,7 +541,6 @@ void main() {
         }),
         'Add 20 records',
       ),
-      ('questions', 'asks.columns', "Don't add"),
       ('nothing new', 'mychart.again', 'Close'),
       ('one that failed', 'failed.unknown', 'Close'),
     ]) {

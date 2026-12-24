@@ -2,14 +2,24 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../icon.dart';
 import '../../imports.dart';
+import '../../intake.dart';
 import '../../look.dart';
 import '../../lucide.dart';
 import '../page.dart';
+import 'asks.dart';
 
 /// What a file would bring, in the engine's words and order. Any of them can come out of the file: they're plain text here.
 class ReviewBody extends StatefulWidget {
-  const ReviewBody(this.it, {super.key});
-  final Review it;
+  const ReviewBody(this.one, {super.key, required this.keyOf, required this.saysWhy});
+
+  /// Its review is there.
+  final OneImport one;
+
+  /// A key for each question's card.
+  final Key Function(String id) keyOf;
+
+  /// Whether the engine's words about it are said here.
+  final bool saysWhy;
 
   @override
   State<ReviewBody> createState() => _ReviewBodyState();
@@ -19,14 +29,18 @@ class _ReviewBodyState extends State<ReviewBody> {
   /// The groups that are open, by name, so that a review that comes anew stays as it was; null: just the first.
   Set<String>? _open;
 
+  /// Whether each question had to be answered as it was first here. Those come first, and stay where they are: an answer to
+  /// one can make others wait no more.
+  final _must = <String, bool>{};
+
   void _turn(String name) => setState(() {
-    final open = _open ??= {?widget.it.groups.firstOrNull?.name};
+    final open = _open ??= {?widget.one.review!.groups.firstOrNull?.name};
     if (!open.remove(name)) open.add(name);
   });
 
   @override
   Widget build(BuildContext context) {
-    final it = widget.it, open = _open ?? {?it.groups.firstOrNull?.name}, small = Theme.of(context).textTheme.bodySmall;
+    final it = widget.one.review!, open = _open ?? {?it.groups.firstOrNull?.name}, small = Theme.of(context).textTheme.bodySmall;
     final days = switch ((it.from?.said(context), it.to?.said(context))) {
       (final from?, final to?) => from == to ? ', $from' : ', $from to $to',
       (final day?, _) || (_, final day?) => ', $day',
@@ -46,12 +60,10 @@ class _ReviewBodyState extends State<ReviewBody> {
             if (it.already case final already?) Text(already),
           ],
         ),
-        if (it.said case final said?) Note(said),
-        // The questions it has go here, each on a card
-        if (it.asks > 0)
-          const Note(
-            "Something has to be asked about this file, and this version can't ask it yet. It can't be added.",
-          ),
+        if (it.said case final said? when widget.saysWhy) Note(said),
+        for (final first in [true, false])
+          for (final ask in it.asks)
+            if ((_must[ask.id] ??= ask.must) == first) AskCard(ask, widget.one, key: widget.keyOf(ask.id)),
         for (final note in it.notes)
           if (note.open && !note.read) Note(note.said),
         for (final group in it.groups)

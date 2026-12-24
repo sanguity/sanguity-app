@@ -16,6 +16,41 @@ typedef ReviewGroup = ({String name, int n, List<ReviewRow> rows, int more});
 /// [open]: to be looked at first. [read]: noticed while the files were read, in the reader's words; else the app's own.
 typedef ReviewNote = ({bool open, String said, bool read});
 
+/// [own]: the app's words; else a name out of the file or the records, in quotes.
+typedef AskOption = ({String value, String said, bool own});
+
+/// What has to be said about a file, or can be.
+class Ask {
+  Ask(Json it)
+    : id = it['id'] as String,
+      said = it['said'] as String,
+      why = it['why'] as String?,
+      must = it['must'] as bool,
+      many = it['many'] as bool,
+      options = readAll(
+        it['options'],
+        (one) => (value: one['value'] as String, said: one['said'] as String, own: one['own'] as bool),
+      ),
+      picked = switch ((it['many'], it['picked'])) {
+        (_, null) => null,
+        (true, final List<Object?> values) => [for (final value in values) value as String],
+        (false, final String value) => value,
+        _ => throw const FormatException('Not an answer to it'),
+      };
+  final String id, said;
+  final String? why;
+
+  /// Whether nothing is added before it's answered.
+  final bool must;
+
+  /// Whether several can be picked: then [picked] is a list of values, else it's one.
+  final bool many;
+  final List<AskOption> options;
+
+  /// null: nothing yet.
+  final Object? picked;
+}
+
 /// What a file would bring, or brought.
 class Review {
   Review(Json it)
@@ -47,7 +82,7 @@ class Review {
         it['notes'],
         (one) => (open: one['open'] as bool, said: one['said'] as String, read: one['read'] as bool),
       ),
-      asks = (it['asks'] as List).length,
+      asks = readAll(it['asks'], Ask.new),
       button = it['button'] as String?,
       canAdd = it['can_add'] as bool,
       said = it['said'] as String?,
@@ -65,8 +100,7 @@ class Review {
   final List<ReviewGroup> groups;
   final List<ReviewNote> notes;
 
-  /// How many questions it has.
-  final int asks;
+  final List<Ask> asks;
   final bool canAdd;
 
   /// Stands for all that's said and asked here: only what has this one is added.
@@ -134,7 +168,15 @@ class Imports {
 
   Future<Review> review(int job) async => readAnswer(await engine.get('$_at/jobs/$job/review'), Review.new);
 
-  /// Saves it, where the engine still says what [mark] stands for. A refusal of status 409 has the review as it is now.
+  /// Keeps an answer: one of the options' values, a list of them where many can be picked, or null to take it back.
+  Future<Review> answer(int job, String ask, Object? value) async => readAnswer(
+    await engine.post('$_at/jobs/$job/review', {
+      'answers': {ask: value},
+    }),
+    Review.new,
+  );
+
+  /// Saves it, or has it read again with the answers, where the engine still says what [mark] stands for. A refusal of status 409 has the review as it is now.
   Future<Review> save(int job, String mark) async =>
       readAnswer(await engine.post('$_at/jobs/$job/add', {'mark': mark}), Review.new);
 

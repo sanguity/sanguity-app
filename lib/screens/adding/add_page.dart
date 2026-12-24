@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/semantics.dart' show FocusSemanticEvent;
 import 'package:material_ui/material_ui.dart';
 
 import '../../icon.dart';
+import '../../imports.dart' show Review, ReviewState;
 import '../../intake.dart';
 import '../../look.dart';
 import '../../lucide.dart';
@@ -11,6 +13,7 @@ import '../frame.dart';
 import '../page.dart';
 import 'adding_around.dart';
 import 'review.dart';
+import 'same_place.dart';
 
 /// One lot of files: that it's read, what's in it, and what came of it. Leaving it changes nothing: a line on the tabs leads
 /// back.
@@ -35,6 +38,31 @@ class AddPage extends StatefulWidget {
 
 class _AddPageState extends State<AddPage> {
   OneImport get _one => widget.one;
+
+  final _place = SamePlace();
+  final _cards = <String, GlobalKey>{}; // the questions', by id
+  Review? _drawn;
+
+  @override
+  void dispose() {
+    _place.dispose();
+    super.dispose();
+  }
+
+  /// To the first question that has no answer.
+  void _goToOpen(Review it) {
+    final open = it.asks.where((ask) => ask.must && _one.pickOf(ask) == null).firstOrNull ?? it.asks.firstOrNull;
+    final card = _cards[open?.id]?.currentContext;
+    if (card == null) return;
+    unawaited(
+      Scrollable.ensureVisible(
+        card,
+        duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 250),
+      ).then((_) {
+        if (card.mounted) card.findRenderObject()!.sendSemanticsEvent(const FocusSemanticEvent());
+      }),
+    );
+  }
 
   @override
   void initState() {
@@ -83,12 +111,12 @@ class _AddPageState extends State<AddPage> {
   );
 
   /// Each [name] is a page of its own to a screen reader, and scrolled by itself.
-  Widget _page(String name, List<Widget> parts, {List<Widget> foot = const [], bool isMiddle = false}) => RecordPage(
+  Widget _page(String name, List<Widget> parts, {List<Widget> foot = const [], bool isMiddle = false, ScrollController? place}) => RecordPage(
     key: ValueKey(name),
     profile: widget.profile,
     title: name,
     hasNotes: false,
-    child: WithFoot(foot: foot, isMiddle: isMiddle, children: parts),
+    child: WithFoot(foot: foot, isMiddle: isMiddle, place: place, children: parts),
   );
 
   Widget _reading() => _page(
@@ -112,6 +140,13 @@ class _AddPageState extends State<AddPage> {
 
   Widget _review(AddStep step) {
     final it = _one.review;
+    if (it != _drawn) {
+      // What was answered changes what's over the cards too, and with many questions which of them are here
+      if (_one.lastAnswered case final id? when _drawn != null) _place.keep(_cards, id);
+      _drawn = it;
+    }
+    // (with questions, what's in the way stands at the button; else it's no answer of theirs that's missing)
+    final hasOpen = it != null && it.state == ReviewState.review && !it.canAdd && it.asks.any((ask) => ask.must);
     // What's on the screen now is what a tap adds
     if (it != null) WidgetsBinding.instance.addPostFrameCallback((_) => _one.drawn());
     return _page(
@@ -121,14 +156,21 @@ class _AddPageState extends State<AddPage> {
           const Waiting()
         else ...[
           if (_one.line case final line?) Semantics(liveRegion: true, child: Note(line)),
-          ReviewBody(it),
+          ReviewBody(_one, keyOf: (id) => _cards[id] ??= GlobalKey(), saysWhy: !hasOpen),
         ],
       ],
+      place: _place,
       foot: [
         if (it != null) ...[
+          if (hasOpen)
+            TextButton(
+              style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
+              onPressed: () => _goToOpen(it),
+              child: Text(it.said ?? 'Pick an answer to go on', textAlign: TextAlign.center),
+            ),
           FilledButton(
             onPressed: _one.takes ? () => unawaited(_one.save()) : null,
-            child: Text(step == AddStep.saving ? 'Adding…' : it.button ?? 'Add'),
+            child: Text(step == AddStep.saving ? 'Adding…' : it.button ?? 'Add', textAlign: TextAlign.center),
           ),
           TextButton(
             style: TextButton.styleFrom(minimumSize: const Size(64, 52)),
@@ -211,11 +253,14 @@ class _AddPageState extends State<AddPage> {
 /// A page's parts, and under them buttons that stay at the bottom however long the page is. They have half of it at most,
 /// so that a phone on its side still shows what they're about.
 class WithFoot extends StatelessWidget {
-  const WithFoot({super.key, required this.children, this.foot = const [], this.isMiddle = false});
+  const WithFoot({super.key, required this.children, this.foot = const [], this.isMiddle = false, this.place});
   final List<Widget> children, foot;
 
   /// Whether the parts are in the middle where they don't fill the page.
   final bool isMiddle;
+
+  /// Of the parts.
+  final ScrollController? place;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -225,6 +270,7 @@ class WithFoot extends StatelessWidget {
         Expanded(
           child: LayoutBuilder(
             builder: (context, body) => SingleChildScrollView(
+              controller: place,
               child: ConstrainedBox(
                 constraints: BoxConstraints(minHeight: isMiddle ? body.maxHeight : 0),
                 child: Center(

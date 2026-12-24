@@ -5,6 +5,8 @@
 ///     a review that has just come takes no tap for a moment, as that tap can be of what was there before it.
 ///   - An answer that got lost says nothing of whether it was added, so the review is asked for before anything else.
 ///   - An answer that comes once the app was locked isn't shown: it's asked for again. Only the import's number is taken.
+///   - Answers go to the engine one at a time, in the order they were given, and only while the app is open. Until the
+///     engine has them all nothing is added. What it says after the last one is what shows.
 ///   - While a file is read there's a note of it on the phone, for the next opening to say that the app stopped meanwhile. It
 ///     has numbers only, as it can be read by anyone who gets at the app's folder.
 library;
@@ -29,6 +31,7 @@ const changedSaid = 'This changed while you were looking. Check it again.';
 const stoppedSaid = 'You stopped it. Nothing was saved.';
 const cantStopSaid = "It's being saved, so it can't be stopped now.";
 const notAddedSaid = "That didn't work, and nothing was added. Try again.";
+const notAnsweredSaid = "That didn't work, so this isn't answered. Try again.";
 const notReadSaid = 'Something went wrong inside the app, so nothing was read and nothing was saved. Try again.';
 
 /// How often the engine is asked how far it is, and after how long it's said that it can take long.
@@ -57,12 +60,18 @@ enum AddStep {
 class OneImport extends ChangeNotifier {
   OneImport._(this._in, this._imports, this.profile, this.title, {this._job, this._isRead = false, DateTime? since})
     : _since = since ?? DateTime.now() {
-    if (_isRead) return;
-    _slow = Timer(slowAfter - DateTime.now().difference(_since), () {
+    if (!_isRead) _startSlow(DateTime.now().difference(_since));
+  }
+
+  void _startSlow(Duration gone) {
+    _isSlow = false;
+    _slow?.cancel();
+    _slow = Timer(slowAfter - gone, () {
       _isSlow = true;
       _tell();
     });
   }
+
   final Intake _in;
   final Imports _imports;
 
@@ -85,6 +94,10 @@ class OneImport extends ChangeNotifier {
   bool _unsure = false; // whether it was added
   bool _held = false; // the review takes no tap yet
   bool _shows = false;
+  final _given = <String, Object?>{}; // answers by question that the engine may not have yet, the first one first
+  final _wrong = <String, String>{}; // why one wasn't taken
+  bool _answering = false;
+  bool _isOurs = false; // the next review can be another one because of what was answered or sent here
   int _asked = 0;
   Timer? _next, _slow, _hold;
   bool _disposed = false;
@@ -132,8 +145,21 @@ class OneImport extends ChangeNotifier {
   };
 
   /// Whether the button adds it.
-  bool get takes =>
-      step == AddStep.review && (_review?.canAdd ?? false) && _broken == null && !_held && !_discarding && _in._isOpen;
+  bool get takes => canAnswer && _review!.canAdd && !_held && !_answering && _given.isEmpty;
+
+  /// Whether its questions take an answer.
+  bool get canAnswer =>
+      step == AddStep.review && _review != null && _broken == null && !_sending && !_discarding && _in._isOpen;
+
+  /// What's picked there, whether or not the engine has it yet.
+  Object? pickOf(Ask ask) => _given.containsKey(ask.id) ? _given[ask.id] : ask.picked;
+
+  /// The question that was answered last; null: the review has changed by something else since.
+  String? get lastAnswered => _lastAnswered;
+  String? _lastAnswered;
+
+  /// Why the last answer there wasn't taken.
+  String? wrongWith(Ask ask) => _wrong[ask.id];
 
   /// Its page is there.
   void shows() {
@@ -171,7 +197,12 @@ class OneImport extends ChangeNotifier {
   /// Asks how far it is.
   Future<void> again() async {
     final job = _job;
-    if (job == null || _ended != null || _sending || _disposed || !_in._isOpen) return;
+    if (job == null || _ended != null || _sending || _answering || _disposed || !_in._isOpen) return;
+    if (!canAnswer || _given.isEmpty) await _look(job);
+    if (_given.isNotEmpty) await _sendAnswers();
+  }
+
+  Future<void> _look(int job) async {
     _next?.cancel();
     final mine = ++_asked, opened = _in._opened;
     Review? now;
@@ -195,14 +226,17 @@ class OneImport extends ChangeNotifier {
   /// Whether an answer still counts: no later one was asked for, and the app wasn't locked meanwhile.
   bool _isStill(int mine, int opened) => !_disposed && mine == _asked && _in._isOpen && opened == _in._opened;
 
-  void _put(Review now, {String? line}) {
+  void _put(Review now, {String? line, bool isOurs = false}) {
     final before = _review;
+    isOurs |= _isOurs;
+    _isOurs = false;
+    if (!isOurs) _lastAnswered = null;
     _broken = null;
     _unsure = false;
     if (now.state == ReviewState.review) {
       _hasLabs = now.groups.any((group) => group.name == _labs);
       if (now.mark != before?.mark) {
-        _line = line ?? (before?.state == ReviewState.review ? changedSaid : null);
+        _line = line ?? (before?.state == ReviewState.review && !isOurs ? changedSaid : null);
         _held = before != null || !_isRead;
         _hold?.cancel();
       } else if (line != null) {
@@ -210,6 +244,13 @@ class OneImport extends ChangeNotifier {
       }
     } else if (now.state != before?.state) {
       _line = null;
+    }
+    if (now.state == ReviewState.reading && before != null && before.state != ReviewState.reading) {
+      _startSlow(Duration.zero); // again, with what was answered
+    }
+    if (now.state != ReviewState.review) {
+      _given.clear();
+      _wrong.clear();
     }
     _review = now;
     if (step != AddStep.reading) _slow?.cancel();
@@ -276,7 +317,75 @@ class OneImport extends ChangeNotifier {
     if (step == AddStep.reading) unawaited(again());
   }
 
-  /// Adds what the person saw.
+  /// What a person says to a question: a value, a list of them, or null to take it back.
+  void answer(Ask ask, Object? value) {
+    if (!canAnswer) return;
+    _given.remove(ask.id); // the newest goes last
+    _given[ask.id] = value;
+    _lastAnswered = ask.id;
+    _wrong.remove(ask.id);
+    _line = null;
+    _tell();
+    unawaited(_sendAnswers());
+  }
+
+  Future<void> _sendAnswers() async {
+    if (_answering) return;
+    _answering = true;
+    var looks = false; // whether the engine has to be asked what holds
+    while (canAnswer && (_given.isNotEmpty || looks)) {
+      if (_given.isEmpty) {
+        looks = false;
+        await _look(_job!);
+        continue;
+      }
+      final MapEntry(key: ask, :value) = _given.entries.first;
+      final mine = ++_asked, opened = _in._opened;
+      _next?.cancel();
+      Review? now;
+      Failure? failure;
+      try {
+        now = await _imports.answer(_job!, ask, value);
+      } catch (error) {
+        failure = Failure(error);
+      }
+      if (_disposed) return;
+      final isStill = _isStill(mine, opened);
+      if (isStill && failure != null) {
+        _isOurs = !failure.refused; // it may have been kept
+        await _look(_job!);
+        if (_disposed) return;
+      }
+      // (where nothing can be asked now either, it's sent again with the others)
+      if (_broken == null && _given.containsKey(ask) && identical(_given[ask], value)) {
+        _given.remove(ask);
+        if (isStill && failure != null && step == AddStep.review) {
+          final has = _review!.asks.where((it) => it.id == ask).firstOrNull;
+          if (failure.refused) {
+            _wrong[ask] = failure.said;
+          } else if (has != null && !_isSame(has.picked, value)) {
+            _wrong[ask] = failure.said == brokeSaid ? notAnsweredSaid : failure.said;
+          }
+        }
+      }
+      if (!isStill) {
+        _isOurs = looks = true; // it can have been kept, and what it says now isn't known
+      } else if (now != null) {
+        looks = false;
+        _put(now, isOurs: true);
+      } else {
+        _tell();
+      }
+    }
+    _answering = false;
+    _tell();
+    if (looks) unawaited(again());
+  }
+
+  static bool _isSame(Object? one, Object? other) =>
+      one is List && other is List ? setEquals({...one}, {...other}) : one == other;
+
+  /// Adds what the person saw, or has the file read again with what they answered, where that's what's asked.
   Future<void> save() async {
     final it = _review;
     if (it == null || !takes) return;
@@ -294,11 +403,15 @@ class OneImport extends ChangeNotifier {
     }
     _sending = false;
     if (_disposed) return;
-    if (!_isStill(mine, opened)) return again();
+    if (!_isStill(mine, opened)) {
+      _isOurs = true;
+      return again();
+    }
     now ??= failure!.review;
     if (now != null) {
       return _put(
         now,
+        isOurs: failure == null,
         line: failure == null
             ? null
             : now.mark == it.mark

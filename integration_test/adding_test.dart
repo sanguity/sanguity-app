@@ -1,6 +1,7 @@
 /// On a phone, with the real engine: scripts/test_android.sh and scripts/test_iphone.sh run it on simulated ones, twice.
-///   - on a phone without the app, a made-up MyChart export (files_to_add.dart) is picked, read, checked and added
-///   - the app is stopped, and with --dart-define=OPENED_AGAIN=true the records have to be there; the export is undone, and
+///   - on a phone without the app, a made-up MyChart export (files_to_add.dart) is picked, read, checked and added; then a
+///     spreadsheet whose columns have to be picked, and that's read again with them
+///   - the app is stopped, and with --dart-define=OPENED_AGAIN=true the records have to be there; both files are undone, and
 ///     they have to be gone
 /// Only the picker is a stand-in, as nothing can tap the phone's own on an iPhone.
 library;
@@ -10,6 +11,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sanguity_app/screens/adding/asks.dart';
 
 import 'around.dart';
 import 'files_to_add.dart';
@@ -20,6 +22,9 @@ const openedAgain = bool.fromEnvironment('OPENED_AGAIN');
 const file = 'Quorvelin chart.zip', record = 'Bone marrow biopsy';
 
 const name = 'Zoë';
+
+/// The engine's own made-up one with columns it can't tell.
+const sheet = 'When,What,How much,Of\n2025-04-01,Ferritin,41,ng/mL\n2025-05-02,Ferritin,43,ng/mL\n';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -53,6 +58,31 @@ void main() {
     await tester.tapOn('Timeline');
     await tester.shown(find.text(record));
     await tester.picture('adding-timeline');
+
+    CopyingPhone.toAdd = ('Quorvelin sheet.csv', utf8.encode(sheet));
+    await tester.tapOnIt(find.byTooltip('Add records'));
+    await tester.tapOn('A file');
+    await tester.shown(find.text('4 questions first'), seconds: 180);
+    await tester.picture('adding-questions');
+    for (final (asks, said) in [
+      ('Which column has the day of each result?', '“When” (2025-04-01, 2025-05-02)'),
+      ('Which column has the name of each test?', '“What” (Ferritin, Ferritin)'),
+      ('Which column has the result itself?', '“How much” (41, 43)'),
+      ('Which column has the unit?', '“Of” (ng/mL, ng/mL)'),
+    ]) {
+      final card = find.ancestor(of: find.text(asks), matching: find.byType(AskCard));
+      await tester.tapOnIt(find.descendant(of: card, matching: find.text(said)));
+    }
+    final on = find.byWidgetPredicate((it) => it is FilledButton && it.onPressed != null);
+    await tester.shown(on);
+    await tester.tapOn('Read the spreadsheet');
+    await tester.shown(find.text('2 new records'), seconds: 180);
+    expect(find.text('43 ng/mL'), findsOneWidget);
+    await tester.picture('adding-answered');
+    await tester.shown(on);
+    await tester.tapOn('Add 2 records');
+    await tester.shown(find.text('2 records added'));
+    await tester.tapOn('Done');
   }, skip: openedAgain);
 
   testWidgets('opened again after it was stopped, the records are there, and gone once undone', (tester) async {
@@ -62,17 +92,23 @@ void main() {
     await tester.tapOn('Timeline');
     await tester.shown(find.text(record));
 
-    await tester.tapOn('More');
-    await tester.tapOn('Added files');
-    await tester.tapOn('Epic MyChart export');
-    await tester.shown(find.text('20 records added'));
-    await tester.picture('adding-undo');
-    await tester.tapOn('Undo');
-    await tester.tapOnIt(find.descendant(of: find.byType(AlertDialog), matching: find.text('Undo')));
-    await tester.shown(find.text('Undone. What it brought is gone.'));
-    await tester.tapOnIt(find.byTooltip('Back'));
-    await tester.tapOn('Timeline');
+    Future<void> undo(String file, String added) async {
+      await tester.tapOn('More');
+      await tester.tapOn('Added files');
+      await tester.tapOn(file);
+      await tester.shown(find.text(added));
+      await tester.picture('adding-undo');
+      await tester.tapOn('Undo');
+      await tester.tapOnIt(find.descendant(of: find.byType(AlertDialog), matching: find.text('Undo')));
+      await tester.shown(find.text('Undone. What it brought is gone.'));
+      await tester.tapOnIt(find.byTooltip('Back'));
+      await tester.tapOn('Timeline');
+    }
+
+    await undo('Epic MyChart export', '20 records added');
     await gone(tester, find.text(record));
+    expect(find.text('No records yet'), findsNothing);
+    await undo('Lab results spreadsheet (CSV)', '2 records added');
     await tester.shown(find.text('No records yet'));
   }, skip: !openedAgain);
 }

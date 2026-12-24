@@ -68,4 +68,32 @@ class FakeAdding {
       _ => it as (int, Object?),
     };
   }
+
+  /// From here on the engine keeps what the import 1 is answered, over its recorded review [name].
+  void keepsAnswers(String name, {Map<String, Object?> also = const {}}) {
+    final review = {...answered(name), ...also};
+    final sure = {for (final ask in review['asks'] as List) (ask as Map)['id'] as String: ask['picked']};
+    final now = {...sure};
+    Object say() {
+      final asks = [
+        for (final ask in review['asks'] as List) {...(ask as Map).cast<String, Object?>(), 'picked': now[ask['id']]},
+      ];
+      return (
+        200,
+        {
+          ...review,
+          'asks': asks,
+          'can_add': asks.every((ask) => ask['must'] == false || ask['picked'] != null),
+          'mark': 'mark of ${jsonEncode(now)}',
+        },
+      );
+    }
+
+    says['GET jobs/1/review'] = say;
+    says['POST jobs/1/review'] = () {
+      final given = ((all('POST jobs/1/review').last.body as Map)['answers'] as Map).cast<String, Object?>();
+      given.forEach((id, value) => now[id] = value ?? sure[id]);
+      return say();
+    };
+  }
 }
