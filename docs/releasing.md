@@ -157,6 +157,8 @@ GitHub never shows a secret again, not even to you: it isn't one of the two copi
    - Download the `arm64-v8a` one, install it on a phone over the version before, and see that the records are still there.
    - Write what's new, at the top of the notes, in place of the words in brackets.
 8. **Publish release**, when you're content. Or delete the draft, and nobody has seen it.
+9. Once people have it, put its commit (all 40 characters) in `scripts/last_build.txt` and raise the number after `+` in `pubspec.yaml`,
+   both in one pull request. **Check** then has each later version go over this one (`scripts/test_android_update.sh`).
 
 ## When it stops
 
