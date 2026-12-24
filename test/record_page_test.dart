@@ -560,18 +560,22 @@ void main() {
     });
 
     testWidgets("a second tap on OK doesn't reach the Undo that takes its place", (tester) async {
+      smallPhone(tester, text: 2);
       final records = await hidden(tester)
         ..then(FakeRecords.lost, {'records/$letter': 'clinic.record.hidden'});
       await tester.open('After-visit letter');
       await tester.correct('Hide');
       await tester.later();
+      // On its side there's room for one row alone, so the other's Undo comes to where OK was
+      tester.view.physicalSize = const Size(640, 360);
+      await tester.pumpAndSettle();
       final at = tester.getCenter(find.text('OK'));
       await tester.tapAt(at);
       await tester.pump(const Duration(milliseconds: 100));
-      expect(there('OK'), isFalse);
+      expect([there('OK'), tester.getRect(find.text('Undo')).contains(at)], [false, true]);
       await tester.tapAt(at);
       await tester.pumpAndSettle();
-      expect([records.changes.length, there('“Office visit”')], [2, true]);
+      expect([records.changes.length, there('Undo')], [2, true]);
     });
 
     testWidgets('it goes with a switch of profile', (tester) async {
