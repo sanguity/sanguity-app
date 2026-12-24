@@ -5,9 +5,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../corrections.dart';
 import '../look.dart';
-import 'page.dart';
 
-/// Where notes about records can be drawn: the tabs, and each page over them that isn't a record's own. The one on top is
+/// Where notes about records can be drawn: the tabs, and each page over them that isn't closing. The one on top is
 /// it, so that each note shows once.
 class NotePlaces extends ChangeNotifier {
   final _all = <Object>[]; // the lowest first
@@ -57,7 +56,10 @@ class RecordsScope extends InheritedWidget {
 
 /// [child], and at its foot what was hidden, each with its Undo, until the person leaves the tab.
 class RecordNotes extends StatefulWidget {
-  const RecordNotes({super.key, required this.child});
+  const RecordNotes({super.key, this.isPlace = true, required this.child});
+
+  /// Whether the notes can be drawn here just now.
+  final bool isPlace;
   final Widget child;
 
   @override
@@ -70,7 +72,14 @@ class _RecordNotesState extends State<RecordNotes> {
   @override
   void initState() {
     super.initState();
-    _here?.places._came(this);
+    if (widget.isPlace) _here?.places._came(this);
+  }
+
+  @override
+  void didUpdateWidget(RecordNotes old) {
+    super.didUpdateWidget(old);
+    if (widget.isPlace == old.isPlace) return;
+    widget.isPlace ? _here?.places._came(this) : _here?.places._went(this);
   }
 
   @override
@@ -95,7 +104,9 @@ class _RecordNotesState extends State<RecordNotes> {
     if (here == null) return widget.child;
     return LayoutBuilder(
       builder: (context, space) {
-        final all = space.maxHeight;
+        final all = space.maxHeight, style = Theme.of(context).textTheme.bodyMedium!;
+        final line = MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
+        final below = math.min(math.max(all * .35, _row + line), all - _childKeeps) - _row;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -115,7 +126,7 @@ class _RecordNotesState extends State<RecordNotes> {
                       constraints: BoxConstraints(maxHeight: all),
                       child: _Notes(
                         here.corrections,
-                        below: math.max(0, math.min(all * .35, all - _childKeeps) - _row),
+                        below: below < line ? 0 : below, // a part of a line says nothing
                         isDrawn: all >= _row,
                       ),
                     ),
@@ -154,20 +165,21 @@ class _Notes extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _Row(corrections, last),
-            ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: below),
-              child: SingleChildScrollView(
-                key: ObjectKey(last), // another one starts at its top
-                primary: false,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _More(last),
-                    for (final note in before) ...[_Row(corrections, note), _More(note)],
-                  ],
+            if (below > 0)
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: below),
+                child: SingleChildScrollView(
+                  key: ObjectKey(last), // another one starts at its top
+                  primary: false,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _More(last),
+                      for (final note in before) ...[_Row(corrections, note), _More(note)],
+                    ],
+                  ),
                 ),
               ),
-            ),
           ],
         ),
       ),
@@ -196,7 +208,7 @@ class _Row extends StatelessWidget {
           ),
         ),
         note.undo == null
-            ? TextButton(onPressed: () => corrections.close(note), child: const Text('OK'))
+            ? TextButton(onPressed: corrections.takes ? () => corrections.close(note) : null, child: const Text('OK'))
             : TextButton(
                 onPressed: corrections.takes ? () => unawaited(corrections.unhide(note)) : null,
                 child: const Text('Undo'),
@@ -213,12 +225,12 @@ class _More extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(Look.edge, 0, Look.edge, 10),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (note.wrong case final wrong?) Said(wrong),
-        ExcludeSemantics(child: Text(note.more)),
-      ],
+    // (Its row says it to a screen reader)
+    child: ExcludeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [if (note.wrong case final wrong?) Text(wrong), Text(note.more)],
+      ),
     ),
   );
 }

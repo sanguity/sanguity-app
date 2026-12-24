@@ -48,6 +48,11 @@ void main() {
           expect(tester.hitTestOnBinding(corner).path.any((hit) => hit.target == its), isTrue, reason: word);
         }
       }
+      final title = find.textContaining('“Office visit'); // whole lines of it or none
+      if (title.evaluate().isNotEmpty) {
+        final room = tester.getSize(find.ancestor(of: title, matching: find.byType(SingleChildScrollView)).first);
+        expect(room.height, greaterThanOrEqualTo(15 * 1.4 * text));
+      }
       if (keyboard > 0) {
         await Scrollable.ensureVisible(tester.element(find.byType(TextField)), alignment: .5);
         await tester.pumpAndSettle();

@@ -296,7 +296,8 @@ class RecordPage extends StatelessWidget {
   /// What can be done with it, at the end of the bar.
   final Widget? button;
 
-  /// Whether what was put right in a record opened from here is said here. Not on a record's own page.
+  /// Whether what was put right in a record opened from here is said here: not on the page of one that's just hidden, as it
+  /// closes.
   final bool hasNotes;
 
   /// All that's below the bar, and scrolls by itself.
@@ -338,7 +339,9 @@ class RecordPage extends StatelessWidget {
         child: Column(
           children: [
             BackBar(() => Navigator.maybePop(context), profile: profile, button: button),
-            Expanded(child: hasNotes ? RecordNotes(child: child) : child),
+            Expanded(
+              child: RecordNotes(isPlace: hasNotes, child: child),
+            ),
           ],
         ),
       ),

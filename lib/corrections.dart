@@ -16,8 +16,8 @@ import 'records.dart';
 
 /// What came of one.
 class Sent {
-  const Sent.done([this.undo]) : said = null;
-  const Sent.not(String this.said) : undo = null;
+  const Sent.done([this.undo]) : said = null, isKnown = true;
+  const Sent.not(String this.said, {this.isKnown = true}) : undo = null;
 
   /// Why it isn't saved; null: it is.
   final String? said;
@@ -25,24 +25,31 @@ class Sent {
   /// What takes it back. null also where the answer with it got lost.
   final int? undo;
   bool get done => said == null;
+
+  /// Whether it's certain; if not, it may be saved although [said] is all there is of it.
+  final bool isKnown;
 }
 
 /// What's said over the tab, as the page it's about is closed.
 class ListNote {
   /// The record with this [title] is hidden.
-  ListNote.hidden(String title, {required int this.event, required this.undo})
-    : word = 'Hidden',
-      more = '“$title”',
-      said = 'Hidden: “$title”';
+  ListNote.hidden(String title, {required int this.event, required this.undo}) : word = 'Hidden', more = '“$title”';
 
-  /// What came of a correction.
-  ListNote(this.said) : word = 'Correction', more = said, event = null, undo = null;
+  /// A correction that isn't [Sent.done].
+  ListNote.not(Sent sent)
+    : word = sent.isKnown ? 'Not saved' : 'Is it saved?',
+      more = sent.said!,
+      event = null,
+      undo = null;
 
-  /// In sight whatever the room, and the rest as far as there's any.
-  final String word, more;
+  /// What's true of it, in sight whatever the room.
+  String word;
+
+  /// The rest, as far as there's room.
+  final String more;
 
   /// All of it, for a screen reader.
-  final String said;
+  String get said => ['$word: $more', ?wrong].join('\n');
 
   /// The record that was hidden, and what brings it back; null where that isn't known.
   final int? event, undo;
@@ -137,19 +144,33 @@ class Corrections extends ChangeNotifier {
       () async {},
     );
     if (sent == null) return;
-    if (sent.done) {
+    // A no doesn't say how the record is: it may be back already
+    final (failed, now) = sent.done ? (null, null) : await _look(note.event!);
+    if (sent.done || now != null) {
       notes.remove(note);
     } else {
-      note.wrong = sent.said;
+      note
+        ..word = failed == null ? 'Still hidden' : 'Is it hidden?'
+        ..wrong = sent.said;
     }
     _tell();
   }
 
   /// What came of something whose page is closed already.
-  void tell(String said) => _note(ListNote(said));
+  void tell(Sent sent) => _note(ListNote.not(sent));
 
   void close(ListNote note) {
+    if (!takes) return;
     notes.remove(note);
+    _hold(); // another note's button may be in its place
+  }
+
+  /// Takes nothing for a moment, and tells.
+  void _hold() {
+    _held = Timer(_justNow, () {
+      _held = null;
+      _tell();
+    });
     _tell();
   }
 
@@ -204,20 +225,14 @@ class Corrections extends ChangeNotifier {
       return sent;
     } finally {
       _busy = false;
-      if (!_disposed) {
-        _held = Timer(_justNow, () {
-          _held = null;
-          _tell();
-        });
-        _tell();
-      }
+      if (!_disposed) _hold();
     }
   }
 
   Future<Sent> _sendOnce(int event, String what, Set<int> before, Future<int?> Function() ask, _IsDone isDone) async {
     if (_lost[event] case final lost?) {
       final (failed, now) = await _look(event);
-      if (failed != null) return Sent.not(failed);
+      if (failed != null) return Sent.not(failed, isKnown: false);
       _lost.remove(event);
       if (lost.what == what && lost.isDone(now, lost.before)) return const Sent.done();
       before = _editsOf(now);
@@ -230,7 +245,7 @@ class Corrections extends ChangeNotifier {
       final (failed, now) = await _look(event);
       if (failed == null && isDone(now, before)) return const Sent.done();
       if (failed != null) _lost[event] = (what: what, isDone: isDone, before: before);
-      return Sent.not(failure.said);
+      return Sent.not(failure.said, isKnown: failed == null);
     }
   }
 

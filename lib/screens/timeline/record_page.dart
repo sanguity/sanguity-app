@@ -58,6 +58,9 @@ class _OneRecordPageState extends State<OneRecordPage> {
   /// Whether something was put right from here, which is then read out.
   bool _corrected = false;
 
+  /// Whether it closes as the record is hidden.
+  bool _closes = false;
+
   Corrections get _corrections => widget.corrections;
 
   @override
@@ -95,7 +98,7 @@ class _OneRecordPageState extends State<OneRecordPage> {
       // The top has what was done, with its Undo, and what went wrong
       if (_scroll.hasClients) _scroll.jumpTo(0);
     } else if (!sent.done) {
-      _corrections.tell(sent.said!);
+      _corrections.tell(sent);
     }
     return sent;
   }
@@ -135,6 +138,7 @@ class _OneRecordPageState extends State<OneRecordPage> {
   void _close() {
     if (!mounted) return;
     widget.changes.removeListener(_again);
+    setState(() => _closes = true);
     if (!_isHere) return;
     final page = ModalRoute.of(context);
     Navigator.of(context)
@@ -162,7 +166,7 @@ class _OneRecordPageState extends State<OneRecordPage> {
       return RecordPage(
         profile: widget.profile,
         title: _title,
-        hasNotes: false,
+        hasNotes: !_closes,
         button: it == null || !Correction.values.any((one) => it.can.contains(one.name))
             ? null
             : IconButton(

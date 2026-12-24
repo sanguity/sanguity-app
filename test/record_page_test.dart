@@ -369,6 +369,27 @@ void main() {
       records.holds['POST edits']!.complete();
       await tester.pumpAndSettle();
       expect(find.text("There's no such event in this profile's records.").hitTestable(), findsOneWidget);
+      expect(there('Not saved'), isTrue);
+    });
+
+    testWidgets("left while it's on its way, and nobody knows what came of it: that's what the list asks", (
+      tester,
+    ) async {
+      final records = clinic()
+        ..then(FakeRecords.lost, {'records/$visit': FakeRecords.lost})
+        ..holds['POST edits'] = Completer();
+      await openTimeline(tester, records);
+      await tester.open('Office visit');
+      await tester.correct('Rename');
+      await tester.enterText(find.byType(TextField), 'Yearly check-up');
+      await tester.tapOn(save(), settles: false);
+      await tester.back();
+      await tester.tap(find.text('Leave'));
+      await tester.pumpAndSettle();
+      await tester.back();
+      records.holds['POST edits']!.complete();
+      await tester.pumpAndSettle();
+      expect([there('Is it saved?'), there('Not saved'), there(brokeSaid)], [true, false, true]);
     });
   });
 
@@ -507,6 +528,7 @@ void main() {
       expect(there('Office visit'), isFalse);
       expect([there('“Office visit”'), there('Undo')], [true, false]); // its number was in that answer
       expect(there("That record isn't here any more."), isFalse);
+      await tester.later();
       await tester.tapOn(find.text('OK'));
       expect(there('“Office visit”'), isFalse);
     });
@@ -515,12 +537,41 @@ void main() {
       final records = await hidden(tester)
         ..next.add(FakeRecords.lost);
       await tester.tapOn(find.text('Undo'));
-      expect([there(brokeSaid), there('Undo')], [true, true]);
+      expect([there(brokeSaid), there('Undo'), there('Still hidden')], everyElement(isTrue));
+      records.next.add(FakeRecords.lost);
+      records.shows['records/$visit'] = FakeRecords.lost;
+      await tester.later();
+      await tester.tapOn(find.text('Undo'));
+      expect([there('Is it hidden?'), there('Still hidden')], [true, false]);
+      records.shows['records/$visit'] = 'clinic.record.hidden';
       await tester.later();
       records.then(FakeRecords.lost, {'records/$visit': 'clinic.record.$visit', 'timeline': 'clinic.list'});
       await tester.tapOn(find.text('Undo'));
       expect([there('Office visit'), there('Undo')], [true, false]);
-      expect(records.changes, hasLength(3));
+      expect(records.changes, hasLength(4));
+    });
+
+    testWidgets("an Undo that's refused as the record is back already: nothing says it's hidden", (tester) async {
+      final records = await hidden(tester)
+        ..then('clinic.undo.replaced', {'records/$visit': 'clinic.record.$visit', 'timeline': 'clinic.list'});
+      await tester.tapOn(find.text('Undo'));
+      expect([there('Office visit'), there('Undo'), there('OK')], [true, false, false]);
+      expect(records.changes, hasLength(2));
+    });
+
+    testWidgets("a second tap on OK doesn't reach the Undo that takes its place", (tester) async {
+      final records = await hidden(tester)
+        ..then(FakeRecords.lost, {'records/$letter': 'clinic.record.hidden'});
+      await tester.open('After-visit letter');
+      await tester.correct('Hide');
+      await tester.later();
+      final at = tester.getCenter(find.text('OK'));
+      await tester.tapAt(at);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(there('OK'), isFalse);
+      await tester.tapAt(at);
+      await tester.pumpAndSettle();
+      expect([records.changes.length, there('“Office visit”')], [2, true]);
     });
 
     testWidgets('it goes with a switch of profile', (tester) async {
