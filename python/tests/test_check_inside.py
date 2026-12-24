@@ -264,6 +264,17 @@ class Inside(unittest.TestCase):
                 self.app.files["classes.dex"] = dex(word)
                 self.assertEqual(self.wrong(), [])
 
+    def test_what_the_cameras_parts_say(self):
+        """Only these pages of theirs, and only as they say them."""
+        for where, said, good in (("classes.dex", b"exists: https://github.com/flutter/flutter/issues/.", True),
+                                  ("classes.dex", b"at https://issuetracker.google.com/issues/new?component=618491&template=1257717 with", True),
+                                  ("classes.dex", b"https://issuetracker.google.com/issues/new?component=1", False),
+                                  ("lib/arm64-v8a/libapp.so", b"flutter.io/cameraPlugin/device", True), ("lib/arm64-v8a/libapp.so", b"https://flutter.io/", False)):
+            with self.subTest(said=said):
+                self.app = App()
+                self.app.files[where] = dex(said) if where.endswith("dex") else library(words=dart(b"a", said, b"b"))
+                self.assertEqual(self.wrong(), []) if good else self.finds(where)
+
     def test_a_test(self):
         for name in ("tests/test_host.pyc", "engine/server/test_net.pyc", "phone_host/host_test.pyc", "engine/tests/fixtures/a.pyc", "conftest.pyc"):
             self.app = App()
@@ -277,7 +288,8 @@ class Inside(unittest.TestCase):
     def test_androids_own_names(self):
         """As they are in an app made of the bundle, where the build doesn't shorten them."""
         for name in ("res/drawable/abc_vector_test.xml", "res/Zt.9.png", "META-INF/androidx.core_core.version", "META-INF/services/a.b.C",
-                     "META-INF/androidx/annotation/annotation/LICENSE.txt", "kotlin/kotlin.kotlin_builtins", "kotlin-tooling-metadata.json"):
+                     "META-INF/androidx/annotation/annotation/LICENSE.txt", "kotlin/kotlin.kotlin_builtins", "kotlin-tooling-metadata.json",
+                     "META-INF/NOTICE.md", "assets/eng.traineddata"):
             self.app.files[name] = b""
         self.assertEqual(self.wrong(), [])
 

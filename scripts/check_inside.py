@@ -22,6 +22,7 @@ KNOWN = {
         "https://api.flutter.dev/flutter/dart-ui/ChannelBuffers-class.html", "https://api.flutter.dev/flutter/material/Scaffold/of.html",
         "https://docs.flutter.dev/release/breaking-changes/network-policy-ios-android.", "https://pub.dev/",
         "dart.io", "plugins.flutter.io",
+        "flutter.io",   # the start of a name the camera's package gives its way to the phone's own side ("flutter.io/cameraPlugin/device")
     },
     "Kotlin": {
         TEST_PAGES, ISSUES,
@@ -31,6 +32,9 @@ KNOWN = {
         "https://docs.flutter.dev/deployment/android#what-are-the-supported-target-architectures",
         "https://docs.flutter.dev/release/breaking-changes/restrict-android-engine-flags-release-mode",
         "https://github.com/flutter/flutter/issues/165510", "http://ns.adobe.com/xap/1.0/",
+        # The camera's: Flutter's package says the first in the words of an error, and CameraX writes the second to the phone's log, to
+        # ask that a fault of a phone's camera be reported. Neither opens it
+        "https://github.com/flutter/flutter/issues/.", "https://issuetracker.google.com/issues/new?component=618491&template=1257717",
         "com.sanguity.app",   # the app's own name
     },
     "C": {"https://android.googlesource.com/toolchain/llvm-project"},   # the compiler's, which signs what it makes
@@ -51,6 +55,7 @@ ZIPS = {f"assets/{name}.zip": f"{name}.zip: " for name in ("app", "sitepackages"
 # All the files that aren't code, where ours are. Python's packages and library: only the kinds that records come in are looked for
 ASSETS = {
     *ZIPS, "assets/libraries.txt",
+    "assets/eng.traineddata",   # what Tesseract reads English by. check_apk.sh holds it against the hash it was fetched by
     *(f"assets/flutter_assets/{name}" for name in (
         "AssetManifest.bin", "FontManifest.json", "NativeAssetsManifest.json", "NOTICES.Z", "LICENSE", "LICENSE-EXCEPTION.md",
         "assets/licences.json", "assets/privacy-policy.md", "assets/fonts/Inter.ttf", "assets/fonts/InterExt.ttf",
@@ -63,10 +68,11 @@ PYTHON = {
     "engine/explanations.json", "engine/condition-presets.json", "engine/server/directory/providers.json",
     "engine/server/passwords/README.md", "engine/server/passwords/common.txt.gz", "engine/server/wordlist/README.md",
 }
-# What Android's build leaves outside assets/: code, the screens' pictures and words, and the parts' versions and licences
+# What Android's build leaves outside assets/: code, the screens' pictures and words, and the parts' versions and licences. NOTICE.md is
+# Jakarta Inject's, which CameraX brings (its licence is in the list: scripts/licences.py)
 OTHERS = re.compile(r"AndroidManifest\.xml|classes\d*\.dex|resources\.arsc|DebugProbesKt\.bin|kotlin-tooling-metadata\.json|lib/[^/]+/[^/]+\.so"
                     r"|res/(?:[^/]+/)?[^/]+\.(?:xml|png)|kotlin/(?:\w+/)*\w+\.kotlin_builtins|META-INF/(?:[^/]+\.version|services/[^/]+"
-                    r"|(?:[^/]+/)+LICENSE\.txt|com/android/build/gradle/app-metadata\.properties|version-control-info\.textproto)")
+                    r"|(?:[^/]+/)+LICENSE\.txt|NOTICE\.md|com/android/build/gradle/app-metadata\.properties|version-control-info\.textproto)")
 TEST = re.compile(r"(?i)(?:^|[/ ])(?:tests?|testdata|integration_test|conftest|fixtures?|samples?)(?:[/.]|$)|(?:^|/)test_[^/]*$|_test\.\w+$")
 # People and things that only our tests' records and the engine's samples have
 MADE_UP = [name.encode() for name in ("quorvelin", "quorvane", "fictionamide", "willowbrook", "ada test")]
