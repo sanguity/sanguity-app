@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:sanguity_app/phone/phone.dart';
@@ -55,6 +56,9 @@ class FakePhone implements Phone {
   bool aboutFails = false, browserFails = false;
   int issuesOpened = 0;
 
+  /// The browser comes only once this is complete.
+  Completer<void>? browserComes;
+
   @override
   Future<({String version, String phone})> about() async {
     if (aboutFails) throw PhoneFailed('It went wrong.');
@@ -63,7 +67,8 @@ class FakePhone implements Phone {
 
   @override
   Future<void> openIssues() async {
-    if (browserFails) throw PhoneFailed(issuesSaid);
     issuesOpened++;
+    await browserComes?.future;
+    if (browserFails) throw PhoneFailed(issuesSaid);
   }
 }

@@ -16,7 +16,7 @@ class AboutScreen extends StatefulWidget {
   const AboutScreen({super.key, required this.phone, required this.engine});
   final Phone phone;
 
-  /// The commit the engine was made from, if it said so.
+  /// The commit the engine was made from, if it said so. "(draft)" after it: it's no release of the engine (python/main.py).
   final String? engine;
 
   @override
@@ -61,6 +61,8 @@ class _AboutScreenState extends State<AboutScreen> {
     }
   }
 
+  bool get _isTest => widget.engine?.endsWith(' (draft)') ?? false;
+
   String? get _engine => switch (widget.engine) {
     final engine? when engine.length > 7 => engine.substring(0, 7),
     final engine => engine,
@@ -82,10 +84,11 @@ class _AboutScreenState extends State<AboutScreen> {
   void _report() => unawaited(
     showDialog<void>(
       context: context,
-      builder: (_) => _Fault(
+      builder: (_) => _Problem(
         phone: widget.phone,
         details: switch (_about) {
-          (:final version, :final phone) => 'Sanguity $version${_engine == null ? '' : ', engine $_engine'}\n$phone',
+          (:final version, :final phone) =>
+            'Sanguity $version${_isTest ? ' (test build)' : ''}${_engine == null ? '' : ', engine $_engine'}\n$phone',
           null => null,
         },
       ),
@@ -101,19 +104,26 @@ class _AboutScreenState extends State<AboutScreen> {
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (_about case final about?)
-              Text('Version ${about.version}', style: Theme.of(context).textTheme.titleMedium),
-            if (_engine case final engine?) Text('Engine $engine', style: Theme.of(context).textTheme.bodySmall),
+            if (_about != null || _isTest)
+              Text(
+                [if (_about case final about?) 'Version ${about.version}', if (_isTest) 'Test build'].join(' · '),
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            if (_engine case final engine?)
+              Text(
+                'The part that reads and keeps your records: version $engine',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
           ],
         ),
       const Text(
         "Sanguity isn't a medical device. It shows what your records say and doesn't diagnose, treat, cure or prevent "
         'anything. Ask your doctor before you act on it.',
       ),
-      const Text('Everything you add stays on this phone.'),
+      const Text('Everything you add stays on this phone, unless you save a backup somewhere else.'),
       const Text(
-        "It's free software: anyone may read its source, change it and pass it on. The source is at "
-        'github.com/sanguity/sanguity-app.',
+        "It's free software. Its source, the text its programmers write and the app is made from, is at "
+        'github.com/sanguity/sanguity-app. Anyone may read it, change it and pass it on.',
       ),
       Group(
         padding: const EdgeInsets.symmetric(vertical: 4),
@@ -127,7 +137,7 @@ class _AboutScreenState extends State<AboutScreen> {
             const Divider(indent: Look.edge, endIndent: Look.edge),
             _Row(Lucide.fileText, 'Licenses of its parts', () => showLicenses(context)),
             const Divider(indent: Look.edge, endIndent: Look.edge),
-            _Row(Lucide.triangleAlert, 'Report a fault', _report),
+            _Row(Lucide.triangleAlert, 'Report a problem', _report),
           ],
         ),
       ),
@@ -152,20 +162,21 @@ class _Row extends StatelessWidget {
   );
 }
 
-/// Before the page for faults. It fills nothing in there: whoever reports one sees all that's told.
-class _Fault extends StatefulWidget {
-  const _Fault({required this.phone, required this.details});
+/// Before the page for problems. It fills nothing in there: whoever reports one sees all that's told.
+class _Problem extends StatefulWidget {
+  const _Problem({required this.phone, required this.details});
   final Phone phone;
 
   /// All that can be copied: the versions, and the phone's kind.
   final String? details;
 
   @override
-  State<_Fault> createState() => _FaultState();
+  State<_Problem> createState() => _ProblemState();
 }
 
-class _FaultState extends State<_Fault> {
+class _ProblemState extends State<_Problem> {
   String? _said;
+  bool _opening = false; // the phone is asked, and may be slow to answer
 
   Future<void> _copy(String details) async {
     await Clipboard.setData(ClipboardData(text: details));
@@ -173,18 +184,30 @@ class _FaultState extends State<_Fault> {
   }
 
   Future<void> _open() async {
+    setState(() => _opening = true);
+    String? said;
     try {
       await widget.phone.openIssues();
-      if (mounted) Navigator.pop(context);
     } on PhoneFailed catch (e) {
-      if (mounted) setState(() => _said = e.said);
+      said = e.said;
     }
+    if (!mounted) return;
+    setState(() {
+      _opening = false;
+      _said = said;
+    });
+    if (said == null) _close();
+  }
+
+  /// Only this dialog: it may have been left by now, and what's on top is then another page.
+  void _close() {
+    if (ModalRoute.of(context)!.isCurrent) Navigator.pop(context);
   }
 
   @override
   Widget build(BuildContext context) => AlertDialog(
     scrollable: true,
-    title: const Text('Report a fault'),
+    title: const Text('Report a problem'),
     content: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Look.gap,
@@ -192,7 +215,7 @@ class _FaultState extends State<_Fault> {
         const Note("Don't put health details in it: anyone can read it."),
         const Text('The page is on GitHub and opens in your browser. You need an account there to write on it.'),
         if (widget.details case final details?) ...[
-          const Text('These details help us find the fault:'),
+          const Text('These details help us find the problem:'),
           Text(details),
           OutlinedButton(onPressed: () => _copy(details), child: const Text('Copy these details')),
         ],
@@ -200,44 +223,112 @@ class _FaultState extends State<_Fault> {
       ],
     ),
     actions: [
-      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Not now')),
-      TextButton(onPressed: _open, child: const Text('Open the page')),
+      TextButton(onPressed: _opening ? null : _close, child: const Text('Not now')),
+      TextButton(onPressed: _opening ? null : _open, child: const Text('Open the page')),
     ],
   );
 }
 
-/// A text of our own with its few marks (Markdown): headings, lists, quotes and paragraphs. The marks inside a line are left
-/// out, and a link to another page has its address after it, to be typed: the app opens none.
-List<Widget> written(String text) => [
-  for (final part in text.split(RegExp(r'\n\s*\n|\n(?=[#-] )|(?<=^#+ .*)\n', multiLine: true)))
-    if (_plain(part) case final plain when plain.isNotEmpty)
-      switch (part.trimLeft()) {
-        final heading when heading.startsWith('#') => Heading(plain, small: true),
-        final item when item.startsWith('- ') => _Item(plain),
-        _ => Text(plain),
-      },
-];
+/// A text of our own with its few marks (Markdown): headings, lists, quotes, simple tables and paragraphs. The marks inside a
+/// line are left out, and a link to another page has its address after it, to be typed: the app opens none. Throws
+/// [FormatException] at a mark it doesn't know, as its parts would run together; the tests read the app's own texts with it.
+List<Widget> written(String text) {
+  final shown = <Widget>[];
+  final part = <String>[]; // the lines of what's being read
+  Widget Function(String)? kind; // what they become; null is between two parts
+  List<String>? columns; // the names of a table's, while in one
 
+  void end() {
+    if (kind != null) shown.add(kind!(_plain(part.join('\n'))));
+    part.clear();
+    kind = columns = null;
+  }
+
+  void start(Widget Function(String) as, String line) {
+    end();
+    kind = as;
+    part.add(line);
+  }
+
+  final lines = text.trimRight().split('\n');
+  for (var i = 0; i < lines.length; i++) {
+    final line = lines[i], bare = line.trim();
+    Never refused() => throw FormatException('Line ${i + 1} has a mark the app does not know');
+    if (columns case final names?) {
+      if (bare.startsWith('|')) {
+        final cells = _cells(bare);
+        if (cells.length != names.length) refused();
+        shown.add(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [for (final (at, cell) in cells.indexed) Text(_plain('${names[at]}: $cell'))],
+          ),
+        );
+        continue;
+      }
+      if (bare.isNotEmpty) refused();
+    }
+    if (bare.isEmpty) {
+      end();
+    } else if (RegExp(r'^(```|~~~|=+$|\[[^\]]+\]:|([-*_] *){3,}$)|<[a-zA-Z/!?](?!ttps?://)|!\[|\[\^|\\')
+        .hasMatch(bare)) {
+      refused();
+    } else if (RegExp(r'^#{1,6} +(.*?)[ #]*$').firstMatch(bare) case final heading?) {
+      start((plain) => Heading(plain, small: true), heading[1]!);
+      end();
+    } else if (RegExp(r'^([-*+]|\d+[.)]) +(?!\[[ xX]\] )(.*)$').firstMatch(bare) case final item?) {
+      final mark = item[1]!;
+      start((plain) => _Item(plain, mark: mark.length == 1 ? '•' : '${mark.substring(0, mark.length - 1)}.'), item[2]!);
+    } else if (bare.startsWith('|') && kind == null) {
+      final names = _cells(bare), under = i + 1 < lines.length ? _cells(lines[i + 1].trim()) : const <String>[];
+      if (under.length != names.length || !under.every(RegExp(r'^:?-+:?$').hasMatch)) refused();
+      columns = names;
+      i++;
+    } else if (bare.contains('|') ||
+        RegExp(r'^([-*+]|\d+[.)]) ').hasMatch(bare) ||
+        kind == null && line.startsWith('    ')) {
+      refused();
+    } else {
+      final said = bare.replaceFirst(RegExp('^> ?'), '');
+      kind ??= Text.new;
+      part.add(line.endsWith('  ') ? '$said\n' : said);
+    }
+  }
+  end();
+  return shown;
+}
+
+/// Of one line of a table.
+List<String> _cells(String line) =>
+    line.replaceAll(RegExp(r'^\||\|$'), '').split('|').map((cell) => cell.trim()).toList();
+
+/// Without the marks inside its lines. An empty line in it is where one of them was to end.
 String _plain(String part) => part
-    .replaceAll(RegExp(r'^\s*(#+|-|>)( |$)', multiLine: true), '')
+    .replaceAll(RegExp(r'[ \t]*(?<!\n)\n(?!\n)'), ' ')
+    .replaceAll(RegExp(r'\s*\n\s*'), '\n')
     .replaceAllMapped(
       RegExp(r'\[([^\]]*)\]\(([^)]*)\)'),
       (link) => link[2]!.startsWith('http') ? '${link[1]} (${link[2]})' : link[1]!,
     )
+    .replaceAllMapped(RegExp(r'<(https?://[^>]*)>'), (link) => link[1]!)
     .replaceAll(RegExp(r'\*\*|`'), '')
-    .replaceAll(RegExp(r'\s+'), ' ')
+    .replaceAllMapped(RegExp(r'(?<!\w)([*_])(\S|\S.*?\S)\1(?!\w)'), (it) => it[2]!)
+    .replaceAll(RegExp(' +'), ' ')
     .trim();
 
 class _Item extends StatelessWidget {
-  const _Item(this.text);
+  const _Item(this.text, {required this.mark});
   final String text;
+
+  /// Before it: its number, or a dot, which a screen reader leaves out.
+  final String mark;
 
   @override
   Widget build(BuildContext context) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     spacing: 8,
     children: [
-      const ExcludeSemantics(child: Text('•')),
+      mark == '•' ? const ExcludeSemantics(child: Text('•')) : Text(mark),
       Expanded(child: Text(text)),
     ],
   );

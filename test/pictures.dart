@@ -28,6 +28,8 @@ void main() {
   late World world;
   late FakeAsker asker;
 
+  const draft = 'c7ae1fccd262f76e9a994cb4077ba1e7b5ddde8e (draft)'; // as the engine says it, if it's no release
+
   /// The app, with these profiles; none is a new phone. By what [as] sets before it opens.
   Future<void> open(WidgetTester tester, {List<String> names = const [], void Function()? as}) async {
     await appIs(AppLifecycleState.resumed);
@@ -104,17 +106,18 @@ void main() {
       await tap(tester, 'Lock');
     },
     'about': (tester) async {
-      await open(tester, names: ['Ada', 'Ben']);
+      await open(tester, names: ['Ada', 'Ben'], as: () => world.madeFrom = draft);
       await tap(tester, 'More');
       await tap(tester, 'About Sanguity');
     },
-    'report-a-fault': (tester) async {
-      await open(tester, names: ['Ada', 'Ben']);
+    'report-a-problem': (tester) async {
+      await open(tester, names: ['Ada', 'Ben'], as: () => world.madeFrom = draft);
       await tap(tester, 'More');
       await tap(tester, 'About Sanguity');
-      await tap(tester, 'Report a fault');
+      await tap(tester, 'Report a problem');
     },
     'license': (tester) async {
+      rootBundle.clear(); // what an earlier picture's test read never comes in this one
       await open(tester, names: ['Ada', 'Ben']);
       await tap(tester, 'More');
       await tap(tester, 'About Sanguity');

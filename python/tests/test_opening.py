@@ -436,7 +436,10 @@ class Opening(unittest.TestCase):
         phone = self.loaded(self.folder())
         self.assertEqual(phone.open(KEY), (200, {}))
         with open(os.path.join(PYTHON, "..", "engine.txt"), encoding="ascii") as f:
-            self.assertEqual(phone.told, [{"event": "ready", "engine": f.read().strip()}])
+            engine = f.read().strip()
+        if os.path.exists(os.path.join(PYTHON, "engine", "draft.txt")):   # scripts/fetch_engine.sh: it's no release
+            engine += " (draft)"
+        self.assertEqual(phone.told, [{"event": "ready", "engine": engine}])
         self.assertEqual(self.names(phone), [])
         self.assertEqual(phone.ask("POST", "/api/profiles", {"name": "Ben"})[0], 200)
         self.assertEqual(self.names(phone), ["Ben"])
