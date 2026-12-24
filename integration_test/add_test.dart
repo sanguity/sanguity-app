@@ -32,8 +32,22 @@ void main() {
 
   Future<Map<String, Object?>> ask(Future<Object?> answer) async => (await answer)! as Map<String, Object?>;
 
-  /// All a review says but its mark, which is another for each import: made of its number and all the rest.
-  Map<String, Object?> words(Object? review) => {...review! as Map<String, Object?>}..remove('mark');
+  /// All a review says but what the app itself goes by: its mark, another for each import, and the options' values, which
+  /// may be made with this app's own key. An option goes by its place here.
+  Map<String, Object?> words(Object? review) {
+    final said = jsonDecode(jsonEncode(review)) as Map<String, Object?>..remove('mark');
+    for (final asked in (said['asks'] as List<Object?>? ?? []).cast<Map<String, Object?>>()) {
+      final options = (asked['options']! as List<Object?>).cast<Map<String, Object?>>();
+      final places = {for (final (place, option) in options.indexed) option['value']: 'option $place'};
+      Object? placed(Object? value) => value is List ? value.map(placed).toList() : places[value] ?? value;
+      asked['picked'] = placed(asked['picked']);
+      for (final option in options) {
+        option['value'] = placed(option['value']);
+      }
+    }
+    return said;
+  }
+
   Future<int> profile(String name) async => (await ask(engine.post('/api/profiles', {'name': name})))['id']! as int;
 
   /// The file left where the engine takes it from, and added: the way to its import.
