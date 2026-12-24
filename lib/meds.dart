@@ -205,7 +205,7 @@ class MedNow {
       scheduleSaid = it['schedule_said'] as String?,
       supplySaid = it['supply_said'] as String?,
       lowSaid = it['low_said'] as String?,
-      pausedSaid = it['paused_said'] as String?;
+      pausedSaid = wordsOrNone(it['paused_said']);
   final String key, name, under;
   final String? scheduleSaid, supplySaid, lowSaid;
 

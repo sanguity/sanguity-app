@@ -66,23 +66,29 @@ void main() {
       expect(find.text('Jan 10, 2022 – Jan 20, 2022'), findsOneWidget);
     });
 
-    testWidgets('one that is paused says so with the sign, once the engine does', (tester) async {
-      const said = 'Paused: not on Today, and no reminders, until you resume it.';
-      final list = answered('rules.list'), now = (list['now'] as List).cast<Map<String, dynamic>>();
-      final paused = now.firstWhere((med) => med['name'] == 'Pausatine 5 mg');
-      recorded['paused.list'] = {
-        'status': 200,
-        'answer': {
-          ...list,
-          'now': [
-            for (final med in now) {...med, if (med == paused) 'paused_said': said},
-          ],
-        },
-      };
-      await openMeds(tester, shows('paused.list'));
-      final row = find.ancestor(of: find.widgetWithText(Warned, said), matching: find.byType(ListTile));
-      expect(find.descendant(of: row, matching: find.text('Pausatine 5 mg')), findsOneWidget);
-    });
+    for (final said in ['Paused: not on Today, and no reminders, until you resume it.', '']) {
+      testWidgets('one that is paused ${said.isEmpty ? 'in no words has no sign' : 'says so with the sign'}', (
+        tester,
+      ) async {
+        final list = answered('rules.list'), now = (list['now'] as List).cast<Map<String, dynamic>>();
+        final paused = now.firstWhere((med) => med['name'] == 'Pausatine 5 mg');
+        recorded['paused.list'] = {
+          'status': 200,
+          'answer': {
+            ...list,
+            'now': [
+              for (final med in now) {...med, if (med == paused) 'paused_said': said},
+            ],
+          },
+        };
+        await openMeds(tester, shows('paused.list'));
+        final row = find.ancestor(of: find.widgetWithText(Warned, said), matching: find.byType(ListTile));
+        expect(
+          find.descendant(of: row, matching: find.text('Pausatine 5 mg')),
+          said.isEmpty ? findsNothing : findsOneWidget,
+        );
+      });
+    }
 
     testWidgets('two at one time with different amounts: each says its own', (tester) async {
       await openMeds(tester, shows('rules.list'));

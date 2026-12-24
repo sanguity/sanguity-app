@@ -64,7 +64,9 @@ void main() {
     expect(find.textContaining('Undone '), findsOneWidget);
   });
 
-  testWidgets('a file is known by its own name, with its kind below; one that was undone says so first', (tester) async {
+  testWidgets('a file is known by its own name, with its kind below; one that was undone says so first', (
+    tester,
+  ) async {
     Map<String, Object?> one(String list) => ((answered(list)['imports'] as List).first as Map).cast<String, Object?>();
     final says = has('mychart.imports')
       ..says['GET imports'] = (
@@ -84,6 +86,23 @@ void main() {
     await tester.pushes('Riverbend 2026.zip');
     await tester.pumpAndSettle();
     expect([find.text('Riverbend 2026.zip').evaluate(), find.text(chart).evaluate()], [isNotEmpty, isNotEmpty]);
+  });
+
+  testWidgets('a file whose name is empty is known by its kind', (tester) async {
+    final says = has('mychart.imports'), all = answered('mychart.imports');
+    says.says['GET imports'] = (
+      200,
+      {
+        ...all,
+        'imports': [
+          for (final one in all['imports'] as List) {...one as Map, 'file': ' '},
+        ],
+      },
+    );
+    await openAdding(tester, says: says);
+    await openList(tester);
+    expect(find.text(chart), findsOneWidget);
+    expect(find.text(' '), findsNothing);
   });
 
   testWidgets("what stays is said before it's undone, and after", (tester) async {
@@ -158,9 +177,7 @@ void main() {
     );
   });
 
-  testWidgets("records that can't be put together any more: what the engine says, and the two ways on", (
-    tester,
-  ) async {
+  testWidgets("records that can't be put together any more: what the engine says, and the two ways on", (tester) async {
     const said = "Ben's records are damaged and can't be shown.";
     final damaged = (409, {'detail': said, 'damaged': true});
     await openAdding(tester, says: FakeAdding({'GET imports': damaged}));

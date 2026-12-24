@@ -12,7 +12,7 @@ import 'package:sanguity_app/phone/phone.dart';
 import 'package:sanguity_app/screens/adding/add_page.dart' show Foot;
 import 'package:sanguity_app/screens/labs/labs_screen.dart';
 import 'package:sanguity_app/screens/adding/review.dart' show whereAllergiesAre;
-import 'package:sanguity_app/screens/page.dart' show Group;
+import 'package:sanguity_app/screens/page.dart' show Group, Note;
 
 import 'adding_app.dart';
 import 'fake_adding.dart';
@@ -585,6 +585,12 @@ void main() {
       expect(tester.getTopLeft(find.text(left)).dy, lessThan(tester.getTopLeft(find.text('Lab results')).dy));
     });
 
+    testWidgets('an empty sentence is no note', (tester) async {
+      await openAdding(tester);
+      await tester.toReview(but('mychart.review', {'left': ''}));
+      expect(find.widgetWithText(Note, ''), findsNothing);
+    });
+
     testWidgets('its groups open and close, with rows, days and what is left out', (tester) async {
       await openAdding(tester);
       await tester.toReview();
@@ -949,6 +955,18 @@ void main() {
         // "Nothing new" would wait at the engine for ever
         expect(adding.all('POST jobs/1/discard'), hasLength(book == 'mychart.again' ? 1 : 0));
       }
+    });
+
+    testWidgets("nothing new, and how much can't be added stands there too, over what it is", (tester) async {
+      const left = "3 things can't be added. See below.", all = 'Everything that can be added is here already.';
+      await openAdding(tester);
+      await tester.toReview(but('mychart.again', {'left': left, 'said': all}));
+      final notes = answered('mychart.again')['notes'] as List;
+      final order = [
+        for (final said in [all, left, (notes.first as Map)['said'] as String]) tester.getTopLeft(find.text(said)).dy,
+      ];
+      expect(order, [...order]..sort());
+      expect(find.widgetWithText(Note, left), findsOneWidget);
     });
 
     testWidgets("a file with nothing to choose from is as one with nothing new, and doesn't wait at the engine", (

@@ -270,7 +270,11 @@ class _AddPageState extends State<AddPage> {
         Heading(heading),
         Text(_one.title, style: Theme.of(context).textTheme.bodySmall),
         if (said != null) Whole(said),
-        if (it != null) ...[if (it.already case final already?) Whole(already), NotesOf(it)],
+        if (it != null) ...[
+          if (it.already case final already?) Whole(already),
+          if (it.left case final left?) Note(left),
+          NotesOf(it),
+        ],
       ],
       foot: [
         FilledButton(onPressed: () => _close(widget.pickAnother), child: const Text('Choose another file')),
