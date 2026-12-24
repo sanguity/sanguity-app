@@ -81,6 +81,8 @@ class _RangePageState extends FormOnPage<RangePage> {
     for (final MapEntry(:key, value: field) in _typed.entries)
       key: !_numbers.contains(key)
           ? field.text
+          : field.text == _textOf(_was[key])
+          ? _was[key] // it may be one that nobody types, as 5e-7
           : field.text.trim().isEmpty
           ? null
           : typedNumber(field.text) ?? field.text,

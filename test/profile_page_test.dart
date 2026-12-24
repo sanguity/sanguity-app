@@ -40,11 +40,16 @@ void main() {
       expect(there(said), isTrue, reason: said);
     }
     expect([typed(tester), there('Used only for results whose report gives none')], ['Ben', true]);
-    // The four beside each other have the same words, so they stand over them once
-    final under = find.text('For every profile on this phone');
-    expect(under, findsOneWidget);
-    double top(Finder it) => tester.getTopLeft(it).dy;
-    expect(top(under), allOf(greaterThan(top(find.text(sexSaid))), lessThan(top(find.text('Lab tests')))));
+    // The four beside each other have the same words, so a heading close to the first says them once
+    final over = find.text('Units, for every profile on this phone');
+    expect([over.evaluate().length, there('For every profile on this phone')], [1, false]);
+    expect(tester.getSemantics(over), isSemantics(isHeader: true));
+    double gap(String above, String below) =>
+        tester.getTopLeft(find.text(below)).dy - tester.getBottomLeft(find.text(above)).dy;
+    expect(
+      gap('Units, for every profile on this phone', 'Lab tests'),
+      lessThan(gap(sexSaid, 'Units, for every profile on this phone')),
+    );
   });
 
   testWidgets("a field's own words stay under it, also where one further on has the same", (tester) async {
@@ -59,6 +64,17 @@ void main() {
     double top(Finder it) => tester.getTopLeft(it).dy;
     expect(top(find.text(every).first), greaterThan(top(find.text('Lab tests'))));
     expect(top(find.text('Shown at the top')), greaterThan(top(find.text('Name'))));
+  });
+
+  testWidgets("the same words under fields that aren't all units stand once, under the last", (tester) async {
+    const every = 'For every profile on this phone';
+    withField('mixed', 'ben.profile', {'key': 'sex', 'under': every});
+    final more = await openMore(tester);
+    more.shows[get] = 'mixed';
+    await tester.openProfile();
+    expect([find.text(every).evaluate().length, find.textContaining('Units,').evaluate()], [1, isEmpty]);
+    double top(String said) => tester.getTopLeft(find.text(said)).dy;
+    expect(top(every), allOf(greaterThan(top('Height')), lessThan(top(rangesSaid))));
   });
 
   testWidgets("a field of a kind or a key this version doesn't know isn't drawn, and the rest is", (tester) async {
@@ -247,6 +263,23 @@ void main() {
       expect(there(said), isFalse);
       await tester.on('Save');
       expect((((more.sent.single.$2 as Map)['value'] as List).single as Map)['low'], 1500);
+    });
+
+    testWidgets('a very small number that was not changed goes back as it was', (tester) async {
+      final field = (answeredMore('ben.range.more')['fields'] as List).last as Map;
+      withField('small', 'ben.range.more', {
+        'key': 'ranges',
+        'value': [
+          for (final one in field['value'] as List) {...one as Map, 'low': 5e-7},
+        ],
+      });
+      final more = await open(tester, as: () => world.more.shows[get] = 'small');
+      await tester.on((field['rows'] as List).last as String);
+      await type(tester, {'High': '2.5'});
+      more.next.add('ben.range.more');
+      await tester.on('Save');
+      final last = ((more.sent.single.$2 as Map)['value'] as List).last as Map;
+      expect([last['low'], last['high']], [5e-7, 2.5]);
     });
 
     testWidgets("what this version doesn't know of a range goes back as it came", (tester) async {

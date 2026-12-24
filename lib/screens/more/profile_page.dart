@@ -224,14 +224,28 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
     ],
   );
 
-  /// The same words under fields that are beside each other stand once, over all of them.
+  /// The same words under fields that are beside each other stand once: in a heading over units, else under the last.
   Iterable<Widget> _fields(List<ProfileField> fields) sync* {
-    for (final (index, field) in fields.indexed) {
-      final under = field.under;
-      bool isLikeOne(int at) => under != null && fields.elementAtOrNull(at)?.under == under;
-      final follows = index > 0 && isLikeOne(index - 1), isFirst = !follows && isLikeOne(index + 1);
-      if (isFirst) yield _Under(under!);
-      yield KeyedSubtree(key: ValueKey(field.key), child: _field(field, follows || isFirst ? null : under));
+    for (var from = 0, to = 0; from < fields.length; from = to) {
+      final under = fields[from].under;
+      do {
+        to++;
+      } while ((under ?? '') != '' && to < fields.length && fields[to].under == under);
+      final group = fields.sublist(from, to);
+      final areUnits = group.length > 1 && group.every((field) => field.key.startsWith('units.'));
+      for (final field in group) {
+        final its = KeyedSubtree(
+          key: ValueKey(field.key),
+          child: _field(field, areUnits || field != group.last ? null : under),
+        );
+        yield !areUnits || field != group.first
+            ? its
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 6,
+                children: [Heading('Units, ${under![0].toLowerCase()}${under.substring(1)}', small: true), its],
+              );
+      }
     }
   }
 
