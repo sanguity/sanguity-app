@@ -1,14 +1,19 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
+import 'package:sanguity_app/changes.dart';
 import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/main.dart';
 import 'package:sanguity_app/phone/phone.dart';
+import 'package:sanguity_app/screens/doses_around.dart';
+import 'package:sanguity_app/screens/frame.dart';
+import 'package:sanguity_app/screens/overview_screen.dart';
 
 import 'fake_asker.dart';
 import 'fake_labs.dart' show FakeLabs;
 import 'fake_meds.dart';
 import 'fake_world.dart';
 import 'labs_app.dart' as app;
+import 'small_phone.dart';
 
 export 'labs_app.dart' show Taps, asker, called, engine, lock, tab, theList, world;
 
@@ -52,6 +57,40 @@ Future<void> openOverview(
   for (var i = 0; i < 5; i++) {
     await tester.pump(const Duration(milliseconds: 50));
   }
+}
+
+/// The Overview by itself, as the app would make it with these.
+Future<void> alongside(WidgetTester tester, {bool kept = false, VoidCallback? openAdded, VoidCallback? add}) async {
+  final it = tester.widget<OverviewScreen>(find.byType(OverviewScreen));
+  final place = Place(), changes = Changes(), engine = app.world.engine();
+  addTearDown(engine.close);
+  await engine.open((app.world.keys as KeyThere).keys);
+  await tester.pumpWidget(
+    alone(
+      Scaffold(
+        body: DosesAround(
+          engine: engine,
+          profile: it.profile,
+          changes: changes,
+          told: it.told,
+          child: OverviewScreen(
+            engine: engine,
+            profile: it.profile,
+            place: place,
+            lock: app.lock,
+            changes: changes,
+            phone: it.phone,
+            told: it.told,
+            kept: kept,
+            openAdded: openAdded,
+            add: add,
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  addTearDown(changes.dispose);
 }
 
 /// An answer like the one called [like], with these in it, under the [name].

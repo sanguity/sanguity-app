@@ -35,7 +35,12 @@ final overviewPictures = <String, Future<void> Function(WidgetTester)>{
     await tester.tapOn(called('Mark taken: Metformin 500 mg, 1 tablet at 8:00'), settles: false);
   },
   'overview-refused': (tester) async {
-    await openOverview(tester, bookOf('bens')..next.add('bens.morning.unseen'));
+    final has = bookOf('bens');
+    await openOverview(tester, has);
+    has.next.add(() {
+      has.shows['GET overview'] = 'bens.overview.evening';
+      return 'bens.morning.unseen';
+    });
     await tester.tapOn(called('Mark taken: Metformin 500 mg, 1 tablet at 8:00'));
   },
   'overview-notice': (tester) {
@@ -53,6 +58,10 @@ final overviewPictures = <String, Future<void> Function(WidgetTester)>{
     await openOverview(tester, bookOf('all'));
     await tester.ensureVisible(find.text('Today'));
     await tester.pumpAndSettle();
+  },
+  'overview-add': (tester) async {
+    await openOverview(tester, bookOf('none'));
+    await alongside(tester, add: () {});
   },
   'overview-waiting': (tester) => openOverview(tester, bookOf('bens')..holds = Completer(), settles: false),
   'overview-broken': (tester) => openOverview(tester, FakeMeds({})),

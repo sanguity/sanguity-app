@@ -16,6 +16,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import 'changes.dart';
 import 'meds.dart';
 import 'told.dart';
 
@@ -60,9 +61,15 @@ class _Tap {
 
 class Doses extends ChangeNotifier {
   /// [_told] is where that's said which has no row to be said at.
-  Doses(this._meds, this._told);
+  Doses(this._meds, this._told, this._around) {
+    _told.addListener(_heard);
+    _around.addListener(_heard);
+  }
   final Meds _meds;
   final ToldList _told;
+
+  /// Tells of the records' other changes.
+  final Changes _around;
 
   /// null: not there yet, or [broken].
   MedList? get list => _list;
@@ -94,7 +101,12 @@ class Doses extends ChangeNotifier {
   final _logged = <String, Set<int>>{}; // by medication, what was logged from here
   final _held = Held();
   Future<void> _last = Future.value();
-  int _changes = 0; // begun and ended, so that an answer from before one isn't shown after it
+  int _heardOf = 0;
+
+  /// Another number after any change of the doses or of what they go by, so that an answer from before one isn't shown after
+  /// it: all that [Meds] changed, on whichever screen, and all that was told of.
+  int get _changes => _meds.changes + _heardOf;
+  void _heard() => _heardOf++;
   int _onTheirWay = 0;
   bool _asking = false, _again = false, _disposed = false;
 
@@ -114,6 +126,7 @@ class Doses extends ChangeNotifier {
     try {
       do {
         _again = false;
+        if (_onTheirWay == 0) await _meds.isStill;
         final before = _changes;
         MedList? now;
         Failure? failure;
@@ -163,13 +176,15 @@ class Doses extends ChangeNotifier {
   }
 
   /// What [ask] comes to, asked for again where a dose was logged or taken back meanwhile: it can be from before that.
-  Future<T> settled<T>(Future<T> Function() ask) async {
+  /// Not once it isn't needed any more.
+  Future<T> settled<T>(Future<T> Function() ask, {required bool Function() isNeeded}) async {
     while (true) {
-      while (_onTheirWay > 0) {
+      while (_onTheirWay > 0 || _meds.isChanging) {
         await _last;
+        await _meds.isStill;
       }
       final before = _changes;
-      bool counts() => _disposed || _changes == before && _onTheirWay == 0;
+      bool counts() => _disposed || !isNeeded() || _changes == before && _onTheirWay == 0;
       try {
         final now = await ask();
         if (counts()) return now;
@@ -256,7 +271,6 @@ class Doses extends ChangeNotifier {
     _onTheirWay++;
     notifyListeners();
     _last = _last.then((_) async {
-      _changes++;
       try {
         await what();
       } catch (error) {
@@ -268,7 +282,6 @@ class Doses extends ChangeNotifier {
         }
         _say(dose, failure.said, failed: true, alone: !failure.isForOthers);
       }
-      _changes++;
       _onTheirWay--;
       _saving.remove(row);
       if (_disposed) {
@@ -344,6 +357,8 @@ class Doses extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _told.removeListener(_heard);
+    _around.removeListener(_heard);
     _held.dispose();
     super.dispose();
   }

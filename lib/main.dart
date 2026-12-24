@@ -224,7 +224,13 @@ class _SanguityAppState extends State<SanguityApp> {
           place: _place,
           lock: widget.lock,
           changes: _changes,
-          child: DosesAround(engine: _opening.engine!, profile: profile, told: _toldOf(profile), child: tabs),
+          child: DosesAround(
+            engine: _opening.engine!,
+            profile: profile,
+            changes: _changes,
+            told: _toldOf(profile),
+            child: tabs,
+          ),
         ),
         screen: (tab, profile) => switch (tab) {
           FrameTab.overview => OverviewScreen(

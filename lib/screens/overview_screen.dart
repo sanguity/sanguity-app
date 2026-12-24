@@ -48,6 +48,7 @@ class OverviewScreen extends StatefulWidget {
     required this.told,
     this.kept = false,
     this.openAdded,
+    this.add,
   });
   final Engine engine;
   final Profile profile;
@@ -63,6 +64,9 @@ class OverviewScreen extends StatefulWidget {
   /// To the files that were added. null: there's no such page, and the card of what's new isn't a button.
   final VoidCallback? openAdded;
 
+  /// The way to add records. null: there's none, and no button for it.
+  final VoidCallback? add;
+
   @override
   State<OverviewScreen> createState() => _OverviewScreenState();
 }
@@ -76,7 +80,7 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
   late bool _isHere;
 
   final _news = GlobalKey();
-  Timer? _looking; // since what's new is on the screen
+  ({Timer timer, int import})? _looking; // since that import is on the screen
   int? _seen; // its import, until that's told
   Overview? _toldOf;
 
@@ -143,9 +147,13 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
     _look();
   }
 
-  void _leave() {
-    _looking?.cancel();
+  void _lookNoMore() {
+    _looking?.timer.cancel();
     _looking = null;
+  }
+
+  void _leave() {
+    _lookNoMore();
     final seen = _seen;
     if (seen == null) return;
     _seen = null;
@@ -162,15 +170,13 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
     ..addPostFrameCallback((_) {
       if (!mounted) return;
       final import = _inSight;
-      if (import == null) {
-        _looking?.cancel();
+      if (import != _looking?.import) _lookNoMore();
+      if (import == null || import == _seen || _looking != null) return;
+      final timer = Timer(const Duration(seconds: 1), () {
         _looking = null;
-      } else if (import != _seen) {
-        _looking ??= Timer(const Duration(seconds: 1), () {
-          _looking = null;
-          _seen = _inSight ?? _seen;
-        });
-      }
+        if (_inSight == import) _seen = import;
+      });
+      _looking = (timer: timer, import: import);
     });
 
   /// The import of what's new, while all of its card is on the screen: not under another tab, a page or the lock.
@@ -246,6 +252,7 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
           if (now.under case final under?) Text(under),
         ],
       ),
+      if (widget.add case final add? when now.isEmpty) FilledButton(onPressed: add, child: const Text('Add records')),
       if (now.outside.isNotEmpty || now.outsideNotes.isNotEmpty)
         _Outside(now, open: _open, all: () => widget.place.show(FrameTab.labs)),
       if (doses != null && doses.saysSomething)
@@ -285,13 +292,20 @@ class _ShownOverview extends Shown<Overview> {
   final Doses _doses;
 
   @override
-  Future<Overview> ask() => _doses.settled(_overviews.now);
+  Future<Overview> ask() {
+    final mine = asked;
+    return _doses.settled(_overviews.now, isNeeded: () => mine == asked);
+  }
 
-  /// The doses go to Doses, which has them as they are from then on.
+  bool _hadSome = false;
+
+  /// The doses go to Doses, which has them as they are from then on. All but the first answer may have its rows where
+  /// something else was, a row or "Try again", also once that had gone meanwhile.
   @override
   void put(Overview? now, Failure? broken) {
-    final was = this.now;
-    _doses.putShort(now?.doses, moved: was == null || now == null ? this.broken != null : !was.sameBesideDoses(now));
+    final stayed = this.now != null && now != null && now.sameBesideDoses(this.now!);
+    _doses.putShort(now?.doses, moved: _hadSome && !stayed);
+    _hadSome |= now != null || broken != null;
     super.put(now, broken);
   }
 }

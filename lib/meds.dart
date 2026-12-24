@@ -2,6 +2,7 @@
 /// (server/phone_meds.py and phone_schedule.py there): nothing is counted, compared or put into words on this side.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -114,7 +115,7 @@ class Today {
     : day = _day(it['day']),
       timed = readAll(it['today'], TimedDose.new),
       untimed = readAll(it['any_time'], UntimedDose.new),
-      weekSaid = it['week_said'] as String?;
+      weekSaid = orNone(it, 'week_said');
   Today._(this.day, this.timed, this.untimed, this.weekSaid);
   final String day;
   final List<TimedDose> timed;
@@ -144,8 +145,8 @@ class TodayInShort {
     : this._(
         Today(it),
         isWhole: it['more'] as int == 0,
-        moreSaid: it['more_said'] as String?,
-        noneSaid: it['none_said'] as String?,
+        moreSaid: orNone(it, 'more_said'),
+        noneSaid: orNone(it, 'none_said'),
       );
   TodayInShort._(this.today, {required this.isWhole, required this.moreSaid, required this.noneSaid});
   final Today today;
@@ -374,6 +375,38 @@ class Meds {
   Meds(this._engine, int profile) : _at = '/api/profiles/$profile/phone';
   final Engine _engine;
   final String _at;
+  int _begun = 0, _ended = 0;
+  final _waiting = <Completer<void>>[];
+
+  /// Another number once anything began to be changed from here, or that ended: what was asked for at an earlier one may not
+  /// be how it is now.
+  int get changes => _begun + _ended;
+
+  /// Whether something that's to be changed is still on its way.
+  bool get isChanging => _begun != _ended;
+
+  /// Ends once nothing is.
+  Future<void> get isStill {
+    if (!isChanging) return Future.value();
+    _waiting.add(Completer());
+    return _waiting.last.future;
+  }
+
+  /// All that changes something goes through this.
+  Future<Object?> _change(Future<Object?> Function(Engine engine) how) async {
+    _begun++;
+    try {
+      return await how(_engine);
+    } finally {
+      _ended++;
+      if (!isChanging) {
+        for (final one in _waiting) {
+          one.complete();
+        }
+        _waiting.clear();
+      }
+    }
+  }
 
   /// Another one for each thing that's to be done once.
   static String newOnce() {
@@ -389,27 +422,31 @@ class Meds {
 
   /// Logs [dose] as [state], at the time [at] ("HH:MM") if the person gave one. The same [once] for the same one sent again.
   Future<({Today today, int id, String said})> log(Json dose, {required String once}) async => readAnswer(
-    await _engine.post('$_at/doses', dose, once: once),
+    await _change((engine) => engine.post('$_at/doses', dose, once: once)),
     (it) => (today: Today(it), id: it['logged_id'] as int, said: it['logged_said'] as String),
   );
 
   /// Takes a logged one back.
-  Future<({Today today, String said})> undo(int id) async =>
-      readAnswer(await _engine.delete('$_at/doses/$id'), (it) => (today: Today(it), said: it['logged_said'] as String));
+  Future<({Today today, String said})> undo(int id) async => readAnswer(
+    await _change((engine) => engine.delete('$_at/doses/$id')),
+    (it) => (today: Today(it), said: it['logged_said'] as String),
+  );
 
   Future<Schedule> schedule(String key) async => readAnswer(await _engine.get(_schedule(key)), Schedule.new);
 
   Future<Done> add(String key, Json line, {required String once}) async =>
-      _done(await _engine.post(_schedule(key), line, once: once));
+      _done(await _change((engine) => engine.post(_schedule(key), line, once: once)));
 
-  Future<Done> change(String key, int id, Json line) async => _done(await _engine.put(_schedule(key, id), line));
+  Future<Done> change(String key, int id, Json line) async =>
+      _done(await _change((engine) => engine.put(_schedule(key, id), line)));
 
-  Future<Done> remind(String key, int id, bool on) async => _done(await _engine.patch(_schedule(key, id), {'on': on}));
+  Future<Done> remind(String key, int id, bool on) async =>
+      _done(await _change((engine) => engine.patch(_schedule(key, id), {'on': on})));
 
   Future<Done> pause(String key, int id, bool paused) async =>
-      _done(await _engine.patch(_schedule(key, id), {'paused': paused}));
+      _done(await _change((engine) => engine.patch(_schedule(key, id), {'paused': paused})));
 
-  Future<Done> remove(String key, int id) async => _done(await _engine.delete(_schedule(key, id)));
+  Future<Done> remove(String key, int id) async => _done(await _change((engine) => engine.delete(_schedule(key, id))));
 
   String _schedule(String key, [int? id]) => '$_at/medications/$key/schedule${id == null ? '' : '/$id'}';
   static Done _done(Object? answer) =>

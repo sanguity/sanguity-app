@@ -161,7 +161,10 @@ extension OnThePhone on WidgetTester {
 
   Future<void> shownHome(String name) async {
     // (what's said of backups is the end of whatever the engine says there)
-    await shown(find.descendant(of: onOverview(name), matching: find.textContaining('ackup')), seconds: 120);
+    await shown(
+      find.descendant(of: onOverview(name), matching: find.textContaining(RegExp('^(Backup:|Last backup) '))),
+      seconds: 120,
+    );
     await pump(const Duration(seconds: 1)); // the page over it may still be going
     expect(find.descendant(of: onOverview(name), matching: find.byType(Text)), findsWidgets);
     // Not findsNothing, which says what's in a field

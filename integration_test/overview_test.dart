@@ -41,7 +41,7 @@ void main() {
     await tester.shown(find.byType(LabPage));
     await tester.shown(find.text('Touch the chart to see a result.'));
     await tester.tapOnIt(find.byTooltip('Back'));
-    await tester.shown(find.textContaining('outside their reference range').hitTestable());
+    await tester.shown(find.text('Hemoglobin').hitTestable());
 
     const what = 'Metformin 500 mg, 1 tablet at 8:00';
     await tester.tapOnIt(called('Mark taken: $what'));

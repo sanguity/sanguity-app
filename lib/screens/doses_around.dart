@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../changes.dart';
 import '../doses.dart';
 import '../engine/engine.dart';
 import '../meds.dart';
@@ -13,9 +14,17 @@ import 'meds/told.dart';
 /// Around one person's tabs: their doses, which the Overview and Medications both log here. What wasn't done, and has no row
 /// any more to be said at, is said over whichever tab shows.
 class DosesAround extends StatefulWidget {
-  const DosesAround({super.key, required this.engine, required this.profile, required this.told, required this.child});
+  const DosesAround({
+    super.key,
+    required this.engine,
+    required this.profile,
+    required this.changes,
+    required this.told,
+    required this.child,
+  });
   final Engine engine;
   final Profile profile;
+  final Changes changes;
   final ToldList told;
 
   /// The tabs.
@@ -30,7 +39,7 @@ class DosesAround extends StatefulWidget {
 
 class _DosesAroundState extends State<DosesAround> {
   late final _told = widget.told;
-  late final _doses = Doses(Meds(widget.engine, widget.profile.id), _told);
+  late final _doses = Doses(Meds(widget.engine, widget.profile.id), _told, widget.changes);
 
   @override
   void initState() {

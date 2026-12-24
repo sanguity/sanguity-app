@@ -18,6 +18,10 @@ T readAnswer<T>(Object? answer, T Function(Json) as) {
   }
 }
 
+/// What can be null in an answer, but is always in it: one without it isn't as the app knows it.
+T? orNone<T extends Object>(Json it, String key) =>
+    it.containsKey(key) ? it[key] as T? : throw FormatException('Without $key');
+
 /// Each of a list in an answer, for [readAnswer]'s reader.
 List<T> readAll<T>(Object? list, T Function(Json) as) => [
   for (final one in list as List) as((one as Map).cast<String, Object?>()),

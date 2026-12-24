@@ -34,18 +34,19 @@ class Overview {
   Overview(Json it)
     : notices = readAll(it['notices'], (one) => one['said'] as String),
       headline = it['headline'] as String,
-      under = it['under'] as String?,
+      under = orNone(it, 'under'),
+      isEmpty = it['empty'] as bool,
       outside = readAll(it['outside'], OutsideRow.new),
-      outsideSaid = it['outside_said'] as String?,
+      outsideSaid = orNone(it, 'outside_said'),
       outsideNotes = [...(it['outside_notes'] as List).cast<String>()],
       doses = readAnswer(it['doses'], TodayInShort.new),
-      news = it['new'] == null
+      news = orNone(it, 'new') == null
           ? null
           : readAnswer(
               it['new'],
               (one) => (said: one['said'] as String, under: one['under'] as String, import: one['import'] as int),
             ),
-      nextSaid = it['next'] == null ? null : (it['next'] as Map)['said'] as String,
+      nextSaid = orNone<Map>(it, 'next') == null ? null : (it['next'] as Map)['said'] as String,
       backup = readAnswer(it['backup'], (one) => (said: one['said'] as String, asks: one['asks'] as bool)),
       _besideDoses = jsonEncode({...it}..remove('doses'));
 
@@ -53,6 +54,9 @@ class Overview {
   final List<String> notices;
   final String headline;
   final String? under;
+
+  /// Whether the profile holds nothing at all.
+  final bool isEmpty;
   final List<OutsideRow> outside;
 
   /// The heading of [outside]; null where none is.

@@ -132,6 +132,7 @@ def usual():
     evening = next(r for r in first["doses"]["today"] if r["at"] == "18:00")
     out = b.tap("evening", evening)
     b.tap("morning.unseen", morning)             # the evening's came in between
+    b.both(".evening")
     b.undo(None, out["logged_id"])
     b.ask("seen", "PUT", "news/seen", {"import": first["new"]["import"]})
     b.overview("overview.seen")
