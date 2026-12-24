@@ -213,7 +213,11 @@ swiped() {
   show 2
 }
 until_so 60 "one to be swiped away" swiped
-[ "$(brought)" = 2 ] || fail "the one that was swiped away is kept, and would come back"
+# Android tells the app in its own time: only the notification has gone by then
+kept_two() { [ "$(brought)" = 2 ]; }
+since=$SECONDS
+until_so 180 "the app to hear of the swipe, or the one that was swiped away would come back" kept_two
+echo "The app heard of the swipe within $((SECONDS - since)) s"
 
 step "The phone's log"
 no_crash
