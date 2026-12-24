@@ -157,42 +157,46 @@ class AddingAroundState extends State<AddingAround> {
     }
   }
 
-  /// Whether the person closed it, and not the app, as for a reminder they tapped: then they may not have read it.
-  Future<bool> _say(String said) async {
+  /// A notice, and what was tapped in it. [closed]: the person closed it, and not the app, as for a reminder they tapped: then
+  /// they may not have read it.
+  Future<({bool closed, T? answer})> _tell<T>(WidgetBuilder dialog) async {
     var closed = false;
-    await showDialog<void>(
+    final answer = await showDialog<T>(
       context: context,
       routeSettings: OpenPages.told,
-      builder: (context) => PopScope<void>(
+      builder: (context) => PopScope<T>(
         onPopInvokedWithResult: (didPop, _) => closed |= didPop,
-        child: AlertDialog(
-          scrollable: true,
-          content: Text(said),
-          actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
-        ),
+        child: Builder(builder: dialog),
       ),
     );
-    return closed;
+    return (closed: closed, answer: answer);
   }
+
+  /// Whether the person closed it.
+  Future<bool> _say(String said) async => (await _tell<void>(
+    (context) => AlertDialog(
+      scrollable: true,
+      content: Text(said),
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+    ),
+  )).closed;
 
   /// What was being typed as the app ended.
   Future<void> _sayLost(LostTyping it) async {
     final whose = widget.profiles.where((profile) => profile.id == it.profile).firstOrNull;
     final of = whose != null && widget.profiles.length > 1 ? ' for ${whose.name}' : '';
-    await _say(
+    final closed = await _say(
       it.wasSaving
           ? 'Sanguity closed while it was saving what you typed$of. Look whether it\'s there before you type it again.'
           : 'Sanguity closed while you were typing something in$of. It wasn\'t saved, so type it again if you still need it.',
     );
-    _kit.note.said();
+    if (closed) _kit.note.said();
   }
 
   Future<void> _sayCutShort(CutShort it) async {
     final said = it.said, whose = widget.profiles.length > 1 ? ', for ${it.profile.name}' : '';
-    final again = await showDialog<bool>(
-      context: context,
-      routeSettings: OpenPages.told,
-      builder: (context) => AlertDialog(
+    final (:closed, answer: again) = await _tell<bool>(
+      (context) => AlertDialog(
         scrollable: true,
         title: it.title == null || said == null ? null : Text('${it.title!}$whose'),
         content: Text(
@@ -205,7 +209,7 @@ class AddingAroundState extends State<AddingAround> {
         ],
       ),
     );
-    _intake.saidCutShort(it);
+    if (closed) _intake.saidCutShort(it);
     if (again != true || !mounted) return;
     _show(it.profile);
     pick(it.profile);

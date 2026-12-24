@@ -5,9 +5,11 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/lock/lock.dart' show Asked;
+import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/typed_number.dart';
 import 'package:sanguity_app/typing.dart';
 
+import 'adding_app.dart' show reminderPhone;
 import 'fake_typing.dart';
 import 'fake_world.dart' show Kept;
 import 'small_phone.dart';
@@ -389,6 +391,24 @@ void main() {
     await openAgain(tester);
     await tester.pumpAndSettle();
     expect(find.textContaining('Sanguity closed'), findsNothing);
+  });
+
+  testWidgets('a reminder tapped over that notice leaves it unread: it comes again, until OK', (tester) async {
+    await openTyping(tester);
+    await tester.toType('Lab results');
+    await tester.type('Test', 'Hemoglobin');
+    await openAgain(tester);
+    await tester.pumpAndSettle();
+    final said = find.textContaining('Sanguity closed while you were typing something in.');
+    expect(said, findsOneWidget);
+    reminderPhone
+      ..tap = (profile: 1)
+      ..tapped();
+    await tester.pumpAndSettle();
+    expect(tester.widget<Frame>(find.byType(Frame)).place.tab, FrameTab.meds);
+    expect([said.evaluate().length, note().existsSync()], [1, true]);
+    await tester.on('OK');
+    expect([said.evaluate(), note().existsSync()], [isEmpty, isFalse]);
   });
 
   testWidgets('one that was left without saving is no news later, and is asked about first', (tester) async {

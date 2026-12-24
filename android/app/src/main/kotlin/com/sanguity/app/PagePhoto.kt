@@ -52,7 +52,7 @@ object PagePhoto {
             else -> 0
         }
         @Suppress("DEPRECATION") // the one without the flag is Android 12's
-        val decoder = BitmapRegionDecoder.newInstance(photo.path, false) ?: throw IOException()
+        val decoder = BitmapRegionDecoder.newInstance(photo.path, false)
         val kept = try {
             val at = part.asKept(turns)
             fun Double.of(size: Int) = (this * size).roundToInt()

@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/phone/phone.dart';
+import 'package:sanguity_app/screens/frame.dart';
 
 import 'adding_app.dart';
 import 'fake_adding.dart';
@@ -62,6 +63,26 @@ void main() {
       expect(told(), findsNothing);
     });
   }
+
+  testWidgets('a reminder tapped over it leaves it unread: it comes again, until OK', (tester) async {
+    await openAdding(tester);
+    await tester.pickFile();
+    adding.says
+      ..['GET jobs/1'] = 'failed.gone'
+      ..['GET jobs/1/review'] = 'failed.gone';
+    await openAgain(tester);
+    await tester.pumpAndSettle();
+    expect(told(), findsOneWidget);
+    reminderPhone
+      ..tap = (profile: 1)
+      ..tapped();
+    await tester.pumpAndSettle();
+    expect(tester.widget<Frame>(find.byType(Frame)).place.tab, FrameTab.meds);
+    expect([told().evaluate().length, note().existsSync()], [1, true]);
+    await tester.pushes('OK');
+    await tester.pumpAndSettle();
+    expect([told().evaluate(), note().existsSync()], [isEmpty, isFalse]);
+  });
 
   testWidgets('"Pick it again" opens the picker for the same person', (tester) async {
     await openAdding(tester, names: ['Ben', 'Ada']);
