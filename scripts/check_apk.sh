@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fails unless the app asks for exactly its three permissions, none of them the internet, doesn't look for apps
 # to hand selected text to, keeps its data out of Android's backups, and has the reader for a person's files: walled off, with
-# its Python, and without the check that runs inside the app (scripts/reader_check/).
+# its Python, and without the check that runs inside the app or its jobs (scripts/reader_check/).
 # Usage: bash scripts/check_apk.sh <apk>     (needs python3; aapt2 comes from $AAPT2, the PATH or the newest Android build tools)
 set -euo pipefail
 apk=${1:?Usage: $0 <apk>}
@@ -75,7 +75,7 @@ if python3 -I - "$apk" <<'PY'
 import sys, zipfile
 with zipfile.ZipFile(sys.argv[1]) as z:
     dex = any(b"com/sanguity/app/check/" in z.read(n) for n in z.namelist() if n.endswith(".dex"))
-    sys.exit(not (dex or any("reader_check" in n or "readercheck" in n for n in z.namelist())))
+    sys.exit(not (dex or any("readercheck" in n for n in z.namelist())))   # its Python: pack_reader.py --check, above
 PY
 then
   echo "  FAIL: the check of the reader is in the app"; bad=1

@@ -13,8 +13,5 @@ def ready():
 
 def main(job_fd, files_fd, out_fd):
     ready()
-    try:
-        from server import reader
-    except ImportError:   # an engine from before it had one: the pipe's end says that nothing was read
-        return os.close(out_fd)
+    from server import reader
     reader.serve(job_fd, files_fd, out_fd, alone=True)

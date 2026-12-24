@@ -83,6 +83,13 @@ void main() {
   String seconds(Stopwatch watch) => (watch.elapsedMilliseconds / 1000).toStringAsFixed(1);
   String megabytes(int bytes) => '${bytes ~/ (1 << 20)} MB';
 
+  test('there are files to add', () {
+    expect(
+      expected.keys,
+      containsAll(['MyChart.zip', 'Quest.pdf', 'Apple Health.zip', 'Health summary.zip', 'Ten years.zip']),
+    );
+  });
+
   for (final name in expected.keys.where((name) => !name.startsWith('Ten years'))) {
     testWidgets('$name is read as elsewhere, and added', (tester) async {
       final whole = Stopwatch()..start(), job = await add(await profile('Ada Test'), name);

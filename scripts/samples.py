@@ -74,11 +74,6 @@ def reviewed():
 if __name__ == "__main__":
     shutil.rmtree(OUT, ignore_errors=True)
     os.makedirs(OUT)
-    if not os.path.exists(os.path.join(ROOT, "python", "engine", "server", "reader.py")):   # one from before it had a reader
-        with open(os.path.join(OUT, "expected.json"), "w", encoding="utf-8") as f:
-            f.write("{}")
-        print("The engine reads no files on a phone yet, so there are none to add")
-        sys.exit()
     with tempfile.TemporaryDirectory() as work:
         repository = os.path.join(work, "engine")
         os.mkdir(repository)
