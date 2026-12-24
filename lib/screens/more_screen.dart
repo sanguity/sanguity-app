@@ -12,9 +12,12 @@ import 'page.dart';
 
 /// What the other tabs have no place for: a list, or the page chosen from it.
 class MoreScreen extends StatelessWidget {
-  const MoreScreen({super.key, required this.place, required this.lock, required this.backup});
+  const MoreScreen({super.key, required this.place, required this.lock, required this.added, required this.backup});
   final Place place;
   final Lock lock;
+
+  /// The part about what was added before.
+  final Widget added;
 
   /// The part about backups.
   final Widget backup;
@@ -32,6 +35,7 @@ class MoreScreen extends StatelessWidget {
           Heading(name),
           ...switch (page) {
             null => [_list()],
+            MorePage.added => [added],
             MorePage.backups => [backup],
             MorePage.lock => [if (!lock.phoneHasLock) const Note(noLockSaid), _LockAfter(lock)],
             MorePage.about => _about(context),

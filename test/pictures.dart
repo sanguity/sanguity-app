@@ -18,6 +18,9 @@ import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/screens/records_around.dart';
 import 'package:sanguity_app/screens/timeline/timeline_screen.dart';
 
+import 'adding_app.dart' as add;
+import 'adding_app.dart' show AddTaps;
+import 'fake_adding.dart' show FakeAdding, but;
 import 'fake_asker.dart';
 import 'fake_meds.dart' hide answered, recorded;
 import 'fake_meds.dart' as meds_book show answered;
@@ -119,6 +122,18 @@ void main() {
       what == '...' ? await tester.tapOn(find.byTooltip('Correct this record')) : await tap(tester, what);
     }
     await tester.later();
+  }
+
+  /// The app with a file picked, and what the engine says of it.
+  Future<void> adding(WidgetTester tester, [Object says = 'mychart.review']) async {
+    await add.openAdding(tester);
+    await tester.toReview(says);
+  }
+
+  Future<void> addedFiles(WidgetTester tester, Map<String, Object> says) async {
+    await add.openAdding(tester, says: FakeAdding(says));
+    await tap(tester, 'More');
+    await tap(tester, 'Added files');
   }
 
   final office = idOf('clinic.list', 'Office visit');
@@ -277,6 +292,136 @@ void main() {
       'Office visit',
       ['...', 'Hide'],
     ),
+    'add': (tester) async {
+      await add.openAdding(tester, names: ['Ben', 'Ada']);
+      await tester.tap(find.byTooltip('Add records'));
+      await tester.pumpAndSettle();
+    },
+    'add-whose-one': (tester) async {
+      await add.openAdding(tester);
+      add.world.send(['MyChart.zip']);
+      await tester.pumpAndSettle();
+    },
+    'add-whose': (tester) async {
+      await add.openAdding(tester, names: ['Ben', 'Ada']);
+      add.world.send(['MyChart.zip', 'labs.csv']);
+      await tester.pumpAndSettle();
+    },
+    'add-whose-many': (tester) async {
+      await add.openAdding(tester, names: ['Ben', long, 'Ada', 'Zoë', 'Sam', 'Eli', 'Mia', 'Tom', 'Ana', 'Kim']);
+      add.world.send(['MyChart.zip', for (var i = 1; i < 9; i++) 'lab-$i.pdf']);
+      await tester.pumpAndSettle();
+    },
+    'add-someone-new': (tester) async {
+      await add.openAdding(tester, names: ['Ben', 'Ada']);
+      add.world.send(['MyChart.zip']);
+      await tester.pumpAndSettle();
+      await tap(tester, 'Someone new');
+      await tap(tester, 'Add');
+    },
+    'add-copying': (tester) async {
+      await add.openAdding(tester);
+      add.world.copying.value = true;
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+    },
+    'add-reading': (tester) async {
+      await add.openAdding(tester);
+      await tester.pickFile();
+    },
+    'add-reading-long': (tester) async {
+      await add.openAdding(tester);
+      await tester.pickFile();
+      await tester.pump(const Duration(seconds: 61));
+      await tester.moves();
+    },
+    'add-lines': (tester) async {
+      await add.openAdding(tester);
+      await tester.pickFile();
+      await tester.back();
+      add.adding.says['POST phone/add'] = (202, {'id': 2});
+      add.adding.says['GET jobs/2/review'] = 'mychart.more';
+      await tester.pickFile(['An Apple Health export with a long name.zip']);
+      await tester.back();
+    },
+    'add-review': adding,
+    'add-review-lower': (tester) async {
+      await adding(tester);
+      await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -600));
+      await tester.pumpAndSettle();
+    },
+    'add-review-export': (tester) => adding(tester, 'export.review'),
+    'add-review-ahead': (tester) => adding(tester, 'partly.review'),
+    'add-review-long': (tester) => adding(tester, 'long.review'),
+    'add-review-asks': (tester) => adding(tester, 'asks.columns'),
+    'add-review-notes': (tester) => adding(
+      tester,
+      but('mychart.review', {
+        'notes': [
+          for (var n = 1; n <= 40; n++)
+            {'open': n.isEven, 'read': n > 10, 'said': 'Letter $n had no date and was left out.'},
+        ],
+      }),
+    ),
+    'add-review-changed': (tester) async {
+      await adding(tester, 'partly.review');
+      add.adding.says['POST jobs/1/add'] = 'mychart.old';
+      await tap(tester, 'Add 3 records');
+      await tester.later();
+    },
+    'add-throw-away': (tester) async {
+      await adding(tester);
+      await tap(tester, "Don't add");
+    },
+    'add-nothing-new': (tester) => adding(tester, 'mychart.again'),
+    'add-failed': (tester) => adding(tester, 'failed.unknown'),
+    'add-stopped': (tester) async {
+      await add.openAdding(tester);
+      await tester.pickFile();
+      add.adding.says['GET jobs/1/review'] = 'stopped.review';
+      await tester.pushes('Stop');
+      await tester.pumpAndSettle();
+    },
+    'add-saved': (tester) async {
+      await adding(tester);
+      add.adding.says['POST jobs/1/add'] = 'mychart.review.saved';
+      add.world.asks = true;
+      await tap(tester, 'Add 20 records');
+    },
+    'add-cut-short': (tester) async {
+      await add.openAdding(tester);
+      await tester.pickFile();
+      add.adding.says['GET jobs/1'] = add.adding.says['GET jobs/1/review'] = 'failed.gone';
+      await add.openAgain(tester);
+      await tester.pumpAndSettle();
+    },
+    'added-files': (tester) => addedFiles(tester, {'GET imports': 'mychart.imports.undone'}),
+    'added-files-none': (tester) => addedFiles(tester, const {}),
+    'added-file': (tester) async {
+      await addedFiles(tester, {'GET imports': 'mychart.imports', 'GET jobs/1/review': 'mychart.review.saved'});
+      await tap(tester, 'Epic MyChart export');
+    },
+    'added-undo': (tester) async {
+      await addedFiles(tester, {'GET imports': 'stays.imports', 'GET jobs/14/review': 'stays.review'});
+      await tap(tester, 'Sanguity data or export');
+      await tap(tester, 'Undo');
+    },
+    'added-undone': (tester) async {
+      await addedFiles(tester, {
+        'GET imports': 'mychart.imports',
+        'GET jobs/1/review': 'mychart.review.saved',
+        'POST imports/1/undo?at=1798099401': () {
+          add.adding.says['GET imports'] = 'mychart.imports.undone';
+          return 'mychart.undo';
+        },
+      });
+      await tap(tester, 'Epic MyChart export');
+      await tap(tester, 'Undo');
+      await tap(tester, 'Undo');
+    },
+    'damaged': (tester) => addedFiles(tester, {
+      'GET imports': (409, {'detail': "These records are damaged and can't be shown.", 'damaged': true}),
+    }),
     'welcome': open,
     'welcome-refused': (tester) async {
       await open(tester);

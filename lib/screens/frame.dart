@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/gestures.dart' show HorizontalDragGestureRecognizer;
 import 'package:material_ui/material_ui.dart';
 
@@ -25,6 +25,7 @@ enum FrameTab {
 }
 
 enum MorePage {
+  added('Added files', Lucide.files),
   backups('Backups', Lucide.archive),
   lock('Lock', Lucide.lock),
   about('About Sanguity', Lucide.info);
@@ -160,7 +161,7 @@ class Frame extends StatelessWidget {
             child: Column(
               children: [
                 if (tab == FrameTab.more && place.page != null)
-                  BackBar(place.back)
+                  BackBar(place.back, profile: place.page == MorePage.added ? shown : null) // whose they are
                 else
                   _Top(profiles: profiles, shown: shown, choose: _choose, actions: actions),
                 Expanded(
@@ -391,8 +392,15 @@ class OpenPages extends NavigatorObserver {
     pages._unsaved.putIfAbsent(route, () => _Unsaved(() => pages._ask(route), route)).holds(field, it);
   }
 
+  /// What's on top; null: the tabs.
+  ValueListenable<Route<dynamic>?> get top => _top;
+  final _top = ValueNotifier<Route<dynamic>?>(null);
+
   /// Of a dialog that says something a person has to read, whatever it came over.
   static const told = RouteSettings(name: 'told');
+
+  /// Of a sheet with all the profiles, which isn't right any more once they're others.
+  static const everyone = RouteSettings(name: 'profiles');
 
   /// Closes [route], with what's over it but for what's [told] there.
   static void close(NavigatorState navigator, Route<dynamic> route) {
@@ -428,6 +436,7 @@ class OpenPages extends NavigatorObserver {
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
     if (previousRoute != null) _open.add(route);
+    _top.value = _open.lastOrNull;
   }
 
   @override
@@ -442,11 +451,13 @@ class OpenPages extends NavigatorObserver {
     if (at < 0) return; // the tabs' own
     _unsaved.remove(oldRoute);
     newRoute == null ? _open.removeAt(at) : _open[at] = newRoute;
+    _top.value = _open.lastOrNull;
   }
 
   void _gone(Route<dynamic> route) {
     _open.remove(route);
     _unsaved.remove(route);
+    _top.value = _open.lastOrNull;
   }
 
   /// Now that [people] are there instead of [before], none once the records have closed: takes away whatever is about
@@ -462,7 +473,7 @@ class OpenPages extends NavigatorObserver {
       if (route is _RecordRoute) about = route.profile;
       final still = now(about);
       goes |= still == null;
-      if (goes || !sameList && route.settings == _Profiles.route) {
+      if (goes || !sameList && route.settings == everyone) {
         going.add(route);
       } else if (route is _RecordRoute) {
         route.renamed(still!);
@@ -553,7 +564,7 @@ class _Top extends StatelessWidget {
       isScrollControlled: true, // as high as it needs with many profiles, or large text
       useSafeArea: true,
       showDragHandle: true,
-      routeSettings: _Profiles.route,
+      routeSettings: OpenPages.everyone,
       builder: (context) => _Profiles(profiles, shown),
     );
     if (id != null) choose(id);
@@ -593,7 +604,6 @@ class _Top extends StatelessWidget {
 /// The sheet with all of them. It ends with the number of the one that's tapped.
 class _Profiles extends StatelessWidget {
   const _Profiles(this.profiles, this.shown);
-  static const route = RouteSettings(name: 'profiles');
   final List<Profile> profiles;
   final Profile shown;
 

@@ -1,0 +1,251 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../changes.dart';
+import '../../engine/answer.dart';
+import '../../engine/engine.dart';
+import '../../icon.dart';
+import '../../imports.dart';
+import '../../intake.dart';
+import '../../lock/lock.dart';
+import '../../look.dart';
+import '../../lucide.dart';
+import '../../opening.dart' show Profile;
+import '../../shown.dart';
+import '../frame.dart';
+import '../page.dart';
+import 'review.dart';
+
+/// "Mar 2, 2026, 8:30 AM", on the phone's clock.
+String _at(BuildContext context, int seconds) {
+  final at = DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
+  return '${MaterialLocalizations.of(context).formatShortDate(at)}, ${TimeOfDay.fromDateTime(at).format(context)}';
+}
+
+/// All that was added to one person's records, the newest first.
+class AddedFiles extends StatefulWidget {
+  const AddedFiles({
+    super.key,
+    required this.engine,
+    required this.profile,
+    required this.lock,
+    required this.changes,
+    required this.intake,
+  });
+  final Engine engine;
+  final Profile profile;
+  final Lock lock;
+  final Changes changes;
+  final Intake intake;
+
+  @override
+  State<AddedFiles> createState() => _AddedFilesState();
+}
+
+class _AddedFilesState extends State<AddedFiles> {
+  late final _imports = Imports(widget.engine, widget.profile.id);
+  late final _list = Shown<List<Added>>(widget.lock, _imports.added);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.changes.addListener(_again);
+    _again();
+  }
+
+  @override
+  void dispose() {
+    widget.changes.removeListener(_again);
+    _list.dispose();
+    super.dispose();
+  }
+
+  void _again() => unawaited(_list.again());
+
+  Future<void> _open(Added it) => RecordPage.push(
+    context,
+    profile: widget.profile,
+    page: (profile) => _AddedPage(
+      it,
+      profile: profile,
+      imports: _imports,
+      lock: widget.lock,
+      changes: widget.changes,
+      intake: widget.intake,
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _list,
+    builder: (context, _) => switch ((_list.now, _list.broken)) {
+      (final all?, _) when all.isEmpty => const Text('Nothing was added yet. "+" at the top of each tab adds a file.'),
+      (final all?, _) => Group(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(
+          children: [
+            for (final (index, it) in all.indexed) ...[
+              if (index > 0) const Divider(indent: Look.edge, endIndent: Look.edge),
+              ListTile(
+                title: Text(it.label),
+                subtitle: Text(
+                  [_at(context, it.at), if (it.undoneAt case final at?) 'Undone ${_at(context, at)}'].join('\n'),
+                ),
+                trailing: const LucideIcon(Lucide.arrowRight),
+                onTap: () => unawaited(_open(it)),
+              ),
+            ],
+          ],
+        ),
+      ),
+      (_, final broken?) => Broken(broken, tryAgain: _again),
+      _ => const Waiting(),
+    },
+  );
+}
+
+/// One of them: what it brought, and its undo.
+class _AddedPage extends StatefulWidget {
+  const _AddedPage(
+    this.it, {
+    required this.profile,
+    required this.imports,
+    required this.lock,
+    required this.changes,
+    required this.intake,
+  });
+  final Added it;
+  final Profile profile;
+  final Imports imports;
+  final Lock lock;
+  final Changes changes;
+  final Intake intake;
+
+  @override
+  State<_AddedPage> createState() => _AddedPageState();
+}
+
+class _AddedPageState extends State<_AddedPage> {
+  late Added _it = widget.it;
+  late final _brought = Shown<Review?>(widget.lock, _ask);
+  bool _undoing = false, _justUndone = false;
+  String? _wrong;
+
+  /// What it brought, and first how the import is now: what its undo leaves may be other than when the list was asked for.
+  Future<Review?> _ask() async {
+    final now = _same(await widget.imports.added());
+    if (now != null) _it = now;
+    final job = _it.job;
+    return job == null ? null : widget.imports.review(job);
+  }
+
+  Added? _same(List<Added> all) => all.where((one) => one.id == _it.id && one.at == _it.at).firstOrNull;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.changes.addListener(_again);
+    _again();
+  }
+
+  @override
+  void dispose() {
+    widget.changes.removeListener(_again);
+    _brought.dispose();
+    super.dispose();
+  }
+
+  void _again() => unawaited(_brought.again());
+
+  bool get _isHere => mounted && (ModalRoute.of(context)?.isActive ?? false);
+
+  Future<void> _undo() async {
+    if (_undoing) return;
+    final who = widget.profile;
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: const Text('Undo this?'),
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          spacing: 8,
+          children: [
+            Text("All that this brought goes from ${who.name}'s records. You can add the file again."),
+            if (_it.note case final note?) Text(note),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Undo')),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep it')),
+        ],
+      ),
+    );
+    if (sure != true || !mounted || _undoing) return;
+    setState(() {
+      _undoing = true;
+      _wrong = null;
+    });
+    Added? now;
+    Failure? failure;
+    try {
+      now = await widget.imports.undo(_it);
+    } catch (error) {
+      failure = Failure(error);
+      try {
+        now = _same(await widget.imports.added()); // it may be undone all the same
+      } catch (_) {}
+    }
+    final done = now?.undoneAt != null;
+    if (_isHere) {
+      setState(() {
+        _it = now ?? _it;
+        _undoing = false;
+        _justUndone = done;
+        _wrong = done ? null : failure?.said;
+      });
+    } else if (!done) {
+      widget.intake.tell(who, failure?.said ?? brokeSaid);
+    }
+    if (done || !(failure?.refused ?? false)) widget.intake.changed(); // it's gone, or nobody knows
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _brought,
+    builder: (context, _) {
+      final brought = _brought.now, broken = _brought.broken, undone = _it.undoneAt;
+      return RecordPage(
+        profile: widget.profile,
+        title: _it.label,
+        child: PageBody(
+          children: [
+            Heading(_it.label),
+            Text('Added ${_at(context, _it.at)}'),
+            if (undone != null) ...[
+              _justUndone ? const Said('Undone. What it brought is gone.') : Text('Undone ${_at(context, undone)}'),
+              if (_it.note case final note?) Text(note),
+            ] else ...[
+              if (brought != null) ...[
+                if (brought.headline case final headline?) Heading(headline, small: true),
+                if (brought.later case final later?) Text(later),
+              ] else if (broken != null)
+                Broken(broken, tryAgain: _again)
+              else if (_it.job != null)
+                const Waiting(),
+              if (_wrong case final wrong?) Semantics(liveRegion: true, child: Note(wrong)),
+              if (!(broken?.damaged ?? false))
+                OutlinedButton(
+                  onPressed: _undoing ? null : () => unawaited(_undo()),
+                  child: Text(_undoing ? 'Undoing…' : 'Undo'),
+                ),
+              if (brought != null) NotesOf(brought),
+            ],
+          ],
+        ),
+      );
+    },
+  );
+}

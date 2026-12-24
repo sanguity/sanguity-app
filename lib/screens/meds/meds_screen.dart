@@ -130,7 +130,7 @@ class _MedsScreenState extends State<MedsScreen> {
             Text('Medications in the records you add show here, and you can log each dose.'),
           ],
           (final list?, _) => _all(list),
-          (_, final said?) => [Broken(said, tryAgain: _ask)],
+          (_, final broken?) => [Broken(broken, tryAgain: _ask)],
           _ => const [Waiting()],
         },
       ],
@@ -291,7 +291,7 @@ class MoreAsScrolled extends StatefulWidget {
 class _MoreAsScrolledState extends State<MoreAsScrolled> {
   ScrollPosition? _position;
   bool _asks = false;
-  String? _broken;
+  Failure? _broken;
 
   @override
   void didChangeDependencies() {
@@ -322,7 +322,7 @@ class _MoreAsScrolledState extends State<MoreAsScrolled> {
     try {
       await widget.ask();
     } catch (error) {
-      _broken = Failure(error).said;
+      _broken = Failure(error);
     }
     _asks = false;
     if (mounted) setState(() {});
@@ -330,9 +330,9 @@ class _MoreAsScrolledState extends State<MoreAsScrolled> {
 
   @override
   Widget build(BuildContext context) => switch (_broken) {
-    final said? => Padding(
+    final broken? => Padding(
       padding: const EdgeInsets.all(Look.edge),
-      child: Broken(said, tryAgain: _ask),
+      child: Broken(broken, tryAgain: _ask),
     ),
     _ when _asks => const Waiting(),
     _ => const SizedBox(height: 48), // nothing that turns where nobody sees it

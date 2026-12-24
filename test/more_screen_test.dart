@@ -29,7 +29,7 @@ void main() {
     await tester.pumpWidget(
       alone(
         Scaffold(
-          body: MoreScreen(place: place, lock: lock, backup: const Text('The part about backups')),
+          body: MoreScreen(place: place, lock: lock, added: const Text('What was added'), backup: const Text('The part about backups')),
         ),
       ),
     );
@@ -54,6 +54,7 @@ void main() {
 
   testWidgets('the list: each opens its page', (tester) async {
     for (final (said, has) in [
+      ('Added files', 'What was added'),
       ('Backups', 'The part about backups'),
       ('Lock', 'Lock again after'),
       ('About Sanguity', 'Licenses'),

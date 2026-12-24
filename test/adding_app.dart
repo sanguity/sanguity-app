@@ -1,0 +1,91 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' hide LockState;
+import 'package:sanguity_app/main.dart';
+import 'package:sanguity_app/phone/phone.dart';
+
+import 'fake_adding.dart';
+import 'fake_asker.dart';
+import 'fake_world.dart';
+import 'timeline_app.dart';
+
+export 'timeline_app.dart' show Taps, asker, called, lock, world;
+
+// The whole app, for the tests of files on their way in.
+
+/// The app's folder on the phone.
+late Directory folder;
+FakeAdding get adding => world.imports!;
+
+/// A new phone with these people's records, and [says] of the engine.
+Future<void> openAdding(
+  WidgetTester tester, {
+  List<String> names = const ['Ben'],
+  FakeAdding? says,
+  void Function()? as,
+}) async {
+  await appIs(AppLifecycleState.resumed);
+  final key = newKey();
+  final its = folder = Directory.systemTemp.createTempSync('sanguity-app-test-');
+  addTearDown(() => its.deleteSync(recursive: true));
+  world = World()
+    ..home = folder.path
+    ..data = Kept(key, [...names])
+    ..keys = KeyThere([key])
+    ..imports = says ?? FakeAdding();
+  asker = FakeAsker();
+  as?.call();
+  await openAgain(tester, restarts: false);
+}
+
+/// The app opened on the same phone; its process was ended before, unless it only lost its screen.
+Future<void> openAgain(WidgetTester tester, {bool restarts = true}) async {
+  await tester.pumpWidget(const SizedBox());
+  if (restarts) world.restart();
+  lock = newLock(asker, world.sinceStart);
+  await tester.pumpWidget(
+    SanguityApp(
+      key: UniqueKey(),
+      open: world.engine,
+      phone: world,
+      lock: lock,
+      folder: folder.path,
+      cache: '/nowhere',
+      newProcess: restarts,
+    ),
+  );
+  await tester.moves();
+}
+
+extension AddTaps on WidgetTester {
+  /// "+", "A file", and what's chosen there.
+  Future<void> pickFile([List<String> names = const ['MyChart.zip']]) async {
+    world.toAdd = names;
+    await tap(find.byTooltip('Add records'));
+    await pumpAndSettle();
+    await tap(find.text('A file'));
+    await moves();
+  }
+
+  /// The next time the engine is asked how far it is.
+  Future<void> nextLook() async {
+    await pump(const Duration(seconds: 3));
+    await moves();
+  }
+
+  /// A file as far as its review, which takes taps by then.
+  Future<void> toReview([Object review = 'mychart.review']) async {
+    adding.says['GET jobs/1/review'] = review;
+    await pickFile();
+    await later();
+  }
+
+  /// A tap, where something may go round and round.
+  Future<void> pushes(String said) async {
+    await ensureVisible(find.text(said).last);
+    await pump();
+    await tap(find.text(said).last);
+    await moves();
+  }
+}

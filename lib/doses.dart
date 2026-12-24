@@ -68,8 +68,8 @@ class Doses extends ChangeNotifier {
   MedList? _list;
 
   /// Why there's nothing to show.
-  String? get broken => _broken;
-  String? _broken;
+  Failure? get broken => _broken;
+  Failure? _broken;
 
   final _saving = <String>{};
   final _said = <String, _Said>{};
@@ -112,7 +112,7 @@ class Doses extends ChangeNotifier {
         }
         final was = _list;
         if (now != null && (_broken != null || was != null && !was.today.same(now.today))) _held.hold(_all);
-        _broken = failure?.said;
+        _broken = failure;
         _list = now;
         if (now != null) {
           _told.day = now.today.day;

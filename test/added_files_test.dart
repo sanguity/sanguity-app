@@ -1,0 +1,184 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+
+import 'adding_app.dart';
+import 'fake_adding.dart';
+import 'small_phone.dart';
+
+void main() {
+  FakeAdding has(String list, {String review = 'mychart.review.saved', int job = 1}) =>
+      FakeAdding({'GET imports': list, 'GET jobs/$job/review': review});
+
+  /// More, "Added files", and the one with this name.
+  Future<void> openList(WidgetTester tester, [String? then]) async {
+    await tester.tap(find.text('More'));
+    await tester.pumpAndSettle();
+    await tester.pushes('Added files');
+    await tester.pumpAndSettle();
+    if (then == null) return;
+    await tester.pushes(then);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> undo(WidgetTester tester) async {
+    await tester.pushes('Undo');
+    expect(find.text('Undo this?'), findsOneWidget);
+    await tester.pushes('Undo');
+  }
+
+  const chart = 'Epic MyChart export', export = 'Sanguity data or export';
+  const undoChart = 'POST imports/1/undo?at=1798099401', undoExport = 'POST imports/6/undo?at=1798099462';
+
+  testWidgets('none yet', (tester) async {
+    await openAdding(tester);
+    await openList(tester);
+    expect(find.textContaining('Nothing was added yet.'), findsOneWidget);
+  });
+
+  testWidgets('one, whose page says what it brought; undone, it says so and every tab asks again', (tester) async {
+    await openAdding(tester, says: has('mychart.imports'));
+    await openList(tester, chart);
+    expect(find.text('20 records added'), findsOneWidget);
+    await tester.pushes('Undo');
+    expect(adding.all(undoChart), isEmpty);
+    await tester.pushes('Keep it');
+    adding.says[undoChart] = () {
+      adding.says['GET imports'] = 'mychart.imports.undone';
+      return 'mychart.undo';
+    };
+    final asked = adding.all('GET imports').length;
+    await undo(tester);
+    await tester.pumpAndSettle();
+    expect(adding.all(undoChart), hasLength(1));
+    expect(find.text('Undone. What it brought is gone.'), findsOneWidget);
+    expect(find.text('Undo'), findsNothing);
+    expect(adding.all('GET imports').length, greaterThan(asked + 1)); // this page and the list behind it
+    await tester.back();
+    expect(find.textContaining('Undone '), findsOneWidget);
+  });
+
+  testWidgets("what stays is said before it's undone, and after", (tester) async {
+    await openAdding(tester, says: has('stays.imports', review: 'stays.review', job: 14));
+    await openList(tester, export);
+    await tester.pushes('Undo');
+    expect(find.text('“Fictipril 5 mg” goes with this import. Its schedule stays.'), findsOneWidget);
+    await tester.pushes('Keep it');
+    adding.says[undoExport] = () {
+      adding.says['GET imports'] = (
+        200,
+        {
+          'can_undo': true,
+          'imports': [answered('stays.undo')],
+        },
+      );
+      return 'stays.undo';
+    };
+    await undo(tester);
+    expect(find.textContaining("isn't among your medications any more. Its schedule stays."), findsOneWidget);
+  });
+
+  testWidgets("one that isn't undone: the engine's sentence, and it can be asked again", (tester) async {
+    await openAdding(tester, says: has('mychart.imports'));
+    await openList(tester, chart);
+    const said = 'Another file is being saved. Wait until it is done.';
+    adding.says[undoChart] = (409, {'detail': said});
+    await undo(tester);
+    await tester.pumpAndSettle();
+    expect([find.text(said).evaluate().length, find.text('Undo').evaluate().length], [1, 1]);
+  });
+
+  testWidgets('an answer that got lost: how it is now is asked, and shown', (tester) async {
+    await openAdding(tester, says: has('mychart.imports'));
+    await openList(tester, chart);
+    adding.says[undoChart] = () {
+      adding.says['GET imports'] = 'mychart.imports.undone';
+      return FakeAdding.lost;
+    };
+    await undo(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('Undone. What it brought is gone.'), findsOneWidget);
+  });
+
+  testWidgets("left while it's undone, the tabs say that it wasn't", (tester) async {
+    await openAdding(tester, says: has('mychart.imports'));
+    await openList(tester, chart);
+    const said = 'Another file is being saved. Wait until it is done.';
+    final late = adding.holds[undoChart] = Completer();
+    adding.says[undoChart] = (409, {'detail': said});
+    await undo(tester);
+    await tester.back();
+    late.complete();
+    await tester.pumpAndSettle();
+    expect(find.text(said), findsOneWidget);
+    await tester.pushes('OK');
+    expect(find.text(said), findsNothing);
+  });
+
+  testWidgets('the list is of the person whose name is over it', (tester) async {
+    await openAdding(tester, names: ['Ben', 'Ada'], says: has('mychart.imports'));
+    await openList(tester);
+    expect(
+      [
+        find.text('Ben').evaluate().length,
+        {for (final ask in adding.all('GET imports')) ask.profile},
+      ],
+      [
+        1,
+        {'1'},
+      ],
+    );
+  });
+
+  testWidgets("records that can't be put together any more: what the engine says, and how a backup comes back", (
+    tester,
+  ) async {
+    const said = "Ben's records are damaged and can't be shown.";
+    final damaged = (409, {'detail': said, 'damaged': true});
+    await openAdding(tester, says: FakeAdding({'GET imports': damaged}));
+    await openList(tester);
+    expect([find.text(said).evaluate().length, find.text('Try again').evaluate()], [1, isEmpty]);
+    expect(find.text('Save what can be read'), findsNothing); // not before there's a way to
+    await tester.pushes('Bring back a backup');
+    expect(find.textContaining('That deletes everything that is in Sanguity on this phone'), findsOneWidget);
+  });
+
+  everyoneCanUse(
+    'the list',
+    last: chart,
+    show: (tester) async {
+      await openAdding(tester, says: has('mychart.imports.undone'));
+      await openList(tester);
+    },
+  );
+  everyoneCanUse(
+    'one of them',
+    last: 'Undo',
+    show: (tester) async {
+      await openAdding(tester, says: has('mychart.imports'));
+      await openList(tester, chart);
+    },
+  );
+  everyoneCanUse(
+    'the question before an undo',
+    last: 'Keep it',
+    show: (tester) async {
+      await openAdding(tester, says: has('stays.imports', review: 'stays.review', job: 14));
+      await openList(tester, export);
+      await tester.pushes('Undo');
+    },
+  );
+  everyoneCanUse(
+    'damaged records',
+    last: 'Bring back a backup',
+    show: (tester) async {
+      await openAdding(
+        tester,
+        says: FakeAdding({
+          'GET imports': (409, {'detail': "These records are damaged and can't be shown.", 'damaged': true}),
+        }),
+      );
+      await openList(tester);
+    },
+  );
+}

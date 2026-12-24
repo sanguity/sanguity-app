@@ -145,8 +145,7 @@ class Engine {
   }
 
   /// The answer's JSON, or null when it has no body. Asked before [ready], it waits for it, and throws what it throws.
-  Future<Object?> get(String path, {Map<String, String> query = const {}}) =>
-      _ask('GET', path, query: _query(query));
+  Future<Object?> get(String path, {Map<String, String> query = const {}}) => _ask('GET', path, query: _query(query));
   static String _query(Map<String, String> query) => Uri(queryParameters: query).query;
 
   /// As [get]. [once] marks what's to be done once, however often it's sent: another one each time, and the same one only

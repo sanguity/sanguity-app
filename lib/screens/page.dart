@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
+import '../engine/answer.dart';
 import '../icon.dart';
 import '../look.dart';
 import '../lucide.dart';
@@ -182,17 +185,59 @@ class Said extends StatelessWidget {
 
 /// In the place of what couldn't be shown.
 class Broken extends StatelessWidget {
-  const Broken(this.said, {super.key, required this.tryAgain});
-  final String said;
+  const Broken(this.failure, {super.key, required this.tryAgain});
+  final Failure failure;
   final VoidCallback tryAgain;
+
+  @override
+  Widget build(BuildContext context) => failure.damaged
+      ? Damaged(failure.said)
+      : Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Look.gap,
+          children: [
+            Said(failure.said),
+            OutlinedButton(onPressed: tryAgain, child: const Text('Try again')),
+          ],
+        );
+}
+
+const bringBackSaid =
+    'A backup can only be brought back to a phone without records. Remove Sanguity from this phone, install it again, '
+    'and choose "I have a backup". That deletes everything that is in Sanguity on this phone, for everyone in it, so '
+    'make sure you have the backup first.';
+
+/// In the place of a person's records that can't be put together any more, on every tab.
+class Damaged extends StatelessWidget {
+  const Damaged(this.said, {super.key, this.save});
+
+  /// The engine's words.
+  final String said;
+
+  /// Saves what can be read to a file; null: there's no way to yet.
+  final VoidCallback? save;
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: Look.gap,
     children: [
-      Said(said),
-      OutlinedButton(onPressed: tryAgain, child: const Text('Try again')),
+      Semantics(liveRegion: true, child: Note(said)),
+      if (save != null) FilledButton(onPressed: save, child: const Text('Save what can be read')),
+      OutlinedButton(
+        onPressed: () => unawaited(
+          showDialog<void>(
+            context: context,
+            builder: (context) => AlertDialog(
+              scrollable: true,
+              title: const Text('Bring back a backup'),
+              content: const Text(bringBackSaid),
+              actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+            ),
+          ),
+        ),
+        child: const Text('Bring back a backup'),
+      ),
     ],
   );
 }

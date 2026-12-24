@@ -150,10 +150,8 @@ class Imports {
   Future<Job> job(int id) async => readAnswer(await engine.get('$_at/jobs/$id'), Job.new);
 
   /// The latest, or all that wait to be checked, the newest first.
-  Future<List<Job>> jobs({bool waiting = false}) async => _each(
-    await engine.get('$_at/jobs', query: {if (waiting) 'state': 'preview'}),
-    Job.new,
-  );
+  Future<List<Job>> jobs({bool waiting = false}) async =>
+      _each(await engine.get('$_at/jobs', query: {if (waiting) 'state': 'preview'}), Job.new);
 
   /// The newest first.
   Future<List<Added>> added() async =>

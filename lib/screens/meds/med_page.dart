@@ -44,7 +44,7 @@ class MedPageBody extends StatefulWidget {
 class _MedPageBodyState extends State<MedPageBody> {
   MedPage? _page;
   Schedule? _schedule;
-  String? _broken;
+  Failure? _broken;
   final _rows = <MedRows, Part<MedRow>>{};
   int _asked = 0;
 
@@ -107,7 +107,7 @@ class _MedPageBodyState extends State<MedPageBody> {
       final first = error is ParallelWaitError ? _firstOf(error) : error;
       setState(() {
         _page = null;
-        _broken = Failure(first).said;
+        _broken = Failure(first);
       });
     }
   }
@@ -200,7 +200,7 @@ class _MedPageBodyState extends State<MedPageBody> {
     children: [
       if (ToldNotes.any(widget.told, of: widget.med)) ToldNotes(widget.told, widget.meds, key: _notes, of: widget.med),
       ...switch ((_page, _schedule, _broken)) {
-        (_, _, final said?) => [Broken(said, tryAgain: _ask)],
+        (_, _, final broken?) => [Broken(broken, tryAgain: _ask)],
         (final page?, final schedule?, _) => _all(page, schedule),
         _ => const [Waiting()],
       },

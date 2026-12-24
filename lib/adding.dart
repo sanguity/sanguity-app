@@ -62,6 +62,9 @@ class Adding extends ChangeNotifier {
   /// Whether files are being copied, which takes as long as the app they come from wants.
   bool get copying => _phone.copying.value;
 
+  /// Whether [pick] would open the picker.
+  bool get isFree => _isOpen && !_picking && _held.isEmpty && !_taken;
+
   /// Once, as the app starts, before the [Opening] begins.
   void begin() {
     _begun = true;
@@ -74,7 +77,7 @@ class Adding extends ChangeNotifier {
 
   /// Opens the picker, unless something is [offered] or taken already. What came of it is [offered], if anything was picked.
   Future<void> pick() async {
-    if (!_isOpen || _picking || _held.isNotEmpty || _taken) return;
+    if (!isFree) return;
     _picking = true;
     _changed();
     ToAdd? came;
@@ -122,8 +125,7 @@ class Adding extends ChangeNotifier {
 
   void _changed() {
     if (_disposed) return;
-    final free = _isOpen && !_picking && !_taken && _held.isEmpty;
-    if (!free) {
+    if (!isFree) {
       if (!(_sent?.isPaused ?? true)) _sent!.pause();
     } else if (_sent == null) {
       _sent = _phone

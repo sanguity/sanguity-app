@@ -40,7 +40,7 @@ const _labs = 'Lab results';
 /// As the engine calls files that are added together.
 String titleOf(List<String> names) => names.first + (names.length > 1 ? ' and ${names.length - 1} more' : '');
 
-enum Step {
+enum AddStep {
   reading,
 
   /// Read, and to be checked.
@@ -104,7 +104,7 @@ class OneImport extends ChangeNotifier {
   bool get stopping => _stopping;
 
   /// Whether it ended because the person stopped it.
-  bool get wasStopped => _wasStopped && step != Step.saved;
+  bool get wasStopped => _wasStopped && step != AddStep.saved;
 
   /// Whether lab results were among what was added.
   bool get hasLabs => _hasLabs;
@@ -112,28 +112,28 @@ class OneImport extends ChangeNotifier {
   /// Whether the engine asks for a backup, now that these records are here.
   bool get asksBackup => _asksBackup;
 
-  Step get step {
-    if (_ended != null) return Step.failed;
-    if (_unsure) return Step.saving;
+  AddStep get step {
+    if (_ended != null) return AddStep.failed;
+    if (_unsure) return AddStep.saving;
     return switch (_review?.state) {
-      null => _isRead ? Step.review : Step.reading,
-      ReviewState.reading => Step.reading,
-      ReviewState.review => Step.review,
-      ReviewState.saving => Step.saving,
-      ReviewState.saved => Step.saved,
-      ReviewState.nothing => Step.nothing,
-      ReviewState.failed => Step.failed,
+      null => _isRead ? AddStep.review : AddStep.reading,
+      ReviewState.reading => AddStep.reading,
+      ReviewState.review => AddStep.review,
+      ReviewState.saving => AddStep.saving,
+      ReviewState.saved => AddStep.saved,
+      ReviewState.nothing => AddStep.nothing,
+      ReviewState.failed => AddStep.failed,
     };
   }
 
   bool get isOver => switch (step) {
-    Step.saved || Step.nothing || Step.failed => true,
+    AddStep.saved || AddStep.nothing || AddStep.failed => true,
     _ => false,
   };
 
   /// Whether the button adds it.
   bool get takes =>
-      step == Step.review && (_review?.canAdd ?? false) && _broken == null && !_held && !_discarding && _in._isOpen;
+      step == AddStep.review && (_review?.canAdd ?? false) && _broken == null && !_held && !_discarding && _in._isOpen;
 
   /// Its page is there.
   void shows() {
@@ -212,9 +212,9 @@ class OneImport extends ChangeNotifier {
       _line = null;
     }
     _review = now;
-    if (step != Step.reading) _slow?.cancel();
+    if (step != AddStep.reading) _slow?.cancel();
     _next?.cancel();
-    if (step == Step.reading || step == Step.saving) {
+    if (step == AddStep.reading || step == AddStep.saving) {
       _next = Timer(_isSlow ? _later : _soon, () => unawaited(again()));
     }
     _tell();
@@ -242,7 +242,7 @@ class OneImport extends ChangeNotifier {
 
   /// Ends the reading.
   Future<void> stop() async {
-    if (_stopping || step != Step.reading) return;
+    if (_stopping || step != AddStep.reading) return;
     _stopping = _wasStopped = true;
     _line = null;
     _tell();
@@ -256,11 +256,11 @@ class OneImport extends ChangeNotifier {
         break;
       }
       await again();
-      if (step == Step.saving || step == Step.saved) {
+      if (step == AddStep.saving || step == AddStep.saved) {
         line = cantStopSaid;
         break;
       }
-      if (step == Step.review) {
+      if (step == AddStep.review) {
         await discard(because: stoppedSaid); // it was just read
         break;
       }
@@ -273,7 +273,7 @@ class OneImport extends ChangeNotifier {
       _line = line ?? _line;
     }
     _tell();
-    if (step == Step.reading) unawaited(again());
+    if (step == AddStep.reading) unawaited(again());
   }
 
   /// Adds what the person saw.
@@ -307,14 +307,14 @@ class OneImport extends ChangeNotifier {
       );
     }
     await again(); // was it added?
-    if (_disposed || step != Step.review || _broken != null) return;
-    _line = failure!.refused ? failure.said : notAddedSaid;
+    if (_disposed || step != AddStep.review || _broken != null) return;
+    _line = failure!.said == brokeSaid ? notAddedSaid : failure.said; // a full phone's sentence, for one
     _tell();
   }
 
   /// Throws it away: whether it's gone. [because]: what's then said of it; else it goes without a word.
   Future<bool> discard({String? because}) async {
-    if (_discarding || _job == null || step != Step.review) return false;
+    if (_discarding || _job == null || step != AddStep.review) return false;
     _discarding = true;
     _tell();
     Failure? failure;
@@ -327,9 +327,9 @@ class OneImport extends ChangeNotifier {
     if (_disposed) return false;
     if (failure != null) {
       await again(); // is it there?
-      if (step == Step.review && _broken == null) _line = failure.said;
+      if (step == AddStep.review && _broken == null) _line = failure.said;
       _tell();
-      return !_disposed && (step == Step.nothing || step == Step.failed);
+      return !_disposed && (step == AddStep.nothing || step == AddStep.failed);
     }
     because == null ? _in._remove(this) : _end(because);
     return true;
@@ -395,11 +395,13 @@ class Intake extends ChangeNotifier {
     _noted = jsonEncode(_before);
     _lock.addListener(_moved);
     _opening.addListener(_moved);
-    adding.addListener(_told);
+    adding.addListener(_came);
     _changes.addListener(_again);
     _moved();
   }
 
+  /// Whether there's a screen to show anything on.
+  bool get isOpen => _isOpen;
   bool get _isOpen => _lock.state == LockState.open && _opening.stage is Home;
 
   List<OneImport> of(Profile profile) => [
@@ -433,6 +435,36 @@ class Intake extends ChangeNotifier {
     _told();
   }
 
+  Profile? _pickFor;
+  OneImport? _picked;
+
+  /// Opens the picker, for this person's records. false: other files are at it.
+  bool pick(Profile profile) {
+    if (!adding.isFree) return false;
+    _pickFor = profile;
+    unawaited(adding.pick());
+    return true;
+  }
+
+  /// What was just picked, for its page to open: told once.
+  OneImport? takePicked() {
+    final it = _picked;
+    _picked = null;
+    return it;
+  }
+
+  /// What was picked goes to the one it was picked for, whatever shows by now. Of all else that's offered somebody has to say
+  /// whose it is.
+  void _came() {
+    if (adding.offered case FilesToAdd(picked: true)) {
+      final person = _pickFor?.person;
+      _pickFor = null;
+      final profile = _people.where((it) => it.person == person).firstOrNull;
+      if (profile != null) _picked = start(profile);
+    }
+    _told();
+  }
+
   /// What's offered goes to this person's records. null: it wasn't there.
   OneImport? start(Profile profile) {
     final engine = _engine;
@@ -456,8 +488,11 @@ class Intake extends ChangeNotifier {
       ..done();
   }
 
+  Profile? _looksAt;
+
   /// Asks for what of this person's waits to be checked.
   Future<void> look(Profile profile) async {
+    _looksAt = profile;
     final engine = _engine;
     if (engine == null) return;
     final List<Job> waiting;
@@ -491,7 +526,7 @@ class Intake extends ChangeNotifier {
     one._shows = false;
     if (!one.isOver || !_all.contains(one)) return;
     // "Nothing new" would wait at the engine for ever, and nobody can add it
-    if (one.step == Step.nothing && one._job != null) one._imports.discard(one._job!).ignore();
+    if (one.step == AddStep.nothing && one._job != null) one._imports.discard(one._job!).ignore();
     _remove(one);
   }
 
@@ -522,7 +557,7 @@ class Intake extends ChangeNotifier {
         // Python goes on with them, whichever engine asks
         _before.addAll([
           for (final one in _all)
-            if (one.step == Step.reading) one._noted,
+            if (one.step == AddStep.reading) one._noted,
         ]);
         _drop((_) => true);
         _cut.clear();
@@ -537,7 +572,7 @@ class Intake extends ChangeNotifier {
       _again();
     }
     _wasOpen = isOpen;
-    _told();
+    _came();
   }
 
   void _drop(bool Function(OneImport one) which) {
@@ -549,6 +584,7 @@ class Intake extends ChangeNotifier {
 
   void _again() {
     if (!_isOpen) return;
+    if (_looksAt case final profile?) unawaited(look(profile));
     for (final one in [..._all]) {
       if (!one.isOver && (one._review != null || !one._isRead || one._shows)) unawaited(one.again());
     }
@@ -587,7 +623,7 @@ class Intake extends ChangeNotifier {
     final now = jsonEncode([
       ..._before,
       for (final one in _all)
-        if (one.step == Step.reading) one._noted,
+        if (one.step == AddStep.reading) one._noted,
     ]);
     if (now == _noted) return;
     _noted = now;
@@ -664,7 +700,7 @@ class Intake extends ChangeNotifier {
     _disposed = true;
     _lock.removeListener(_moved);
     _opening.removeListener(_moved);
-    adding.removeListener(_told);
+    adding.removeListener(_came);
     _changes.removeListener(_again);
     for (final one in _all) {
       one.dispose();

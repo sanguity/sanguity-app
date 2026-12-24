@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -20,6 +22,7 @@ class BackupScreen extends StatefulWidget {
     required this.folder,
     required this.cache,
     required this.home,
+    this.changed,
     this.now = DateTime.now,
   });
 
@@ -30,6 +33,9 @@ class BackupScreen extends StatefulWidget {
 
   /// As in [Backup].
   final String folder, cache;
+
+  /// Tells when there may be records that are in no backup.
+  final Listenable? changed;
 
   /// Home, with the part about backups in its place.
   final Widget Function(Widget backup) home;
@@ -48,13 +54,17 @@ class _BackupScreenState extends State<BackupScreen> {
   void initState() {
     super.initState();
     _backup.load();
+    widget.changed?.addListener(_look);
   }
 
   @override
   void dispose() {
+    widget.changed?.removeListener(_look);
     _backup.dispose();
     super.dispose();
   }
+
+  void _look() => unawaited(_backup.look());
 
   bool _asking = false;
 

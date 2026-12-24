@@ -9,12 +9,17 @@ import 'adding.dart';
 import 'changes.dart';
 import 'engine/bridge.dart';
 import 'engine/engine.dart';
+import 'intake.dart';
 import 'last_profile.dart';
 import 'lock/lock.dart';
 import 'lock/lock_screen.dart';
 import 'look.dart';
 import 'opening.dart';
 import 'phone/phone.dart';
+import 'screens/adding/add_sheet.dart';
+import 'screens/adding/added_files.dart';
+import 'screens/adding/adding_around.dart';
+import 'screens/adding/lines.dart';
 import 'screens/backup_screen.dart';
 import 'screens/couldnt_open_screen.dart';
 import 'screens/frame.dart';
@@ -116,6 +121,7 @@ class _SanguityAppState extends State<SanguityApp> {
   late final _adding = Adding(widget.phone, widget.lock, _opening, folder: widget.folder, most: widget.mostToAdd);
   late final _last = LastProfile(File('${widget.folder}/profile.json'));
   late final Changes _changes;
+  late final Intake _intake;
   final _place = Place();
   final _pages = OpenPages();
   final _told = <int, ToldList>{}; // by person
@@ -131,6 +137,7 @@ class _SanguityAppState extends State<SanguityApp> {
     _adding.begin();
     _opening.addListener(_closePages);
     _changes = Changes(widget.now); // after the opening: as the app comes back, that hands the time zone over first
+    _intake = Intake(_adding, _opening, widget.lock, _changes, File('${widget.folder}/reading.json'))..begin();
     _opening
       ..onZone = _changes.told
       ..begin();
@@ -170,6 +177,7 @@ class _SanguityAppState extends State<SanguityApp> {
 
   @override
   void dispose() {
+    _intake.dispose();
     _adding.dispose();
     _opening.dispose();
     _changes.dispose();
@@ -219,31 +227,51 @@ class _SanguityAppState extends State<SanguityApp> {
       lock: widget.lock,
       folder: widget.folder,
       cache: widget.cache,
-      home: (backup) => Frame(
+      changed: _intake.brought,
+      home: (backup) => AddingAround(
+        intake: _intake,
+        pages: _pages,
         place: _place,
         last: _last,
         profiles: profiles,
-        actions: [SearchButton(_place)],
-        around: (profile, tabs) => RecordsAround(
-          engine: _opening.engine!,
-          profile: profile,
+        addProfile: _opening.addProfile,
+        child: Frame(
           place: _place,
-          lock: widget.lock,
-          changes: _changes,
-          child: tabs,
-        ),
-        screen: (tab, profile) => switch (tab) {
-          FrameTab.overview => HomeScreen(name: profile.name, lock: widget.lock, kept: kept, backup: backup),
-          FrameTab.meds => MedsScreen(
+          last: _last,
+          profiles: profiles,
+          actions: [SearchButton(_place), const AddButton()],
+          around: (profile, tabs) => RecordsAround(
             engine: _opening.engine!,
             profile: profile,
+            place: _place,
+            lock: widget.lock,
             changes: _changes,
-            told: _told.putIfAbsent(profile.person, ToldList.new),
+            child: AddingLines(intake: _intake, profile: profile, child: tabs),
           ),
-          FrameTab.labs => NothingYet(tab.said),
-          FrameTab.timeline => TimelineScreen(place: _place, lock: widget.lock, changes: _changes),
-          FrameTab.more => MoreScreen(place: _place, lock: widget.lock, backup: backup),
-        },
+          screen: (tab, profile) => switch (tab) {
+            FrameTab.overview => HomeScreen(name: profile.name, lock: widget.lock, kept: kept, backup: backup),
+            FrameTab.meds => MedsScreen(
+              engine: _opening.engine!,
+              profile: profile,
+              changes: _changes,
+              told: _told.putIfAbsent(profile.person, ToldList.new),
+            ),
+            FrameTab.labs => NothingYet(tab.said),
+            FrameTab.timeline => TimelineScreen(place: _place, lock: widget.lock, changes: _changes),
+            FrameTab.more => MoreScreen(
+              place: _place,
+              lock: widget.lock,
+              added: AddedFiles(
+                engine: _opening.engine!,
+                profile: profile,
+                lock: widget.lock,
+                changes: _changes,
+                intake: _intake,
+              ),
+              backup: backup,
+            ),
+          },
+        ),
       ),
     ),
     NoKey() => NoKeyScreen(useBackup: () => _useBackup(context, instead: true)),
@@ -280,6 +308,7 @@ class _SanguityAppState extends State<SanguityApp> {
     // Now, as the app may end at any moment from here on. No records are open, so nobody misses it if they stay
     _last.forget();
     _place.startAfresh();
+    _intake.forget();
     try {
       final opened = await _opening.useBackup(password);
       _copyIsDone = _opening.stage is! CouldntOpen; // else the engine may have been given up on in the middle
