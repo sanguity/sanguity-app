@@ -1,0 +1,161 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:sanguity_app/screens/frame.dart';
+
+import 'more_app.dart';
+
+// What pictures.dart shows of More's pages, of the damaged page, and of a backup in the place of what's here.
+
+const _long = 'Bartholomew-Featherstonehaugh Wolfeschlegelsteinhausenberger';
+
+Future<void> _more(
+  WidgetTester tester,
+  List<String> taps, {
+  String book = 'ben',
+  List<String> names = const ['Ben'],
+}) async {
+  await openMore(tester, book: book, names: names);
+  for (final said in taps) {
+    await tester.on(said);
+  }
+}
+
+Future<void> _damaged(WidgetTester tester, {List<String> names = const ['Ben']}) =>
+    openMore(tester, names: names, as: () => world.more.shows['GET phone/also'] = 'ben.damaged');
+
+Future<void> _down(WidgetTester tester, double by) async {
+  await tester.drag(find.byType(Scrollable).last, Offset(0, -by));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _export(WidgetTester tester, String answer, {bool saves = true}) async {
+  final more = await openMore(tester);
+  world.saves = saves;
+  more.next.add(answer);
+  await tester.on(MoreRow.export);
+  await tester.on('Export everything');
+}
+
+final morePictures = <String, Future<void> Function(WidgetTester)>{
+  'more-also': (tester) async {
+    await openMore(tester, as: () => world.more.shows['GET phone/also'] = 'ben.also.unread');
+    await _down(tester, 2000);
+  },
+  'more-long': (tester) => openMore(tester, book: 'long', names: [_long, 'Ben']),
+  'more-damaged': (tester) async {
+    await _damaged(tester);
+    await _down(tester, 2000);
+  },
+  'more-people': (tester) async {
+    await openMore(tester);
+    await tester.tapOn(find.text('Ben').first);
+  },
+  'more-people-long': (tester) async {
+    await openMore(tester, book: 'long', names: [_long, 'Ben', 'Ada']);
+    await tester.tapOn(find.text(_long).first);
+  },
+  'more-add-person': (tester) async {
+    await openMore(tester);
+    await tester.tapOn(find.text('Ben').first);
+    await tester.on(addPersonSaid);
+  },
+  'more-profile': (tester) async {
+    await openMore(tester);
+    await tester.openProfile();
+  },
+  'more-profile-down': (tester) async {
+    await openMore(tester);
+    await tester.openProfile();
+    await _down(tester, 2000);
+  },
+  'more-profile-long': (tester) async {
+    await openMore(tester, book: 'long', names: [_long]);
+    await tester.openProfile(_long);
+  },
+  'more-profile-long-down': (tester) async {
+    await openMore(tester, book: 'long', names: [_long]);
+    await tester.openProfile(_long);
+    await _down(tester, 700);
+  },
+  'more-profile-name': (tester) async {
+    final more = await openMore(tester);
+    await tester.openProfile();
+    await tester.enterText(find.byType(TextField).first, '  ');
+    await tester.pumpAndSettle();
+    more.next.add('ben.name.refused');
+    await tester.on('Save');
+  },
+  'more-profile-choice': (tester) async {
+    await openMore(tester);
+    await tester.openProfile();
+    await tester.on('Lab tests');
+  },
+  'more-range': (tester) async {
+    await openMore(tester);
+    await tester.openProfile();
+    await tester.on('Add a range');
+  },
+  'more-range-refused': (tester) async {
+    final more = await openMore(tester);
+    await tester.openProfile();
+    await tester.on('Add a range');
+    await tester.on('Choose one of the labs in these records');
+    await tester.on('Magnesium');
+    more.next.add('ben.range.refused');
+    await tester.on('Save');
+  },
+  'more-remove': (tester) async {
+    await openMore(tester);
+    await tester.openProfile();
+    await tester.on('Remove Ben');
+  },
+  'more-remove-typed': (tester) async {
+    await openMore(tester);
+    await tester.openProfile();
+    await tester.on('Remove Ben');
+    await tester.enterText(find.byType(TextField).last, 'Ben');
+    await tester.pumpAndSettle();
+    await _down(tester, 2000);
+  },
+  'more-remove-long': (tester) async {
+    await openMore(tester, book: 'long', names: [_long]);
+    await tester.openProfile(_long);
+    await tester.on('Remove $_long');
+  },
+  'more-changes': (tester) => _more(tester, [MoreRow.changes]),
+  'more-changes-long': (tester) => _more(tester, [MoreRow.changes], book: 'long', names: [_long]),
+  'more-changes-none': (tester) => _more(tester, [MoreRow.changes], book: 'none'),
+  'more-changes-undo': (tester) => _more(tester, [MoreRow.changes, 'Undo']),
+  'more-export': (tester) => _more(tester, [MoreRow.export]),
+  'more-export-making': (tester) async {
+    final more = await openMore(tester);
+    await tester.on(MoreRow.export);
+    more.holds['POST phone/export'] = Completer();
+    await tester.tapOn(find.text('Export everything'), settles: false);
+    await tester.pump(const Duration(seconds: 2));
+  },
+  'more-export-left': (tester) => _export(tester, 'ben.export.unread'),
+  'more-export-saved': (tester) => _export(tester, 'ben.export'),
+  'more-export-room': (tester) => _export(tester, 'ben.export.room'),
+  'more-replace': (tester) async {
+    await _damaged(tester);
+    await tester.on('Bring back a backup');
+    await tester.waits();
+  },
+  'more-replace-people': (tester) async {
+    await _damaged(tester, names: ['Ben', _long]);
+    await tester.on('Bring back a backup');
+    await tester.waits();
+    await _down(tester, 2000);
+  },
+  'more-replace-foreign': (tester) async {
+    await _damaged(tester);
+    world.foreign = true;
+    await tester.on('Bring back a backup');
+    await tester.waits();
+    await tester.on("Replace what's on this phone");
+  },
+  'more-wont-open': (tester) => openMore(tester, as: () => world.opensFail.add('damaged!')),
+};

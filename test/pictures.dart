@@ -32,6 +32,7 @@ import 'fake_records.dart';
 import 'fake_reminder_phone.dart';
 import 'fake_world.dart';
 import 'labs_pictures.dart';
+import 'more_pictures.dart';
 import 'overview_pictures.dart';
 import 'small_phone.dart';
 import 'timeline_app.dart' show Taps, openTimeline;
@@ -558,6 +559,7 @@ void main() {
     },
     ...labsPictures,
     ...documentsPictures,
+    ...morePictures,
     'more': (tester) async {
       await open(tester, names: ['Ada', 'Ben']);
       await tap(tester, 'More');

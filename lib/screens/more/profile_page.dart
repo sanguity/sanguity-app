@@ -212,7 +212,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
           side: BorderSide(color: Look.of(context).crit),
         ),
         onPressed: _asksToRemove ? null : () => unawaited(_askToRemove()),
-        child: Text('Remove ${widget.profile.name}'),
+        child: RoomyWords('Remove ${widget.profile.name}'),
       ),
       if (_noQuestion case final broken?) broken.damaged ? Damaged(broken.said) : Wrong(broken.said),
     ],

@@ -73,7 +73,7 @@ class _ReplacePageState extends State<ReplacePage> {
                 for (final profile in people)
                   FilledButton(
                     onPressed: _asking ? null : () => widget.save(context, profile),
-                    child: Text(people.length == 1 ? saveWhatCanSaid : '$saveWhatCanSaid: ${profile.name}'),
+                    child: RoomyWords(people.length == 1 ? saveWhatCanSaid : '$saveWhatCanSaid: ${profile.name}'),
                   ),
               ],
             ),

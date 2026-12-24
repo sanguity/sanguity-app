@@ -301,6 +301,18 @@ ButtonStyle takesAway(BuildContext context) {
   return FilledButton.styleFrom(backgroundColor: look.crit, foregroundColor: look.onFill);
 }
 
+/// A button's words with somebody's name in them, which may take several lines.
+class RoomyWords extends StatelessWidget {
+  const RoomyWords(this.said, {super.key});
+  final String said;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Text(said, textAlign: TextAlign.center),
+  );
+}
+
 /// While something is asked for.
 class Waiting extends StatelessWidget {
   const Waiting({super.key});
