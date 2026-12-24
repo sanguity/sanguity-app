@@ -80,6 +80,16 @@ def test_hello():
     return f"{len(said['formats'])} formats; first word after {first:.2f} s, answer after {took:.2f} s, {said['peak_kb'] // 1024} MB at most"
 
 
+def test_more_of_the_engine():
+    """What the engine's other jobs for a reader import: a file unpacked, a PDF's pages counted, an export read."""
+    wanted = ["server.uploads", "server.ocr", "server.cycle_tracking", "server.export"]
+    small, _, least = hello()
+    said, _, took = hello(imports=wanted)
+    assert said["imported"] == wanted, said["imported"]
+    return (f"{', '.join(wanted)} imported; answer after {took:.2f} s and {said['peak_kb'] // 1024} MB at most, the smallest job's "
+            f"after {least:.2f} s and {small['peak_kb'] // 1024} MB")
+
+
 def test_wall():
     local = "sanguity-reader-check"
     db = "files/sanguity/data/sanguity.db"
@@ -149,7 +159,7 @@ def wait_for_the_engine():
 
 
 wait_for_the_engine()
-for test in (test_hello, test_wall, test_a_new_one_each_time, test_stopped, test_killed):
+for test in (test_hello, test_more_of_the_engine, test_wall, test_a_new_one_each_time, test_stopped, test_killed):
     try:
         lines.append(f"ok {test.__name__}: {test()}")
     except Exception as e:

@@ -1,6 +1,6 @@
 """Where Python starts in the process that reads a person's files, walled off from the app (android/.../Reader.kt). It's
 handed three open files by number: the job, the person's files, and the pipe to answer on. The engine does the reading."""
-import json, os, struct, sys
+import importlib, json, os, struct, sys
 
 HELLO_BYTES = 1 << 16   # a hello is small: a job longer than this is a real one
 
@@ -43,8 +43,8 @@ def frame(out_fd, kind, value=None):
 
 
 def hello(job, files_fd, out_fd):
-    """Answers with what this process is, whether every importer is there, and what it can reach of what "tries" names. With
-    "hang" it says who it is and never ends."""
+    """Answers with what this process is, whether every importer is there, and what it can reach of what "tries" names, after
+    importing the engine's modules in "imports", which other jobs need. With "hang" it says who it is and never ends."""
     frame(out_fd, b"u")
     if job.get("hang"):
         frame(out_fd, b"m", {"pid": os.getpid(), "uid": os.getuid()})
@@ -52,6 +52,7 @@ def hello(job, files_fd, out_fd):
             pass
     try:
         frame(out_fd, b"o", {"python": sys.version.split()[0], "pid": os.getpid(), "uid": os.getuid(), **importers(),
+                             "imported": [importlib.import_module(name).__name__ for name in job.get("imports", ())],
                              "tries": tries(job.get("tries") or {}, files_fd), "peak_kb": peak_kb()})
     except Exception as e:
         frame(out_fd, b"c", type(e).__name__)

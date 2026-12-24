@@ -100,10 +100,12 @@ class Hello(unittest.TestCase):
         return frames, done
 
     def test_hello(self):
-        frames, _ = self.run_it(json.dumps({"hello": True, "tries": {"open": [__file__, "/not/there"]}}).encode())
+        frames, _ = self.run_it(json.dumps({"hello": True, "imports": ["server.uploads"],
+                                             "tries": {"open": [__file__, "/not/there"]}}).encode())
         self.assertEqual([kind for kind, _ in frames], [b"u", b"o"])
         said = frames[1][1]
         self.assertEqual(said["missing"], [])
+        self.assertEqual(said["imported"], ["server.uploads"])
         self.assertIn("apple-health", said["formats"])
         self.assertEqual(said["tries"][f"open: {__file__}"], "yes")
         self.assertEqual(said["tries"]["open: /not/there"], "ENOENT")

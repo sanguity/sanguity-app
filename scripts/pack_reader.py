@@ -1,5 +1,5 @@
-"""The walled-off reader's Python (android/.../Reader.kt): loose files for the app's package, compiled, and only what reading a
-person's file needs. Out of the three zips serious_python makes for the app's own Python.
+"""The walled-off reader's Python (android/.../Reader.kt): loose files for the app's package, compiled, and without what
+only people who write programs use. Out of the three zips serious_python makes for the app's own Python.
 
 Run by the Android build (android/app/build.gradle.kts), with the Python of the app's version:
     python3 scripts/pack_reader.py <output folder> <app.zip> <sitepackages.zip> <stdlib.zip>
@@ -7,8 +7,9 @@ Checks that a built app has it, in one package or in several, as it has to be:
     python3 scripts/pack_reader.py --check <apk>..."""
 import importlib._bootstrap_external, importlib.util, os, shutil, sys, zipfile
 
-# The packages the engine's importers need. cryptography is for the Apple Health one, and brings _cffi_backend
-SITE = {"pypdf", "cryptography", "_cffi_backend"}
+# Every package the app's own Python has comes along, so that no job fails for one that was forgotten: a job loads only what it
+# imports. Not the programs beside them, nor tests, nor what an installer wrote down, which can't be read inside a package
+NOT_SITE = ("bin", "test", "tests")
 # Python's library without its tests and what's for people who write programs
 TOOLS = {"_pyrepl", "bdb", "cProfile", "code", "compileall", "doctest", "ensurepip", "idlelib", "modulefinder", "pdb",
          "profile", "pstats", "py_compile", "pyclbr", "pydoc", "pydoc_data", "test", "timeit", "tkinter", "trace", "turtle",
@@ -16,7 +17,8 @@ TOOLS = {"_pyrepl", "bdb", "cProfile", "code", "compileall", "doctest", "ensurep
 KINDS = (".pyc", ".py", ".soref", ".json")   # .soref: where serious_python's finder looks for a native module
 # Without one of these a reader wouldn't start, or not read everything
 NEEDED = ["app/reader_start.pyc", "app/lab-aliases.json", "app/server/importers/__init__.pyc", "site/pypdf/__init__.pyc",
-          "site/cryptography/__init__.pyc", "site/_cffi_backend.soref", "lib/_sp_bootstrap.pyc", "lib/encodings/__init__.pyc",
+          "site/cryptography/__init__.pyc", "site/_cffi_backend.soref", "site/pydantic_core/__init__.pyc",
+          "site/pydantic_core/_pydantic_core.soref", "lib/_sp_bootstrap.pyc", "lib/encodings/__init__.pyc",
           "lib/zlib.soref"]
 
 
@@ -30,7 +32,8 @@ def wanted(part, name):
             return name.removeprefix("engine/")
         return name if top == "reader_start" else None
     if part == "site":
-        return name if top in SITE else None
+        folders = name.split("/")[:-1]
+        return None if any(f in NOT_SITE or f.endswith(".dist-info") for f in folders) else name
     return name if top not in TOOLS else None
 
 
