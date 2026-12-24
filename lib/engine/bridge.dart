@@ -14,8 +14,10 @@ import '../phone/phone.dart' show RealPhone;
 import 'engine.dart';
 import 'frames.dart';
 
-/// Opens the engine, or joins the one that is running since an earlier screen. Close it with the screen.
-Engine openEngine() => Engine(PythonChannel(_PhonePython.new, _starts), phoneZone: const RealPhone().timeZone);
+/// Opens the engine, or joins the one that is running since an earlier screen. Close it with the screen. [phoneZone] is for the
+/// tests on phones, which can't all be taken to another time zone.
+Engine openEngine({Future<String?> Function()? phoneZone}) =>
+    Engine(PythonChannel(_PhonePython.new, _starts), phoneZone: phoneZone ?? const RealPhone().timeZone);
 
 final _starts = Starts();
 

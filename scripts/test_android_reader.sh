@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # On the simulated Android phone adb is connected to, in flight mode: whether what reads a person's file is walled off from the
-# app's records, its key and the network, new for each job, and gone when it's stopped. It tries the app as it's released: the
-# check is a package of its own that Android runs inside the app (scripts/reader_check/). Not for a phone of your own: any copy
-# of the app on it goes first, with its records. It needs an emulator without Google Play, whose shell can be root.
+# app's records, its key and the network, new for each job, and gone when it's stopped. It tries the app as it's released, but for
+# the check's own jobs, put in this copy: the check is a package of its own that Android runs inside the app
+# (scripts/reader_check/). Not for a phone of your own: any copy of the app on it goes first, with its records. It needs an emulator without Google Play, whose shell can be root.
 # Usage: bash scripts/test_android_reader.sh <release apk, or an app bundle>
 # An app bundle is installed as Google Play does, in several packages, by $BUNDLETOOL (its .jar). It needs the Android SDK with an
-# NDK, and Java. Leaves the phone's log in out/, and the figures in $GITHUB_STEP_SUMMARY.
+# NDK, Java and uv. Leaves the phone's log in out/, and the figures in $GITHUB_STEP_SUMMARY.
 set -euo pipefail
 package=${1:?Usage: $0 <release apk, or an app bundle>}
 cd "$(dirname "$0")/.."
@@ -22,18 +22,32 @@ begin
 keytool -genkeypair -keystore "$key" -storepass android -keypass android -alias check -keyalg RSA -keysize 2048 -validity 30 \
   -dname CN=check 2>/dev/null
 bash scripts/reader_check/build.sh "$work/check.apk" "$key"
+# with_hello <the app> <its assets' folder in it>: the check's own jobs, put before what the reader runs (reader_hello.py)
+with_hello() {
+  local at=$2/reader/app
+  mkdir -p "$work/more/$at"
+  unzip -p "$1" "$at/reader_start.pyc" > "$work/more/$at/reader_start_app.pyc"
+  uv run --no-project --python 3.14 python -I -c 'import py_compile, sys; py_compile.compile(sys.argv[1], sys.argv[2], doraise=True,
+invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)' scripts/reader_check/reader_hello.py "$work/more/$at/reader_start.pyc"
+  (cd "$work/more" && zip -q0X "$1" "$at/reader_start.pyc" "$at/reader_start_app.pyc")
+}
+cp "$package" "$work/app.$kind"
 if [ "$kind" = aab ]; then
-  java -jar "${BUNDLETOOL:?the path of bundletool\'s .jar}" build-apks --bundle "$package" --output "$work/app.apks" --connected-device \
+  with_hello "$work/app.aab" base/assets
+  java -jar "${BUNDLETOOL:?the path of bundletool\'s .jar}" build-apks --bundle "$work/app.aab" --output "$work/app.apks" --connected-device \
     --adb "$(type -P adb)" --ks "$key" --ks-pass pass:android --ks-key-alias check
   java -jar "$BUNDLETOOL" install-apks --apks "$work/app.apks" --adb "$(type -P adb)"
   unzip -qj "$work/app.apks" '*.apk' -d "$work/apks"
   [ "$(adb shell pm path $app | wc -l)" -gt 1 ] || fail "the app was installed in one package"
   ! grep -q ' lib/' <<<"$(unzip -l "$work"/apks/base-master*.apk)" || fail "the main package has the native parts, so nothing was split"
   [ "$(unzip -l "$package" | grep -oE 'base/lib/[^/]+' | sort -u | xargs)" = 'base/lib/arm64-v8a base/lib/x86_64' ] || fail "the bundle has parts for other processors than the two the app is built for"
+  zip -qd "$work/apks/base-master.apk" assets/reader/app/reader_start_app.pyc   # what was put in goes, from this copy
   bash scripts/check_apk.sh "$work/apks/base-master.apk" || fail "the main package isn't as it should be"
   python3 -I scripts/pack_reader.py --check "$work"/apks/*.apk || fail "the reader's Python isn't as it should be in the packages"
 else
-  cp "$package" "$work/app.apk"
+  with_hello "$work/app.apk" assets
+  "$tools/zipalign" -f -P 16 4 "$work/app.apk" "$work/aligned.apk"
+  mv "$work/aligned.apk" "$work/app.apk"
   "$tools/apksigner" sign --ks "$key" --ks-pass pass:android "$work/app.apk"
   limit=300 adb install "$work/app.apk"
 fi
@@ -59,7 +73,7 @@ kill_when_asked() {
 kill_when_asked & killing=$!
 limit=600 adb shell am instrument -w $app.check/.ReaderCheck | tr -d '\r' | tee "$said" || fail "the check didn't end"
 kill "$killing" 2>/dev/null || true
-for test in hello time_zone more_of_the_engine wall own_place few_processes a_new_one_each_time overlapping stopped killed second_job_refused ends_by_itself; do
+for test in hello time_zone more_of_the_engine wall own_place few_processes a_new_one_each_time overlapping stopped killed a_file_is_added second_job_refused ends_by_itself; do
   grep -q "^ok test_$test" "$said" || fail "test_$test"
 done
 ! grep -q '^FAIL' "$said" || fail "see the lines above"

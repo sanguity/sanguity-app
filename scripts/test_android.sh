@@ -16,17 +16,35 @@ begin
 
 # shellcheck source=scripts/env.sh
 source scripts/env.sh
-# in_the_app <test>: one test in integration_test/, in a build of its own, on a phone without the app
+# in_the_app <test> <flutter's options...>: one test in integration_test/, in a build of its own, on a phone without the app
 in_the_app() {
-  local said=$out/$1.txt
-  echo "== integration_test/$1.dart"
+  local test=$1 said=$out/$1.txt; shift
+  echo "== integration_test/$test.dart"
   adb uninstall $app >/dev/null 2>&1 || true
-  timeout 1500 flutter test "integration_test/$1.dart" --reporter expanded | tee "$said" \
-    || fail "integration_test/$1.dart failed, or took over 25 minutes"
-  grep -q 'All tests passed!' "$said" || fail "integration_test/$1.dart didn't run"
+  timeout 1500 flutter test "integration_test/$test.dart" "$@" --reporter expanded | tee "$said" \
+    || fail "integration_test/$test.dart failed, or took over 25 minutes"
+  grep -q 'All tests passed!' "$said" || fail "integration_test/$test.dart didn't run"
 }
 in_the_app phone_test
 in_the_app first_opening_test
+if [ -f python/engine/server/reader.py ]; then   # an engine from before it had one reads no file on a phone
+  [ -f build/samples/expected.json ] || fail "the files to add aren't there: run scripts/samples.py first"
+  in_zone America/St_Johns   # scripts/samples.py's: the reader has the phone's
+  adb shell rm -rf /data/local/tmp/samples
+  adb push build/samples /data/local/tmp/samples >/dev/null
+  adb shell chmod -R a+rX /data/local/tmp/samples
+  # The most memory each of the readers had, as long as it's there to be asked
+  (exec timeout 1600 adb shell su 0 sh) > $out/reader-memory.txt 2>/dev/null <<'SH' & measuring=$!
+while sleep 0.2; do for p in $(pgrep -f com.sanguity.app:reader); do echo "$p $(grep VmHWM /proc/$p/status)"; done; done
+SH
+  in_the_app add_test --dart-define=SAMPLES=/data/local/tmp/samples
+  kill $measuring 2>/dev/null || true
+  most=$(awk '$3 > most {most = $3} END {print int(most / 1024)}' $out/reader-memory.txt)
+  [ "$most" -gt 0 ] || fail "no reader's process was seen, so what read the files?"
+  { echo; echo "Files added, Android:"; echo; grep -oE 'Added: .*' $out/add_test.txt | sed 's/^Added: /- /' | tr -d '\r'
+    echo "- The most memory a reader's process had: $most MB"; echo; } | tee -a "$summary"
+  lacks "$log" -iE 'ada test|hemoglobin' || fail "the phone's log has something of a person's file"
+fi
 
 echo "== The release app"
 adb uninstall $app >/dev/null 2>&1 || true   # the test's build is another app to Android: another key

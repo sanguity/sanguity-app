@@ -146,6 +146,12 @@ grep -q com_apple_backup_excludeItem $out/marks.txt || fail "the records' folder
 xcrun simctl uninstall "$phone" $app
 in_the_app phone_test --dart-define=INSTALLED_AGAIN=true
 xcrun simctl uninstall "$phone" $app
+if [ -f python/engine/server/reader.py ]; then   # an engine from before it had one reads no file on a phone
+  [ -f build/samples/expected.json ] || fail "the files to add aren't there: run scripts/samples.py first"
+  in_the_app add_test --dart-define=SAMPLES="$PWD/build/samples"   # a simulated iPhone reads the Mac's own files
+  { echo; echo "Files added, iPhone:"; echo; grep -oE 'Added: .*' $out/add_test.txt | sed 's/^Added: /- /'; echo; } | tee -a "$summary"
+  xcrun simctl uninstall "$phone" $app
+fi
 xcrun simctl keychain "$phone" reset
 in_the_app first_opening_test   # its records stay, so the openings below show the profile it made
 
