@@ -274,6 +274,8 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
       if (widget.add case final add? when now.isEmpty) FilledButton(onPressed: add, child: const Text('Add records')),
       if (now.outside.isNotEmpty || now.outsideNotes.isNotEmpty)
         _Outside(now, open: _open, all: () => widget.place.show(FrameTab.labs)),
+      // Before the backup: a dose can be missed today
+      if (widget.reminders.saysSomething) ReminderNotes(widget.reminders),
       if (_warnsOfBackup(now))
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -283,7 +285,6 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
             OutlinedButton(onPressed: () => widget.place.open(MorePage.backups), child: const Text('Make a backup')),
           ],
         ),
-      if (widget.reminders.saysSomething) ReminderNotes(widget.reminders),
       if (doses?.damagedSaid case final said?)
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

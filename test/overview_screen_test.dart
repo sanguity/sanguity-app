@@ -195,7 +195,7 @@ void main() {
         as: () => world.reminders = (200, answerOf([due('a', '2099-01-01T08:00:00Z')], notices: [lost])),
       );
       double top(String said) => tester.getTopLeft(find.text(said)).dy;
-      final order = [top(backupSaid), top(lost), top(notAskedSaid), top('Today')];
+      final order = [top(said('bens', 'outside_said')), top(lost), top(notAskedSaid), top(backupSaid), top('Today')];
       expect(order, [...order]..sort());
       expect(there(blockedSaid), isFalse); // nobody has said no
       await tester.tapOn(find.text('Allow reminders'));

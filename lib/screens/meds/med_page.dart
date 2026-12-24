@@ -240,12 +240,7 @@ class _MedPageBodyState extends State<MedPageBody> {
       if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
       if (own == null) return _ask();
       if (own.refused case final said?) return setState(() => _staysSaid = said);
-      final sure = await areTheySure(
-        context,
-        title: 'Remove ${med.name}?',
-        about: own.asks!,
-        yes: 'Remove',
-      );
+      final sure = await areTheySure(context, title: 'Remove ${med.name}?', about: own.asks!, yes: 'Remove');
       if (!sure || !mounted) return;
       setState(() => _isRemoving = true);
       await widget.meds.removeOwn(own.id);
@@ -402,20 +397,21 @@ class _MedPageBodyState extends State<MedPageBody> {
             ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
-            // Remove away from the others, also where it doesn't fit beside them
-            child: OverflowBar(
-              alignment: MainAxisAlignment.spaceBetween,
-              overflowAlignment: OverflowBarAlignment.end,
+            // Remove away from the others, and never under one: with large letters those go under each other, beside it
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Wrap(
-                  children: [
-                    if (line.can.contains('edit')) button('Change', () => _edit(line)),
-                    if (line.can.contains('pause'))
-                      button(
-                        line.paused ? 'Resume' : 'Pause',
-                        () => _change(line.id, () => widget.meds.pause(_key, line.id, !line.paused)),
-                      ),
-                  ],
+                Expanded(
+                  child: Wrap(
+                    children: [
+                      if (line.can.contains('edit')) button('Change', () => _edit(line)),
+                      if (line.can.contains('pause'))
+                        button(
+                          line.paused ? 'Resume' : 'Pause',
+                          () => _change(line.id, () => widget.meds.pause(_key, line.id, !line.paused)),
+                        ),
+                    ],
+                  ),
                 ),
                 if (line.can.contains('remove')) button('Remove', () => _remove(line)),
               ],

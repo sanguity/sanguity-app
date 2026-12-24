@@ -229,6 +229,23 @@ void main() {
       expect([remove.left - resume.right > 48, remove.top], [true, resume.top]);
     });
 
+    for (final (lines, does) in [('told.lines.paused', 'Resume'), ('plan.lines', 'Pause')]) {
+      testWidgets('with large letters Remove is on the right still, and not under Change or $does', (tester) async {
+        smallPhone(tester, text: 2);
+        final meds = FakeMeds({'GET medications': 'told.list'})..has(page: 'told.page', lines: lines);
+        await openPage(tester, meds, 'Metformin 500 mg');
+        Rect of(String said) => tester.getRect(find.widgetWithText(TextButton, said).first);
+        await tester.ensureVisible(find.text(does).first);
+        await tester.pumpAndSettle();
+        final change = of('Change'), other = of(does), remove = of('Remove');
+        expect(change.left, lessThan(60), reason: does);
+        expect(remove.right, greaterThan(300), reason: does);
+        for (final it in [change, other]) {
+          expect(remove.left, greaterThanOrEqualTo(it.right), reason: does);
+        }
+      });
+    }
+
     testWidgets('"On" while the phone shows none: that is said there too, with the way to change it', (tester) async {
       final phone = FakeReminderPhone()..answer = Allowed.no;
       await openMeds(tester, bensMeds(), reminders: phone);
@@ -1093,6 +1110,24 @@ void main() {
     const med = 'Metformin 500 mg', other = 'Lisinopril 10 mg';
     final logged = answered('since.form')['logged_said'] as String;
     Finder over(String said) => find.descendant(of: find.byType(AlertDialog), matching: find.text(said));
+
+    // Without its day, "today" and "mark 9:30 AM Skipped" would be read as said of the day that's there now
+    testWidgets('one that says "today" and what to mark has its day once another day came', (tester) async {
+      final meds = planned()..next.add('plan.changed');
+      await openPage(tester, meds, med);
+      await tester.tapOn(called('Change Metformin 500 mg: '));
+      await tester.tapOn(find.text('Save'));
+      expect(done('plan.changed'), allOf(contains('dose today'), contains('mark 9:30\u00a0AM Skipped')));
+      expect(
+        [find.text(done('plan.changed')).evaluate().length, find.textContaining('Said on').evaluate()],
+        [1, isEmpty],
+      );
+      isAsAfter(meds, 'newday');
+      engine.onZone!();
+      await tester.pumpAndSettle();
+      expect(find.text(done('plan.changed')), findsOneWidget);
+      expect(find.text('Said on Dec 11, 2026'), findsOneWidget);
+    });
 
     testWidgets('of one medication is not on the page of another, and has its name on the tab', (tester) async {
       final meds = planned()
