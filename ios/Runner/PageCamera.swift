@@ -15,6 +15,8 @@ final class PageCamera: NSObject, VNDocumentCameraViewControllerDelegate {
 
   private var asked: Asked?  // until it's answered, so writing the pages is part of it
   private var page: VNDocumentCameraViewController?  // until it's closed
+  private var isHidden = false  // the app is locked, or not in front
+  private var waits = false  // the page is to be shown once it isn't
 
   override init() {
     super.init()
@@ -36,6 +38,9 @@ final class PageCamera: NSObject, VNDocumentCameraViewControllerDelegate {
   }
 
   private func show() {
+    // They may have left while the iPhone asked for the camera: over the lock it would let anyone scan
+    waits = isHidden
+    guard !waits else { return }
     let page = VNDocumentCameraViewController()
     page.delegate = self
     page.modalPresentationStyle = .overFullScreen  // what's under it stays, and is there while this is hidden
@@ -46,7 +51,11 @@ final class PageCamera: NSObject, VNDocumentCameraViewControllerDelegate {
   @objc private func left() { hide(true) }
 
   /// The app's lock is under it.
-  func hide(_ hidden: Bool) { page?.presentationController?.containerView?.isHidden = hidden }
+  func hide(_ hidden: Bool) {
+    isHidden = hidden
+    page?.presentationController?.containerView?.isHidden = hidden
+    if waits, !hidden { show() }
+  }
 
   func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan) {
     guard let asked, controller === page else { return }
@@ -79,6 +88,7 @@ final class PageCamera: NSObject, VNDocumentCameraViewControllerDelegate {
 
   private func finish(_ came: Any?) {
     page = nil
+    waits = false
     let answer = asked?.answer
     asked = nil
     answer?(came)
