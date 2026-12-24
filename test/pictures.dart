@@ -21,6 +21,7 @@ import 'package:sanguity_app/screens/timeline/timeline_screen.dart';
 import 'adding_app.dart' as add;
 import 'adding_app.dart' show AddTaps;
 import 'fake_adding.dart' show FakeAdding, but;
+import 'fake_adding.dart' as add_book show recorded;
 import 'fake_asker.dart';
 import 'fake_meds.dart' hide answered, recorded;
 import 'fake_meds.dart' as meds_book show answered;
@@ -402,7 +403,10 @@ void main() {
       await tap(tester, 'Epic MyChart export');
     },
     'added-undo': (tester) async {
-      await addedFiles(tester, {'GET imports': 'stays.imports', 'GET jobs/14/review': 'stays.review'});
+      await addedFiles(tester, {
+        'GET imports': 'stays.imports',
+        add_book.recorded['stays.review']!['asked'] as String: 'stays.review',
+      });
       await tap(tester, 'Sanguity data or export');
       await tap(tester, 'Undo');
     },
@@ -410,7 +414,7 @@ void main() {
       await addedFiles(tester, {
         'GET imports': 'mychart.imports',
         'GET jobs/1/review': 'mychart.review.saved',
-        'POST imports/1/undo?at=1798099401': () {
+        add_book.recorded['mychart.undo']!['asked'] as String: () {
           add.adding.says['GET imports'] = 'mychart.imports.undone';
           return 'mychart.undo';
         },

@@ -53,23 +53,23 @@ class WhoseSheet extends StatelessWidget {
             ],
           ),
         ),
-        if (only != null)
+        if (only != null) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(Look.edge, 8, Look.edge, 0),
             child: FilledButton(onPressed: () => say(Someone(only)), child: const Text('Add')),
-          )
-        else ...[
+          ),
+          const SizedBox(height: 8),
+        ] else
           for (final profile in profiles)
             ListTile(leading: Avatar(profile.name), title: Text(profile.name), onTap: () => say(Someone(profile))),
-          ListTile(
-            leading: const SizedBox(
-              width: Look.avatar,
-              child: Center(child: LucideIcon(Lucide.plus)),
-            ),
-            title: const Text('Someone new'),
-            onTap: () => say(SomeoneNew()),
+        ListTile(
+          leading: const SizedBox(
+            width: Look.avatar,
+            child: Center(child: LucideIcon(Lucide.plus)),
           ),
-        ],
+          title: Text(only == null ? 'Someone new' : 'For someone new'),
+          onTap: () => say(SomeoneNew()),
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(Look.edge, 8, Look.edge, 0),
           child: TextButton(

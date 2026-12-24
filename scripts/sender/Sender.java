@@ -23,6 +23,10 @@ public class Sender extends Activity {
             case "one": // "Share", with one file and with two; Android finds who takes them
                 it.setAction(Intent.ACTION_SEND).setPackage(APP).putExtra(Intent.EXTRA_STREAM, ONE);
                 break;
+            case "labs": // one that can be read
+                it.setAction(Intent.ACTION_SEND).setPackage(APP).setType("text/csv")
+                    .putExtra(Intent.EXTRA_STREAM, Uri.parse("content://com.sanguity.sender/labs"));
+                break;
             case "two":
                 it.setAction(Intent.ACTION_SEND_MULTIPLE).setPackage(APP)
                     .putParcelableArrayListExtra(Intent.EXTRA_STREAM, new ArrayList<>(List.of(ONE, TWO)));

@@ -118,6 +118,22 @@ void main() {
   });
 
   group('someone new', () {
+    testWidgets('can be the second one', (tester) async {
+      await openAdding(tester);
+      world.send(['MyChart.zip']);
+      await tester.pumpAndSettle();
+      await tester.pushes('For someone new');
+      await tester.enterText(find.byType(TextField), 'Ada');
+      await tester.pushes('Add');
+      expect(
+        [world.data!.names, sent().single.$1],
+        [
+          ['Ben', 'Ada'],
+          '2',
+        ],
+      );
+    });
+
     testWidgets('gets a name, and the files', (tester) async {
       await openAdding(tester, names: ['Ben', 'Ada']);
       world.send(['MyChart.zip']);

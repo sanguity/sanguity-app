@@ -1,7 +1,7 @@
 # Sanguity for Android and iPhone
 
 A self-contained health records app: everything stays on the phone, no server needed. It's at its very start: it opens,
-asks whose records it will hold or brings a backup back, keeps that, and makes a backup. The self-hosted app it grows
+asks whose records it will hold or brings a backup back, keeps that, takes in files with records, and makes a backup. The self-hosted app it grows
 from is [sanguity/sanguity](https://github.com/sanguity/sanguity).
 
 ## How it's made
@@ -27,6 +27,10 @@ package, put there by the build (`scripts/pack_reader.py`), and it goes by the p
 `lib/adding.dart` holds the files a person picks, or sends from another app, until a screen takes them: with the lock open,
 and once. Another app may say anything of what it sends, so on both phones only the bytes are copied, up to a limit.
 `testdata/kinds.json` has the kinds of files other apps can send: those the engine reads, which a test compares.
+
+`lib/intake.dart` takes them from there into one person's records: read, checked by the person, added. It says at its top by
+which rules, such as that only what was on the screen is added. `lib/imports.dart` asks the engine, whose words the screens
+(`lib/screens/adding/`) show.
 
 `lib/look.dart` has the look: every colour, size of text and corner. `lib/screens/frame.dart` is what's around the records:
 whose they are, and the five tabs. `uv run scripts/make_look.py` makes the icons, the launcher's too, from `assets/icons/`.
@@ -73,9 +77,10 @@ bash scripts/fetch_engine.sh             # once, and when engine.txt changes
 uv run --no-project --python 3.14 --with-requirements python/requirements.txt python -m unittest discover -s python/tests
 ```
 
-The widget tests of the Timeline and of Medications go by what the engine itself answered (`testdata/timeline.json`,
-`testdata/medications.json`). When `engine.txt` changes, `scripts/make_timeline_answers.py` and `scripts/make_med_answers.py`
-ask it anew; their first lines say how.
+The widget tests of the Timeline, of Medications and of adding files go by what the engine itself answered
+(`testdata/timeline.json`, `testdata/medications.json`, `testdata/adding.json`). When `engine.txt` changes,
+`scripts/make_timeline_answers.py`, `scripts/make_med_answers.py` and `scripts/make_add_answers.py` ask it anew; their first
+lines say how.
 
 To see the screens without a phone: `PICTURES=<folder> flutter test test/pictures.dart` puts a picture of each in the folder.
 
@@ -102,9 +107,8 @@ own that Android runs inside the app (`scripts/reader_check/`), so the app has n
 bundle too, installed in several packages as Google Play does. Both scripts run on another Android with the line above.
 
 On the iPhone nothing can tap the system's own screens, so two parts of the app are replaced there, in the tests' code only:
-the file sheets by a copy to and from the app's folder, and the lock's prompt by a yes. (`timeline_test.dart` and
-`medications_test.dart` do the same
-on both phones.) The lock itself is in the pictures the
+the file sheets by a copy to and from the app's folder, and the lock's prompt by a yes. (`timeline_test.dart`,
+`medications_test.dart` and `adding_test.dart` do the same on both phones.) The lock itself is in the pictures the
 script takes of the app as it is (`iphone-run`): it asks for the passcode, stays locked after another app, and opens for a
 simulated face. Nothing checks those pictures: look at them.
 

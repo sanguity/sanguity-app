@@ -51,8 +51,21 @@ class CopyingPhone implements Phone {
   Future<KeyRead> readKeys() => _real.readKeys();
   @override
   Future<void> keepKeys(List<String> keys) => _real.keepKeys(keys);
+
+  /// What's picked next to add: a file's name and what's in it. null: the phone's own picker.
+  static (String, List<int>)? toAdd;
+
   @override
-  Future<Copied?> pickToAdd({required int most}) => _real.pickToAdd(most: most);
+  Future<Copied?> pickToAdd({required int most}) async {
+    final (name, bytes) = toAdd ?? (null, null);
+    if (name == null) return _real.pickToAdd(most: most);
+    // Where, and as, the phone puts them
+    final lot = 'adding-${'1' * 36}', app = (await getApplicationSupportDirectory()).path;
+    final folder = await Directory('$app/sanguity/tmp/$lot').create(recursive: true);
+    await File('${folder.path}/0').writeAsBytes(bytes!);
+    return Copied(lot, [name], picked: true);
+  }
+
   @override
   Stream<Copied> sent({required int most}) => _real.sent(most: most);
   @override
@@ -164,6 +177,14 @@ extension OnThePhone on WidgetTester {
       if (has()) return;
     }
     fail('What was typed never landed in the field');
+  }
+
+  /// The script that runs the test takes a picture of the screen now, as it reads this. Never of a real person's records.
+  Future<void> picture(String name) async {
+    debugPrint('Picture: $name');
+    for (var i = 0; i < 40; i++) {
+      await pump(const Duration(milliseconds: 100));
+    }
   }
 
   Future<void> shownHome(String name) async {

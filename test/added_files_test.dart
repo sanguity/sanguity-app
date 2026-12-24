@@ -7,8 +7,8 @@ import 'fake_adding.dart';
 import 'small_phone.dart';
 
 void main() {
-  FakeAdding has(String list, {String review = 'mychart.review.saved', int job = 1}) =>
-      FakeAdding({'GET imports': list, 'GET jobs/$job/review': review});
+  FakeAdding has(String list, {String review = 'mychart.review.saved'}) =>
+      FakeAdding({'GET imports': list, recorded[review]!['asked'] as String: review});
 
   /// More, "Added files", and the one with this name.
   Future<void> openList(WidgetTester tester, [String? then]) async {
@@ -28,7 +28,8 @@ void main() {
   }
 
   const chart = 'Epic MyChart export', export = 'Sanguity data or export';
-  const undoChart = 'POST imports/1/undo?at=1798099401', undoExport = 'POST imports/6/undo?at=1798099462';
+  final undoChart = recorded['mychart.undo']!['asked'] as String,
+      undoExport = recorded['stays.undo']!['asked'] as String;
 
   testWidgets('none yet', (tester) async {
     await openAdding(tester);
@@ -59,7 +60,7 @@ void main() {
   });
 
   testWidgets("what stays is said before it's undone, and after", (tester) async {
-    await openAdding(tester, says: has('stays.imports', review: 'stays.review', job: 14));
+    await openAdding(tester, says: has('stays.imports', review: 'stays.review'));
     await openList(tester, export);
     await tester.pushes('Undo');
     expect(find.text('“Fictipril 5 mg” goes with this import. Its schedule stays.'), findsOneWidget);
@@ -163,7 +164,7 @@ void main() {
     'the question before an undo',
     last: 'Keep it',
     show: (tester) async {
-      await openAdding(tester, says: has('stays.imports', review: 'stays.review', job: 14));
+      await openAdding(tester, says: has('stays.imports', review: 'stays.review'));
       await openList(tester, export);
       await tester.pushes('Undo');
     },
