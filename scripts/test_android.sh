@@ -440,7 +440,7 @@ no_lot "the files are on the phone still, once the engine has them"
 sleep 2   # until then a tap is taken for one that was meant for what was there before
 until_so 30 "\"Don't add\"" turn_down
 until_so 30 "the question before it's thrown away" tap '"Throw away"'
-until_so 30 "Ada's records" says "$home" "Ada"
+until_so 30 "Ada's records" mentions "\"$home\"" '"Ada, Choose whose records to see'   # with two people the name is a button
 send labs   # each lot is asked about, and nobody is chosen beforehand
 until_so 60 "the question, with two people" mentions 'Whose records are these' "$name" Ada 'Someone new'
 takes_answer
