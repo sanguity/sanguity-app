@@ -2,13 +2,13 @@ import 'dart:async';
 
 import 'package:sanguity_app/reminders.dart';
 
-typedef Told = ({List<Reminder> all, Set<String> due, Set<int> unsure});
+typedef Told = ({List<Reminder> all, List<Reminder> due, Set<int> unsure, String? zone});
 
 /// The phone's side of the reminders, played by the test.
 class FakeReminderPhone implements ReminderPhone {
   /// What it was told to set, each time.
   final told = <Told>[];
-  List<String> get last => [for (final one in told.last.all) one.id];
+  List<String> get last => idsOf(told.last.all);
 
   Allowed answer = Allowed.yes;
 
@@ -29,8 +29,13 @@ class FakeReminderPhone implements ReminderPhone {
   }
 
   @override
-  Future<void> set(List<Reminder> all, {Set<String> due = const {}, Set<int> unsure = const {}}) async {
-    told.add((all: all, due: due, unsure: unsure));
+  Future<void> set(
+    List<Reminder> all, {
+    List<Reminder> due = const [],
+    Set<int> unsure = const {},
+    String? zone,
+  }) async {
+    told.add((all: all, due: due, unsure: unsure, zone: zone));
     await takes?.future;
     if (fails) throw StateError('/data/user/0');
   }
@@ -47,13 +52,19 @@ class FakeReminderPhone implements ReminderPhone {
   @override
   Future<void> openSettings() async => settings++;
 
+  /// It never says which was tapped.
+  bool isSilent = false;
+
   @override
   Future<Tap?> takeTap() async {
+    if (isSilent) await Completer<void>().future;
     final it = tap;
     tap = null;
     return it;
   }
 }
+
+List<String> idsOf(List<Reminder> all) => [for (final one in all) one.id];
 
 /// An answer's reminder, as the engine writes one.
 Map<String, Object?> due(String id, String at, {String name = 'Ben', int? profile = 1}) => {

@@ -11,6 +11,9 @@ import android.os.Build
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileOutputStream
+import java.time.DateTimeException
+import java.time.Instant
+import java.time.ZoneId
 import java.util.concurrent.Executors
 import org.json.JSONArray
 import org.json.JSONException
@@ -23,11 +26,36 @@ import org.json.JSONObject
 data class Reminder(val id: String, val at: Long, val said: String, val profile: Long?, val shown: Long = 0)
 
 /**
- * What the engine says of the reminders whose moment has come: the ids in [due] still stand, as a dose of that moment isn't
- * logged. Of the profiles in [unsure] it can't tell, so theirs stay.
+ * What the engine says: the reminders still [ahead], and those whose moment has come that are still [due], as a dose of that
+ * moment isn't logged. Of the profiles in [unsure] it can't tell, so theirs stay. [zone]: the time zone it goes by; null
+ * where that isn't known.
  */
-class Still(private val due: Set<String>, private val unsure: Set<Long>) {
-    fun has(one: Reminder) = one.id in due || one.profile in unsure
+class Answer(val ahead: List<Reminder>, val due: List<Reminder>, val unsure: Set<Long>, val zone: String?) {
+    private val stand = due.map { it.id }.toSet()
+
+    fun stillHas(one: Reminder) = one.id in stand || one.profile in unsure
+
+    /** The app has it all forgotten: other records take the place of these. */
+    val isNothing get() = ahead.isEmpty() && due.isEmpty() && unsure.isEmpty()
+}
+
+/**
+ * One that was brought, by whose dose it is and what the clock said at its moment. In another time zone the same dose has
+ * another moment and another id, so this is how it's known there.
+ */
+data class Brought(val profile: Long?, val clock: String, val at: Long)
+
+/** What's kept: the reminders, the time zone they're for, and what was brought of late, also where that's gone since. */
+data class Kept(val all: List<Reminder> = emptyList(), val zone: String? = null, val brought: List<Brought> = emptyList()) {
+    /** With these brought at [now]. */
+    fun bringing(ids: Set<String>, now: Long) = copy(
+        all = all.map { if (it.id in ids) it.copy(shown = now) else it },
+        brought = (brought + all.filter { it.id in ids }.mapNotNull { one ->
+            ReminderList.clock(one.at, zone)?.let { Brought(one.profile, it, one.at) }
+        }).distinct(),
+    )
+
+    fun without(id: String) = copy(all = all.filter { it.id != id })
 }
 
 /** What's kept, as text, and what becomes of it: the part that needs no phone. */
@@ -38,48 +66,98 @@ object ReminderList {
     /** One that came later than this isn't shown any more: by then it's another day's, and "due" is wrong. */
     private const val LATEST = 12 * 60 * 60_000L
 
-    fun write(all: List<Reminder>) = JSONArray(
-        all.map {
-            JSONObject().put("id", it.id).put("at", it.at).put("said", it.said).putOpt("profile", it.profile).put("shown", it.shown)
-        },
-    ).toString()
+    /** What was brought is known for so long: [LATEST], and what two time zones can be apart. */
+    private const val KNOWN = 48 * 60 * 60_000L
+
+    fun write(kept: Kept) = JSONObject()
+        .put("all", JSONArray(
+            kept.all.map {
+                JSONObject().put("id", it.id).put("at", it.at).put("said", it.said).putOpt("profile", it.profile).put("shown", it.shown)
+            },
+        ))
+        .putOpt("zone", kept.zone)
+        .put("brought", JSONArray(
+            kept.brought.map { JSONObject().putOpt("profile", it.profile).put("clock", it.clock).put("at", it.at) },
+        ))
+        .toString()
 
     /** Whatever can't be read is left out: all of it, if the text is cut short. */
-    fun read(text: String): List<Reminder> {
-        val all = try {
-            JSONArray(text)
+    fun read(text: String): Kept {
+        val kept = try {
+            JSONObject(text)
         } catch (e: JSONException) {
-            return emptyList()
+            return Kept()
         }
-        return (0 until all.length()).mapNotNull { n ->
-            val it = all.optJSONObject(n) ?: return@mapNotNull null
-            val at = it.opt("at") as? Number
-            val profile = it.opt("profile")
-            if (profile != null && profile !is Number) null
-            else sound(it.opt("id"), at, it.opt("said"), profile, (it.opt("shown") as? Number)?.toLong() ?: 0)
-        }.distinctBy { it.id }
+        return Kept(
+            each(kept, "all") {
+                sound(it.opt("id"), it.opt("at"), it.opt("said"), it.opt("profile"), (it.opt("shown") as? Number)?.toLong() ?: 0)
+            }.distinctBy { it.id },
+            kept.opt("zone") as? String,
+            each(kept, "brought") {
+                val clock = it.opt("clock") as? String
+                val at = it.opt("at") as? Number
+                if (clock == null || at == null || !isProfile(it.opt("profile"))) null
+                else Brought((it.opt("profile") as? Number)?.toLong(), clock, at.toLong())
+            },
+        )
     }
+
+    private fun <T : Any> each(kept: JSONObject, name: String, read: (JSONObject) -> T?): List<T> {
+        val all = kept.optJSONArray(name) ?: return emptyList()
+        return (0 until all.length()).mapNotNull { n -> all.optJSONObject(n)?.let(read) }
+    }
+
+    private fun isProfile(it: Any?) = it == null || it is Number
 
     /** From what the app sends, or null. */
     fun sound(id: Any?, at: Any?, said: Any?, profile: Any?, shown: Long = 0): Reminder? {
         if (id !is String || id.isEmpty() || id.length > 64 || at !is Number || said !is String || said.isEmpty()) return null
-        return Reminder(id, at.toLong(), said.take(SAID_MOST), (profile as? Number)?.toLong(), shown)
+        return if (isProfile(profile)) Reminder(id, at.toLong(), said.take(SAID_MOST), (profile as? Number)?.toLong(), shown) else null
+    }
+
+    /** What the clock says at this moment in the [zone], or null where nobody knows that. */
+    fun clock(at: Long, zone: String?): String? = try {
+        zone?.let { Instant.ofEpochMilli(at).atZone(ZoneId.of(it)).toLocalDateTime().toString() }
+    } catch (e: DateTimeException) {
+        null
     }
 
     /**
-     * What's kept once the engine has answered with [new]. One that's still ahead and isn't in it goes. One whose moment has
-     * come stays as it was, brought or not, exactly while it [still] stands.
+     * What's kept once the engine has given its [answer]. One that's still ahead and isn't in it goes. One whose moment has
+     * come stays as it was, brought or not, exactly while it still stands. In another time zone those come in that never were.
      */
-    fun next(old: List<Reminder>, new: List<Reminder>, still: Still, now: Long): List<Reminder> {
-        val before = old.associateBy { it.id }
-        val fresh = new.take(MOST).map {
+    fun next(old: Kept, answer: Answer, now: Long): Kept {
+        if (answer.isNothing) return Kept()
+        val before = old.all.associateBy { it.id }
+        val fresh = answer.ahead.take(MOST).map {
             val same = before[it.id]
             // It came while the engine was answering
             if (same != null && it.at <= now) it.copy(shown = same.shown) else it
         }
         val ids = fresh.map { it.id }.toSet()
-        return old.filter { it.id !in ids && it.at <= now && !tooLate(it, now) && still.has(it) } + fresh
+        val stay = old.all.filter { it.id !in ids && it.at <= now && !tooLate(it, now) && answer.stillHas(it) }
+        val isElsewhere = old.zone != null && answer.zone != null && answer.zone != old.zone
+        return Kept(
+            (if (isElsewhere) newHere(old, answer, ids + stay.map { it.id }) else emptyList()) + stay + fresh,
+            answer.zone ?: old.zone,
+            old.brought.filter { it.at <= now && now - it.at <= KNOWN },
+        )
     }
+
+    /**
+     * What's due in the time zone the phone is in now, and isn't among [ids]. A dose whose reminder shows has this one in its
+     * place, brought already. One that came and is gone, swiped away or tapped, doesn't come back. Any other is to come.
+     */
+    private fun newHere(old: Kept, answer: Answer, ids: Set<String>) =
+        answer.due.filter { it.id !in ids }.take(MOST).mapNotNull { one ->
+            val clock = clock(one.at, answer.zone)
+            val shown = old.all.find { it.shown != 0L && it.profile == one.profile && clock != null && clock(it.at, old.zone) == clock }
+            when {
+                shown != null -> one.copy(shown = shown.shown)
+                old.brought.any { it.profile == one.profile && it.clock == clock } -> null
+                else -> one
+            }
+        }
 
     /** By a clock that may have been put back: what was brought is to come again where its moment is ahead once more. */
     fun byClock(all: List<Reminder>, now: Long) = all.map { if (it.at > now) it.copy(shown = 0) else it }
@@ -110,14 +188,16 @@ class PhoneReminders(private val context: Context) {
     private val notifications = context.getSystemService(NotificationManager::class.java)
 
     /** Takes the place of all that's set. */
-    fun set(new: List<Reminder>, still: Still) {
+    fun set(answer: Answer) {
         val old = read()
-        val all = ReminderList.next(old, new, still, System.currentTimeMillis())
-        keep(all) // first: an alarm that has no line in the file shows nothing
-        val ids = all.map { it.id }.toSet()
-        old.filter { it.id !in ids }.forEach(::disarm)
-        tidy(all)
-        arm(all)
+        val new = ReminderList.next(old, answer, System.currentTimeMillis())
+        keep(new) // first: an alarm that has no line in the file shows nothing
+        val ids = new.all.map { it.id }.toSet()
+        old.all.filter { it.id !in ids }.forEach(::disarm)
+        tidy(new.all)
+        arm(new.all)
+        val before = old.all.map { it.id }.toSet()
+        showAgain(new.all.filter { it.id !in before }) // the same dose's as one that showed, in another time zone
         showDue()
     }
 
@@ -127,26 +207,33 @@ class PhoneReminders(private val context: Context) {
      */
     fun woken(forgotten: Boolean, emptied: Boolean) {
         val old = read()
-        val all = ReminderList.byClock(old, System.currentTimeMillis())
-        if (all != old) {
-            keep(all)
+        val all = ReminderList.byClock(old.all, System.currentTimeMillis())
+        if (all != old.all) {
+            keep(old.copy(all = all))
             tidy(all)
         }
         if (forgotten) arm(all)
-        if (emptied && mayShow()) ReminderList.lost(all, inShade(), System.currentTimeMillis()).forEach { show(it, quietly = true) }
+        if (emptied) showAgain(all)
         showDue()
+    }
+
+    /** Those of [all] that were brought already and don't show, without a sound. */
+    private fun showAgain(all: List<Reminder>) {
+        if (all.any { it.shown != 0L } && mayShow()) {
+            ReminderList.lost(all, inShade(), System.currentTimeMillis()).forEach { show(it, quietly = true) }
+        }
     }
 
     /** Without the person's leave nothing counts as brought: it comes once they've given it, if it isn't too late by then. */
     private fun showDue() {
-        val all = read()
+        val kept = read()
         val now = System.currentTimeMillis()
-        val due = all.filter { ReminderList.isDue(it, now) }
+        val due = kept.all.filter { ReminderList.isDue(it, now) }
         if (due.isEmpty() || !mayShow()) return
         val there = inShade() // of a time when the phone was too full to note it
         due.filter { it.id !in there }.forEach { show(it) }
         due.forEach(::disarm) // the other alarm: Android gives an app only so many in an hour
-        keep(all.map { if (it in due) it.copy(shown = now) else it })
+        keep(kept.bringing(due.map { it.id }.toSet(), now))
     }
 
     private fun mayShow(): Boolean {
@@ -163,13 +250,16 @@ class PhoneReminders(private val context: Context) {
     }
 
     /** The notification with this [id] was swiped away: the person is done with it, so it doesn't come back. */
-    fun swiped(id: String) = keep(read().filter { it.id != id || it.shown == 0L })
+    fun swiped(id: String) {
+        val kept = read()
+        if (kept.all.any { it.id == id && it.shown != 0L }) keep(kept.without(id))
+    }
 
     /** What the notification with this [id] was about, once; null if there's none. */
     fun tapped(id: String): Tap? {
-        val all = read()
-        val one = all.find { it.id == id && it.shown > 0 } ?: return null
-        keep(all - one)
+        val kept = read()
+        val one = kept.all.find { it.id == id && it.shown > 0 } ?: return null
+        keep(kept.without(id))
         return Tap(one.profile)
     }
 
@@ -249,15 +339,15 @@ class PhoneReminders(private val context: Context) {
 
     /** How many wait and how many show, for the tests on simulated phones. */
     fun counts(): Map<String, Int> =
-        mapOf("waiting" to read().count { it.shown == 0L }, "shown" to notifications.activeNotifications.count { it.id == NUMBER })
+        mapOf("waiting" to read().all.count { it.shown == 0L }, "shown" to notifications.activeNotifications.count { it.id == NUMBER })
 
-    private fun read(): List<Reminder> = if (file.exists()) ReminderList.read(file.readText()) else emptyList()
+    private fun read(): Kept = if (file.exists()) ReminderList.read(file.readText()) else Kept()
 
     /** Whole or not at all. */
-    private fun keep(all: List<Reminder>) {
+    private fun keep(kept: Kept) {
         val new = File(file.path + ".new")
         FileOutputStream(new).use {
-            it.write(ReminderList.write(all).toByteArray())
+            it.write(ReminderList.write(kept).toByteArray())
             it.fd.sync()
         }
         check(new.renameTo(file))
@@ -296,11 +386,11 @@ class ReminderCalls(private val activity: MainActivity, private val channel: Met
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "set" -> {
-                    val new = call.argument<List<Map<String, Any?>>>("reminders")!!
+                    fun all(name: String) = call.argument<List<Map<String, Any?>>>(name)!!
                         .mapNotNull { ReminderList.sound(it["id"], it["at"], it["said"], it["profile"]) }
                     val unsure = call.argument<List<Number>>("unsure")!!.map { it.toLong() }.toSet()
-                    val still = Still(call.argument<List<String>>("due")!!.toSet(), unsure)
-                    aside(result) { reminders.set(new, still); null }
+                    val answer = Answer(all("reminders"), all("due"), unsure, call.argument<String>("zone"))
+                    aside(result) { reminders.set(answer); null }
                 }
                 "allowed" -> aside(result) { reminders.allowed() }
                 "ask" -> activity.askToRemind { aside(result) { reminders.allowed() } }

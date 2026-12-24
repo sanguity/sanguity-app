@@ -19,7 +19,7 @@ void main() {
   const one = '2026-12-12T01:00:00Z', two = '2026-12-12T13:00:00Z';
 
   FakeChannel openChannel() => FakeChannel()
-    ..say({'event': 'loaded', 'records': true, 'restored': false, 'open': true})
+    ..say({'event': 'loaded', 'records': true, 'restored': false, 'open': true, 'zone': 'America/New_York'})
     ..say({'event': 'ready', 'engine': 'abc'});
 
   setUp(() async {
@@ -52,12 +52,12 @@ void main() {
     await opens(
       answerOf(
         [due('a', one), due('b', two, name: 'Ada', profile: 2), due('c', two, profile: null)],
-        due: ['z', 'y'],
+        due: [due('z', '2026-12-11T13:00:00Z'), due('y', '2026-12-11T15:00:00Z', profile: null)],
         unsure: [3],
       ),
     );
     expect(channel.sent.single.$1, containsPair('path', '/api/phone/reminders'));
-    final (:all, due: come, :unsure) = phone.told.single;
+    final (:all, due: come, :unsure, :zone) = phone.told.single;
     expect(
       [for (final it in all) (it.id, it.at, it.said, it.profile)],
       [
@@ -67,10 +67,17 @@ void main() {
       ],
     );
     expect(
-      [come, unsure],
+      [for (final it in come) (it.id, it.at, it.said, it.profile)],
       [
-        {'z', 'y'},
+        ('z', DateTime.utc(2026, 12, 11, 13), 'Sanguity: a dose is due for Ben', 1),
+        ('y', DateTime.utc(2026, 12, 11, 15), 'Sanguity: a dose is due for Ben', null),
+      ],
+    );
+    expect(
+      [unsure, zone],
+      [
         {3},
+        'America/New_York',
       ],
     );
   });
@@ -85,7 +92,8 @@ void main() {
       ({'reminders': <Object>[]}, 200),
       ({...answerOf([]), 'reminders': 'none'}, 200),
       ({...answerOf([]), 'due': null}, 200), // an engine from before there was one
-      (answerOf([], due: ['a', 3]), 200),
+      (answerOf([], due: ['a']), 200), // an engine that told only which
+      (answerOf([], due: [due('a', one), due('b', 'today')]), 200),
       (answerOf([], unsure: ['1']), 200),
       (
         answerOf([
@@ -123,13 +131,13 @@ void main() {
           {...due('long', one), 'said': '🌻' * 300},
           due('late', one),
         ],
-        due: ['z'],
+        due: [due('z', '2026-12-11T16:00:00Z')],
         notices: ['Said.', 3],
       ),
     );
     expect(phone.last, ['long', 'late']);
     expect(phone.told.single.all.first.said, '🌻' * 200);
-    expect(phone.told.single.due, {'z', 'past', 'now'}); // two came while the answer was on its way
+    expect(idsOf(phone.told.single.due), ['z', 'past', 'now']); // two came while the answer was on its way
     expect(reminders.notices, ['Said.']);
   });
 
@@ -156,6 +164,33 @@ void main() {
       expect((asked(), phone.told.length), (before.$1 + 1, before.$2 + 1));
     }
   });
+
+  test(
+    'a flight east: the phone gets the one that is over there whole, with the zone; else the same zone as before',
+    () async {
+      await opens(answerOf([due('eight-York', two)]));
+      await appIs(AppLifecycleState.paused);
+      await answers(answerOf([due('eight-York', two)]));
+      final late = answerOf(
+        [due('tomorrow', '2026-12-13T08:00:00Z')],
+        due: [due('eight-London', '2026-12-11T08:00:00Z')],
+      );
+      // An answer that was on its way as the zone changed goes by the old one
+      reminders.changed();
+      await pumpEventQueue();
+      final before = channel.sent.last.$1['id'];
+      phone.clock();
+      channel.answer(before, 200, answerOf([due('eight-York', two)]));
+      await pumpEventQueue(); // the engine's messages come one by one
+      channel.say({'event': 'zone', 'zone': 'Europe/London'});
+      await answers(late);
+      await appIs(AppLifecycleState.resumed);
+      await answers(late);
+      const york = 'America/New_York []', london = 'Europe/London [eight-London]';
+      expect([for (final it in phone.told) '${it.zone} ${idsOf(it.due)}'], [york, york, york, london, london]);
+      expect(phone.told.last.due.single.said, 'Sanguity: a dose is due for Ben');
+    },
+  );
 
   test('one at a time; what changes meanwhile is asked for once more, after it', () async {
     phone.takes = Completer();
@@ -255,6 +290,29 @@ void main() {
     expect([asked(), phone.told.length], [2, 2]);
   });
 
+  testWidgets('nor does a phone that never says which was tapped keep the new records waiting', (tester) async {
+    reminders.dispose();
+    engine.close();
+    engine = Engine(channel = openChannel());
+    reminders = Reminders(phone, now: () => DateTime.utc(2026, 12, 11, 17));
+    await tester.pump();
+    phone.isSilent = true;
+    unawaited(reminders.clear());
+    reminders.opened(engine);
+    await tester.pump(const Duration(milliseconds: 19900));
+    expect([phone.told.length, asked()], [1, 0]);
+    await tester.pump(const Duration(milliseconds: 200));
+    channel.answer(channel.sent.last.$1['id'], 200, answerOf([due('a', one)]));
+    await tester.pump();
+    expect(
+      [phone.told.length, phone.last],
+      [
+        2,
+        ['a'],
+      ],
+    );
+  });
+
   test('leave: said to be missing only where there are doses to remind of; given, they are set again', () async {
     phone.answer = Allowed.no;
     await opens(answerOf([due('backup', one, profile: null)]));
@@ -291,17 +349,23 @@ void main() {
           Reminder('a', DateTime.utc(2026, 12, 12, 1), 'Said.', 3),
           Reminder('b', DateTime.utc(2026, 12, 12, 1), 'Said.', null),
         ],
-        due: {'z'},
+        due: [Reminder('z', DateTime.utc(2026, 12, 12), 'Said.', 3)],
         unsure: {3},
+        zone: 'Asia/Tokyo',
       );
       expect(calls.single.arguments, {
         'reminders': [
           {'id': 'a', 'at': 1797037200000, 'said': 'Said.', 'profile': 3},
           {'id': 'b', 'at': 1797037200000, 'said': 'Said.'},
         ],
-        'due': ['z'],
+        'due': [
+          {'id': 'z', 'at': 1797033600000, 'said': 'Said.', 'profile': 3},
+        ],
         'unsure': [3],
+        'zone': 'Asia/Tokyo',
       });
+      await real.set(const []);
+      expect(calls.last.arguments, {'reminders': <Object>[], 'due': <Object>[], 'unsure': <Object>[]});
     });
 
     test('a tap, none, and what the phone says of the leave', () async {

@@ -40,7 +40,7 @@ void main() {
         var now = <Object?>{};
         for (var wait = 0; wait < 100; wait++) {
           if (file.existsSync()) {
-            now = {for (final it in jsonDecode(file.readAsStringSync()) as List) (it as Map)['id']};
+            now = {for (final it in (jsonDecode(file.readAsStringSync()) as Map)['all'] as List) (it as Map)['id']};
           }
           if (until(now)) {
             return now;

@@ -3,6 +3,7 @@ package com.sanguity.app
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import java.util.TimeZone
 
 /**
  * Woken by a reminder's alarm, by a swipe that takes one away, and by Android where that has forgotten the alarms or has
@@ -23,6 +24,8 @@ class ReminderReceiver : BroadcastReceiver() {
             }
             done.finish()
         }
+        // This process may not have heard of it yet, and the app asks at once which zone it is
+        if (action == Intent.ACTION_TIMEZONE_CHANGED) TimeZone.setDefault(null)
         if (changed) PhoneReminders.tell?.invoke("clock")
     }
 }

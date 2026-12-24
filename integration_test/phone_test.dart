@@ -56,6 +56,13 @@ void main() {
     Reminder after(String id, Duration time) =>
         Reminder(id, DateTime.now().toUtc().add(time), 'Sanguity: a dose is due for Zoë', 1);
     const far = Duration(days: 2);
+    Future<void> comesTo(({int waiting, int shown}) counts) async {
+      for (var wait = 20; await reminders.counts() != counts && wait > 0; wait--) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+      }
+      expect(await reminders.counts(), counts);
+    }
+
     // Android gives no leave without its question, which nobody would answer here. So none shows there, and all wait
     if (Platform.isIOS) await reminders.ask(quietly: true);
     await reminders.set([after('a', far), after('b', far)]);
@@ -68,14 +75,26 @@ void main() {
     expect(await reminders.counts(), come);
     expect(await reminders.takeTap(), isNull);
     // It stays while the engine says that it stands, or can't tell; until its dose is logged
-    await reminders.set([after('b', far)], due: {'c'});
+    await reminders.set([after('b', far)], due: [after('c', Duration.zero)]);
     expect(await reminders.counts(), come);
     await reminders.set([after('b', far)], unsure: {1});
     expect(await reminders.counts(), come);
     await reminders.set([after('b', far)], unsure: {2});
     await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
     expect(await reminders.counts(), (waiting: 1, shown: 0));
+    // Due, and never set here: shown once the phone is in another time zone, and not before. The one of the same hour there
+    // isn't shown again, though its dose is another moment's
+    final hour = DateTime.now().toUtc().subtract(const Duration(hours: 1));
+    Reminder said(String id, DateTime at) => Reminder(id, at, 'Sanguity: a dose is due for Zoë', 1);
+    await reminders.set([after('b', far)], due: [said('d', hour)], zone: 'Africa/Abidjan');
+    expect(await reminders.counts(), (waiting: 1, shown: 0));
+    await reminders.set([after('b', far)], due: [said('d', hour)], zone: 'Africa/Lagos');
+    final there = Platform.isIOS ? (waiting: 1, shown: 1) : (waiting: 2, shown: 0);
+    await comesTo(there);
+    final same = said('e', hour.subtract(const Duration(hours: 1)));
+    await reminders.set([after('b', far)], due: [same], zone: 'Africa/Johannesburg');
+    await comesTo(there);
     await reminders.set(const []);
-    expect(await reminders.counts(), (waiting: 0, shown: 0));
+    await comesTo((waiting: 0, shown: 0));
   }, skip: installedAgain);
 }

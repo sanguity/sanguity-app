@@ -95,6 +95,9 @@ class Engine {
   /// takes too long. After it nothing here has a time limit.
   Future<Loaded> get loaded => _loaded.future;
 
+  /// The time zone the engine's days are in, by its name: that of the last answer, as it comes. Null if it isn't known.
+  String? get zone => _zone;
+
   /// Told each time the engine says what's on the phone.
   void Function(Loaded)? onLoaded;
 
