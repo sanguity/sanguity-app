@@ -23,14 +23,16 @@ sys.excepthook = lambda kind, error, _: broke("Python stopped", kind, error)
 threading.excepthook = lambda e: broke("A thread stopped", e.exc_type, e.exc_value)
 sys.unraisablehook = lambda e: broke("Python went on after", e.exc_type, e.exc_value)
 
-WAYS_OUT = {"socket.connect", "socket.bind", "socket.sendto", "socket.sendmsg", "socket.getaddrinfo", "socket.getnameinfo",
-            "socket.gethostbyname", "socket.gethostbyaddr", "urllib.Request"}
+# The last is another interpreter in this process, which would be without the hook, asked for from C. Python then ends the process
+WAYS_OUT = frozenset({"socket.connect", "socket.bind", "socket.sendto", "socket.sendmsg", "socket.getaddrinfo", "socket.getnameinfo",
+                      "socket.gethostbyname", "socket.gethostbyaddr", "urllib.Request", "cpython.PyInterpreterState_New"})
 
 
 def no_network(event, _):
-    """Python asks this before each of these, whosever code it is, and once added it can't be taken out. On Android the app has
-    no leave for the network anyway; an iPhone knows no such leave. Nothing inside the app needs an exception: the event loop's
-    own two sockets are made as a pair, which is none of these, and the reader is reached by a pipe. The log never says where to."""
+    """Python asks this before each of these, and once added it can't be taken out. It holds for Python code, the engine's and the
+    packages', not for compiled code, ctypes or another process. On Android the app has no leave for the network anyway; an iPhone
+    knows no such leave. Nothing inside the app needs an exception: the event loop's own two sockets are made as a pair, which is
+    none of these, and the reader is reached by a pipe. The log never says where to."""
     if event in WAYS_OUT:
         print(f"Python was kept from the network: {event}", file=sys.stderr, flush=True)
         raise OSError("Nothing in this app reaches the network")
@@ -38,6 +40,9 @@ def no_network(event, _):
 
 # Before the host, the engine or any package is imported
 sys.addaudithook(no_network)
+# Python 3.14's own way to make another interpreter doesn't ask the hook, so there's none: its import fails, as on a Python
+# without it. (Not by the hook: concurrent.futures looks for it at every start)
+sys.modules["_interpreters"] = None
 
 import contextlib, functools, logging, os, platform, queue, types   # noqa: E402
 

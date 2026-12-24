@@ -38,7 +38,7 @@ int inPython(String code) {
 String waysOut(int port, String to) =>
     '''
 def ways_out(port, to):
-    import http.client, socket, urllib.request
+    import http.client, socket, sys, urllib.request
     def tried(way):
         try:
             way()
@@ -53,8 +53,13 @@ def ways_out(port, to):
         lambda: http.client.HTTPConnection("127.0.0.1", port, timeout=5).connect(),
         lambda: urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5),
     ]
+    print("The network is tried on purpose", file=sys.stderr, flush=True)  # scripts/network_log.py: what's between isn't the app's
+    try:
+        came = [tried(way) for way in ways]
+    finally:
+        print("The network was tried on purpose", file=sys.stderr, flush=True)
     with open(to, "w") as f:
-        f.write("\\n".join(map(tried, ways)))
+        f.write("\\n".join(came))
 ways_out($port, ${jsonEncode(to)})
 del ways_out
 ''';

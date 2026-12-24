@@ -32,6 +32,17 @@ WAYS = dict(
     gethostbyaddr=lambda: socket.gethostbyaddr("127.0.0.1"),
     getnameinfo=lambda: socket.getnameinfo(("127.0.0.1", 1), 0),
 )
+def by_its_module():
+    import _interpreters
+    _interpreters.create()
+def by_the_library():
+    import concurrent.interpreters
+    concurrent.interpreters.create()
+def by_a_pool():
+    import concurrent.futures
+    with concurrent.futures.InterpreterPoolExecutor(1) as pool:
+        pool.submit(print).result()
+WAYS.update(interpreter=by_its_module, interpreter_by_the_library=by_the_library, interpreter_by_a_pool=by_a_pool)
 def tries():
     for name, way in WAYS.items():
         try:
@@ -112,6 +123,8 @@ class NoNetwork(unittest.TestCase):
         self.assertEqual(phone.err, [])   # nothing the app does itself is refused
         open(os.path.join(self.home, "go"), "w").close()
         ways = self.ways(phone)
+        self.assertEqual([ways.pop(f"interpreter{by}").split(":")[0] for by in ("", "_by_the_library", "_by_a_pool")],
+                         ["ModuleNotFoundError", "ModuleNotFoundError", "AttributeError"])   # there's no such thing here
         self.assertGreater(len(ways), 10)
         self.assertEqual(ways, dict.fromkeys(ways, REFUSED))
         self.assertFalse(self.came())
@@ -120,7 +133,7 @@ class NoNetwork(unittest.TestCase):
         self.assertEqual(set(said), {f"Python was kept from the network: {way}\n" for way in (
             "urllib.Request", "socket.connect", "socket.sendto", "socket.sendmsg", "socket.bind", "socket.getaddrinfo", "socket.gethostbyname",
             "socket.gethostbyaddr", "socket.getnameinfo")})   # by its kind, and never where to
-        self.assertEqual(len(said), len(ways))
+        self.assertEqual(len(said), len(ways))   # and not one for each start's look for another interpreter
 
     def test_each_way_out_is_open_before_it(self):
         """So that the test above can fail."""
@@ -129,6 +142,22 @@ class NoNetwork(unittest.TestCase):
         ways.pop("gethostbyaddr")
         self.assertEqual(ways, dict.fromkeys(ways, "went"))
         self.assertTrue(self.came())
+
+    def test_another_interpreter_from_c(self):
+        """Python itself ends the process then: it can't be refused in any other way."""
+        phone = self.phone("""
+import os, threading, time
+def later():
+    while not os.path.exists(os.path.join(os.environ["SANGUITY_APP_HOME"], "go")):
+        time.sleep(0.01)
+    import ctypes
+    ctypes.pythonapi.PyInterpreterState_New()
+threading.Thread(target=later, daemon=True).start()
+""")
+        open(os.path.join(self.home, "go"), "w").close()
+        self.assertNotEqual(phone.process.wait(60), 0)
+        phone.end()
+        self.assertEqual(phone.err[0], "Python was kept from the network: cpython.PyInterpreterState_New\n")
 
     def read_a_file(self, phone):
         status, said = phone.ask("POST", "/api/profiles", {"name": "Ada Test"})

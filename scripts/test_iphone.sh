@@ -364,6 +364,8 @@ for said in "$log" $out/*_test*.txt; do
   [ $status = 1 ] || fail "Python doesn't know the phone's time zone, or $said couldn't be searched for that"
 done
 
+python3 -I scripts/network_log.py --tried "$log" $out/*_test*.txt || fail "the app needs the network, which it doesn't get: see the line above"
+
 versions=$(grep -oE 'Python 3\.[0-9.]+, SQLite .*' "$log" | tail -1) || fail "the engine's versions aren't in the log"
 { echo; echo "$versions"; echo; echo "Nothing checks what the iPhone's pictures show: look at them (iphone-run)."; } | tee -a "$summary"
 echo OK
