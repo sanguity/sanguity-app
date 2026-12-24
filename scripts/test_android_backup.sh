@@ -373,5 +373,9 @@ if ! lacks "$log" -iE "$secret"; then
 fi
 if grep -E 'REQUEST_PERMISSIONS|GrantPermissionsActivity' "$log" | grep START; then fail "Android asked whether to allow something"; fi
 no_crash
-lacks "$log" -iwF "$name" || fail "the log has the name"
+# But for Android 9's own line of each file that's saved in Downloads: the person's name is in the export's
+ours=$(mktemp)
+LC_ALL=C grep -avE "MediaScannerReceiver: .*/Download/$export_file\$" "$log" > "$ours"
+lacks "$ours" -iwF "$name" || fail "the log has the name"
+rm "$ours"
 echo OK
