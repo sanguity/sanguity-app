@@ -223,12 +223,9 @@ private=yes
 press '"Show my password"'
 type_pin
 until_so 30 "the password of before the update" says "$password"
-adb shell input keyevent KEYCODE_HOME
-until_so 30 "the app to go behind" behind
-sleep 1
-tap_icon
+back
 on_backups
-lacks "$screen" -iE "$secret" || fail "the password is still there after leaving it"
+lacks "$screen" -iE "$secret" || fail "the password is still there after leaving its page"
 private=
 until_so 60 "the reminders to be set again" all_set
 [ "$(those_set)" = "$reminders_before" ] || fail "other reminders are set once the new version was opened"
@@ -237,7 +234,7 @@ same_counts "after the update"
 echo "- An update from $last_code to $new_code keeps: $(xargs <<<"$before") (records by table), the lab, today's dose, the schedule's line with \"Remind me\", $(wc -l <<<"$reminders_before") reminders (also before it's opened), the backups' password and day, and the lock asks" | tee -a "$summary"
 
 step "The older version over the newer"
-said=$(limit=300 adb install -r "$work/last.apk" 2>&1) && fail "Android put the older version over the newer"
+said=$(limit=300 adb install --no-incremental -r "$work/last.apk" 2>&1) && fail "Android put the older version over the newer"
 echo "$said"
 grep -q INSTALL_FAILED_VERSION_DOWNGRADE <<<"$said" || fail "Android refused it for another reason"
 [ "$(code)" = "$new_code" ] || fail "the phone says the version code is $(code)"
@@ -258,8 +255,9 @@ echo "Still set: $(ahead)"
 adb shell cmd statusbar expand-notifications
 sleep 2
 picture after-a-month
-until_so 60 "the reminder to save a backup" tap '"Sanguity: it.{1,6}s time to save a backup'
-until_so 90 "Android to ask for the PIN" asks_pin
+# (where Android shows the two as one, the first tap only opens that)
+backup_tapped() { asks_pin || { tap '"Sanguity: it.{1,6}s time to save a backup' && sleep 2; return 1; }; }
+until_so 120 "a tap on the reminder to save a backup to open the app, locked" backup_tapped
 type_pin
 on_backups
 until_so 30 "the page to ask for a backup" says "There are new records since your last backup."
