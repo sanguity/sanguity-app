@@ -19,6 +19,11 @@ their key isn't there. It alone makes a key, keeps one, or has a backup brought 
 `lib/backup.dart` makes a backup: one file, saved where the person wants it, that opens on its own, or only with a password
 if they add one. It says at its top when a backup counts as saved, and how long the password is on the screen's side.
 
+On Android, a person's files are to be read in a process of its own that Android walls off from the records, the key and the
+network, a new one for each job (`android/app/src/main/kotlin/com/sanguity/app/Reader.kt`). The engine's Python asks for it
+(`python/phone_host/android_reader.py`), and `python/reader_start.py` is where it starts. Its Python lies loose in the app's
+package, put there by the build (`scripts/pack_reader.py`), and it goes by the phone's time zone as well.
+
 `lib/look.dart` has the look: every colour, size of text and corner. `lib/screens/frame.dart` is what's around the records:
 whose they are, and the five tabs. `uv run scripts/make_look.py` makes the icons, the launcher's too, from `assets/icons/`.
 
@@ -43,11 +48,11 @@ So three things guard the records:
 Android 9 and up, iOS 15 and up. The Android app people install has no internet permission, only the two for the phone's
 lock, one to show reminders, which Android 13 and up asks about once the first is turned on, and one to hear of a restart and
 set them again. It keeps its data out of Android's backups and its transfers to a new phone; `scripts/check_apk.sh <apk>` checks
-all of that.
+all of that, and that the reader of files is walled off.
 
 ## Building it
 
-You need Flutter 3.50.3, and the Android SDK or, for the iPhone, a Mac with Xcode. From this folder:
+You need Flutter 3.50.3, and the Android SDK with its NDK and CMake or, for the iPhone, a Mac with Xcode. From this folder:
 
 ```bash
 bash scripts/fetch_engine.sh             # the engine, into python/engine/
@@ -76,6 +81,7 @@ Every pull request also builds both apps on GitHub and runs them on a simulated 
 bash scripts/test_android.sh build/app/outputs/flutter-apk/app-x86_64-release.apk
 bash scripts/test_android_backup.sh build/app/outputs/flutter-apk/app-x86_64-release.apk   # sets a PIN, moves the clock
 bash scripts/test_android_reminders.sh build/app/outputs/flutter-apk/app-x86_64-release.apk   # the same, and restarts it
+bash scripts/test_android_reader.sh build/app/outputs/flutter-apk/app-x86_64-release.apk   # or an app bundle
 bash scripts/test_iphone.sh                                                                # on a Mac
 ```
 
@@ -84,6 +90,10 @@ backup through Android's own file sheets, everything wiped and brought back, and
 file cut short is refused as damaged isn't tried on a phone, only in the engine's own tests. The script needs an emulator
 without Google Play. For another Android, 9 for example:
 `gh workflow run check.yml --ref <branch> -f api-level=28`.
+
+`test_android_reader.sh` tries the wall around the reader, from inside it, in the release app: its check is a package of its
+own that Android runs inside the app (`scripts/reader_check/`), so the app has no way in for it. GitHub runs it on the app
+bundle too, installed in several packages as Google Play does. Both scripts run on another Android with the line above.
 
 `test_android_reminders.sh` waits for a real reminder with the app closed, looks at the locked phone, taps the reminder, and
 restarts the phone and updates the app without opening it. On the iPhone only the phone's own side is tried, in `phone_test.dart`:

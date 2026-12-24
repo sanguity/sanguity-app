@@ -23,6 +23,7 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
     private var reminders: ReminderCalls? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Reader.ready(this) // before the engine's Python, which starts with the screen
         super.onCreate(savedInstanceState)
         // No picture of the records in the app switcher. Before Android 13 only FLAG_SECURE does it, and it stops
         // screenshots too

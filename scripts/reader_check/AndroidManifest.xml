@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The check of the walled-off reader, a package of its own that Android runs inside the app (scripts/test_android_reader.sh).
+     So the app that's tried is the one people get, with no way in: Android only allows this to who has the app's signing key -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.sanguity.app.check">
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="36" />
+    <application android:label="Reader check" android:extractNativeLibs="true" />
+    <instrumentation android:name=".ReaderCheck" android:targetPackage="com.sanguity.app" />
+</manifest>

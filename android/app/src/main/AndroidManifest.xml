@@ -37,6 +37,12 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
             </intent-filter>
         </receiver>
+        <!-- Reads a person's files (Reader.kt), walled off by Android: without the app's files, its key or the network -->
+        <service
+            android:name=".ReaderService"
+            android:exported="false"
+            android:isolatedProcess="true"
+            android:process=":reader" />
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />

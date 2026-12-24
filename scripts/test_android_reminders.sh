@@ -24,10 +24,6 @@ none_set() { [ "$(alarms)" = 0 ]; }
 shown() { adb shell dumpsys notification --noredact | { grep -oE "NotificationRecord\(0x[0-9a-f]+: pkg=$app .*tag=[0-9a-f]{16}\b" || true; } | sort -u | wc -l; }
 show() { [ "$(shown)" = "$1" ]; }
 clock_is() { adb shell su 0 date "@$(TZ=$zone date -d "$day $1" +%s)" >/dev/null; }
-in_zone() {
-  adb shell su 0 cmd alarm set-timezone "$1" >/dev/null
-  [ "$(adb shell getprop persist.sys.timezone | tr -d '\r')" = "$1" ] || fail "the phone's time zone isn't $1"
-}
 has_part() { says && grep -qE "$1" "$screen"; }
 # whose <name> <tab>: whose records show, and that this tab is the chosen one, each by itself and whatever is said after it
 whose() {
@@ -46,7 +42,6 @@ begin
 adb shell svc power stayon true
 adb shell settings put system screen_off_timeout 1800000
 adb shell settings put global auto_time 0
-adb shell settings put global auto_time_zone 0
 adb shell "rm -rf /sdcard/Download/*"
 from=$(mktemp)
 sed -nE "s/^ +'([A-Za-z0-9+\/=]+)';?$/\1/p" integration_test/reminders_backup.dart | base64 -d > "$from"

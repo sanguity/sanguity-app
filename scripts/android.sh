@@ -171,6 +171,15 @@ ended() {
   exit 1
 }
 
+# in_zone <zone>: the phone goes there, by its name
+in_zone() {
+  zone_is() { [ "$(adb shell getprop persist.sys.timezone | tr -d '\r')" = "$1" ]; }
+  adb shell settings put global auto_time_zone 0
+  adb shell su 0 cmd alarm set-timezone "$1" >/dev/null || true
+  zone_is "$1" || adb shell su 0 setprop persist.sys.timezone "$1"   # an older Android: for the apps started after it
+  zone_is "$1" || fail "the phone's time zone isn't $1"
+}
+
 no_crash() {
   if grep -iE 'FATAL|AndroidRuntime|Unhandled Exception|ANR in|DEBUG *: .*>>>' "$log" | grep -E "om\.sanguity\.app|flutter *: "; then
     fail "the app crashed: see the lines above"
