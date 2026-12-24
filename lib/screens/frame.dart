@@ -113,6 +113,7 @@ class Frame extends StatelessWidget {
     required this.last,
     required this.profiles,
     this.actions = const [],
+    this.around,
     required this.screen,
   });
   final Place place;
@@ -124,12 +125,17 @@ class Frame extends StatelessWidget {
   /// At the end of the bar at the top: where the search and "+" go once they do something.
   final List<Widget> actions;
 
+  /// What's around all of a person's tabs, and goes with them.
+  final Widget Function(Profile profile, Widget tabs)? around;
+
   /// A tab's own part, for the profile that shows.
   final Widget Function(FrameTab tab, Profile profile) screen;
 
   /// Whose tabs show.
   static Profile whose(List<Profile> profiles, LastProfile last) =>
       profiles.firstWhere((profile) => profile.id == last.id, orElse: () => profiles.first);
+
+  Widget _around(Profile profile, Widget tabs) => around?.call(profile, tabs) ?? tabs;
 
   void _choose(int id) {
     if (id != whose(profiles, last).id) place.endSearch(); // it's the one person's
@@ -161,7 +167,10 @@ class Frame extends StatelessWidget {
                     bucket: place.scrolled,
                     // The key is the person's, for what's kept of a tab as for how far it was scrolled: whatever one
                     // person's tabs hold, or still wait for, is gone once another's show
-                    child: _Tabs(key: PageStorageKey(shown.person), tab: tab, screen: (tab) => screen(tab, shown)),
+                    child: KeyedSubtree(
+                      key: PageStorageKey(shown.person),
+                      child: _around(shown, _Tabs(tab: tab, screen: (tab) => screen(tab, shown))),
+                    ),
                   ),
                 ),
               ],
@@ -191,7 +200,7 @@ class Frame extends StatelessWidget {
 
 /// One tab's part at a time. Each is made when it first shows, and then stays as it was left.
 class _Tabs extends StatefulWidget {
-  const _Tabs({super.key, required this.tab, required this.screen});
+  const _Tabs({required this.tab, required this.screen});
   final FrameTab tab;
   final Widget Function(FrameTab tab) screen;
 

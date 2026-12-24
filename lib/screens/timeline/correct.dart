@@ -8,6 +8,7 @@ import '../../look.dart';
 import '../../lucide.dart';
 import '../../records.dart';
 import '../../when.dart';
+import '../choose.dart';
 import '../frame.dart';
 import '../page.dart';
 
@@ -197,6 +198,7 @@ class _RenameFormState extends _Form<RenameForm> {
       textInputAction: TextInputAction.done,
       textCapitalization: TextCapitalization.sentences,
       autofillHints: null,
+      enableIMEPersonalizedLearning: false, // it's of a person's records
       onChanged: (_) => changed(),
       onSubmitted: (_) => unawaited(_save()),
       decoration: const InputDecoration(labelText: 'New title'),
@@ -231,30 +233,25 @@ class _DateFormState extends _Form<DateForm> {
       ? isoDay(_day)
       : null;
 
-  /// The largest letters that fit Flutter's calendar and clock on a small phone: with larger ones they cut "24" to "2".
-  static Widget _fits(BuildContext _, Widget? child) =>
-      MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3, child: child!);
-
   Future<void> _chooseDay() async {
     final first = DateTime(1900), last = DateTime(2100, 12, 31), now = widget.when.day;
-    final day = await showDatePicker(
-      context: context,
-      initialDate: _day,
-      firstDate: now.isBefore(first) ? now : first,
-      lastDate: now.isAfter(last) ? now : last,
-      builder: _fits,
+    final day = await chooseDay(
+      context,
+      _day,
+      first: now.isBefore(first) ? now : first,
+      last: now.isAfter(last) ? now : last,
     );
     if (day != null && mounted) changed(() => _day = day);
   }
 
   Future<void> _chooseTime() async {
-    final time = await showTimePicker(context: context, initialTime: _time, builder: _fits);
+    final time = await chooseTime(context, _time);
     if (time != null && mounted) changed(() => _time = time);
   }
 
   @override
   Widget build(BuildContext context) => sheet(_dateSaid(widget.when), [
-    _Choice('Day', MaterialLocalizations.of(context).formatShortDate(_day), _saving ? null : _chooseDay),
+    _Choice('Day', MaterialLocalizations.of(context).formatFullDate(_day), _saving ? null : _chooseDay),
     if (widget.when.hasTime) _Choice('Time', _time.format(context), _saving ? null : _chooseTime),
   ]);
 }

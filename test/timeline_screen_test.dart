@@ -32,6 +32,7 @@ void main() {
     testWidgets("only what isn't shown in this version: that's said", (tester) async {
       await openTimeline(tester, FakeRecords({'timeline': 'later.list'}));
       expect(find.textContaining('not shown in this version'), findsOneWidget);
+      expect([there('Nothing to show here yet'), there('No records yet')], [true, false]);
     });
 
     testWidgets("rows by month in the engine's order, with its words; what isn't shown is said once, at the end", (
@@ -159,6 +160,25 @@ void main() {
       expect(first.top - last.top, lessThan(90));
       await tester.scrollUntilVisible(find.text('Visit 240'), 500, scrollable: list(), maxScrolls: 300);
       expect(find.byType(CircularProgressIndicator), findsNothing);
+    });
+
+    testWidgets('one that is overtaken by the list read again comes all the same', (tester) async {
+      final records = many(), after = Uri.decodeFull(recorded['many.list.2']!['asked'] as String).split('phone/').last;
+      records.holds[after] = Completer();
+      await openTimeline(tester, records);
+      final at = tester.state<ScrollableState>(list()).position;
+      for (var i = 0; i < 20; i++) {
+        at.jumpTo(at.maxScrollExtent); // which is only known once it's near
+        await tester.pump();
+      }
+      expect(records.times('GET $after'), 1);
+      await appIs(AppLifecycleState.paused);
+      await appIs(AppLifecycleState.resumed);
+      await tester.moves();
+      final first = records.holds.remove(after)!;
+      first.complete();
+      await tester.pumpAndSettle(); // which a spinner that stays never does
+      expect([find.byType(CircularProgressIndicator).evaluate(), records.times('GET $after')], [isEmpty, 2]);
     });
 
     testWidgets('one that fails says so at the end, and is asked for again there', (tester) async {
@@ -336,7 +356,11 @@ void main() {
     for (final (name, records, last) in [
       ('the list', bens, 'Phone visit'),
       ('no records', () => FakeRecords({'timeline': 'none.list'}), 'No records yet'),
-      ('only what this version has no screen for', () => FakeRecords({'timeline': 'later.list'}), 'No records yet'),
+      (
+        'only what this version has no screen for',
+        () => FakeRecords({'timeline': 'later.list'}),
+        'Nothing to show here yet',
+      ),
       ('a fault', () => FakeRecords({}), 'Try again'),
     ]) {
       everyoneCanUse(

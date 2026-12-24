@@ -27,7 +27,7 @@ class Sent {
   bool get done => said == null;
 }
 
-/// What's said on the list, as the page it's about is closed.
+/// What's said over the tab, as the page it's about is closed.
 class ListNote {
   ListNote(this.said, {this.event, this.undo});
   final String said;
@@ -50,7 +50,7 @@ class Corrections extends ChangeNotifier {
   final Records _records;
   final void Function() _changed;
 
-  /// Until the person leaves the list.
+  /// Until the person leaves the tab.
   final notes = <ListNote>[];
 
   final _lost = <int, ({String what, _IsDone isDone, Set<int> before})>{}; // by the record; nobody knows if it's saved
@@ -95,14 +95,22 @@ class Corrections extends ChangeNotifier {
     shows,
   );
 
-  /// Once it's hidden there's a note, with its Undo.
-  Future<Sent?> hide(RecordWords it, Future<void> Function() shows) async {
-    final sent = await _send(it, 'hide', () => _records.hide(it.id), (now, _) => now == null, shows);
-    if (sent == null || !sent.done) return sent;
-    final undo = sent.undo;
-    _note(undo == null ? ListNote(goneSaid) : ListNote('Hidden: “${it.title}”', event: it.id, undo: undo));
-    return sent;
-  }
+  /// Once it's hidden there's a note, with its Undo. [close] closes the page it's from, before anything is read again: the
+  /// record isn't there to be read any more.
+  Future<Sent?> hide(RecordWords it, Future<void> Function() shows, {required void Function() close}) => _ask(
+    it.id,
+    'hide',
+    _editsOf(it),
+    () => _records.hide(it.id),
+    (now, _) => now == null,
+    shows,
+    done: (undo) {
+      // Without [undo], as that answer got lost, it can only be brought back from a list of what was put right. This version
+      // has none yet; the way there goes into this note
+      notes.add(ListNote('Hidden: “${it.title}”', event: it.id, undo: undo));
+      close();
+    },
+  );
 
   /// Brings back what [note] says is hidden.
   Future<void> unhide(ListNote note) async {
@@ -131,7 +139,7 @@ class Corrections extends ChangeNotifier {
     _tell();
   }
 
-  /// The person left the list.
+  /// The person left the tab.
   void left() {
     if (notes.isEmpty) return;
     notes.clear();
@@ -160,23 +168,29 @@ class Corrections extends ChangeNotifier {
     Set<int> before,
     Future<int?> Function() ask,
     _IsDone isDone,
-    Future<void> Function() shows,
-  ) async {
+    Future<void> Function() shows, {
+    void Function(int? undo)? done,
+  }) async {
     if (!takes) return null;
     _busy = true;
     _tell();
-    final sent = await _sendOnce(event, what, before, ask, isDone);
-    if (_disposed) return sent; // the person's records are gone from the screen
-    _changed(); // also after a no: then what was shown wasn't what's there
-    await shows();
-    _busy = false;
-    if (_disposed) return sent;
-    _held = Timer(_justNow, () {
-      _held = null;
-      _tell();
-    });
-    _tell();
-    return sent;
+    try {
+      final sent = await _sendOnce(event, what, before, ask, isDone);
+      if (_disposed) return sent; // the person's records are gone from the screen
+      if (sent.done) done?.call(sent.undo);
+      _changed(); // also after a no: then what was shown wasn't what's there
+      await shows();
+      return sent;
+    } finally {
+      _busy = false;
+      if (!_disposed) {
+        _held = Timer(_justNow, () {
+          _held = null;
+          _tell();
+        });
+        _tell();
+      }
+    }
   }
 
   Future<Sent> _sendOnce(int event, String what, Set<int> before, Future<int?> Function() ask, _IsDone isDone) async {
@@ -225,6 +239,3 @@ class Corrections extends ChangeNotifier {
     super.dispose();
   }
 }
-
-/// As the engine says of a record that isn't there.
-const goneSaid = "That record isn't here any more.";

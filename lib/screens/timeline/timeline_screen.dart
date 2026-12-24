@@ -2,20 +2,17 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../corrections.dart';
-import '../../day_watch.dart';
-import '../../engine/engine.dart';
+import '../../changes.dart';
 import '../../icon.dart';
 import '../../lock/lock.dart';
 import '../../look.dart';
 import '../../lucide.dart';
-import '../../opening.dart' show Profile;
 import '../../records.dart';
-import '../../shown.dart';
 import '../frame.dart';
 import '../page.dart';
+import '../records_around.dart';
 import 'card.dart';
-import 'record_page.dart';
+import 'shown_list.dart';
 
 /// How long nothing is typed before it's searched for.
 const _pause = Duration(milliseconds: 300);
@@ -45,30 +42,18 @@ class SearchButton extends StatelessWidget {
 
 /// The Timeline tab: everything by month, newest first, and the search over it.
 class TimelineScreen extends StatefulWidget {
-  const TimelineScreen({
-    super.key,
-    required this.engine,
-    required this.profile,
-    required this.place,
-    required this.lock,
-    required this.watch,
-  });
-  final Engine engine;
-  final Profile profile;
+  const TimelineScreen({super.key, required this.place, required this.lock, required this.changes});
   final Place place;
   final Lock lock;
-
-  /// Told too when a record was put right, so that whatever shows it asks again.
-  final DayWatch watch;
+  final Changes changes;
 
   @override
   State<TimelineScreen> createState() => _TimelineScreenState();
 }
 
 class _TimelineScreenState extends State<TimelineScreen> {
-  late final Records _records;
+  late final RecordsAroundState _around;
   late final ShownList _all, _found;
-  late final Corrections _corrections;
 
   final _words = TextEditingController(), _field = FocusNode();
   late bool _searches = widget.place.searches;
@@ -77,23 +62,21 @@ class _TimelineScreenState extends State<TimelineScreen> {
   @override
   void initState() {
     super.initState();
-    _records = Records(widget.engine, widget.profile.id);
-    _all = ShownList(widget.lock, _records);
-    _found = ShownList(widget.lock, _records);
-    _corrections = Corrections(_records, widget.watch.changed);
-    widget.watch.addListener(_again);
+    _around = RecordsAround.of(context);
+    _all = ShownList(widget.lock, _around.records);
+    _found = ShownList(widget.lock, _around.records);
+    widget.changes.addListener(_again);
     widget.place.addListener(_moved);
     unawaited(_all.again());
   }
 
   @override
   void dispose() {
-    widget.watch.removeListener(_again);
+    widget.changes.removeListener(_again);
     widget.place.removeListener(_moved);
     _soon?.cancel();
     _all.dispose();
     _found.dispose();
-    _corrections.dispose();
     _words.dispose();
     _field.dispose();
     super.dispose();
@@ -105,7 +88,6 @@ class _TimelineScreenState extends State<TimelineScreen> {
   }
 
   void _moved() {
-    if (widget.place.tab != FrameTab.timeline) _corrections.left();
     final searches = widget.place.searches;
     if (searches && widget.place.tab == FrameTab.timeline) _field.requestFocus();
     if (searches == _searches) return;
@@ -132,20 +114,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
     });
   }
 
-  void _open(RecordRow row) => unawaited(
-    RecordPage.push(
-      context,
-      profile: widget.profile,
-      page: (profile) => OneRecordPage(
-        profile: profile,
-        row: row,
-        records: _records,
-        corrections: _corrections,
-        lock: widget.lock,
-        watch: widget.watch,
-      ),
-    ),
-  );
+  void _open(RecordRow row) => _around.open(context, id: row.id, title: row.title);
 
   void _everything() {
     widget.place.endSearch();
@@ -155,18 +124,10 @@ class _TimelineScreenState extends State<TimelineScreen> {
   @override
   Widget build(BuildContext context) => Named(
     FrameTab.timeline.said,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: IndexedStack(
-            index: _searches ? 1 : 0,
-            sizing: StackFit.expand,
-            children: [_browse(), if (_searches) _search()],
-          ),
-        ),
-        _Notes(_corrections),
-      ],
+    child: IndexedStack(
+      index: _searches ? 1 : 0,
+      sizing: StackFit.expand,
+      children: [_browse(), if (_searches) _search()],
     ),
   );
 
@@ -296,7 +257,7 @@ class _List extends StatefulWidget {
   /// In the place of a list with nothing in it.
   final List<Widget> none;
 
-  /// Whether the end says that there are records this version has no screen for.
+  /// Whether it's said that there are records this version has no screen for.
   final bool saysLater;
 
   @override
@@ -335,7 +296,9 @@ class _ListState extends State<_List> {
         ? const Text("Some records are saved, but not shown in this version. They're in every backup.")
         : null;
     return switch ((list.now, list.broken)) {
-      (final now?, _) when now.months.isEmpty => PageBody(children: [...widget.none, ?later]),
+      (final now?, _) when now.months.isEmpty => PageBody(
+        children: later == null ? widget.none : [const Heading('Nothing to show here yet'), later],
+      ),
       (final now?, _) => LongPage(
         controller: _scroll,
         parts: [
@@ -445,50 +408,4 @@ class _Row extends StatelessWidget {
       ),
     );
   }
-}
-
-/// What was hidden, each with its Undo, over the foot of the list until the person leaves it.
-class _Notes extends StatelessWidget {
-  const _Notes(this.corrections);
-  final Corrections corrections;
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: corrections,
-    builder: (context, _) {
-      if (corrections.notes.isEmpty) return const SizedBox.shrink();
-      final look = Look.of(context);
-      return DecoratedBox(
-        decoration: BoxDecoration(
-          color: look.raised,
-          border: Border(top: BorderSide(color: look.ring)),
-        ),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .35),
-          child: SingleChildScrollView(
-            reverse: true, // the last one first
-            padding: const EdgeInsets.fromLTRB(Look.edge, 10, 8, 4),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final note in corrections.notes) ...[
-                  Said(note.said),
-                  if (note.wrong case final wrong?) Said(wrong),
-                  Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: note.undo == null
-                        ? TextButton(onPressed: () => corrections.close(note), child: const Text('OK'))
-                        : TextButton(
-                            onPressed: corrections.takes ? () => unawaited(corrections.unhide(note)) : null,
-                            child: const Text('Undo'),
-                          ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      );
-    },
-  );
 }

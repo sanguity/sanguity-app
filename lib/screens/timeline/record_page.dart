@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../changes.dart';
 import '../../corrections.dart';
-import '../../day_watch.dart';
 import '../../icon.dart';
 import '../../lock/lock.dart';
 import '../../look.dart';
@@ -22,20 +22,23 @@ class OneRecordPage extends StatefulWidget {
   const OneRecordPage({
     super.key,
     required this.profile,
-    required this.row,
+    required this.id,
+    required this.title,
     required this.records,
     required this.corrections,
     required this.lock,
-    required this.watch,
+    required this.changes,
   });
   final Profile profile;
 
-  /// As the list had it: its title shows until the record is there.
-  final RecordRow row;
+  final int id;
+
+  /// As it was where it's opened from: it shows until the record is there.
+  final String title;
   final Records records;
   final Corrections corrections;
   final Lock lock;
-  final DayWatch watch;
+  final Changes changes;
 
   @override
   State<OneRecordPage> createState() => _OneRecordPageState();
@@ -44,7 +47,7 @@ class OneRecordPage extends StatefulWidget {
 class _OneRecordPageState extends State<OneRecordPage> {
   late final Shown<RecordWords> _record;
   final _scroll = ScrollController();
-  late String _title = widget.row.title;
+  late String _title = widget.title;
 
   /// Why the last correction wasn't saved.
   String? _wrong;
@@ -60,15 +63,15 @@ class _OneRecordPageState extends State<OneRecordPage> {
   @override
   void initState() {
     super.initState();
-    _record = Shown(widget.lock, () => widget.records.one(widget.row.id));
-    widget.watch.addListener(_again);
+    _record = Shown(widget.lock, () => widget.records.one(widget.id));
+    widget.changes.addListener(_again);
     _record.addListener(_read);
     unawaited(_record.again());
   }
 
   @override
   void dispose() {
-    widget.watch.removeListener(_again);
+    widget.changes.removeListener(_again);
     _record.dispose();
     _scroll.dispose();
     super.dispose();
@@ -79,7 +82,7 @@ class _OneRecordPageState extends State<OneRecordPage> {
 
   bool get _isHere => mounted && (ModalRoute.of(context)?.isActive ?? false);
 
-  /// Sends one, and shows what came of it here, or on the list if this page is closed by then.
+  /// Sends one, and shows what came of it here, or over the tab if this page is closed by then.
   Future<Sent?> _send(Future<Sent?> Function() what, {bool Function()? saysItself}) async {
     if (_wrong != null) setState(() => _wrong = null);
     final sent = await what();
@@ -124,12 +127,15 @@ class _OneRecordPageState extends State<OneRecordPage> {
           ),
         );
       case Correction.hide:
-        final sent = await _send(() => _corrections.hide(it, _shows));
-        if ((sent?.done ?? false) && _isHere) _leave();
+        await _send(() => _corrections.hide(it, _shows, close: _close));
     }
   }
 
-  void _leave() {
+  /// As it is: it isn't read again meanwhile.
+  void _close() {
+    if (!mounted) return;
+    widget.changes.removeListener(_again);
+    if (!_isHere) return;
     final page = ModalRoute.of(context);
     Navigator.of(context)
       ..popUntil((route) => route == page)

@@ -113,6 +113,37 @@ void main() {
       expect(find.textContaining("This record is longer than what's shown here."), findsOneWidget);
     });
 
+    testWidgets('a result in words as long as that comes a part at a time too, its flag first', (tester) async {
+      recorded['words'] = {
+        'status': 200,
+        'answer': {
+          ...answered('clinic.record.$draw'),
+          'lines': [
+            {
+              'label': 'Report',
+              'said': 'No growth after two days. ' * 3700,
+              'flag': 'flagged',
+              'flag_said': 'Flagged',
+              'range_said': null,
+              'place': null,
+            },
+            {'label': 'Source', 'said': 'the end'},
+          ],
+        },
+      };
+      await openTimeline(tester, clinic()..shows['records/$draw'] = 'words');
+      await tester.open('4 lab results');
+      final drawn = tester.renderObjectList<RenderParagraph>(onPage(find.byType(RichText)));
+      expect(drawn.fold(0, (sum, text) => sum + text.text.toPlainText().length), lessThan(8000));
+      expect(there('Flagged'), isTrue);
+      final page = tester.state<ScrollableState>(onPage(find.byType(Scrollable)).last).position;
+      for (var i = 0; i < 400 && page.pixels != page.maxScrollExtent; i++) {
+        page.jumpTo(page.maxScrollExtent);
+        await tester.pump();
+      }
+      expect(there('the end'), isTrue);
+    });
+
     testWidgets("gone meanwhile: the engine's words, and nothing of it", (tester) async {
       await openTimeline(tester, clinic()..shows['records/$visit'] = 'clinic.record.hidden');
       await tester.open('Office visit');
@@ -142,7 +173,8 @@ void main() {
       await tester.open('Office visit');
       await tester.correct('Rename');
       expect(there(onlyHere), isTrue);
-      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'Office visit');
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect([field.controller!.text, field.enableIMEPersonalizedLearning], ['Office visit', false]);
       await tester.enterText(find.byType(TextField), 'Yearly check-up');
       await tester.tapOn(save());
       expect(
@@ -355,8 +387,9 @@ void main() {
       await openTimeline(tester, records);
       await tester.open('Office visit');
       await tester.correct('Change the day or time');
-      expect([there(onlyHere), there('9:00 AM')], [true, true]);
+      expect([there(onlyHere), there('Monday, March 2, 2026'), there('9:00 AM')], everyElement(isTrue));
       await pick(tester, '5');
+      expect(there('Thursday, March 5, 2026'), isTrue);
       await tester.tapOn(save());
       expect(records.changes, FakeRecords.just('POST edits', {'event': visit, 'action': 'date', 't': '2026-03-05'}));
       expect(there('From Mar 2, 2026, 9:00 AM to Jun 5, 2026, 9:00 AM'), isTrue);
@@ -426,6 +459,21 @@ void main() {
       expect([there('Office visit'), there('Undo')], [true, false]);
     });
 
+    testWidgets('while the page closes it stays as it was: nothing says that the record is gone', (tester) async {
+      final records = clinic()
+        ..then('clinic.hide', {'records/$visit': 'clinic.record.hidden', 'timeline': 'clinic.list.hidden'});
+      await openTimeline(tester, records);
+      await tester.open('Office visit');
+      await tester.tapOn(find.byTooltip('Correct this record'));
+      await tester.tap(find.text('Hide'));
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(there("That record isn't here any more."), isFalse, reason: 'frame $i');
+      }
+      await tester.pumpAndSettle();
+      expect([find.byType(RecordPage).evaluate(), there('Hidden: “Office visit”')], [isEmpty, true]);
+    });
+
     testWidgets('its Undo stands over another page, and goes once the tab is left', (tester) async {
       await hidden(tester);
       await tester.open('After-visit letter');
@@ -456,7 +504,10 @@ void main() {
       await tester.correct('Hide');
       expect([records.changes.length, find.byType(RecordPage).evaluate()], [1, isEmpty]);
       expect(there('Office visit'), isFalse);
-      expect([there("That record isn't here any more."), there('Undo')], [true, false]);
+      expect([there('Hidden: “Office visit”'), there('Undo')], [true, false]); // its number was in that answer
+      expect(there("That record isn't here any more."), isFalse);
+      await tester.tapOn(find.text('OK'));
+      expect(there('Hidden: “Office visit”'), isFalse);
     });
 
     testWidgets("an Undo whose answer got lost: it stays while it's still hidden", (tester) async {
@@ -682,17 +733,76 @@ void main() {
         await tester.correct('Change the day or time');
       },
     );
-    testWidgets("the calendar's and the clock's letters are no larger than fit there", (tester) async {
+    testWidgets("with large letters the day is typed, as large as asked for; the clock's are no larger than fit", (
+      tester,
+    ) async {
       smallPhone(tester, text: 2);
-      await openTimeline(tester, clinic());
+      final records = clinic()..then('clinic.date', {'records/$visit': 'clinic.moved'});
+      await openTimeline(tester, records);
       await tester.open('Office visit');
       await tester.correct('Change the day or time');
       double scale(Finder of) => MediaQuery.textScalerOf(tester.element(of)).scale(10);
-      await tester.tapOn(find.text('Day'));
-      expect(scale(find.text('24')), 13);
-      await tester.tapOn(find.text('Cancel').last);
       await tester.tapOn(find.text('Time'));
       expect(scale(find.text('AM')), 13);
+      await tester.tapOn(find.text('Cancel').last);
+      await tester.tapOn(find.text('Day'));
+      expect([find.byType(CalendarDatePicker).evaluate(), scale(find.byType(TextField))], [isEmpty, 20]);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '03/05/2026');
+      expect(find.text('OK').hitTestable(), findsOneWidget);
+      await tester.tap(find.text('OK'));
+      tester.view.viewInsets = FakeViewPadding.zero;
+      await tester.pumpAndSettle();
+      expect(there('Thursday, March 5, 2026'), isTrue);
+      await tester.tapOn(save());
+      expect((records.changes.single.$2 as Map)['t'], '2026-03-05');
+    });
+
+    for (final keyboard in [0.0, 260.0, 300.0]) {
+      everyoneCanUse(
+        'the search over a hidden one with a long title, keyboard of $keyboard',
+        last: 'Undo',
+        show: (tester) async {
+          recorded['titled'] = {
+            'status': 200,
+            'answer': {
+              ...answered('clinic.record.$visit'),
+              'title': 'Comprehensive annual wellness visit with Dr. Ana Pérez at Riverbend Clinic',
+            },
+          };
+          final records = clinic()
+            ..shows['records/$visit'] = 'titled'
+            ..then('clinic.hide', {'timeline': 'clinic.list.hidden'});
+          await openTimeline(tester, records);
+          await tester.open('Office visit');
+          await tester.correct('Hide');
+          await tester.later();
+          await tester.tapOn(find.byTooltip('Search'));
+          tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
+          await tester.pumpAndSettle();
+          await tester.search('iron');
+          expect(find.byType(TextField).hitTestable(), findsOneWidget);
+          expect(tester.getSize(find.byType(CustomScrollView).last).height, greaterThan(48));
+        },
+      );
+    }
+
+    testWidgets('where nearly nothing is left over the keyboard, that is the field', (tester) async {
+      await openTimeline(tester, clinic()..then('clinic.hide', {'timeline': 'clinic.list.hidden'}));
+      await tester.open('Office visit');
+      await tester.correct('Hide');
+      await tester.later();
+      await tester.tapOn(find.byTooltip('Search'));
+      tester.view.viewInsets = FakeViewPadding(
+        bottom: tester.view.physicalSize.height - 160 * tester.view.devicePixelRatio,
+      );
+      await tester.pumpAndSettle();
+      expect([tester.takeException(), there('Undo')], [null, false]);
+      expect(find.byType(TextField).hitTestable(), findsOneWidget);
+      tester.view.viewInsets = FakeViewPadding.zero;
+      await tester.pumpAndSettle();
+      expect(there('Undo'), isTrue);
     });
     everyoneCanUse(
       'hidden',

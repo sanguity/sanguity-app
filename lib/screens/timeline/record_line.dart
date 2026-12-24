@@ -38,7 +38,20 @@ List<Widget> linesOf(List<Line> lines) {
 
 Iterable<Widget> _rowsOf(Line line) sync* {
   if (line.result case final result?) {
-    yield _ResultRow(line, result);
+    final parts = _inParts(line.said);
+    if (parts.length == 1) {
+      yield _ResultRow(line, result, line.said);
+      return;
+    }
+    yield _ResultRow(line, result, null); // its flag stands before a long text, not at its end
+    for (final (index, part) in parts.indexed) {
+      yield Builder(
+        builder: (context) => Padding(
+          padding: EdgeInsets.fromLTRB(Look.edge, 0, Look.edge, index == parts.length - 1 ? 8 : 0),
+          child: Text(part),
+        ),
+      );
+    }
     return;
   }
   final parts = line.date == null ? _inParts(line.said) : [line.said];
@@ -97,9 +110,12 @@ class _Words extends StatelessWidget {
 
 /// A lab result: its value, its flag in words, its range, and where in that it lies.
 class _ResultRow extends StatelessWidget {
-  const _ResultRow(this.line, this.result);
+  const _ResultRow(this.line, this.result, this.said);
   final Line line;
   final Result result;
+
+  /// Its value; null: it's too long for here, and follows.
+  final String? said;
 
   @override
   Widget build(BuildContext context) {
@@ -116,7 +132,7 @@ class _ResultRow extends StatelessWidget {
               spacing: 12,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Text(line.said, style: look.value),
+                if (said case final said?) Text(said, style: look.value),
                 if (result.flag case final flag?)
                   Row(
                     mainAxisSize: MainAxisSize.min,

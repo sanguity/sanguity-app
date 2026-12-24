@@ -96,6 +96,22 @@ void main() {
       await openTimeline(tester, clinic());
       await tester.search('nothing has this');
     },
+    'search-hidden': (tester) async {
+      recorded['titled'] = {
+        'status': 200,
+        'answer': {
+          ...answered('clinic.record.$office'),
+          'title': 'Comprehensive annual wellness visit with Dr. Ana Pérez at Riverbend Clinic',
+        },
+      };
+      final records = clinic()
+        ..shows['records/$office'] = 'titled'
+        ..then('clinic.hide', {'timeline': 'clinic.list.hidden'});
+      await record(tester, records, 'Office visit', ['...', 'Hide']);
+      await tester.search('iron');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 2 * 260); // the keyboard, which isn't drawn
+      await tester.pumpAndSettle();
+    },
     'record': (tester) => record(tester, bens(), 'Office visit'),
     'record-labs': (tester) async {
       await record(tester, bens(), '5 lab results');
