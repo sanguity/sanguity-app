@@ -5,9 +5,11 @@
 # inside the app or its jobs (scripts/reader_check/). And unless its list of licences has all that's in it, it's made for
 # Android 16 or later, as Google Play asks, and what's inside is as scripts/check_inside.py says: libraries for memory pages of
 # 16 KB, no address of another machine, no test, no record, and no more megabytes than scripts/app_sizes.txt allows.
-# Usage: bash scripts/check_apk.sh <apk>     (needs python3; aapt2 comes from $AAPT2, the PATH or the newest Android build tools)
+# Usage: bash scripts/check_apk.sh <apk> [--main-part]     (--main-part: of the parts a bundle comes to a phone in, the one
+# without the libraries. It needs python3; aapt2 comes from $AAPT2, the PATH or the newest Android build tools)
 set -euo pipefail
-apk=${1:?Usage: $0 <apk>}
+apk=${1:?Usage: $0 <apk> [--main-part]}
+[[ ${2:-} =~ ^(--main-part)?$ && $# -le 2 ]] || { echo "Usage: $0 <apk> [--main-part]" >&2; exit 2; }
 # The phone's own lock, by its new name and its old one, and word of a restart, to set the reminders again: Android asks the
 # person nothing for these. It asks them for the notifications. The last AndroidX adds; only the app itself can use it
 allowed=$(sort <<'NAMES'
@@ -92,7 +94,7 @@ else
 fi
 python3 -I "$(dirname "$0")/pack_reader.py" --check "$apk" || bad=1
 python3 -I "$(dirname "$0")/licences.py" --check "$apk" || bad=1
-python3 -I "$(dirname "$0")/check_inside.py" "$apk" || bad=1
+python3 -I "$(dirname "$0")/check_inside.py" "$apk" ${2:+"$2"} || bad=1
 if grep -qE '^ *E: instrumentation' <<<"$manifest" || [[ $manifest =~ :(debuggable|testOnly|shell)\(0x[0-9a-f]+\)=$true_ ]]; then
   echo "  FAIL: the manifest lets another program run inside the app, or look into it"; bad=1
 fi

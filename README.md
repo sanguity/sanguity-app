@@ -169,7 +169,7 @@ backup through Android's own file sheets, everything wiped and brought back, and
 file cut short is refused as damaged isn't tried on a phone, only in the engine's own tests. `test_android.sh` also sends
 the app files from another one (`scripts/sender/`). Both need an emulator without Google Play. For another Android, 9 for
 example:
-`gh workflow run check.yml --ref <branch> -f api-level=28`.
+`gh workflow run check.yml --ref <branch> -f api-level=28`. With `-f only='the one with 16 KB pages'` only that phone runs.
 
 Both phones add the engine's own made-up samples and ten years of made-up records (`integration_test/add_test.dart`): each
 review has to be the one a computer gave in the same run. What it took is in the run's summary.
