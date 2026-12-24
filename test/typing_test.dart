@@ -23,8 +23,15 @@ void main() {
         ),
       ),
     );
-    await tester.typeIn(find.byType(TextField), 'some words');
+    final said = <String?>[], prints = debugPrint;
+    debugPrint = (line, {wrapWidth}) => said.add(line);
+    try {
+      await tester.typeIn(find.byType(TextField), 'some words');
+    } finally {
+      debugPrint = prints;
+    }
     expect([field.text, lost], ['some words', 3]);
+    expect(said, ['typed again, try 2', 'typed again, try 3']); // not what
   });
 
   testWidgets('one that never lands fails, without what was typed', (tester) async {

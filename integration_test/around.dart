@@ -132,8 +132,9 @@ extension OnThePhone on WidgetTester {
     await pump();
   }
 
-  /// Types it into the field, and again where it didn't land: a simulated phone's own keyboard can put back what was there
-  /// before. Then it has stayed for a second. It never says what it typed.
+  /// Types it into the field, and again if it isn't there or doesn't stay for a second. On a simulated iPhone a field once
+  /// didn't have what was typed; its own keyboard is the likely cause, but nobody has shown that. So each repeat is said, as
+  /// it could also be the app's fault, but never what was typed.
   Future<void> typeIn(Finder field, String text) async {
     await shown(field);
     bool has() =>
@@ -142,6 +143,7 @@ extension OnThePhone on WidgetTester {
             .text ==
         text;
     for (var tries = 0; tries < 5; tries++) {
+      if (tries > 0) debugPrint('typed again, try ${tries + 1}');
       await enterText(field, text);
       var still = 0;
       while (still < 10 && has()) {
