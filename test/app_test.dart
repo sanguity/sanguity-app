@@ -187,6 +187,12 @@ void main() {
         ..writeAsStringSync('Ben');
     });
 
+    /// The app, and then a file as the phone's picker leaves it there: a screen that starts deletes what it finds.
+    Future<void> openWithOne(WidgetTester tester) async {
+      await open(tester, folder: folder);
+      copy.writeAsStringSync('Ben');
+    }
+
     Future<void> back(WidgetTester tester) async {
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
@@ -220,10 +226,32 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('a new screen where the process was kept: it stays, as the engine may be reading it', (tester) async {
+    testWidgets('a new screen where the process was kept: gone too. The engine may be reading it for an earlier screen: '
+        'that restore ends as it would or is refused, and the records here stay as they were', (tester) async {
       await open(tester, folder: folder);
-      expect([find.text('I have a backup').evaluate().length, copy.existsSync()], [1, true]);
+      expect([find.text('I have a backup').evaluate().length, copy.existsSync()], [1, false]);
     });
+
+    for (final (what, noMe, stands) in [
+      ('Welcome, with nobody left', null, find.text('I have a backup')),
+      (
+        "records that couldn't open",
+        (409, {'detail': 'They are damaged.', 'damaged': true}),
+        find.byType(CouldntOpenScreen),
+      ),
+    ]) {
+      testWidgets('a new screen on an engine that is still open, back to $what: gone', (tester) async {
+        world
+          ..data = Kept(key, noMe == null ? [] : ['Ben'])
+          ..keys = KeyThere([key])
+          ..noMe = noMe;
+        await openWithOne(tester);
+        expect([stands.evaluate().length, copy.existsSync()], [1, true]);
+        await tester.pumpWidget(const SizedBox());
+        await open(tester, folder: folder);
+        expect([stands.evaluate().length, copy.existsSync()], [1, false]);
+      });
+    }
 
     testWidgets('a new screen with the records open: it is gone, as no restore reads it then', (tester) async {
       world
@@ -290,7 +318,7 @@ void main() {
             newProcess: newProcess,
           ),
         );
-        expect([its.parent.existsSync(), beside.existsSync(), copy.existsSync()], [false, true, !newProcess]);
+        expect([its.parent.existsSync(), beside.existsSync()], [false, true]);
         await tester.pump();
         expect(there, [false]);
         await tester.pumpWidget(const SizedBox());
@@ -306,7 +334,7 @@ void main() {
 
     testWidgets('refused, and Back: it is there until then, and gone after', (tester) async {
       world.foreign = true;
-      await open(tester, folder: folder);
+      await openWithOne(tester);
       await tap(tester, 'I have a backup');
       expect([find.text('Choose another file').evaluate().length, copy.existsSync()], [1, true]);
       await back(tester);
@@ -317,14 +345,14 @@ void main() {
       tester,
     ) async {
       world.picks = false;
-      await open(tester, folder: folder);
+      await openWithOne(tester);
       await tap(tester, 'I have a backup');
       expect([find.byType(RestoreScreen).evaluate(), copy.existsSync()], [isEmpty, true]);
     });
 
     testWidgets('its password is not typed after all: gone', (tester) async {
       world.filePassword = 'right';
-      await open(tester, folder: folder);
+      await openWithOne(tester);
       await tap(tester, 'I have a backup');
       expect(copy.existsSync(), isTrue);
       await back(tester);
@@ -334,7 +362,7 @@ void main() {
     testWidgets('busy to the end: the engine may be reading it for an earlier screen, so it stays, also after another '
         'visit', (tester) async {
       world.noRestore = (409, {'detail': 'Busy.', 'why': 'busy'});
-      await open(tester, folder: folder);
+      await openWithOne(tester);
       await tap(tester, 'I have a backup');
       await tester.pump(const Duration(seconds: 61));
       await tester.pumpAndSettle();
@@ -348,7 +376,7 @@ void main() {
 
     testWidgets('the engine says that it failed in the middle: it may still be at it, so it stays', (tester) async {
       world.restoring = Completer();
-      await open(tester, folder: folder);
+      await openWithOne(tester);
       await tester.ensureVisible(find.text('I have a backup'));
       await tester.tap(find.text('I have a backup'));
       await tester.pumpAndSettle();

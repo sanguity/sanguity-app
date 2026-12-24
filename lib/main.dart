@@ -155,9 +155,10 @@ class _SanguityAppState extends State<SanguityApp> {
   @override
   void initState() {
     super.initState();
-    // Left by a run that ended. Here, as some screens come without the engine's start, which deletes it too, and as a file
-    // can only be picked once Python runs
-    if (widget.newProcess) _deleteCopy();
+    // Left by a run that ended, or by a screen that Android closed. Here, as some screens come without the engine's start,
+    // which deletes it too. The engine may still be reading it for that screen: its restore then ends as it would or is
+    // refused, and the records that are here stay as they were
+    _deleteCopy();
     _adding.begin();
     DocumentCopy.deleteLeft(widget.folder);
     Export.deleteLeft(widget.folder);
@@ -608,7 +609,7 @@ class _SanguityAppState extends State<SanguityApp> {
     if (_opening.stage is Home && !_asksToReplace) _deleteCopy();
   }
 
-  /// It holds someone's records, and may hold their key. One that stays is deleted as the app or the engine next starts.
+  /// It holds someone's records, and may hold their key. One that stays is deleted as a screen or the engine next starts.
   void _deleteCopy() {
     _copyIsDone = false;
     try {
