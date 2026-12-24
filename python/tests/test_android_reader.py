@@ -1,6 +1,6 @@
 """Android's reader as the engine asks for it (phone_host/android_reader.py), with a library made up here in the place of the
 app's; and what the reader's process answers to a hello (reader_start.py). The rest needs a phone: scripts/test_android_reader.sh."""
-import errno, json, os, struct, subprocess, sys, tempfile, unittest
+import errno, json, os, socket, struct, subprocess, sys, tempfile, unittest
 from unittest import mock
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -107,6 +107,21 @@ class Hello(unittest.TestCase):
         self.assertIn("apple-health", said["formats"])
         self.assertEqual(said["tries"][f"open: {__file__}"], "yes")
         self.assertEqual(said["tries"]["open: /not/there"], "ENOENT")
+
+    def test_what_the_wall_is_tried_with_gets_through_without_one(self):
+        """Nothing is walled off here. So on a phone it's the wall that refuses these, not tries that can't work."""
+        with tempfile.TemporaryDirectory() as folder, socket.create_server(("127.0.0.1", 0)) as net, \
+                socket.socket(socket.AF_UNIX) as local:
+            name = f"sanguity-reader-test-{os.getpid()}"
+            local.bind("\0" + name)
+            local.listen()
+            tries = {"open": [__file__], "list": [folder], "write": [folder + "/made"], "network": [net.getsockname()],
+                     "local": [name]}
+            frames, _ = self.run_it(json.dumps({"hello": True, "tries": tries}).encode())
+            self.assertEqual(os.listdir(folder), [])
+        said = frames[1][1]["tries"]
+        self.assertEqual(len(said), 6)   # with the person's files, which are open for writing here
+        self.assertEqual(set(said.values()), {"yes"})
 
     def test_an_importer_that_cant_be_imported_is_named(self):
         frames, done = self.run_it(b'{"hello": true}', "sys.modules['cryptography'] = None")
