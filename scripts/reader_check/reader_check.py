@@ -251,12 +251,17 @@ def test_eyes():
 
     def picture_of(files, at, size, name, page, width):
         return seen(files, {"at": at, "size": size, "name": name, "page": page, "width": width})
+    wrong = []
     for name, check in papers.CHECKS:
         at, readers = time.monotonic(), len(took_mb)
-        check(words, picture_of, PAPERS)
-        most = max(took_mb[readers:])
+        try:
+            check(words, picture_of, PAPERS)
+        except Exception as e:
+            wrong.append(f"{name}: {type(e).__name__}: {e}")
+        most = max(took_mb[readers:], default=0)
         lines.append(f"     {name}: {time.monotonic() - at:.1f} s, {most} MB at most")
-        assert most < MOST_MB, f"{name}: {most} MB of memory is too much"
+        if most >= MOST_MB:
+            wrong.append(f"{name}: {most} MB of memory is too much")
     for name in ("papers.pdf", "page.png"):   # both were read above
         with open(f"{PAPERS}/{name}", "rb") as f:
             file = types.SimpleNamespace(fd=f.fileno(), at=0, size=os.fstat(f.fileno()).st_size, name=name)
@@ -266,6 +271,7 @@ def test_eyes():
                 continue
             raise AssertionError(f"the app itself opened {name}")
     lines.append(f"     the app's own process: {os.getpid()}")   # scripts/test_android_reader.sh looks for it in the phone's log
+    assert not wrong, "; ".join(wrong)
     return f"{len(papers.CHECKS)} checks, in {len(took_mb)} readers"
 
 

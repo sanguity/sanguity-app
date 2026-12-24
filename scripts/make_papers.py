@@ -48,13 +48,15 @@ def bytes_of(picture, kind, **how):
 
 
 def typed(writer, words, box, turn=0):
-    """A page with words of its own, at 72, 90 from the corner of `box`."""
+    """A page with words of its own, of which `box` is to be seen. One that's turned by 180 has them upside down, so that they're
+    upright as it's shown."""
     page = writer.add_blank_page(width=box[2] + 100, height=box[3] + 100)
     font = DictionaryObject({NameObject("/Type"): NameObject("/Font"), NameObject("/Subtype"): NameObject("/Type1"),
                              NameObject("/BaseFont"): NameObject("/Helvetica")})
     page[NameObject("/Resources")] = DictionaryObject({NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})})
     drawn = DecodedStreamObject()
-    drawn.set_data(f"BT /F1 28 Tf {box[0] + 60} {box[1] + 300} Td ({words}) Tj ET".encode())
+    at = f"-1 0 0 -1 {box[2] - 60}" if turn else f"1 0 0 1 {box[0] + 60}"
+    drawn.set_data(f"BT /F1 28 Tf {at} {box[1] + 300} Tm ({words}) Tj ET".encode())
     page[NameObject("/Contents")] = writer._add_object(drawn)
     page.cropbox = RectangleObject(box)
     if turn:
@@ -83,7 +85,7 @@ def main():
     writer = PdfWriter()
     writer.append(PdfReader(io.BytesIO(bytes_of(page, "PDF", resolution=150, quality=60))))
     typed(writer, "The second page", (0, 0, 595, 842))
-    # Its words run upwards on a page that's turned, and only a part of it, off the corner, is to be seen
+    # Only a part of it, off the corner, is to be seen
     typed(writer, "The third page is turned", (50, 70, 550, 770), turn=180)
     out = io.BytesIO()
     writer.write(out)
