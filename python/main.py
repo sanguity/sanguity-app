@@ -103,9 +103,11 @@ def load(home, engine):
 
 
 def commit(engine):
+    """Which engine it is, for the page About, and whether it's no release of it."""
+    draft = " (draft)" if os.path.exists(os.path.join(engine, "draft.txt")) else ""   # scripts/fetch_engine.sh
     try:
         with open(os.path.join(engine, "commit.txt"), encoding="ascii") as f:
-            return f.read().strip()
+            return f.read().strip() + draft
     except OSError:
         return "unknown"
 

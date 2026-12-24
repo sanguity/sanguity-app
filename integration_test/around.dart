@@ -54,6 +54,10 @@ class CopyingPhone implements Phone {
   Future<Duration> sinceStart() => _real.sinceStart();
   @override
   Future<void> keepOutOfBackups() => _real.keepOutOfBackups();
+  @override
+  Future<({String version, String phone})> about() => _real.about();
+  @override
+  Future<void> openIssues() => _real.openIssues();
 }
 
 /// In the place of the phone's prompt, which nothing can answer on a simulated iPhone.

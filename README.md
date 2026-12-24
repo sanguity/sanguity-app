@@ -42,7 +42,12 @@ So three things guard the records:
 
 Android 9 and up, iOS 15 and up. The Android app people install has no internet permission, only the two for the phone's
 lock, and keeps its data out of Android's backups and its transfers to a new phone; `scripts/check_apk.sh <apk>` checks
-all of that, and that the reader of files is walled off.
+all of that, that the reader of files is walled off, and that the licence of every part is in the app.
+
+More, About Sanguity has the versions, the license, the licenses of the parts, and the way to report a problem: the
+phone's browser opens the one page the app can open, and the app sends nothing. With an engine that has no release's tag the
+app says "Test build" there. It shows the privacy policy too, once there's an
+`assets/privacy-policy.md`; `scripts/check_privacy_policy.sh` fails without one, for a release.
 
 ## Building it
 
@@ -55,6 +60,32 @@ source scripts/env.sh                    # after packaging, in the shell that bu
 flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64
 flutter build ios --simulator --debug    # on a Mac, after packaging for iOS
 ```
+
+### The licences of the parts
+
+Packaging Python also gathers the licence of everything it puts in the app, each package's from the package itself, in
+`assets/licences.json` (`scripts/licences.py`). It stops, and names the part, if one has no licence or one that isn't known to
+go with an app store's rules: the exception below is only for Sanguity's own work.
+
+- A new Python package mostly needs nothing. If it has Rust in it, `python3 scripts/licences.py --rust` gets the texts of that.
+- A package with a compiled library needs a list of what's in it from its makers (an SBOM), or a line in `IN_C` there.
+- What others wrote in a package is sometimes only told in the comments of its sources, which the app's compiled files don't
+  have. So packaging looks at the sources first, Python's own library among them, and stops at a line about a copyright or a
+  licence that isn't in the list: its text goes in `scripts/licences/inside/` (of Python's library, at the end of
+  `python-parts.txt`), or the line in `JUDGED` if it adds nothing. Without that look there's no list, and no app.
+- Something built in another way, such as a library in C, a font, or one that Gradle fetches, is one line in `PARTS`, and its
+  text in `scripts/licences/`.
+- `python3 scripts/licences.py --check <app>` compares a finished app with its list.
+
+It doesn't see:
+
+- what a package's makers left out of their SBOM, or what's in a compiled library whose line in `PARTS` or `IN_C` is there but
+  no longer tells all: when `cryptography`, `cffi` or `argon2-cffi-bindings` changes its version, look at what it's built from;
+- a notice that stands only in the sources of a compiled library, or in a comment of a Dart package. The first part of
+  `python-parts.txt` is from Python's own documentation: look at that when Python changes its version;
+- a `.jar` or `.aar` that a Flutter plugin brings in its own folder, not by Gradle, and code that Xcode builds into the app or
+  a plugin without a framework of its own;
+- that a text in `scripts/licences/` is still the one of the release in the app.
 
 ## Tests
 

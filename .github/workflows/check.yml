@@ -61,7 +61,7 @@ jobs:
         run: |
           source scripts/env.sh
           flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64
-      - name: No permissions but the lock's, no backups, a walled-off reader
+      - name: No permissions but the lock's, no backups, a walled-off reader, every licence
         run: |
           bash scripts/check_apk.sh build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
           bash scripts/check_apk.sh build/app/outputs/flutter-apk/app-x86_64-release.apk
@@ -192,6 +192,8 @@ jobs:
         run: |
           source scripts/env.sh
           flutter build ios --simulator --debug
+      - name: Its list of licences has all that's in it
+        run: python3 scripts/licences.py --check build/ios/iphonesimulator/Runner.app
       - name: Run it on a simulated iPhone
         run: bash scripts/test_iphone.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

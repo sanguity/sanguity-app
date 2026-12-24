@@ -418,6 +418,8 @@ class Signing(unittest.TestCase):
         for sentence in wrong:
             self.assertIn("walls", sentence)
         self.assertIn("android.permission.INTERNET", self.out.getvalue())
+        # And its list of licences is looked at too, in each of the files
+        self.assertEqual(self.out.getvalue().count("assets/licences.json isn't in it"), len(wrong))
 
     def test_built_as_another_app_or_version(self):
         shutil.copy(f"{self.unsigned}/sanguity-0.2.0-x86_64.apk", f"{self.place}/right")

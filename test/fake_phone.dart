@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:sanguity_app/phone/phone.dart';
@@ -49,5 +50,25 @@ class FakePhone implements Phone {
   Future<void> keepOutOfBackups() async {
     if (backupsFail) throw PhoneFailed('It went wrong.');
     keptOut++;
+  }
+
+  /// Whether the phone says what it is, and opens its browser; and how often it was asked for that.
+  bool aboutFails = false, browserFails = false;
+  int issuesOpened = 0;
+
+  /// The browser comes only once this is complete.
+  Completer<void>? browserComes;
+
+  @override
+  Future<({String version, String phone})> about() async {
+    if (aboutFails) throw PhoneFailed('It went wrong.');
+    return (version: '1.2.3', phone: 'Google Pixel 7, Android 15');
+  }
+
+  @override
+  Future<void> openIssues() async {
+    issuesOpened++;
+    await browserComes?.future;
+    if (browserFails) throw PhoneFailed(issuesSaid);
   }
 }

@@ -13,6 +13,7 @@ import 'lock/lock_screen.dart';
 import 'look.dart';
 import 'opening.dart';
 import 'phone/phone.dart';
+import 'screens/about_screen.dart';
 import 'screens/backup_screen.dart';
 import 'screens/couldnt_open_screen.dart';
 import 'screens/frame.dart';
@@ -204,7 +205,12 @@ class _SanguityAppState extends State<SanguityApp> {
           FrameTab.overview => HomeScreen(name: profile.name, lock: widget.lock, kept: kept, backup: backup),
           FrameTab.meds => const NothingYet('Medications'),
           FrameTab.labs || FrameTab.timeline => NothingYet(tab.said),
-          FrameTab.more => MoreScreen(place: _place, lock: widget.lock, backup: backup),
+          FrameTab.more => MoreScreen(
+            place: _place,
+            lock: widget.lock,
+            backup: backup,
+            about: AboutScreen(phone: widget.phone, engine: _opening.engine!.version),
+          ),
         },
       ),
     ),
