@@ -12,6 +12,7 @@ import '../../opening.dart' show Profile;
 import '../frame.dart';
 import '../page.dart';
 import '../question.dart';
+import '../whole.dart';
 import 'adding_around.dart';
 import 'review.dart';
 import 'same_place.dart';
@@ -111,7 +112,13 @@ class _AddPageState extends State<AddPage> {
   static const _goOnSaid = 'Pick an answer to go on';
 
   /// Each [name] is a page of its own to a screen reader, and scrolled by itself.
-  Widget _page(String name, List<Widget> parts, {List<Widget> foot = const [], bool isMiddle = false, ScrollController? place}) => RecordPage(
+  Widget _page(
+    String name,
+    List<Widget> parts, {
+    List<Widget> foot = const [],
+    bool isMiddle = false,
+    ScrollController? place,
+  }) => RecordPage(
     key: ValueKey(name),
     profile: widget.profile,
     title: name,
@@ -138,6 +145,8 @@ class _AddPageState extends State<AddPage> {
     isMiddle: true,
   );
 
+  bool get _isLarge => MediaQuery.textScalerOf(context).scale(16) > 24;
+
   Widget _review(AddStep step) {
     final it = _one.review, isOther = it?.mark != _drawn?.mark;
     if (it != _drawn) {
@@ -148,14 +157,19 @@ class _AddPageState extends State<AddPage> {
     // It says why this isn't what they saw, or isn't added: nobody may miss it
     if (_line != _one.line || isOther) {
       _line = _one.line;
-      if (_line != null) WidgetsBinding.instance.addPostFrameCallback((_) => _place.hasClients ? _place.jumpTo(0) : null);
+      if (_line != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _place.hasClients ? _place.jumpTo(0) : null);
+      }
     }
     // (with questions, what's in the way stands at the button; else it's no answer of theirs that's missing)
     final hasOpen =
-        it != null && it.state == ReviewState.review && !it.canAdd && (it.isReadAgain || it.asks.any((ask) => ask.must));
+        it != null &&
+        it.state == ReviewState.review &&
+        !it.canAdd &&
+        (it.isReadAgain || it.asks.any((ask) => ask.must));
     // With large letters three buttons and a sentence would take the questions' place: then the sentence stands over them, and
     // the way to what's open is in the place of the button that can't be pressed yet
-    final isLarge = MediaQuery.textScalerOf(context).scale(16) > 24, isShort = it?.said != null && isLarge;
+    final isLarge = _isLarge, isShort = it?.said != null && isLarge;
     void goesOn() => _goToOpen(it!);
     // What's on the screen now is what a tap adds
     if (it != null) WidgetsBinding.instance.addPostFrameCallback((_) => _one.drawn());
@@ -198,23 +212,26 @@ class _AddPageState extends State<AddPage> {
 
   Widget _saved() {
     final it = _one.review!, look = Look.of(context), who = widget.profile.name;
+    // With large letters what asks for a backup is still in sight: without the sign over the heading, and the button before why
+    final isLarge = _isLarge;
+    final makes = OutlinedButton(onPressed: () => _close(widget.makeBackup), child: const RoomyWords('Make a backup'));
     return _page(
       'Added',
       [
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: DecoratedBox(
-            decoration: BoxDecoration(color: look.fill, shape: BoxShape.circle),
-            child: SizedBox.square(
-              dimension: 52,
-              child: Center(child: LucideIcon(Lucide.check, color: look.onFill)),
+        if (!isLarge)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: DecoratedBox(
+              decoration: BoxDecoration(color: look.fill, shape: BoxShape.circle),
+              child: SizedBox.square(
+                dimension: 52,
+                child: Center(child: LucideIcon(Lucide.check, color: look.onFill)),
+              ),
             ),
           ),
-        ),
         Heading(it.headline ?? 'Added'),
         Text(_one.title, style: Theme.of(context).textTheme.bodySmall),
-        Text("In $who's records now. To take them out again: $inMoreSaid."),
-        if (it.later case final later?) Text(later, style: Theme.of(context).textTheme.bodySmall),
+        if (it.later case final later?) Whole(later, style: Theme.of(context).textTheme.bodySmall),
         if (_one.asksBackup)
           Group(
             child: Column(
@@ -222,11 +239,13 @@ class _AddPageState extends State<AddPage> {
               spacing: 8,
               children: [
                 const Heading('Make a backup now?', small: true),
+                if (isLarge) makes,
                 const Text("These records are only on this phone. If it's lost, so are they."),
-                OutlinedButton(onPressed: () => _close(widget.makeBackup), child: const Text('Make a backup')),
+                if (!isLarge) makes,
               ],
             ),
           ),
+        Text("In $who's records now. To take them out again: $inMoreSaid."),
         NotesOf(it),
       ],
       foot: [
@@ -250,8 +269,8 @@ class _AddPageState extends State<AddPage> {
       [
         Heading(heading),
         Text(_one.title, style: Theme.of(context).textTheme.bodySmall),
-        if (said != null) Text(said),
-        if (it != null) ...[if (it.already case final already?) Text(already), NotesOf(it)],
+        if (said != null) Whole(said),
+        if (it != null) ...[if (it.already case final already?) Whole(already), NotesOf(it)],
       ],
       foot: [
         FilledButton(onPressed: () => _close(widget.pickAnother), child: const Text('Choose another file')),

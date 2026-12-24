@@ -9,6 +9,7 @@ import 'package:sanguity_app/icon.dart';
 import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/lucide.dart';
 import 'package:sanguity_app/phone/phone.dart';
+import 'package:sanguity_app/screens/adding/add_page.dart' show Foot;
 import 'package:sanguity_app/screens/labs/labs_screen.dart';
 import 'package:sanguity_app/screens/more/also.dart' show noAllergyPageSaid;
 import 'package:sanguity_app/screens/page.dart' show Group;
@@ -32,6 +33,8 @@ bool isOn(WidgetTester tester, String said) =>
 bool filesAreThere() => Directory('${folder.path}/sanguity/tmp/adding').existsSync();
 
 void main() {
+  setUpAll(realLetters);
+
   testWidgets('"+" is on every tab, and its sheet has whose records and the ways there are', (tester) async {
     await openAdding(tester, names: ['Ben', 'Ada']);
     for (final tab in ['Overview', 'Labs', 'Meds', 'Timeline', 'More']) {
@@ -125,6 +128,21 @@ void main() {
     await tester.pushes('Make a backup');
     await tester.pumpAndSettle();
     expect(find.text('Backups'), findsOneWidget);
+  });
+
+  testWidgets('with large letters too the backup is asked for in sight', (tester) async {
+    smallPhone(tester, text: 2);
+    await openAdding(tester);
+    world.asks = true;
+    await tester.toReview('mychart.review');
+    adding.says['POST jobs/1/add'] = 'mychart.review.saved';
+    await tester.pushes('Add 20 records');
+    await tester.pumpAndSettle();
+    final foot = tester.getTopLeft(find.byType(Foot)).dy;
+    for (final said in ['20 records added', 'Make a backup now?', 'Make a backup']) {
+      expect(tester.getBottomLeft(find.text(said)).dy, lessThan(foot), reason: said);
+    }
+    expect(find.textContaining("In Ben's records now."), findsOneWidget);
   });
 
   testWidgets('without a new lab result there is no way to Labs, and Done closes the page', (tester) async {
@@ -318,7 +336,13 @@ void main() {
 
   testWidgets("why the engine couldn't read says itself what the engine said", (tester) async {
     const said = "Sanguity couldn't open its file reader on this phone, so nothing was read.";
-    await openAdding(tester, says: FakeAdding({'POST phone/add': (503, {'detail': said}), 'GET jobs': (200, <Object>[])}));
+    await openAdding(
+      tester,
+      says: FakeAdding({
+        'POST phone/add': (503, {'detail': said}),
+        'GET jobs': (200, <Object>[]),
+      }),
+    );
     await tester.pickFile();
     await tester.later();
     expect([find.text(said).evaluate().length, find.text(notReadSaid).evaluate()], [1, isEmpty]);
@@ -586,12 +610,20 @@ void main() {
       expect(find.text('Saved, but not shown in this version: 1 claim and 1 journal entry'), findsOneWidget);
     });
 
-    testWidgets('an allergy has the sign, and that the app has no page for it, though its card is closed', (tester) async {
+    testWidgets('an allergy has the sign, and that the app has no page for it, though its card is closed', (
+      tester,
+    ) async {
       await openAdding(tester);
       await tester.toReview('export.review');
       final card = find.ancestor(of: find.text(noAllergyPageSaid), matching: find.byType(Group));
       expect(find.descendant(of: card, matching: find.text('Allergies')), findsOneWidget);
-      expect(find.descendant(of: card, matching: find.byWidgetPredicate((it) => it is LucideIcon && it.icon == Lucide.triangleAlert)), findsOneWidget);
+      expect(
+        find.descendant(
+          of: card,
+          matching: find.byWidgetPredicate((it) => it is LucideIcon && it.icon == Lucide.triangleAlert),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Penicillin'), findsNothing);
     });
 
@@ -779,7 +811,12 @@ void main() {
     });
 
     testWidgets("a \"Stop adding\" that's refused: how it is now is asked, and it isn't gone", (tester) async {
-      await openAdding(tester, says: FakeAdding({'POST jobs/1/discard': (409, {'detail': 'Not now.'})}));
+      await openAdding(
+        tester,
+        says: FakeAdding({
+          'POST jobs/1/discard': (409, {'detail': 'Not now.'}),
+        }),
+      );
       await tester.toReview();
       final asked = adding.all('GET jobs/1/review').length;
       await tester.pushes("Don't add");
@@ -788,7 +825,9 @@ void main() {
       expect([find.text('Not now.').evaluate().length, find.text('Add 20 records').evaluate().length], [1, 1]);
     });
 
-    testWidgets('an answer to "Add" from before the lock is asked for again, though it is open by then', (tester) async {
+    testWidgets('an answer to "Add" from before the lock is asked for again, though it is open by then', (
+      tester,
+    ) async {
       await openAdding(tester);
       await tester.toReview();
       final late = adding.holds['POST jobs/1/add'] = Completer();
@@ -845,7 +884,11 @@ void main() {
         {...ask, 'picked': 'something not listed'},
       ]) {
         await openAdding(tester);
-        await tester.toReview(but('name.review', {'asks': [odd]}));
+        await tester.toReview(
+          but('name.review', {
+            'asks': [odd],
+          }),
+        );
         expect([find.text(cantAskSaid).evaluate().length, isOn(tester, 'Add 1 record')], [1, false]);
       }
     });
@@ -913,7 +956,12 @@ void main() {
     ) async {
       final its = answered('payments.none');
       Future<void> leaves() async {
-        expect([for (final said in [its['headline'], its['said']]) find.text(said as String).evaluate().length], [1, 1]);
+        expect(
+          [
+            for (final said in [its['headline'], its['said']]) find.text(said as String).evaluate().length,
+          ],
+          [1, 1],
+        );
         expect([find.text('Add').evaluate(), find.text("Don't add").evaluate()], [isEmpty, isEmpty]);
         expect([isOn(tester, 'Choose another file'), isOn(tester, 'Close')], [true, true]);
         await tester.pushes('Close');
@@ -926,9 +974,17 @@ void main() {
       await tester.toReview('payments.none');
       await leaves();
       // The app was closed before they saw it: it's the same then
-      await openAdding(tester, says: FakeAdding({'POST jobs/1/discard': 'mychart.discard', 'GET jobs/1/review': 'payments.none'}));
+      await openAdding(
+        tester,
+        says: FakeAdding({'POST jobs/1/discard': 'mychart.discard', 'GET jobs/1/review': 'payments.none'}),
+      );
       final waits = ((recorded['mychart.jobs.waiting']!['answer'] as List).single as Map).cast<String, Object?>();
-      adding.says['GET jobs?state=preview'] = (200, [{...waits, 'id': 1}]);
+      adding.says['GET jobs?state=preview'] = (
+        200,
+        [
+          {...waits, 'id': 1},
+        ],
+      );
       await openAgain(tester);
       await tester.pushes('Ready to check: MyChart.zip');
       await tester.later();
@@ -937,7 +993,13 @@ void main() {
 
     testWidgets('a question this version does not know is no such end', (tester) async {
       await openAdding(tester);
-      await tester.toReview(but('payments.none', {'asks': [{'id': 'x', 'new': true}]}));
+      await tester.toReview(
+        but('payments.none', {
+          'asks': [
+            {'id': 'x', 'new': true},
+          ],
+        }),
+      );
       expect([find.text(cantAskSaid).evaluate().length, find.text("Don't add").evaluate().length], [1, 1]);
     });
 
