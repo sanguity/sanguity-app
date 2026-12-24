@@ -111,9 +111,10 @@ same_counts() {
 }
 # The reminders still ahead, each with its moment
 those_set() {
+  local time; time=$(adb shell date +%s | tr -d '\r')
   adb shell "su 0 cat /data/data/$app/no_backup/reminders.json" | python3 -I -c 'import json, sys
 now = int(sys.argv[1]) * 1000
-print("\n".join(sorted(f"{it["at"]} {it["id"]}" for it in json.load(sys.stdin)["all"] if it["at"] > now)))' "$(adb shell date +%s | tr -d '\r')"
+print("\n".join(sorted(f"{it["at"]} {it["id"]}" for it in json.load(sys.stdin)["all"] if it["at"] > now)))' "$time"
 }
 save_backup() {   # from the page about backups. $file: its name
   file=Sanguity-backup-$day.sanguity
@@ -258,6 +259,7 @@ adb shell cmd statusbar expand-notifications
 sleep 2
 picture after-a-month
 until_so 60 "the reminder to save a backup" tap '"Sanguity: it.{1,6}s time to save a backup'
+until_so 90 "Android to ask for the PIN" asks_pin
 type_pin
 on_backups
 until_so 30 "the page to ask for a backup" says "There are new records since your last backup."

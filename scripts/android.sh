@@ -335,9 +335,10 @@ to_sheet() {
 # The alarms Android has for the app, and the reminders the app keeps. Only ever counted
 alarms() { adb shell dumpsys alarm | { grep -oE "Alarm\{[0-9a-f]+ type 0 .* $app\}" || true; } | cut -d' ' -f1 | sort -u | wc -l; }
 reminders() {   # reminders <what's asked of each, in Python: the reminder is it, the phone's time now>
+  local time; time=$(adb shell date +%s | tr -d '\r')   # first: in the pipe this adb would take what's meant for Python
   adb shell "su 0 cat /data/data/$app/no_backup/reminders.json" \
     | python3 -I -c "import json, sys; now = int(sys.argv[1]) * 1000; print(sum(bool($1) for it in json.load(sys.stdin)['all']))" \
-      "$(adb shell date +%s | tr -d '\r')" 2>/dev/null || echo 0
+      "$time" 2>/dev/null || echo 0
 }
 ahead() { reminders 'it["at"] > now and not it["shown"]'; }
 brought() { reminders 'it["shown"]'; }
