@@ -43,6 +43,10 @@ PARTS = [
     ("Argon2", "CC0-1.0 OR Apache-2.0", "argon2.txt", BOTH, ()),
     ("Rust's standard library", "MIT OR Apache-2.0", "rust.txt", BOTH, ()),
     ("dart_bridge", "MIT", "dart-bridge.txt", BOTH, ("dart_bridge",)),
+    # What reads the words in pictures (scripts/build_tesseract.sh). An iPhone does that itself
+    ("Tesseract", "Apache-2.0", "tesseract.txt", ANDROID, ("words",)),
+    ("Tesseract's English data (tessdata_fast)", "Apache-2.0", "tesseract.txt", ANDROID, ()),
+    ("Leptonica", "BSD-2-Clause", "leptonica.txt", ANDROID, ()),
     # Flutter draws its pickers' arrows with it. Google gives these icons under the Apache License since their version 3.0.0
     # (25 August 2016), as LICENSE and README.md at github.com/google/material-design-icons say. The file Flutter keeps beside
     # the font names the licence from before that (CC BY 4.0), so it isn't what we go by

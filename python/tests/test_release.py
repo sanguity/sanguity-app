@@ -522,6 +522,7 @@ JOBS = {
         of_the_checks("Install Flutter"),
         {"run": "bash scripts/fetch_engine.sh"},
         {"run": "bash scripts/package_python.sh Android"},
+        {"run": "bash scripts/build_tesseract.sh Android"},
         {"run": """\
 source scripts/env.sh
 # The same version code in every file: a phone can then go from any of them to any newer one, Google Play's too

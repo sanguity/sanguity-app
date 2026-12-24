@@ -39,6 +39,9 @@ android {
         }
     }
 
+    // What Tesseract reads English by, which scripts/build_tesseract.sh gets
+    sourceSets["main"].assets.srcDir("../../build/tesseract/assets")
+
     packaging {
         jniLibs {
             excludes += "lib/armeabi-v7a/**" // a library brings some, but Python and the reader have none for it

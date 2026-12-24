@@ -19,6 +19,8 @@ for abi in x86_64 arm64-v8a; do
     -Wl,-z,max-page-size=16384 -Wl,-soname,libreadercheck.so -o "$work/apk/lib/$abi/libreadercheck.so" "$here/check.c" -ldl
 done
 cp "$here/reader_check.py" "$here/reader_hello.py" "$work/assets/"
+cp -r "$here/../../testdata/papers" "$here/papers.py" "$work/assets/"
+mv "$work/assets/papers.py" "$work/assets/papers/"
 "$tools/aapt2" link --manifest "$here/AndroidManifest.xml" -I "$sdk" -A "$work/assets" -o "$work/check.apk"
 (cd "$work/apk" && zip -qr ../check.apk classes.dex lib)
 "$tools/zipalign" -f -P 16 4 "$work/check.apk" "$out"

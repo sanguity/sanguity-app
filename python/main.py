@@ -86,11 +86,14 @@ def load(home, engine):
     if engine not in sys.path:
         sys.path.insert(0, engine)
     try:
-        from server import crypto, main, phone, phone_backup, phone_documents, phone_words, sandbox
+        from server import crypto, main, ocr, phone, phone_backup, phone_documents, phone_words, sandbox
+        from phone_host import eyes
         from phone_host.reading import reader_for_this_phone
         if not hasattr(sandbox, "reader"):   # setting it would do nothing, and no file would ever be read
             raise ImportError("the engine takes no reader")
         sandbox.reader = reader_for_this_phone()
+        if eyes.IPHONE:   # Android's are given in its reader only (reader_start.py), which alone may open a person's file
+            eyes.give(ocr)
         say_versions()
     except Exception:
         unpack_again()

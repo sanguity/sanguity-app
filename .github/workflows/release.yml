@@ -57,6 +57,7 @@ jobs:
           flutter pub get --enforce-lockfile
       - run: bash scripts/fetch_engine.sh
       - run: bash scripts/package_python.sh Android
+      - run: bash scripts/build_tesseract.sh Android
       - name: Build it, unsigned   # no armv7: the engine's Python has none
         run: |
           source scripts/env.sh

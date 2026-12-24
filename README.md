@@ -47,6 +47,11 @@ saved or thrown away, or as the app starts again. The app opens only the photos 
 document, whose words the engine reads for the search while the app is on the screen; it takes no value out of them. The tests go
 by `testdata/scans.json`, which `scripts/make_scan_answers.py` makes.
 
+The words in a photo or a scan are read on the phone, and its pages drawn there, by `python/phone_host/eyes.py`. On Android that's
+Android's own decoders and [Tesseract](https://github.com/tesseract-ocr/tesseract), all of it in the walled-off process
+(`Pictures.kt`, `cpp/words.c`); `scripts/build_tesseract.sh` builds Tesseract from its release, and gets the English data it reads
+by. On an iPhone it's the iPhone's own (`ios/Runner/Eyes.swift`).
+
 `lib/look.dart` has the look: every colour, size of text and corner. `lib/screens/frame.dart` is what's around the records:
 whose they are, and the five tabs. `uv run scripts/make_look.py` makes the icons, the launcher's too, from `assets/icons/`.
 
@@ -121,6 +126,7 @@ You need Flutter 3.50.3, and the Android SDK with its NDK and CMake or, for the 
 ```bash
 bash scripts/fetch_engine.sh             # the engine, into python/engine/
 bash scripts/package_python.sh Android   # or iOS
+bash scripts/build_tesseract.sh Android  # not for the iPhone; once, and when the script changes
 source scripts/env.sh                    # after packaging, in the shell that builds
 flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64
 flutter build ios --simulator --debug    # on a Mac, after packaging for iOS
@@ -162,6 +168,7 @@ bash scripts/test_kotlin.sh              # needs kotlinc and java
 bash scripts/fetch_engine.sh             # once, and when engine.txt changes
 # Files to add, made up, and what your computer makes of each, into build/samples/: for the tests here and on the phones
 uv run --no-project --python 3.14 --with-requirements python/requirements.txt python scripts/samples.py
+bash scripts/build_tesseract.sh host     # if you like: Tesseract for this computer, for a few more of the tests below
 uv run --no-project --python 3.14 --with-requirements python/requirements.txt --with pyyaml==6.0.5 python -m unittest discover -s python/tests
 ```
 
@@ -199,8 +206,10 @@ review has to be the one a computer gave in the same run. What it took is in the
 
 `test_android_reader.sh` tries the wall around the reader, from inside it, in the release app: its check is a package of its
 own that Android runs inside the app (`scripts/reader_check/`), and the jobs it asks for are put only in the copy it
-installs. GitHub runs it on the app bundle too, installed in several packages as Google Play does. All three run on another
-Android with the line above.
+installs. GitHub runs it on the app bundle too, installed in several packages as Google Play does. It has the reader read the
+made-up papers in `testdata/papers/` too, and files made to break it (`scripts/reader_check/papers.py`), with no more memory than
+the engine leaves it; on the iPhone `integration_test/phone_test.dart` does. All three scripts run on another Android with the
+line above.
 
 `test_android_reminders.sh` waits for a real reminder with the app closed, looks at the locked phone, taps the reminder, also
 with Android's save sheet open, takes the phone to another time zone, puts the clock back, and restarts the phone and updates

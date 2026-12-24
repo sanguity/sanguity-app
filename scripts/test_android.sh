@@ -63,9 +63,11 @@ in_the_app documents_test
 for said in "$log" $out/documents_test.txt; do
   lacks "$said" -iE 'quorvane|iron tablets' || fail "a document's name, its words or a search was logged: $said"
 done
-in_the_app scan_test
+adb push testdata/page.jpg /data/local/tmp/page.jpg >/dev/null
+adb shell chmod a+r /data/local/tmp/page.jpg
+in_the_app scan_test --dart-define=PAGE=/data/local/tmp/page.jpg
 for said in "$log" $out/scan_test.txt; do
-  lacks "$said" -iE 'quorvelin' || fail "a scan's title was logged: $said"
+  lacks "$said" -iE 'quorvelin|quorvane|colleague|iron tablets' || fail "a scan's title, its words or a search was logged: $said"
 done
 in_the_app more_test
 for said in "$log" $out/more_test.txt; do
