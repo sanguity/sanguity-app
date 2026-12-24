@@ -83,7 +83,8 @@ void main() {
     expect(world.scans.found, [
       [1],
     ]);
-    expect([scan.step, scan.title, scan.document], [ScanStep.saved, 'Referral letter', 'af5dHX4CBuJN09Z-XegXvw']);
+    final document = (recordedScans['saved']!['answer'] as Map)['doc'];
+    expect([scan.step, scan.title, scan.document], [ScanStep.saved, 'Referral letter', document]);
     expect([files(), scanning.hasPages, told], [isEmpty, false, 1]);
     scan.giveUp();
     await pumpEventQueue();
