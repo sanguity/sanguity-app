@@ -292,9 +292,7 @@ abstract class ReadBackState<T extends StatefulWidget> extends TypeState<T> {
       OutlinedButton(onPressed: _change, child: const RoomyWords('Change it and save it again')),
     ] else ...[
       _Lines(saved.said),
-      Text(
-        "In ${profile.name}'s records now. To take $those out again: Undo here, or later in $inMoreSaid.",
-      ),
+      Text("In ${profile.name}'s records now. To take $those out again: Undo here, or later in $inMoreSaid."),
       if (_notUndone case final said?) Wrong(said),
       FilledButton(onPressed: () => Navigator.maybePop(context), child: const Text('Done')),
       OutlinedButton(onPressed: _undoing ? null : () => unawaited(_undo()), child: const Text('Undo')),
@@ -392,7 +390,6 @@ class TypeField extends StatefulWidget {
     this.saysAll = true,
     this.keyboard = TextInputType.text,
     this.isLong = false,
-    this.grows = false,
     this.end,
   });
   final String label;
@@ -406,11 +403,8 @@ class TypeField extends StatefulWidget {
   final bool saysAll;
   final TextInputType keyboard;
 
-  /// Whether it takes several lines.
+  /// Whether it takes several lines. One that doesn't is as high as what's in it all the same: nothing of it is out of sight.
   final bool isLong;
-
-  /// Whether it's as high as what's in it, which is still one line: with large letters nothing of it is out of sight.
-  final bool grows;
   final Widget? end;
 
   @override
@@ -440,8 +434,8 @@ class _TypeFieldState extends State<TypeField> {
       textInputAction: widget.isLong ? TextInputAction.newline : TextInputAction.next,
       textCapitalization: widget.isLong ? TextCapitalization.sentences : TextCapitalization.none,
       minLines: widget.isLong ? 3 : null,
-      maxLines: widget.isLong || widget.grows ? null : 1,
-      inputFormatters: [if (widget.grows) FilteringTextInputFormatter.singleLineFormatter],
+      maxLines: null,
+      inputFormatters: [if (!widget.isLong) FilteringTextInputFormatter.singleLineFormatter],
       decoration: InputDecoration(
         label: Text(widget.label, semanticsLabel: widget.spoken),
         // (as a widget: an iPhone is told of errorText only once the field is come to again)

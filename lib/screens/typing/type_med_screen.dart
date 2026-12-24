@@ -159,7 +159,6 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
     changed: () => _typed(field),
     wrong: _wrongWith(field),
     isLong: isLong,
-    grows: !isLong,
   );
 
   @override
@@ -204,7 +203,7 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
             ],
           ),
         ),
-        buttons(() => unawaited(_save())),
+        buttons(() => unawaited(_save()), isFirst: !_isDamage),
       ],
     ),
   );

@@ -127,6 +127,10 @@ void main() {
     expect(find.text(said).hitTestable(), findsOneWidget); // scrolled to
     expect([there(unsureMedSaid), there('Bring back a backup')], [false, true]);
     expect(textOf(tester, 'Name'), 'Fictionamide');
+    // One button comes first: the way on, not trying the same again
+    expect(find.widgetWithText(FilledButton, 'Save what can be read'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, 'Save'), findsOneWidget);
+    expect(find.byType(FilledButton), findsOneWidget);
     await tester.on('Save what can be read');
     expect(find.byType(ExportPage), findsOneWidget);
   });

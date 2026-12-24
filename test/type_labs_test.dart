@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/rendering.dart' show RenderEditable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/lock/lock.dart' show Asked;
@@ -22,6 +23,24 @@ final form = recordedTyping['ben.form']!['answer'] as Map;
 void main() {
   File note() => File('${folder.path}/typing.json');
   Map<String, Object?> last(String kind) => typing.all(kind).last.body;
+
+  testWidgets('with large letters a long name and a long result are all in sight', (tester) async {
+    smallPhone(tester, text: 2);
+    await openTyping(tester);
+    await tester.toType('Lab results');
+    await tester.result(
+      'Quorvelin antibody, quantitative, by immunoassay',
+      'Negative at a dilution of 1 to 20',
+      unit: 'mL/min/1.73 m²',
+    );
+    for (final label in ['Test', 'Result', 'Unit']) {
+      final all = tester.allRenderObjects.whereType<RenderEditable>().where(
+        (it) => it.text!.toPlainText() == textOf(tester, label),
+      );
+      expect(all.single.maxScrollExtent, 0, reason: label);
+      expect(all.single.size.height, greaterThan(all.single.preferredLineHeight * 1.5), reason: label);
+    }
+  });
 
   testWidgets('one paper with three results is read back, saved with the mark of what was read, and undone', (
     tester,

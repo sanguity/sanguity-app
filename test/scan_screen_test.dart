@@ -470,6 +470,17 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('with large letters a long title is all in sight, and one line', (tester) async {
+    smallPhone(tester, text: 2);
+    await openAdding(tester);
+    await tester.hasPages(1);
+    final title = find.byType(TextField), low = tester.getSize(title).height;
+    await tester.enterText(title, 'Letter of the outpatient clinic\nabout the left knee');
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(title).controller!.text, isNot(contains('\n')));
+    expect(tester.getSize(title).height, greaterThan(low * 1.5));
+  });
+
   for (final (name, pages) in [('one page', 1), ('several pages', 3)]) {
     everyoneCanUse(
       '$name of a scan',

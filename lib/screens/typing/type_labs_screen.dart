@@ -9,6 +9,7 @@ import '../../typed_number.dart';
 import '../../typing.dart';
 import '../meds/form.dart' show areTheySure;
 import '../page.dart';
+import '../whole.dart';
 import 'type_form.dart';
 
 /// The results on one paper, typed in.
@@ -261,13 +262,13 @@ class _ResultCardState extends State<_ResultCard> {
                 for (final lab in found)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: Text(lab.name),
-                    subtitle: lab.hint == null ? null : Text(lab.hint!),
+                    title: Whole(lab.name),
+                    subtitle: lab.hint == null ? null : Whole(lab.hint!),
                     onTap: () => _take(lab),
                   ),
               ],
             ),
-          if (known?.hint case final hint?) Text(hint, style: small),
+          if (known?.hint case final hint?) Whole(hint, style: small),
           _field(
             'value',
             'Result',

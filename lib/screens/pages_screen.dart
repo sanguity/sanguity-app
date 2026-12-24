@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:material_ui/material_ui.dart' hide LockState;
 
 import '../icon.dart';
@@ -237,6 +238,11 @@ class _PagesScreenState extends State<PagesScreen> {
                       controller: _title,
                       textCapitalization: TextCapitalization.sentences,
                       maxLength: 200,
+                      // As high as a long one needs, and still one line
+                      maxLines: null,
+                      keyboardType: TextInputType.text,
+                      textInputAction: TextInputAction.done,
+                      inputFormatters: [FilteringTextInputFormatter.singleLineFormatter],
                       autofillHints: null,
                       enableIMEPersonalizedLearning: false, // it's of a person's records
                       decoration: const InputDecoration(labelText: 'Title', counterText: ''),
