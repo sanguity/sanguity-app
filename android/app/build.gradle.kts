@@ -43,16 +43,11 @@ android {
         }
     }
 
-    // The reader's Python (below) is imported straight from the app's package: so nothing of it compressed, and folders
-    // that start with _ too, which Android's tools leave out unless told otherwise
+    // The reader's Python (below) is imported straight from the app's package: so none of its modules compressed, as Python can't
+    // unpack one before it has imported some. The packages' data files may be. And folders that start with _ too, which
+    // Android's tools leave out unless told otherwise
     androidResources {
         noCompress += listOf("pyc", "soref", "json")
-        // It goes by how a name ends, so the packages' other files, many without a dot (time zones), are named whole
-        file("../../build/python-parts").listFiles().orEmpty().forEach { packages ->
-            noCompress += packages.walkTopDown().filter { it.isFile && it.extension !in setOf("pyc", "py", "json", "so") }
-                .map { "assets/reader/site/" + it.relativeTo(packages).invariantSeparatorsPath }
-                .filter { ".dist-info/" !in it }
-        }
         ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~"
     }
 

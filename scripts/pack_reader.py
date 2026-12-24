@@ -97,8 +97,9 @@ def check(apks):
         wrong.append("the app's own Python isn't there to compare with")
     if differ := sorted(all_of_it ^ set(there)):
         wrong.append(f"{len(differ)} files are in the app's own Python or the reader's, and not in both, {differ[0]} for one")
-    if packed := [name for name, i in there.items() if i.compress_type != zipfile.ZIP_STORED]:
-        wrong.append(f"{len(packed)} files are compressed, {packed[0]} for one")
+    # Python can't unpack what it needs before it has imported how to. A package's data file is only read after that
+    if packed := [name for name, i in there.items() if i.compress_type != zipfile.ZIP_STORED and name.endswith(KINDS)]:
+        wrong.append(f"{len(packed)} modules are compressed, {packed[0]} for one")
     print(f"  The reader's Python: {len(there)} files, {sum(i.file_size for i in there.values()) / 1e6:.1f} MB")
     return wrong
 
