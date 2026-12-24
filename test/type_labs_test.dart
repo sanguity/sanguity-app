@@ -1,0 +1,372 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' hide LockState;
+import 'package:sanguity_app/lock/lock.dart' show Asked;
+import 'package:sanguity_app/typed_number.dart';
+import 'package:sanguity_app/typing.dart';
+
+import 'fake_typing.dart';
+import 'small_phone.dart';
+import 'typing_app.dart';
+
+const low = 'Hemoglobin 11.4 g/dL, below 11.7–15.5';
+final form = recordedTyping['ben.form']!['answer'] as Map;
+
+void main() {
+  File note() => File('${folder.path}/typing.json');
+  Map<String, Object?> last(String kind) => typing.all(kind).last.body;
+
+  testWidgets('one paper with three results is read back, saved with the mark of what was read, and undone', (
+    tester,
+  ) async {
+    await openTyping(tester);
+    await tester.toType('Lab results');
+    await tester.chooseDay('Day', 18);
+    await tester.on('Time (optional)');
+    await tester.tapOn(find.byTooltip('Switch to text input mode'));
+    final fields = find.descendant(of: find.byType(Dialog), matching: find.byType(TextField));
+    await tester.enterText(fields.first, '8');
+    await tester.enterText(fields.last, '30');
+    await tester.tap(find.text('AM'));
+    await tester.on('OK');
+    await tester.type('Laboratory (optional)', 'Quest');
+    await tester.result('Hemoglobin', '11.4', unit: 'g/dL', low: '11.7', high: '15.5');
+    await tester.on('Add another result');
+    await tester.result('Zinc', '80', unit: 'µg/dL', low: '60', high: '120', n: 2);
+    await tester.on('Add another result');
+    await tester.result('Quorvelin antibody', 'Negative', n: 3);
+    expect(there(low), isFalse);
+    await tester.readBack();
+
+    for (final line in recordedTyping['ben.three']!['answer']['said'] as List) {
+      expect(find.text(line as String), findsOneWidget);
+    }
+    // Right above the button, in that order
+    final button = find.text('Save 3 results');
+    expect(
+      tester.getTopLeft(button).dy,
+      greaterThan(tester.getBottomLeft(find.textContaining('Quorvelin antibody “')).dy),
+    );
+    await tester.on('Save 3 results');
+    expect(last('save'), recordedTyping['ben.three.saved']!['body']);
+    expect(there('Saved'), isTrue);
+    expect(there(low), isTrue);
+    expect(note().existsSync(), isFalse);
+
+    await tester.on('Undo');
+    expect(
+      typing.all('undo').single.what,
+      'POST ${recordedTyping['ben.three.undone']!['asked'].toString().split(' ').last}',
+    );
+    expect(there('Undone'), isTrue);
+    await tester.on('Change it and save it again');
+    expect(textOf(tester, 'Test', 2), 'Zinc');
+    await tester.readBack();
+    expect(there(low), isTrue);
+  });
+
+  testWidgets('a lab is found by a few letters, theirs first, and what was last said is a hint only', (tester) async {
+    await openTyping(tester);
+    await tester.toType('Lab results');
+    await tester.type('Test', 'in');
+    await tester.pumpAndSettle();
+    final offered = tester.widgetList<ListTile>(
+      find.descendant(of: find.byType(Column), matching: find.byType(ListTile)),
+    );
+    final names = [
+      for (final it in offered)
+        if (it.title case Text(:final data?)) data,
+    ];
+    final theirs = [for (final lab in form['yours'] as List) lab['name']];
+    final found = names.where((name) => name != 'Day' && name != 'Time (optional)').toList();
+    expect(found, hasLength(5));
+    expect(found.first, 'INR'.contains('in') ? 'INR' : anyOf(theirs));
+    expect(found.every((name) => name.toLowerCase().contains('in')), isTrue);
+    await tester.type('Test', 'hemog');
+    await tester.pumpAndSettle();
+    await tester.on('Hemoglobin');
+    expect(textOf(tester, 'Test'), 'Hemoglobin');
+    expect(there('Last time: 11.7–15.5 g/dL'), isTrue);
+    for (final label in ['Result', 'Unit', 'Low end', 'High end']) {
+      expect(textOf(tester, label), isEmpty, reason: label);
+    }
+    expect(tester.widget<TextField>(field('Result')).focusNode!.hasFocus, isTrue);
+  });
+
+  testWidgets("units are chips and none is picked; a tap writes one, another takes it away", (tester) async {
+    await openTyping(tester);
+    await tester.toType('Lab results');
+    await tester.type('Test', 'Hemoglobin');
+    await tester.pumpAndSettle();
+    List<ChoiceChip> chips() => [...tester.widgetList<ChoiceChip>(find.byType(ChoiceChip))];
+    expect(chips().where((chip) => chip.selected), isEmpty);
+    expect((chips().first.label as Text).data, 'g/dL'); // as their last one
+    await tester.on('g/dL');
+    expect(textOf(tester, 'Unit'), 'g/dL');
+    expect(chips().where((chip) => chip.selected), hasLength(1));
+    await tester.on('g/dL');
+    expect(textOf(tester, 'Unit'), isEmpty);
+    await tester.on('More units');
+    expect({for (final chip in chips()) (chip.label as Text).data}, {...form['units'] as List});
+  });
+
+  testWidgets('numbers have the keyboard with both decimal signs, and a result can be letters', (tester) async {
+    await openTyping(tester);
+    await tester.toType('Lab results');
+    for (final label in ['Result', 'Low end', 'High end']) {
+      expect(tester.widget<TextField>(field(label)).keyboardType, numberKeyboard, reason: label);
+    }
+    await tester.on('ABC');
+    expect(tester.widget<TextField>(field('Result')).keyboardType, TextInputType.text);
+    await tester.on('123');
+    expect(tester.widget<TextField>(field('Result')).keyboardType, numberKeyboard);
+    for (final it in tester.widgetList<TextField>(find.byType(TextField))) {
+      expect([it.autocorrect, it.enableSuggestions, it.enableIMEPersonalizedLearning], [false, false, false]);
+    }
+  });
+
+  testWidgets("the phone's calendar opens on today, and has no day to come", (tester) async {
+    await openTyping(tester);
+    await tester.toType('Lab results');
+    expect(there('Choose a date'), isTrue);
+    await tester.on('Day');
+    final asks = tester.widget<DatePickerDialog>(find.byType(DatePickerDialog));
+    expect([asks.initialDate, asks.lastDate], [DateTime(2026, 11, 20), DateTime(2026, 11, 20)]);
+  });
+
+  testWidgets("a slip is told at its field once that's left, and read out; the value goes as it was typed", (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await openTyping(tester);
+    await tester.toType('Lab results');
+    await tester.chooseDay('Day', 18);
+    await tester.result('Hemoglobin', '', unit: 'g/dL', low: '11.7', high: '15.5');
+    await tester.type('Result', '11,4');
+    await tester.readBack();
+    const said = 'Write it with a point, not a comma: 11.4.';
+    expect((last('read')['rows'] as List).single['value'], '11,4');
+    expect(wrongAt(tester, 'Result'), isNull); // still being typed
+    await tester.tap(field('Low end'));
+    await tester.pumpAndSettle();
+    expect(wrongAt(tester, 'Result'), said);
+    expect(readOut(tester), contains(said));
+
+    await tester.on('Save');
+    expect(there("Look at what's marked first. Nothing was saved."), isTrue);
+    expect(there('Saved'), isFalse);
+    await tester.type('Result', '11.4');
+    await tester.readBack();
+    expect(wrongAt(tester, 'Result'), isNull);
+    expect(there(low), isTrue);
+    semantics.dispose();
+  });
+
+  testWidgets('one ten times the last is said with the last one, and with nothing typed the engine says so', (
+    tester,
+  ) async {
+    await openTyping(tester);
+    await tester.toType('Lab results');
+    await tester.hemoglobin(value: '114');
+    await tester.readBack();
+    expect(there('Hemoglobin 114 g/dL, above 11.7–15.5. Last time it was 12.4 g/dL.'), isTrue);
+  });
+
+  testWidgets('only what was read is saved: a tap before that reads it, and new words wait a moment', (tester) async {
+    await openTyping(tester);
+    await tester.toType('Lab results');
+    await tester.hemoglobin();
+    await tester.ensureVisible(find.text('Save'));
+    await tester.tap(find.text('Save'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(there(low), isTrue);
+    expect(typing.all('save'), isEmpty);
+    expect(tester.takes('Save 1 result'), isFalse); // that tap may still be the first one's second
+    await tester.readBack();
+    expect(tester.takes('Save 1 result'), isTrue);
+  });
+
+  testWidgets('where records came in between, the new words are shown and nothing is saved', (tester) async {
+    await openTyping(tester, book: 'turned');
+    await tester.toType('Lab results');
+    await tester.hemoglobin();
+    await tester.readBack();
+    typing.next['save'] = ['turned.one.changed'];
+    await tester.on('Save 1 result');
+    expect(there('Saved'), isFalse);
+    expect(there('$low. That day has another already: 12.1 g/dL.'), isTrue);
+    expect(find.textContaining('Nothing was saved.'), findsOneWidget);
+    await tester.readBack();
+    await tester.on('Save 1 result');
+    expect(last('save')['mark'], recordedTyping['turned.one.changed']!['answer']['mark']);
+    expect(there('Saved'), isTrue);
+  });
+
+  testWidgets('a unit that has to be asked about: nothing is saved before, and the answer goes back as it came', (
+    tester,
+  ) async {
+    await openTyping(tester);
+    await tester.toType('Lab results');
+    await tester.chooseDay('Day', 18);
+    await tester.result('Zinc', '12', unit: 'furlongs');
+    await tester.readBack();
+    await tester.on('Save 1 result');
+    expect(there('Answer the questions first.'), isTrue);
+    await tester.on("It's the same unit as µg/dL, written another way");
+    expect(last('read'), recordedTyping['ben.unit.1']!['body']);
+    expect(there('Answered'), isTrue);
+    expect(there('Answer the questions first.'), isFalse);
+    await tester.readBack();
+    await tester.on('Take the answer back');
+    expect(last('read')['answers'], isEmpty);
+    expect(there('Answer this first'), isTrue);
+  });
+
+  testWidgets("what's here already is said, and is saved again only if they say so", (tester) async {
+    await openTyping(tester);
+    typing.next['read'] = [for (var i = 0; i < 9; i++) 'ben.here'];
+    await tester.toType('Lab results');
+    await tester.hemoglobin();
+    await tester.readBack();
+    expect(find.textContaining("is here already, so it won't be saved again"), findsOneWidget);
+    typing.next['read'] = [];
+    await tester.on('Yes, save it again');
+    expect(last('read'), recordedTyping['ben.here.again']!['body']);
+    await tester.readBack();
+    await tester.on('Save 1 result');
+    expect(last('save'), recordedTyping['ben.here.again.saved']!['body']);
+    expect(there('Saved'), isTrue);
+  });
+
+  testWidgets('an answer that got lost: the same is sent again with its key, and is one import', (tester) async {
+    await openTyping(tester);
+    await tester.toType('Lab results');
+    await tester.hemoglobin();
+    await tester.readBack();
+    typing.next['save'] = [FakeTyping.lost];
+    await tester.on('Save 1 result');
+    expect(there(unsureSaid), isTrue);
+    expect(jsonDecode(note().readAsStringSync()), {'profile': 1, 'saving': true});
+    await tester.on('Save 1 result');
+    expect({for (final ask in typing.all('save')) ask.once}, hasLength(1));
+    expect(there('Saved'), isTrue);
+  });
+
+  testWidgets('an older answer that comes late is not shown', (tester) async {
+    await openTyping(tester);
+    await tester.toType('Lab results');
+    await tester.hemoglobin(value: '114');
+    final slow = typing.holds['read'] = Completer();
+    await tester.pump(readsAfter);
+    typing.holds.clear();
+    await tester.type('Result', '11.4');
+    await tester.readBack();
+    expect(there(low), isTrue);
+    slow.complete();
+    await tester.pumpAndSettle();
+    expect(there(low), isTrue);
+  });
+
+  testWidgets('the form is there after the lock, where nothing of it is drawn', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await openTyping(tester);
+    await tester.toType('Lab results');
+    await tester.hemoglobin();
+    await tester.readBack();
+    asker.up = Completer();
+    await tester.awayFor(const Duration(hours: 1));
+    expect(find.text('Hemoglobin'), findsNothing);
+    expect(find.text(low), findsNothing);
+    final reads = typing.all('read').length;
+    asker.up!.complete(Asked.yes);
+    await tester.pumpAndSettle();
+    expect(textOf(tester, 'Result'), '11.4');
+    expect(there(low), isTrue);
+    expect(typing.all('read').length, greaterThan(reads)); // "2 days ago" may be 3 by now
+    semantics.dispose();
+  });
+
+  testWidgets("once the app ended it's gone, and that's said once; the note never has what was typed", (tester) async {
+    await openTyping(tester, names: ['Ben', 'Ada']);
+    await tester.toType('Lab results');
+    await tester.type('Test', 'Hemoglobin');
+    expect(jsonDecode(note().readAsStringSync()), {'profile': 1, 'saving': false});
+    await openAgain(tester);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Sanguity closed while you were typing something in for Ben.'), findsOneWidget);
+    await tester.on('OK');
+    expect(note().existsSync(), isFalse);
+    await openAgain(tester);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Sanguity closed'), findsNothing);
+  });
+
+  testWidgets('one that was left without saving is no news later, and is asked about first', (tester) async {
+    await openTyping(tester);
+    await tester.toType('Lab results');
+    await tester.type('Test', 'Hemoglobin');
+    await tester.on('Cancel');
+    expect(there('Leave without saving?'), isTrue);
+    await tester.on('Leave');
+    expect(there('Type in results'), isFalse);
+    expect(note().existsSync(), isFalse);
+  });
+
+  testWidgets("what's saved after its page was left is said on the tabs", (tester) async {
+    await openTyping(tester);
+    await tester.toType('Lab results');
+    await tester.hemoglobin();
+    await tester.readBack();
+    final slow = typing.holds['save'] = Completer();
+    await tester.tapOn(find.text('Save 1 result'), settles: false);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Leave'));
+    await tester.pump(const Duration(milliseconds: 300));
+    slow.complete();
+    await tester.pumpAndSettle();
+    expect(there('What you typed is saved.'), isTrue);
+  });
+
+  testWidgets("Remove takes the right result away, with what's wrong with it", (tester) async {
+    await openTyping(tester);
+    await tester.toType('Lab results');
+    await tester.hemoglobin();
+    await tester.on('Add another result');
+    await tester.result('Zinc', '8O', unit: 'µg/dL', low: '60', high: '120', n: 2);
+    await tester.on('Add another result');
+    await tester.result('Quorvelin antibody', 'Negative', n: 3);
+    await tester.readBack();
+    await tester.on('Save 2 results');
+    expect(wrongAt(tester, 'Result', 2), "This can't be read as a number. Write it like 11.4.");
+    await tester.tapOn(find.text('Remove').first);
+    expect(textOf(tester, 'Test'), 'Zinc');
+    expect(wrongAt(tester, 'Result'), "This can't be read as a number. Write it like 11.4.");
+    expect(wrongAt(tester, 'Result', 2), isNull);
+  });
+
+  for (final (book, names) in [
+    ('ben', ['Ben']),
+    ('long', ['Bartholomew-Featherstonehaugh Wolfeschlegelsteinhausenberger']),
+  ]) {
+    everyoneCanUse(
+      'the form for results of $book',
+      last: 'Cancel',
+      cut: names.first,
+      show: (tester) async {
+        await openTyping(tester, book: book, names: names);
+        await tester.toType('Lab results');
+        await tester.on('Add another result');
+        await tester.type(
+          'Test',
+          ((recordedTyping['$book.form']!['answer'] as Map)['yours'] as List).first['name'] as String,
+        );
+        await tester.readBack();
+      },
+    );
+  }
+}

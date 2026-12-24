@@ -8,6 +8,7 @@ import '../icon.dart';
 import '../last_profile.dart';
 import '../look.dart';
 import '../lucide.dart';
+import '../meds.dart' show Med;
 import '../opening.dart' show Profile;
 import 'page.dart';
 import 'record_notes.dart';
@@ -66,6 +67,7 @@ class Place extends ChangeNotifier {
   void startAfresh() {
     _tab = FrameTab.overview;
     _page = null;
+    _med = null;
     _searches = false;
     _scrolled = PageStorageBucket();
     notifyListeners();
@@ -79,6 +81,22 @@ class Place extends ChangeNotifier {
     }
     _tab = tab;
     notifyListeners();
+  }
+
+  /// A medication whose page Medications opens once it shows, and whose it is.
+  (int, Med)? _med;
+
+  void openMed(Profile profile, Med med) {
+    _tab = FrameTab.meds;
+    _med = (profile.person, med);
+    notifyListeners();
+  }
+
+  /// That medication, if it's this person's: told once.
+  Med? takeMed(Profile profile) {
+    final med = _med;
+    _med = null;
+    return med?.$1 == profile.person ? med!.$2 : null;
   }
 
   /// Under More; null: its list.

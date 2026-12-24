@@ -42,8 +42,11 @@ import 'screens/records_around.dart';
 import 'screens/replace_page.dart';
 import 'screens/restore_screen.dart';
 import 'screens/timeline/timeline_screen.dart';
+import 'screens/typing/type_form.dart' show TypeKit;
+import 'screens/typing/type_sheet.dart' show TypeKind;
 import 'screens/welcome_screen.dart';
 import 'told.dart';
+import 'typing.dart' show TypingNote;
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -146,6 +149,7 @@ class _SanguityAppState extends State<SanguityApp> {
   late final Reminders _reminders;
   late final Changes _changes;
   late final Intake _intake;
+  late final _typing = TypingNote(File('${widget.folder}/typing.json'));
   final _place = Place();
   final _pages = OpenPages();
   final _told = <int, ToldList>{}; // by person
@@ -299,6 +303,7 @@ class _SanguityAppState extends State<SanguityApp> {
     _last.forget();
     _place.startAfresh();
     _intake.forget();
+    _typing.forget();
   }
 
   void _sayLost() => unawaited(
@@ -381,6 +386,14 @@ class _SanguityAppState extends State<SanguityApp> {
         last: _last,
         profiles: profiles,
         addProfile: _opening.addProfile,
+        typing: (openMed) => TypeKit(
+          engine: _opening.engine!,
+          lock: widget.lock,
+          changes: _changes,
+          note: _typing,
+          intake: _intake,
+          openMed: openMed,
+        ),
         child: Builder(
           builder: (context) => Frame(
             place: _place,
@@ -434,6 +447,8 @@ class _SanguityAppState extends State<SanguityApp> {
                 changes: _changes,
                 told: _toldOf(profile),
                 reminders: _reminders,
+                place: _place,
+                add: () => AddingAround.of(context).type(TypeKind.med),
               ),
               FrameTab.labs => LabsScreen(
                 engine: _opening.engine!,

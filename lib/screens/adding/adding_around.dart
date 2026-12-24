@@ -7,10 +7,16 @@ import '../../adding.dart';
 import '../../intake.dart';
 import '../../last_profile.dart';
 import '../../look.dart';
-import '../../meds.dart' show Meds;
+import '../../meds.dart' show Med, Meds;
 import '../../opening.dart' show Profile;
 import '../../phone/phone.dart' show stillCopyingSaid;
+import '../../typing.dart' show LostTyping;
 import '../frame.dart';
+import '../typing/type_form.dart' show TypeKit;
+import '../typing/type_labs_screen.dart';
+import '../typing/type_med_screen.dart';
+import '../typing/type_sheet.dart';
+import '../typing/type_visit_screen.dart';
 import 'add_page.dart';
 import 'add_sheet.dart';
 import 'whose.dart';
@@ -26,6 +32,7 @@ class AddingAround extends StatefulWidget {
     required this.last,
     required this.profiles,
     required this.addProfile,
+    required this.typing,
     required this.child,
   });
   final Intake intake;
@@ -36,6 +43,9 @@ class AddingAround extends StatefulWidget {
 
   /// As Opening's.
   final Future<Profile?> Function(String name, {required String once}) addProfile;
+
+  /// What the forms to type in need, given the way to a medication's page.
+  final TypeKit Function(void Function(Profile profile, Med? med) openMed) typing;
 
   /// The frame.
   final Widget child;
@@ -94,7 +104,9 @@ class AddingAroundState extends State<AddingAround> {
       return open(one);
     }
     if (widget.pages.typed.value) return; // they're writing: once that's done with
-    if (_intake.cutShort case final it?) {
+    if (_kit.note.lost case final it?) {
+      next = () => _sayLost(it);
+    } else if (_intake.cutShort case final it?) {
       next = () => _sayCutShort(it);
     } else {
       switch (_intake.adding.offered) {
@@ -125,6 +137,18 @@ class AddingAroundState extends State<AddingAround> {
       actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
     ),
   );
+
+  /// What was being typed as the app ended.
+  Future<void> _sayLost(LostTyping it) async {
+    final whose = widget.profiles.where((profile) => profile.id == it.profile).firstOrNull;
+    final of = whose != null && widget.profiles.length > 1 ? ' for ${whose.name}' : '';
+    await _say(
+      it.wasSaving
+          ? 'Sanguity closed while it was saving what you typed$of. Look whether it\'s there before you type it again.'
+          : 'Sanguity closed while you were typing something in$of. It wasn\'t saved, so type it again if you still need it.',
+    );
+    _kit.note.said();
+  }
 
   Future<void> _sayCutShort(CutShort it) async {
     final said = it.said, whose = widget.profiles.length > 1 ? ', for ${it.profile.name}' : '';
@@ -244,14 +268,48 @@ class AddingAroundState extends State<AddingAround> {
   /// "+"
   Future<void> add() async {
     final profile = _shown;
-    final what = await showModalBottomSheet<bool>(
+    final what = await showModalBottomSheet<AddWay>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
       builder: (_) => AddSheet(profile),
     );
-    if (what == true && mounted) pick(profile);
+    if (!mounted) return;
+    switch (what) {
+      case AddWay.file:
+        pick(profile);
+      case AddWay.type:
+        final kind = await showModalBottomSheet<TypeKind>(
+          context: context,
+          isScrollControlled: true,
+          useSafeArea: true,
+          showDragHandle: true,
+          builder: (_) => TypeSheet(profile),
+        );
+        if (kind != null && mounted) type(kind, profile);
+      case null:
+    }
+  }
+
+  late final _kit = widget.typing(_openMed);
+
+  /// To the form for one of these.
+  void type(TypeKind kind, [Profile? profile]) => unawaited(
+    RecordPage.push(
+      context,
+      profile: profile ?? _shown,
+      page: (profile) => switch (kind) {
+        TypeKind.labs => TypeLabsScreen(profile: profile, kit: _kit),
+        TypeKind.visit => TypeVisitScreen(profile: profile, kit: _kit),
+        TypeKind.med => TypeMedScreen(profile: profile, kit: _kit),
+      },
+    ).whenComplete(_kit.note.clear),
+  );
+
+  void _openMed(Profile profile, Med? med) {
+    _show(profile);
+    med == null ? widget.place.show(FrameTab.meds) : widget.place.openMed(profile, med);
   }
 
   bool _fromPage = false; // what's picked was asked for on a page: its own then opens wherever that one was

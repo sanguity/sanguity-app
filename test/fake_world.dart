@@ -15,6 +15,7 @@ import 'fake_meds.dart' as meds_book show answered;
 import 'fake_more.dart';
 import 'fake_phone.dart';
 import 'fake_records.dart';
+import 'fake_typing.dart';
 
 const needsSaid = 'This backup has a password.';
 const wrongSaid = "That password doesn't open this backup. Capital letters and spaces count.";
@@ -122,6 +123,9 @@ class World extends FakePhone with FakeBackups {
 
   /// The engine's imports.
   FakeAdding? imports;
+
+  /// The engine's part in typing something in.
+  FakeTyping? typing;
 
   int channels = 0;
   String? openKey; // while the engine is open, the first key it was opened with
@@ -236,6 +240,7 @@ class World extends FakePhone with FakeBackups {
     const backup = '/api/phone/backup';
     if (path.startsWith(backup)) return answerBackup('$method ${path.substring(backup.length)}', asked);
     if (more.has(method, path)) return more.answer(head, asked);
+    if (typing case final typing? when FakeTyping.has(path)) return typing.answer(head, asked);
     if (FakeAdding.has(path)) return (imports ??= FakeAdding()).answer(head, asked);
     if (documents case final documents? when documents.has(path, alone: records == null)) {
       return documents.answer(head, asked);
