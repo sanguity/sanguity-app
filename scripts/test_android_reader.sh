@@ -90,9 +90,10 @@ mine=$(sed -n "s/.*the app's own process: //p" "$said")
 [ -n "$mine" ] || fail "the check didn't say which process the app's own was"
 ! awk '{print $2}' <<<"$opened" | grep -qx "$mine" || fail "the app itself opened a picture"
 echo "Pictures were opened in $(wc -l <<<"$opened") processes, none of them the app's own" | tee -a "$summary"
-# What the reader's seal (cpp/seal.c) refused to Android's own code and the engine's, in the readers that were watched
-refused=$(grep 'type=1326' "$log" | sed -nE 's/.* comm="?([^" ]+)"? .*syscall=([0-9]+) .*/- call \2, asked for by \1/p' | sort | uniq -c) || true
-{ echo; echo "Refused by the reader's seal, and lived with:"; echo "${refused:-nothing that the log has}"; } | tee -a "$summary"
+# What the reader's seal (cpp/seal.c) refused to Android's own code and the engine's, in the readers that were watched: system calls
+# by their numbers, 41 a socket and 310 a look into a process. Android 9's Linux can't say
+refused=$(sed -nE 's/.* type=1326 .* syscall=([0-9]+) .*/\1/p' "$log" | sort -n | uniq -c | awk '{print "- call " $2 ", " $1 " times"}')
+{ echo; echo "Refused by the reader's seal, and lived with:"; echo "${refused:-- nothing that the log has}"; } | tee -a "$summary"
 no_crash
 # a_file_is_added's and the papers' (testdata/papers/): the released app read them, and the app and its reader both ran
 lacks "$log" -iE 'ada test|hemoglobin|labs\.csv|hematocrit|ferritin|example laboratory|page is turned|the second page' || fail "the phone's log has something of a person's file"
