@@ -71,6 +71,7 @@ void main() {
       await tester.tapOnIt(find.byTooltip('Correct this record'));
       await tester.tapOn('Hide');
       await tester.shown(find.text('Hidden')); // the Timeline's note
+      await waits(tester); // the record's own page, which has its name too, has gone
       expect(find.text(record), findsNothing);
       await toMore(tester, find.text(MoreRow.changes));
       await tester.shown(find.textContaining('Hid “$record”'));
