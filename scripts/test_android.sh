@@ -108,7 +108,12 @@ adb shell settings put global auto_time 0
 adb shell settings put global auto_time_zone 0
 evening=$(TZ=America/New_York date +%Y-%m-%d); next=$(date -d "$evening + 1 day" +%Y-%m-%d)
 in_zone America/New_York
-adb shell su 0 date "@$(TZ=America/New_York date -d "$evening 23:30" +%s)" >/dev/null
+late=$(TZ=America/New_York date -d "$evening 23:30" +%s)
+adb shell su 0 date "@$late" >/dev/null
+off=$(($(adb shell date +%s | tr -d '\r') - late))   # Android 9 takes such a time for the zone's own, hours away from it
+[ ${off#-} -lt 60 ] || adb shell su 0 date "@$((late - off))" >/dev/null
+off=$(($(adb shell date +%s | tr -d '\r') - late))
+[ ${off#-} -lt 60 ] || fail "the phone's clock is $off s away from 23:30 in New York"
 adb shell am force-stop $app
 until_so 30 "the process to stop" gone
 tap_icon
