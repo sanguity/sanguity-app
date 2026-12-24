@@ -213,6 +213,7 @@ void main() {
         ),
         isTrue,
       );
+      expect(there('Schedules and their reminders come back as they were when the backup was made.'), isTrue);
       final before = asker.asked;
       await tester.tap(find.text(replace), warnIfMissed: false);
       await tester.pumpAndSettle();

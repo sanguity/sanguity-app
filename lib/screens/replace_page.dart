@@ -62,6 +62,8 @@ class _ReplacePageState extends State<ReplacePage> {
           "Everything in Sanguity on this phone is replaced by what's in the backup. Anyone who isn't in the backup is "
           "removed from this phone. It can't be undone.",
         ),
+        // A dose stopped since is reminded of again
+        const Text('Schedules and their reminders come back as they were when the backup was made.'),
         const Text("If the backup can't be used, nothing on this phone changes."),
         if (people.isNotEmpty)
           Group(
