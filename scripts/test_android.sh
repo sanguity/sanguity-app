@@ -155,7 +155,6 @@ back_in() {
 }
 back_in Asia/Tokyo "$next" tap_icon
 back_in America/New_York "$evening" tap_icon
-# Another app brings it back too: with a file, and by starting the app's screen itself, where the first one is shown
 # asks_whose: the app asks whose records the files are that were sent, before anything else
 asks_whose() { mentions 'Sent by another app:'; }
 turn_down() { tap 'Don.{1,6}t add"'; }
@@ -164,6 +163,7 @@ send_and_turn_down() {
   until_so 60 "the question whose records these are" asks_whose
   until_so 30 "\"Don't add\"" turn_down
 }
+# Another app brings it back too: with a file, and by starting the app's screen itself, where the first one is shown
 back_in Asia/Tokyo "$next" send_and_turn_down
 back_in America/New_York "$evening" send inside
 adb shell input keyevent KEYCODE_BACK
@@ -194,6 +194,9 @@ locked_with_it() {
   lacks "$screen" -iE "quorvelin|\b$name\b" || fail "locked, and yet a screen reader gets the file's name, or whose records they are"
   no_lot "copied while the app was locked"
 }
+# leave: whether the app has its own leave to read what the other app sent
+leave() { adb shell dumpsys activity permissions | grep -F 'content://com.sanguity.sender' >/dev/null; }
+no_leave() { local now; now=$(adb shell dumpsys activity permissions) && ! grep -qF 'content://com.sanguity.sender' <<<"$now"; }
 # Something sent meanwhile can have taken Android's prompt away
 asks_or_unlock() { asks_pin || { tap '"Unlock"' || true; return 1; }; }
 unlock() {
@@ -216,19 +219,22 @@ for how in one two view; do
   stopped
   send $how
   locked_with_it
+  leave || fail "the app has no leave of its own to read the file ($how)"
   question_again
   until_so 60 "the lot to be copied ($how)" one_lot
+  until_so 30 "the leave to read it to be given back ($how)" no_leave
   if [ $how = two ]; then holds 1 2; else holds 1; fi
   echo "Sent to the app while it was closed and locked ($how): copied once it was open"
 done
 
 # Another app starts the app's screen itself: in that app's own task, and in a second one. There's only ever the first screen,
-# which keeps its lot: a new one would have deleted it as it began. What came along isn't taken
+# which keeps its lot: a new one would have deleted it as it began. What came along isn't taken, nor what Flutter would read:
+# it would end the app for an engine it doesn't know
 screens() { adb shell dumpsys activity activities | grep -cE "Hist +#[0-9]+: .*$app/\.MainActivity" || true; }
 only_screen() { in_front && [ "$(screens)" = 1 ]; }
 opened=$(readies) lot=$(lots) pid=$(process)
 [ "$(screens)" = 1 ] || fail "the app's screens can't be counted: $(screens)"
-for how in inside beside; do
+for how in inside beside leaves extras; do
   send $how
   sleep 3
   until_so 30 "the app's one screen to be in front ($how)" only_screen
@@ -238,13 +244,49 @@ for how in inside beside; do
 done
 same_process "after another app started the screen"
 
+# Android names a task by the app that began it, or by the screen where that app has no name for its tasks, as this one
+in_own_task() {
+  local now id
+  now=$(adb shell dumpsys activity activities) || return 1
+  id=$(grep -oE "Hist +#[0-9]+: ActivityRecord\{[^}]* $app/\.MainActivity t[0-9]+" <<<"$now" | grep -oE '[0-9]+$' | head -1)
+  [ -n "$id" ] && grep -E "Task(Record)?\{[^}]* #$id [^}]*I=$app/\.MainActivity" <<<"$now" >/dev/null
+}
+# How often the app started its own screen, without a file
+own_starts() { grep -cE "START u0 \{[^}]*flg=0x10000000 cmp=$app/\.MainActivity.* from uid 1[0-9]{4}" "$log" || true; }
+echo "Until now the app started its own screen $(own_starts) times"
+for how in inside leaves extras; do
+  stopped
+  starts=$(own_starts)
+  send $how
+  locked_with_it
+  [ "$(screens)" = 1 ] || fail "there are $(screens) of the app's screens, begun by another app ($how)"
+  in_own_task || fail "the app's screen is in another app's task ($how)"
+  starts=$(($(own_starts) - starts))
+  [ $starts -le 1 ] || fail "the app started its own screen $starts times ($how)"
+  home_again
+  adb shell input keyevent KEYCODE_HOME
+  until_so 30 "the app to go behind" behind
+  tap_icon
+  until_so 30 "the icon to open the app ($how)" only_screen
+  until_so 60 "$home, by the icon ($how)" says "$home" "$name"
+  sleep 5
+  no_lot "a file came by another way than SentActivity ($how)"
+  echo "Started by another app while it was closed ($how): in a task of its own, and the icon opens it"
+done
+
+# Closed at the lock, with a file that waits: Android 9 to 11 ends the screen, and the leave to read the file goes with it
+leave_app() { in_front || asks_pin || return 0; adb shell input keyevent KEYCODE_BACK; sleep 2; return 1; }
 stopped
-send inside
+send one
 locked_with_it
-[ "$(screens)" = 1 ] || fail "there are $(screens) of the app's screens, begun by another app"
-home_again
-sleep 10
-no_lot "a file came by another way than SentActivity"
+until_so 60 "the app to be left" leave_app
+sleep 3
+if [ "$(screens)" = 0 ]; then
+  until_so 30 "the leave to read the file to be given back, as the screen is closed" no_leave
+  echo "Closed with a file that waits: the leave to read it is given back"
+else
+  leave || fail "the file still waits, and the leave to read it is gone"
+fi
 
 # Android makes the screen anew: the lot goes, as nobody answered, and the file isn't sent another time
 if [ "$sdk" -ge 31 ]; then   # as above

@@ -23,11 +23,14 @@ import kotlin.concurrent.thread
  */
 class PhoneAdding(private val activity: ComponentActivity) {
     private class Asked(val result: MethodChannel.Result, val copying: Copying) {
-        var copies = false // else the picker is up
+        var lot: Lot? = null // what's being copied, else the picker is up
     }
 
-    /** Uncopied files that belong together. [picked]: here, and not sent by another app. */
-    private class Lot(val files: List<Uri>, val picked: Boolean)
+    /**
+     * Uncopied files that belong together. [leaves]: those the app got its own leave to read, to be given back. [picked]: here,
+     * and not sent by another app; that leave goes with the screen.
+     */
+    class Lot(val files: List<Uri>, val leaves: List<Uri> = listOf(), val picked: Boolean = false)
 
     private var asked: Asked? = null // until it's answered
     private val waiting = ArrayDeque<Lot>()
@@ -61,12 +64,7 @@ class PhoneAdding(private val activity: ComponentActivity) {
      * Android can bring one again, as when the app is opened from the app switcher, but its mark is good for once.
      */
     fun sent(intent: Intent) {
-        val mark = try {
-            intent.getStringExtra(MARK)
-        } catch (e: RuntimeException) { // another app wrote it
-            null
-        }
-        handed.remove(mark)?.let { wait(Lot(it, picked = false)) }
+        handed.remove(intent.getStringExtra(MARK))?.let(::wait)
     }
 
     private fun wait(lot: Lot) {
@@ -79,11 +77,13 @@ class PhoneAdding(private val activity: ComponentActivity) {
         tell("sent")
     }
 
-    /** The leave to read what was sent, but for what was sent again and still waits. */
+    /** The leave to read what was sent, but for what something that still waits, or is being copied, needs. */
     private fun giveBack(lot: Lot) {
-        if (lot.picked) return // that one goes with the screen
-        val wanted = (waiting.map { it.files } + handed.values).flatten().toSet()
-        for (file in lot.files.toSet() - wanted) {
+        if (lot.leaves.isEmpty()) return
+        val wanted = (waiting + handed.values + asked?.lot).filterNotNull().flatMap { it.files }.map { it.place() }
+        for (file in lot.leaves.toSet()) {
+            val place = file.place()
+            if (wanted.any(place::takesAlong)) continue
             try {
                 activity.revokeUriPermission(activity.packageName, file, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             } catch (e: RuntimeException) { // there was none
@@ -91,16 +91,20 @@ class PhoneAdding(private val activity: ComponentActivity) {
         }
     }
 
+    private fun Uri.place() = Place(authority, pathSegments)
+
     /** For when Android ends the app and opens it again as it was. Its leave to read the files lasts at least as long. */
     fun save(state: Bundle) {
         var room = 100_000 // letters: Android ends an app that keeps too much
         var fits = true
         for ((i, lot) in waiting.withIndex()) {
             val texts = lot.files.mapTo(ArrayList()) { it.toString() }
-            room -= texts.sumOf { it.length }
+            val leaves = lot.leaves.mapTo(ArrayList()) { it.toString() }
+            room -= (texts + leaves).sumOf { it.length }
             fits = room >= 0
             if (!fits) break
             state.putStringArrayList("$WAITING-$i", texts)
+            state.putStringArrayList("$WAITING-$i-leaves", leaves)
             state.putBoolean("$WAITING-$i-picked", lot.picked)
         }
         state.putBoolean("$WAITING-dropped", dropped || !fits)
@@ -110,21 +114,26 @@ class PhoneAdding(private val activity: ComponentActivity) {
         dropped = state.getBoolean("$WAITING-dropped")
         for (i in 0 until MOST_LOTS) {
             val texts = state.getStringArrayList("$WAITING-$i") ?: return
-            waiting += Lot(texts.map(Uri::parse), state.getBoolean("$WAITING-$i-picked"))
+            val leaves = state.getStringArrayList("$WAITING-$i-leaves").orEmpty()
+            waiting += Lot(texts.map(Uri::parse), leaves.map(Uri::parse), state.getBoolean("$WAITING-$i-picked"))
         }
     }
 
     fun stopCopying(result: MethodChannel.Result) {
         val mine = asked
-        if (mine != null && mine.copies && mine.copying.stop()) answer(mine) { it.error("stopped", null, null) }
+        if (mine?.lot != null && mine.copying.stop()) answer(mine) { it.error("stopped", null, null) }
         result.success(null)
     }
 
-    /** The screen is gone, and whoever asked with it. */
-    fun stop() {
+    /** The screen is gone, and whoever asked with it. [forGood]: Android doesn't open it again as it was. */
+    fun stop(forGood: Boolean) {
         asked?.copying?.stop()
         asked = null
         tell = {}
+        if (!forGood) return
+        val lots = waiting.toList()
+        waiting.clear()
+        lots.forEach(::giveBack)
     }
 
     private fun ask(most: Long, result: MethodChannel.Result): Asked? {
@@ -143,7 +152,7 @@ class PhoneAdding(private val activity: ComponentActivity) {
     }
 
     private fun picked(files: List<Uri>) {
-        val mine = asked?.takeIf { !it.copies }
+        val mine = asked?.takeIf { it.lot == null }
         val lot = Lot(files, picked = true)
         when {
             // Android ended the app behind the sheet, so nobody waits for them any more: they wait
@@ -156,18 +165,15 @@ class PhoneAdding(private val activity: ComponentActivity) {
     private fun copy(mine: Asked, lot: Lot) {
         val files = lot.files
         if (files.isEmpty()) return answer(mine) { it.error("none", null, null) }
-        if (files.size > MOST_FILES) {
-            giveBack(lot)
-            return answer(mine) { it.error("many", null, null) }
-        }
-        mine.copies = true
+        mine.lot = lot
         tell("copying")
         thread {
             val done = runCatching {
-                val names = mine.copying.all(files.asSequence().map(::open))
+                val names = mine.copying.all(files, ::open)
                 mapOf("folder" to mine.copying.folder, "names" to names, "picked" to lot.picked)
             }
             activity.runOnUiThread {
+                mine.lot = null
                 giveBack(lot)
                 answer(mine) { result -> done.fold(result::success) { result.error(why(it), null, null) } }
             }
@@ -176,28 +182,23 @@ class PhoneAdding(private val activity: ComponentActivity) {
 
     private fun why(error: Throwable) = when {
         error is TooBig -> "big"
+        error is TooMany -> "many"
         generateSequence(error) { it.cause }.take(10).any { it is ErrnoException && it.errno == OsConstants.ENOSPC } ->
             "room"
         else -> "failed"
     }
 
-    private fun open(file: Uri): Handed {
-        if (!isAnothers(file)) throw IOException()
+    private fun open(file: Uri) = anothers(file.scheme, file.authority, activity.packageName, ::ownerOf) {
         val (name, size) = told(file)
         val opened = activity.contentResolver.openAssetFileDescriptor(file, "r") ?: throw IOException()
         val part = opened.declaredLength.takeIf { it != AssetFileDescriptor.UNKNOWN_LENGTH } ?: -1
         val pipe = opened.parcelFileDescriptor
-        return Handed(name, maxOf(size, part), opened.createInputStream()) {
+        Handed(name, maxOf(size, part), opened.createInputStream()) {
             if (pipe.canDetectErrors()) pipe.checkError()
         }
     }
 
-    /** Not a file: address, nor one of a part of this app: they could name its own files. */
-    private fun isAnothers(file: Uri): Boolean {
-        val place = file.authority?.substringAfterLast('@') // before it can be the number of one of the phone's users
-        if (file.scheme != "content" || place.isNullOrEmpty()) return false
-        return activity.packageManager.resolveContentProvider(place, 0)?.packageName != activity.packageName
-    }
+    private fun ownerOf(authority: String) = activity.packageManager.resolveContentProvider(authority, 0)?.packageName
 
     /** The name and the size it says it has, or null and -1. */
     private fun told(file: Uri): Pair<String?, Long> = try {
@@ -222,15 +223,15 @@ class PhoneAdding(private val activity: ComponentActivity) {
     }
 
     companion object {
-        /** Where SentActivity's intent has its mark, each time another. */
+        /** Where an intent of the app's own for MainActivity has its mark, each time another. */
         const val MARK = "com.sanguity.app.sent"
-        private val handed = mutableMapOf<String?, List<Uri>>() // by their mark, until MainActivity has its intent
+        private val handed = mutableMapOf<String?, Lot?>() // by their mark, until MainActivity has its intent
 
-        /** Leaves [files] here for MainActivity, and says what to mark the intent for it with. */
-        fun hand(files: List<Uri>) = UUID.randomUUID().toString().also { handed[it] = files }
+        /** Leaves [lot] here for MainActivity, if there is one, and says what to mark the intent for it with. */
+        fun hand(lot: Lot?) = UUID.randomUUID().toString().also { handed[it] = lot }
 
-        /** At once. */
-        const val MOST_FILES = 500
+        /** Whether it's the app itself that starts MainActivity with [mark], which wasn't looked at by [sent] yet. */
+        fun isOurs(mark: String?) = mark in handed
 
         /** How often something may be sent before any of it is taken. */
         private const val MOST_LOTS = 20

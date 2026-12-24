@@ -3,7 +3,7 @@ on:
   pull_request:
   push:
     branches: [main]
-  workflow_dispatch:   # only the simulated Android phones, of another Android
+  workflow_dispatch:   # only the simulated Android phones, the reader's too, of another Android
     inputs:
       api-level: {description: "Android's API level: 28 is Android 9, the oldest the app is for, 37.0 is Android 17", default: '28'}
 permissions:

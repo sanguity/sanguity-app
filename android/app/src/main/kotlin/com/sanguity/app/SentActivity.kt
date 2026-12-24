@@ -19,18 +19,20 @@ class SentActivity : Activity() {
         } catch (e: RuntimeException) { // another app wrote it
             emptyList()
         }
-        for (file in files) {
+        val leaves = files.filter {
             try {
                 // This screen's leave to read it ends with this screen. The app's own lasts until PhoneAdding gives it back
-                grantUriPermission(packageName, file, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                grantUriPermission(packageName, it, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                true
             } catch (e: RuntimeException) { // there's none, and copying it may fail
+                false
             }
         }
         // As the launcher's own, so that the app's icon finds the same task later. The files aren't in it: Android keeps it,
         // and the app switcher couldn't open the app with it once the leave to read them is over
         startActivity(
             Intent.makeMainActivity(ComponentName(this, MainActivity::class.java))
-                .putExtra(PhoneAdding.MARK, PhoneAdding.hand(files))
+                .putExtra(PhoneAdding.MARK, PhoneAdding.hand(PhoneAdding.Lot(files, leaves)))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
         )
         finish()
@@ -40,7 +42,7 @@ class SentActivity : Activity() {
     private fun files(): List<Uri> {
         @Suppress("DEPRECATION") // the newer ways need to be told what it is
         val told = if (intent.action == Intent.ACTION_VIEW) intent.data else intent.extras?.get(Intent.EXTRA_STREAM)
-        val all = (told as? List<*> ?: listOf(told)).take(PhoneAdding.MOST_FILES + 1) // one too many is enough to say so
+        val all = (told as? List<*> ?: listOf(told)).take(MOST_FILES + 1) // one too many is enough to say so
         return all.filterIsInstance<Uri>().takeIf { it.size == all.size }.orEmpty()
     }
 }

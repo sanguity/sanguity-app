@@ -1,8 +1,8 @@
 # Sanguity for Android and iPhone
 
 A self-contained health records app: everything stays on the phone, no server needed. It's at its very start: it opens,
-asks whose records it will hold or brings a backup back, keeps that, takes in files with records, and makes a backup. The self-hosted app it grows
-from is [sanguity/sanguity](https://github.com/sanguity/sanguity).
+asks whose records it will hold or brings a backup back, keeps that, takes in files with records, and makes a backup. The
+self-hosted app it grows from is [sanguity/sanguity](https://github.com/sanguity/sanguity).
 
 ## How it's made
 
@@ -19,11 +19,6 @@ their key isn't there. It alone makes a key, keeps one, or has a backup brought 
 `lib/backup.dart` makes a backup: one file, saved where the person wants it, that opens on its own, or only with a password
 if they add one. It says at its top when a backup counts as saved, and how long the password is on the screen's side.
 
-On Android, a person's files are to be read in a process of its own that Android walls off from the records, the key and the
-network, a new one for each job (`android/app/src/main/kotlin/com/sanguity/app/Reader.kt`). The engine's Python asks for it
-(`python/phone_host/android_reader.py`), and `python/reader_start.py` is where it starts. Its Python lies loose in the app's
-package, put there by the build (`scripts/pack_reader.py`), and it goes by the phone's time zone as well.
-
 `lib/adding.dart` holds the files a person picks, or sends from another app, until a screen takes them: with the lock open,
 and once. Another app may say anything of what it sends, so on both phones only the bytes are copied, up to a limit.
 `testdata/kinds.json` has the kinds of files other apps can send: those the engine reads, which a test compares.
@@ -31,6 +26,11 @@ and once. Another app may say anything of what it sends, so on both phones only 
 `lib/intake.dart` takes them from there into one person's records: read, checked by the person, added. It says at its top by
 which rules, such as that only what was on the screen is added. `lib/imports.dart` asks the engine, whose words the screens
 (`lib/screens/adding/`) show.
+
+On Android, a person's files are to be read in a process of its own that Android walls off from the records, the key and the
+network, a new one for each job (`android/app/src/main/kotlin/com/sanguity/app/Reader.kt`). The engine's Python asks for it
+(`python/phone_host/android_reader.py`), and `python/reader_start.py` is where it starts. Its Python lies loose in the app's
+package, put there by the build (`scripts/pack_reader.py`), and it goes by the phone's time zone as well.
 
 `lib/look.dart` has the look: every colour, size of text and corner. `lib/screens/frame.dart` is what's around the records:
 whose they are, and the five tabs. `uv run scripts/make_look.py` makes the icons, the launcher's too, from `assets/icons/`.
@@ -104,7 +104,7 @@ example:
 
 `test_android_reader.sh` tries the wall around the reader, from inside it, in the release app: its check is a package of its
 own that Android runs inside the app (`scripts/reader_check/`), so the app has no way in for it. GitHub runs it on the app
-bundle too, installed in several packages as Google Play does. Both scripts run on another Android with the line above.
+bundle too, installed in several packages as Google Play does. All three run on another Android with the line above.
 
 On the iPhone nothing can tap the system's own screens, so two parts of the app are replaced there, in the tests' code only:
 the file sheets by a copy to and from the app's folder, and the lock's prompt by a yes. (`timeline_test.dart`,

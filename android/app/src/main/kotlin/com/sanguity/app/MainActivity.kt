@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -21,6 +22,7 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
 
     override fun onCreate(savedInstanceState: Bundle?) {
         Reader.ready(this) // before the engine's Python, which starts with the screen
+        bare(intent) // before Flutter reads it
         super.onCreate(savedInstanceState)
         // No picture of the records in the app switcher. Before Android 13 only FLAG_SECURE does it, and it stops
         // screenshots too
@@ -42,31 +44,54 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
     }
 
     /**
+     * Takes out all that's in [intent] but PhoneAdding's mark. Any app can start this screen, and Flutter would do as extras of
+     * its own say: use another engine, begin elsewhere in the Dart code. Flutter's tools send some to a build for trying out.
+     */
+    private fun bare(intent: Intent) {
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) return
+        val mark = try {
+            intent.getStringExtra(PhoneAdding.MARK)
+        } catch (e: RuntimeException) { // something in it that can't be read
+            null
+        }
+        intent.replaceExtras(null as Bundle?)
+        if (mark != null) intent.putExtra(PhoneAdding.MARK, mark)
+    }
+
+    /**
      * Another app can have Android make a second screen, in a task of its own or inside that app's, where that app could put
      * its own over it. The app has one engine and one lock, so there's one screen: the first is shown then, or a new one in
      * a task of the app's own. This one never begins.
      */
     private fun isTheOne(): Boolean {
         val first = one?.takeIf { !it.isFinishing && !it.isDestroyed }
-        when {
-            first != null -> (getSystemService(ACTIVITY_SERVICE) as ActivityManager).appTasks
-                .firstOrNull { it.idNow() == first.taskId }?.moveToFront()
-            isTaskRoot -> return true
-            else -> {
-                finish() // first: Android would only hand the intent to this one, the front one of its kind
-                startActivity(
-                    Intent.makeMainActivity(ComponentName(this, MainActivity::class.java))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
-            }
+        if (first != null && show(first.taskId)) {
+            first.adding.sent(intent)
+            return false
         }
+        first?.finish() // Android doesn't list its task, so it can't be shown: another takes its place
+        // One the app started itself is in a task of its own. Android 9 may list that task only later, so without the mark
+        // this could go on for ever. And being the first in a task isn't enough: the other app's screen may just have ended
+        if (PhoneAdding.isOurs(intent.getStringExtra(PhoneAdding.MARK)) || isTaskRoot && ourTask(taskId) != null) return true
+        finish() // first: Android would only hand the intent to this one, the front one of its kind
+        startActivity(
+            Intent.makeMainActivity(ComponentName(this, MainActivity::class.java))
+                .putExtra(PhoneAdding.MARK, PhoneAdding.hand(null))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
         return false
     }
 
+    /** Whether the task could be brought to the front. */
+    private fun show(task: Int) = runCatching { ourTask(task)?.moveToFront() }.getOrNull() != null
+
+    /** Android lists the tasks that this app's screen began, and none that another app's did. */
     @Suppress("DEPRECATION") // taskId is Android 10's
-    private fun ActivityManager.AppTask.idNow() = runCatching { taskInfo.id }.getOrNull() // it may be gone by now
+    private fun ourTask(task: Int) = (getSystemService(ACTIVITY_SERVICE) as ActivityManager).appTasks
+        .firstOrNull { runCatching { it.taskInfo.id }.getOrNull() == task } // it may be gone by now
 
     override fun onNewIntent(intent: Intent) {
+        bare(intent)
         super.onNewIntent(intent)
         adding.sent(intent)
     }
@@ -78,7 +103,7 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
 
     override fun onDestroy() {
         files.stop()
-        adding.stop()
+        adding.stop(forGood = isFinishing)
         if (one === this) one = null
         super.onDestroy()
     }
