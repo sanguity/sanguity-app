@@ -255,6 +255,15 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
       if (widget.add case final add? when now.isEmpty) FilledButton(onPressed: add, child: const Text('Add records')),
       if (now.outside.isNotEmpty || now.outsideNotes.isNotEmpty)
         _Outside(now, open: _open, all: () => widget.place.show(FrameTab.labs)),
+      if (doses?.damagedSaid case final said?)
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Note(said),
+            // Whichever medication's it is: its row there says so, and its page has the line
+            _To('All medications', () => widget.place.show(FrameTab.meds)),
+          ],
+        ),
       if (doses != null && doses.saysSomething)
         TodayCard(
           _doses,

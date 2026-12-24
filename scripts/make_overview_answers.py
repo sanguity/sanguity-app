@@ -184,6 +184,22 @@ def many():
         b.both(".taken")
 
 
+def damaged():
+    """Lines of a schedule that can't be read: one medication's only one, beside one that can; and all there is."""
+    def spoil(line, pid):
+        with meds.database() as db, meds.dbm.transaction(db):
+            db.execute("UPDATE med_reminders SET body='enc:made up', profile_id=? WHERE id=?", (pid, line))
+            made.records._bump(db, pid)
+    pid = made.profile("Damaged")
+    made.bring(pid, meds.listed(meds.med("Lisinopril 10 mg", "2023-06-12", "Take 1 tablet daily"), meds.med("Metformin 500 mg", "2024-03-04", "Take 1 tablet twice a day")))
+    meds.line(pid, "lisinopril", ["08:00"], [one_tablet])
+    spoil(meds.line(pid, "metformin", ["08:00"], [one_tablet]), pid)
+    Book("damaged", pid).both()
+    alone = made.profile("Damaged alone")
+    spoil(meds.line(pid, "metformin", ["08:00"], [one_tablet]), alone)   # of a medication that isn't theirs
+    Book("unreadable", alone).both()
+
+
 def saved():
     """A backup was saved today."""
     b = Book("saved", made.profile("Saved"))
@@ -219,7 +235,7 @@ def main():
     try:
         made.clock.start(NOON)
         made.seen_as()
-        for book in (usual, others, many, everything, saved):
+        for book in (usual, others, many, everything, damaged, saved):
             book()
         with open(os.path.join(HERE, "testdata", "overview.json"), "w", encoding="utf-8") as f:
             f.write("{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in kept.items()) + "\n}\n")

@@ -107,6 +107,7 @@ class _MedsScreenState extends State<MedsScreen> {
   );
 
   List<Widget> _all(MedList list) => [
+    if (list.damagedSaid case final said?) Note(said),
     if (list.today.timed.isNotEmpty || list.today.untimed.isNotEmpty) TodayCard(_doses, list.today),
     if (list.now.rows.isNotEmpty)
       _Card(

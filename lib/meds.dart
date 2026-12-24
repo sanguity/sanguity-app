@@ -139,6 +139,9 @@ class Today {
   }
 }
 
+/// What an answer says of the schedule lines that can't be read; null: it has none.
+String? _damaged(Json it) => (orNone<Map<Object?, Object?>>(it, 'damaged')?['said']) as String?;
+
 /// Today as the Overview has it: on a day of very many doses it's only open ones, as many as have room there.
 class TodayInShort {
   TodayInShort(Json it)
@@ -147,8 +150,15 @@ class TodayInShort {
         isWhole: it['more'] as int == 0,
         moreSaid: orNone(it, 'more_said'),
         noneSaid: orNone(it, 'none_said'),
+        damagedSaid: _damaged(it),
       );
-  TodayInShort._(this.today, {required this.isWhole, required this.moreSaid, required this.noneSaid});
+  TodayInShort._(
+    this.today, {
+    required this.isWhole,
+    required this.moreSaid,
+    required this.noneSaid,
+    required this.damagedSaid,
+  });
   final Today today;
 
   /// Whether Medications has no more of them.
@@ -157,6 +167,9 @@ class TodayInShort {
   /// That Medications has more; and why there are none.
   final String? moreSaid, noneSaid;
 
+  /// That lines of a schedule can't be read, so that doses may be missing here.
+  final String? damagedSaid;
+
   /// Whether there's anything to show of it.
   bool get saysSomething =>
       today.timed.isNotEmpty || today.untimed.isNotEmpty || [today.weekSaid, moreSaid, noneSaid].nonNulls.isNotEmpty;
@@ -164,7 +177,13 @@ class TodayInShort {
   /// The same rows as they are [now], of the whole day. Those of a day that's over stay until this is asked for again.
   TodayInShort asOf(Today now) => !isWhole && now.day != today.day
       ? this
-      : TodayInShort._(isWhole ? now : now._asFarAs(today), isWhole: isWhole, moreSaid: moreSaid, noneSaid: noneSaid);
+      : TodayInShort._(
+          isWhole ? now : now._asFarAs(today),
+          isWhole: isWhole,
+          moreSaid: moreSaid,
+          noneSaid: noneSaid,
+          damagedSaid: damagedSaid,
+        );
 }
 
 /// A part of a long list, and where the engine goes on.
@@ -205,8 +224,9 @@ class MedList {
           it['ended_next'] as int?,
         ),
         it['ended_n'] as int,
+        _damaged(it),
       );
-  const MedList._(this.today, this.now, this.ended, this.allEnded);
+  const MedList._(this.today, this.now, this.ended, this.allEnded, this.damagedSaid);
   final Today today;
   final Part<MedNow> now;
   final Part<MedEnded> ended;
@@ -214,11 +234,19 @@ class MedList {
   /// How many ended, with those that aren't here yet.
   final int allEnded;
 
+  /// As [TodayInShort.damagedSaid].
+  final String? damagedSaid;
+
   MedList copyWith({Today? today, Part<MedNow>? now, Part<MedEnded>? ended}) =>
-      MedList._(today ?? this.today, now ?? this.now, ended ?? this.ended, allEnded);
+      MedList._(today ?? this.today, now ?? this.now, ended ?? this.ended, allEnded, damagedSaid);
 
   bool get isEmpty =>
-      today.timed.isEmpty && today.untimed.isEmpty && now.rows.isEmpty && ended.rows.isEmpty && ended.next == null;
+      today.timed.isEmpty &&
+      today.untimed.isEmpty &&
+      now.rows.isEmpty &&
+      ended.rows.isEmpty &&
+      ended.next == null &&
+      damagedSaid == null;
 }
 
 /// A row of a medication's lists: what it says, and below it more, if there's any.
