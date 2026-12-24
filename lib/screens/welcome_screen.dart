@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'page.dart';
+import 'restore_screen.dart' show schedulesComeBackSaid;
 
 /// Where there are no records: the first profile is made here, or a backup brought back.
 class WelcomeScreen extends StatefulWidget {
@@ -66,6 +67,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         ),
       ),
       FilledButton(onPressed: _saving ? null : _start, child: const Text('Start')),
+      // Over its button, so that it's read before the tap that brings one back, with large letters too
+      Text(schedulesComeBackSaid, style: Theme.of(context).textTheme.bodySmall),
       OutlinedButton(onPressed: _saving ? null : widget.useBackup, child: const Text('I have a backup')),
     ],
   );

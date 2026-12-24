@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'page.dart';
 import 'question.dart';
+import 'restore_screen.dart' show schedulesComeBackSaid;
 
 /// Where there are records and the phone's keys don't open them.
 class NoKeyScreen extends StatelessWidget {
@@ -30,6 +31,7 @@ Future<bool> sureToUseBackup(BuildContext context) => Question.ask(
   about: const [
     "The records on this phone can't be opened. A backup of them opens them again. Any other backup takes their "
         "place, and they're deleted.",
+    schedulesComeBackSaid,
   ],
   does: 'Use the backup',
   loses: true,

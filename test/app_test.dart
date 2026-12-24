@@ -144,6 +144,13 @@ void main() {
     expect([find.byType(TextField).evaluate(), asker.asked], [isEmpty, 0]);
   });
 
+  testWidgets('a new phone says what comes back with a backup, over its button', (tester) async {
+    await open(tester);
+    final said = find.text('Schedules and their reminders come back as they were when the backup was made.');
+    expect(tester.getTopLeft(said).dy, greaterThan(tester.getBottomLeft(find.text('Start')).dy));
+    expect(tester.getBottomLeft(said).dy, lessThan(tester.getTopLeft(find.text('I have a backup')).dy));
+  });
+
   testWidgets('a new phone: I have a backup, and the file: that is all', (tester) async {
     await open(tester);
     await tap(tester, 'I have a backup');

@@ -51,6 +51,7 @@ void main() {
       ),
       findsOneWidget,
     );
+    expect(find.text('Schedules and their reminders come back as they were when the backup was made.'), findsOneWidget);
     await tester.reads(find.text('Use the backup'));
     await tester.tap(find.text('Use the backup'));
     await tester.pumpAndSettle();

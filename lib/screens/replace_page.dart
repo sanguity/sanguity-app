@@ -7,6 +7,7 @@ import '../look.dart';
 import '../opening.dart' show Profile;
 import '../phone/phone.dart' show PhoneFailed;
 import 'page.dart';
+import 'restore_screen.dart' show schedulesComeBackSaid;
 
 /// Says that a backup takes the place of everything on this phone, and asks the phone's lock before it does. It ends with
 /// true then, and with nothing changed; what the file holds is another page's.
@@ -62,8 +63,7 @@ class _ReplacePageState extends State<ReplacePage> {
           "Everything in Sanguity on this phone is replaced by what's in the backup. Anyone who isn't in the backup is "
           "removed from this phone. It can't be undone.",
         ),
-        // A dose stopped since is reminded of again
-        const Text('Schedules and their reminders come back as they were when the backup was made.'),
+        const Text(schedulesComeBackSaid),
         const Text("If the backup can't be used, nothing on this phone changes."),
         if (people.isNotEmpty)
           Group(
