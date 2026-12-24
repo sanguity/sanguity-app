@@ -130,7 +130,7 @@ class _DocumentPageState extends State<DocumentPage> {
       ),
     if (it.wordsSaid case final said?) _one(Text(said, style: Theme.of(context).textTheme.bodySmall)),
     if (it.shown == ShownAs.no && it.said != null) _one(Text(it.said!)),
-    if (it.said != damagedSaid) _one(_SaveCopy(it, _copy)),
+    if (it.saves) _one(_SaveCopy(it, _copy)),
     // Before a text, whose end may be far
     if (it.shown == ShownAs.text && it.said != null) _one(Text(it.said!)),
     if (it.text case final text?) ...textOf(text),
