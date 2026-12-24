@@ -1,9 +1,10 @@
 # Releasing the Android app
 
-You push a tag. GitHub checks that nothing speaks against the release, builds the app, asks you for a yes, signs it, and leaves a
-**draft** that only people who may change this repository see. You look at it, try it, and publish it yourself. Nothing here publishes.
+You push a tag. GitHub checks that nothing speaks against the release, builds the app, looks at what came out, asks you for a yes,
+signs it, and leaves a **draft** that only people who may change this repository see. You look at it, try it, and publish it yourself. Nothing here publishes.
 
 - [Once: the signing key](#once-the-signing-key)
+- [Once: who can say yes](#once-who-can-say-yes)
 - [Once: the environment on GitHub](#once-the-environment-on-github)
 - [Each release](#each-release)
 - [When it stops](#when-it-stops)
@@ -14,8 +15,8 @@ You push a tag. GitHub checks that nothing speaks against the release, builds th
 
 ## Once: the signing key
 
-Android lets an app be updated only by whoever has the key its first version was signed with. So there's one key for all versions, it's
-made once, and it has to last for as long as the app does. It's a small file with a password. Both stay with you: never in a chat, an
+Android takes an update only if it's signed with the key of the version that's there, or with a new key that the old one vouches for. So
+there's one key for all versions, it's made once, and it has to last for as long as the app does. It's a small file with a password. Both stay with you: never in a chat, an
 email, or a repository.
 
 ### 1. Make it, on your own computer
@@ -61,9 +62,36 @@ Among the answer is a line like `SHA256: 4C:71:EC:...`, 32 pairs. That's the cer
 file shows it. Put the pairs, without the word `SHA256:`, into [`android/release-key.txt`](../android/release-key.txt) in place of
 `none yet`, as the file's only line, and merge that into `main`. From then on the workflow refuses any other key.
 
+## Once: who can say yes
+
+GitHub will hold the key and use it only after your yes. But **whoever holds a token of your account with the scope `repo` can say that
+yes too, and can change the rule that asks**. That includes any program, and any AI agent, on a computer where `gh` is signed in as
+you: `gh auth login` makes such a token. So do these four things, in this order, before the key goes in.
+
+1. **Two-factor login** on your account: your picture → **Settings → Password and authentication → Two-factor authentication**. Keep
+   the recovery codes with the key's password.
+2. **A smaller token for computers and agents.** Your picture → **Settings → Developer settings → Personal access tokens →
+   Fine-grained tokens → Generate new token**:
+   - Resource owner: `sanguity`. If it isn't in the list, the organization has to allow such tokens first, in its own settings.
+   - Repository access: **Only select repositories**, the ones the computer works on.
+   - Permissions, **Read and write**: Actions, Contents, Issues, Pull requests, Workflows. Nothing else, and above all **not
+     Administration, Deployments, Environments or Secrets**: Deployments is what can say yes, the others can change the rule or the key.
+   - An end date, and a note in your calendar.
+3. **Take away the big ones.** On every computer that builds or runs agents: `gh auth logout`, then `gh auth login`, **Paste an
+   authentication token**, and the new one. `gh auth status` must show a token that begins with `github_pat_`. Then on GitHub, under
+   **Settings → Applications → Authorized OAuth Apps**, revoke **GitHub CLI**, and under **Developer settings → Personal access tokens →
+   Tokens (classic)** delete each one with `repo`. A program that still has an old one stops working then: give it a smaller one too.
+4. **A rule for the tags.** In this repository: **Settings → Rules → Rulesets → New ruleset → New tag ruleset**. Name it `releases`, set
+   **Enforcement status** to **Active**, add the target `v*` (**Add target → Include by pattern**), tick **Restrict creations**,
+   **Restrict updates** and **Restrict deletions**, and put only **Repository admin** into the bypass list. Now nobody else can make,
+   move or delete such a tag. A token of your own account counts as you, the smaller one too: against that it's the yes that holds.
+
+From then on say yes only in the browser, on a computer you trust.
+
 ## Once: the environment on GitHub
 
-An environment keeps the key and gives it to a job only after you say yes. Do this before you push a tag.
+An environment keeps the key and gives it to a job only after a yes. Do this before you push a tag, and after
+[who can say yes](#once-who-can-say-yes).
 
 1. In the repository on GitHub: **Settings → Environments → New environment**. Name it `release`.
 2. Tick **Required reviewers**, add yourself, and save. Leave **Prevent self-review** off, since you push the tag and approve it too.
@@ -76,6 +104,8 @@ An environment keeps the key and gives it to a job only after you say yes. Do th
      - Windows, in PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\sanguity-release.p12")) | Set-Clipboard`
      - Linux: `base64 -w0 sanguity-release.p12`, then copy the long line it prints
    - `RELEASE_KEY_PASSWORD`: the password.
+
+   A run can't see beforehand whether they're there: if one is missing or empty, it stops only after it has built and you have said yes.
 5. Copy something else, so that the key isn't on the clipboard any more, and clear the clipboard's history if your computer keeps one.
    Close the terminal. Delete the file from the computer once both copies have opened.
 
@@ -88,7 +118,9 @@ GitHub never shows a secret again, not even to you: it isn't one of the two copi
    It's signed with the same key, so later versions go over it. The very first one should be such a test.
 2. For any other version: `engine.txt` names the commit of a [released Sanguity](https://github.com/sanguity/sanguity/releases), and
    `assets/privacy-policy.md` has the approved privacy policy.
-3. Merge that into `main` and wait until its **Check** has a green tick: up to an hour or so.
+3. Merge that into `main` and wait until its **Check** has a green tick: up to an hour or so. GitHub cancels the checks of a commit on
+   `main` when others are merged soon after it, so merge nothing else meanwhile. If they were cancelled: **Actions → Check**, that run,
+   **Re-run all jobs**.
 4. Tag that commit, with a `v` and the version without its `+` part:
 
    ```
@@ -98,11 +130,16 @@ GitHub never shows a secret again, not even to you: it isn't one of the two copi
    ```
 
    If something else was merged since, write the commit's number in place of `origin/main`.
-5. On GitHub, under **Actions → Release**, the run first checks and builds, about half an hour, then waits. GitHub sends you a mail.
-   Say yes only if this is a tag you pushed: open the run, look at the tag's name, then **Review deployments**, tick `release`,
-   **Approve and deploy**.
+5. On GitHub, under **Actions → Release**, the run first checks, builds and looks at what was built, about half an hour, then waits.
+   GitHub sends you a mail. You have 30 days; after that, tag again. Before you say yes, look at the run's page:
+   - **Who pushed the tag:** you, just now. If you didn't, reject it, and look into who has a token of yours.
+   - **The commit** beside the tag's name: the one you tagged (`git rev-parse v1.2.3` prints it) and on `main`. A tag that was deleted and
+     pushed again has the same name with another commit.
+   - `check`, `build` and `look` have green ticks.
+
+   Then **Review deployments**, tick `release`, **Approve and deploy**.
 6. A few minutes later the draft is under **Releases**. While the run is on, anyone with a GitHub account could get the built files from
-   its page; at its end they're only in the draft. If a run fails, they go after a day.
+   its page; at its end they're only in the draft. If a run fails, the signed ones go after a day and the unsigned ones after 30.
 7. Look at the draft:
    - It has two `.apk` files, one `.aab` and `SHA256SUMS`.
    - Download the `arm64-v8a` one, install it on a phone over the version before, and see that the records are still there.
@@ -111,11 +148,13 @@ GitHub never shows a secret again, not even to you: it isn't one of the two copi
 
 ## When it stops
 
-The run's first page says why, in a sentence that begins with `STOP:` and says what to do. All it checks before building it says at once.
+The run's page says why, in a sentence that says what to do. All it checks before building it says at once.
 
-- If the reason was outside the commit (checks still running, the environment not made), mend it and choose **Re-run failed jobs**.
-- If it's in the commit (a version, the engine, the policy, the key's fingerprint), delete the tag, merge what mends it, wait for its
-  green tick and tag again:
+- If the reason was outside the commit (checks still running, the environment or its secrets), mend it and choose **Re-run failed jobs**.
+- If the sentence says that the files couldn't be fetched, choose **Re-run all jobs**: they have to be built again.
+- If it's in the commit (a version, the engine, the policy, the key's fingerprint), first end the old run if it's still waiting for your
+  yes: open it and **Cancel workflow**. The new one would wait behind it. Then delete the tag, merge what mends it, wait for its green
+  tick and tag again:
 
   ```
   git push --delete origin v1.2.3
@@ -132,8 +171,32 @@ back. The release's notes say how, under "If Android refuses the update"; whoeve
 While GitHub still has the key, releases go on working, but it can't be got out of there in a simple way: so replace a lost copy
 from the other one the same day.
 
-**Stolen**, or perhaps seen by someone: they could make an app that phones take as an update of this one. Delete both secrets from the
-environment, so that nothing more is signed. Then make a new key and tell people, on the releases' page, to go over to it as above.
+**Stolen**, or perhaps seen by someone: they could make an app that phones take as an update of this one, if they get people to install
+it. **Keep the old key** and both copies: the way out needs it. And sign nothing in a hurry.
+
+1. Delete both secrets from the environment, so that nothing more is signed. Say on the releases' page that apps from elsewhere aren't
+   to be trusted.
+2. Find out how it got out, and close that first. Otherwise the new key goes the same way.
+3. **Try to replace the key.** Since Android 9, the oldest this app is for, an update can bring a new key that the old one vouches for.
+   People then update as always and keep their records. Make a new key as above, in another file, and let the old one vouch for it:
+
+   ```
+   apksigner rotate --out lineage --old-signer --ks sanguity-release.p12 --ks-key-alias sanguity --new-signer --ks sanguity-new.p12 --ks-key-alias sanguity
+   ```
+
+   Every version after that is signed with both keys and that `lineage` file, which has to be kept as long as the new key:
+
+   ```
+   apksigner sign --ks sanguity-release.p12 --ks-key-alias sanguity --next-signer --ks sanguity-new.p12 --ks-key-alias sanguity --lineage lineage --rotation-min-sdk-version 28 --out signed.apk unsigned.apk
+   ```
+
+   The workflow can't do this yet: `scripts/sign_release.sh` knows one key only and would have to be changed first, with
+   `android/release-key.txt`. **What isn't proven:** nobody has tried such an update of this app on a phone, and Android's own guide advises
+   against replaced keys for Android 12 and older. So try it, on a phone with Android 12 or older and on a newer one, with records in the
+   app, before anyone gets it. A phone that hasn't taken the update yet would still take one from the thief.
+4. **Only if that doesn't work**, everyone has to change over by hand. **First of all they save a backup**, outside the app, and check
+   that it's there: removing the app deletes the records. Then they remove the app, install the one with the new key and bring the backup
+   back. The release's notes have these steps too.
 
 ## Building it yourself to compare
 
@@ -152,12 +215,14 @@ been tried.
 
 ## Google Play
 
-The `.aab` in the draft is what Google Play takes; you may leave it out when you publish. Two things to decide before the first upload:
+The `.aab` in the draft is what Google Play takes; you may leave it out when you publish. One thing to decide before the first upload:
 
 - Google signs what it hands out. An app from Google Play and one from here can replace each other only if both have the same key, and
-  so only if you give Google this one ("use your own key" in Play's app signing). Otherwise people have to stay with one of the two.
-- Flutter adds 2000 (`arm64-v8a`) or 4000 (`x86_64`) to the version code in the `.apk` files, and nothing in the `.aab`. So a phone that
-  has the app from here would take the one from Google Play for an older version.
+  so only if you give Google this one ("use your own key" in Play's app signing). Otherwise people have to stay with one of the two, or
+  change over with a backup.
+
+All files of a release have the same version code, the number after the `+`, so with the same key a phone can go from here to Google Play
+and back. A store that wants the `.apk` files, with another code for each kind of phone, wouldn't take them. Google Play doesn't need that.
 
 ## iPhone
 

@@ -1,6 +1,9 @@
 """What stops a release (scripts/release_check.py), the signing (scripts/sign_release.sh) with keys made for the test, and that
 the workflow shows the key to nothing else. Without GitHub: its answers are made up here, and the repositories are small ones."""
-import base64, contextlib, glob, io, os, re, shutil, subprocess, sys, tempfile, unittest, zipfile
+import base64, contextlib, glob, io, json, os, re, shutil, subprocess, sys, tempfile, unittest, zipfile
+from unittest import mock
+
+import yaml
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -73,8 +76,8 @@ class Before(unittest.TestCase):
                 return answer
         return None
 
-    def wrong(self, tag="v0.2.0"):
-        return release_check.before(self.app, tag, self.ask, "sanguity/sanguity-app", self.engine)
+    def wrong(self, tag="v0.2.0", key_outside="false"):
+        return release_check.before(self.app, tag, self.ask, "sanguity/sanguity-app", key_outside, self.engine)
 
     def stops(self, *words, tag="v0.2.0"):
         wrong = self.wrong(tag)
@@ -174,6 +177,12 @@ class Before(unittest.TestCase):
             self.answers["environments/release"] = answer
             self.stops("release", "Required reviewers")
 
+    def test_a_key_that_every_workflow_gets(self):
+        for outside in ("true", "", None):   # not said counts as wrong too
+            wrong = self.wrong(key_outside=outside)
+            self.assertEqual(len(wrong), 1)
+            self.assertIn("RELEASE_KEY", wrong[0])
+
     def test_all_that_is_wrong_is_said_at_once(self):
         self.write("android/release-key.txt", "none yet\n")
         os.remove(os.path.join(self.app, "assets/privacy-policy.md"))
@@ -185,7 +194,7 @@ class Before(unittest.TestCase):
         def ask(path):
             raise subprocess.CalledProcessError(1, "gh")
         with self.assertRaises(subprocess.CalledProcessError):
-            release_check.before(self.app, "v0.2.0", ask, "sanguity/sanguity-app", self.engine)
+            release_check.before(self.app, "v0.2.0", ask, "sanguity/sanguity-app", "false", self.engine)
 
 
 def newest(name):
@@ -199,7 +208,7 @@ def java(name):
 
 ANDROID_JAR = next(iter(glob.glob(os.path.join(os.environ.get("ANDROID_HOME") or "none", "platforms", "*", "android.jar"))), None)
 MANIFEST = """<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{package}" android:versionCode="{code}"
-  android:versionName="{name}"><uses-sdk android:minSdkVersion="28"/><application/></manifest>"""
+  android:versionName="{name}"><uses-sdk android:minSdkVersion="28"/><uses-permission android:name="android.permission.INTERNET"/><application/></manifest>"""
 
 
 @unittest.skipUnless(os.environ.get("CI") or newest("apksigner") and ANDROID_JAR and java("jarsigner"), "needs the Android SDK and Java")
@@ -234,10 +243,10 @@ class Signing(unittest.TestCase):
             f.write(re.search(r"SHA256: ([0-9A-F:]+)", said)[1] + "\n")
 
     def apps(self, name, code, package="com.sanguity.app"):
-        for abi, more in (("arm64-v8a", 2000), ("x86_64", 4000)):
+        for abi in ("arm64-v8a", "x86_64"):
             manifest = os.path.join(self.place, "AndroidManifest.xml")
             with open(manifest, "w") as f:
-                f.write(MANIFEST.format(package=package, code=code + more, name=name))
+                f.write(MANIFEST.format(package=package, code=code, name=name))
             subprocess.run([newest("aapt2"), "link", "--manifest", manifest, "-I", ANDROID_JAR, "-o",
                             f"{self.unsigned}/sanguity-{name}-{abi}.apk"], check=True, capture_output=True)
         with zipfile.ZipFile(f"{self.unsigned}/sanguity-{name}.aab", "w") as z:
@@ -354,11 +363,87 @@ class Signing(unittest.TestCase):
         self.assertIn("sanguity-0.2.0.aab", self.wrong()[0])
 
     def test_another_app_or_version(self):
-        for name, code, package in (("0.2.0", 6, "com.sanguity.app"), ("0.2.0", 5, "com.example.app")):
+        # 2005 is what Flutter makes of 5 for arm64-v8a if it isn't told to leave it
+        for name, code, package in (("0.2.0", 6, "com.sanguity.app"), ("0.2.0", 2005, "com.sanguity.app"), ("0.2.0", 5, "com.example.app")):
             shutil.rmtree(self.signed, ignore_errors=True)
             self.apps(name, code, package)
             self.sign()
             self.assertEqual(len(self.wrong()), 2)
+
+
+    def bundle(self, *more, app="sanguity-0.2.0-arm64-v8a.apk"):
+        """A made-up bundle, and what stands in for bundletool: it makes the app file given of it."""
+        with zipfile.ZipFile(f"{self.unsigned}/sanguity-0.2.0.aab", "w") as z:
+            for name in ("BundleConfig.pb", "base/manifest/AndroidManifest.xml", *more):
+                z.writestr(name, "made up")
+        self.of_bundle = f"{self.unsigned}/{app}"
+
+    def built(self, walls=None):
+        """walls: what check_apk.sh is made to say, or None for the real one."""
+        real = release_check.ask_tool
+
+        def ask(*words):
+            if "build-apks" in words:
+                with zipfile.ZipFile(words[-1].removeprefix("--output="), "w") as z:
+                    z.write(self.of_bundle, "universal.apk")
+                return True, "", 0
+            if walls is not None and words[0] == "bash":
+                return walls, "::set-output name=sums::x", 0
+            return real(*words)
+        self.out = io.StringIO()
+        with (mock.patch.object(release_check, "ask_tool", ask), mock.patch.dict(os.environ, BUNDLETOOL="bundletool.jar"),
+              contextlib.redirect_stdout(self.out)):
+            return release_check.built(self.unsigned, "v0.2.0", 5)
+
+    def test_built_as_meant(self):
+        self.bundle()
+        self.assertEqual(self.built(walls=True), [])
+        self.assertNotIn("::", self.out.getvalue())   # what a file says can't give GitHub an order
+
+    def test_built_without_the_walls(self):
+        """The real check_apk.sh, on apps that ask for the internet."""
+        self.bundle()
+        wrong = self.built()
+        self.assertEqual([sentence.split()[0] for sentence in wrong], release_check.names("v0.2.0"))
+        for sentence in wrong:
+            self.assertIn("walls", sentence)
+        self.assertIn("android.permission.INTERNET", self.out.getvalue())
+
+    def test_built_as_another_app_or_version(self):
+        shutil.copy(f"{self.unsigned}/sanguity-0.2.0-x86_64.apk", f"{self.place}/right")
+        self.apps("0.2.0", 2005)
+        shutil.copy(f"{self.place}/right", f"{self.unsigned}/sanguity-0.2.0-x86_64.apk")
+        self.bundle()
+        wrong = self.built(walls=True)
+        self.assertEqual([sentence.split()[0] for sentence in wrong], ["sanguity-0.2.0-arm64-v8a.apk", "sanguity-0.2.0.aab"])
+
+    def test_built_a_bundle_with_a_second_part_or_none(self):
+        self.bundle("more/manifest/AndroidManifest.xml")
+        self.assertIn("one part", self.built(walls=True)[0])
+        with open(f"{self.unsigned}/sanguity-0.2.0.aab", "w") as f:
+            f.write("not a bundle")
+        self.assertIn("one part", self.built(walls=True)[0])
+
+    def test_built_a_file_too_many(self):
+        self.bundle()
+        with open(f"{self.unsigned}/more.apk", "w"):
+            self.assertIn("nothing else", self.built(walls=True)[0])
+
+    def test_only_the_files_that_were_looked_at(self):
+        checked = release_check.sums(self.unsigned, "v0.2.0")
+        self.assertEqual(sorted(json.loads(checked)), release_check.names("v0.2.0"))
+        self.assertNotIn("\n", checked)
+        self.assertEqual(release_check.same(self.unsigned, "v0.2.0", checked), [])
+        for nothing in (None, "", "{}"):
+            self.assertEqual(len(release_check.same(self.unsigned, "v0.2.0", nothing)), 1)
+        with open(f"{self.unsigned}/sanguity-0.2.0-x86_64.apk", "ab") as f:
+            f.write(b"x")
+        self.assertIn("nothing was signed", release_check.same(self.unsigned, "v0.2.0", checked)[0])
+
+    def test_a_file_put_beside_them_is_noticed(self):
+        checked = release_check.sums(self.unsigned, "v0.2.0")
+        with open(f"{self.unsigned}/more.apk", "w"):
+            self.assertEqual(len(release_check.same(self.unsigned, "v0.2.0", checked)), 1)
 
 
 class Words(unittest.TestCase):
@@ -367,9 +452,9 @@ class Words(unittest.TestCase):
             for name in release_check.names("v0.2.0") + release_check.names("v0.2.0-test"):
                 with open(f"{place}/{name}", "w") as f:
                     f.write(name)
-            notes = release_check.notes(place, "v0.2.0", "ab" * 32, "c" * 40)
-            tests = release_check.notes(place, "v0.2.0-test", "ab" * 32, "c" * 40)
-        for word in ("sanguity-0.2.0-arm64-v8a.apk", "ab" * 32, "c" * 40, "Make a backup", "SHA256SUMS", "not a medical device"):
+            notes = release_check.notes(place, "v0.2.0", "ab" * 32, "c" * 40, "d" * 40)
+            tests = release_check.notes(place, "v0.2.0-test", "ab" * 32, "c" * 40, "d" * 40)
+        for word in ("sanguity-0.2.0-arm64-v8a.apk", "ab" * 32, "c" * 40, "sanguity-app/tree/" + "d" * 40, "Make a backup", "SHA256SUMS", "not a medical device"):
             self.assertIn(word, notes)
         self.assertNotIn("a test version", notes)
         self.assertIn("An update goes over the app you have, and your records stay.\n\n## If Android refuses", notes)
@@ -384,48 +469,129 @@ class Words(unittest.TestCase):
         self.assertEqual(out.getvalue().count("STOP: "), 2)
 
 
+CHECKOUT = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
+UPLOAD = "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
+DOWNLOAD = "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333"
+CHECKED_COMMIT = {"uses": CHECKOUT, "with": {"persist-credentials": False, "ref": "${{ needs.check.outputs.commit }}"}}
+GONE = {"if": "steps.files.outcome != 'success'", "run": """\
+echo "::error::STOP: The files from the job before couldn't be fetched. GitHub keeps the unsigned ones for 30 days and the signed ones for one. Choose Re-run all jobs, which builds them again."
+exit 1
+"""}
+
+
+def fetch(name):
+    return [{"id": "files", "continue-on-error": True, "uses": DOWNLOAD, "with": {"name": name, "path": name}}, GONE]
+
+
+def keep(name, days):
+    return {"uses": UPLOAD, "with": {"name": name, "path": f"{name}/", "if-no-files-found": "error", "retention-days": days}}
+
+
+def job(minutes, permissions, steps, **more):
+    return {"runs-on": "ubuntu-latest", "timeout-minutes": minutes, "permissions": permissions, "steps": steps, **more}
+
+
+def of_the_checks(name):
+    """A step that release.yml must have as check.yml has it."""
+    jobs = yaml.safe_load(text(".github", "workflows", "check.yml"))["jobs"]
+    return next({"run": step["run"]} for said in jobs.values() for step in said["steps"] if step.get("name", "").startswith(name))
+
+
+# All of release.yml but its words for people. Whoever changes a wall there has to change it here too, and says so by that
+JOBS = {
+    "check": job(10, {"contents": "read", "actions": "read"}, [
+        {"uses": CHECKOUT, "with": {"persist-credentials": False, "fetch-depth": 0}},
+        {"run": 'python3 -I scripts/release_check.py before "$TAG"', "env": {
+            "GH_TOKEN": "${{ github.token }}", "KEY_OUTSIDE": "${{ secrets.RELEASE_KEY != '' || secrets.RELEASE_KEY_PASSWORD != '' }}"}},
+        {"id": "commit", "run": 'echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"'},
+    ], outputs={"commit": "${{ steps.commit.outputs.commit }}"}),
+    "build": job(60, {"contents": "read"}, [
+        CHECKED_COMMIT,
+        of_the_checks("Install Flutter"),
+        {"run": "bash scripts/fetch_engine.sh"},
+        {"run": "bash scripts/package_python.sh Android"},
+        {"run": """\
+source scripts/env.sh
+# The same version code in every file: a phone can then go from any of them to any newer one, Google Play's too
+flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64 -P unsigned=true -P force-version-code-ignoring-abi=true
+flutter build appbundle --release --target-platform android-arm64,android-x64 -P unsigned=true
+mkdir unsigned
+for kind in arm64-v8a x86_64; do
+  cp "build/app/outputs/flutter-apk/app-$kind-release.apk" "unsigned/sanguity-${TAG#v}-$kind.apk"
+done
+cp build/app/outputs/bundle/release/app-release.aab "unsigned/sanguity-${TAG#v}.aab"
+"""},
+        keep("unsigned", 30),
+    ], needs="check"),
+    "look": job(15, {"contents": "read"}, [
+        CHECKED_COMMIT,
+        *fetch("unsigned"),
+        of_the_checks("Get bundletool"),
+        {"id": "look", "run": 'python3 -I scripts/release_check.py built "$TAG" unsigned'},
+    ], needs=["check", "build"], outputs={"sums": "${{ steps.look.outputs.sums }}"}),
+    "sign": job(20, {"contents": "read"}, [
+        CHECKED_COMMIT,
+        *fetch("unsigned"),
+        {"run": 'python3 -I scripts/release_check.py same "$TAG" unsigned', "env": {"SUMS": "${{ needs.look.outputs.sums }}"}},
+        {"run": "bash scripts/sign_release.sh unsigned signed android/release-key.txt", "env": {
+            "RELEASE_KEY": "${{ secrets.RELEASE_KEY }}", "RELEASE_KEY_PASSWORD": "${{ secrets.RELEASE_KEY_PASSWORD }}"}},
+        {"if": "always()", "run": 'rm -rf "$RUNNER_TEMP"/signing.*'},
+        {"run": 'python3 -I scripts/release_check.py signed "$TAG" signed'},
+        keep("signed", 1),
+    ], needs=["check", "look"], environment="release"),
+    "draft": job(10, {"contents": "write", "actions": "write"}, [
+        CHECKED_COMMIT,
+        *fetch("signed"),
+        {"run": 'python3 -I scripts/release_check.py signed "$TAG" signed'},
+        {"run": """\
+stop() { echo "::error::$1"; exit 1; }
+[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$TAG" --jq .sha)" = "$COMMIT" ] ||
+  stop "The tag $TAG was moved or deleted while this ran. Run the workflow for the new one."
+drafts=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+! grep -qxF "$TAG" <<<"$drafts" ||
+  stop "There's a release or a draft for $TAG already. If it's a draft you don't want, delete it, then run the whole workflow again."
+python3 -I scripts/release_check.py notes "$TAG" signed > notes.md
+(cd signed && sha256sum sanguity-* | tee SHA256SUMS)
+kind=()
+case $TAG in *-test) kind=(--prerelease) ;; esac
+gh release create "$TAG" --draft --verify-tag --title "Sanguity ${TAG#v}" --notes-file notes.md "${kind[@]}" signed/*
+"""},
+        {"run": """\
+for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[].id'); do
+  gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
+done
+"""},
+    ], needs=["check", "sign"], env={"GH_TOKEN": "${{ github.token }}", "COMMIT": "${{ needs.check.outputs.commit }}"}),
+}
+
+
 class Workflow(unittest.TestCase):
-    """The walls inside release.yml, so that a later change to it can't take one down unseen."""
+    """release.yml read as GitHub reads it, so that a comment doesn't count, and compared whole."""
+    maxDiff = None
+
     def setUp(self):
-        self.all = text(".github", "workflows", "release.yml")
-        jobs = re.split(r"^  (\w+):.*\n", self.all.split("\njobs:\n")[1], flags=re.M)[1:]
-        self.jobs = dict(zip(jobs[::2], jobs[1::2], strict=True))
-        self.assertEqual(list(self.jobs), ["check", "build", "sign", "draft"])
+        self.said = yaml.safe_load(text(".github", "workflows", "release.yml"))
+        for said in self.said["jobs"].values():
+            for step in said["steps"]:
+                step.pop("name", None)
 
-    def test_the_key_is_in_one_step_of_one_job(self):
-        self.assertEqual({job for job, said in self.jobs.items() if "secrets" in said}, {"sign"})
-        self.assertNotIn("secrets", self.all.split("\njobs:\n")[0])
-        self.assertEqual({job for job, said in self.jobs.items() if "environment:" in said}, {"sign"})
-        steps = re.split(r"^      - ", self.jobs["sign"], flags=re.M)
-        with_key = [step for step in steps if "secrets" in step]
-        self.assertEqual(len(with_key), 1)
-        self.assertEqual(re.findall(r"run: (.*)", with_key[0]), ["bash scripts/sign_release.sh unsigned signed android/release-key.txt"])
+    def test_when_it_runs_and_with_what(self):
+        checks = yaml.safe_load(text(".github", "workflows", "check.yml"))["env"]
+        self.assertEqual({key: said for key, said in self.said.items() if key != "jobs"}, {
+            "name": "Release", True: {"push": {"tags": ["v*"]}}, "permissions": {},   # YAML takes the word on for a yes
+            "concurrency": {"group": "release", "cancel-in-progress": False}, "env": {**checks, "TAG": "${{ github.ref_name }}"}})
 
-    def test_only_githubs_own_actions_where_the_key_is_and_no_builder(self):
-        for action in re.findall(r"uses: (\S+)", self.jobs["sign"]):
-            self.assertTrue(action.startswith("actions/"), action)
-        for word in ("flutter", "gradle", "pip", "uv ", "setup"):
-            self.assertNotIn(word, self.jobs["sign"].lower())
-
-    def test_only_the_draft_may_write(self):
-        self.assertIn("\npermissions: {}\n", self.all)
-        self.assertEqual({job for job, said in self.jobs.items() if "contents: write" in said}, {"draft"})
-
-    def test_it_never_publishes(self):
-        self.assertIn("gh release create", self.jobs["draft"])
-        self.assertIn("--draft", self.jobs["draft"])
-        self.assertNotIn("release edit", self.all)
+    def test_its_jobs(self):
+        self.assertEqual(list(self.said["jobs"]), list(JOBS))
+        for name, said in self.said["jobs"].items():
+            with self.subTest(name):
+                self.assertEqual(said, JOBS[name])
 
     def test_actions_are_pinned_as_in_the_checks(self):
         checks = text(".github", "workflows", "check.yml")
-        for action in re.findall(r"uses: (.*)", self.all):
+        for action in re.findall(r"uses: (.*)", text(".github", "workflows", "release.yml")):
             self.assertRegex(action, r"@[0-9a-f]{40} # v")
             self.assertIn(action, checks)
-
-    def test_flutter_is_the_one_of_the_checks(self):
-        checks = text(".github", "workflows", "check.yml")
-        for name in ("FLUTTER_VERSION", "FLUTTER_COMMIT"):
-            self.assertEqual(re.findall(rf"{name}: (.*)", self.all), re.findall(rf"{name}: (.*)", checks))
 
 
 if __name__ == "__main__":

@@ -2,18 +2,22 @@
 tells it as a person needs it. It never sees the key.
 
     python3 -I scripts/release_check.py before <tag>             before anything is built: is there a reason to stop?
-    python3 -I scripts/release_check.py signed <tag> <folder>    are the files signed with the key, and the app and version meant?
+    python3 -I scripts/release_check.py built <tag> <folder>     are the files the app and version meant, with its walls? Then it
+                                                                 writes their checksums for the jobs after it
+    python3 -I scripts/release_check.py same <tag> <folder>      are they still those, by the checksums in $SUMS?
+    python3 -I scripts/release_check.py signed <tag> <folder>    are they signed with the key, and the app and version meant?
     python3 -I scripts/release_check.py notes <tag> <folder>     the release's notes, printed
 
 Each reason is a sentence that says what to do. All of them are said at once, not the first only."""
-import glob, json, os, re, subprocess, sys
+import glob, hashlib, json, os, re, subprocess, sys, tempfile, zipfile
 
 APP = "com.sanguity.app"
 ENGINE = "https://github.com/sanguity/sanguity"
+REPOSITORY = "https://github.com/sanguity/sanguity-app"
 KEY_FILE = "android/release-key.txt"
 POLICY = "assets/privacy-policy.md"
 VERSION = r"\d+\.\d+\.\d+(?:-test)?"
-KINDS = {"arm64-v8a": 2000, "x86_64": 4000}   # what Flutter adds to the version code in the app file for each kind of phone
+KINDS = ("arm64-v8a", "x86_64")
 
 
 def is_test(version):
@@ -104,8 +108,9 @@ def asking_environment(ask, repository):
                 "reviewers\" ticked and yourself in it (docs/releasing.md).")
 
 
-def before(root, tag, ask, repository, engine=ENGINE):
-    """The reasons not to release the commit that's checked out in root, as sentences."""
+def before(root, tag, ask, repository, key_outside, engine=ENGINE):
+    """The reasons not to release the commit that's checked out in root, as sentences. key_outside: whether a job without the
+    environment gets the key, "true" or "false"."""
     if not re.fullmatch("v" + VERSION, tag):
         return ["The tag isn't a version: it must look like v1.2.3, or v1.2.3-test for testers."]
     meant = version_in(read(root, "pubspec.yaml"))
@@ -129,10 +134,14 @@ def before(root, tag, ask, repository, engine=ENGINE):
     if subprocess.run(["git", "-C", root, "merge-base", "--is-ancestor", commit, "refs/remotes/origin/main"]).returncode:
         wrong.append("The tag's commit isn't on main. Merge it first, then tag the commit on main.")
     wrong += [green_checks(commit, ask, repository), asking_environment(ask, repository)]
+    if key_outside != "false":
+        wrong.append("The key or its password is among the repository's or the organization's secrets, where every workflow gets it "
+                     "and nobody is asked. Delete RELEASE_KEY and RELEASE_KEY_PASSWORD there: they belong only to the environment "
+                     "\"release\" (docs/releasing.md).")
     return [reason for reason in wrong if reason]
 
 
-# After the signing
+# The files
 
 def names(tag):
     version = tag.removeprefix("v")
@@ -161,6 +170,74 @@ def ask_tool(*words):
     return done.returncode == 0, done.stdout, done.returncode
 
 
+def other_app(path, name, tag, code):
+    """A sentence if an app file isn't the app, version and version code meant."""
+    said = ask_tool(android("aapt2"), "dump", "badging", path)[1]
+    if not said.startswith(f"package: name='{APP}' versionCode='{code}' versionName='{tag[1:]}' "):
+        return f"{name} isn't {APP} {tag[1:]} with the version code {code}. Look at what the job \"build\" did before you tag again."
+
+
+def right_files(folder, tag):
+    if sorted(os.listdir(folder)) != names(tag) or not all(os.path.isfile(os.path.join(folder, name)) for name in names(tag)):
+        return [f"The files must be {', '.join(names(tag))} and nothing else. Look at what the job \"build\" did before you tag again."]
+    return []
+
+
+def built(folder, tag, code):
+    """What's wrong with the files before they're signed: the job that built them ran other people's code, so its word isn't enough."""
+    if wrong := right_files(folder, tag):
+        return wrong
+    with tempfile.TemporaryDirectory() as place:
+        for name in names(tag):
+            path = os.path.join(folder, name)
+            if name.endswith(".aab"):
+                path = app_of_bundle(path, place)
+            if not path:
+                wrong.append(f"{name} isn't an app bundle with one part, \"base\". Look at what the job \"build\" did before you tag again.")
+                continue
+            if other := other_app(path, name, tag, code):
+                wrong.append(other)
+            good, said, _ = ask_tool("bash", os.path.join(os.path.dirname(os.path.abspath(__file__)), "check_apk.sh"), path)
+            print(f"{name}:\n{said.replace('::', ': :')}")   # two colons would be an order to GitHub, and a stranger's file is quoted here
+            if not good:
+                wrong.append(f"{name} hasn't the walls the app must have: the lines above that begin with FAIL say which. Mend that, "
+                             "then tag the commit that has it.")
+    return wrong
+
+
+def app_of_bundle(path, place):
+    """The app file a bundle makes for every kind of phone at once, so that the same checks can read it. None if it can't be made."""
+    try:
+        with zipfile.ZipFile(path) as z:   # a second part could have permissions of its own that this app file doesn't show
+            if {n.split("/")[0] for n in z.namelist()} - {"BundleConfig.pb", "BUNDLE-METADATA", "META-INF"} != {"base"}:
+                return None
+        apks = os.path.join(place, "all.apks")
+        good, said, _ = ask_tool(java("java"), "-jar", os.environ["BUNDLETOOL"], "build-apks", "--mode=universal", f"--bundle={path}", f"--output={apks}")
+        if not good:
+            print(said.replace("::", ": :"))
+            return None
+        with zipfile.ZipFile(apks) as z:
+            return z.extract("universal.apk", place)
+    except zipfile.BadZipFile:
+        return None
+
+
+def sums(folder, tag):
+    """The files' SHA-256, on one line."""
+    found = {}
+    for name in names(tag):
+        with open(os.path.join(folder, name), "rb") as f:
+            found[name] = hashlib.file_digest(f, "sha256").hexdigest()
+    return json.dumps(found)
+
+
+def same(folder, tag, checked):
+    if right_files(folder, tag) or sums(folder, tag) != checked:
+        return ["The files aren't the ones that were checked before you were asked, so nothing was signed. Choose Re-run all jobs. If it "
+                "happens again, don't approve: something changes them on the way."]
+    return []
+
+
 def signers(path):
     """The fingerprints and owners of all who signed a file, or None if a signature is missing or doesn't hold."""
     if path.endswith(".apk"):
@@ -177,9 +254,8 @@ def signers(path):
 
 def signed(folder, tag, code, wanted):
     """What's wrong with the signed files, as sentences: one for a file at most."""
-    if sorted(os.listdir(folder)) != names(tag):
-        return [f"The signed files must be {', '.join(names(tag))} and nothing else."]
-    wrong = []
+    if wrong := right_files(folder, tag):
+        return wrong
     for name in names(tag):
         path = os.path.join(folder, name)
         by = signers(path)
@@ -191,15 +267,12 @@ def signed(folder, tag, code, wanted):
         elif not is_test(tag) and any("CN=Android Debug" in owner for owner in by[1]):
             wrong.append(f"{name} is signed with a debug key, which is only for versions that end in -test. Make a key of your own: "
                          "docs/releasing.md says how.")
-        elif name.endswith(".apk"):
-            kind = next(kind for kind in KINDS if name.endswith(f"-{kind}.apk"))
-            said = ask_tool(android("aapt2"), "dump", "badging", path)[1]
-            if not said.startswith(f"package: name='{APP}' versionCode='{code + KINDS[kind]}' versionName='{tag[1:]}' "):
-                wrong.append(f"{name} isn't {APP} {tag[1:]}+{code}. Run the whole workflow again.")
+        elif name.endswith(".apk") and (other := other_app(path, name, tag, code)):
+            wrong.append(other)
     return wrong
 
 
-def notes(folder, tag, wanted, engine):
+def notes(folder, tag, wanted, engine, commit):
     version = tag.removeprefix("v")
     sizes = {name: os.path.getsize(os.path.join(folder, name)) / 1e6 for name in names(tag)}
     apk, simulated = (f"sanguity-{version}-{kind}.apk" for kind in KINDS)
@@ -232,7 +305,7 @@ this SHA-256 digest of the certificate:
 
 `{wanted}`
 
-The engine inside is [sanguity/sanguity]({ENGINE}/tree/{engine}) at commit `{engine}`.
+The app is made from [this repository]({REPOSITORY}/tree/{commit}) at commit `{commit}`. The engine inside is [sanguity/sanguity]({ENGINE}/tree/{engine}) at commit `{engine}`.
 
 Sanguity is not a medical device and does not diagnose, treat, cure, or prevent any medical condition. Ask a healthcare professional
 about your health."""
@@ -250,18 +323,28 @@ def say(wrong):
 def main(what, tag, folder=None):
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     if what == "before":
-        wrong = before(root, tag, github, os.environ["GITHUB_REPOSITORY"])
+        wrong = before(root, tag, github, os.environ["GITHUB_REPOSITORY"], os.environ.get("KEY_OUTSIDE"))
         if not wrong:
             print(f"Nothing stops {tag}.")
         return say(wrong)
-    wanted = fingerprint(read(root, KEY_FILE))
+    wanted, code = fingerprint(read(root, KEY_FILE)), version_in(read(root, "pubspec.yaml"))[1]
+    if what == "built":
+        wrong = built(folder, tag, code)
+        if not wrong:
+            print(f"sums={sums(folder, tag)}")
+            if output := os.environ.get("GITHUB_OUTPUT"):
+                with open(output, "a") as f:
+                    f.write(f"sums={sums(folder, tag)}\n")
+        return say(wrong)
+    if what == "same":
+        return say(same(folder, tag, os.environ.get("SUMS")))
     if what == "signed":
-        wrong = signed(folder, tag, version_in(read(root, "pubspec.yaml"))[1], wanted)
+        wrong = signed(folder, tag, code, wanted)
         if not wrong:
             print(f"All of {tag} is signed with the key {KEY_FILE} names.")
         return say(wrong)
     if what == "notes":
-        print(notes(folder, tag, wanted, read(root, "engine.txt").strip()))
+        print(notes(folder, tag, wanted, read(root, "engine.txt").strip(), git(root, "rev-parse", "HEAD")))
         return 0
     return __doc__
 

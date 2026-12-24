@@ -62,7 +62,7 @@ flutter build ios --simulator --debug    # on a Mac, after packaging for iOS
 flutter analyze
 flutter test
 bash scripts/fetch_engine.sh             # once, and when engine.txt changes
-uv run --no-project --python 3.14 --with-requirements python/requirements.txt python -m unittest discover -s python/tests
+uv run --no-project --python 3.14 --with-requirements python/requirements.txt --with pyyaml==6.0.5 python -m unittest discover -s python/tests
 ```
 
 To see the screens without a phone: `PICTURES=<folder> flutter test test/pictures.dart` puts a picture of each in the folder.
