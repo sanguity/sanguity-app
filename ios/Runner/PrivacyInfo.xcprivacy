@@ -19,12 +19,13 @@
 				<string>C617.1</string>
 			</array>
 		</dict>
-		<!-- Whether there's room for a backup or a restore. Without it the app says so and doesn't begin -->
+		<!-- Whether there's room for a backup or a restore. Without it the app doesn't begin, and shows how much is free -->
 		<dict>
 			<key>NSPrivacyAccessedAPIType</key>
 			<string>NSPrivacyAccessedAPICategoryDiskSpace</string>
 			<key>NSPrivacyAccessedAPITypeReasons</key>
 			<array>
+				<string>85F4.1</string>
 				<string>E174.1</string>
 			</array>
 		</dict>

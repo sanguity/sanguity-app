@@ -136,6 +136,13 @@ jobs:
       - *flutter
       - run: bash scripts/fetch_engine.sh
       - run: bash scripts/package_python.sh iOS
+      - name: No archive without the script
+        run: |
+          source scripts/env.sh
+          if flutter build ipa --release --no-codesign > "$RUNNER_TEMP/alone.txt" 2>&1; then
+            echo "FAIL: an archive was made without scripts/archive_iphone.sh"; exit 1
+          fi
+          grep 'run bash scripts/archive_iphone.sh instead' "$RUNNER_TEMP/alone.txt" || { tail -40 "$RUNNER_TEMP/alone.txt"; exit 1; }
       - name: Build it for a real iPhone, unsigned, and look at what's in it
         run: bash scripts/archive_iphone.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

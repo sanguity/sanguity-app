@@ -44,7 +44,8 @@ all of that.
 Apple asks each app for a list of what it collects, and why it uses a few things that could tell phones apart, such as the
 age of a file or the free space. Nothing is collected; the reasons are in `ios/Runner/PrivacyInfo.xcprivacy`, and in
 `ios/PrivacyManifests/` for the parts that come without. `scripts/check_iphone.py` looks for such uses in the built app and
-fails for one without a reason.
+fails for one without a reason. Don't make an archive with Product > Archive in Xcode or a plain `flutter build ipa`: it would lack
+the reasons in `ios/PrivacyManifests/`, so the build stops. `scripts/archive_iphone.sh` puts them in.
 
 ## Building it
 

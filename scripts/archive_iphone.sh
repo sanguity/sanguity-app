@@ -5,7 +5,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/env.sh
-flutter build ipa --release --no-codesign
+# Without this the first build phase in Xcode stops an archive
+FLUTTER_XCODE_ARCHIVED_BY_SCRIPT=YES flutter build ipa --release --no-codesign
 app=build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app
 # Apple wants a program's reasons in its own framework, and these come without. They're put in here and not before the
 # build, as that would break the signature of those who made them. Handing the archive in signs all of it anew.
@@ -15,4 +16,5 @@ for reasons in ios/PrivacyManifests/*.xcprivacy; do
   [ ! -e "$framework/PrivacyInfo.xcprivacy" ] || { echo "FAIL: $framework has reasons of its own now: remove $reasons" >&2; exit 1; }
   cp "$reasons" "$framework/PrivacyInfo.xcprivacy"
 done
+python3 scripts/check_packages.py "$app/serious_python_darwin_serious_python_darwin.bundle/site-packages"
 python3 scripts/check_iphone.py "$app"

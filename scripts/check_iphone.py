@@ -22,6 +22,8 @@ OLDEST = "15.0"
 APPLE = "NSPrivacyAccessedAPICategory"
 # Each kind of use: Apple's reasons for it, the names a program asks the phone for, and the words it says to objects
 KINDS = {
+    # Free space has two reasons in the app: E174.1, as it looks whether there's room for a backup or a restore, and 85F4.1, as
+    # it shows the figure if there isn't: "This needs about ... free, and there's ..." (NO_ROOM_SAID in the engine's phone_backup.py)
     "FileTimestamp": (
         {"DDA9.1", "C617.1", "3B52.1", "0A2A.1"},
         r"_(f|l)?stat|_fstatat|_f?getattrlist|_getattrlist(bulk|at)|_NSURL(ContentModification|Creation)DateKey"
@@ -36,6 +38,9 @@ KINDS = {
     "UserDefaults": ({"CA92.1", "1C8F.1", "C56D.1", "AC6B.1"}, r"_OBJC_CLASS_\$_NSUserDefaults", set()),
 }
 PRIVACY = "PrivacyInfo.xcprivacy"
+# The frameworks whose reasons are written here, as they come without
+OURS = {f"Frameworks/{name.removesuffix('.xcprivacy')}.framework" for name in os.listdir(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ios", "PrivacyManifests"))}
 NOTHING = {"NSPrivacyTracking": False, "NSPrivacyTrackingDomains": [], "NSPrivacyCollectedDataTypes": []}
 PROGRAM = {b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"\xca\xfe\xba\xbf", b"!<ar"}
 TESTS = re.compile(r"(^|/)(tests?|samples?|fixtures|integration_test|test_[^/]*|sample[-_][^/]*|[^/]*_test\.[^/]*)(/|$)", re.I)
@@ -203,7 +208,7 @@ def look(app):
             print(f"  {name}: {kind} ({', '.join(sorted(names))})")
             if kind not in listed:
                 wrong.append(f"{name}: no reason is listed for {kind}, which it uses: {', '.join(sorted(names))}")
-        if not folder:
+        if not folder or folder in OURS:
             for kind in sorted(listed - uses.keys()):
                 wrong.append(f"{name}: a reason is listed for {kind}, which nothing uses")
     return wrong

@@ -19,12 +19,13 @@
 				<string>C617.1</string>
 			</array>
 		</dict>
-		<!-- shutil.disk_usage: whether there's room for a backup or a restore -->
+		<!-- shutil.disk_usage: whether there's room for a backup or a restore, and the free space the app then shows -->
 		<dict>
 			<key>NSPrivacyAccessedAPIType</key>
 			<string>NSPrivacyAccessedAPICategoryDiskSpace</string>
 			<key>NSPrivacyAccessedAPITypeReasons</key>
 			<array>
+				<string>85F4.1</string>
 				<string>E174.1</string>
 			</array>
 		</dict>

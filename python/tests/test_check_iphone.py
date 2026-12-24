@@ -119,6 +119,14 @@ class App(unittest.TestCase):
         self.plist("PrivacyInfo.xcprivacy", **privacy({**OURS, check_iphone.APPLE + "UserDefaults": ["CA92.1"]}))
         self.tells("Runner.app", "UserDefaults", "nothing")
 
+    def test_a_reason_a_framework_no_longer_needs(self):
+        more = {**OURS, check_iphone.APPLE + "UserDefaults": ["CA92.1"]}
+        self.framework("Python", binary(PYTHONS), more)   # that file is ours
+        self.tells("Python.framework", "UserDefaults", "nothing")
+        self.framework("Python", binary(PYTHONS), OURS)
+        self.framework("Flutter", binary(), more)   # that one came with it
+        self.assertEqual(self.wrong(), [])
+
     def test_a_reason_apple_does_not_have(self):
         self.plist("PrivacyInfo.xcprivacy", **privacy({**OURS, DISK: ["C617.1"]}))
         self.tells("PrivacyInfo.xcprivacy", "C617.1")
