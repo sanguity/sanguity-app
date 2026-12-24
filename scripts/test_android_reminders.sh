@@ -205,19 +205,15 @@ until_so 120 "the reminder of 12:00" show 3
 adb shell cmd statusbar expand-notifications
 sleep 2
 picture in-the-shade
-# Nearly the row's whole width: a shorter swipe counts only by its speed, and a slow simulated phone gets that wrong
-swiped() {
-  show 2 && return
-  find_part '"Sanguity: a dose is due for Ben"' && adb shell input swipe 200 "$y" 1060 "$y" 400
-  sleep 2
-  show 2
-}
-until_so 60 "one to be swiped away" swiped
-# Android tells the app in its own time: only the notification has gone by then
-kept_two() { [ "$(brought)" = 2 ]; }
+# Android tells the app of these as of one that was swiped away. (A swipe itself is no use here: this phone let one go back
+# to its place time after time, however far it went)
+cleared() { show 0 || { tap '"Clear all"' && sleep 2 && show 0; }; }
+until_so 60 "the reminders to be cleared away" cleared
+# It hears of it in Android's own time
+none_kept() { [ "$(brought)" = 0 ] && all_set; }
 since=$SECONDS
-until_so 180 "the app to hear of the swipe, or the one that was swiped away would come back" kept_two
-echo "The app heard of the swipe within $((SECONDS - since)) s"
+until_so 180 "the app to hear of it, or the ones that were cleared away would come back" none_kept
+echo "The app heard within $((SECONDS - since)) s that its reminders were cleared away"
 
 step "The phone's log"
 no_crash
