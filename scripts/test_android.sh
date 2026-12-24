@@ -93,24 +93,35 @@ offers() {
   tap '"Make a backup"' || true
   return 1
 }
-# the_day <what it is> <day>: the app is opened anew, and offers a backup of that day
-the_day() {
-  adb shell am force-stop $app
-  until_so 30 "the process to stop" gone
-  tap_icon
-  opening "$1" "Records kept on this phone" "$name"
-  until_so 90 "a backup of $2 ($1)" offers "$2"
-  adb exec-out screencap -p > "$out/day-$2.png"
-  adb shell input keyevent KEYCODE_BACK
-}
 adb shell settings put global auto_time 0
 adb shell settings put global auto_time_zone 0
-evening=$(TZ=America/New_York date +%Y-%m-%d)
+evening=$(TZ=America/New_York date +%Y-%m-%d); next=$(date -d "$evening + 1 day" +%Y-%m-%d)
 in_zone America/New_York
 adb shell su 0 date "@$(TZ=America/New_York date -d "$evening 23:30" +%s)" >/dev/null
-the_day "at 23:30 in New York, when it's tomorrow in UTC" "$evening"
-in_zone Asia/Tokyo                   # while the app is open
-the_day "opened again in Tokyo, where it's tomorrow" "$(date -d "$evening + 1 day" +%Y-%m-%d)"
+adb shell am force-stop $app
+until_so 30 "the process to stop" gone
+tap_icon
+opening "at 23:30 in New York, when it's tomorrow in UTC" "Records kept on this phone" "$name"
+until_so 90 "a backup of the evening, $evening" offers "$evening"
+adb exec-out screencap -p > $out/day-evening.png
+pid=$(process)
+# back_in <zone> <day>: the app is left, the phone goes there, and the app is returned to: the same one, still open
+back_in() {
+  adb shell input keyevent KEYCODE_BACK   # from Android's save sheet
+  on_screen "back from the save sheet" "Records kept on this phone" "$name"
+  adb shell input keyevent KEYCODE_HOME
+  until_so 30 "the app to go behind" behind
+  in_zone "$1"
+  tap_icon
+  on_screen "back, in $1" "Records kept on this phone" "$name"
+  until_so 90 "a backup of $2, the day in $1" offers "$2"
+  adb exec-out screencap -p > "$out/day-${1#*/}.png"
+  same_process "back, in $1"
+  [ "$(readies)" = "$opened" ] || fail "the engine was opened again for another time zone"
+}
+back_in Asia/Tokyo "$next"
+back_in America/New_York "$evening"
+adb shell input keyevent KEYCODE_BACK
 lacks "$log" "time zone isn't known" || fail "Python doesn't know the phone's time zone"
 
 versions=$(grep -oE 'Python 3\.[0-9.]+, SQLite .*' "$log" | tail -1) || fail "the engine's versions aren't in the log"

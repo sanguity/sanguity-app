@@ -33,6 +33,142 @@ void main() {
     await pumpEventQueue();
   }
 
+  group("the phone's time zone", () {
+    final asked = <Completer<String?>>[];
+    var changes = 0;
+
+    setUp(() {
+      asked.clear();
+      changes = 0;
+      channel = FakeChannel();
+      engine = Engine(channel, phoneZone: () => (asked..add(Completer())).last.future)..onZone = () => changes++;
+    });
+
+    /// What Python got, in order: a zone's name, or a request's path.
+    List<Object?> got() => [
+      for (final (head, _) in channel.sent) head['event'] == 'zone' ? head['name'] : head['path'],
+    ];
+
+    Future<void> says(String? zone) async {
+      asked.last.complete(zone);
+      await pumpEventQueue();
+    }
+
+    /// Open, on a Python that has New York's, as the phone does.
+    Future<void> openedThere() async {
+      channel.loaded(records: true, open: true, zone: 'America/New_York');
+      channel.say({'event': 'ready', 'engine': 'abc'});
+      await pumpEventQueue();
+      await says('America/New_York');
+      expect([asked.length, got()], [1, isEmpty]);
+    }
+
+    test('it is not asked before the engine is loaded', () async {
+      engine.checkZone();
+      await pumpEventQueue();
+      expect(asked, isEmpty);
+    });
+
+    test('a new screen on a running Python: another one is handed over before anything else', () async {
+      final opening = engine.open(['a2V5']);
+      channel.loaded(records: true, open: true, zone: 'America/New_York');
+      await pumpEventQueue();
+      expect([asked.length, got()], [1, isEmpty]);
+      await says('Asia/Tokyo');
+      expect(got(), ['Asia/Tokyo', '/host/open']);
+      channel.answer(channel.sent.last.$1['id'], 200, {});
+      await opening;
+    });
+
+    test('at each return it is asked, and handed over only when changed, before the next request', () async {
+      await openedThere();
+      engine.checkZone();
+      engine.get('/one').ignore();
+      await says('America/New_York');
+      expect(
+        [asked.length, got()],
+        [
+          2,
+          ['/one'],
+        ],
+      );
+      engine.checkZone();
+      engine.get('/two').ignore();
+      await pumpEventQueue();
+      expect(got(), ['/one']);
+      await says('Asia/Tokyo');
+      expect(got(), ['/one', 'Asia/Tokyo', '/two']);
+      engine.checkZone();
+      await says('Asia/Tokyo');
+      expect((asked.length, got().length), (4, 3));
+    });
+
+    test('back twice at once: requests wait for the second answer too, and the last one counts', () async {
+      await openedThere();
+      engine.checkZone();
+      engine.get('/one').ignore();
+      engine.checkZone();
+      asked[1].complete('Asia/Tokyo');
+      await pumpEventQueue();
+      expect(got(), ['Asia/Tokyo']);
+      await says('Europe/Paris');
+      expect(got(), ['Asia/Tokyo', 'Europe/Paris', '/one']);
+    });
+
+    test('a request under way is answered all the same', () async {
+      await openedThere();
+      final one = engine.get('/one');
+      await pumpEventQueue();
+      engine.checkZone();
+      channel.answer(channel.sent.last.$1['id'], 200, 'one');
+      expect(await one, 'one');
+      await says('Asia/Tokyo');
+    });
+
+    test("a phone that doesn't say, or a channel that breaks, holds nothing up", () async {
+      await openedThere();
+      engine.checkZone();
+      final one = engine.get('/one');
+      await says(null);
+      expect(got(), ['/one']);
+      channel.answer(channel.sent.last.$1['id'], 200, 'one');
+      expect(await one, 'one');
+      engine.checkZone();
+      asked.last.completeError(StateError('/data/user/0'));
+      engine.get('/two').ignore();
+      await pumpEventQueue();
+      expect(got(), ['/one', '/two']);
+      channel.delivers = false;
+      engine.checkZone();
+      await says('Asia/Tokyo');
+      channel.delivers = true;
+      engine.checkZone();
+      await says('Asia/Tokyo'); // Python didn't get it
+      expect(got(), ['/one', '/two', 'Asia/Tokyo']);
+    });
+
+    test('closed meanwhile: a request that waited is told, and nothing is sent', () async {
+      await openedThere();
+      engine.checkZone();
+      final one = expectLater(engine.get('/one'), failed(brokeSaid));
+      await pumpEventQueue();
+      engine.close();
+      await says('Asia/Tokyo');
+      await one;
+      expect(got(), isEmpty);
+    });
+
+    test('the pages are told only when Python says that the days changed', () async {
+      await openedThere();
+      engine.checkZone();
+      await says('Mars/Olympus');
+      expect(changes, 0);
+      channel.say({'event': 'zone'});
+      await pumpEventQueue();
+      expect(changes, 1);
+    });
+  });
+
   test("the words are the same as Python's", () {
     final source = File('python/phone_host/__init__.py').readAsStringSync();
     String? python(String name) {

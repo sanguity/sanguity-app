@@ -15,7 +15,7 @@ import 'engine.dart';
 import 'frames.dart';
 
 /// Opens the engine, or joins the one that is running since an earlier screen. Close it with the screen.
-Engine openEngine() => Engine(PythonChannel(_PhonePython.new, _starts));
+Engine openEngine() => Engine(PythonChannel(_PhonePython.new, _starts), phoneZone: const RealPhone().timeZone);
 
 final _starts = Starts();
 
@@ -141,7 +141,7 @@ class _PhonePython implements Python {
   @override
   bool get isRunning => DartBridge.instance.isPythonInitialized;
 
-  /// The time zone holds for as long as the app's process lives: one the phone is set to later counts from the next.
+  /// With the phone's time zone, for the engine's days. A later one is handed over by [Engine.checkZone].
   @override
   Future<String?> start() async {
     final zone = await const RealPhone().timeZone();

@@ -66,7 +66,8 @@ class EngineRefused implements Exception {
 }
 
 class Engine {
-  Engine(this._channel, {Duration openWithin = const Duration(seconds: 60)}) {
+  /// [phoneZone] asks the phone for its time zone, by its name; null when it doesn't say.
+  Engine(this._channel, {Duration openWithin = const Duration(seconds: 60), this._phoneZone}) {
     _loaded.future.ignore(); // whoever asks for it still gets its error
     _ready.future.ignore();
     _tooSlow = Timer(openWithin, () => _fail(tooSlowSaid));
@@ -74,6 +75,9 @@ class Engine {
   }
 
   final Channel _channel;
+  final Future<String?> Function()? _phoneZone;
+  String? _zone; // the last one Python got
+  Future<void>? _checking; // the phone is asked for it
   var _loaded = Completer<Loaded>();
   var _ready = Completer<void>();
   final _waiting = <int, (String, Completer<Object?>)>{}; // the path and who waits, by the request's id
@@ -89,6 +93,29 @@ class Engine {
 
   /// Told each time the engine says what's on the phone.
   void Function(Loaded)? onLoaded;
+
+  /// Told when the engine's days have become another time zone's: what a page shows of them is to be asked for again.
+  void Function()? onZone;
+
+  /// Asks the phone for its time zone, and hands it over if it isn't the one Python has: whenever the app comes back to the
+  /// front, as the process can be days old. The engine does it itself at a new screen. What's asked of the engine meanwhile
+  /// waits, so that its answer goes by the new one.
+  void checkZone() {
+    final ask = _phoneZone;
+    if (ask == null || !_loaded.isCompleted || _failed != null) return;
+    late final Future<void> mine;
+    mine = _checking = _handOver(ask).whenComplete(() {
+      if (identical(_checking, mine)) _checking = null;
+    });
+  }
+
+  Future<void> _handOver(Future<String?> Function() ask) async {
+    try {
+      final zone = await ask();
+      if (zone == null || zone == _zone || _failed != null) return;
+      if (_channel.send(pack({'event': 'zone', 'name': zone}))) _zone = zone;
+    } catch (_) {} // the days stay as they were, and the next return tries again
+  }
 
   /// Completes once the engine is open ([open]), or throws [EngineFailed] if it couldn't even be loaded.
   Future<void> get ready => _ready.future;
@@ -137,6 +164,9 @@ class Engine {
   }
 
   Future<Object?> _send(String method, String path, {String query = '', List<int> body = const []}) async {
+    while (_checking != null) {
+      await _checking;
+    }
     if (_closed) throw EngineFailed(brokeSaid);
     if (_failed case final said?) throw EngineFailed(said);
     final id = ++_lastId;
@@ -170,11 +200,13 @@ class Engine {
   }
 
   /// It's said again when a new screen asks, and when the engine is no longer open, as before a restore.
-  void _tell(Loaded news) {
+  void _tell(Loaded news, String? zone) {
     if (_failed != null) return;
     _tooSlow.cancel();
     if (_loaded.isCompleted) _loaded = Completer();
     _loaded.complete(news);
+    _zone = zone;
+    checkZone();
     if (!news.open && _ready.isCompleted) _ready = Completer()..future.ignore();
     onLoaded?.call(news);
   }
@@ -189,9 +221,12 @@ class Engine {
     }
     switch (head) {
       case {'event': 'loaded', 'records': final bool records, 'restored': final bool restored, 'open': final bool open}:
-        _tell(Loaded(records: records, restored: restored, open: open));
+        final zone = head['zone'];
+        _tell(Loaded(records: records, restored: restored, open: open), zone is String ? zone : null);
       case {'event': 'ready'}:
         if (!_ready.isCompleted) _ready.complete(); // it's said again when a new screen asks
+      case {'event': 'zone'}:
+        onZone?.call();
       case {'event': 'failed'}:
         final said = head['said'];
         _fail(said is String ? said : failedSaid);

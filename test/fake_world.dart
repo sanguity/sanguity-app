@@ -59,6 +59,9 @@ class World extends FakePhone with FakeBackups {
   /// The names come as something that isn't a list.
   bool noNames = false;
 
+  /// The time zones the phone and Python have.
+  String zone = 'America/New_York', pythonsZone = 'America/New_York';
+
   /// More files than the profiles', so the engine says there may be records.
   bool leftovers = false;
 
@@ -92,7 +95,7 @@ class World extends FakePhone with FakeBackups {
     channels++;
     final channel = _screen = _WorldChannel(this);
     scheduleMicrotask(() => channel.tell());
-    return Engine(channel);
+    return Engine(channel, phoneZone: () async => zone);
   }
 
   /// The engine says again what's there.
@@ -106,6 +109,7 @@ class World extends FakePhone with FakeBackups {
     'records': leftovers || replaced != null || (data?.names.isNotEmpty ?? false),
     'restored': _restored,
     'open': openKey != null,
+    'zone': pythonsZone,
   };
 
   bool get _restored => waiting != null || (data?.unopened ?? false);
@@ -259,6 +263,10 @@ class _WorldChannel extends FakeChannel {
 
   Future<void> _answer((Map<String, Object?>, Uint8List) request) async {
     final (head, body) = request;
+    if (head['event'] == 'zone') {
+      world.log.add('zone ${world.pythonsZone = head['name'] as String}');
+      return say({'event': 'zone'});
+    }
     final asked = body.isEmpty ? null : jsonDecode(utf8.decode(body));
     final (status, said) = await world._answer(this, head['method'] as String, head['path'] as String, asked);
     if (!closed) answer(head['id'], status, said);

@@ -15,7 +15,7 @@ sys.excepthook = lambda kind, *_: broke("Python stopped", kind)   # before anyth
 threading.excepthook = lambda e: broke("A thread stopped", e.exc_type)
 sys.unraisablehook = lambda e: broke("Python went on after", e.exc_type)
 
-import contextlib, functools, logging, os, platform, queue, time, types, zoneinfo   # noqa: E402
+import contextlib, functools, logging, os, platform, queue, types   # noqa: E402
 
 sessions = queue.SimpleQueue()   # each new screen's ports, by label. Dart's thread only leaves them here
 dart_bridge.add_session_restart_handler(sessions.put)
@@ -53,19 +53,6 @@ def keep_the_log_quiet():
         logger.propagate = False
     logging.captureWarnings(True)
     sys.stdout = open(os.devnull, "w", encoding="utf-8")   # the engine prints for a server's log, folders and all
-
-
-@functools.cache   # once, however often the host is set up
-def check_the_zone():
-    """The engine's days go by TZ. With a name nobody knows they'd be UTC's, and nothing would say so. Without TZ, the C
-    library asks the phone itself."""
-    try:
-        zoneinfo.ZoneInfo(os.environ["TZ"])
-    except Exception:   # each odd name has an error of its own
-        os.environ.pop("TZ", None)
-        if hasattr(time, "tzset"):   # a phone's Python may have none, but its C library looks at TZ each time
-            time.tzset()
-        print("The phone's time zone isn't known", file=sys.stderr, flush=True)
 
 
 @functools.cache   # once, however often the engine is loaded
@@ -123,9 +110,10 @@ def listen(host, port):
 def set_up(port):
     """The host, started, with the screen on port."""
     keep_the_log_quiet()
-    check_the_zone()
     import phone_host
+    from phone_host import zone
     from phone_host.host import Host
+    zone.check()
     engine = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(phone_host.__file__))), "engine")
     home = os.path.join(os.environ["SANGUITY_APP_HOME"], "sanguity")
     os.environ.update({name: os.path.join(home, path) for name, path in (FOLDERS | FILES).items()}, SANGUITY_PHONE="1")

@@ -8,11 +8,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sanguity_app/backup.dart';
+import 'package:sanguity_app/phone/phone.dart';
 
 import 'around.dart';
 
-/// Hours the phone's time zone is ahead of UTC, which scripts/test_iphone.sh chose so that it's another day there.
-const ahead = int.fromEnvironment('HOURS_AHEAD');
+/// Minutes the phone's time zone is ahead of UTC, and, where scripts/test_iphone.sh changes it once it reads [askForAnother],
+/// the next one's.
+const ahead = int.fromEnvironment('AHEAD'), aheadThen = int.fromEnvironment('AHEAD_THEN');
+const changes = bool.hasEnvironment('AHEAD_THEN');
+const askForAnother = 'Now another time zone';
+
+/// Backups are named after the engine's day, so that has to be the phone's.
+void expectDay(int ahead) {
+  final day = DateTime.now().toUtc().add(Duration(minutes: ahead)).toIso8601String().substring(0, 10);
+  expect(CopyingPhone.savedAs, 'Sanguity-backup-$day.sanguity');
+}
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -32,16 +42,34 @@ void main() {
     Future<void> makes(String file, {required String says}) async {
       backupFile = file;
       await tester.shown(find.text(says));
+      CopyingPhone.savedAs = null;
       await tester.tapOn('Make a backup');
+      for (var n = 0; CopyingPhone.savedAs == null && n < 600; n++) {
+        await tester.pump(const Duration(milliseconds: 100)); // "Saved on" may be the last one's
+      }
       await tester.shown(find.textContaining(RegExp('^Saved on ')));
       expect(find.textContaining('Backup: saved on '), findsOneWidget);
       expect(File('$documents/$file').lengthSync(), greaterThan(0));
     }
 
     await makes(openFile, says: anyoneSaid);
-    // Named after the engine's day, so that has to be the phone's
-    final day = DateTime.now().toUtc().add(const Duration(hours: ahead)).toIso8601String().substring(0, 10);
-    expect(CopyingPhone.savedAs, 'Sanguity-backup-$day.sanguity');
+    expectDay(ahead);
+
+    if (changes) {
+      const phone = RealPhone();
+      final before = await phone.timeZone(), waited = Stopwatch()..start();
+      debugPrint(askForAnother);
+      while (await phone.timeZone() == before) {
+        if (waited.elapsed.inSeconds > 60) fail("the phone's time zone is still the same");
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+      for (final state in ['inactive', 'hidden', 'paused', 'hidden', 'inactive', 'resumed']) {
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.values.byName(state));
+      }
+      await tester.pump(const Duration(seconds: 1));
+      await makes(openFile, says: anyoneSaid);
+      expectDay(aheadThen);
+    }
 
     await tester.tapOn('Add a password');
     await tester.shown(find.text('The same again'));

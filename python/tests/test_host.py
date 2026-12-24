@@ -15,8 +15,12 @@ KEY, OTHER = b"k" * 32, b"o" * 32   # nobody's
 READY = {"event": "ready", "engine": "made-up"}
 
 
-def loaded(records=False, restored=False, open=False):
-    return {"event": "loaded", "records": records, "restored": restored, "open": open}
+os.environ["TZ"] = "UTC"   # this process's phone's, as phone.py's
+time.tzset()
+
+
+def loaded(records=False, restored=False, open=False, zone="UTC"):
+    return {"event": "loaded", "records": records, "restored": restored, "open": open, "zone": zone}
 
 
 def b64(*keys):
@@ -277,6 +281,70 @@ class Answers(InProcess):
             for id, path in ((1, "/"), (2, "/host/open"), (3, "/host/restore")):
                 self.ask(host, id, path=path)
                 self.assertEqual(self.hear()[1], self.said(id, 500))
+
+
+class Zones(InProcess):
+    """The phone's time zone, as it changes while the host runs."""
+    def setUp(self):
+        self.addCleanup(time.tzset)
+        self.enterContext(mock.patch.dict(os.environ, TZ="America/New_York"))
+        time.tzset()
+
+    def zone(self, host, name, port=1):
+        host.handle(port, pack({"event": "zone", "name": name}))
+
+    async def day(self, body):
+        return time.strftime("%d", time.localtime(1798173000)).encode()   # 25 December 2026, 04:30 UTC
+
+    def test_the_next_request_goes_by_it_and_the_screen_is_told_once(self):
+        host = self.host(lambda: Engine(MadeUp(self.day)))
+        self.assertEqual(self.hear()[1], loaded(zone="America/New_York"))
+        self.opens(host, 0)
+        self.answers(1)
+        self.ask(host, 1)
+        self.assertEqual(self.hear()[2], b"24")
+        self.zone(host, "Asia/Tokyo")
+        self.zone(host, "Asia/Tokyo")   # it has that one
+        self.ask(host, 2)
+        self.assertEqual(self.hear(), (1, {"event": "zone"}, b""))
+        self.assertEqual(self.hear()[2], b"25")
+        host.restarted({"engine": 2})
+        self.assertEqual(self.hear()[:2], (2, loaded(open=True, zone="Asia/Tokyo")))
+
+    def test_a_request_being_answered_is_answered(self):
+        asked, going = threading.Event(), threading.Event()
+
+        async def answer(body):
+            asked.set()
+            while not going.is_set():
+                await asyncio.sleep(0.01)
+            return await self.day(body)
+        host = self.host(lambda: Engine(MadeUp(answer)))
+        self.hear()
+        self.opens(host, 0)
+        self.answers(1)
+        self.ask(host, 1)
+        self.assertTrue(asked.wait(WAIT))
+        self.zone(host, "Asia/Tokyo")
+        self.assertEqual(self.hear()[1], {"event": "zone"})
+        going.set()
+        self.assertEqual(self.hear(), (1, {"id": 1, "status": 200, "type": "text/plain"}, b"25"))
+        self.assertEqual(host._opening._engine.app.starts, 1)
+
+    def test_only_the_screens_own_port_is_heard(self):
+        host = self.loaded_in("America/New_York")
+        self.zone(host, "Asia/Tokyo", port=2)
+        host.restarted({"engine": 3})
+        self.zone(host, "Asia/Tokyo", port=1)   # the old screen's, on its way
+        self.assertEqual(self.hear()[:2], (3, loaded(zone="America/New_York")))
+        host.stop()
+        self.assertTrue(self.sent.empty())
+        self.assertEqual(os.environ["TZ"], "America/New_York")
+
+    def loaded_in(self, zone):
+        host = self.host(Engine)
+        self.assertEqual(self.hear()[1], loaded(zone=zone))
+        return host
 
 
 class Reconnecting(InProcess):

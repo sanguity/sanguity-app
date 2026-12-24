@@ -1,6 +1,7 @@
 """The host: takes the app's frames, asks the engine, and sends the answers and the news back: loaded (the engine is in
-memory, and what's on the phone), ready (it's open) and failed (it couldn't be loaded). It answers what's under /host/
-itself (opening.py).
+memory, and what's on the phone), ready (it's open), zone (the days are another time zone's now) and failed (it couldn't be
+loaded). It answers what's under /host/ itself (opening.py). The app sends one piece of news too, zone, with the phone's new
+one (zone.py); nothing answers that.
 
 One event loop, in a thread of its own, does all of it, so nothing here needs a lock: what Dart's thread calls only
 hands the work over. An answer goes to the port its request came from, or, once a new screen has a new port, nowhere. One
@@ -9,7 +10,7 @@ that can't be sent, or is too big, is answered with an error in its place: the s
 import asyncio, contextlib, json, logging, threading
 from collections.abc import Callable
 
-from . import BROKE_SAID, FAILED_SAID, NO_SPACE_SAID
+from . import BROKE_SAID, FAILED_SAID, NO_SPACE_SAID, zone
 from .frames import pack, unpack
 from .inside import STOP_SECONDS
 from .opening import Opening, no_space
@@ -105,6 +106,10 @@ class Host:
             return   # the screen that asked is gone
         try:
             head, body = unpack(data)
+            if head.get("event") == "zone":   # at once, so the next request goes by it; those under way go on
+                if zone.change(head.get("name")):
+                    self._tell(port, {"event": "zone"})
+                return
             if type(head.get("id")) is not int:
                 raise ValueError("no id")
         except (ValueError, RecursionError):   # nobody to answer

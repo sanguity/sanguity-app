@@ -181,10 +181,22 @@ documents() { echo "$(xcrun simctl get_app_container "$phone" $app data)/Documen
 xcrun simctl uninstall "$phone" $app
 xcrun simctl keychain "$phone" reset
 private=yes
-# In a time zone where it's another day than in UTC, whenever this runs: the engine's day has to be that one. Nothing can set
-# a simulated iPhone's own, but iOS takes the app's zone from here
-if [ "$(date -u +%-H)" -ge 10 ]; then zone=Pacific/Kiritimati ahead=14; else zone=Pacific/Midway ahead=-11; fi
-SIMCTL_CHILD_TZ=$zone in_the_app backup_make_test --dart-define=HOURS_AHEAD=$ahead
+# A simulated iPhone has the Mac's time zone. GitHub's Macs are given two, between which it's always another day, so one of
+# them is also another than UTC's; the second comes while the app is open, once the test asks for it. A Mac of your own keeps
+# its zone, and nothing changes
+if [ -n "${CI:-}" ]; then
+  macs_zone=$(readlink /etc/localtime)
+  zone() { sudo ln -sf "$1" /etc/localtime; }
+  zone /var/db/timezone/zoneinfo/Pacific/Midway
+  : > $out/backup_make_test.txt
+  (until grep -q 'Now another time zone' $out/backup_make_test.txt; do sleep 1; done
+   zone /var/db/timezone/zoneinfo/Pacific/Kiritimati) & changing=$!
+  in_the_app backup_make_test --dart-define=AHEAD=-660 --dart-define=AHEAD_THEN=840
+  wait $changing
+  zone "$macs_zone"
+else
+  in_the_app backup_make_test --dart-define=AHEAD="$(date +%z | awk '{m = substr($0, 2, 2) * 60 + substr($0, 4, 2); print (/^-/ ? -m : m)}')"
+fi
 from=$(documents)
 cp "$from/open.sanguity" "$from/locked.sanguity" "$carried/"
 for file in open locked; do
