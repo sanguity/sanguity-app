@@ -25,6 +25,9 @@ dev_dependencies:
 flutter:
   uses-material-design: true # its icons' font, for the parts of Flutter's own that draw one
   assets:
+    - assets/ # the files right in it: licences.json, made as Python is packaged, and privacy-policy.md once there is one
+    - LICENSE
+    - LICENSE-EXCEPTION.md
     - assets/fonts/Inter-OFL.txt
     - assets/icons/Lucide-LICENSE.txt
   fonts: # Inter 4, in two files as the self-hosted app has it (scripts/make_look.py)

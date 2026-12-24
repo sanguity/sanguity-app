@@ -731,7 +731,9 @@ void main() {
       (tester) async {
         await tap(tester, 'More');
         await tap(tester, 'About Sanguity');
-        await tester.tap(find.text('Licenses'));
+        await tester.ensureVisible(find.text('Licenses of its parts'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Licenses of its parts'));
         await tester.pump();
         for (var i = 0; i < 100 && find.text('Inter (letters)').evaluate().isEmpty; i++) {
           await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50))); // read from files
@@ -814,15 +816,38 @@ void main() {
       );
       await tester.pump(const Duration(seconds: 10)); // for the lock
       expect([lock.state, asker.asked], [LockState.open, 1]);
-      await tester.pump(const Duration(seconds: 10)); // for what comes next
+      await tester.pump(Duration(seconds: iphone ? 60 : 10)); // for what comes next
       await tester.pump();
-      expect(find.text(iphone ? failedSaid : keyUnreadSaid.first), findsOneWidget);
+      expect(find.text(iphone ? tooSlowSaid : keyUnreadSaid.first), findsOneWidget);
       expect(world.channels, iphone ? 0 : 1); // Python isn't started before the folder is out of backups
       silent.complete();
       await tap(tester, 'Try again');
       expect(whose('Zoë'), findsOneWidget);
     });
   }
+
+  // A simulated iPhone's was, at its very first opening, as local_auth asked whether it has a lock
+  testWidgets('a phone whose main thread is stuck for 35 seconds: the app waits, and opens', (tester) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    const channel = MethodChannel('sanguity/phone');
+    final stuck = Completer<void>();
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method != 'readKey') await stuck.future;
+      return null; // no key yet
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    lock = newLock(asker, () async => now);
+    await tester.pumpWidget(
+      SanguityApp(open: world.engine, phone: const RealPhone(), lock: lock, folder: '/app', cache: '/nowhere'),
+    );
+    await tester.pump(const Duration(seconds: 35));
+    expect(find.text('Opening your records…'), findsOneWidget);
+    expect(world.channels, 0); // Python isn't started before the folder is out of backups
+    stuck.complete();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Who are these records for?'), findsOneWidget);
+  });
 
   testWidgets('restored records that do not open: the question comes there too', (tester) async {
     world
@@ -1048,4 +1073,38 @@ void main() {
       expect(log, logged);
     });
   }
+
+  testWidgets('a file from another app, while it is locked: taken from the phone once it is open, and not named before', (
+    tester,
+  ) async {
+    world
+      ..data = Kept(key, ['Zoë'])
+      ..keys = KeyThere([key])
+      ..send(['MyChart.zip']);
+    asker.answer = Asked.no;
+    await open(tester);
+    expect([lock.state, world.unsent.length], [LockState.locked, 1]);
+    expect(find.textContaining('MyChart', findRichText: true, skipOffstage: false), findsNothing);
+    asker.answer = Asked.yes;
+    await tap(tester, 'Unlock');
+    expect([world.unsent, world.mosts], [isEmpty, [2 << 30]]);
+  });
+
+  testWidgets('back to the app by a file from another one, in a new time zone: the zone is the first that Python gets', (
+    tester,
+  ) async {
+    world
+      ..data = Kept(key, ['Ben'])
+      ..keys = KeyThere([key]);
+    await open(tester);
+    world
+      ..zone = 'Asia/Tokyo'
+      ..log.clear()
+      ..send(['visits.zip']);
+    await away(tester);
+    expect(world.log.first, 'zone Asia/Tokyo');
+    expect(world.log.where((it) => it.startsWith('zone') || it.startsWith('/host/') || it == 'engine'), hasLength(1));
+    expect([world.unsent, world.mosts], [isEmpty, [2 << 30]]);
+    expect(whose('Ben'), findsOneWidget);
+  });
 }

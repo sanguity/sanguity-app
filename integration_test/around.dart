@@ -4,6 +4,7 @@ library;
 
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
@@ -51,11 +52,23 @@ class CopyingPhone implements Phone {
   @override
   Future<void> keepKeys(List<String> keys) => _real.keepKeys(keys);
   @override
+  Future<Copied?> pickToAdd({required int most}) => _real.pickToAdd(most: most);
+  @override
+  Stream<Copied> sent({required int most}) => _real.sent(most: most);
+  @override
+  ValueListenable<bool> get copying => _real.copying;
+  @override
+  Future<void> stopCopying() => _real.stopCopying();
+  @override
   Future<Duration> sinceStart() => _real.sinceStart();
   @override
   Future<void> keepOutOfBackups() => _real.keepOutOfBackups();
   @override
   Future<void> openPage(String page) => _real.openPage(page);
+  @override
+  Future<({String version, String phone})> about() => _real.about();
+  @override
+  Future<void> openIssues() => _real.openIssues();
 }
 
 /// In the place of the phone's prompt, which nothing can answer on a simulated iPhone.
@@ -147,7 +160,14 @@ extension OnThePhone on WidgetTester {
             .text ==
         text;
     for (var tries = 0; tries < 5; tries++) {
-      if (tries > 0) debugPrint('typed again, try ${tries + 1}');
+      if (tries > 0) {
+        debugPrint('typed again, try ${tries + 1}');
+        // The iPhone can take its keyboard away, and then only a tap brings it back: enterText does nothing for a field that
+        // it had last
+        await ensureVisible(field);
+        await tap(field);
+        await pump();
+      }
       await enterText(field, text);
       var still = 0;
       while (still < 10 && has()) {

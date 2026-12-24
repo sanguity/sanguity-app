@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Runs the app on the simulated Android phone adb is connected to, in flight mode: first the tests in integration_test/,
-# then the release app, opened in the ways a person opens it. Not for a phone of your own: any copy of the app on it goes
-# first, with its records, and flight mode, the clock, the time zone and a few settings stay changed.
+# then the release app, opened in the ways a person opens it, in other time zones, and with a file from another app. Not for a
+# phone of your own: any copy of the app on it goes first, with its records, and flight mode, the clock, the time zone and a few
+# settings stay changed. It needs an emulator without Google Play, whose shell can be root.
 # Usage: bash scripts/test_android.sh <release apk>     (the engine fetched, and packaged for Android)
 # Leaves the phone's log and a picture of each opening in out/, and the figures in $GITHUB_STEP_SUMMARY.
 set -euo pipefail
@@ -12,6 +13,7 @@ source scripts/android.sh
 name=Ben              # adb can't type an accent
 same_process() { [ "$(process)" = "$pid" ] || fail "the process was $pid and is now '$(process)' ($1)"; }
 
+carried=$(mktemp -d)
 begin
 
 # shellcheck source=scripts/env.sh
@@ -69,14 +71,17 @@ pid=$(process)
 
 # Bold text is turned on or off while the app is behind: Android then closes the app's screen and makes it anew when it's
 # opened, and keeps the process
-bold=$(adb shell settings get secure font_weight_adjustment | tr -d '\r')
-adb shell input keyevent KEYCODE_HOME
-until_so 30 "the app to go behind" behind
-adb shell settings put secure font_weight_adjustment "$([ "$bold" = 300 ] && echo 0 || echo 300)"
-sleep 3
-tap_icon
-opening "Android had closed the screen, not the process" "There are no records here yet" "$name"
-same_process "after Android closed the screen"
+sdk=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
+if [ "$sdk" -ge 31 ]; then   # bold text is Android 12's
+  bold=$(adb shell settings get secure font_weight_adjustment | tr -d '\r')
+  adb shell input keyevent KEYCODE_HOME
+  until_so 30 "the app to go behind" behind
+  adb shell settings put secure font_weight_adjustment "$([ "$bold" = 300 ] && echo 0 || echo 300)"
+  sleep 3
+  tap_icon
+  opening "Android had closed the screen, not the process" "There are no records here yet" "$name"
+  same_process "after Android closed the screen"
+fi
 
 # Back. Newer Androids only hide the screen then, so no other "ready" is due
 adb shell input keyevent KEYCODE_BACK
@@ -101,6 +106,12 @@ tap_icon
 opening "after the app was stopped" "There are no records here yet" "$name"
 [ "$(process)" != "$pid" ] || fail "the process wasn't stopped"
 
+echo "== Other time zones"
+bash scripts/build_sender.sh "$carried/sender.apk"
+adb install "$carried/sender.apk"
+# send <how>: the other app sends something (scripts/sender/Sender.java). The flags: another of its screens each time
+send() { adb shell am start -f 0x18000000 -n com.sanguity.sender/.Sender --es how "$1"; }
+
 # The engine's day, by the name it gives a backup: all it says of it for now
 offers() {
   says "Sanguity-backup-$1.sanguity" && return
@@ -110,7 +121,12 @@ offers() {
 adb shell settings put global auto_time 0
 evening=$(TZ=America/New_York date +%Y-%m-%d); next=$(date -d "$evening + 1 day" +%Y-%m-%d)
 in_zone America/New_York
-adb shell su 0 date "@$(TZ=America/New_York date -d "$evening 23:30" +%s)" >/dev/null
+late=$(TZ=America/New_York date -d "$evening 23:30" +%s)
+adb shell su 0 date "@$late" >/dev/null
+off=$(($(adb shell date +%s | tr -d '\r') - late))   # Android 9 takes such a time for the zone's own, hours away from it
+[ ${off#-} -lt 60 ] || adb shell su 0 date "@$((late - off))" >/dev/null
+off=$(($(adb shell date +%s | tr -d '\r') - late))
+[ ${off#-} -lt 60 ] || fail "the phone's clock is $off s away from 23:30 in New York"
 adb shell am force-stop $app
 until_so 30 "the process to stop" gone
 tap_icon
@@ -118,24 +134,239 @@ opening "at 23:30 in New York, when it's tomorrow in UTC" "There are no records 
 until_so 90 "a backup of the evening, $evening" offers "$evening"
 adb exec-out screencap -p > $out/day-evening.png
 pid=$(process)
-# back_in <zone> <day>: the app is left, the phone goes there, and the app is returned to: the same one, still open
+# back_in <zone> <day> <command...>: the app is left, the phone goes there, and the command returns to the app: the same one,
+# still open
 back_in() {
   adb shell input keyevent KEYCODE_BACK   # from Android's save sheet
   on_screen "back from the save sheet" "Backups" "Make a backup"
   adb shell input keyevent KEYCODE_HOME
   until_so 30 "the app to go behind" behind
   in_zone "$1"
-  tap_icon
+  "${@:3}"
   on_screen "back, in $1" "Backups" "Make a backup"
   until_so 90 "a backup of $2, the day in $1" offers "$2"
   adb exec-out screencap -p > "$out/day-${1#*/}.png"
   same_process "back, in $1"
   [ "$(readies)" = "$opened" ] || fail "the engine was opened again for another time zone"
 }
-back_in Asia/Tokyo "$next"
-back_in America/New_York "$evening"
+back_in Asia/Tokyo "$next" tap_icon
+back_in America/New_York "$evening" tap_icon
+# Another app brings it back too: with a file, and by starting the app's screen itself, where the first one is shown
+back_in Asia/Tokyo "$next" send one
+back_in America/New_York "$evening" send inside
 adb shell input keyevent KEYCODE_BACK
 lacks "$log" "time zone isn't known" || fail "Python doesn't know the phone's time zone"
+
+echo "== Files from another app"
+tmp=/data/data/$app/files/sanguity/tmp
+home="There are no records here yet"   # the Overview, of records with nothing in them
+begun() { ! gone; }
+stopped() { adb shell am force-stop $app; until_so 30 "the process to stop" gone; }
+# The lots that were copied: a folder each. The app holds one until it's taken, which no screen does yet
+lots() { adb shell "su 0 ls $tmp" | tr -d '\r' | grep '^adding' | grep -v '\.part$' || true; }
+one_lot() { [ "$(lots | wc -l)" = 1 ]; }
+no_lot() { local it; it=$(lots); [ -z "$it" ] || fail "$1: $it"; }
+holds() {   # <n of the file...>: the lot has just these, whole
+  local lot n i=0; lot=$tmp/$(lots)
+  for n in "$@"; do
+    [ "$(adb shell "su 0 cat $lot/$i" | tr -d '\r')" = "Quorvelin $n" ] || fail "file $i isn't the one that was sent"
+    i=$((i + 1))
+  done
+  [ "$(adb shell "su 0 ls $lot" | wc -l)" = $# ] || fail "the lot has more files than were sent"
+}
+# locked_with_it: the app asks for the PIN, and until then nothing is copied, nor is the file's name anywhere
+locked_with_it() {
+  until_so 90 "Android to ask for the PIN" asks_pin
+  sleep 5
+  look
+  lacks "$screen" -iE "quorvelin|\b$name\b" || fail "locked, and yet a screen reader gets the file's name, or whose records they are"
+  no_lot "copied while the app was locked"
+}
+# leave: whether the app has its own leave to read what the other app sent
+leave() { adb shell dumpsys activity permissions | grep -F 'content://com.sanguity.sender' >/dev/null; }
+no_leave() { local now; now=$(adb shell dumpsys activity permissions) && ! grep -qF 'content://com.sanguity.sender' <<<"$now"; }
+# Something sent meanwhile can have taken Android's prompt away
+asks_or_unlock() { asks_pin || { tap '"Unlock"' || true; return 1; }; }
+home_again() {
+  until_so 60 "Android to ask for the PIN, or Unlock" asks_or_unlock
+  type_pin
+  until_so 90 "$home" says "$home" "$name"
+}
+until_so 120 "a PIN, without Android's own lock screen" has_pin
+
+for how in one two view; do
+  stopped
+  send $how
+  locked_with_it
+  leave || fail "the app has no leave of its own to read the file ($how)"
+  home_again
+  until_so 60 "the lot to be copied ($how)" one_lot
+  until_so 30 "the leave to read it to be given back ($how)" no_leave
+  if [ $how = two ]; then holds 1 2; else holds 1; fi
+  echo "Sent to the app while it was closed and locked ($how): copied once it was open"
+done
+
+# Another app starts the app's screen itself: in that app's own task, and in a second one. There's only ever the first screen,
+# which keeps its lot: a new one would have deleted it as it began. What came along isn't taken, nor what Flutter would read:
+# it would end the app for an engine it doesn't know
+screens() { adb shell dumpsys activity activities | grep -cE "Hist +#[0-9]+: .*$app/\.MainActivity" || true; }
+only_screen() { in_front && [ "$(screens)" = 1 ]; }
+opened=$(readies) lot=$(lots) pid=$(process)
+[ "$(screens)" = 1 ] || fail "the app's screens can't be counted: $(screens)"
+for how in inside beside leaves extras; do
+  send $how
+  sleep 3
+  until_so 30 "the app's one screen to be in front ($how)" only_screen
+  sleep 3
+  [ "$(readies)" = "$opened" ] || fail "a second screen opened the engine ($how)"
+  [ "$(lots)" = "$lot" ] || fail "the lot isn't the same any more ($how)"
+done
+same_process "after another app started the screen"
+
+# Android names a task by the app that began it, or by the screen where that app has no name for its tasks, as this one
+in_own_task() {
+  local now id
+  now=$(adb shell dumpsys activity activities) || return 1
+  id=$(grep -oE "Hist +#[0-9]+: ActivityRecord\{[^}]* $app/\.MainActivity t[0-9]+" <<<"$now" | grep -oE '[0-9]+$' | head -1)
+  [ -n "$id" ] && grep -E "Task(Record)?\{[^}]* #$id [^}]*I=$app/\.MainActivity" <<<"$now" >/dev/null
+}
+# How often the app started its own screen, without a file
+own_starts() { grep -cE "START u0 \{[^}]*flg=0x10000000 cmp=$app/\.MainActivity.* from uid 1[0-9]{4}" "$log" || true; }
+echo "Until now the app started its own screen $(own_starts) times"
+for how in inside leaves extras; do
+  stopped
+  starts=$(own_starts)
+  send $how
+  locked_with_it
+  [ "$(screens)" = 1 ] || fail "there are $(screens) of the app's screens, begun by another app ($how)"
+  in_own_task || fail "the app's screen is in another app's task ($how)"
+  starts=$(($(own_starts) - starts))
+  [ $starts -le 1 ] || fail "the app started its own screen $starts times ($how)"
+  home_again
+  adb shell input keyevent KEYCODE_HOME
+  until_so 30 "the app to go behind" behind
+  tap_icon
+  until_so 30 "the icon to open the app ($how)" only_screen
+  until_so 60 "$home, by the icon ($how)" says "$home" "$name"
+  sleep 5
+  no_lot "a file came by another way than SentActivity ($how)"
+  echo "Started by another app while it was closed ($how): in a task of its own, and the icon opens it"
+done
+
+# Closed at the lock, with a file that waits. Android 9 to 11 always ends the screen at Back, and later ones do if a share
+# opened it, not the icon: the file goes then, and the leave to read it. The next opening says so. No screen shows that yet; but
+# it's held for one, and until it's taken no other file is copied
+leave_app() { in_front || asks_pin || return 0; adb shell input keyevent KEYCODE_BACK; sleep 2; return 1; }
+stopped
+send one
+locked_with_it
+until_so 60 "the app to be left" leave_app
+sleep 3
+if [ "$(screens)" = 0 ]; then
+  until_so 30 "the leave to read the file to be given back, as the screen is closed" no_leave
+  pid=$(process)
+  [ -n "$pid" ] || fail "Android ended the process too, so nothing can be said of the file"
+  tap_icon
+  home_again
+  same_process "opened again after a file was dropped"
+  send one
+  until_so 30 "the app to be in front again" in_front
+  sleep 10
+  no_lot "nothing was said of the file that was dropped"
+  echo "Closed with a file that waits: the leave to read it is given back, and the next opening is told that it's gone"
+else
+  leave || fail "the file still waits, and the leave to read it is gone"
+fi
+
+# Android makes the screen anew: the lot goes, as nothing took it, and the file isn't sent another time
+if [ "$sdk" -ge 31 ]; then   # as above
+  stopped
+  send one
+  home_again
+  until_so 60 "the lot to be copied" one_lot
+  opened=$(readies)
+  adb shell input keyevent KEYCODE_HOME
+  until_so 30 "the app to go behind" behind
+  adb shell settings put secure font_weight_adjustment "$([ "$bold" = 300 ] && echo 300 || echo 0)"
+  sleep 3
+  tap_icon
+  home_again
+  until_so 90 "\"sanguity: ready\" (made anew after a file)" more_readies_than "$opened"
+  sleep 10
+  no_lot "the file was sent a second time"
+fi
+
+# Sent, and the app ended behind another before anybody unlocked it: the file waits all the same
+stopped
+send one
+locked_with_it
+adb shell input keyevent KEYCODE_HOME
+until_so 30 "the app to go behind" behind
+sleep 2
+adb shell am kill $app
+until_so 30 "the app to be ended" gone
+tap_icon
+until_so 90 "Android to ask for the PIN" asks_pin
+if gone; then   # Android 9 and 10 still show the ended app's prompt. It opens nothing: the app begins, and asks for itself
+  adb shell input text $pin
+  adb shell input keyevent KEYCODE_ENTER
+  until_so 30 "the app to begin" begun
+fi
+locked_with_it
+home_again
+until_so 60 "the lot to be copied, after the app was ended" one_lot
+holds 1
+
+# From the recent apps, where Android 9 to 11 starts a closed app with the intent it had: the file isn't sent another time
+from_recents() {
+  local size
+  adb shell input keyevent KEYCODE_APP_SWITCH
+  sleep 3
+  size=$(adb shell wm size | tr -d '\r' | sed -nE 's/^Physical size: //p')
+  adb shell input tap $((${size%x*} / 2)) $((${size#*x} / 2))
+  sleep 3
+  in_front || asks_pin   # Android 9 and 10 ask on a screen of their own
+}
+stopped
+send one
+home_again
+until_so 60 "the lot to be copied" one_lot
+adb shell am force-stop com.sanguity.sender   # or Back would show it, and it would be the first of the recent apps
+adb shell input keyevent KEYCODE_BACK
+until_so 30 "the app to go behind" behind
+adb shell input keyevent KEYCODE_HOME
+sleep 2
+adb shell am kill $app
+until_so 30 "the app to be ended" gone
+echo "Of the app's screens, Android kept $(screens)"
+until_so 60 "the app to come from the recent apps" from_recents
+home_again
+sleep 10
+no_lot "opened from the recent apps, it was sent the file again"
+
+# What must be refused, and not end the app. The app says so once a screen takes that, and until then nothing after it is
+# copied: so a good file, sent next, is copied only if the first one never came
+refused() {
+  locked_with_it
+  send one
+  home_again
+  sleep 10
+  no_lot "it wasn't refused ($1), or never came"
+  echo "Refused: $1"
+}
+for how in words own; do
+  stopped
+  send $how
+  refused $how
+done
+stopped
+there /data/data/$app/no_backup/data-key || fail "the key isn't where it's looked for"
+adb shell am start -a android.intent.action.VIEW -t application/json -d "file:///data/data/$app/no_backup/data-key" -n $app/.SentActivity
+refused "a file of the app's own, by its path"
+
+lacks <(grep -aE " flutter *: |sanguity\.app" "$log") -i quorvelin || fail "the app logged the file's name"
+adb uninstall com.sanguity.sender
+adb shell locksettings clear --old $pin
 
 versions=$(grep -oE 'Python 3\.[0-9.]+, SQLite .*' "$log" | tail -1) || fail "the engine's versions aren't in the log"
 { echo; echo "$versions"; } | tee -a "$summary"

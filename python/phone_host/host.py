@@ -10,7 +10,7 @@ that can't be sent, or is too big, is answered with an error in its place: the s
 import asyncio, contextlib, json, logging, threading
 from collections.abc import Callable
 
-from . import BROKE_SAID, FAILED_SAID, NO_SPACE_SAID, zone
+from . import BROKE_SAID, FAILED_SAID, NO_SPACE_SAID, raised, zone
 from .frames import pack, unpack
 from .inside import STOP_SECONDS
 from .opening import Opening, no_space
@@ -71,7 +71,7 @@ class Host:
                 self._loop.run_forever()
                 break
             except BaseException as e:   # a SystemExit out of a task of the engine's own
-                log.error("The event loop goes on after: %s", type(e).__name__)
+                log.error("The event loop goes on after: %s", raised(e))
         self._ending = True
         for task in asyncio.all_tasks(self._loop):
             task.cancel()
@@ -90,7 +90,7 @@ class Host:
                 self._opening = Opening(self._load(), self._engine, lambda news: self._tell(self._port, news))
             all_news = self._opening.news()
         except BaseException as e:   # SystemExit too
-            log.error("The engine wasn't loaded: %s", type(e).__name__)
+            log.error("The engine wasn't loaded: %s", raised(e))
             all_news = [{"event": "failed", "said": NO_SPACE_SAID if no_space(e) else FAILED_SAID}]
         for news in all_news:
             self._tell(self._port, news)
@@ -133,7 +133,7 @@ class Host:
         except BaseException as e:   # a CancelledError of the engine's own too: someone waits for an answer
             if self._ending:
                 raise
-            log.error("A request failed: %s", type(e.__cause__ or e).__name__)
+            log.error("A request failed: %s", raised(e.__cause__ or e))
             status, kind, said = 500, "", b""
         if status >= 500 and not kind.startswith("application/json"):   # "Internal Server Error" isn't for a person
             kind, said = BROKE
@@ -149,5 +149,5 @@ class Host:
             self._send(port, pack(head, body))
             return True
         except Exception as e:   # often Dart is gone, and no new session yet
-            log.error("Something for the app couldn't be sent: %s", type(e).__name__)
+            log.error("Something for the app couldn't be sent: %s", raised(e))
             return False

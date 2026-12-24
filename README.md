@@ -19,6 +19,10 @@ their key isn't there. It alone makes a key, keeps one, or has a backup brought 
 `lib/backup.dart` makes a backup: one file, saved where the person wants it, that opens on its own, or only with a password
 if they add one. It says at its top when a backup counts as saved, and how long the password is on the screen's side.
 
+`lib/adding.dart` holds the files a person picks, or sends from another app, until a screen takes them: with the lock open,
+and once. Another app may say anything of what it sends, so on both phones only the bytes are copied, up to a limit.
+`testdata/kinds.json` has the kinds of files other apps can send: those the engine reads, which a test compares.
+
 On Android, a person's files are to be read in a process of its own that Android walls off from the records, the key and the
 network, a new one for each job (`android/app/src/main/kotlin/com/sanguity/app/Reader.kt`). The engine's Python asks for it
 (`python/phone_host/android_reader.py`), and `python/reader_start.py` is where it starts. Its Python lies loose in the app's
@@ -53,7 +57,17 @@ So three things guard the records:
 
 Android 9 and up, iOS 15 and up. The Android app people install has no internet permission, only the two for the phone's
 lock, and keeps its data out of Android's backups and its transfers to a new phone; `scripts/check_apk.sh <apk>` checks
-all of that, and that the reader of files is walled off.
+all of that, that the reader of files is walled off, and that the licence of every part is in the app.
+
+More, About Sanguity has the versions, the license, the licenses of the parts, and the way to report a problem: the
+phone's browser opens one page, which only the phone's own code names, and the app sends nothing. With an engine that has
+no release's tag the app says "Test build" there. It shows the privacy policy too, once there's an `assets/privacy-policy.md`; `scripts/check_privacy_policy.sh` fails without one, for a release.
+
+Apple asks each app for a list of what it collects, and why it uses a few things that could tell phones apart, such as the
+age of a file or the free space. Nothing is collected; the reasons are in `ios/Runner/PrivacyInfo.xcprivacy`, and in
+`ios/PrivacyManifests/` for the parts that come without. `scripts/check_iphone.py` looks for such uses in the built app and
+fails for one without a reason. Don't make an archive with Product > Archive in Xcode or a plain `flutter build ipa`: it would lack
+the reasons in `ios/PrivacyManifests/`, so the build stops. `scripts/archive_iphone.sh` puts them in.
 
 ## Building it
 
@@ -65,15 +79,43 @@ bash scripts/package_python.sh Android   # or iOS
 source scripts/env.sh                    # after packaging, in the shell that builds
 flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64
 flutter build ios --simulator --debug    # on a Mac, after packaging for iOS
+bash scripts/archive_iphone.sh           # the same, for a real iPhone: an archive to sign, looked at
 ```
+
+### The licences of the parts
+
+Packaging Python also gathers the licence of everything it puts in the app, each package's from the package itself, in
+`assets/licences.json` (`scripts/licences.py`). It stops, and names the part, if one has no licence or one that isn't known to
+go with an app store's rules: the exception below is only for Sanguity's own work.
+
+- A new Python package mostly needs nothing. If it has Rust in it, `python3 scripts/licences.py --rust` gets the texts of that.
+- A package with a compiled library needs a list of what's in it from its makers (an SBOM), or a line in `IN_C` there.
+- What others wrote in a package is sometimes only told in the comments of its sources, which the app's compiled files don't
+  have. So packaging looks at the sources first, Python's own library among them, and stops at a line about a copyright or a
+  licence that isn't in the list: its text goes in `scripts/licences/inside/` (of Python's library, at the end of
+  `python-parts.txt`), or the line in `JUDGED` if it adds nothing. Without that look there's no list, and no app.
+- Something built in another way, such as a library in C, a font, or one that Gradle fetches, is one line in `PARTS`, and its
+  text in `scripts/licences/`.
+- `python3 scripts/licences.py --check <app>` compares a finished app with its list.
+
+It doesn't see:
+
+- what a package's makers left out of their SBOM, or what's in a compiled library whose line in `PARTS` or `IN_C` is there but
+  no longer tells all: when `cryptography`, `cffi` or `argon2-cffi-bindings` changes its version, look at what it's built from;
+- a notice that stands only in the sources of a compiled library, or in a comment of a Dart package. The first part of
+  `python-parts.txt` is from Python's own documentation: look at that when Python changes its version;
+- a `.jar` or `.aar` that a Flutter plugin brings in its own folder, not by Gradle, and code that Xcode builds into the app or
+  a plugin without a framework of its own;
+- that a text in `scripts/licences/` is still the one of the release in the app.
 
 ## Tests
 
 ```bash
 flutter analyze
 flutter test
+bash scripts/test_kotlin.sh              # needs kotlinc and java
 bash scripts/fetch_engine.sh             # once, and when engine.txt changes
-uv run --no-project --python 3.14 --with-requirements python/requirements.txt python -m unittest discover -s python/tests
+uv run --no-project --python 3.14 --with-requirements python/requirements.txt --with pyyaml==6.0.5 python -m unittest discover -s python/tests
 ```
 
 The widget tests of the Overview, the Timeline and Medications go by what the engine itself answered (`testdata/overview.json`,
@@ -95,13 +137,14 @@ bash scripts/test_iphone.sh                                                     
 
 `test_android_backup.sh` uses the release app as a person does, by what the screen says and by taps: the lock with a PIN, a
 backup through Android's own file sheets, everything wiped and brought back, and the app ended at bad moments. That a backup
-file cut short is refused as damaged isn't tried on a phone, only in the engine's own tests. The script needs an emulator
-without Google Play. For another Android, 9 for example:
+file cut short is refused as damaged isn't tried on a phone, only in the engine's own tests. `test_android.sh` also sends
+the app files from another one (`scripts/sender/`). Both need an emulator without Google Play. For another Android, 9 for
+example:
 `gh workflow run check.yml --ref <branch> -f api-level=28`.
 
 `test_android_reader.sh` tries the wall around the reader, from inside it, in the release app: its check is a package of its
 own that Android runs inside the app (`scripts/reader_check/`), so the app has no way in for it. GitHub runs it on the app
-bundle too, installed in several packages as Google Play does. Both scripts run on another Android with the line above.
+bundle too, installed in several packages as Google Play does. All three run on another Android with the line above.
 
 On the iPhone nothing can tap the system's own screens, so two parts of the app are replaced there, in the tests' code only:
 the file sheets by a copy to and from the app's folder, and the lock's prompt by a yes. (`timeline_test.dart` and
@@ -109,6 +152,10 @@ the file sheets by a copy to and from the app's folder, and the lock's prompt by
 on both phones.) The lock itself is in the pictures the
 script takes of the app as it is (`iphone-run`): it asks for the passcode, stays locked after another app, and opens for a
 simulated face. Nothing checks those pictures: look at them.
+
+## Releasing it
+
+A tag has GitHub build, check and sign the Android app, and leave it as a draft: [docs/releasing.md](docs/releasing.md).
 
 ## License
 

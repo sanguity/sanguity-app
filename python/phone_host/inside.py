@@ -2,6 +2,8 @@
 import asyncio, logging
 from urllib.parse import quote
 
+from . import raised
+
 log = logging.getLogger(__name__)
 ASGI = {"version": "3.0"}
 STOP_SECONDS = 30
@@ -60,7 +62,7 @@ class Inside:
         await self._inbox.put({"type": "lifespan.shutdown"})
         await asyncio.wait({self._life}, timeout=STOP_SECONDS)
         if error := self._error():
-            log.error("The engine's stop failed: %s", type(error).__name__)
+            log.error("The engine's stop failed: %s", raised(error))
 
     async def ask(self, method, path, query="", body=b"", type="application/json", once=None) -> tuple[int, str, bytes]:
         """(status, content type, body). path is plain text, query as in a URL. once: the same for the same POST sent again,
@@ -110,5 +112,5 @@ class Inside:
         if not over.is_set():
             raise RuntimeError("the engine didn't answer whole") from error
         if error:   # raised once the answer was sent, as Starlette does with an error's 500: the answer stands
-            log.error("A request failed: %s", error.__class__.__name__)
+            log.error("A request failed: %s", raised(error))
         return status, kind, b"".join(parts)

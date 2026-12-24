@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:serious_python/bridge.dart';
 import 'package:serious_python/serious_python.dart';
 
+import '../log.dart';
 import '../phone/phone.dart' show RealPhone;
 import 'engine.dart';
 import 'frames.dart';
@@ -107,8 +108,8 @@ class PythonChannel implements Channel {
       if (_heard || _closed) return;
       python.signal();
       _again = Timer.periodic(const Duration(seconds: 1), (_) => python.signal());
-    } catch (e) {
-      // Its words may hold a path, so they go nowhere.
+    } catch (e, stack) {
+      logBroke("Python wasn't started", e, stack);
       if (!_closed) _take(pack({'event': 'failed', 'said': _noSpace(e) ? noSpaceSaid : failedSaid}));
     }
   }

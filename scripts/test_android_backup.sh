@@ -12,7 +12,6 @@ cd "$(dirname "$0")/.."
 # shellcheck source=scripts/android.sh
 source scripts/android.sh
 name=Ben              # adb can't type an accent
-pin=1234
 password=snorvik47quelbast83dromple   # words that no line of Android's own has
 secret=$(sed -E 's/[0-9]+/|/g' <<<"$password")
 home="There are no records here yet"   # the Overview, of records with nothing in them
@@ -23,11 +22,6 @@ key=/data/data/$app/no_backup/data-key       # the key to them, wrapped
 
 step() { echo; echo "== $*"; }
 picture() { adb exec-out screencap -p > "$out/$1.png"; }
-# mentions <pattern...>: whether the screen has them all
-mentions() {
-  look
-  local pattern; for pattern in "$@"; do grep -qE "$pattern" "$screen" || return 1; done
-}
 keyboard_up() { local now; now=$(adb shell dumpsys input_method) && grep -q 'mInputShown=true' <<<"$now"; }
 # (Back would leave the page if no keyboard were up)
 hide_keyboard() {
@@ -51,27 +45,6 @@ type_in() {
 
 # ---------------------------------------------------------------- the lock
 
-# The phone's own, where the PIN goes: a field, or, in Android 17, only keys under the words the app gives it. Never one of
-# the app's own parts, whose fields for a password look the same
-prompt='password="true"|"Unlock Sanguity"'
-# on_theirs <pattern>: whether a part of the screen that isn't the app's had it at the last look
-on_theirs() { grep -vF "package=\"$app\"" "$screen" | grep -E "$1" >/dev/null; }
-asks_pin() { look; on_theirs "$prompt"; }
-no_prompt() { look; [ -s "$screen" ] && ! on_theirs "$prompt"; }
-pin_goes_in() { look; on_theirs 'password="true"|(text|content-desc)="1"'; }
-type_pin() {
-  local digit
-  until_so 60 "Android to ask for the PIN" asks_pin
-  until_so 30 "a field or keys for the PIN" pin_goes_in
-  sleep 1
-  if on_theirs 'password="true"'; then
-    adb shell input text $pin
-    adb shell input keyevent KEYCODE_ENTER
-  else
-    for digit in $(fold -w1 <<<$pin) Enter; do until_so 30 "the PIN's key $digit" tap "(text|content-desc)=\"$digit\""; done
-  fi
-  until_so 30 "Android's prompt to go" no_prompt
-}
 # Locked, as a screen reader gets it: Android's prompt is cancelled, as only the window in front is read
 cancel() {
   if asks_pin; then adb shell input keyevent KEYCODE_BACK; sleep 1; return 1; fi
@@ -207,7 +180,6 @@ cut_short() {
   done
   fail "three taps on the file in Android's picker did nothing"
 }
-there() { [ "$(adb shell "su 0 sh -c '[ -e $1 ] && echo yes || echo no'" | tr -d '\r')" = yes ]; }
 left_behind() {
   local what=
   ! there $kept/tmp/incoming.sanguity || what="$what the file,"
@@ -216,17 +188,6 @@ left_behind() {
   ! there $key || what="$what its key kept,"
   ! there $kept/data/ready.json || what="$what in place but not opened yet,"
   echo "${what:- nothing}"
-}
-
-# An Android that's still starting, whatever it says, brings up its lock screen once there's a PIN, and that covers the app.
-# The PIN is then taken away and set again
-has_pin() {
-  settled || return 1
-  adb shell locksettings set-pin $pin
-  sleep 5
-  if no_lock_screen; then return 0; fi
-  adb shell locksettings clear --old $pin
-  return 1
 }
 
 # ================================================================

@@ -1,0 +1,23 @@
+{
+  "read": [
+    {"ending": ".xml", "from": "ccda.py, apple_health.py", "android": ["application/xml", "text/xml"], "iphone": "public.xml"},
+    {"ending": ".cda", "from": "ccda.py", "android": [], "iphone": "com.sanguity.app.clinical"},
+    {"ending": ".ccd", "from": "ccda.py", "android": [], "iphone": "com.sanguity.app.clinical"},
+    {"ending": ".ccda", "from": "ccda.py", "android": [], "iphone": "com.sanguity.app.clinical"},
+    {"ending": ".txt", "from": "ccda.py, csv_labs.py", "android": ["text/plain"], "iphone": "public.plain-text"},
+    {"ending": ".json", "from": "fhir.py", "android": ["application/json", "application/fhir+json"], "iphone": "public.json"},
+    {"ending": ".ndjson", "from": "fhir.py", "android": ["application/x-ndjson", "application/ndjson", "application/fhir+ndjson"], "iphone": "com.sanguity.app.clinical"},
+    {"ending": ".jsonl", "from": "fhir.py", "android": ["application/jsonl"], "iphone": "com.sanguity.app.clinical"},
+    {"ending": ".fhir", "from": "fhir.py", "android": [], "iphone": "com.sanguity.app.clinical"},
+    {"ending": ".csv", "from": "csv_labs.py", "android": ["text/csv", "text/comma-separated-values"], "iphone": "public.comma-separated-values-text"},
+    {"ending": ".tsv", "from": "csv_labs.py", "android": ["text/tab-separated-values"], "iphone": "public.tab-separated-values-text"},
+    {"ending": ".pdf", "from": "pdf_labs.py", "android": ["application/pdf"], "iphone": "com.adobe.pdf"},
+    {"ending": ".zip", "from": "epic_mychart.py", "android": ["application/zip", "application/x-zip-compressed"], "iphone": "public.zip-archive"},
+    {"ending": ".ofx", "from": "_ofx.py", "android": ["application/x-ofx", "application/ofx"], "iphone": "com.sanguity.app.ofx"},
+    {"ending": ".qfx", "from": "_ofx.py", "android": ["application/vnd.intu.qfx"], "iphone": "com.sanguity.app.ofx"},
+    {"ending": ".qbo", "from": "_ofx.py", "android": ["application/vnd.intu.qbo"], "iphone": "com.sanguity.app.ofx"}
+  ],
+  "by_content": [
+    {"ending": ".qif", "from": "payments_qif.py", "android": ["application/qif", "application/x-qif"], "iphone": "com.sanguity.app.qif"}
+  ]
+}

@@ -14,13 +14,17 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
-    FlutterMethodChannel(name: "sanguity/phone", binaryMessenger: engineBridge.applicationRegistrar.messenger())
-      .setMethodCallHandler { [weak self, files = PhoneFiles()] call, answer in self?.phone(call, files, answer) }
+    let channel = FlutterMethodChannel(
+      name: "sanguity/phone", binaryMessenger: engineBridge.applicationRegistrar.messenger())
+    channel.setMethodCallHandler { [weak self, files = PhoneFiles(), adding = PhoneAdding()] call, answer in
+      self?.phone(call, files, adding, answer)
+    }
+    SentFiles.shared.heard = { channel.invokeMethod("sent", arguments: nil) }
   }
 
   /// The phone's side of lib/phone/phone.dart. The files are the engine's own: a sheet that went with an older engine's
   /// screen, never answered, mustn't keep this one's from opening.
-  private func phone(_ call: FlutterMethodCall, _ files: PhoneFiles, _ answer: @escaping FlutterResult) {
+  private func phone(_ call: FlutterMethodCall, _ files: PhoneFiles, _ adding: PhoneAdding, _ answer: @escaping FlutterResult) {
     let about = call.arguments as? [String: String] ?? [:]
     let unlocked = UIApplication.shared.isProtectedDataAvailable
     switch call.method {
@@ -49,11 +53,23 @@ import UIKit
         return answer(failed)
       }
       UIApplication.shared.open(address) { opened in answer(opened ? nil : failed) }
+    case "pickToAdd", "takeSent":
+      guard let most = (call.arguments as? [String: NSNumber])?["most"]?.int64Value else { return answer(failed) }
+      call.method == "pickToAdd" ? adding.pick(most, answer: answer) : adding.takeSent(most, answer: answer)
+    case "stopCopying":
+      answer(nil)  // the iPhone copies them itself, before it hands them over
     case "timeZone":
       answer(phoneZone())
     case "sinceStart":
       // Not CLOCK_MONOTONIC, which the iPhone works out from the time of day
       answer(Int(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1_000_000))
+    case "about":
+      let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+      answer(["version": version, "phone": phoneKind()])
+    case "openIssues":  // in the phone's browser: this one page, and Dart can't name another
+      UIApplication.shared.open(URL(string: "https://github.com/sanguity/sanguity-app/issues")!) { opened in
+        answer(opened ? nil : failed)
+      }
     case "keepOutOfBackups":
       aside(keyQueue, { try keepOutOfBackups() }) { done in
         if case .success = done { answer(nil) } else { answer(failed) }
@@ -75,4 +91,15 @@ private func phoneZone() -> String {
     }
   }
   return TimeZone.current.identifier
+}
+
+/// "iPhone17,1, iOS 26.2": Apple's name for the kind of phone, never the one a person gave theirs.
+private func phoneKind() -> String {
+  var system = utsname()
+  uname(&system)
+  let kind = withUnsafeBytes(of: &system.machine) { name in
+    String(decoding: name.prefix(while: { $0 != 0 }), as: UTF8.self)
+  }
+  let ios = ProcessInfo.processInfo.operatingSystemVersion
+  return "\(kind), iOS \(ios.majorVersion).\(ios.minorVersion)"
 }

@@ -1,8 +1,20 @@
 # The file the bridge runs. It reads it as source, so this one can't be compiled as the rest is, and has no .py to be
 # spared that by --compile-app (scripts/package_python.sh).
 import runpy, sys
-# Only the kind of error, if main can't be run: its words and its traceback hold paths. main.py sets its own.
-sys.excepthook = lambda kind, *_: print(f"Python didn't start: {kind.__name__}", file=sys.stderr, flush=True)
+
+
+def broke(kind, error, _):
+    """If main can't be run: as main.py's, which sets its own."""
+    said = kind.__name__
+    try:
+        from phone_host import raised
+        said = raised(error)
+    except Exception:
+        pass
+    print(f"Python didn't start: {said}", file=sys.stderr, flush=True)
+
+
+sys.excepthook = broke
 
 
 def unpack_again():

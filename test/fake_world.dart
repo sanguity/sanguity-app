@@ -33,6 +33,9 @@ class Kept {
 class World extends FakePhone with FakeBackups {
   final log = <String>[];
 
+  /// What the engine says it was made from.
+  String madeFrom = 'abc';
+
   /// The records' folder, a backup brought back that waits to be opened, and what was moved aside for it.
   Kept? data, waiting, replaced;
 
@@ -177,7 +180,7 @@ class World extends FakePhone with FakeBackups {
       case '/host/open':
         final answer = _open(((asked as Map)['keys'] as List).cast<String>());
         await step('open: ${answer.$1}');
-        if (answer.$1 == 200) screen.say({'event': 'ready', 'engine': 'abc'});
+        if (answer.$1 == 200) screen.say({'event': 'ready', 'engine': madeFrom});
         return answer;
       case '/host/restore':
         await restoring?.future;
@@ -283,7 +286,7 @@ class _WorldChannel extends FakeChannel {
   void tell() {
     if (closed) return;
     say(world.loaded);
-    if (world.openKey != null) say({'event': 'ready', 'engine': 'abc'});
+    if (world.openKey != null) say({'event': 'ready', 'engine': world.madeFrom});
   }
 
   @override
