@@ -365,6 +365,12 @@ void main() {
     expect(whose('Ben'), findsOneWidget);
   });
 
+  /// One that says whether it holds something, as a form's do.
+  Widget field(String name) => Builder(
+    builder: (context) =>
+        TextField(key: ValueKey(name), onChanged: (text) => OpenPages.holdsUnsaved(context, name, text.isNotEmpty)),
+  );
+
   /// A page about one of the shown one's records, with a field.
   Future<void> openLab(WidgetTester tester, {String typed = ''}) async {
     unawaited(
@@ -372,14 +378,7 @@ void main() {
         tester.element(find.byType(HomeScreen)),
         profile: tester.widget<Frame>(find.byType(Frame)).profiles.first,
         title: 'Ferritin',
-        body: (profile) => Column(
-          children: [
-            Text("${profile.name}'s ferritin"),
-            Builder(
-              builder: (context) => TextField(onChanged: (text) => RecordPage.holdsUnsaved(context, text.isNotEmpty)),
-            ),
-          ],
-        ),
+        body: (profile) => Column(children: [Text("${profile.name}'s ferritin"), field('note')]),
       ),
     );
     await tester.pumpAndSettle();
@@ -499,6 +498,194 @@ void main() {
     await openAnew(tester, Kept(key, ['Cleo'], ids: [3]));
     expect(find.text('Sure?'), findsNothing);
   });
+
+  const ask = 'Leave without saving?';
+  final note = find.byKey(const ValueKey('note'));
+
+  /// A route with two fields, over what's there.
+  final routes = <String, void Function(BuildContext)>{
+    'a dialog': (context) => unawaited(
+      showDialog<void>(
+        context: context,
+        builder: (_) => AlertDialog(
+          content: Column(mainAxisSize: MainAxisSize.min, children: [field('name'), field('day')]),
+        ),
+      ),
+    ),
+    'a sheet': (context) => unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        enableDrag: false,
+        builder: (_) => Column(children: [field('name'), field('day')]),
+      ),
+    ),
+    'a page': (context) => unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => Scaffold(body: Column(children: [field('name'), field('day')])),
+        ),
+      ),
+    ),
+  };
+  final name = find.byKey(const ValueKey('name')), day = find.byKey(const ValueKey('day'));
+
+  for (final MapEntry(key: what, value: push) in routes.entries) {
+    testWidgets("$what over someone's page with something typed in it, and they are gone: it's said", (tester) async {
+      await openAdaAndBen(tester);
+      await openLab(tester);
+      push(tester.element(note));
+      await tester.pumpAndSettle();
+      await tester.enterText(name, 'iron');
+      await tester.enterText(day, 'x');
+      await tester.enterText(day, ''); // the other one still has something
+      await openAnew(tester, Kept(key, ['Ben'], ids: [2]));
+      expect([lab.evaluate(), name.evaluate(), find.text(lost).evaluate().length], [isEmpty, isEmpty, 1]);
+    });
+
+    testWidgets('$what with something typed in it: Back asks; Keep writing, Leave, and nothing typed', (tester) async {
+      await openAdaAndBen(tester);
+      Future<void> back() async {
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+      }
+
+      push(tester.element(find.byType(HomeScreen)));
+      await tester.pumpAndSettle();
+      await tester.enterText(name, 'iron');
+      await tester.enterText(day, 'x');
+      await tester.enterText(day, '');
+      await back();
+      expect(find.text(ask), findsOneWidget);
+      await tap(tester, 'Keep writing');
+      expect([find.text(ask).evaluate(), find.text('iron').evaluate().length], [isEmpty, 1]);
+      await back();
+      await back(); // from the question: not left
+      expect([find.text(ask).evaluate(), find.text('iron').evaluate().length], [isEmpty, 1]);
+      await back();
+      await tap(tester, 'Leave');
+      expect([find.text(ask).evaluate(), name.evaluate(), whose('Ada').evaluate().length], [isEmpty, isEmpty, 1]);
+
+      push(tester.element(find.byType(HomeScreen)));
+      await tester.pumpAndSettle();
+      await tester.enterText(name, 'iron');
+      await tester.enterText(name, '');
+      await back();
+      expect([find.text(ask).evaluate(), name.evaluate()], [isEmpty, isEmpty]);
+    });
+  }
+
+  testWidgets("a tap beside a dialog, and a page's own Back, ask too", (tester) async {
+    await openAdaAndBen(tester);
+    await openLab(tester, typed: 'iron');
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text(ask), findsOneWidget);
+    await tap(tester, 'Leave');
+    expect(lab, findsNothing);
+    routes['a dialog']!(tester.element(find.byType(HomeScreen)));
+    await tester.pumpAndSettle();
+    await tester.enterText(name, 'iron');
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect([find.text(ask).evaluate().length, name.evaluate().length], [1, 1]);
+  });
+
+  testWidgets("an iPhone's swipe asks where something is typed, and only then", (tester) async {
+    await openAdaAndBen(tester);
+    for (final push in <Future<void> Function(BuildContext)>[
+      (_) => openLab(tester),
+      (context) async => routes['a page']!(context),
+    ]) {
+      await push(tester.element(find.byType(HomeScreen)));
+      await tester.pumpAndSettle();
+      final typing = find.byType(TextField).first;
+      Future<void> swipe([double from = 5]) async {
+        await tester.dragFrom(Offset(from, 500), const Offset(600, 0));
+        await tester.pumpAndSettle();
+      }
+
+      await tester.enterText(typing, 'iron');
+      await swipe(100);
+      expect(find.text(ask), findsNothing);
+      await swipe();
+      expect([find.text(ask).evaluate().length, typing.evaluate().length], [1, 1]);
+      await swipe(); // the question has none
+      expect(find.text(ask), findsOneWidget);
+      await tap(tester, 'Keep writing');
+      expect(find.text('iron'), findsOneWidget);
+      await tester.enterText(typing, '');
+      await swipe();
+      expect([find.text(ask).evaluate(), find.byType(TextField).evaluate()], [isEmpty, isEmpty]);
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  testWidgets('they are gone while the app asks: the question goes too, and what was typed is said to be lost', (
+    tester,
+  ) async {
+    await openAdaAndBen(tester);
+    await openLab(tester, typed: 'iron');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await openAnew(tester, Kept(key, ['Ben'], ids: [2]));
+    expect([find.text(ask).evaluate(), lab.evaluate(), find.text(lost).evaluate().length], [isEmpty, isEmpty, 1]);
+    await tap(tester, 'OK');
+    expect(whose('Ben'), findsOneWidget);
+  });
+
+  testWidgets('a field that is on no route over the tabs fails', (tester) async {
+    await openAdaAndBen(tester);
+    expect(() => OpenPages.holdsUnsaved(tester.element(find.byType(HomeScreen)), 'name', true), throwsAssertionError);
+    expect(() => OpenPages.holdsUnsaved(tester.element(find.byType(Navigator)), 'name', true), throwsAssertionError);
+  });
+
+  testWidgets('a sheet that a drag closes without asking takes no field', (tester) async {
+    await openAdaAndBen(tester);
+    unawaited(
+      showModalBottomSheet<void>(context: tester.element(find.byType(HomeScreen)), builder: (_) => field('name')),
+    );
+    await tester.pumpAndSettle();
+    expect(() => OpenPages.holdsUnsaved(tester.element(name), 'name', true), throwsAssertionError);
+  });
+
+  testWidgets("a page put in another's place goes with its person, and is all that goes", (tester) async {
+    await openAdaAndBen(tester);
+    await openLab(tester, typed: 'iron');
+    unawaited(
+      Navigator.of(tester.element(note))
+          .pushReplacement(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text("Ada's iron")))),
+    );
+    await tester.pumpAndSettle();
+    await openAnew(tester, Kept(key, ['Ben'], ids: [2]));
+    expect([find.text("Ada's iron").evaluate(), whose('Ben').evaluate().length], [isEmpty, 1]);
+    expect([tester.takeException(), find.text(lost).evaluate()], [isNull, isEmpty]);
+  });
+
+  for (final (what, names, ids, stays) in [
+    ('nothing changed', ['Ada', 'Ben'], [1, 2], true),
+    ('one is renamed', ['Ada', 'Bob'], [1, 2], false),
+    ('one is gone and another added', ['Ada', 'Cleo'], [1, 3], false),
+    ('they come in another order', ['Ben', 'Ada'], [2, 1], false),
+  ]) {
+    testWidgets('the list of profiles is open, and $what: it ${stays ? 'stays' : 'closes'}', (tester) async {
+      await openAdaAndBen(tester);
+      await tester.tap(find.text('Ada').first);
+      await tester.pumpAndSettle();
+      await openAnew(tester, Kept(key, names, ids: ids));
+      expect(find.text('Whose records?'), stays ? findsOneWidget : findsNothing);
+    });
+  }
+
+  everyoneCanUse(
+    'the question before leaving',
+    last: 'Keep writing',
+    show: (tester) async {
+      await openAdaAndBen(tester);
+      await openLab(tester, typed: 'iron');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text(ask), findsOneWidget);
+    },
+  );
 
   testWidgets('a page that goes while the app is locked is not there for a moment after', (tester) async {
     await openAdaAndBen(tester);
