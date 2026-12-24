@@ -11,4 +11,5 @@ source scripts/env.sh
 # Compiled, and without the .py files: a phone would compile them at every start, since it's told to write no .pyc.
 # The packages go without what no phone needs: their commands, what's written for a compiler, one package's test cases.
 dart run serious_python:main package python -p "$1" -r -r -r python/requirements.txt --exclude tests \
-  --compile-app --compile-packages --cleanup-packages --cleanup-package-files '**/test_cases.pyc'
+  --compile-app --compile-packages --cleanup-packages --cleanup-package-files annotated_types/test_cases.pyc
+python3 scripts/check_packages.py build/python-parts/*/
