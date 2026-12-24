@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/lock/lock_screen.dart';
+import 'package:sanguity_app/look.dart';
 
 import 'fake_asker.dart';
 
@@ -39,8 +40,8 @@ void main() {
     addTearDown(lock.dispose);
     await tester.pumpWidget(
       MaterialApp(
-        theme: ThemeData.light(),
-        darkTheme: ThemeData.dark(),
+        theme: Look.light.theme,
+        darkTheme: Look.dark.theme,
         builder: (context, child) => LockCover(lock: lock, child: child!),
         home: Scaffold(
           body: Column(

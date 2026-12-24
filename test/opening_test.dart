@@ -940,4 +940,71 @@ void main() {
       );
     });
   });
+
+  group('who is who', () {
+    Future<List<int>> anew(Kept data) async {
+      world
+        ..data = data
+        ..keys = KeyThere([data.key])
+        ..openKey = null
+        ..tellAgain();
+      await pumpEventQueue();
+      return [for (final profile in (opening.stage as Home).profiles) profile.person];
+    }
+
+    test('a rename, one more or one less: the others are who they were; a number that comes back is another', () async {
+      holds(['Ada', 'Ben']);
+      await opens();
+      final [ada, ben] = await anew(Kept(key, ['Ada', 'Ben']));
+      expect(ada, isNot(ben));
+      expect(await anew(Kept(key, ['Zoe', 'Ben'])), [ada, ben]);
+      final [_, _, cleo] = await anew(Kept(key, ['Ada', 'Ben', 'Cleo']));
+      expect([ada, ben], isNot(contains(cleo)));
+      expect(await anew(Kept(key, ['Ben'], ids: [2])), [ben]);
+      final [back, same] = await anew(Kept(key, ['Ada', 'Ben']));
+      expect([same, back == ada], [ben, false]);
+    });
+
+    test('a backup brought back has other people, also with the same key', () async {
+      holds(['Ada']);
+      await opens();
+      final [ada] = await anew(Kept(key, ['Ada']));
+      world
+        ..data = null
+        ..openKey = null
+        ..tellAgain();
+      await pumpEventQueue();
+      expect(opening.stage, isA<Welcome>());
+      world
+        ..incoming = true
+        ..fileNames = ['Cleo']
+        ..fileKeys = [key];
+      expect(await usesBackup(), isNull);
+      expect(opening.stage, home(['Cleo']));
+      expect((opening.stage as Home).profiles.single.person, isNot(ada));
+    });
+
+    test('records with another key are other people', () async {
+      holds(['Ada']);
+      await opens();
+      final [ada] = await anew(Kept(key, ['Ada']));
+      expect(await anew(Kept(other, ['Ada'])), isNot([ada]));
+    });
+  });
+
+  test('while records show, what fails once is asked again; twice, and it shows', () async {
+    holds(['Zoë']);
+    await opens();
+    void closed() => world
+      ..openKey = null
+      ..tellAgain();
+    world.readsAs.add(KeyUnreadable());
+    closed();
+    await pumpEventQueue();
+    expect(opening.stage, home(['Zoë']));
+    world.readsAs.addAll([KeyUnreadable(), KeyUnreadable()]);
+    closed();
+    await pumpEventQueue();
+    expect(opening.stage, isA<KeyUnread>());
+  });
 }

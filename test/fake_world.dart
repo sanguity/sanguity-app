@@ -14,9 +14,12 @@ const wrongSaid = "That password doesn't open this backup. Capital letters and s
 
 /// Records in one folder on the phone, sealed with [key]. A restored backup's are [unopened] until a start finished.
 class Kept {
-  Kept(this.key, this.names, {this.unopened = false});
+  Kept(this.key, this.names, {this.unopened = false, this.ids});
   String key;
   final List<String> names;
+
+  /// Their numbers; null is 1, 2 and so on.
+  final List<int>? ids;
   bool unopened;
 }
 
@@ -58,6 +61,7 @@ class World extends FakePhone with FakeBackups {
 
   /// The names come as something that isn't a list.
   bool noNames = false;
+  bool noNamesOnce = false;
 
   /// The time zones the phone and Python have.
   String zone = 'America/New_York', pythonsZone = 'America/New_York';
@@ -175,12 +179,15 @@ class World extends FakePhone with FakeBackups {
       data!.names.add(name);
       await step('profile');
     }
-    if (noNames) return (200, {'profiles': 'none'});
+    if (noNames || noNamesOnce) {
+      noNamesOnce = false;
+      return (200, {'profiles': 'none'});
+    }
     return (
       200,
       {
         'profiles': [
-          for (final name in data!.names) {'name': name},
+          for (final (index, name) in data!.names.indexed) {'id': data!.ids?[index] ?? index + 1, 'name': name},
         ],
       },
     );

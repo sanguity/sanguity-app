@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 
+import '../look.dart';
+import '../screens/page.dart';
 import 'lock.dart';
 
 /// Over the whole app, in MaterialApp.builder, so above every page and dialog. What's under it is kept, but until the
@@ -107,28 +109,19 @@ class _LockScreenState extends State<_LockScreen> {
     node: _keys,
     child: Material(
       color: Theme.of(context).scaffoldBackgroundColor,
-      child: widget.lock.state == LockState.covered ? null : _locked(context),
+      child: widget.lock.state == LockState.covered ? null : _locked(),
     ),
   );
 
-  /// Named as a page is, so a screen reader says it when it comes.
-  Widget _locked(BuildContext context) => Semantics(
-    scopesRoute: true,
-    namesRoute: true,
-    explicitChildNodes: true,
-    label: 'Sanguity is locked',
+  Widget _locked() => Named(
+    'Sanguity is locked',
     child: SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 16,
+      child: Padding(
+        padding: const EdgeInsets.only(top: Look.edge),
+        child: PageBody(
           children: [
-            Semantics(
-              header: true,
-              child: Text('Sanguity is locked', style: Theme.of(context).textTheme.headlineSmall),
-            ),
-            if (widget.lock.said case final said?) Semantics(liveRegion: true, child: Text(said)),
+            const Heading('Sanguity is locked'),
+            if (widget.lock.said case final said?) Said(said),
             FilledButton(autofocus: true, onPressed: widget.lock.unlock, child: const Text('Unlock')),
           ],
         ),

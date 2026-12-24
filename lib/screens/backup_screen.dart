@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../backup.dart';
 import '../engine/engine.dart';
 import '../lock/lock.dart';
+import '../look.dart';
 import '../phone/phone.dart';
 import 'page.dart';
 import 'password_field.dart';
@@ -74,7 +75,7 @@ class _BackupScreenState extends State<BackupScreen> {
       return PopScope(
         canPop: step is AtHome,
         onPopInvokedWithResult: (popped, _) {
-          if (!popped) _backup.back();
+          if (!popped && step is! AtHome) _backup.back(); // at Home the frame has its own Back
         },
         child: switch (step) {
           AtHome() => widget.home(_AtHome(_backup, widget.now(), turnOff: _turnOff)),
@@ -111,47 +112,49 @@ class _AtHome extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final status = backup.status, free = backup.isFree;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 16,
-      children: [
-        if (status != null) ...[
-          Text(switch (status.saved) {
-            null => 'Backup: none yet',
-            final day => 'Backup: saved on ${_said(day, today)}',
-          }),
-          if (status.asks)
-            Text(
-              status.saved == null
-                  ? "You have records that aren't in any backup."
-                  : 'There are new records since your last backup.',
+    return Group(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: Look.gap,
+        children: [
+          if (status != null) ...[
+            Text(switch (status.saved) {
+              null => 'Backup: none yet',
+              final day => 'Backup: saved on ${_said(day, today)}',
+            }, style: Theme.of(context).textTheme.titleMedium),
+            if (status.asks)
+              Text(
+                status.saved == null
+                    ? "You have records that aren't in any backup."
+                    : 'There are new records since your last backup.',
+              ),
+          ],
+          if (backup.unfinished) const Said(unfinishedSaid),
+          if (backup.stillSaving) const Said(stillSavingSaid),
+          if (backup.said case final said?) Said(said),
+          if (backup.justSaved case final day?)
+            Said(
+              "Saved on ${_said(day, today)}. Sanguity can't see whether the file is still there, so keep it somewhere "
+              'safe.',
             ),
+          if (status != null)
+            Semantics(
+              liveRegion: backup.openingIsNews, // else it would be read out each time Home shows
+              child: Text(status.password ? onlyWithSaid : anyoneSaid),
+            ),
+          FilledButton(onPressed: free && !backup.stillSaving ? backup.make : null, child: const Text('Make a backup')),
+          if (status != null)
+            SwitchListTile(
+              value: status.password,
+              onChanged: free ? (on) => on ? backup.addPassword() : turnOff() : null,
+              title: const Text('Add a password'),
+              subtitle: status.password ? null : const Text('Off by default. New backups then open only with it.'),
+              contentPadding: EdgeInsets.zero,
+            ),
+          if (status?.password ?? false)
+            OutlinedButton(onPressed: free ? backup.showPassword : null, child: const Text('Show my password')),
         ],
-        if (backup.unfinished) const Said(unfinishedSaid),
-        if (backup.stillSaving) const Said(stillSavingSaid),
-        if (backup.said case final said?) Said(said),
-        if (backup.justSaved case final day?)
-          Said(
-            "Saved on ${_said(day, today)}. Sanguity can't see whether the file is still there, so keep it somewhere "
-            'safe.',
-          ),
-        if (status != null)
-          Semantics(
-            liveRegion: backup.openingIsNews, // else it would be read out each time Home shows
-            child: Text(status.password ? onlyWithSaid : anyoneSaid),
-          ),
-        FilledButton(onPressed: free && !backup.stillSaving ? backup.make : null, child: const Text('Make a backup')),
-        if (status != null)
-          SwitchListTile(
-            value: status.password,
-            onChanged: free ? (on) => on ? backup.addPassword() : turnOff() : null,
-            title: const Text('Add a password'),
-            subtitle: status.password ? null : const Text('Off by default. New backups then open only with it.'),
-            contentPadding: EdgeInsets.zero,
-          ),
-        if (status?.password ?? false)
-          OutlinedButton(onPressed: free ? backup.showPassword : null, child: const Text('Show my password')),
-      ],
+      ),
     );
   }
 }
@@ -210,7 +213,7 @@ class _NewPasswordState extends State<_NewPassword> {
         AutofillGroup(
           onDisposeAction: AutofillContextAction.cancel, // unless it was saved
           child: Column(
-            spacing: 16,
+            spacing: Look.gap,
             children: [
               PasswordField(
                 label: 'Password',

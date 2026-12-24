@@ -1,23 +1,58 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Every screen, for now: its parts below each other, scrolled if they don't fit.
-class PlainPage extends StatelessWidget {
-  const PlainPage({super.key, this.bar, required this.children});
-  final AppBar? bar;
+import '../icon.dart';
+import '../look.dart';
+import '../lucide.dart';
+
+/// Names what it holds as a page's route is named, so a screen reader says it when it comes. It has to be another part of
+/// the screen than the page before it, by its place or its key: one that only changes its words isn't said.
+class Named extends StatelessWidget {
+  const Named(this.name, {super.key, required this.child});
+  final String name;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      Semantics(scopesRoute: true, namesRoute: true, explicitChildNodes: true, label: name, child: child);
+}
+
+/// A page's parts below each other, scrolled if they don't fit.
+class PageBody extends StatelessWidget {
+  const PageBody({super.key, this.partsKey, required this.children});
+
+  /// Of all the parts together.
+  final Key? partsKey;
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: bar,
-    body: SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: SizedBox(
-          width: double.infinity,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 16, children: children),
+  Widget build(BuildContext context) => SingleChildScrollView(
+    padding: const EdgeInsets.fromLTRB(Look.edge, 8, Look.edge, 24),
+    child: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: Look.widest),
+        child: Column(
+          key: partsKey,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Look.gap,
+          children: children,
         ),
       ),
     ),
+  );
+}
+
+/// A tab's part of the frame, or a page of More's. How far it was scrolled is kept while something else has the frame's
+/// place. Anything in it that scrolls by itself, such as a sideways row, needs a PageStorageKey of its own for that:
+/// those without one all share one place, which isn't the page's.
+class TabBody extends StatelessWidget {
+  const TabBody(this.name, {super.key, required this.children});
+  final String name;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Named(
+    name,
+    child: PageBody(key: PageStorageKey(name), partsKey: const PageStorageKey('parts'), children: children),
   );
 }
 
@@ -33,8 +68,7 @@ class Heading extends StatelessWidget {
   }
 }
 
-/// A page that takes another's place without being a route of its own. It's named as a route is, so a screen reader says it
-/// when it comes.
+/// A page that takes another's place without being a route of its own.
 class StepPage extends StatelessWidget {
   const StepPage({
     super.key,
@@ -57,28 +91,84 @@ class StepPage extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    scopesRoute: true,
-    namesRoute: true,
-    explicitChildNodes: true,
-    label: title,
-    child: PlainPage(
-      bar: hasBack
-          ? AppBar(
-              // Not a BackButton: without onPressed that goes back by itself
-              leading: IconButton(
-                onPressed: back,
-                icon: const BackButtonIcon(),
-                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-              ),
-            )
-          : null,
-      children: [
-        Semantics(liveRegion: live, child: Heading(title)),
-        ...children,
-      ],
+  Widget build(BuildContext context) => Named(
+    title,
+    child: Scaffold(
+      appBar: hasBack ? AppBar(leading: BackArrow(back)) : null,
+      body: SafeArea(
+        child: Padding(
+          padding: EdgeInsets.only(top: hasBack ? 0 : Look.edge),
+          child: PageBody(
+            children: [
+              Semantics(liveRegion: live, child: Heading(title)),
+              ...children,
+            ],
+          ),
+        ),
+      ),
     ),
   );
+}
+
+/// Not a BackButton: without [back] that goes back by itself.
+class BackArrow extends StatelessWidget {
+  const BackArrow(this.back, {super.key});
+
+  /// null: not just now.
+  final VoidCallback? back;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    onPressed: back,
+    icon: const BackButtonIcon(),
+    tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+  );
+}
+
+/// What belongs together, on a ground of its own.
+class Group extends StatelessWidget {
+  const Group({super.key, this.padding = const EdgeInsets.all(Look.edge), required this.child});
+  final EdgeInsets padding;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = Look.of(context);
+    return Material(
+      color: look.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: Look.cardCorner,
+        side: BorderSide(color: look.ring),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(padding: padding, child: child),
+    );
+  }
+}
+
+/// Something to be careful about.
+class Note extends StatelessWidget {
+  const Note(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = Look.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(color: look.warnGround, borderRadius: Look.corner),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 10,
+          children: [
+            LucideIcon(Lucide.triangleAlert, color: look.warn),
+            Expanded(child: Text(text)),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// News on a page, read out as it comes.

@@ -40,9 +40,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => PlainPage(
+  Widget build(BuildContext context) => StepPage(
+    title: 'Welcome to Sanguity',
+    hasBack: false,
     children: [
-      const Heading('Welcome to Sanguity'),
       const Text('Everything you add stays on this phone.'),
       const Text("If you lose the phone or remove the app, your records are gone unless you've saved a backup."),
       const Text("Sanguity helps you keep track. It doesn't replace your doctor."),
@@ -60,7 +61,6 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 100), // so that Start is above the keyboard too
         decoration: InputDecoration(
           labelText: 'Name',
-          border: const OutlineInputBorder(),
           errorText: _refused,
           errorMaxLines: 20, // all of it, with large text too
         ),
