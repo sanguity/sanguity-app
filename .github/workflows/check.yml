@@ -49,6 +49,14 @@ jobs:
       - *flutter
       - run: bash scripts/fetch_engine.sh
       - run: bash scripts/package_python.sh Android
+      # What Gradle downloads is kept from main's last run: Maven Central turns GitHub's machines away now and then (429).
+      # Only main fills it, so no pull request leaves anything for another. A release doesn't use it
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: gradle
+        with:
+          path: ~/.gradle/caches/modules-2
+          key: gradle-${{ env.FLUTTER_VERSION }}-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties', 'pubspec.lock') }}
+          restore-keys: gradle-
       - name: Build the app
         run: |
           source scripts/env.sh
@@ -71,6 +79,11 @@ jobs:
           name: android-bundle
           path: build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
+      - if: github.event_name == 'push' && steps.gradle.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/modules-2
+          key: ${{ steps.gradle.outputs.cache-primary-key }}
   android-run:   # on a machine of its own: the builds and the emulator don't fit on one's disk
     if: github.event_name != 'workflow_dispatch'
     needs: android
