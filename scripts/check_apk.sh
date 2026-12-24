@@ -2,7 +2,8 @@
 # Fails unless the app asks for exactly its six permissions, none of them the internet or the microphone, doesn't look for apps
 # to hand selected text to, lets other apps reach only its screen and what takes the files they send, keeps its data out of
 # Android's backups, and has the reader for a person's files: walled off, with its Python, and without the check that runs
-# inside the app or its jobs (scripts/reader_check/). And unless its list of licences has all that's in it.
+# inside the app or its jobs (scripts/reader_check/); that nothing of Google's is in it; that what reads pictures and words is
+# there, and is no larger than it may be; and that its list of licences has all that's in it. Says how large the app is.
 # Usage: bash scripts/check_apk.sh <apk>     (needs python3; aapt2 comes from $AAPT2, the PATH or the newest Android build tools)
 set -euo pipefail
 apk=${1:?Usage: $0 <apk>}
@@ -104,5 +105,26 @@ PY
 then
   echo "  FAIL: the check of the reader is in the app"; bad=1
 fi
+python3 -I - "$apk" "$(dirname "$0")/build_tesseract.sh" <<'PY' || bad=1
+import hashlib, os, re, sys, zipfile, zlib
+most = 12_000_000   # bytes of download, for what reads pictures and words
+with zipfile.ZipFile(sys.argv[1]) as z:
+    wrong = [f"{what} is in the app" for what in ("com.google.android.gms", "com.google.mlkit")
+             if any(what.replace(".", "/").encode() in z.read(n) for n in z.namelist() if n.endswith(".dex"))]
+    wrong += [f"{n} is in the app" for n in z.namelist() if re.search(r"(?i)mlkit|play-services", n)]
+    ours = [n for n in z.namelist() if n.endswith("/libwords.so") or n == "assets/eng.traineddata"]
+    with open(sys.argv[2], encoding="utf-8") as f:
+        should = re.search(r"english=\(eng\.traineddata ([0-9a-f]{64})", f.read())[1]
+    if "assets/eng.traineddata" not in ours or hashlib.sha256(z.read("assets/eng.traineddata")).hexdigest() != should:
+        wrong.append("what Tesseract reads English by isn't in the app, or isn't the file it should be")
+    whole = sum(z.getinfo(n).compress_size for n in ours)
+    each = {n: len(zlib.compress(z.read(n))) for n in ours}   # a phone gets the library for its own processor only
+    load = each.get("assets/eng.traineddata", 0) + max((s for n, s in each.items() if n.startswith("lib/")), default=0)
+    size = os.path.getsize(sys.argv[1])
+    print(f"  Size: {size / 1e6:.1f} MB, {(size - whole) / 1e6:.1f} MB without what reads the words in pictures, which adds {load / 1e6:.1f} MB to a download")
+    if load > most:
+        wrong.append(f"that's more than {most / 1e6:.0f} MB")
+sys.exit("\n".join(f"  FAIL: {what}" for what in wrong) or 0)
+PY
 [ $bad = 0 ] && echo "  OK"
 exit $bad

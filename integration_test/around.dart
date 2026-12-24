@@ -73,12 +73,12 @@ class CopyingPhone implements Phone {
   @override
   Future<void> stopCopying() => _real.stopCopying();
 
-  /// The pages an iPhone's own scanner comes back with next: a simulated one has no camera, and nothing can tap that page. null: the
-  /// phone's own way.
+  /// The pages an iPhone's own scanner comes back with next: a simulated one has no camera, and nothing can tap that page. On Android
+  /// they come in the camera's place, whose made-up picture has no words. null: the phone's own way.
   static List<List<int>>? toScan;
 
   @override
-  bool get scansItself => _real.scansItself;
+  bool get scansItself => toScan != null || _real.scansItself;
   @override
   Future<int?> scanPages(String folder) async {
     final pages = toScan;

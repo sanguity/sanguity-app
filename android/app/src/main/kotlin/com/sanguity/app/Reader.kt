@@ -171,6 +171,7 @@ class ReaderService : Service() {
     private fun read(files: List<Int>) {
         try {
             System.loadLibrary("reader")
+            Pictures.ready(this)
             val paths = listOf("app", "site", "lib").map { "${applicationInfo.sourceDir}/assets/reader/$it" }
             val env = mapOf( // what serious_python_android sets for the app's Python, in Dart and in its plugin
                 "PYTHONDONTWRITEBYTECODE" to "1",

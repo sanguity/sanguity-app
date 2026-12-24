@@ -1,7 +1,27 @@
 cmake_minimum_required(VERSION 3.22)
-project(reader C)
+project(reader C CXX)
 
 add_library(reader SHARED reader.c)
 set_target_properties(reader PROPERTIES C_STANDARD 11 C_VISIBILITY_PRESET hidden)
 target_compile_options(reader PRIVATE -Wall -Wextra -Werror -Wno-unused-parameter)
 target_link_libraries(reader PRIVATE dl)
+
+# Tesseract, already built, for the words in a picture: by the script as it is now, or the app would have an older one
+set(root ${CMAKE_CURRENT_SOURCE_DIR}/../../../../..)
+set(made ${root}/build/tesseract/${ANDROID_ABI})
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${root}/scripts/build_tesseract.sh ${made}/made-by)
+file(SHA256 ${root}/scripts/build_tesseract.sh script)
+set(by "")
+if(EXISTS ${made}/made-by)
+  file(STRINGS ${made}/made-by by)
+endif()
+if(NOT by STREQUAL script)
+  message(FATAL_ERROR "Tesseract isn't built, or not by this script: run bash scripts/build_tesseract.sh Android")
+endif()
+
+add_library(words SHARED words.c)
+set_target_properties(words PROPERTIES C_STANDARD 11 C_VISIBILITY_PRESET hidden LINKER_LANGUAGE CXX)
+target_compile_options(words PRIVATE -Wall -Wextra -Werror)
+target_include_directories(words PRIVATE ${made}/include)
+target_link_libraries(words PRIVATE ${made}/lib/libtesseract.a ${made}/lib/libleptonica.a log m)
+target_link_options(words PRIVATE -Wl,--gc-sections -Wl,--exclude-libs,ALL)

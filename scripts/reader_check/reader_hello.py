@@ -1,7 +1,7 @@
 """The check's own jobs for the walled-off reader: {"hello": true}, and what else hello takes. scripts/test_android_reader.sh puts
 this in the copy of the app it installs, in the place of python/reader_start.py, which it keeps as reader_start_app: any other job
 goes on to that. The app people install has none of it. The check itself (reader_check.py) asks the same in the app's process."""
-import importlib, json, os, struct, sys
+import base64, importlib, json, os, struct, sys, types
 
 HELLO_BYTES = 1 << 16   # a hello is small: a job longer than this is a real one
 
@@ -35,21 +35,48 @@ def frame(out_fd, kind, value=None):
 
 def hello(job, files_fd, out_fd):
     """Answers with what this process is, whether every importer is there, and what it can reach of what "tries" names, after
-    importing the engine's modules in "imports", which other jobs need. With "processes" it counts how many it can start. With "hang" it says who it is and
-    never ends."""
+    importing the engine's modules in "imports", which other jobs need, and with what eyes.py makes of the files as "eyes" asks: with
+    no more memory than the engine leaves a reader. With "processes" it counts how many it can start. With "hang" it says who it is
+    and never ends."""
     frame(out_fd, b"u")
+    began = kb("VmSize")
     if job.get("hang"):
         frame(out_fd, b"m", {"pid": os.getpid(), "uid": os.getuid()})
         while True:
             pass
     try:
+        if job.get("eyes"):
+            capped()
         os.lseek(files_fd, 1, os.SEEK_SET)   # its own place in the file, not the app's
         frame(out_fd, b"o", {"python": sys.version.split()[0], "pid": os.getpid(), "uid": os.getuid(), **importers(), **local_time(),
                              "imported": [importlib.import_module(name).__name__ for name in job.get("imports", ())],
-                             "tries": tries(job.get("tries") or {}, files_fd), "processes": job.get("processes") and processes(), "peak_kb": peak_kb()})
+                             "tries": tries(job.get("tries") or {}, files_fd), "processes": job.get("processes") and processes(),
+                             "eyes": [seen(files_fd, **asked) for asked in job.get("eyes", ())],
+                             "peak_kb": kb("VmHWM"), "taken_kb": kb("VmPeak") - began})
     except Exception as e:
         frame(out_fd, b"c", type(e).__name__)
     os.close(out_fd)
+
+
+def capped():
+    """The engine's own limit, which its reader sets before a job (server/reader.py): of address space, over what there is now."""
+    import resource
+    from server import reader
+    reader._cap_memory()
+    if resource.getrlimit(resource.RLIMIT_AS)[0] == resource.RLIM_INFINITY:
+        raise RuntimeError("there's no limit")
+
+
+def seen(files_fd, at, size, name=None, page=0, width=0, **picture):
+    """A page's PNG, for a file with a name, or else the words in a picture; or the kind of error it came to."""
+    from phone_host import eyes
+    try:
+        if name:
+            png = eyes.picture_of(types.SimpleNamespace(fd=files_fd, at=at, size=size, name=name), page, width)
+            return {"png": base64.b64encode(png).decode("ascii")}
+        return {"words": eyes.words(types.SimpleNamespace(data=os.pread(files_fd, size, at), width=width, **picture))}
+    except Exception as e:
+        return {"no": type(e).__name__}
 
 
 def importers():
@@ -98,9 +125,10 @@ def processes():
     return len(started)
 
 
-def peak_kb():
+def kb(what):
+    """This process's memory: VmHWM is the most it had, VmSize the address space it has now, and VmPeak the most of that."""
     with open("/proc/self/status") as f:
-        return next((int(line.split()[1]) for line in f if line.startswith("VmHWM")), 0)
+        return next((int(line.split()[1]) for line in f if line.startswith(f"{what}:")), 0)
 
 
 def tries(what, files_fd=None):
