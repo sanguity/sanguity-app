@@ -295,8 +295,22 @@ echo "Still set: $(ahead)"
 adb shell cmd statusbar expand-notifications
 sleep 2
 picture after-a-month
-# (where Android shows the two as one, the first tap only opens that)
-backup_tapped() { asks_pin || { tap '"Sanguity: it.{1,6}s time to save a backup' && sleep 2; return 1; }; }
+# Android may show the two as one, and a tap on that only opens the app: it's unfolded first, by the button beside its name
+backup_said='"Sanguity: it.{1,6}s time to save a backup'
+backup_tapped() {
+  local at
+  ! asks_pin || return 0
+  place "$backup_said" || return 1
+  at=$y
+  if place '"Sanguity: a dose is due' && [ $((y - at)) -lt 150 ] && [ $((at - y)) -lt 150 ]; then   # line by line
+    place 'id/expand_button"' || { x=945 y=$((at - 78)); }
+  else
+    place "$backup_said"
+  fi
+  adb shell input tap "$x" "$y"
+  sleep 2
+  return 1
+}
 until_so 120 "a tap on the reminder to save a backup to open the app, locked" backup_tapped
 type_pin
 on_backups
