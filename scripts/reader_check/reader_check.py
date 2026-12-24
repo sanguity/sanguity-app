@@ -62,10 +62,12 @@ def hello(**job):
 
 
 def hanging():
+    """A reader that never ends by itself: it's still there after longer than one that's stopped may take."""
     r = Reading(hang=True)
     assert r.frame(30) == (b"u", None)
     kind, who = r.frame(30)
     assert kind == b"m"
+    assert not select.select([r.pipe], [], [], 2)[0], "it ended, or said more, by itself"
     return r, who
 
 
@@ -93,13 +95,14 @@ def test_wall():
     with socket.socket(socket.AF_UNIX) as listening:
         listening.bind("\0" + local)
         listening.listen()
-        here = reader_start.tries(mine)
+        here = reader_start.tries(mine)   # outside the wall the same tries get through, so they can
         inside = hello(tries={k: mine.get(k, []) + others.get(k, []) for k in {**mine, **others}})[0]["tries"]
     net = reader_start.tries(others)
     lines.extend(f"     {what}: walled off {got}, the app itself {(here | net).get(what)}" for what, got in sorted(inside.items()))
     assert set(here.values()) == {"yes"}, "the app itself couldn't do what it may, so the wall isn't what refused it"
     assert len(inside) == len(here) + len(net) + 1 and "yes" not in inside.values(), "the wall let something through"
-    # The app has no permission for the network, which is EPERM. The wall says EACCES, and would with the permission too
+    # The app has no permission for the network, so it's refused too: as EPERM on newer Androids, where EACCES is the wall's own.
+    # On Android 9 both are EACCES, and only the phone's log tells them apart (avc: denied, isolated_app, tcp_socket)
     refused = {got for what, got in inside.items() if what.startswith("network")}
     assert refused == {"EACCES"}, f"what refused the network wasn't the wall: {refused}"
     return f"{len(inside)} tries refused"
