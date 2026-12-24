@@ -29,7 +29,8 @@ which rules, such as that only what was on the screen is added. `lib/imports.dar
 
 What's typed in (`lib/typing.dart`, `lib/screens/typing/`) is read by the engine as it's typed. It says in words what would be
 saved, with its flag, and only that is saved. The last unit and range are said as a hint and never filled in. A form stays
-behind the lock; once the app has ended it's gone, and the next opening says so. The tests go by `testdata/typing.json`, which
+behind the lock; once the app has ended it's gone, and the next opening says so. A medication of their own isn't read back: its
+page shows what was saved, and it's changed and removed there. The tests go by `testdata/typing.json`, which
 `scripts/make_type_answers.py` makes.
 
 On Android, a person's files are read in a process of its own that Android walls off from the records, the key and the

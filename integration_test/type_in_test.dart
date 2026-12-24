@@ -22,7 +22,10 @@ void main() {
 
   /// The button, once it takes a tap: not in the moment after what's above it has changed.
   Finder takes(String said) => find.byWidgetPredicate(
-    (it) => it is FilledButton && it.onPressed != null && find.descendant(of: find.byWidget(it), matching: find.text(said)).evaluate().isNotEmpty,
+    (it) =>
+        it is FilledButton &&
+        it.onPressed != null &&
+        find.descendant(of: find.byWidget(it), matching: find.text(said)).evaluate().isNotEmpty,
   );
 
   Future<void> begin(WidgetTester tester, String kind) async {
@@ -31,7 +34,9 @@ void main() {
     await tester.tapOn(kind);
   }
 
-  testWidgets('a result is typed in, read back, saved, undone and saved again; and a medication', (tester) async {
+  testWidgets('a result is typed in, read back, saved, undone and saved again; and a medication, which is changed', (
+    tester,
+  ) async {
     await startApp(tester, SaysYes());
     await tester.shown(find.text('Who are these records for?'), seconds: 90);
     await tester.typeIn(find.byType(TextField), name);
@@ -64,6 +69,11 @@ void main() {
     await tester.tapOn('Save');
     await tester.shown(find.text('Your own entry'));
     expect(find.text('Add a schedule'), findsOneWidget);
+    await tester.tapOn('Change');
+    await tester.typeIn(field('Strength'), '5 mg');
+    await tester.tapOn('Save');
+    await tester.shown(find.text('Your own entry'));
+    await tester.shown(find.text('5 mg'));
     await tester.picture('typing-medication');
     await tester.tapOnIt(find.byTooltip('Back'));
 
