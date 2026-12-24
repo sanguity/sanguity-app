@@ -301,7 +301,7 @@ class _ReadBack extends StatelessWidget {
   final TypedIn typed;
 
   static const _readingSaid = 'Reading what you typed…';
-  static const _checkSaid = 'Nothing is saved yet. Check what will be saved, then tap Save again.';
+  static const _notYetSaid = 'Nothing is saved yet.';
 
   /// Problems with no field to be said at.
   final List<String> others;
@@ -334,8 +334,12 @@ class _ReadBack extends StatelessWidget {
         ],
         if (typed.wrong case final said?)
           Wrong(said)
-        else if (typed.isToCheck && now != null && now.problems.isEmpty && now.button != null && !now.hasUnknown)
-          const Said(_checkSaid),
+        else if (typed.isToCheck && now != null && now.problems.isEmpty && !now.hasUnknown)
+          Said(
+            now.button == null || now.asks.any((ask) => ask.must && ask.picked == null)
+                ? _notYetSaid
+                : '$_notYetSaid Check what will be saved, then tap Save again.',
+          ),
       ],
     );
   }

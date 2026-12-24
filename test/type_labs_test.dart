@@ -214,6 +214,20 @@ void main() {
     semantics.dispose();
   });
 
+  for (final (name, of) in [('ben.here', 'what is here already'), ('ben.unit', 'a question')]) {
+    testWidgets("a tap that only read it says that nothing is saved also where $of comes first", (tester) async {
+      final semantics = tester.ensureSemantics();
+      await openTyping(tester);
+      typing.next['read'] = [name];
+      await tester.toType('Lab results');
+      await tester.hemoglobin();
+      await tester.on('Save');
+      expect(readOut(tester), contains('Nothing is saved yet.'));
+      expect(typing.all('save'), isEmpty);
+      semantics.dispose();
+    });
+  }
+
   testWidgets("one that couldn't be read back says that, and not that it's being read; Save reads it again", (
     tester,
   ) async {

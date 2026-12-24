@@ -5,11 +5,15 @@ import 'page.dart';
 /// The largest letters that fit Flutter's calendar and clock on a small phone: larger ones cut "24" to "2", and "AM" to "A".
 const _largest = 1.3;
 
-/// Asks for a day; null: none was chosen. With larger letters than fit the calendar it's typed.
+/// Asks for a day; null: none was chosen. It opens on [from], or on the nearest there is: a file can have any. With larger letters than fit the calendar it's typed.
 Future<DateTime?> chooseDay(BuildContext context, DateTime from, {required DateTime first, required DateTime last}) =>
     showDatePicker(
       context: context,
-      initialDate: from,
+      initialDate: from.isBefore(first)
+          ? first
+          : from.isAfter(last)
+          ? last
+          : from,
       firstDate: first,
       lastDate: last,
       initialEntryMode: MediaQuery.textScalerOf(context).scale(10) > _largest * 10

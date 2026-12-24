@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
-import 'package:sanguity_app/screens/meds/med_page.dart' show removedSaid;
+import 'package:sanguity_app/screens/meds/med_page.dart' show MedPageBody, removedSaid;
 import 'package:sanguity_app/typing.dart';
 
 import 'fake_meds.dart';
@@ -290,6 +290,77 @@ void main() {
       await tester.on('Remove');
       expect(there(recordedTyping['meds.remove.refused']!['answer']['detail'] as String), isTrue);
       expect(there('Your own entry'), isTrue);
+    });
+
+    testWidgets('one just added and removed again: only that it is removed is said', (tester) async {
+      await open(tester);
+      await tester.toType('A medication');
+      await fill(tester);
+      await chooseStart(tester);
+      await tester.on('Save');
+      expect(there(savedSaid), isTrue);
+      typing.saved = () => has(5);
+      await tester.tapOn(find.text('Remove').first);
+      await tester.on('Remove');
+      expect(there(removedSaid), isTrue);
+      expect(there(savedSaid), isFalse);
+    });
+
+    testWidgets("while it's removed no dose is logged and no schedule added", (tester) async {
+      await its(tester);
+      expect([tester.takes('Log a dose'), tester.takes('Add a schedule')], [true, true]);
+      typing.saved = () => has(5);
+      final slow = typing.holds['remove'] = Completer();
+      await tester.tapOn(find.text('Remove').first);
+      await tester.tapOn(find.text('Remove').last, settles: false);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(there('Removing…'), isTrue);
+      expect([tester.takes('Log a dose'), tester.takes('Add a schedule')], [false, false]);
+      slow.complete();
+      await tester.pumpAndSettle();
+      expect(there(removedSaid), isTrue);
+    });
+
+    testWidgets("a lost Remove is one also where a newer reading of its page is the one that finds it gone", (
+      tester,
+    ) async {
+      await its(tester, 4);
+      typing
+        ..saved = (() => has(5))
+        ..next['remove'] = [FakeTyping.lost];
+      await tester.tapOn(find.text('Remove').first);
+      meds
+        ..readingsOf = (recorded['meds.page.4']!['asked'] as String)
+        ..readings = [];
+      await tester.tapOn(find.text('Remove').last, settles: false);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(meds.readings, hasLength(1));
+      final page = tester.state(find.byType(MedPageBody)).widget as MedPageBody;
+      page.changes.told(); // something else came in
+      await tester.pump();
+      expect(meds.readings, hasLength(2));
+      meds.readings![0].complete();
+      await tester.pump(const Duration(milliseconds: 50));
+      for (final it in [...meds.readings!.skip(1)]) {
+        it.complete();
+      }
+      meds.readings = null;
+      await tester.pumpAndSettle();
+      expect(there(removedSaid), isTrue);
+      expect(there('Your own entry') || there('Try again'), isFalse);
+    });
+
+    testWidgets('a start from before the calendar begins opens it on its first day', (tester) async {
+      final page = recorded['meds.page.1']!, own = (page['answer'] as Map)['own'] as Map;
+      final fields = own['fields'] as Map, start = fields['start'];
+      fields['start'] = '1890-05-01'; // as a file can have it
+      addTearDown(() => fields['start'] = start);
+      await its(tester);
+      await tester.on('Change');
+      await tester.on('Started');
+      expect(tester.widget<DatePickerDialog>(find.byType(DatePickerDialog)).initialDate, DateTime(1900));
+      await tester.on('Cancel');
+      expect(find.textContaining('1890'), findsOneWidget);
     });
 
     testWidgets('two taps on Remove ask once', (tester) async {

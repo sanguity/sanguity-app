@@ -23,6 +23,12 @@ class ToldList extends ChangeNotifier {
   /// [day] is the one it was said on; [undo] is the dose it says was logged.
   void add(String said, Med med, {required String? day, int? undo}) => _add(Told(said, med, day, undo));
 
+  /// [med] isn't there any more, so nothing said of it before still holds.
+  void removed(String said, Med med) {
+    all.removeWhere((told) => told.med.key == med.key);
+    add(said, med, day: null);
+  }
+
   void _add(Told told) {
     all
       ..removeWhere((other) => other.said == told.said && other.med.key == told.med.key)

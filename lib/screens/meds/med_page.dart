@@ -88,6 +88,7 @@ class _MedPageBodyState extends State<MedPageBody> {
   int? _saving; // the line whose change is on its way
   ({int line, String said})? _refused; // why one wasn't made
   bool _isOnOwn = false, _isRemoving = false, _isRemoved = false; // the medication itself, by its Remove
+  bool _mayBeRemoved = false; // it was sent, and not answered with a yes: the first reading that finds it gone says so
   String? _staysSaid; // why the medication itself is still there
   final _held = Held();
   String get _key => widget.med.key;
@@ -146,10 +147,11 @@ class _MedPageBodyState extends State<MedPageBody> {
       if (page.today?.day case final day?) widget.told.day = day;
     } catch (error) {
       if (!mounted || mine != _asked) return;
-      final first = error is ParallelWaitError ? _firstOf(error) : error;
+      final broken = Failure(error is ParallelWaitError ? _firstOf(error) : error);
+      if (broken.isGone && _mayBeRemoved) return _removed(widget.med, widget.changes, widget.told);
       setState(() {
         _page = null;
-        _broken = Failure(first);
+        _broken = broken;
       });
     }
   }
@@ -251,8 +253,9 @@ class _MedPageBodyState extends State<MedPageBody> {
         told.failed(failure.said, med);
         return failure.refused ? null : changes.told();
       }
+      _mayBeRemoved = _isRemoving;
       await _load(); // refused or lost: what's there now
-      if (_broken?.isGone ?? false) return _removed(med, changes, told); // it was done, and only the answer got lost
+      if (_isRemoved) return;
       if (!failure.refused) changes.told();
       if (mounted) setState(() => _staysSaid = failure.said); // (after what clears it)
     } finally {
@@ -262,9 +265,10 @@ class _MedPageBodyState extends State<MedPageBody> {
   }
 
   void _removed(Med med, Changes changes, ToldList told) {
+    if (_isRemoved) return;
     _isRemoved = true;
     if (isHere(this)) OpenPages.close(Navigator.of(context), ModalRoute.of(context)!);
-    told.add(removedSaid, med, day: null);
+    told.removed(removedSaid, med);
     changes.told();
   }
 
@@ -318,14 +322,14 @@ class _MedPageBodyState extends State<MedPageBody> {
   List<Widget> _all(MedPage page, Schedule schedule) => [
     _About(page, own: page.own == null ? null : _ownWays(page.own!)),
     if (_isRemoving || _staysSaid != null) Said(_isRemoving ? 'Removing…' : _staysSaid!),
-    if (page.today != null) FilledButton(onPressed: _log, child: const Text('Log a dose')),
+    if (page.today != null) FilledButton(onPressed: _isOnOwn ? null : _log, child: const Text('Log a dose')),
     if (schedule.lines.isNotEmpty || schedule.fresh != null) ...[
       const Heading('Schedule', small: true),
       for (final line in schedule.lines) _lineCard(line),
       if (_refused case (:final line, :final said) when !schedule.lines.any((it) => it.id == line)) Said(said),
       if (schedule.fresh != null)
         OutlinedButton(
-          onPressed: () => _edit(null),
+          onPressed: _isOnOwn ? null : () => _edit(null),
           child: Text(schedule.lines.isEmpty ? 'Add a schedule' : 'Add another line'),
         ),
     ],
