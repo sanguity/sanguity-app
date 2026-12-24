@@ -138,6 +138,12 @@ class Look {
   /// Of a value's little bar.
   static const stripEnd = Radius.circular(3);
 
+  /// How high a line of a page's plain text is, as large as the person has text.
+  static double lineOf(BuildContext context) {
+    final text = Theme.of(context).textTheme.bodyMedium!;
+    return MediaQuery.textScalerOf(context).scale(text.fontSize!) * text.height!;
+  }
+
   /// For the phone's own bars, which lie over the app's page: their icons in the other tone.
   SystemUiOverlayStyle get bars {
     final icons = brightness == Brightness.light ? Brightness.dark : Brightness.light;

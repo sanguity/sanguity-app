@@ -104,8 +104,7 @@ class _RecordNotesState extends State<RecordNotes> {
     if (here == null) return widget.child;
     return LayoutBuilder(
       builder: (context, space) {
-        final all = space.maxHeight, style = Theme.of(context).textTheme.bodyMedium!;
-        final line = MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
+        final all = space.maxHeight, line = Look.lineOf(context);
         final below = math.min(math.max(all * .35, _row + line), all - _childKeeps) - _row;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
