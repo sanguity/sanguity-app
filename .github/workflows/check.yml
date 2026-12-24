@@ -6,10 +6,11 @@ on:
   workflow_dispatch:   # only the simulated Android phones, the reader's too, of another Android
     inputs:
       api-level: {description: "Android's API level: 28 is Android 9, the oldest the app is for, 37.0 is Android 17", default: '28'}
+      measure: {description: "Only this: how long the phone takes over the biggest files, and how much memory", type: boolean, default: false}
 permissions:
   contents: read
 concurrency:
-  group: check-${{ github.ref }}-${{ inputs.api-level }}
+  group: check-${{ github.ref }}-${{ inputs.api-level }}-${{ inputs.measure }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   FLUTTER_VERSION: 3.50.3
@@ -59,6 +60,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: {name: samples, path: build/samples/, if-no-files-found: error}
   android:
+    if: ${{ !inputs.measure }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -162,6 +164,74 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: {name: android-run, path: out/}
+  android-moments-run:
+    needs: [android, samples]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - name: Make room
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+      - *flutter
+      - run: bash scripts/fetch_engine.sh
+      - run: bash scripts/package_python.sh Android
+      - *tesseract-kept
+      - *tesseract
+      - *samples
+      - *hardware
+      - name: End it at bad moments, and fill the phone, on a simulated phone in flight mode
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ inputs.api-level || 35 }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          ram-size: 4096M
+          disk-size: 8G
+          emulator-build: 16740729   # a newer one dies after a test
+          script: bash scripts/test_android_moments.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: {name: android-moments-run, path: out/}
+  measure:   # by hand only. The files are made here, up to 2 GB once unpacked, and never leave this machine
+    if: inputs.measure
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - name: Make room
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+      - *flutter
+      - *uv
+      - run: bash scripts/fetch_engine.sh
+      - run: |
+          for made in samples big_samples; do
+            uv run --no-project --python 3.14 --with-requirements python/requirements.txt python scripts/$made.py
+          done
+      - name: Let this build take files beyond the engine's limits, to see what a phone does with them
+        run: |
+          sed -i -E 's/^var\("UPLOAD_MAX_(FILE|TOTAL)_MB", [0-9]+ if PHONE/var("UPLOAD_MAX_\1_MB", 4096 if PHONE/' python/engine/server/config.py
+          [ "$(grep -c ' 4096 if PHONE' python/engine/server/config.py)" = 2 ]
+      - run: bash scripts/package_python.sh Android
+      - *tesseract-kept
+      - *tesseract
+      - *hardware
+      - name: Measure it on a simulated phone, in flight mode
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ inputs.api-level || 35 }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          ram-size: 4096M
+          disk-size: 14G
+          emulator-build: 16740729   # a newer one dies after a test
+          script: bash scripts/test_android_measure.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: {name: measure, path: out/}
   android-backup-run:
     needs: android
     runs-on: ubuntu-latest

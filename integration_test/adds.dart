@@ -1,0 +1,149 @@
+/// What the tests that add files share: a file left where the engine takes it from, its review waited for, and added.
+library;
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:sanguity_app/engine/engine.dart';
+
+const samples = String.fromEnvironment('SAMPLES');
+
+Future<Map<String, Object?>> ask(Future<Object?> answer) async => (await answer)! as Map<String, Object?>;
+
+class Adds {
+  /// [tmp]: the engine's own folder for what comes in, sanguity/tmp.
+  Adds(this.engine, this.tmp);
+  final Engine engine;
+  final String tmp;
+
+  Future<int> profile(String name) async => (await ask(engine.post('/api/profiles', {'name': name})))['id']! as int;
+
+  /// A plain copy of the file, where the app leaves what was picked. A copy, as a big one doesn't fit in memory.
+  Future<Directory> laid(String path) async {
+    final folder = await Directory('$tmp/adding').create();
+    await File(path).copy('${folder.path}/0');
+    return folder;
+  }
+
+  /// What was laid there, added: the way to its import.
+  Future<String> post(int profile, String name) async {
+    final job = await ask(
+      engine.post('/api/profiles/$profile/phone/add', {
+        'names': [name],
+      }),
+    );
+    if (Directory('$tmp/adding').existsSync()) throw StateError('the plain copy is still there');
+    return '/api/profiles/$profile/jobs/${job['id']}';
+  }
+
+  /// One of the [samples], added.
+  Future<String> add(int profile, String name) async {
+    await laid('$samples/$name');
+    return post(profile, name);
+  }
+
+  /// Its review, once it isn't being read or saved.
+  Future<Map<String, Object?>> settled(String job, {Duration within = const Duration(minutes: 12)}) async {
+    final waited = Stopwatch()..start();
+    while (true) {
+      final said = await ask(engine.get('$job/review'));
+      if (said['state'] != 'reading' && said['state'] != 'saving') return said;
+      if (waited.elapsed > within) throw StateError('still ${said['state']} after ${within.inMinutes} minutes');
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+  }
+
+  /// Added as [review] said.
+  Future<void> save(String job, Map<String, Object?> review) async {
+    await engine.post('$job/add', {'mark': review['mark']}); // an older engine's review has none
+    final state = (await settled(job))['state'];
+    if (state != 'saved') throw StateError('it is $state, not saved');
+  }
+
+  /// Doses logged and undone, of the first medication [profile] has, taken every day from now on. It has to have one.
+  Future<Doses> doses(int profile) async {
+    final medications = await ask(engine.get('/api/profiles/$profile/phone/medications'));
+    final known = [...medications['now']! as List<Object?>, ...medications['ended']! as List<Object?>];
+    final schedule = '/api/profiles/$profile/phone/medications/${(known.first! as Map)['key']}/schedule';
+    final line = (await ask(engine.get(schedule)))['new']! as Map<String, Object?>;
+    final day = await ask(
+      engine.post(schedule, {
+        ...line,
+        'times': [
+          {'at': '00:01', 'amount': 1, 'unit': 'tablet'},
+        ],
+      }),
+    );
+    return Doses._(
+      engine,
+      '/api/profiles/$profile/phone/doses',
+      ((day['today']! as List<Object?>).first! as Map)['id'],
+    );
+  }
+}
+
+class Doses {
+  Doses._(this._engine, this._path, this._dose);
+  final Engine _engine;
+  final String _path;
+  final Object? _dose;
+  var _longest = Duration.zero;
+  var _logged = 0;
+
+  Future<T> _timed<T>(Future<T> write) async {
+    final waited = Stopwatch()..start(), answer = await write;
+    if (waited.elapsed > _longest) _longest = waited.elapsed;
+    return answer;
+  }
+
+  /// Logged and undone: both are written, so either may have to wait.
+  Future<void> log() async {
+    final logged = await _timed(ask(_engine.post(_path, {'dose': _dose, 'state': 'skipped'})));
+    await _timed(_engine.delete('$_path/${logged['logged_id']}'));
+    _logged++;
+  }
+
+  /// Logged one after the other for as long as [work] takes, with a [pause] between them.
+  Future<T> during<T>(Future<T> work, {Duration pause = Duration.zero}) async {
+    var over = false;
+    final logging = () async {
+      while (!over) {
+        await log();
+        if (pause > Duration.zero) await Future<void>.delayed(pause);
+      }
+    }();
+    try {
+      return await work;
+    } finally {
+      over = true;
+      await logging;
+    }
+  }
+
+  /// How many since it was last asked, and the longest wait of one.
+  (int, Duration) held() {
+    final said = (_logged, _longest);
+    _longest = Duration.zero;
+    _logged = 0;
+    return said;
+  }
+}
+
+/// All a review says but what the app itself goes by: its mark, another for each import, and the options' values, which
+/// may be made with this app's own key. An option goes by its place here.
+Map<String, Object?> words(Object? review) {
+  final said = jsonDecode(jsonEncode(review)) as Map<String, Object?>..remove('mark');
+  for (final asked in (said['asks'] as List<Object?>? ?? []).cast<Map<String, Object?>>()) {
+    final options = (asked['options']! as List<Object?>).cast<Map<String, Object?>>();
+    final places = {for (final (place, option) in options.indexed) option['value']: 'option $place'};
+    Object? placed(Object? value) => value is List ? value.map(placed).toList() : places[value] ?? value;
+    asked['picked'] = placed(asked['picked']);
+    for (final option in options) {
+      option['value'] = placed(option['value']);
+    }
+  }
+  return said;
+}
+
+String seconds(Duration time) => (time.inMilliseconds / 1000).toStringAsFixed(1);
+String megabytes(int bytes) => '${bytes ~/ (1 << 20)} MB';

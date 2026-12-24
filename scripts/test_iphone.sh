@@ -101,6 +101,7 @@ ended() {
   kill "$logging" 2>/dev/null || true
   for _ in {1..20}; do kill -0 "$logging" 2>/dev/null || break; sleep 0.5; done   # it may still write
   drop "$secret" >&2 || clean=1   # first: the rest can fail
+  [ ! -d "$carried/disk" ] || hdiutil detach -quiet -force "$carried/disk" 2>/dev/null || true
   rm -rf "$carried" build/ios/iphonesimulator/Runner.app || true
   cp -R "$built" build/ios/iphonesimulator/ || true
   [ $clean = 0 ] || exit 1
@@ -210,6 +211,49 @@ echo "== A file added, and undone once the app was stopped and opened again"
 stopped_and_again adding_test
 echo "== A result and a medication typed in, and the app stopped in the middle of another and opened again"
 stopped_and_again type_in_test
+
+echo "== The app ended at bad moments, and the phone full"
+# The app of integration_test/moments.dart takes the place of the other one. The records are on a small disk of their own, in the
+# place of their folder: that can be filled, and the Mac's own can't
+# shellcheck source=scripts/moments.sh
+source scripts/moments.sh
+flutter build ios --simulator --debug -t integration_test/moments.dart \
+  --dart-define=SAMPLES="$PWD/build/samples" --dart-define=PAGE="$PWD/testdata/page.jpg"
+xcrun simctl uninstall "$phone" $app
+xcrun simctl keychain "$phone" reset
+xcrun simctl install "$phone" build/ios/iphonesimulator/Runner.app
+disk=$carried/disk
+moments_at="$(xcrun simctl get_app_container "$phone" $app data)/Library/Application Support"
+hdiutil create -quiet -size 700m -fs APFS -volname moments "$carried/disk.dmg"
+mkdir "$disk"
+hdiutil attach -quiet -nobrowse -mountpoint "$disk" "$carried/disk.dmg"
+moments_folder() { mkdir -p "$disk/sanguity" "$moments_at/moments/next"; ln -s "$disk/sanguity" "$moments_at/sanguity"; }
+moments_next() { echo "$2" > "$moments_at/moments/next/$1"; }
+moments_open() {
+  xcrun simctl terminate "$phone" $app 2>/dev/null || true
+  moment_pid=$(xcrun simctl launch "$phone" $app | awk '{print $2}')
+  [ -n "$moment_pid" ] || fail "the app wasn't opened"
+}
+moments_gone() { ! kill -0 "$moment_pid" 2>/dev/null; }
+moments_said() { LC_ALL=C grep -a 'flutter: ' "$log"; }
+moments_go_on() { rm "$moments_at/moments/hold"; }
+left() { df -k "$disk" | awk 'END {print $4}'; }
+moments_room() {
+  local want=$1 now try
+  if [ "$want" = all ]; then rm -f "$disk"/filler*; return; fi
+  for try in 1 2 3 4 5 6; do
+    now=$(($(left) - want * 1024))
+    [ $now -gt 256 ] || break
+    dd if=/dev/zero of="$disk/filler$try" bs=1024 count=$now 2>/dev/null || true   # it may end where the disk does
+    sync
+  done
+  now=$(left)
+  echo "Room left: $now KB"
+  [ "$now" -le $((want * 1024 + 4096)) ] || fail "the disk won't be filled: $now KB are left"
+}
+all_moments
+xcrun simctl terminate "$phone" $app 2>/dev/null || true
+hdiutil detach -quiet -force "$disk" || true
 
 # kept_in <what> <folder>: fails if the password can be read in a file there, or if one couldn't be searched. False if the
 # folder isn't there, or has no file of SQLite's, so that nothing was searched. A file may go away meanwhile, so an error is

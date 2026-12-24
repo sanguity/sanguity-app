@@ -191,6 +191,7 @@ bash scripts/test_android.sh build/app/outputs/flutter-apk/app-x86_64-release.ap
 bash scripts/test_android_backup.sh build/app/outputs/flutter-apk/app-x86_64-release.apk   # sets a PIN, moves the clock
 bash scripts/test_android_reminders.sh build/app/outputs/flutter-apk/app-x86_64-release.apk   # the same, and restarts it
 bash scripts/test_android_reader.sh build/app/outputs/flutter-apk/app-x86_64-release.apk   # or an app bundle
+bash scripts/test_android_moments.sh                                                       # fills the phone, too
 bash scripts/test_iphone.sh                                                                # on a Mac
 ```
 
@@ -203,6 +204,14 @@ example:
 
 Both phones add the engine's own made-up samples and ten years of made-up records (`integration_test/add_test.dart`): each
 review has to be the one a computer gave in the same run. What it took is in the run's summary.
+
+On both phones the app is also ended at bad moments, as a phone ends one, and the phone filled (`integration_test/moments.dart`,
+`scripts/moments.sh`): while files are unpacked and read, at the review, while they're saved and undone, while a page is scanned
+and its words are read. Each time the records have to be whole or as before, with nothing plain left on the phone.
+
+How long a phone takes over far bigger files than those, and how much memory, is measured by hand, on Android:
+`gh workflow run check.yml --ref <branch> -f api-level=35 -f measure=true`. The files are made there (`scripts/big_samples.py`), up
+to an Apple Health export of 2 GB, beyond what the app takes.
 
 `test_android_reader.sh` tries the wall around the reader, from inside it, in the release app: its check is a package of its
 own that Android runs inside the app (`scripts/reader_check/`), and the jobs it asks for are put only in the copy it
