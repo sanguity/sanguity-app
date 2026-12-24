@@ -6,9 +6,9 @@ engine answered. Fictional data only.
 
   python3 -I scripts/make_med_answers.py <a checkout of sanguity/sanguity at the commit in engine.txt>   (or an export of it with commit.txt)
 
-with a Python that has the packages in python/requirements.txt and that checkout's requirements for tests. The backup is
-another one each time, as its keys are new, so it's only made with --backup. In the
-answers each line's "was" is another one each time too.
+with a Python that has the packages in python/requirements.txt and that checkout's requirements for tests. With --next the
+commit may be another one, which engine.txt is to name next. The backup is another one each time, as its keys are new, so it's
+only made with --backup. In the answers each line's "was" is another one each time too.
 """
 import base64, json, os, subprocess, sys, textwrap
 
@@ -21,7 +21,9 @@ if os.path.exists(os.path.join(ENGINE, "commit.txt")):   # an export: git archiv
         found = f.read().strip()
 else:
     found = subprocess.run(["git", "-C", ENGINE, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
-if found != wanted:
+if "--next" in sys.argv:   # a commit that engine.txt is to name next
+    print(f"From {found}, not the one in engine.txt")
+elif found != wanted:
     sys.exit(f"The checkout is at {found}, and engine.txt says {wanted}")
 sys.path.insert(0, os.path.join(ENGINE, "tests"))
 
@@ -269,6 +271,12 @@ def shown_since():
     did = b.tap("row", row)["logged_id"]
     b.list("list.row")
     b.undo("row.undone", did)
+    # morning refused, evening logged
+    evening = next(r for r in b.ask(None, "GET", "medications")["today"] if r["at"] == "18:00")
+    b.tap("row.future", row, at="23:00")
+    did = b.tap("evening", evening)["logged_id"]
+    b.list("list.evening")
+    b.undo(None, did)
     form = {"dose": log["dose"]["id"], "state": "taken", "seen": log["dose"]["seen"]}
     did = b.ask("form", "POST", "doses", form)["logged_id"]
     now("form")
@@ -284,7 +292,7 @@ def shown_since():
     # the form of the day before, sent after midnight, and then the new day's
     now("newday")
     b.ask("form.late", "POST", "doses", form)
-    b.undo(None, b.ask("form.late.at", "POST", "doses", {**form, "at": "00:05"})["logged_id"])
+    b.ask("form.late.at", "POST", "doses", {**form, "at": "00:05"})
     log = b.page(None, "metformin")["log"]
     b.ask("form.newday", "POST", "doses", {"dose": log["dose"]["id"], "state": "taken", "seen": log["dose"]["seen"], "at": "00:05"})
 

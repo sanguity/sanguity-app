@@ -17,6 +17,7 @@ import 'fake_asker.dart';
 import 'fake_meds.dart';
 import 'meds_app.dart';
 import 'small_phone.dart';
+import 'zone.dart';
 
 String done(String name) => answered(name)['done_said'] as String;
 String refused(String name) => answered(name)['detail'] as String;
@@ -443,6 +444,32 @@ void main() {
         expect([meds.changes.length, find.byType(ScheduleForm).evaluate()], [1, isEmpty]);
       });
 
+      testWidgets('and it is left without saving as the schedule is read: not sent again', (tester) async {
+        final meds = planned()..next.addAll([FakeMeds.lost, 'plan.added']);
+        await openForm(tester, meds, isNew: true);
+        await tester.enterText(field(0), '2');
+        meds.shows['GET medications/c18f8cceb7aa87da/schedule'] = FakeMeds.lost;
+        await tester.tapOn(find.text('Save'));
+        meds
+          ..shows['GET medications/c18f8cceb7aa87da/schedule'] = 'plan.lines'
+          ..readingsOf = 'GET medications/c18f8cceb7aa87da/schedule'
+          ..readings = [];
+        await tester.ensureVisible(find.text('Save'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Save'));
+        await tester.pump();
+        await tester.tap(find.byTooltip('Back').last);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.tap(find.text('Leave'));
+        await tester.pump();
+        final reading = meds.readings!.first;
+        meds.readings = null;
+        reading.complete();
+        await tester.pumpAndSettle();
+        expect([meds.changes.length, find.byType(ScheduleForm).evaluate()], [1, isEmpty]);
+      });
+
       testWidgets('to a change: the very same goes again', (tester) async {
         final meds = planned()..next.addAll([FakeMeds.lost, 'plan.changed.again']);
         await openForm(tester, meds);
@@ -714,6 +741,91 @@ void main() {
         expect(find.text(itsNow), findsOneWidget);
       });
 
+      /// "Log a dose" with 12:05 AM given; the new day comes, but not before the test lets each reading of the page come.
+      Future<FakeMeds> openWithTime(WidgetTester tester) async {
+        final meds = since();
+        await openPage(tester, meds, med);
+        await tester.tapOn(find.text('Log a dose'));
+        await tester.tapOn(find.text('Time'));
+        await tester.pickTime(12, 5, 'AM');
+        await tester.ensureVisible(find.text('Save'));
+        await tester.pumpAndSettle();
+        meds.next.add('since.form.late.at');
+        return meds
+          ..readingsOf = key
+          ..readings = [];
+      }
+
+      Future<void> comes(WidgetTester tester, Completer<void> reading) async {
+        reading.complete();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      testWidgets("Save right as the new day comes, the watch's look answered first: nothing is sent", (tester) async {
+        final meds = await openWithTime(tester);
+        isNextDay(meds);
+        engine.onZone!();
+        await tester.pump();
+        final [behind, look] = [...meds.readings!];
+        await tester.tap(find.text('Save'));
+        await tester.pump();
+        final save = meds.readings!.last;
+        expect(save, isNot(same(look)));
+        for (final reading in [behind, look, save]) {
+          await comes(tester, reading);
+        }
+        meds.readings = null;
+        await tester.pumpAndSettle();
+        expect([meds.changes, find.text(itsNow).evaluate().length], [isEmpty, 1]);
+      });
+
+      testWidgets("Save's own older reading answered last: nothing is sent, and the new day stays", (tester) async {
+        final meds = await openWithTime(tester);
+        await tester.tap(find.text('Save'));
+        await tester.pump();
+        final save = meds.readings!.single;
+        isNextDay(meds);
+        engine.onZone!();
+        await tester.pump();
+        final [_, behind, look] = [...meds.readings!];
+        for (final reading in [behind, look, save]) {
+          await comes(tester, reading);
+        }
+        meds.readings = null;
+        await tester.pumpAndSettle();
+        expect([meds.changes, find.text(itsNow).evaluate().length], [isEmpty, 1]);
+        meds.next.clear();
+        await logsTheNewDays(tester, meds);
+      });
+
+      testWidgets('the day ends as it is sent: the engine refuses it, and it asks which', (tester) async {
+        final meds = await openWithTime(tester);
+        meds
+          ..readings = null
+          ..next.clear()
+          ..next.add(() {
+            isNextDay(meds);
+            return 'since.form.late.at';
+          });
+        await tester.tapOn(find.text('Save'));
+        expect(meds.changes.single.body, recorded['since.form.late.at']!['body']);
+        expect([find.text(itsNow).evaluate().length, find.text('12:05 AM').evaluate().length], [1, 1]);
+        expect(find.text(refused('since.form.late.at')), findsNothing);
+      });
+
+      testWidgets('left then, with nothing chosen by the person: not asked about', (tester) async {
+        final meds = since();
+        await openPage(tester, meds, med);
+        await tester.tapOn(find.text('Log a dose'));
+        isNextDay(meds);
+        engine.onZone!();
+        await tester.pumpAndSettle();
+        expect(find.text(itsNow), findsOneWidget);
+        await tester.tapOn(find.byTooltip('Back'));
+        expect([find.text('Leave without saving?').evaluate(), find.text('Which dose').evaluate()], [isEmpty, isEmpty]);
+      });
+
       testWidgets('the day cannot be read: nothing is sent', (tester) async {
         final meds = since();
         await openPage(tester, meds, med);
@@ -742,6 +854,83 @@ void main() {
         expect(find.text(brokeSaid), findsOneWidget);
       });
     });
+
+    testWidgets('left without saving before it was sent: it is not sent', (tester) async {
+      final meds = bensMeds()..next.add('ben.page.today');
+      await openForm(tester, meds);
+      await tester.tapOn(find.text('Skipped'));
+      await tester.ensureVisible(find.text('Save'));
+      await tester.pumpAndSettle();
+      meds
+        ..readingsOf = 'GET medications/c18f8cceb7aa87da'
+        ..readings = [];
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Back').last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('Leave'));
+      await tester.pump();
+      final save = meds.readings!.first;
+      meds.readings = null;
+      save.complete();
+      await tester.pumpAndSettle();
+      expect([meds.changes, find.text('Which dose').evaluate()], [isEmpty, isEmpty]);
+      expect(find.byType(AlertDialog), findsNothing);
+    });
+
+    testWidgets('left with Back alone, right after Save: sent all the same', (tester) async {
+      final meds = bensMeds()..next.add('ben.page.today');
+      await openForm(tester, meds);
+      await tester.ensureVisible(find.text('Save'));
+      await tester.pumpAndSettle();
+      meds
+        ..readingsOf = 'GET medications/c18f8cceb7aa87da'
+        ..readings = [];
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Back').last);
+      await tester.pump();
+      final save = meds.readings!.first;
+      meds.readings = null;
+      save.complete();
+      await tester.pump(const Duration(seconds: 1));
+      expect(meds.changes, hasLength(1));
+    });
+
+    for (final zone in ['America/Los_Angeles', 'Europe/Berlin']) {
+      testWidgets('the phone goes to $zone, and it is the same day there: that dose is still chosen', (tester) async {
+        setZone('America/New_York');
+        final meds = since()..next.add('since.form');
+        await openForm(tester, meds);
+        setZone(zone);
+        engine.onZone!();
+        await tester.pumpAndSettle();
+        expect(
+          [find.textContaining('Choose which').evaluate(), find.text('Dec 11, 2026').evaluate().length],
+          [isEmpty, 1],
+        );
+        isAsAfter(meds, 'form');
+        await tester.tapOn(find.text('Save'));
+        expect(meds.changes, hasLength(1));
+      });
+
+      testWidgets('the phone goes to $zone: a note of that day is of no other', (tester) async {
+        setZone('America/New_York');
+        final meds = since()..next.add('since.form');
+        await openForm(tester, meds);
+        isAsAfter(meds, 'form');
+        await tester.tapOn(find.text('Save'));
+        setZone(zone);
+        engine.onZone!();
+        await tester.pumpAndSettle();
+        expect([find.byType(ToldNotes).evaluate().length, find.textContaining('Said on').evaluate()], [1, isEmpty]);
+        isAsAfter(meds, 'newday.logged');
+        engine.onZone!();
+        await tester.pumpAndSettle();
+        expect(find.text('Said on Dec 11, 2026'), findsOneWidget);
+      });
+    }
 
     testWidgets('its answer got lost, and it was logged: not sent again', (tester) async {
       final meds = bensMeds();
@@ -834,6 +1023,58 @@ void main() {
       hold();
       await tester.pumpAndSettle();
       expect([over(refused('ben.page.unseen')).evaluate().length, over(med).evaluate().length], [1, 1]);
+    });
+
+    testWidgets('a tap beside it does not take it away, and it is a note until OK is tapped', (tester) async {
+      final meds = bensMeds()..next.add('ben.page.unseen');
+      await openPage(tester, meds, med);
+      await tester.tapOn(find.text('Log a dose'));
+      (await savesAndLeaves(tester, meds))();
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      final said = refused('ben.page.unseen');
+      expect(over(said), findsOneWidget);
+      await tester.binding.handlePopRoute(); // Android's Back
+      await tester.pumpAndSettle();
+      expect([over(said).evaluate(), find.text(said).evaluate().length], [isEmpty, 1]);
+      await tester.tapOn(find.text('OK'));
+      expect(find.text(said), findsNothing);
+    });
+
+    testWidgets('its OK takes the note along', (tester) async {
+      final meds = bensMeds()..next.add('ben.page.unseen');
+      await openPage(tester, meds, med);
+      await tester.tapOn(find.text('Log a dose'));
+      (await savesAndLeaves(tester, meds))();
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('OK')));
+      await tester.pumpAndSettle();
+      expect(find.text(refused('ben.page.unseen')), findsNothing);
+    });
+
+    testWidgets('it comes over another form, which is saved then: it stays', (tester) async {
+      final meds = bensMeds()..next.addAll(['ben.page.unseen', 'ben.page.today']);
+      await openPage(tester, meds, med);
+      await tester.tapOn(find.text('Log a dose'));
+      final hold = await savesAndLeaves(tester, meds);
+      await tester.tap(find.text('Log a dose').last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.ensureVisible(find.text('Save'));
+      await tester.pump(const Duration(milliseconds: 100));
+      final second = meds.holdsChanges = Completer<void>();
+      await tester.tap(find.text('Save'));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(meds.changes, hasLength(2));
+      hold();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(over(refused('ben.page.unseen')), findsOneWidget);
+      second.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Which dose', skipOffstage: false), findsNothing);
+      expect(over(refused('ben.page.unseen')), findsOneWidget);
+      expect(find.text(answered('ben.page.today')['logged_said'] as String), findsOneWidget);
     });
 
     testWidgets('and they show another person: said once these are back, and never there', (tester) async {

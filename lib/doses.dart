@@ -4,7 +4,8 @@
 ///   - One tap logs one dose. It has a mark of its own, which goes with it if it has to be sent again, and says which doses the
 ///     person was shown. A second tap right after the first is let go of, as is one just as the rows have changed.
 ///   - They're sent one at a time, so that each tells the engine of the ones before it.
-///   - What's said at a row goes once the row isn't as it was when that was said.
+///   - What's said at a row goes once the row isn't as it was when that was said, or the row is tapped again. That something
+///     was done goes with another dose of the medication too; that it wasn't done stays, as it still wasn't.
 ///   - An answer that got lost says nothing of whether the dose was logged. Today is then asked for again, and shows it.
 library;
 
@@ -66,7 +67,7 @@ class Doses extends ChangeNotifier {
   String? _broken;
 
   final _saving = <String>{};
-  final _said = <String, ({String said, TodaysDose row})>{}; // and the row as it was then
+  final _said = <String, ({String said, TodaysDose row, bool alone})>{}; // and the row as it was then
   final _lost = <String, _Tap>{}; // whose answer never came, by row
   final _logged = <String, Set<int>>{}; // by medication, what was logged from here
   final _held = Held();
@@ -206,7 +207,7 @@ class Doses extends ChangeNotifier {
           _take(today);
           if (!_disposed) _held.hold(_all); // the rows aren't where they were
         }
-        _say(dose, failure.said, failed: true);
+        _say(dose, failure.said, failed: true, alone: !failure.isForOthers);
       }
       _changes++;
       _onTheirWay--;
@@ -244,26 +245,27 @@ class Doses extends ChangeNotifier {
     _unsay(today);
   }
 
-  void _say(TodaysDose dose, String said, {bool failed = false}) {
+  /// [alone]: true whatever becomes of the medication's other doses.
+  void _say(TodaysDose dose, String said, {bool failed = false, bool alone = false}) {
     final row = _disposed ? null : _list?.today.row(dose.id);
     if (row != null) {
-      _said[dose.id] = (said: said, row: row);
+      _said[dose.id] = (said: said, row: row, alone: alone);
     } else if (failed) {
       _told.failed(said, dose.med);
     }
   }
 
-  void _unsay(Today today) => _said.removeWhere((id, it) => !it.row.isShownAs(today.row(id)));
+  void _unsay(Today today) => _said.removeWhere((id, it) {
+    final row = today.row(id);
+    return row == null || !(it.alone ? it.row.isLoggedAs(row) : it.row.isShownAs(row));
+  });
 
-  /// What was said of rows that aren't as they were, and of taps that did come through.
+  /// What was said of rows that aren't as they were, and the taps that may have come through.
   void _forget(Today today) {
     _unsay(today);
     _lost.removeWhere((id, tap) {
       final row = today.row(id);
-      if (row == null) return true;
-      if (row.seen.every((tap.sent!['seen'] as List).contains)) return false;
-      _said.remove(id);
-      return true;
+      return row == null || !row.seen.every((tap.sent!['seen'] as List).contains);
     });
   }
 

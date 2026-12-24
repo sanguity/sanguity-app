@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../days.dart';
 import '../../look.dart';
 import '../../meds.dart';
 import '../../told.dart';
@@ -41,7 +42,7 @@ class ToldNotes extends StatelessWidget {
                     // It can say "today"
                     if (it.day case final day? when told.day != null && day != told.day)
                       Text(
-                        'Said on ${MaterialLocalizations.of(context).formatShortDate(day)}',
+                        'Said on ${MaterialLocalizations.of(context).formatShortDate(dateOf(day))}',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                   ],

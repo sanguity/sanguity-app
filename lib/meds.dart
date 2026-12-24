@@ -5,6 +5,7 @@ library;
 import 'dart:convert';
 import 'dart:math';
 
+import 'days.dart';
 import 'engine/engine.dart';
 
 typedef Json = Map<String, Object?>;
@@ -26,6 +27,13 @@ List<T> _all<T>(Object? list, T Function(Json) as) => [
 List<int> _ids(Object? list) => [...(list as List).cast<int>()];
 List<String> _texts(Object? list) => [...(list as List).cast<String>()];
 
+/// As it's written, once it's sure that it's a day.
+String _day(Object? it) {
+  final day = it as String;
+  dateOf(day);
+  return day;
+}
+
 /// What a request came to that didn't work.
 class Failure {
   Failure(Object error)
@@ -42,6 +50,9 @@ class Failure {
   /// Whether the engine said no, so that nothing was done. Otherwise nobody knows: it may have been done.
   final bool refused;
   final Map<Object?, Object?> _answer;
+
+  /// Whether it was refused for doses logged in between, which it then names.
+  bool get isForOthers => _answer.containsKey('doses');
 
   /// Today as it is now, where the engine told.
   Today? get today => _there('any_time', Today.new);
@@ -125,12 +136,12 @@ class UntimedDose extends TodaysDose {
 
 class Today {
   Today(Json it)
-    : day = DateTime.parse(it['day'] as String),
+    : day = _day(it['day']),
       timed = _all(it['today'], TimedDose.new),
       untimed = _all(it['any_time'], UntimedDose.new),
       weekSaid = it['week_said'] as String?,
       _asTold = jsonEncode([it['day'], it['today'], it['any_time']]);
-  final DateTime day;
+  final String day;
   final List<TimedDose> timed;
   final List<UntimedDose> untimed;
   final String? weekSaid;
@@ -215,10 +226,8 @@ class OpenDose extends Dose {
 
 /// What can be logged from a medication's page on one day.
 class DayDoses extends Dose {
-  DayDoses(super.it)
-    : day = DateTime.parse(it['day'] as String),
-      open = it['open'] == null ? const [] : _all(it['open'], OpenDose.new);
-  final DateTime day;
+  DayDoses(super.it) : day = _day(it['day']), open = it['open'] == null ? const [] : _all(it['open'], OpenDose.new);
+  final String day;
   final List<OpenDose> open;
 }
 
@@ -338,7 +347,7 @@ class Schedule {
 }
 
 /// What the engine said of a change of a schedule, and its day then.
-typedef Done = ({String said, DateTime day});
+typedef Done = ({String said, String day});
 
 /// Asks the engine. Each throws what [Engine.get] does; [Failure] reads it.
 class Meds {
@@ -383,6 +392,5 @@ class Meds {
   Future<Done> remove(String key, int id) async => _done(await _engine.delete(_schedule(key, id)));
 
   String _schedule(String key, [int? id]) => '$_at/medications/$key/schedule${id == null ? '' : '/$id'}';
-  static Done _done(Object? answer) =>
-      _read(answer, (it) => (said: it['done_said'] as String, day: DateTime.parse(it['day'] as String)));
+  static Done _done(Object? answer) => _read(answer, (it) => (said: it['done_said'] as String, day: _day(it['day'])));
 }

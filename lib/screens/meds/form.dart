@@ -17,6 +17,10 @@ abstract class FormOnPage<T extends StatefulWidget> extends State<T> {
   /// Whether what's in it differs from what it started with.
   bool get differs;
 
+  /// Whether the person said to leave without saving, or the page was taken away: then nothing more is sent. (Back asks
+  /// nothing while there's nothing to lose, and what Save began goes on.)
+  bool get isGivenUp => !isHere(this) && differs;
+
   /// To be called with every change of a field.
   void changed(VoidCallback what) {
     setState(what);
@@ -37,15 +41,13 @@ abstract class FormOnPage<T extends StatefulWidget> extends State<T> {
     }
   }
 
-  /// It's saved, so its page goes, with a question or a list that may be over it.
+  /// It's saved, so its page goes, with a question or a list of its own that may be over it.
   void leave() {
     if (!mounted) return;
     final page = ModalRoute.of(context), pages = Navigator.of(context);
     if (page == null || !page.isActive) return;
     _mark(false);
-    pages
-      ..popUntil((route) => route == page)
-      ..pop();
+    OpenPages.close(pages, page);
   }
 
   /// An answer got lost, and what's there now can be what was sent: the page behind shows it, and the person is told to look.

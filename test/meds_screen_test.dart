@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
 import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/screens/meds/dose_rows.dart';
+import 'package:sanguity_app/screens/meds/told.dart';
 
 import 'fake_asker.dart';
 import 'fake_meds.dart';
@@ -297,9 +298,9 @@ void main() {
           matching: find.text(answered(answer)['detail'] as String),
         );
         expect(said, findsOneWidget);
-        await tester.tap(find.text('OK'));
+        await tester.tap(find.text('OK').last);
         await tester.pumpAndSettle();
-        expect(find.byType(AlertDialog), findsNothing);
+        expect([find.byType(AlertDialog).evaluate(), find.byType(ToldNotes).evaluate()], [isEmpty, isEmpty]);
       });
     }
   });
@@ -362,6 +363,31 @@ void main() {
       expect(said, findsNothing);
     });
 
+    for (final lost in [false, true]) {
+      testWidgets('that one ${lost ? 'may not be' : 'was not'} logged stays as another of its medication is', (
+        tester,
+      ) async {
+        final meds = since()..next.addAll([lost ? FakeMeds.lost : 'since.row.future', 'since.evening']);
+        await openMeds(tester, meds);
+        final hold = meds.holdsChanges = Completer<void>();
+        await tester.tapOn(called('Mark taken: $morning'), settles: false);
+        await tester.tap(called('Mark taken: $evening'));
+        await tester.pump();
+        meds
+          ..shows['GET medications'] = 'since.list.evening'
+          ..holdsChanges = null;
+        hold.complete();
+        await tester.pumpAndSettle();
+        expect([called('Undo: $evening').evaluate().length, called('Mark taken: $morning').evaluate().length], [1, 1]);
+        final said = find.text(lost ? brokeSaid : answered('since.row.future')['detail'] as String);
+        expect(said, findsOneWidget);
+        await tester.later();
+        meds.next.add('since.row');
+        await tester.tapOn(called('Mark taken: $morning'));
+        expect(said, findsNothing);
+      });
+    }
+
     for (final time in [false, true]) {
       testWidgets('the day ends under ${time ? 'the time dialog' : '"..."'}: nothing is sent, and it says so', (
         tester,
@@ -378,10 +404,13 @@ void main() {
         } else {
           await tester.tapOn(find.text('Taken at another time…'));
         }
-        expect([meds.changes, find.text(gone).evaluate().length], [isEmpty, 1]);
-        expect(find.descendant(of: find.byType(AlertDialog), matching: find.text(med)), findsOneWidget);
+        expect(meds.changes, isEmpty);
+        for (final it in [gone, med]) {
+          expect(find.descendant(of: find.byType(AlertDialog), matching: find.text(it)), findsOneWidget);
+        }
         expect(find.byType(Dialog), findsOneWidget); // and no time is asked for
-        await tester.tapOn(find.text('OK'));
+        await tester.tap(find.text('OK').last);
+        await tester.pumpAndSettle();
         expect(find.text(gone), findsNothing);
       });
     }

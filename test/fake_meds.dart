@@ -31,6 +31,10 @@ class FakeMeds {
   /// While it's set nothing is answered.
   Completer<void>? holds;
 
+  /// Set to an empty list, each of these readings waits in it, for the test to let them come in any order.
+  List<Completer<void>>? readings;
+  String readingsOf = '';
+
   /// The same, of what's to be changed.
   Completer<void>? holdsChanges;
   final asked = <Ask>[];
@@ -57,6 +61,11 @@ class FakeMeds {
     if (what.startsWith('GET ')) {
       name = shows['$profile $what'] ?? shows[what] ?? lost; // as it is when it's asked, however late it comes
       await holds?.future;
+      if (what == readingsOf && readings != null) {
+        final its = Completer<void>();
+        readings!.add(its);
+        await its.future;
+      }
     } else {
       await holds?.future;
       await holdsChanges?.future;

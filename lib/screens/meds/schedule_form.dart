@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../days.dart';
 import '../../engine/engine.dart' show brokeSaid;
 import '../../icon.dart';
 import '../../look.dart';
@@ -122,6 +123,7 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
         told = widget.told,
         reminders = widget.reminders;
     if (_lost && await _mayBeThere()) return;
+    if (isGivenUp) return;
     final body = _now, as = jsonEncode(body);
     if (as != _sent) {
       _sent = as;
@@ -225,7 +227,7 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
   @override
   Widget build(BuildContext context) {
     final words = MaterialLocalizations.of(context);
-    String said(String? day, String none) => day == null ? none : words.formatShortDate(DateTime.parse(day));
+    String said(String? day, String none) => day == null ? none : words.formatShortDate(dateOf(day));
     Widget? wrong(String field) => switch (_wrong[field]) {
       null => null,
       final said => Wrong(said, key: _at[field]),

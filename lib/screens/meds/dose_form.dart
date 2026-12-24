@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../day_watch.dart';
+import '../../days.dart';
 import '../../doses.dart' show Held;
 import '../../meds.dart';
 import '../../told.dart';
@@ -11,7 +12,8 @@ import 'form.dart';
 /// Logs a dose from a medication's page: today's, one of yesterday's that's still open, or another of yesterday's.
 ///
 /// The engine takes a dose of the day before as yesterday's, so a "Today" that has become yesterday would be logged a day
-/// early. Once the day is another, no dose is chosen any more, and the engine is asked for its day before each is sent.
+/// early. Once the day is another, no dose is chosen any more, and the engine is asked for its day before each is sent. Each is
+/// sent only on the day that showed when Save was tapped.
 class DoseForm extends StatefulWidget {
   const DoseForm({
     super.key,
@@ -34,6 +36,7 @@ class DoseForm extends StatefulWidget {
 class _DoseFormState extends FormOnPage<DoseForm> {
   late MedPage _page = widget.page;
   late String? _dose = _page.today?.id;
+  late String? _first = _dose; // what the form itself chose
   String _state = 'taken';
   TimeOfDay? _at;
   String? _wrong, _newDay; // why it wasn't logged; that the day is another now, until a dose is chosen
@@ -43,8 +46,22 @@ class _DoseFormState extends FormOnPage<DoseForm> {
   // One that was sent, and nobody knows whether it was logged: sent again, it has to be the very same
   Json? _sent;
   String _once = '';
-  DateTime? _sentDay;
+  String? _sentDay;
   bool _lost = false;
+
+  // The last page that was asked for, of those that came: one asked for before it says nothing any more
+  late MedPage _newest = widget.page;
+  int _asked = 0, _newestAsked = 0;
+
+  Future<MedPage> _read() async {
+    final mine = ++_asked;
+    final now = await widget.meds.page(widget.med.key);
+    if (mine > _newestAsked) {
+      _newestAsked = mine;
+      _newest = now;
+    }
+    return _newest;
+  }
 
   @override
   void initState() {
@@ -60,10 +77,10 @@ class _DoseFormState extends FormOnPage<DoseForm> {
   }
 
   @override
-  bool get differs => _state != 'taken' || _at != null || _dose != _page.today?.id;
+  bool get differs => _state != 'taken' || _at != null || _dose != _first;
 
   /// Each with the day it's of.
-  Iterable<(Dose, DateTime, String)> _doses(BuildContext context) sync* {
+  Iterable<(Dose, String, String)> _doses(BuildContext context) sync* {
     if (_page.today case final today?) yield (today, today.day, 'Today');
     if (_page.yesterday case final yesterday?) {
       for (final open in yesterday.open) {
@@ -85,18 +102,20 @@ class _DoseFormState extends FormOnPage<DoseForm> {
     setState(() => _wrong = null);
     final meds = widget.meds, told = widget.told, med = widget.med;
     final (dose, day, _) = chosen;
+    final shown = _page.today?.day; // the watch can change it while this waits
     final body = {'dose': dose.id, 'state': _state, 'seen': dose.seen, 'at': ?(_at == null ? null : hhmm(_at!))};
     final MedPage now;
     try {
-      now = await meds.page(med.key);
+      now = await _read();
     } catch (error) {
+      if (isGivenUp && !_lost) return;
       return _notDone(Failure(error).said); // neither the day is known, nor what came of the last one
     }
     if (_lost) {
       if (_mayBeIn(now)) return leaveUnsure(told, med);
       _lost = false;
     }
-    if (_isAnotherDay(now)) return;
+    if (isGivenUp || _isAnotherDay(now, shown)) return;
     if (_sent == null || !_same(_sent!, body)) {
       _sent = body;
       _once = Meds.newOnce();
@@ -110,7 +129,7 @@ class _DoseFormState extends FormOnPage<DoseForm> {
       final failure = Failure(error);
       MedPage? now;
       try {
-        now = await meds.page(med.key);
+        now = await _read();
       } catch (_) {} // the next try looks again
       if (!failure.refused) {
         _lost = true;
@@ -121,8 +140,7 @@ class _DoseFormState extends FormOnPage<DoseForm> {
       } else {
         _sent = null;
       }
-      if (now != null && _isAnotherDay(now)) return;
-      if (failure.refused && _newDay != null && isHere(this)) return; // the watch was first, and it's said
+      if ((now != null || failure.refused) && _isAnotherDay(now ?? _newest, shown)) return;
       // Others came in between: with what's there now, another try says that they were seen
       if (now != null && failure.today != null && isHere(this)) changed(() => _page = now!);
       _notDone(failure.said);
@@ -153,26 +171,29 @@ class _DoseFormState extends FormOnPage<DoseForm> {
   /// The watch says that the day may be another.
   Future<void> _look() async {
     try {
-      final now = await widget.meds.page(widget.med.key);
-      if (isHere(this)) _isAnotherDay(now);
+      final now = await _read();
+      if (isHere(this)) _isAnotherDay(now, _page.today?.day);
     } catch (_) {} // Save looks again
   }
 
-  /// If it is, the doses are that day's from now on, and none is chosen. What happened and when stay as they were.
-  bool _isAnotherDay(MedPage now) {
-    if (now.today?.day == _page.today?.day) return false;
+  /// Whether the day isn't [shown] any more. The doses are the new day's then, and none is chosen; what happened and when stay
+  /// as they were.
+  bool _isAnotherDay(MedPage now, String? shown) {
+    if (now.today?.day == shown) return false;
     if (!isHere(this)) {
       widget.told.failed("Nothing was logged. The day's list has changed.", widget.med);
       return true;
     }
     final day = now.today?.day;
-    changed(() {
-      _page = now;
-      _dose = _wrong = null;
-      _newDay = day == null
-          ? 'Nothing can be logged for this now.'
-          : "It's ${MaterialLocalizations.of(context).formatShortMonthDay(day)} now. Choose which dose it was.";
-    });
+    if (day != _page.today?.day) {
+      changed(() {
+        _page = now;
+        _dose = _first = _wrong = null;
+        _newDay = day == null
+            ? 'Nothing can be logged for this now.'
+            : "It's ${MaterialLocalizations.of(context).formatShortMonthDay(dateOf(day))} now. Choose which dose it was.";
+      });
+    } // else the watch was first
     showAt(_newDayAt);
     return true;
   }
@@ -200,7 +221,7 @@ class _DoseFormState extends FormOnPage<DoseForm> {
             child: Column(
               children: [
                 for (final (dose, day, said) in _doses(context))
-                  RadioListTile(value: dose.id, title: Text(said), subtitle: Text(words.formatShortDate(day))),
+                  RadioListTile(value: dose.id, title: Text(said), subtitle: Text(words.formatShortDate(dateOf(day)))),
               ],
             ),
           ),

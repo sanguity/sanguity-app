@@ -310,6 +310,22 @@ class OpenPages extends NavigatorObserver {
     pages._unsaved.putIfAbsent(route, () => _Unsaved(() => pages._ask(route), route)).holds(field, it);
   }
 
+  /// Of a dialog that says something a person has to read, whatever it came over.
+  static const told = RouteSettings(name: 'told');
+
+  /// Closes [route], with what's over it but for what's [told] there.
+  static void close(NavigatorState navigator, Route<dynamic> route) {
+    final open = navigator.widget.observers.whereType<OpenPages>().firstOrNull?._open ?? const [];
+    final over = open.sublist(open.indexOf(route) + 1);
+    if (over.any((it) => it.settings == told)) {
+      [route, ...over.where((it) => it.settings != told)].reversed.forEach(navigator.removeRoute);
+    } else {
+      navigator
+        ..popUntil((it) => it == route)
+        ..pop();
+    }
+  }
+
   Future<void> _ask(Route<dynamic> route) async {
     final leaves = await showDialog<bool>(
       context: navigator!.context,

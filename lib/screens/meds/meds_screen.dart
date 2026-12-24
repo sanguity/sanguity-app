@@ -70,15 +70,25 @@ class _MedsScreenState extends State<MedsScreen> {
     setState(() {}); // for what was told
   }
 
-  /// Over whatever is open, as the row or the form it's about is gone.
-  void _tell(String said, Med med) => unawaited(
+  /// Over whatever is open, as the row or the form it's about is gone. Only OK closes the note as well.
+  void _tell(Told it) => unawaited(
     showDialog<void>(
       context: context,
+      barrierDismissible: false, // the tap was meant for what was there before
+      routeSettings: OpenPages.told,
       builder: (context) => AlertDialog(
         scrollable: true,
-        title: Text(med.name),
-        content: Text(said),
-        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+        title: Text(it.med.name),
+        content: Text(it.said),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              _told.close(it);
+            },
+            child: const Text('OK'),
+          ),
+        ],
       ),
     ),
   );

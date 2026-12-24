@@ -9,16 +9,16 @@ class ToldList extends ChangeNotifier {
   final all = <Told>[];
 
   /// The engine's day, as last heard.
-  DateTime? day;
+  String? day;
 
   /// The one that has just come, while the listeners are told.
   Told? news;
 
-  /// Says something at once over whatever of this person's is on the screen; null while none of it is.
-  void Function(String said, Med med)? over;
+  /// Shows one at once over whatever of this person's is on the screen; null while none of it is.
+  void Function(Told told)? over;
 
   /// [day] is the one it was said on; [undo] is the dose it says was logged.
-  void add(String said, Med med, {required DateTime? day, int? undo}) {
+  void add(String said, Med med, {required String? day, int? undo}) {
     all
       ..removeWhere((told) => told.said == said && told.med.key == med.key)
       ..add(news = Told(said, med, day, undo));
@@ -26,8 +26,12 @@ class ToldList extends ChangeNotifier {
     news = null;
   }
 
-  /// Something wasn't done, or maybe not, and where it was asked for isn't there any more to say it.
-  void failed(String said, Med med) => over == null ? add(said, med, day: day) : over!(said, med);
+  /// Something wasn't done, or maybe not, and where it was asked for isn't there any more to say it. It's kept as any other,
+  /// however what shows it at once goes away.
+  void failed(String said, Med med) {
+    add(said, med, day: day);
+    over?.call(all.last);
+  }
 
   void close(Told told) {
     all.remove(told);
@@ -73,7 +77,7 @@ class Told {
   Told(this.said, this.med, this.day, this.undo);
   final String said;
   final Med med;
-  final DateTime? day;
+  final String? day;
   final int? undo;
   bool undoing = false;
 }

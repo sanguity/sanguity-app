@@ -9,6 +9,7 @@ import 'dart:ui' show ImageByteFormat;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
+import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/main.dart';
 import 'package:sanguity_app/phone/phone.dart';
 
@@ -28,6 +29,7 @@ void main() {
 
   late World world;
   late FakeAsker asker;
+  late Engine engine;
 
   /// The app, with these profiles; none is a new phone. By what [as] sets before it opens.
   Future<void> open(WidgetTester tester, {List<String> names = const [], void Function()? as}) async {
@@ -42,7 +44,13 @@ void main() {
     }
     as?.call();
     await tester.pumpWidget(
-      SanguityApp(open: world.engine, phone: world, lock: newLock(asker), folder: '/app', cache: '/nowhere'),
+      SanguityApp(
+        open: () => engine = world.engine(),
+        phone: world,
+        lock: newLock(asker),
+        folder: '/app',
+        cache: '/nowhere',
+      ),
     );
     await tester.pumpAndSettle();
   }
@@ -67,6 +75,21 @@ void main() {
     for (final what in [name, ...then]) {
       await tap(tester, what);
     }
+  }
+
+  /// "Log a dose" on Dec 11, left open or with one logged; and then it's the next day.
+  Future<void> overnight(WidgetTester tester, {required bool logs}) async {
+    final has = FakeMeds({'GET medications': 'since.list'})
+      ..has(page: 'since.page', lines: 'since.lines')
+      ..next.add('since.form');
+    await med(tester, has, 'Metformin 500 mg', ['Log a dose', if (logs) 'Save']);
+    final then = logs ? 'newday.logged' : 'newday';
+    has
+      ..shows['GET medications'] = 'since.list.$then'
+      ..has(page: 'since.page.$then', lines: 'since.lines');
+    if (logs) await tester.tap(find.byTooltip('Back'));
+    engine.onZone!();
+    await tester.pumpAndSettle();
   }
 
   Future<void> tapLabel(WidgetTester tester, String label) async {
@@ -104,6 +127,7 @@ void main() {
     'meds-long': (tester) => meds(tester, FakeMeds({'GET medications': 'long.list'})),
     'meds-none': (tester) => meds(tester, FakeMeds({'GET medications': 'none.list'})),
     'meds-broken': (tester) => meds(tester, FakeMeds({})),
+    'meds-told': (tester) => overnight(tester, logs: true),
     'med': (tester) => med(tester, bensMeds(), 'Lisinopril 10 mg'),
     'med-schedule': (tester) async {
       await med(tester, bensMeds(), 'Lisinopril 10 mg');
@@ -124,6 +148,7 @@ void main() {
       ['Resume'],
     ),
     'dose-form': (tester) => med(tester, bensMeds(), 'Metformin 500 mg', ['Log a dose']),
+    'dose-newday': (tester) => overnight(tester, logs: false),
     'schedule-form': (tester) => med(tester, bensMeds(), 'Metformin 500 mg', ['Change']),
     'schedule-time': (tester) => med(tester, bensMeds(), 'Metformin 500 mg', ['Change', 'Time 1']),
     'schedule-day': (tester) => med(tester, bensMeds(), 'Metformin 500 mg', ['Change', 'Until (optional)']),
