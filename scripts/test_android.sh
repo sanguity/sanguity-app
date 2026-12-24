@@ -95,6 +95,7 @@ bash scripts/build_sender.sh "$carried/sender.apk"
 adb install "$carried/sender.apk"
 # send <how>: the other app sends something (scripts/sender/Sender.java). The flags: another of its screens each time
 send() { adb shell am start -f 0x18000000 -n com.sanguity.sender/.Sender --es how "$1"; }
+begun() { ! gone; }
 stopped() { adb shell am force-stop $app; until_so 30 "the process to stop" gone; }
 # The lots that were copied: a folder each. The app holds one until it's taken, which no screen does yet
 lots() { adb shell "su 0 ls $tmp" | tr -d '\r' | grep '^adding' | grep -v '\.part$' || true; }
@@ -187,6 +188,12 @@ sleep 2
 adb shell am kill $app
 until_so 30 "the app to be ended" gone
 tap_icon
+until_so 90 "Android to ask for the PIN" asks_pin
+if gone; then   # Android 9 and 10 still show the ended app's prompt. It opens nothing: the app begins, and asks for itself
+  adb shell input text $pin
+  adb shell input keyevent KEYCODE_ENTER
+  until_so 30 "the app to begin" begun
+fi
 locked_with_it
 home_again
 until_so 60 "the lot to be copied, after the app was ended" one_lot
@@ -213,6 +220,7 @@ adb shell input keyevent KEYCODE_HOME
 sleep 2
 adb shell am kill $app
 until_so 30 "the app to be ended" gone
+echo "Of the app's screens, Android kept $(screens)"
 until_so 60 "the app to come from the recent apps" from_recents
 home_again
 sleep 10

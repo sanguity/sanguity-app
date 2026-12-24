@@ -1,7 +1,6 @@
 package com.sanguity.app
 
 import android.app.Activity
-import android.content.ClipData
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
@@ -20,16 +19,20 @@ class SentActivity : Activity() {
         } catch (e: RuntimeException) { // another app wrote it
             emptyList()
         }
-        // As the launcher's own, so that the app's icon finds the same task later
-        val on = Intent.makeMainActivity(ComponentName(this, MainActivity::class.java))
-            .putExtra(PhoneAdding.MARK, PhoneAdding.mark())
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        on.clipData = files.toClip()
-        try {
-            startActivity(Intent(on).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) // the leave to read them, too
-        } catch (e: SecurityException) { // there's none for one of them, and copying it will fail
-            startActivity(on)
+        for (file in files) {
+            try {
+                // This screen's leave to read it ends with this screen. The app's own lasts until PhoneAdding gives it back
+                grantUriPermission(packageName, file, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (e: RuntimeException) { // there's none, and copying it may fail
+            }
         }
+        // As the launcher's own, so that the app's icon finds the same task later. The files aren't in it: Android keeps it,
+        // and the app switcher couldn't open the app with it once the leave to read them is over
+        startActivity(
+            Intent.makeMainActivity(ComponentName(this, MainActivity::class.java))
+                .putExtra(PhoneAdding.MARK, PhoneAdding.hand(files))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        )
         finish()
     }
 
@@ -41,12 +44,3 @@ class SentActivity : Activity() {
         return all.filterIsInstance<Uri>().takeIf { it.size == all.size }.orEmpty()
     }
 }
-
-private fun List<Uri>.toClip(): ClipData? {
-    val items = map { ClipData.Item(it) }
-    return items.firstOrNull()?.let { first ->
-        ClipData(null, arrayOf("*/*"), first).also { clip -> items.drop(1).forEach(clip::addItem) }
-    }
-}
-
-fun ClipData.uris(): List<Uri> = (0 until itemCount).mapNotNull { getItemAt(it).uri }

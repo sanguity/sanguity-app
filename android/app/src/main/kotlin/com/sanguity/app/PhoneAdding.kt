@@ -57,25 +57,41 @@ class PhoneAdding(private val activity: ComponentActivity) {
     }
 
     /**
-     * What [intent] brings, if it's one of SentActivity's: any app can start MainActivity, and with any intent. Android can
-     * bring one again, as when the app is opened from the app switcher, but its mark is good for once.
+     * The files that go with [intent], if it's one of SentActivity's: any app can start MainActivity, and with any intent.
+     * Android can bring one again, as when the app is opened from the app switcher, but its mark is good for once.
      */
     fun sent(intent: Intent) {
-        val files = try {
-            if (!marks.remove(intent.getStringExtra(MARK))) return
-            intent.clipData?.uris().orEmpty()
+        val mark = try {
+            intent.getStringExtra(MARK)
         } catch (e: RuntimeException) { // another app wrote it
-            return
+            null
         }
-        wait(Lot(files, picked = false))
+        handed.remove(mark)?.let { wait(Lot(it, picked = false)) }
     }
 
     private fun wait(lot: Lot) {
-        if (waiting.size < MOST_LOTS) waiting += lot else dropped = true
+        if (waiting.size < MOST_LOTS) {
+            waiting += lot
+        } else {
+            dropped = true
+            giveBack(lot)
+        }
         tell("sent")
     }
 
-    /** For when Android ends the app and opens it again as it was. Its leave to read the files lasts as long. */
+    /** The leave to read what was sent, but for what was sent again and still waits. */
+    private fun giveBack(lot: Lot) {
+        if (lot.picked) return // that one goes with the screen
+        val wanted = (waiting.map { it.files } + handed.values).flatten().toSet()
+        for (file in lot.files.toSet() - wanted) {
+            try {
+                activity.revokeUriPermission(activity.packageName, file, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (e: RuntimeException) { // there was none
+            }
+        }
+    }
+
+    /** For when Android ends the app and opens it again as it was. Its leave to read the files lasts at least as long. */
     fun save(state: Bundle) {
         var room = 100_000 // letters: Android ends an app that keeps too much
         var fits = true
@@ -140,7 +156,10 @@ class PhoneAdding(private val activity: ComponentActivity) {
     private fun copy(mine: Asked, lot: Lot) {
         val files = lot.files
         if (files.isEmpty()) return answer(mine) { it.error("none", null, null) }
-        if (files.size > MOST_FILES) return answer(mine) { it.error("many", null, null) }
+        if (files.size > MOST_FILES) {
+            giveBack(lot)
+            return answer(mine) { it.error("many", null, null) }
+        }
         mine.copies = true
         tell("copying")
         thread {
@@ -149,6 +168,7 @@ class PhoneAdding(private val activity: ComponentActivity) {
                 mapOf("folder" to mine.copying.folder, "names" to names, "picked" to lot.picked)
             }
             activity.runOnUiThread {
+                giveBack(lot)
                 answer(mine) { result -> done.fold(result::success) { result.error(why(it), null, null) } }
             }
         }
@@ -202,11 +222,12 @@ class PhoneAdding(private val activity: ComponentActivity) {
     }
 
     companion object {
-        /** What SentActivity marks what it hands on with, each time anew, by [mark]. */
+        /** Where SentActivity's intent has its mark, each time another. */
         const val MARK = "com.sanguity.app.sent"
-        private val marks = mutableSetOf<String?>()
+        private val handed = mutableMapOf<String?, List<Uri>>() // by their mark, until MainActivity has its intent
 
-        fun mark() = UUID.randomUUID().toString().also { marks += it }
+        /** Leaves [files] here for MainActivity, and says what to mark the intent for it with. */
+        fun hand(files: List<Uri>) = UUID.randomUUID().toString().also { handed[it] = files }
 
         /** At once. */
         const val MOST_FILES = 500
