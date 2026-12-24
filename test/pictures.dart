@@ -10,6 +10,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
+import 'package:sanguity_app/doses.dart' show justNow;
 import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/main.dart';
 import 'package:sanguity_app/opening.dart' show Profile;
@@ -19,6 +20,10 @@ import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/screens/records_around.dart';
 import 'package:sanguity_app/screens/timeline/timeline_screen.dart';
 
+import 'adding_app.dart' as add;
+import 'adding_app.dart' show AddTaps;
+import 'fake_adding.dart' show FakeAdding, but;
+import 'fake_adding.dart' as add_book show recorded;
 import 'documents_pictures.dart';
 import 'fake_asker.dart';
 import 'fake_meds.dart' hide answered, recorded;
@@ -32,6 +37,24 @@ import 'small_phone.dart';
 import 'timeline_app.dart' show Taps, openTimeline;
 
 const long = 'Bartholomew-Featherstonehaugh Wolfeschlegelsteinhausenberger';
+
+/// A question with thirty to pick from.
+final longList = but('payments.review', {
+  'can_add': true,
+  'asks': [
+    {
+      ...(add_book.recorded['payments.review']!['answer'] as Map)['asks'][1] as Map,
+      'options': [
+        for (final (i, said) in [
+          for (final what in ['Dental', 'Eye care', 'Groceries', 'Medical', 'Pharmacy', 'Therapy'])
+            for (final who in ['Ada', 'Ben', 'Mia', 'Sam', 'Tom']) '“$what, $who” (${what.length})',
+        ].indexed)
+          {'value': '$i', 'said': said, 'own': false},
+      ],
+      'picked': ['3', '17'],
+    },
+  ],
+});
 
 void main() {
   final folder = Platform.environment['PICTURES'];
@@ -150,6 +173,18 @@ void main() {
       what == '...' ? await tester.tapOn(find.byTooltip('Correct this record')) : await tap(tester, what);
     }
     await tester.later();
+  }
+
+  /// The app with a file picked, and what the engine says of it.
+  Future<void> adding(WidgetTester tester, [Object says = 'mychart.review']) async {
+    await add.openAdding(tester);
+    await tester.toReview(says);
+  }
+
+  Future<void> addedFiles(WidgetTester tester, Map<String, Object> says) async {
+    await add.openAdding(tester, says: FakeAdding(says));
+    await tap(tester, 'More');
+    await tap(tester, 'Added files');
   }
 
   final office = idOf('clinic.list', 'Office visit');
@@ -308,6 +343,191 @@ void main() {
       'Office visit',
       ['...', 'Hide'],
     ),
+    'add': (tester) async {
+      await add.openAdding(tester, names: ['Ben', 'Ada']);
+      await tester.tap(find.byTooltip('Add records'));
+      await tester.pumpAndSettle();
+    },
+    'add-whose-one': (tester) async {
+      await add.openAdding(tester);
+      add.world.send(['MyChart.zip']);
+      await tester.pumpAndSettle();
+    },
+    'add-whose': (tester) async {
+      await add.openAdding(tester, names: ['Ben', 'Ada']);
+      add.world.send(['MyChart.zip', 'labs.csv']);
+      await tester.pumpAndSettle();
+    },
+    'add-whose-many': (tester) async {
+      await add.openAdding(tester, names: ['Ben', long, 'Ada', 'Zoë', 'Sam', 'Eli', 'Mia', 'Tom', 'Ana', 'Kim']);
+      add.world.send(['MyChart.zip', for (var i = 1; i < 9; i++) 'lab-$i.pdf']);
+      await tester.pumpAndSettle();
+    },
+    'add-someone-new': (tester) async {
+      await add.openAdding(tester, names: ['Ben', 'Ada']);
+      add.world.send(['MyChart.zip']);
+      await tester.pumpAndSettle();
+      await tester.pump(justNow); // it takes no tap before
+      await tester.pumpAndSettle();
+      await tap(tester, 'Someone new');
+      await tap(tester, 'Add');
+    },
+    'add-copying': (tester) async {
+      await add.openAdding(tester);
+      add.world.copying.value = true;
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+    },
+    'add-reading': (tester) async {
+      await add.openAdding(tester);
+      await tester.pickFile();
+    },
+    'add-reading-long': (tester) async {
+      await add.openAdding(tester);
+      await tester.pickFile();
+      await tester.pump(const Duration(seconds: 61));
+      await tester.moves();
+    },
+    'add-lines': (tester) async {
+      await add.openAdding(tester);
+      await tester.pickFile();
+      await tester.back();
+      add.adding.says['POST phone/add'] = (202, {'id': 2});
+      add.adding.says['GET jobs/2/review'] = 'mychart.more';
+      await tester.pickFile(['An Apple Health export with a long name.zip']);
+      await tester.back();
+    },
+    'add-review': adding,
+    'add-review-lower': (tester) async {
+      await adding(tester);
+      await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -600));
+      await tester.pumpAndSettle();
+    },
+    'add-review-export': (tester) => adding(tester, 'export.review'),
+    'add-review-ahead': (tester) => adding(tester, 'partly.review'),
+    'add-review-long': (tester) => adding(tester, 'long.review'),
+    'ask-columns': (tester) => adding(tester, 'columns.review'),
+    'ask-columns-twice': (tester) async {
+      await adding(tester, 'columns.twice');
+      await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -500));
+      await tester.pumpAndSettle();
+    },
+    'ask-columns-twice-top': (tester) => adding(tester, 'columns.twice'),
+    'ask-columns-before': (tester) => adding(
+      tester,
+      but('columns.answered', {
+        'asks': [
+          for (final ask in (add_book.recorded['columns.answered']!['answer'] as Map)['asks'] as List)
+            {...ask as Map, 'must': false, 'why': 'As you picked before.'},
+        ],
+      }),
+    ),
+    'ask-columns-again': (tester) => adding(tester, 'columns.next'),
+    'ask-unit': (tester) => adding(tester, 'unit.review'),
+    'ask-unit-answered': (tester) => adding(tester, 'unit.apart'),
+    'ask-unit-refused': (tester) async {
+      await adding(tester, 'unit.review');
+      add.adding.says['POST jobs/1/review'] = 'unit.refused';
+      await tap(tester, 'Keep them as their own chart, “Quixotin (mmol/L)”');
+    },
+    'ask-name': (tester) => adding(tester, 'name.review'),
+    'ask-name-other': (tester) async {
+      await adding(tester, 'name.own');
+      add.adding.says['GET jobs/1/review'] = 'name.review';
+      await appIs(AppLifecycleState.paused);
+      await appIs(AppLifecycleState.resumed);
+      await tester.moves();
+      await tester.pump(justNow);
+      await tester.pumpAndSettle();
+    },
+    'ask-payments': (tester) => adding(tester, 'payments.answered'),
+    'ask-payments-lower': (tester) async {
+      await adding(tester, 'payments.answered');
+      await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -400));
+      await tester.pumpAndSettle();
+    },
+    'ask-sign': (tester) async {
+      await adding(tester, 'payments.sign');
+      await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -5000));
+      await tester.pumpAndSettle();
+    },
+    'ask-forty': (tester) => adding(tester, 'many.review'),
+    'ask-long-list': (tester) => adding(tester, longList),
+    'ask-long-list-sheet': (tester) async {
+      await adding(tester, longList);
+      await tap(tester, 'Pick from 30');
+    },
+    'add-review-notes': (tester) => adding(
+      tester,
+      but('mychart.review', {
+        'notes': [
+          for (var n = 1; n <= 40; n++)
+            {'open': n.isEven, 'read': n > 10, 'said': 'Letter $n had no date and was left out.'},
+        ],
+      }),
+    ),
+    'add-review-changed': (tester) async {
+      await adding(tester, 'partly.review');
+      add.adding.says['POST jobs/1/add'] = 'mychart.old';
+      await tap(tester, 'Add 3 records');
+      await tester.later();
+    },
+    'add-throw-away': (tester) async {
+      await adding(tester);
+      await tap(tester, "Don't add");
+    },
+    'add-nothing-new': (tester) => adding(tester, 'mychart.again'),
+    'add-failed': (tester) => adding(tester, 'failed.unknown'),
+    'add-stopped': (tester) async {
+      await add.openAdding(tester);
+      await tester.pickFile();
+      add.adding.says['GET jobs/1/review'] = 'stopped.review';
+      await tester.pushes('Stop');
+      await tester.pumpAndSettle();
+    },
+    'add-saved': (tester) async {
+      await adding(tester);
+      add.adding.says['POST jobs/1/add'] = 'mychart.review.saved';
+      add.world.asks = true;
+      await tap(tester, 'Add 20 records');
+    },
+    'add-cut-short': (tester) async {
+      await add.openAdding(tester);
+      await tester.pickFile();
+      add.adding.says['GET jobs/1'] = add.adding.says['GET jobs/1/review'] = 'failed.gone';
+      await add.openAgain(tester);
+      await tester.pumpAndSettle();
+    },
+    'added-files': (tester) => addedFiles(tester, {'GET imports': 'mychart.imports.undone'}),
+    'added-files-none': (tester) => addedFiles(tester, const {}),
+    'added-file': (tester) async {
+      await addedFiles(tester, {'GET imports': 'mychart.imports', 'GET jobs/1/review': 'mychart.review.saved'});
+      await tap(tester, 'Epic MyChart export');
+    },
+    'added-undo': (tester) async {
+      await addedFiles(tester, {
+        'GET imports': 'stays.imports',
+        add_book.recorded['stays.review']!['asked'] as String: 'stays.review',
+      });
+      await tap(tester, 'Sanguity data or export');
+      await tap(tester, 'Undo');
+    },
+    'added-undone': (tester) async {
+      await addedFiles(tester, {
+        'GET imports': 'mychart.imports',
+        'GET jobs/1/review': 'mychart.review.saved',
+        add_book.recorded['mychart.undo']!['asked'] as String: () {
+          add.adding.says['GET imports'] = 'mychart.imports.undone';
+          return 'mychart.undo';
+        },
+      });
+      await tap(tester, 'Epic MyChart export');
+      await tap(tester, 'Undo');
+      await tap(tester, 'Undo');
+    },
+    'damaged': (tester) => addedFiles(tester, {
+      'GET imports': (409, {'detail': "These records are damaged and can't be shown.", 'damaged': true}),
+    }),
     'welcome': open,
     'welcome-refused': (tester) async {
       await open(tester);

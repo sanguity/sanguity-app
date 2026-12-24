@@ -261,7 +261,7 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
       _away = false;
       if (wasAway) {
         if (_stopped != null) _wait();
-        unawaited(_look());
+        unawaited(look());
       }
     }
     _changed();
@@ -300,8 +300,8 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
     _ => brokeSaid, // its own words may hold anything
   };
 
-  /// What the engine says by now, on the return. If it doesn't, what it said last stays.
-  Future<void> _look() async {
+  /// What the engine says by now: on the return, or once records were added. If it doesn't, what it said last stays.
+  Future<void> look() async {
     final asked = _statuses;
     try {
       final now = _readStatus(await _engine.get(_path));

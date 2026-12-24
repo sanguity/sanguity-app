@@ -12,6 +12,7 @@ import 'package:sanguity_app/screens/labs/lab_page.dart';
 import 'package:sanguity_app/screens/labs/value_row.dart';
 import 'package:sanguity_app/screens/overview_screen.dart';
 
+import 'fake_adding.dart' show FakeAdding;
 import 'fake_asker.dart';
 import 'fake_channel.dart';
 import 'fake_meds.dart';
@@ -168,8 +169,9 @@ void main() {
       expect(there('Make a backup'), isTrue);
     });
 
-    testWidgets("a button that does nothing isn't there: no page of what was added yet, so no button", (tester) async {
+    testWidgets("a button that does nothing isn't there: no page of what was added, so no button", (tester) async {
       await openOverview(tester, bookOf('bens'));
+      await alongside(tester);
       expect(find.ancestor(of: find.text(newSaid), matching: find.byType(InkWell)), findsNothing);
     });
 
@@ -226,6 +228,7 @@ void main() {
   group('nothing at all', () {
     testWidgets('one button, to add records, under the headline', (tester) async {
       await openOverview(tester, bookOf('none'));
+      await alongside(tester);
       expect(there('Add records'), isFalse); // it would lead nowhere
       var added = 0;
       await alongside(tester, add: () => added++);
@@ -233,6 +236,12 @@ void main() {
       expect(tester.getTopLeft(button).dy, greaterThan(tester.getBottomLeft(find.text(said('none', 'under'))).dy));
       await tester.tapOn(button);
       expect(added, 1);
+    });
+
+    testWidgets('in the app the button does what "+" does', (tester) async {
+      await openOverview(tester, bookOf('none'));
+      await tester.tapOn(find.widgetWithText(FilledButton, 'Add records'));
+      expect([there("Add to Ben's records"), there('A file')], [true, true]);
     });
 
     testWidgets('only there: not where there is a visit, or medications', (tester) async {
@@ -976,6 +985,20 @@ void main() {
         [opened, has.seen],
         [
           1,
+          ['1: 4'],
+        ],
+      );
+    });
+
+    testWidgets('in the app its card opens Added files', (tester) async {
+      final has = bookOf('ada');
+      await openOverview(tester, has, as: () => world.imports = FakeAdding({'GET imports': 'mychart.imports'}));
+      await tester.tapOn(find.text('1 lab result'));
+      expect(
+        [there('Added files'), there('Epic MyChart export'), has.seen],
+        [
+          true,
+          true,
           ['1: 4'],
         ],
       );

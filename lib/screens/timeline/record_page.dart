@@ -192,8 +192,8 @@ class _OneRecordPageState extends State<OneRecordPage> {
               SliverToBoxAdapter(
                 child: switch (broken) {
                   null => const Waiting(),
-                  _ when broken.refused => Said(broken.said),
-                  _ => Broken(broken.said, tryAgain: _again),
+                  _ when broken.refused && !broken.damaged => Said(broken.said),
+                  _ => Broken(broken, tryAgain: _again),
                 },
               ),
           ],

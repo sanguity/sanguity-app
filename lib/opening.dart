@@ -18,6 +18,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' hide LockState;
 
+import 'engine/answer.dart';
 import 'engine/engine.dart';
 import 'lock/lock.dart';
 import 'log.dart';
@@ -144,6 +145,17 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
       _show(CouldntOpen(e.said));
       return null;
     }
+  });
+
+  /// From [Home]: makes another profile. Throws [EngineRefused] or [EngineFailed] if that didn't work, and null comes back
+  /// where something else goes on. The same [once] for the same name sent again.
+  Future<Profile?> addProfile(String name, {required String once}) => _alone<Profile?>(() async {
+    if (_stage is! Home) return null;
+    final id = readAnswer(await _engine!.post('/api/profiles', {'name': name}, once: once), (it) => it['id'] as int);
+    final profiles = await _profiles();
+    if (_disposed || _stage is! Home) return null;
+    await _showProfiles(profiles);
+    return profiles.where((profile) => profile.id == id).firstOrNull;
   });
 
   /// Brings back the backup at sanguity/tmp/incoming.sanguity, with the [password] typed if it has one. Throws

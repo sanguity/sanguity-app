@@ -24,9 +24,17 @@ in_the_app() {
   local test=$1 said=$out/$1${again:+-again}.txt; shift
   echo "== integration_test/$test.dart $*"
   [ -n "${again:-}" ] || adb uninstall $app >/dev/null 2>&1 || true
-  timeout 1500 flutter test "integration_test/$test.dart" --reporter expanded "$@" | tee "$said" \
+  timeout 1500 flutter test "integration_test/$test.dart" --reporter expanded "$@" | tee "$said" | pictures_of \
     || fail "integration_test/$test.dart failed, or took over 25 minutes"
   grep -q 'All tests passed!' "$said" || fail "integration_test/$test.dart didn't run"
+}
+# What a test says, and a picture of the screen where it asks for one
+pictures_of() {
+  local line
+  while IFS= read -r line; do
+    printf '%s\n' "$line"
+    if [[ $line =~ Picture:\ ([a-z-]+) ]]; then adb exec-out screencap -p < /dev/null > "$out/${BASH_REMATCH[1]}.png" || true; fi
+  done
 }
 in_the_app phone_test
 in_the_app first_opening_test
@@ -52,6 +60,7 @@ in_the_app documents_test
 for said in "$log" $out/documents_test.txt; do
   lacks "$said" -iE 'quorvane|iron tablets' || fail "a document's name, its words or a search was logged: $said"
 done
+stopped_and_again adding_test 'quorvelin|zoë|biopsy'
 
 echo "== The release app"
 adb uninstall $app >/dev/null 2>&1 || true   # the test's build is another app to Android: another key
@@ -156,8 +165,19 @@ back_in() {
 }
 back_in Asia/Tokyo "$next" tap_icon
 back_in America/New_York "$evening" tap_icon
+# asks_whose: the app asks whose records the files are that were sent, before anything else
+asks_whose() { mentions 'Sent by another app:'; }
+# ... and takes an answer: a tap just as it comes is taken for one that was meant for what was there before
+takes_answer() { sleep 2; }
+turn_down() { tap 'Don.{1,6}t add"'; }
+send_and_turn_down() {
+  send one
+  until_so 60 "the question whose records these are" asks_whose
+  takes_answer
+  until_so 30 "\"Don't add\"" turn_down
+}
 # Another app brings it back too: with a file, and by starting the app's screen itself, where the first one is shown
-back_in Asia/Tokyo "$next" send one
+back_in Asia/Tokyo "$next" send_and_turn_down
 back_in America/New_York "$evening" send inside
 adb shell input keyevent KEYCODE_BACK
 lacks "$log" "time zone isn't known" || fail "Python doesn't know the phone's time zone"
@@ -167,7 +187,7 @@ tmp=/data/data/$app/files/sanguity/tmp
 home="There are no records here yet"   # the Overview, of records with nothing in them
 begun() { ! gone; }
 stopped() { adb shell am force-stop $app; until_so 30 "the process to stop" gone; }
-# The lots that were copied: a folder each. The app holds one until it's taken, which no screen does yet
+# The lots that were copied: a folder each. The app holds one until the question whose it is has its answer
 lots() { adb shell "su 0 ls $tmp" | tr -d '\r' | grep '^adding' | grep -v '\.part$' || true; }
 one_lot() { [ "$(lots | wc -l)" = 1 ]; }
 no_lot() { local it; it=$(lots); [ -z "$it" ] || fail "$1: $it"; }
@@ -192,10 +212,19 @@ leave() { adb shell dumpsys activity permissions | grep -F 'content://com.sangui
 no_leave() { local now; now=$(adb shell dumpsys activity permissions) && ! grep -qF 'content://com.sanguity.sender' <<<"$now"; }
 # Something sent meanwhile can have taken Android's prompt away
 asks_or_unlock() { asks_pin || { tap '"Unlock"' || true; return 1; }; }
-home_again() {
+unlock() {
   until_so 60 "Android to ask for the PIN, or Unlock" asks_or_unlock
   type_pin
+}
+home_again() {
+  unlock
   until_so 90 "$home" says "$home" "$name"
+}
+# With files that were sent, the question whose they are is over the records
+question_again() {
+  unlock
+  until_so 90 "the question whose records these are" asks_whose
+  mentions Quorvelin || fail "the question doesn't name the file"
 }
 until_so 120 "a PIN, without Android's own lock screen" has_pin
 
@@ -204,7 +233,7 @@ for how in one two view; do
   send $how
   locked_with_it
   leave || fail "the app has no leave of its own to read the file ($how)"
-  home_again
+  question_again
   until_so 60 "the lot to be copied ($how)" one_lot
   until_so 30 "the leave to read it to be given back ($how)" no_leave
   if [ $how = two ]; then holds 1 2; else holds 1; fi
@@ -259,8 +288,7 @@ for how in inside leaves extras; do
 done
 
 # Closed at the lock, with a file that waits. Android 9 to 11 always ends the screen at Back, and later ones do if a share
-# opened it, not the icon: the file goes then, and the leave to read it. The next opening says so. No screen shows that yet; but
-# it's held for one, and until it's taken no other file is copied
+# opened it, not the icon: the file goes then, and the leave to read it. The next opening says so, and takes the next file
 leave_app() { in_front || asks_pin || return 0; adb shell input keyevent KEYCODE_BACK; sleep 2; return 1; }
 stopped
 send one
@@ -272,22 +300,26 @@ if [ "$(screens)" = 0 ]; then
   pid=$(process)
   [ -n "$pid" ] || fail "Android ended the process too, so nothing can be said of the file"
   tap_icon
-  home_again
+  unlock
+  until_so 90 "the app to say that the file is gone" mentions "Some files that were sent to Sanguity weren.{1,6}t kept. Send them again."
+  until_so 30 "OK" tap '"OK"'
+  until_so 60 "$home" says "$home" "$name"
+  no_lot "the file that was dropped is there all the same"
   same_process "opened again after a file was dropped"
   send one
-  until_so 30 "the app to be in front again" in_front
-  sleep 10
-  no_lot "nothing was said of the file that was dropped"
-  echo "Closed with a file that waits: the leave to read it is given back, and the next opening is told that it's gone"
+  until_so 60 "the question about the file that was sent again" asks_whose
+  until_so 60 "it to be copied" one_lot
+  holds 1
+  echo "Closed with a file that waits: the leave to read it is given back, the next opening says that it's gone, and it can be sent again"
 else
   leave || fail "the file still waits, and the leave to read it is gone"
 fi
 
-# Android makes the screen anew: the lot goes, as nothing took it, and the file isn't sent another time
+# Android makes the screen anew: the lot goes, as nobody answered, and the file isn't sent another time
 if [ "$sdk" -ge 31 ]; then   # as above
   stopped
   send one
-  home_again
+  question_again
   until_so 60 "the lot to be copied" one_lot
   opened=$(readies)
   adb shell input keyevent KEYCODE_HOME
@@ -318,7 +350,7 @@ if gone; then   # Android 9 and 10 still show the ended app's prompt. It opens n
   until_so 30 "the app to begin" begun
 fi
 locked_with_it
-home_again
+question_again
 until_so 60 "the lot to be copied, after the app was ended" one_lot
 holds 1
 
@@ -334,9 +366,12 @@ from_recents() {
 }
 stopped
 send one
-home_again
+question_again
 until_so 60 "the lot to be copied" one_lot
 adb shell am force-stop com.sanguity.sender   # or Back would show it, and it would be the first of the recent apps
+adb shell input keyevent KEYCODE_BACK
+until_so 30 "a line that leads back to the question" mentions 'Sent to Sanguity: '
+one_lot || fail "the files went with the question"
 adb shell input keyevent KEYCODE_BACK
 until_so 30 "the app to go behind" behind
 adb shell input keyevent KEYCODE_HOME
@@ -349,25 +384,56 @@ home_again
 sleep 10
 no_lot "opened from the recent apps, it was sent the file again"
 
-# What must be refused, and not end the app. The app says so once a screen takes that, and until then nothing after it is
-# copied: so a good file, sent next, is copied only if the first one never came
-refused() {
+# What must be refused, and not end the app: the app says why, and then takes a good file, sent next
+refused() {   # <what> <a pattern of what the app says>
   locked_with_it
   send one
-  home_again
-  sleep 10
-  no_lot "it wasn't refused ($1), or never came"
+  unlock
+  until_so 60 "the app to say why it wasn't taken ($1)" mentions "$2"
+  until_so 30 "OK" tap '"OK"'
+  until_so 60 "the question about the good file" asks_whose
+  until_so 60 "the good file to be copied" one_lot
+  holds 1
   echo "Refused: $1"
 }
-for how in words own; do
-  stopped
-  send $how
-  refused $how
-done
+stopped
+send words
+refused words "What was sent to Sanguity has no file in it"
+stopped
+send own
+refused own "Sanguity couldn.{1,6}t copy that"
 stopped
 there /data/data/$app/no_backup/data-key || fail "the key isn't where it's looked for"
 adb shell am start -a android.intent.action.VIEW -t application/json -d "file:///data/data/$app/no_backup/data-key" -n $app/.SentActivity
-refused "a file of the app's own, by its path"
+refused "a file of the app's own, by its path" "Sanguity couldn.{1,6}t copy that|has no file in it"
+
+echo "== Files from another app, for one of two people"
+stopped
+send labs
+question_again
+takes_answer
+until_so 30 "someone new" tap '"For someone new"'
+until_so 30 "the name's field" tap 'class="android.widget.EditText"'
+adb shell input text Ada
+until_so 30 "the name in the field" says "Ada"
+until_so 30 "the Add button" tap '"Add"'
+until_so 120 "what's in the file" mentions '1 new record' 'Ferritin' 'Ada'
+adb exec-out screencap -p > $out/sent-review.png
+no_lot "the files are on the phone still, once the engine has them"
+sleep 2   # until then a tap is taken for one that was meant for what was there before
+until_so 30 "\"Don't add\"" turn_down
+until_so 30 "the question before it's thrown away" tap '"Throw away"'
+until_so 30 "Ada's records" says "$home" "Ada"
+send labs   # each lot is asked about, and nobody is chosen beforehand
+until_so 60 "the question, with two people" mentions 'Whose records are these' "$name" Ada 'Someone new'
+takes_answer
+adb exec-out screencap -p > $out/sent-whose.png
+until_so 30 "$name" tap "\"$name\""
+until_so 120 "what's in the file" mentions '1 new record' 'Ferritin' "$name"
+sleep 2
+until_so 30 "the button that adds it" tap '"Add 1 record"'
+until_so 60 "that it was added" mentions '1 record added'
+adb exec-out screencap -p > $out/sent-added.png
 
 lacks <(grep -aE " flutter *: |sanguity\.app" "$log") -i quorvelin || fail "the app logged the file's name"
 adb uninstall com.sanguity.sender

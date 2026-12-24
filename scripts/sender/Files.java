@@ -10,7 +10,10 @@ import android.provider.OpenableColumns;
 import java.io.IOException;
 import java.io.OutputStream;
 
-/** File n is "Quorvelin n" and a line's end, and comes through a pipe, as a cloud's does. */
+/**
+ * File n is "Quorvelin n" and a line's end, but for "labs", a spreadsheet with one made-up result. Each comes through a pipe,
+ * as a cloud's does.
+ */
 public class Files extends ContentProvider {
     @Override
     public boolean onCreate() {
@@ -19,13 +22,13 @@ public class Files extends ContentProvider {
 
     @Override
     public String getType(Uri file) {
-        return "application/json";
+        return isLabs(file) ? "text/csv" : "application/json";
     }
 
     @Override
     public Cursor query(Uri file, String[] columns, String where, String[] with, String order) {
         MatrixCursor told = new MatrixCursor(new String[] {OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE});
-        told.addRow(new Object[] {"Quorvelin-" + file.getLastPathSegment() + ".json", bytes(file).length});
+        told.addRow(new Object[] {"Quorvelin-" + file.getLastPathSegment() + (isLabs(file) ? ".csv" : ".json"), bytes(file).length});
         return told;
     }
 
@@ -50,7 +53,12 @@ public class Files extends ContentProvider {
         }
     }
 
+    private static boolean isLabs(Uri file) {
+        return file.getLastPathSegment().equals("labs");
+    }
+
     private static byte[] bytes(Uri file) {
+        if (isLabs(file)) return "Date,Test,Value,Unit\n2026-03-09,Ferritin,41,ng/mL\n".getBytes();
         return ("Quorvelin " + file.getLastPathSegment() + "\n").getBytes();
     }
 

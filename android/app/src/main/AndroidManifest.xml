@@ -30,6 +30,12 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Reads a person's files (Reader.kt), walled off by Android: without the app's files, its key or the network -->
+        <service
+            android:name=".ReaderService"
+            android:exported="false"
+            android:isolatedProcess="true"
+            android:process=":reader" />
         <!-- "Share" and "Open with" in other apps, for every kind the engine reads (testdata/kinds.json). octet-stream is a
             file the other app knows no more of, as with .ccda. One text/plain is left out: that's any link or words shared -->
         <activity
@@ -127,12 +133,6 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
             </intent-filter>
         </receiver>
-        <!-- Reads a person's files (Reader.kt), walled off by Android: without the app's files, its key or the network -->
-        <service
-            android:name=".ReaderService"
-            android:exported="false"
-            android:isolatedProcess="true"
-            android:process=":reader" />
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />

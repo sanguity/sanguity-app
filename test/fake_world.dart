@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/phone/phone.dart';
 
+import 'fake_adding.dart';
 import 'fake_backups.dart';
 import 'fake_channel.dart';
 import 'fake_documents.dart';
@@ -101,6 +102,9 @@ class World extends FakePhone with FakeBackups {
 
   /// How often the pages kept were to go.
   int forgets = 0;
+
+  /// The engine's imports.
+  FakeAdding? imports;
 
   int channels = 0;
   String? openKey; // while the engine is open, the first key it was opened with
@@ -213,6 +217,7 @@ class World extends FakePhone with FakeBackups {
     if (openKey == null) return (500, {'detail': brokeSaid});
     const backup = '/api/phone/backup';
     if (path.startsWith(backup)) return answerBackup('$method ${path.substring(backup.length)}', asked);
+    if (FakeAdding.has(path)) return (imports ??= FakeAdding()).answer(head, asked);
     if (documents case final documents? when documents.has(path, alone: records == null)) {
       return documents.answer(head, asked);
     }
@@ -231,6 +236,7 @@ class World extends FakePhone with FakeBackups {
       if (name.isEmpty) return (400, {'detail': 'Profile names are 1 to 80 characters.'});
       data!.names.add(name);
       await step('profile');
+      return (201, {'id': data!.ids?.last ?? data!.names.length});
     }
     if (noNames || noNamesOnce) {
       noNamesOnce = false;

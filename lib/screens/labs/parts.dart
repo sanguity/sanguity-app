@@ -102,7 +102,7 @@ class RestOf extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => switch (asks.moreBroken) {
-    final broken? => Broken(broken.said, tryAgain: () => unawaited(asks.more(again: true))),
+    final broken? => Broken(broken, tryAgain: () => unawaited(asks.more(again: true))),
     _ when asks.asksMore => const Waiting(),
     _ => const SizedBox(height: 48), // nothing that turns where nobody sees it
   };

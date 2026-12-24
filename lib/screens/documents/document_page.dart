@@ -92,8 +92,8 @@ class _DocumentPageState extends State<DocumentPage> {
             ),
             ...switch ((it, _document.broken)) {
               (final it?, _) => _parts(it),
-              (_, final broken?) when broken.refused => [_one(Said(broken.said))],
-              (_, final broken?) => [_one(Broken(broken.said, tryAgain: _again))],
+              (_, final broken?) when broken.refused && !broken.damaged => [_one(Said(broken.said))],
+              (_, final broken?) => [_one(Broken(broken, tryAgain: _again))],
               _ => [_one(const Waiting())],
             },
           ],

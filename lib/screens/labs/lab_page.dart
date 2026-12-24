@@ -124,9 +124,7 @@ class _LabPageState extends State<LabPage> {
               _one(MediaQuery.withClampedTextScaling(maxScaleFactor: Look.largest, child: Heading(name))),
               ...switch ((now, _lab.broken)) {
                 (final now?, _) => _all(now),
-                (_, final broken?) => [
-                  _one(broken.isGone ? _Gone(broken.said) : Broken(broken.said, tryAgain: _tryAgain)),
-                ],
+                (_, final broken?) => [_one(broken.isGone ? _Gone(broken.said) : Broken(broken, tryAgain: _tryAgain))],
                 _ => [_one(const Waiting())],
               },
             ],

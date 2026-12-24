@@ -230,7 +230,7 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
             if (ToldNotes.any(widget.told, onlyFailed: true)) ToldNotes(widget.told, _doses.meds, onlyFailed: true),
             ...switch ((_now.now, _now.broken)) {
               (final now?, _) => _all(context, now),
-              (_, final broken?) => [Broken(broken.said, tryAgain: _tryAgain)],
+              (_, final broken?) => [Broken(broken, tryAgain: _tryAgain)],
               _ => const [Waiting()],
             },
             if (!widget.lock.phoneHasLock) const Note(noLockSaid),

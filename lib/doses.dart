@@ -97,8 +97,8 @@ class Doses extends ChangeNotifier {
   ].firstOrNull;
 
   /// Why there's nothing to show.
-  String? get broken => _broken;
-  String? _broken;
+  Failure? get broken => _broken;
+  Failure? _broken;
 
   final _saving = <String>{};
   final _said = <String, _Said>{};
@@ -153,7 +153,7 @@ class Doses extends ChangeNotifier {
                 shortWas != null && !shortWas.today.same(_short!.today))) {
           _held.hold(_all);
         }
-        _broken = failure?.said;
+        _broken = failure;
         _list = now;
         if (now != null) {
           _told.day = now.today.day;

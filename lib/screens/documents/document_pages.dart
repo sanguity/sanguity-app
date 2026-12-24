@@ -101,8 +101,8 @@ class _DocumentPagesState extends State<DocumentPages> {
   Widget build(BuildContext context) {
     final count = _counted, broken = _broken;
     // Not one that only went wrong: its pages may well be there
-    if (count == null && broken != null && broken.isFinal && !broken.isGone) {
-      return SliverToBoxAdapter(child: Said(broken.said));
+    if (count == null && broken != null && (broken.damaged || broken.isFinal && !broken.isGone)) {
+      return SliverToBoxAdapter(child: broken.damaged ? Damaged(broken.said) : Said(broken.said));
     }
     final shown = count ?? (_isCounted ? _drawn + (_ended ? 0 : 1) : 1);
     return SliverMainAxisGroup(
@@ -134,7 +134,7 @@ class _DocumentPagesState extends State<DocumentPages> {
                 // Nothing that moves: the first page is there to be read meanwhile
                 null => const Text('Counting the pages…'),
                 Failure(isFinal: true, :final said) => Said(said),
-                Failure(:final said) => Broken(said, tryAgain: () => unawaited(_count())),
+                final broken => Broken(broken, tryAgain: () => unawaited(_count())),
               },
             ),
           ),

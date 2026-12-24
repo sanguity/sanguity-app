@@ -37,6 +37,8 @@ class Failure {
       status = error is EngineRefused ? error.status : null,
       refused = error is EngineRefused && error.status >= 400 && error.status < 500,
       isGone = error is EngineRefused && error.status == 404,
+      busy = error is EngineRefused && error.answer['busy'] == true,
+      damaged = error is EngineRefused && error.answer['damaged'] == true,
       answer = error is EngineRefused ? error.answer : const {};
 
   /// For the person to read.
@@ -51,8 +53,14 @@ class Failure {
   /// What was asked for isn't there, or not any more.
   final bool isGone;
 
+  /// Whether the same may work when it's asked for again. Otherwise the app doesn't ask again by itself.
+  final bool busy;
+
+  /// Whether this person's records can't be put together any more, whatever is asked of them.
+  final bool damaged;
+
   /// Whether the engine's no stands: not while it's only busy, nor where something went wrong.
-  bool get isFinal => isGone || status == 409 && answer['busy'] != true;
+  bool get isFinal => isGone || status == 409 && !busy;
 
   /// All of a refusal: it can tell what's there now.
   final Map<Object?, Object?> answer;

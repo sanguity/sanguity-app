@@ -161,7 +161,7 @@ class _LabsScreenState extends State<LabsScreen> with WidgetsBindingObserver {
                 ),
               ...switch ((now, _list.broken)) {
                 (final now?, _) => _all(now, isEmpty: isEmpty),
-                (_, final broken?) => [_one(Broken(broken.said, tryAgain: _tryAgain))],
+                (_, final broken?) => [_one(Broken(broken, tryAgain: _tryAgain))],
                 _ => [_one(const Waiting())],
               },
             ],

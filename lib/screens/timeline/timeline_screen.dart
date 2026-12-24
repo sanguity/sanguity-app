@@ -289,14 +289,14 @@ class _ListState extends State<_List> {
           for (final month in now.months) _MonthGroup(month, now.labelOf, widget.open),
           SliverToBoxAdapter(
             child: switch (list.moreBroken) {
-              final broken? => Broken(broken.said, tryAgain: () => unawaited(list.more(again: true))),
+              final broken? => Broken(broken, tryAgain: () => unawaited(list.more(again: true))),
               _ when list.asksMore => const Waiting(), // only then: it moves, also where nobody sees it
               _ => now.next == null ? later : null,
             },
           ),
         ],
       ),
-      (_, final broken?) => PageBody(children: [Broken(broken.said, tryAgain: () => unawaited(list.anew()))]),
+      (_, final broken?) => PageBody(children: [Broken(broken, tryAgain: () => unawaited(list.anew()))]),
       _ => const PageBody(children: [Waiting()]),
     };
   }

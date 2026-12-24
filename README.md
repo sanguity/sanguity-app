@@ -1,8 +1,8 @@
 # Sanguity for Android and iPhone
 
 A self-contained health records app: everything stays on the phone, no server needed. It's at its very start: it opens,
-asks whose records it will hold or brings a backup back, keeps that, and makes a backup. The self-hosted app it grows
-from is [sanguity/sanguity](https://github.com/sanguity/sanguity).
+asks whose records it will hold or brings a backup back, keeps that, takes in files with records, and makes a backup. The
+self-hosted app it grows from is [sanguity/sanguity](https://github.com/sanguity/sanguity).
 
 ## How it's made
 
@@ -22,6 +22,10 @@ if they add one. It says at its top when a backup counts as saved, and how long 
 `lib/adding.dart` holds the files a person picks, or sends from another app, until a screen takes them: with the lock open,
 and once. Another app may say anything of what it sends, so on both phones only the bytes are copied, up to a limit.
 `testdata/kinds.json` has the kinds of files other apps can send: those the engine reads, which a test compares.
+
+`lib/intake.dart` takes them from there into one person's records: read, checked by the person, added. It says at its top by
+which rules, such as that only what was on the screen is added. `lib/imports.dart` asks the engine, whose words the screens
+(`lib/screens/adding/`) show.
 
 On Android, a person's files are to be read in a process of its own that Android walls off from the records, the key and the
 network, a new one for each job (`android/app/src/main/kotlin/com/sanguity/app/Reader.kt`). The engine's Python asks for it
@@ -133,9 +137,10 @@ uv run --no-project --python 3.14 --with-requirements python/requirements.txt --
 
 `android/gradlew -p android :app:testDebugUnitTest` runs the Kotlin tests of the reminders, once the Android app was built.
 
-The widget tests of the Overview, the Timeline and Medications go by what the engine itself answered (`testdata/overview.json`,
-`testdata/timeline.json`, `testdata/medications.json`). When `engine.txt` changes, `scripts/make_overview_answers.py`,
-`scripts/make_timeline_answers.py` and `scripts/make_med_answers.py` ask it anew; their first lines say how.
+The widget tests of the Overview, the Timeline, Medications and adding files go by what the engine itself answered
+(`testdata/overview.json`, `testdata/timeline.json`, `testdata/medications.json`, `testdata/adding.json`). When `engine.txt`
+changes, `scripts/make_overview_answers.py`, `scripts/make_timeline_answers.py`, `scripts/make_med_answers.py` and
+`scripts/make_add_answers.py` ask it anew; their first lines say how.
 
 To see the screens without a phone: `PICTURES=<folder> flutter test test/pictures.dart` puts a picture of each in the folder.
 
@@ -169,10 +174,10 @@ its moment, or in another time zone where that's over, and that it's taken away.
 leave, are for people.
 
 On the iPhone nothing can tap the system's own screens, so two parts of the app are replaced there, in the tests' code only:
-the file sheets by a copy to and from the app's folder, and the lock's prompt by a yes. (`timeline_test.dart` and
-`medications_test.dart` do the same on both phones.) The lock itself is in the pictures the script takes of
-the app as it is (`iphone-run`): it asks for the passcode, stays locked after another app, and opens for a simulated face.
-Nothing checks those pictures: look at them.
+the file sheets by a copy to and from the app's folder, and the lock's prompt by a yes. (`timeline_test.dart`,
+`medications_test.dart` and `adding_test.dart` do the same on both phones.) The lock itself is in the pictures the
+script takes of the app as it is (`iphone-run`): it asks for the passcode, stays locked after another app, and opens for a
+simulated face. Nothing checks those pictures: look at them.
 
 ## Releasing it
 

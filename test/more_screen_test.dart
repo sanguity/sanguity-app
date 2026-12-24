@@ -32,6 +32,7 @@ void main() {
           body: MoreScreen(
             place: place,
             lock: lock,
+            added: const Text('What was added'),
             backup: const Text('The part about backups'),
             about: const Text('The page about the app'),
           ),
@@ -59,6 +60,7 @@ void main() {
 
   testWidgets('the list: each opens its page', (tester) async {
     for (final (said, has) in [
+      ('Added files', 'What was added'),
       ('Backups', 'The part about backups'),
       ('Lock', 'Lock again after'),
       ('About Sanguity', 'The page about the app'),
@@ -69,6 +71,14 @@ void main() {
       await tester.pumpAndSettle();
       expect([find.text(has).evaluate().length, find.text('More').evaluate()], [1, isEmpty], reason: said);
     }
+  });
+
+  testWidgets('the list, from the top', (tester) async {
+    await show(tester, page: null);
+    double top(String said) => tester.getTopLeft(find.text(said)).dy;
+    const all = ['Documents', 'Added files', 'Backups', 'Lock', 'About Sanguity'];
+    expect(find.byType(ListTile), findsNWidgets(all.length));
+    expect([...all]..sort((a, b) => top(a).compareTo(top(b))), all);
   });
 
   testWidgets('the lock: four choices, with the one there is, which the list says too', (tester) async {

@@ -136,7 +136,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
                     ),
                   if (now.next != null) _one(RestOf(_list)),
                 ],
-                (_, final broken?) => [_one(Broken(broken.said, tryAgain: () => unawaited(_list.anew())))],
+                (_, final broken?) => [_one(Broken(broken, tryAgain: () => unawaited(_list.anew())))],
                 _ => [_one(const Waiting())],
               },
             ],

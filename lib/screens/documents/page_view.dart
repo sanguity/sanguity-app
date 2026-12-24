@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart' hide LockState;
 
 import '../../documents.dart';
 import '../../engine/answer.dart';
+import '../../engine/engine.dart' show EngineRefused;
 import '../../icon.dart';
 import '../../lock/lock.dart';
 import '../../look.dart';
@@ -76,8 +77,7 @@ class _PageOnPaperState extends State<PageOnPaper> {
   ui.Image? _picture;
   int _asked = 0; // the width that was asked for last; 0: nothing is there or on its way
   int _question = 0; // another number, and an answer on its way isn't wanted any more
-  String? _said; // in its place
-  bool _tries = false;
+  Failure? _broken; // said in its place
   bool _isOnTop = false;
 
   double get _zoom => widget.looks.zoomOf(widget.n);
@@ -131,7 +131,7 @@ class _PageOnPaperState extends State<PageOnPaper> {
 
   /// For one as wide as it's shown, unless that's there or on its way. A sharper one takes the place of the one there.
   void _ask() {
-    if (!_isOnTop || widget.lock.state != LockState.open || _said != null) return;
+    if (!_isOnTop || widget.lock.state != LockState.open || _broken != null) return;
     final width = pixelsFor(widget.width, MediaQuery.devicePixelRatioOf(context), _zoom);
     if (width <= _asked) return;
     _asked = width;
@@ -141,8 +141,7 @@ class _PageOnPaperState extends State<PageOnPaper> {
   Future<void> _fetch(int question, int width) async {
     bool isWanted() => mounted && question == _question;
     ui.Image? picture;
-    String? said;
-    var tries = false, isGone = false;
+    Failure? broken;
     try {
       picture = await widget.documents.turns.take(
         isWanted,
@@ -150,20 +149,15 @@ class _PageOnPaperState extends State<PageOnPaper> {
         () async => decodePage(await widget.documents.page(widget.id, widget.n, width: width), asked: width),
       );
     } on FormatException {
-      said = notShownSaid;
-      tries = true;
+      broken = Failure(EngineRefused(200, notShownSaid));
     } catch (error) {
-      final failure = Failure(error);
-      said = failure.said;
-      tries = !failure.isFinal;
-      isGone = failure.isGone;
+      broken = Failure(error);
     }
     if (!isWanted()) return picture?.dispose();
     if (picture == null && _picture != null) return; // the one there is good enough
-    if (isGone && widget.isGone != null) return widget.isGone!();
+    if ((broken?.isGone ?? false) && widget.isGone != null) return widget.isGone!();
     setState(() {
-      _said = said;
-      _tries = tries;
+      _broken = broken;
       if (picture == null) return;
       _picture?.dispose();
       _picture = picture;
@@ -173,7 +167,7 @@ class _PageOnPaperState extends State<PageOnPaper> {
   }
 
   void _tryAgain() {
-    setState(() => _said = null);
+    setState(() => _broken = null);
     _asked = 0;
     _ask();
   }
@@ -254,20 +248,20 @@ class _PageOnPaperState extends State<PageOnPaper> {
 
   @override
   Widget build(BuildContext context) {
-    final picture = _picture, said = _said;
+    final picture = _picture, broken = _broken;
     return Padding(
       padding: EdgeInsets.only(top: widget.n == 1 ? 0 : Look.gap),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         verticalDirection: VerticalDirection.up, // the row comes last, so that it's over the paper
         children: [
-          if (said != null)
-            Group(child: _tries ? Broken(said, tryAgain: _tryAgain) : Said(said))
+          if (broken != null)
+            Group(child: broken.isFinal && !broken.damaged ? Said(broken.said) : Broken(broken, tryAgain: _tryAgain))
           else
             KeyedSubtree(key: _paper, child: picture == null ? _blank() : _larger(picture)),
           _InSight(
             scroll: widget.scroll,
-            within: said == null ? _height : 0,
+            within: broken == null ? _height : 0,
             child: ColoredBox(color: Theme.of(context).scaffoldBackgroundColor, child: _bar(context)),
           ),
         ],

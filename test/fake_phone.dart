@@ -49,8 +49,8 @@ class FakePhone implements Phone {
   final unsent = <Object>[];
   StreamController<Copied>? _sent;
 
-  void send(Object sent) {
-    unsent.add(sent);
+  void send(Object sent, {bool picked = false}) {
+    unsent.add(picked ? (sent as List<String>, picked: true) : sent);
     _deliver();
   }
 
@@ -59,6 +59,8 @@ class FakePhone implements Phone {
       switch (unsent.removeAt(0)) {
         case final List<String> names:
           _sent!.add(_copied(names, picked: false));
+        case (final List<String> names, picked: true):
+          _sent!.add(_copied(names, picked: true));
         case final failure:
           _sent!.addError(failure);
       }
