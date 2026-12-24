@@ -8,14 +8,13 @@ import '../../lock/lock.dart';
 import '../../look.dart';
 import '../../lucide.dart';
 import '../../records.dart';
+import '../dated_row.dart';
 import '../frame.dart';
 import '../page.dart';
 import '../records_around.dart';
+import '../search_field.dart';
 import 'card.dart';
 import 'shown_list.dart';
-
-/// How long nothing is typed before it's searched for.
-const _pause = Duration(milliseconds: 300);
 
 /// At the top of every tab: opens the Timeline with a field to search in.
 class SearchButton extends StatelessWidget {
@@ -107,7 +106,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
     if (_found.words.isNotEmpty) unawaited(_found.look(asks: false));
     setState(() {
       if (words.isEmpty) return;
-      _soon = Timer(_pause, () {
+      _soon = Timer(searchPause, () {
         _soon = null;
         unawaited(_found.look(words: words));
       });
@@ -159,27 +158,12 @@ class _TimelineScreenState extends State<TimelineScreen> {
     children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(Look.edge, 8, Look.edge, 4),
-        child: TextField(
-          controller: _words,
-          focusNode: _field,
-          autofocus: true,
-          onChanged: _typed,
-          textInputAction: TextInputAction.search,
-          maxLength: 200, // the engine takes no more
-          // What a person looks for among their records stays here: the keyboard learns nothing from it
-          autocorrect: false,
-          enableSuggestions: false,
-          enableIMEPersonalizedLearning: false,
-          autofillHints: null,
-          decoration: InputDecoration(
-            labelText: 'Search',
-            counterText: '',
-            suffixIcon: IconButton(
-              onPressed: widget.place.endSearch,
-              tooltip: 'Close search',
-              icon: const LucideIcon(Lucide.x),
-            ),
-          ),
+        child: SearchField(
+          words: _words,
+          focus: _field,
+          opensKeyboard: true,
+          typed: _typed,
+          end: widget.place.endSearch,
         ),
       ),
       Expanded(
@@ -371,41 +355,16 @@ class _Row extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final styles = Theme.of(context);
     final (icon, colour) = iconOf(row.kind, Look.of(context));
-    final day = Text(row.day.short(context), style: styles.textTheme.bodySmall);
-    // With large text there's no room beside the title
-    final below = MediaQuery.textScalerOf(context).scale(10) > 13;
-    void tap() => open(row);
-    return Semantics(
-      button: true,
-      excludeSemantics: true,
-      label: [labelOf(row.kind), row.title, if (row.under.isNotEmpty) row.under, row.day.full(context)].join('\n'),
-      hint: 'Opens its page',
-      onTap: tap,
-      child: InkWell(
-        onTap: tap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: Look.edge, vertical: 12),
-          child: Row(
-            spacing: 12,
-            children: [
-              LucideIcon(icon, color: colour),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(row.title, style: styles.listTileTheme.titleTextStyle),
-                    if (row.under.isNotEmpty) Text(row.under, style: styles.textTheme.bodySmall),
-                    if (below) day,
-                  ],
-                ),
-              ),
-              if (!below) day,
-            ],
-          ),
-        ),
-      ),
+    return DatedRow(
+      icon: icon,
+      colour: colour,
+      kind: labelOf(row.kind),
+      title: row.title,
+      under: row.under,
+      day: row.day,
+      hasYear: false,
+      open: () => open(row),
     );
   }
 }
