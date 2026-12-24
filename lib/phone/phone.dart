@@ -3,12 +3,13 @@
 /// The other side is PhoneKey and PhoneFiles, in Kotlin and in Swift.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/services.dart';
 
-import '../engine/engine.dart' show failedSaid;
+import '../engine/engine.dart' show failedSaid, tooSlowSaid;
 
 const saveSaid = "Sanguity couldn't save the file there. Try again, or choose another place.";
 const pickSaid = "Sanguity couldn't read that file. Try again, or choose another copy.";
@@ -80,10 +81,13 @@ class RealPhone implements Phone {
   /// then would take the place of the records' own.
   ///
   /// On an iPhone the folder is taken out of the backups in that same queue, so a silent store holds that up too. If it's
-  /// done after its limit that does no harm: it makes the folder if there's none, and marks it.
+  /// done after its limit that does no harm: it makes the folder if there's none, and marks it. The limits count from the
+  /// asking, and the phone may not even get to it: its main thread can be stuck for half a minute as a service of its own
+  /// starts, such as the one that's asked for a screen lock. So this one is as long as the engine's, and only says that it's
+  /// slow.
   static const _readWithin = Duration(seconds: 10),
       _keepWithin = Duration(seconds: 20),
-      _keepOutWithin = Duration(seconds: 10);
+      _keepOutWithin = Duration(seconds: 60);
 
   @override
   Future<KeyRead> readKeys() async {
@@ -116,7 +120,8 @@ class RealPhone implements Phone {
   Future<Duration> sinceStart() async => Duration(milliseconds: (await _channel.invokeMethod<int>('sinceStart'))!);
 
   @override
-  Future<void> keepOutOfBackups() => _ask<void>('keepOutOfBackups', null, failedSaid, within: _keepOutWithin);
+  Future<void> keepOutOfBackups() =>
+      _ask<void>('keepOutOfBackups', null, failedSaid, within: _keepOutWithin, late: tooSlowSaid);
 
   /// The zone the phone is set to, by its name ("America/New_York"), or null if it doesn't say. Not in [Phone], as only the
   /// engine asks (engine/bridge.dart).
@@ -128,10 +133,13 @@ class RealPhone implements Phone {
     }
   }
 
-  Future<T?> _ask<T>(String what, Object? about, String said, {Duration? within}) async {
+  /// [late] is what to say, if not [said], when the phone took longer than [within].
+  Future<T?> _ask<T>(String what, Object? about, String said, {Duration? within, String? late}) async {
     try {
       final answer = _channel.invokeMethod<T>(what, about);
       return await (within == null ? answer : answer.timeout(within));
+    } on TimeoutException {
+      throw PhoneFailed(late ?? said);
     } catch (_) {
       throw PhoneFailed(said);
     }

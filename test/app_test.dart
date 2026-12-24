@@ -812,15 +812,38 @@ void main() {
       );
       await tester.pump(const Duration(seconds: 10)); // for the lock
       expect([lock.state, asker.asked], [LockState.open, 1]);
-      await tester.pump(const Duration(seconds: 10)); // for what comes next
+      await tester.pump(Duration(seconds: iphone ? 60 : 10)); // for what comes next
       await tester.pump();
-      expect(find.text(iphone ? failedSaid : keyUnreadSaid.first), findsOneWidget);
+      expect(find.text(iphone ? tooSlowSaid : keyUnreadSaid.first), findsOneWidget);
       expect(world.channels, iphone ? 0 : 1); // Python isn't started before the folder is out of backups
       silent.complete();
       await tap(tester, 'Try again');
       expect(whose('Zoë'), findsOneWidget);
     });
   }
+
+  // A simulated iPhone's was, at its very first opening, as local_auth asked whether it has a lock
+  testWidgets('a phone whose main thread is stuck for 35 seconds: the app waits, and opens', (tester) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    const channel = MethodChannel('sanguity/phone');
+    final stuck = Completer<void>();
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method != 'readKey') await stuck.future;
+      return null; // no key yet
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    lock = newLock(asker, () async => now);
+    await tester.pumpWidget(
+      SanguityApp(open: world.engine, phone: const RealPhone(), lock: lock, folder: '/app', cache: '/nowhere'),
+    );
+    await tester.pump(const Duration(seconds: 35));
+    expect(find.text('Opening your records…'), findsOneWidget);
+    expect(world.channels, 0); // Python isn't started before the folder is out of backups
+    stuck.complete();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Who are these records for?'), findsOneWidget);
+  });
 
   testWidgets('restored records that do not open: the question comes there too', (tester) async {
     world

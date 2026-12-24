@@ -3,7 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sanguity_app/engine/engine.dart' show failedSaid;
+import 'package:sanguity_app/engine/engine.dart' show failedSaid, tooSlowSaid;
 import 'package:sanguity_app/phone/phone.dart';
 
 void main() {
@@ -115,9 +115,11 @@ void main() {
     ]);
   });
 
-  testWidgets("a phone that doesn't answer: after 10 seconds the folder isn't out of its backups", (tester) async {
-    expect(await silent(tester, () => phone.keepOutOfBackups().then((_) => 'done'), const Duration(seconds: 10)), [
-      isA<PhoneFailed>().having((e) => e.said, 'said', failedSaid),
+  testWidgets("a phone that doesn't answer: after a minute the folder isn't out of its backups, and nothing broke", (
+    tester,
+  ) async {
+    expect(await silent(tester, () => phone.keepOutOfBackups().then((_) => 'done'), const Duration(seconds: 60)), [
+      isA<PhoneFailed>().having((e) => e.said, 'said', tooSlowSaid),
     ]);
   });
 
