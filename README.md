@@ -156,10 +156,11 @@ uv run --no-project --python 3.14 --with-requirements python/requirements.txt --
 
 `android/gradlew -p android :app:testDebugUnitTest` runs the Kotlin tests of the reminders, once the Android app was built.
 
-The widget tests of the Overview, the Timeline, Medications, adding files and More go by what the engine itself answered
+The widget tests of the Overview, the Timeline, Medications, adding files, typing in and More go by what the engine itself answered
 (`testdata/overview.json`, `testdata/timeline.json`, `testdata/medications.json`, `testdata/adding.json`, `testdata/typing.json`,
 `testdata/more.json`). When `engine.txt` changes, `scripts/make_overview_answers.py`, `scripts/make_timeline_answers.py`,
-`scripts/make_med_answers.py`, `scripts/make_add_answers.py` and `scripts/make_more_answers.py` ask it anew; their first lines say how.
+`scripts/make_med_answers.py`, `scripts/make_add_answers.py`, `scripts/make_type_answers.py` and `scripts/make_more_answers.py` ask it
+anew; their first lines say how.
 
 To see the screens without a phone: `PICTURES=<folder> flutter test test/pictures.dart` puts a picture of each in the folder.
 

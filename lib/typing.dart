@@ -199,7 +199,6 @@ class TypedIn extends ChangeNotifier implements Answering {
   /// The problem of a field of the result that [row] stands for, or of the whole form.
   String? problem(String field, [Object? row]) {
     final at = row == null ? null : _rowsOf.indexOf(row);
-    if (at == -1) return null; // it came since
     return _now?.problems.where((it) => it.row == at && it.field == field).firstOrNull?.said;
   }
 
@@ -251,6 +250,7 @@ class TypedIn extends ChangeNotifier implements Answering {
   }
 
   void _holds() {
+    if (_disposed) return; // it was sent, and its page left
     _hold?.cancel();
     _hold = Timer(justNow, () {
       _hold = null;
@@ -366,23 +366,33 @@ class TypingNote {
   LostTyping? get lost => _lost;
   void said() {
     _lost = null;
-    clear();
+    _delete();
   }
 
   /// Other records take these ones' place, where the number may be somebody else's.
   void forget() => said();
 
+  String? _now; // what's in the file from here
+
   /// Something of this person's is typed, or on its way to the engine.
   void holds(int profile, {bool saving = false}) {
+    final now = jsonEncode({'profile': profile, 'saving': saving});
+    if (now == _now) return; // each letter comes here
+    _now = now;
     try {
       // Whole or not at all. At once: it's a few bytes
       File('${_file.path}.new')
-        ..writeAsStringSync(jsonEncode({'profile': profile, 'saving': saving}), flush: true)
+        ..writeAsStringSync(now, flush: true)
         ..renameSync(_file.path);
     } catch (_) {} // the phone won't: its end then goes unsaid
   }
 
   void clear() {
+    if (_now != null) _delete();
+  }
+
+  void _delete() {
+    _now = null;
     try {
       _file.deleteSync();
     } catch (_) {} // there was none

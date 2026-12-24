@@ -292,7 +292,7 @@ class AddingAroundState extends State<AddingAround> {
     }
   }
 
-  late final _kit = widget.typing(_openMed);
+  TypeKit get _kit => widget.typing(_openMed);
 
   /// To the form for one of these.
   void type(TypeKind kind, [Profile? profile]) => unawaited(

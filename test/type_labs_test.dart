@@ -290,6 +290,35 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('what was saved behind the lock is there as saved once it is open', (tester) async {
+    await openTyping(tester);
+    await tester.toType('Lab results');
+    await tester.hemoglobin();
+    await tester.readBack();
+    final slow = typing.holds['save'] = Completer();
+    await tester.tapOn(find.text('Save 1 result'), settles: false);
+    asker.up = Completer();
+    await tester.awayFor(const Duration(hours: 1));
+    typing.holds.clear();
+    slow.complete();
+    await tester.pumpAndSettle();
+    expect(there('Saved'), isFalse);
+    asker.up!.complete(Asked.yes);
+    await tester.pumpAndSettle();
+    expect(there('Saved'), isTrue);
+    expect(typing.all('save'), hasLength(1));
+    expect(note().existsSync(), isFalse);
+  });
+
+  testWidgets("a form the engine didn't answer is asked for again", (tester) async {
+    await openTyping(tester);
+    typing.next['form'] = [FakeTyping.lost];
+    await tester.toType('Lab results');
+    expect(there('Day'), isFalse);
+    await tester.on('Try again');
+    expect(there('Day'), isTrue);
+  });
+
   testWidgets("once the app ended it's gone, and that's said once; the note never has what was typed", (tester) async {
     await openTyping(tester, names: ['Ben', 'Ada']);
     await tester.toType('Lab results');

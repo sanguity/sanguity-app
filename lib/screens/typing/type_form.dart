@@ -148,9 +148,8 @@ abstract class ReadBackState<T extends StatefulWidget> extends TypeState<T> {
     if (typed.isCurrent) kit.note.holds(who.id, saving: true);
     final saved = await typed.save();
     if (saved != null) {
-      kit.intake.changed();
-      if (!isHere(this)) return tellLate(savedLateSaid);
-      return changed(() => _saved = saved);
+      isHere(this) ? changed(() => _saved = saved) : tellLate(savedLateSaid);
+      return kit.intake.changed();
     }
     if (!isHere(this)) return typed.wrong == null ? null : tellLate(typed.wrong!);
     keepNote();
