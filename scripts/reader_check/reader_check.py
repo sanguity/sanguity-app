@@ -1,0 +1,154 @@
+"""Run inside the app, in the engine's own Python (ReaderCheck.java): asks for walled-off readers as the engine does, and leaves
+in `said` a line for each check. The records are there: scripts/test_android_reader.sh made a profile first."""
+import json, os, platform, select, socket, struct, sys, tempfile, time
+
+import reader_start
+from phone_host import android_reader
+
+HOME = os.path.join(os.environ["SANGUITY_APP_HOME"], "sanguity")
+PACKAGE = "com.sanguity.app"
+ISOLATED = range(90_000, 100_000)   # the user numbers Android gives walled-off processes, in each hundred thousand
+lines = []
+
+
+class Reading:
+    """A reader asked for a job. Its files are open for writing here, as the engine's may be."""
+
+    def __init__(self, **job):
+        with tempfile.TemporaryFile() as f, tempfile.TemporaryFile() as files:
+            f.write(json.dumps({"hello": True, **job}).encode())
+            f.flush()
+            files.write(b"a person's file")
+            files.flush()
+            self.asked = time.monotonic()
+            self.pipe, self.stop = android_reader.start(f.fileno(), files.fileno())
+        self.raw, self.ended = b"", False
+
+    def frame(self, seconds):
+        """(its kind, its value) of the next frame, or None at the pipe's end."""
+        until = time.monotonic() + seconds
+        while True:
+            size = struct.unpack("<Q", self.raw[:8])[0] if len(self.raw) >= 8 else None
+            if size is not None and len(self.raw) >= 8 + size:
+                frame, self.raw = self.raw[8:8 + size], self.raw[8 + size:]
+                return frame[:1], json.loads(frame[1:] or "null")
+            assert not self.ended or not self.raw, "it ended in the middle of a frame"
+            if self.ended:
+                return None
+            left = until - time.monotonic()
+            assert left > 0 and select.select([self.pipe], [], [], left)[0], f"nothing came for {seconds} s"
+            piece = os.read(self.pipe, 1 << 16)
+            self.raw += piece
+            self.ended = not piece
+
+    def done(self):
+        os.close(self.pipe)
+        self.stop()
+
+
+def hello(**job):
+    """A whole hello, and the seconds until its first word and its answer."""
+    r = Reading(**job)
+    try:
+        up, first = r.frame(30), time.monotonic() - r.asked
+        assert up == (b"u", None), f"it began with {up}"
+        kind, value = r.frame(60)
+        took = time.monotonic() - r.asked
+        assert kind == b"o", f"it answered {kind} {value}"
+        assert r.frame(10) is None, "more came after the answer"
+        return value, first, took
+    finally:
+        r.done()
+
+
+def hanging():
+    r = Reading(hang=True)
+    assert r.frame(30) == (b"u", None)
+    kind, who = r.frame(30)
+    assert kind == b"m"
+    return r, who
+
+
+def test_hello():
+    said, first, took = hello()
+    here = reader_start.importers()
+    assert not here["missing"] and len(here["formats"]) > 10, f"the app itself has {here}"
+    assert {k: said[k] for k in here} == here, f"the reader has {said}"
+    assert said["python"] == platform.python_version(), said["python"]
+    return f"{len(said['formats'])} formats; first word after {first:.2f} s, answer after {took:.2f} s, {said['peak_kb'] // 1024} MB at most"
+
+
+def test_wall():
+    local = "sanguity-reader-check"
+    db = "files/sanguity/data/sanguity.db"
+    mine = {
+        "open": [f"/data/data/{PACKAGE}/{db}", f"/data/user/0/{PACKAGE}/{db}", f"/proc/{os.getpid()}/root/data/data/{PACKAGE}/{db}",
+                 f"/data/data/{PACKAGE}/no_backup/data-key"],
+        "list": [f"{top}/{PACKAGE}" for top in ("/data/data", "/data/user/0", "/data/user_de/0")],
+        "write": [f"/data/data/{PACKAGE}/files/made-by-reader", f"/data/user_de/0/{PACKAGE}/made-by-reader"],
+        "local": [local],
+        "service": ["android.system.keystore2.IKeystoreService/default" if platform.android_ver().api_level >= 31 else "android.security.keystore"],
+    }
+    others = {"write": ["/data/local/tmp/made-by-reader"], "network": [["127.0.0.1", 9], ["10.0.2.2", 53]]}   # the app can't either
+    with socket.socket(socket.AF_UNIX) as listening:
+        listening.bind("\0" + local)
+        listening.listen()
+        here = reader_start.tries(mine)
+        inside = hello(tries={k: mine.get(k, []) + others.get(k, []) for k in {**mine, **others}})[0]["tries"]
+    net = reader_start.tries(others)
+    lines.extend(f"     {what}: walled off {got}, the app itself {(here | net).get(what)}" for what, got in sorted(inside.items()))
+    assert set(here.values()) == {"yes"}, "the app itself couldn't do what it may, so the wall isn't what refused it"
+    assert len(inside) == len(here) + len(net) + 1 and "yes" not in inside.values(), "the wall let something through"
+    # The app has no permission for the network, which is EPERM. The wall says EACCES, and would with the permission too
+    refused = {got for what, got in inside.items() if what.startswith("network")}
+    assert refused == {"EACCES"}, f"what refused the network wasn't the wall: {refused}"
+    return f"{len(inside)} tries refused"
+
+
+def test_a_new_one_each_time():
+    a, b = hello()[0], hello()[0]
+    assert len({a["pid"], b["pid"], os.getpid()}) == 3, "the same process twice"
+    assert len({a["uid"], b["uid"], os.getuid()}) == 3, "the same user twice"
+    assert all(r["uid"] % 100_000 in ISOLATED for r in (a, b)), "not walled off"
+    return f"processes {a['pid']} and {b['pid']}, users {a['uid']} and {b['uid']}"
+
+
+def test_stopped():
+    r, _ = hanging()
+    at = time.monotonic()
+    r.stop()
+    assert r.frame(1) is None, "it went on"
+    took = time.monotonic() - at
+    r.done()   # stopped twice
+    r = Reading(hang=True)
+    r.stop()   # before it's even there
+    while r.frame(1) is not None:
+        pass
+    r.done()
+    hello()
+    return f"gone {took * 1000:.0f} ms after it was stopped, and the next one started"
+
+
+def test_killed():
+    r, who = hanging()
+    print(f"reader check: kill {who['pid']}", file=sys.stderr, flush=True)   # scripts/test_android_reader.sh does
+    assert r.frame(30) is None, "more came"
+    r.done()
+    hello()
+    return "the pipe ended, and the next one started"
+
+
+def wait_for_the_engine():
+    until = time.monotonic() + 90
+    while not os.path.exists(os.path.join(HOME, "data", "sanguity.db")) or "server.main" not in sys.modules:
+        assert time.monotonic() < until, "the engine wasn't there after 90 s"
+        time.sleep(0.2)
+
+
+wait_for_the_engine()
+for test in (test_hello, test_wall, test_a_new_one_each_time, test_stopped, test_killed):
+    try:
+        lines.append(f"ok {test.__name__}: {test()}")
+    except Exception as e:
+        lines.append(f"FAIL {test.__name__}: {type(e).__name__}: {e}")
+said = "\n".join(lines)

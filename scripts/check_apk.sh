@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Fails unless the app asks for exactly its three permissions, none of them the internet, doesn't look for apps
-# to hand selected text to, and keeps its data out of Android's backups.
-# Usage: bash scripts/check_apk.sh <apk>     (aapt2 comes from $AAPT2, the PATH or the newest Android build tools)
+# to hand selected text to, keeps its data out of Android's backups, and has the reader for a person's files: walled off, with
+# its Python, and without the check that runs inside the app (scripts/reader_check/).
+# Usage: bash scripts/check_apk.sh <apk>     (needs python3; aapt2 comes from $AAPT2, the PATH or the newest Android build tools)
 set -euo pipefail
 apk=${1:?Usage: $0 <apk>}
 # The phone's own lock, by its new name and its old one: Android asks the person nothing for these. The last AndroidX
@@ -53,6 +54,28 @@ else
   if [ "$said" != "$want" ]; then
     echo "  FAIL: the rules must leave out every kind of data, but say: ${said:-nothing}"; bad=1
   fi
+fi
+
+# The reader's service: what the manifest says of it, up to the next element
+service=$(awk '/^ *E: /{if (found) exit; one = ""} {one = one $0 "\n"} /:name\(0x01010003\)="com.sanguity.app.ReaderService"/{found = 1} END {if (found) printf "%s", one}' <<<"$manifest")
+true_='(true|\(type 0x12\)0xffffffff)' false_='(false|\(type 0x12\)0x0)'
+if [[ $service =~ :isolatedProcess\(0x[0-9a-f]+\)=$true_ && $service =~ :exported\(0x[0-9a-f]+\)=$false_ && $service =~ :process\( ]]; then
+  echo "  The reader: walled off, in a process of its own"
+else
+  echo "  FAIL: ReaderService must be isolatedProcess, not exported, with a process of its own, but is: ${service:-not there}"; bad=1
+fi
+python3 -I "$(dirname "$0")/pack_reader.py" --check "$apk" || bad=1
+if grep -qE '^ *E: instrumentation' <<<"$manifest" || [[ $manifest =~ :(debuggable|testOnly)\(0x[0-9a-f]+\)=$true_ ]]; then
+  echo "  FAIL: the manifest lets another program run inside the app"; bad=1
+fi
+if python3 -I - "$apk" <<'PY'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as z:
+    dex = any(b"com/sanguity/app/check/" in z.read(n) for n in z.namelist() if n.endswith(".dex"))
+    sys.exit(not (dex or any("reader_check" in n or "readercheck" in n for n in z.namelist())))
+PY
+then
+  echo "  FAIL: the check of the reader is in the app"; bad=1
 fi
 [ $bad = 0 ] && echo "  OK"
 exit $bad
