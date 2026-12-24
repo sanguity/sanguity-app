@@ -136,6 +136,10 @@ class Review {
   bool get isReadAgain => asks.isNotEmpty && groups.isEmpty && later == null && from == null && to == null;
   final bool canAdd;
 
+  /// Whether it waits to be checked with nothing in it, to add or to answer.
+  bool get isEmpty =>
+      state == ReviewState.review && !canAdd && button == null && asks.isEmpty && !hasUnknown && groups.isEmpty && later == null;
+
   /// Stands for all that's said and asked here: only what has this one is added.
   final String mark;
 }

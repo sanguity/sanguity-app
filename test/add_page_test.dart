@@ -875,6 +875,39 @@ void main() {
       }
     });
 
+    testWidgets("a file with nothing to choose from is as one with nothing new, and doesn't wait at the engine", (
+      tester,
+    ) async {
+      final its = answered('payments.none');
+      Future<void> leaves() async {
+        expect([for (final said in [its['headline'], its['said']]) find.text(said as String).evaluate().length], [1, 1]);
+        expect([find.text('Add').evaluate(), find.text("Don't add").evaluate()], [isEmpty, isEmpty]);
+        expect([isOn(tester, 'Pick another file'), isOn(tester, 'Close')], [true, true]);
+        await tester.pushes('Close');
+        await tester.pumpAndSettle();
+        expect(find.textContaining('MyChart.zip'), findsNothing);
+        expect(adding.all('POST jobs/1/discard'), hasLength(1));
+      }
+
+      await openAdding(tester, says: FakeAdding({'POST jobs/1/discard': 'mychart.discard'}));
+      await tester.toReview('payments.none');
+      await leaves();
+      // The app was closed before they saw it: it's the same then
+      await openAdding(tester, says: FakeAdding({'POST jobs/1/discard': 'mychart.discard', 'GET jobs/1/review': 'payments.none'}));
+      final waits = ((recorded['mychart.jobs.waiting']!['answer'] as List).single as Map).cast<String, Object?>();
+      adding.says['GET jobs?state=preview'] = (200, [{...waits, 'id': 1}]);
+      await openAgain(tester);
+      await tester.pushes('Ready to check: MyChart.zip');
+      await tester.later();
+      await leaves();
+    });
+
+    testWidgets('a question this version does not know is no such end', (tester) async {
+      await openAdding(tester);
+      await tester.toReview(but('payments.none', {'asks': [{'id': 'x', 'new': true}]}));
+      expect([find.text(cantAskSaid).evaluate().length, find.text("Don't add").evaluate().length], [1, 1]);
+    });
+
     testWidgets('what waits from an earlier opening is there to be checked', (tester) async {
       await openAdding(
         tester,

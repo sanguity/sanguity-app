@@ -194,6 +194,8 @@ def asks():
     b.answer("sign", jid, {"sign:0": "positive"})
     b.answer("both", jid, {"flag:0": "yes"})   # each has the file read again: not at once
 
+    b.read("none", {"a.qif": "!Type:Bank\nD13/04/2026\nT20.00\nPSome Shop\n^\n"})   # only money that came in: nothing to choose
+
     b = Book("name")
     b.add(None, *b.read(None, {"a.csv": made.HEAD + "2025-03-14,Quixotin Level,12,ng/mL,\n"}))
     jid, r = b.read("review", {"b.csv": made.HEAD + "2025-04-14,Quixotin,13,ng/mL,\n"})

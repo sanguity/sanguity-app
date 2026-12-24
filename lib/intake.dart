@@ -150,7 +150,7 @@ class OneImport extends ChangeNotifier {
     return switch (_review?.state) {
       null => _isRead ? AddStep.review : AddStep.reading,
       ReviewState.reading => AddStep.reading,
-      ReviewState.review => AddStep.review,
+      ReviewState.review => _review!.isEmpty ? AddStep.nothing : AddStep.review,
       ReviewState.saving => AddStep.saving,
       ReviewState.saved => AddStep.saved,
       ReviewState.nothing => AddStep.nothing,
