@@ -50,10 +50,13 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
             first != null -> (getSystemService(ACTIVITY_SERVICE) as ActivityManager).appTasks
                 .firstOrNull { it.idNow() == first.taskId }?.moveToFront()
             isTaskRoot -> return true
-            else -> startActivity(
-                Intent.makeMainActivity(ComponentName(this, MainActivity::class.java))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
+            else -> {
+                finish() // first: Android would only hand the intent to this one, the front one of its kind
+                startActivity(
+                    Intent.makeMainActivity(ComponentName(this, MainActivity::class.java))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }
         }
         return false
     }

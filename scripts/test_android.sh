@@ -171,8 +171,8 @@ if [ "$sdk" -ge 31 ]; then   # as above
   adb shell settings put secure font_weight_adjustment "$([ "$bold" = 300 ] && echo 300 || echo 0)"
   sleep 3
   tap_icon
-  until_so 90 "\"sanguity: ready\" (made anew after a file)" more_readies_than "$opened"
   home_again
+  until_so 90 "\"sanguity: ready\" (made anew after a file)" more_readies_than "$opened"
   sleep 10
   no_lot "the file was sent a second time"
 fi
@@ -206,6 +206,7 @@ stopped
 send one
 home_again
 until_so 60 "the lot to be copied" one_lot
+adb shell am force-stop com.sanguity.sender   # or Back would show it, and it would be the first of the recent apps
 adb shell input keyevent KEYCODE_BACK
 until_so 30 "the app to go behind" behind
 adb shell input keyevent KEYCODE_HOME
