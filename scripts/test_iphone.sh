@@ -193,19 +193,24 @@ bad_moments() {
     echo "The reader is a thread of the app on an iPhone, so nobody can see from outside how far it is after half a second"
   }
   moments_go_on() { rm "$moments_at/moments/hold"; }
-  left() { df -k "$disk" | awk 'END {print $4}'; }
+  # What the disk says is left isn't what can be written: a Mac's keeps some MB that nobody gets. So the room is put aside first,
+  # the rest is written until nothing more goes, and then the room is given back
+  taken() { ! dd if=/dev/zero of="$disk/filler-$1" bs="$2" ${3:+count="$3"} 2>/dev/null; }   # whether it ended for want of room
   moments_room() {
-    local want=$1 now try
-    if [ "$want" = all ]; then rm -f "$disk"/filler*; return; fi
-    for try in 1 2 3 4 5 6; do
-      now=$(($(left) - want * 1024))
-      [ $now -gt 256 ] || break
-      dd if=/dev/zero of="$disk/filler$try" bs=1024 count=$now 2>/dev/null || true   # it may end where the disk does
-      sync
-    done
-    now=$(left)
-    echo "Room left: $now KB"
-    [ "$now" -le $((want * 1024 + 1024)) ] || fail "the disk won't be filled: $now KB are left"
+    local want=$1 went
+    rm -f "$disk"/filler*
+    if [ "$want" = all ]; then return; fi
+    dd if=/dev/zero of="$disk/filler-room" bs=1048576 count="$want" 2>/dev/null || fail "there aren't even $want MB of room"
+    sync
+    taken most 1048576 || fail "the disk won't be filled"
+    taken rest 4096 || fail "the disk won't be filled to its end"
+    rm "$disk/filler-room"
+    sync
+    taken more 1048576 $((want + 2)) || fail "more than $want MB of room are left"
+    went=$(($(wc -c < "$disk/filler-more") / 1024))
+    rm "$disk/filler-more"
+    sync
+    echo "Room left: $went KB could be written, of $(df -k "$disk" | awk 'END {print $4}') KB by the disk's word"
   }
   all_moments
   xcrun simctl terminate "$phone" $app 2>/dev/null || true
