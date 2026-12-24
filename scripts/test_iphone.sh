@@ -139,7 +139,8 @@ in_the_app() {
   grep -q 'All tests passed!' "$said" || fail "integration_test/$test.dart didn't run"
 }
 xcrun simctl keychain "$phone" reset   # a key outlives the app, so one from another run may be there
-in_the_app phone_test
+in_the_app phone_test --dart-define=REPOSITORY="$PWD"   # where a simulated iPhone's app finds the papers it's to read
+{ echo; echo "Pictures and words, iPhone:"; echo; sed -n 's/^.*papers: /- /p' $out/phone_test.txt; } | tee -a "$summary"
 records="$(xcrun simctl get_app_container "$phone" $app data)/Library/Application Support/sanguity"
 xattr "$records" | tee $out/marks.txt
 grep -q com_apple_backup_excludeItem $out/marks.txt || fail "the records' folder isn't kept out of backups"

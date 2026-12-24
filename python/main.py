@@ -78,7 +78,10 @@ def load(home, engine):
     if engine not in sys.path:
         sys.path.insert(0, engine)
     try:
-        from server import crypto, main, phone, phone_backup
+        from server import crypto, main, ocr, phone, phone_backup
+        from phone_host import eyes
+        if eyes.IPHONE:   # Android's are given in its reader only (reader_start.py), which alone may open a person's file
+            eyes.give(ocr)
         say_versions()
     except Exception:
         unpack_again()
