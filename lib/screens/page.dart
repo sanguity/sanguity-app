@@ -179,3 +179,43 @@ class Said extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(liveRegion: true, child: Text(text));
 }
+
+/// In the place of what couldn't be shown.
+class Broken extends StatelessWidget {
+  const Broken(this.said, {super.key, required this.tryAgain});
+  final String said;
+  final VoidCallback tryAgain;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: Look.gap,
+    children: [
+      Said(said),
+      OutlinedButton(onPressed: tryAgain, child: const Text('Try again')),
+    ],
+  );
+}
+
+/// While something is asked for.
+class Waiting extends StatelessWidget {
+  const Waiting({super.key});
+
+  @override
+  Widget build(BuildContext context) => const Padding(
+    padding: EdgeInsets.all(12),
+    child: Center(child: CircularProgressIndicator(semanticsLabel: 'Loading')),
+  );
+}
+
+/// Why something wasn't taken, said where it was typed.
+class Wrong extends StatelessWidget {
+  const Wrong(this.said, {super.key});
+  final String said;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Text(said, style: Theme.of(context).textTheme.bodyMedium!.copyWith(color: Look.of(context).crit)),
+  );
+}

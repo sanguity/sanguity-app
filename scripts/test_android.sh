@@ -16,18 +16,31 @@ begin
 
 # shellcheck source=scripts/env.sh
 source scripts/env.sh
-# in_the_app <test>: one test in integration_test/, in a build of its own, on a phone without the app
+# in_the_app <test> <flutter's options...>: one test in integration_test/, in a build of its own, on a phone without the app,
+# or, where $again is set, with the app and its data as they are. What flutter says goes to out/, under the test's name
 in_the_app() {
-  local said=$out/$1.txt
-  echo "== integration_test/$1.dart"
-  adb uninstall $app >/dev/null 2>&1 || true
-  timeout 1500 flutter test "integration_test/$1.dart" --reporter expanded | tee "$said" \
-    || fail "integration_test/$1.dart failed, or took over 25 minutes"
-  grep -q 'All tests passed!' "$said" || fail "integration_test/$1.dart didn't run"
+  local test=$1 said=$out/$1${again:+-again}.txt; shift
+  echo "== integration_test/$test.dart $*"
+  [ -n "${again:-}" ] || adb uninstall $app >/dev/null 2>&1 || true
+  timeout 1500 flutter test "integration_test/$test.dart" --reporter expanded "$@" | tee "$said" \
+    || fail "integration_test/$test.dart failed, or took over 25 minutes"
+  grep -q 'All tests passed!' "$said" || fail "integration_test/$test.dart didn't run"
 }
 in_the_app phone_test
 in_the_app first_opening_test
 in_the_app reminders_test
+stopped_and_again() {   # <test> <what the log may not have>: once, and after the app was stopped
+  local said
+  in_the_app $1 --no-uninstall
+  adb shell am force-stop $app
+  until_so 30 "the process to stop" gone
+  again=yes in_the_app $1 --no-uninstall --dart-define=OPENED_AGAIN=true
+  for said in "$log" $out/$1*.txt; do
+    lacks "$said" -iE "$2" || fail "a name or a search was logged: $said"
+  done
+}
+stopped_and_again timeline_test 'avery|quorvane'
+stopped_and_again medications_test 'fictionamide'
 
 echo "== The release app"
 adb uninstall $app >/dev/null 2>&1 || true   # the test's build is another app to Android: another key

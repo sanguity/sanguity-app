@@ -18,6 +18,7 @@ import 'package:sanguity_app/screens/restore_screen.dart';
 
 import 'fake_asker.dart';
 import 'fake_channel.dart';
+import 'fake_meds.dart' show bensMeds;
 import 'fake_phone.dart';
 import 'fake_reminder_phone.dart';
 import 'fake_world.dart';
@@ -1059,6 +1060,7 @@ void main() {
       world.data = Kept(key, ['Ada', 'Ben']);
       world.keys = KeyThere([key]);
       world.reminders = (200, answerOf([due('a', far, profile: 2)]));
+      world.meds = bensMeds();
     });
 
     Future<void> taps(WidgetTester tester, Tap tap) async {
@@ -1169,12 +1171,12 @@ void main() {
       world.unreadable = true;
       await open(tester);
       await taps(tester, (profile: 2));
-      expect(find.text('Medications'), findsNothing);
+      expect(find.text('Today'), findsNothing);
       world.unreadable = false;
       await appIs(AppLifecycleState.paused); // for a moment, so the lock stays open
       await appIs(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
-      shows('Ben', 'Medications');
+      shows('Ben', 'Today');
     });
 
     testWidgets('a tap with no records: it counts no more once there are some', (tester) async {
@@ -1187,31 +1189,26 @@ void main() {
       expect(whose('Zoe'), findsOneWidget);
     });
 
-    testWidgets('a page that closes itself as a tap closes it takes nothing else away', (tester) async {
+    testWidgets('the page that brings a backup back, closed by the app as its file sheet closes: nothing else goes', (
+      tester,
+    ) async {
       await open(tester);
-      late BuildContext page;
-      unawaited(
-        RecordPage.open(
-          tester.element(find.byType(HomeScreen)),
-          profile: const Profile(1, 'Ada'),
-          title: 'A page of Ada',
-          body: (context) => Builder(
-            builder: (context) {
-              page = context;
-              return const Text('Saving…');
-            },
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      reminders.tap = (profile: 2);
-      reminders.tapped();
+      final picked = Completer<bool>();
+      final pages = Navigator.of(tester.element(find.byType(HomeScreen)));
+      for (final page in [
+        const Scaffold(body: Text('Under it')),
+        RestoreScreen(pickFile: () => picked.future, useBackup: (_) async => false),
+      ]) {
+        unawaited(pages.push(MaterialPageRoute<void>(builder: (_) => page)));
+        await tester.pumpAndSettle();
+      }
+      final page = tester.element(find.byType(RestoreScreen));
+      pages.removeRoute(ModalRoute.of(page)!);
+      picked.complete(false);
       await tester.idle();
       expect(page.mounted, isTrue); // closed, and still there until the next frame
-      OpenPages.close(page);
       await tester.pumpAndSettle();
-      expect(find.text('A page of Ada'), findsNothing);
-      shows('Ben', 'Medications');
+      expect([find.byType(RestoreScreen).evaluate(), find.text('Under it').evaluate().length], [isEmpty, 1]);
     });
 
     testWidgets("the phone's zone is another: the engine has it before it's asked, whichever way that's heard of", (
@@ -1258,7 +1255,7 @@ void main() {
     testWidgets("the tap that opened the app: that person's Medications, with the records", (tester) async {
       reminders.tap = (profile: 2);
       await open(tester);
-      shows('Ben', 'Medications');
+      shows('Ben', 'Today');
       expect(find.text('Ada'), findsNothing);
     });
 
@@ -1267,11 +1264,11 @@ void main() {
       reminders.tap = (profile: 2);
       await open(tester);
       expect(find.text('Unlock'), findsOneWidget);
-      expect(find.text('Medications').hitTestable(), findsNothing);
+      expect(find.text('Today').hitTestable(), findsNothing);
       expect(find.text('Ada', skipOffstage: false), findsWidgets); // under the lock all is as it was
       asker.answer = Asked.yes;
       await tap(tester, 'Unlock');
-      shows('Ben', 'Medications');
+      shows('Ben', 'Today');
     });
 
     testWidgets('a tap while the app is behind, for longer than it stays open', (tester) async {
@@ -1282,10 +1279,10 @@ void main() {
       await taps(tester, (profile: 2));
       await appIs(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
-      expect(find.text('Medications', skipOffstage: false), findsNothing);
+      expect(find.text('Today', skipOffstage: false), findsNothing);
       asker.answer = Asked.yes;
       await tap(tester, 'Unlock');
-      shows('Ben', 'Medications');
+      shows('Ben', 'Today');
     });
 
     testWidgets('a tap for someone who is not there: the app stays as it is, then and later', (tester) async {
@@ -1361,7 +1358,7 @@ void main() {
       await taps(tester, (profile: 2));
       await tap(tester, 'Leave');
       expect(find.text('A page of Ada'), findsNothing);
-      shows('Ben', 'Medications');
+      shows('Ben', 'Today');
     });
 
     testWidgets('and what has nothing unsaved closes without a question', (tester) async {
@@ -1371,7 +1368,7 @@ void main() {
       expect(find.text('Whose records?'), findsOneWidget);
       await taps(tester, (profile: 2));
       expect(find.text('Whose records?'), findsNothing);
-      shows('Ben', 'Medications');
+      shows('Ben', 'Today');
     });
   });
 }

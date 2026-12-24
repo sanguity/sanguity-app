@@ -1,5 +1,5 @@
-/// What the backup's tests share: the app as main.dart starts it, with the real engine and the phone's real key storage. Only
-/// the two file sheets, which no test can tap, are copies to and from the app's Documents folder.
+/// What the tests with a backup share: the app as main.dart starts it, with the real engine and the phone's real key
+/// storage. Only the two file sheets, which no test can tap, are copies to and from the app's Documents folder.
 library;
 
 import 'dart:io';
@@ -111,21 +111,50 @@ extension OnThePhone on WidgetTester {
   }
 
   /// Taps it once it takes a tap and has stayed in its place for a second: a page that scrolls by itself, as it does when the
-  /// keyboard comes, takes none.
-  Future<void> tapOn(String text) async {
-    final it = find.text(text), waited = Stopwatch()..start();
+  /// keyboard comes to a field just typed in, takes none, and may put it off the screen again.
+  Future<void> tapOn(String text) => tapOnIt(find.text(text));
+
+  Future<void> tapOnIt(Finder it) async {
+    final waited = Stopwatch()..start();
     await shown(it);
     await ensureVisible(it);
     Offset? was;
     for (var still = 0; still < 10;) {
-      if (waited.elapsed.inSeconds >= 60) fail('"$text" takes no tap, or never stays in its place');
+      if (waited.elapsed.inSeconds >= 60) {
+        final at = it.evaluate().isEmpty ? 'gone' : 'at ${getRect(it)}';
+        fail('${it.describeMatch(Plurality.one)}, $at: it takes no tap, or never stays in its place');
+      }
       await pump(const Duration(milliseconds: 100));
       final at = it.hitTestable().evaluate().isEmpty ? null : getCenter(it);
+      if (at == null && it.evaluate().isNotEmpty) await ensureVisible(it);
       still = at != null && at == was ? still + 1 : 0;
       was = at;
     }
     await tap(it);
     await pump();
+  }
+
+  /// Types it into the field, and again if it isn't there or doesn't stay for a second. On a simulated iPhone a field once
+  /// didn't have what was typed; its own keyboard is the likely cause, but nobody has shown that. So each repeat is said, as
+  /// it could also be the app's fault, but never what was typed.
+  Future<void> typeIn(Finder field, String text) async {
+    await shown(field);
+    bool has() =>
+        state<EditableTextState>(find.descendant(of: field, matching: find.byType(EditableText)))
+            .textEditingValue
+            .text ==
+        text;
+    for (var tries = 0; tries < 5; tries++) {
+      if (tries > 0) debugPrint('typed again, try ${tries + 1}');
+      await enterText(field, text);
+      var still = 0;
+      while (still < 10 && has()) {
+        await pump(const Duration(milliseconds: 100));
+        still++;
+      }
+      if (has()) return;
+    }
+    fail('What was typed never landed in the field');
   }
 
   Future<void> shownHome(String name) async {

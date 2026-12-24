@@ -32,6 +32,9 @@ says which and when; the phone's side is `PhoneReminders`, in Kotlin and in Swif
 which. Android usually brings one within ten minutes of its time, and later while the phone lies still or saves battery: from
 Android 12 on, exact alarms would need a permission of their own. One more than 12 hours late isn't shown any more.
 
+`lib/meds.dart` asks the engine for what the Medications tab shows (`lib/screens/meds/`): the app works out nothing about the
+records itself, and every sentence is the engine's. `lib/doses.dart` logs a dose, and says at its top how a tap is one dose.
+
 It opens with the phone's own lock, and locks again after it was away for a while (`lib/lock/`).
 
 So three things guard the records:
@@ -73,6 +76,10 @@ uv run --no-project --python 3.14 --with-requirements python/requirements.txt py
 
 `android/gradlew -p android :app:testDebugUnitTest` runs the Kotlin tests, once the Android app was built.
 
+The widget tests of the Timeline and of Medications go by what the engine itself answered (`testdata/timeline.json`,
+`testdata/medications.json`). When `engine.txt` changes, `scripts/make_timeline_answers.py` and `scripts/make_med_answers.py`
+ask it anew; their first lines say how.
+
 To see the screens without a phone: `PICTURES=<folder> flutter test test/pictures.dart` puts a picture of each in the folder.
 
 Every pull request also builds both apps on GitHub and runs them on a simulated Android phone and a simulated iPhone
@@ -98,14 +105,16 @@ own that Android runs inside the app (`scripts/reader_check/`), so the app has n
 bundle too, installed in several packages as Google Play does. Both scripts run on another Android with the line above.
 
 `test_android_reminders.sh` waits for a real reminder with the app closed, looks at the locked phone, taps the reminder, also
-with Android's save sheet open, puts the clock back, and restarts the phone and updates the app without opening it. On the
-iPhone only the phone's own side is tried, in `phone_test.dart`: that a reminder comes at its moment, and that it's taken away.
-Tapping one there, and the question for leave, are for people.
+with Android's save sheet open, takes the phone to another time zone, puts the clock back, and restarts the phone and updates
+the app without opening it. On the iPhone only the phone's own side is tried, in `phone_test.dart`: that a reminder comes at
+its moment, or in another time zone where that's over, and that it's taken away. Tapping one there, and the question for
+leave, are for people.
 
 On the iPhone nothing can tap the system's own screens, so two parts of the app are replaced there, in the tests' code only:
-the file sheets by a copy to and from the app's folder, and the lock's prompt by a yes. The lock itself is in the pictures the
-script takes of the app as it is (`iphone-run`): it asks for the passcode, stays locked after another app, and opens for a
-simulated face. Nothing checks those pictures: look at them.
+the file sheets by a copy to and from the app's folder, and the lock's prompt by a yes. (`timeline_test.dart` and
+`medications_test.dart` do the same on both phones.) The lock itself is in the pictures the script takes of
+the app as it is (`iphone-run`): it asks for the passcode, stays locked after another app, and opens for a simulated face.
+Nothing checks those pictures: look at them.
 
 ## License
 

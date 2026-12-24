@@ -116,6 +116,9 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
 
   Stage get stage => _stage;
 
+  /// Told as [Engine.onZone] is, whichever engine it is.
+  void Function()? onZone;
+
   /// Open while the stage is [Home], for its screens.
   Engine? get engine => _engine;
 
@@ -215,7 +218,9 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
       return _show(CouldntOpen(e.said));
     }
     if (_disposed) return;
-    _engine = _openEngine()..onLoaded = _heard;
+    _engine = _openEngine()
+      ..onLoaded = _heard
+      ..onZone = () => onZone?.call();
     await _decide();
   }
 

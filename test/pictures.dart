@@ -2,24 +2,31 @@
 /// `PICTURES=/some/folder flutter test test/pictures.dart`
 library;
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show ImageByteFormat;
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/main.dart';
+import 'package:sanguity_app/opening.dart' show Profile;
 import 'package:sanguity_app/phone/phone.dart';
 import 'package:sanguity_app/reminders.dart';
-import 'package:sanguity_app/screens/page.dart';
-import 'package:sanguity_app/screens/reminders.dart';
+import 'package:sanguity_app/screens/frame.dart';
+import 'package:sanguity_app/screens/records_around.dart';
+import 'package:sanguity_app/screens/timeline/timeline_screen.dart';
 
 import 'fake_asker.dart';
-import 'fake_channel.dart';
+import 'fake_meds.dart' hide answered, recorded;
+import 'fake_meds.dart' as meds_book show answered;
+import 'fake_records.dart';
 import 'fake_reminder_phone.dart';
 import 'fake_world.dart';
 import 'small_phone.dart';
+import 'timeline_app.dart' show Taps, openTimeline;
 
 const long = 'Bartholomew-Featherstonehaugh Wolfeschlegelsteinhausenberger';
 
@@ -28,17 +35,29 @@ void main() {
   if (folder == null) throw StateError('Where to? PICTURES=<folder> flutter test test/pictures.dart');
   Directory(folder).createSync(recursive: true);
   WidgetsApp.debugAllowBannerOverride = false;
-  setUpAll(realLetters);
+  setUpAll(() async {
+    await realLetters();
+    // The signs in Flutter's own calendar and clock
+    await (FontLoader('MaterialIcons')..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
+  });
 
   late World world;
   late FakeAsker asker;
+  late FakeReminderPhone reminders;
+  late Engine engine;
 
   /// The app, with these profiles; none is a new phone. By what [as] sets before it opens.
-  Future<void> open(WidgetTester tester, {List<String> names = const [], void Function()? as}) async {
+  Future<void> open(
+    WidgetTester tester, {
+    List<String> names = const [],
+    void Function()? as,
+    Allowed allowed = Allowed.yes,
+  }) async {
     await appIs(AppLifecycleState.resumed);
     final key = newKey();
     world = World();
     asker = FakeAsker();
+    reminders = FakeReminderPhone()..answer = allowed;
     if (names.isNotEmpty) {
       world
         ..data = Kept(key, [...names])
@@ -46,7 +65,14 @@ void main() {
     }
     as?.call();
     await tester.pumpWidget(
-      SanguityApp(open: world.engine, phone: world, lock: newLock(asker), folder: '/app', cache: '/nowhere'),
+      SanguityApp(
+        open: () => engine = world.engine(),
+        phone: world,
+        lock: newLock(asker),
+        folder: '/app',
+        cache: '/nowhere',
+        reminders: reminders,
+      ),
     );
     await tester.pumpAndSettle();
   }
@@ -58,35 +84,225 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// What stands on top of Medications, on a page of its own.
-  Future<void> reminders(WidgetTester tester, Allowed allowed, {bool asks = false}) async {
-    final channel = FakeChannel(), engine = Engine(channel);
-    channel.ready();
-    final theirs = Reminders(FakeReminderPhone()..answer = allowed)..opened(engine);
-    await tester.pumpWidget(
-      alone(
-        Scaffold(
-          body: SafeArea(
-            child: TabBody('Medications', children: [const Heading('Medications'), ReminderNotes(theirs)]),
+  /// The Medications tab, with these answers of the engine.
+  Future<void> meds(WidgetTester tester, FakeMeds has, {Allowed allowed = Allowed.yes}) async {
+    await open(
+      tester,
+      allowed: allowed,
+      names: ['Ben'],
+      as: () => world
+        ..meds = has
+        ..reminders = (
+          200,
+          answerOf(
+            [due('a', '2099-01-01T08:00:00Z')],
+            notices: [
+              if (allowed != Allowed.yes)
+                'Not every reminder for Ben could be worked out. Open Medications to check the schedule.',
+            ],
           ),
         ),
-      ),
     );
-    channel.answer(
-      channel.sent.last.$1['id'],
-      200,
-      answerOf(
-        [due('a', '2099-01-01T08:00:00Z')],
-        notices: ['Not every reminder for Ben could be worked out. Open Medications to check the schedule.'],
-      ),
-    );
+    await tester.tap(find.text('Meds'));
     await tester.pumpAndSettle();
-    if (asks) await tap(tester, 'Allow reminders');
-    theirs.dispose();
-    engine.close();
   }
 
+  /// The page of one, and what's tapped there.
+  Future<void> med(WidgetTester tester, FakeMeds has, String name, [List<String> then = const []]) async {
+    await meds(tester, has);
+    for (final what in [name, ...then]) {
+      await tap(tester, what);
+    }
+  }
+
+  /// "Log a dose" on Dec 11, left open or with one logged; and then it's the next day.
+  Future<void> overnight(WidgetTester tester, {required bool logs}) async {
+    final has = FakeMeds({'GET medications': 'since.list'})
+      ..has(page: 'since.page', lines: 'since.lines')
+      ..next.add('since.form');
+    await med(tester, has, 'Metformin 500 mg', ['Log a dose', if (logs) 'Save']);
+    final then = logs ? 'newday.logged' : 'newday';
+    has
+      ..shows['GET medications'] = 'since.list.$then'
+      ..has(page: 'since.page.$then', lines: 'since.lines');
+    if (logs) await tester.tap(find.byTooltip('Back'));
+    engine.onZone!();
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tapLabel(WidgetTester tester, String label) async {
+    await tester.ensureVisible(find.bySemanticsLabel(RegExp(label)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel(RegExp(label)));
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+
+  /// A record's page, once these were tapped there.
+  Future<void> record(WidgetTester tester, FakeRecords records, String title, [List<String> then = const []]) async {
+    await openTimeline(tester, records);
+    await tester.open(title);
+    for (final what in then) {
+      what == '...' ? await tester.tapOn(find.byTooltip('Correct this record')) : await tap(tester, what);
+    }
+    await tester.later();
+  }
+
+  final office = idOf('clinic.list', 'Office visit');
   final screens = <String, Future<void> Function(WidgetTester)>{
+    'meds': (tester) => meds(tester, bensMeds()),
+    'meds-lower': (tester) async {
+      await meds(tester, bensMeds());
+      await tap(tester, 'Ended');
+      await tester.ensureVisible(find.text('Cetirizine 10 mg'));
+      await tester.pumpAndSettle();
+    },
+    'meds-saving': (tester) async {
+      final has = bensMeds();
+      await meds(tester, has);
+      has.holds = Completer();
+      await tapLabel(tester, '^Mark taken: Metformin.*8:00');
+    },
+    'meds-refused': (tester) async {
+      await meds(tester, bensMeds()..next.add('ben.evening.unseen'));
+      await tapLabel(tester, '^Mark taken: Metformin.*6:00');
+      await tester.pumpAndSettle();
+    },
+    'meds-more': (tester) async {
+      await meds(tester, bensMeds());
+      await tapLabel(tester, '^More for Metformin.*8:00');
+      await tester.pumpAndSettle();
+    },
+    'meds-rules': (tester) => meds(tester, FakeMeds({'GET medications': 'rules.list'})),
+    'meds-long': (tester) => meds(tester, FakeMeds({'GET medications': 'long.list'})),
+    'meds-none': (tester) => meds(tester, FakeMeds({'GET medications': 'none.list'})),
+    'meds-broken': (tester) => meds(tester, FakeMeds({})),
+    'meds-told': (tester) => overnight(tester, logs: true),
+    'med': (tester) => med(tester, bensMeds(), 'Lisinopril 10 mg'),
+    'med-schedule': (tester) async {
+      await med(tester, bensMeds(), 'Lisinopril 10 mg');
+      await tester.ensureVisible(find.text('Add another line'));
+      await tester.pumpAndSettle();
+    },
+    'med-long': (tester) => med(
+      tester,
+      FakeMeds({'GET medications': 'long.list'})..has(page: 'long.page', lines: 'long.lines'),
+      meds_book.answered('long.page')['name'] as String,
+    ),
+    'med-told': (tester) => med(
+      tester,
+      FakeMeds({'GET medications': 'told.list'})
+        ..has(page: 'told.page', lines: 'told.lines.paused')
+        ..next.add('told.resumed'),
+      'Metformin 500 mg',
+      ['Resume'],
+    ),
+    'dose-form': (tester) => med(tester, bensMeds(), 'Metformin 500 mg', ['Log a dose']),
+    'dose-newday': (tester) => overnight(tester, logs: false),
+    'schedule-form': (tester) => med(tester, bensMeds(), 'Metformin 500 mg', ['Change']),
+    'schedule-time': (tester) => med(tester, bensMeds(), 'Metformin 500 mg', ['Change', 'Time 1']),
+    'schedule-day': (tester) => med(tester, bensMeds(), 'Metformin 500 mg', ['Change', 'Until (optional)']),
+    'schedule-refused': (tester) =>
+        med(tester, bensMeds()..next.add('plan.no.amount'), 'Metformin 500 mg', ['Change', 'Save']),
+    'timeline': (tester) => openTimeline(tester, bens()),
+    'timeline-kinds': (tester) async {
+      await openTimeline(tester, clinic());
+      await tester.tapOn(find.byType(ChoiceChip).at(3));
+    },
+    'timeline-end': (tester) async {
+      await openTimeline(tester, FakeRecords({'timeline': 'later.list'}));
+      await tester.drag(find.byType(Scrollable).last, const Offset(0, -900));
+      await tester.pumpAndSettle();
+    },
+    'timeline-long': (tester) => openTimeline(tester, longs()),
+    'timeline-none': (tester) => openTimeline(tester, FakeRecords({'timeline': 'none.list'})),
+    'timeline-broken': (tester) => openTimeline(tester, FakeRecords({})),
+    'search': (tester) async {
+      await openTimeline(tester, bens());
+      await tester.tapOn(find.byTooltip('Search'));
+    },
+    'search-found': (tester) async {
+      await openTimeline(tester, clinic());
+      await tester.search('iron');
+    },
+    'search-nothing': (tester) async {
+      await openTimeline(tester, clinic());
+      await tester.search('nothing has this');
+    },
+    'search-hidden': (tester) async {
+      recorded['titled'] = {
+        'status': 200,
+        'answer': {
+          ...answered('clinic.record.$office'),
+          'title': 'Comprehensive annual wellness visit with Dr. Ana Pérez at Riverbend Clinic',
+        },
+      };
+      final records = clinic()
+        ..shows['records/$office'] = 'titled'
+        ..then('clinic.hide', {'timeline': 'clinic.list.hidden'});
+      await record(tester, records, 'Office visit', ['...', 'Hide']);
+      await tester.search('iron');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 2 * 260); // the keyboard, which isn't drawn
+      await tester.pumpAndSettle();
+    },
+    'lab-hidden': (tester) async {
+      await openTimeline(
+        tester,
+        clinic()..then('clinic.hide', {'timeline': 'clinic.list.hidden', 'records/$office': 'clinic.record.hidden'}),
+      );
+      final open = RecordPage.open(
+        tester.element(find.byType(TimelineScreen)),
+        profile: const Profile(1, 'Ben'),
+        title: 'A stand-in for a lab',
+        body: (_) => Builder(
+          builder: (context) => OutlinedButton(
+            onPressed: () => RecordsAround.of(context).open(context, id: office, title: 'Office visit'),
+            child: const Text('Its visit'),
+          ),
+        ),
+      );
+      unawaited(open);
+      await tester.pumpAndSettle();
+      await tap(tester, 'Its visit');
+      await tester.correct('Hide');
+      await tester.later();
+    },
+    'timeline-hidden-on-its-side': (tester) async {
+      await record(tester, clinic()..then('clinic.hide', {'timeline': 'clinic.list.hidden'}), 'Office visit', [
+        '...',
+        'Hide',
+      ]);
+      tester.view.physicalSize = tester.view.physicalSize.flipped;
+      await tester.pumpAndSettle();
+    },
+    'record': (tester) => record(tester, bens(), 'Office visit'),
+    'record-labs': (tester) async {
+      await record(tester, bens(), '5 lab results');
+      await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -260));
+      await tester.pumpAndSettle();
+    },
+    'record-messages': (tester) => record(tester, clinic(), 'Iron'),
+    'record-long-name': (tester) => record(tester, longs(), '2 lab results'),
+    'record-long': (tester) => record(tester, longs(), 'A very long letter'),
+    'record-same': (tester) => record(tester, clinic(), '4 lab results'),
+    'record-corrected': (tester) =>
+        record(tester, clinic()..shows['records/$office'] = 'clinic.renamed', 'Office visit'),
+    'record-menu': (tester) => record(tester, clinic(), 'Office visit', ['...']),
+    'record-rename': (tester) => record(tester, clinic(), 'Office visit', ['...', 'Rename']),
+    'record-rename-refused': (tester) async {
+      await record(tester, clinic()..next.add('clinic.rename.empty'), 'Office visit', ['...', 'Rename']);
+      await tester.enterText(find.byType(TextField), ' ');
+      await tap(tester, 'Save');
+      await tester.later();
+    },
+    'record-date': (tester) => record(tester, clinic(), 'Office visit', ['...', 'Change the day or time']),
+    'record-date-day': (tester) => record(tester, clinic(), 'Office visit', ['...', 'Change the day or time', 'Day']),
+    'record-date-time': (tester) => record(tester, clinic(), 'Office visit', ['...', 'Change the day or time', 'Time']),
+    'timeline-hidden': (tester) => record(
+      tester,
+      clinic()..then('clinic.hide', {'timeline': 'clinic.list.hidden', 'records/$office': 'clinic.record.hidden'}),
+      'Office visit',
+      ['...', 'Hide'],
+    ),
     'welcome': open,
     'welcome-refused': (tester) async {
       await open(tester);
@@ -109,9 +325,12 @@ void main() {
       await tester.tap(find.text('Ada').first);
       await tester.pumpAndSettle();
     },
-    'reminders-no': (tester) => reminders(tester, Allowed.no),
-    'reminders-not-asked': (tester) => reminders(tester, Allowed.notAsked),
-    'reminders-question': (tester) => reminders(tester, Allowed.notAsked, asks: true),
+    'reminders-no': (tester) => meds(tester, bensMeds(), allowed: Allowed.no),
+    'reminders-not-asked': (tester) => meds(tester, bensMeds(), allowed: Allowed.notAsked),
+    'reminders-question': (tester) async {
+      await meds(tester, bensMeds(), allowed: Allowed.notAsked);
+      await tap(tester, 'Allow reminders');
+    },
     'labs': (tester) async {
       await open(tester, names: ['Ben']);
       await tap(tester, 'Labs');
@@ -173,7 +392,7 @@ void main() {
             ..physicalSize = size * 2;
           await show(tester);
           final drawn = tester.binding.renderViews.first;
-          final picture = (drawn.debugLayer! as OffsetLayer).toImageSync(Offset.zero & size * 2);
+          final picture = (drawn.debugLayer! as OffsetLayer).toImageSync(Offset.zero & tester.view.physicalSize);
           await tester.runAsync(() async {
             final bytes = await picture.toByteData(format: ImageByteFormat.png);
             File('$folder/$file').writeAsBytesSync(bytes!.buffer.asUint8List());

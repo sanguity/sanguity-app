@@ -269,6 +269,18 @@ class Answers(InProcess):
             self.ready(answer).handle(1, pack({"id": 8, "method": "GET"}))
             self.assertEqual(self.hear()[1]["status"], 500)
 
+    def test_a_request_whose_mark_is_no_text_is_refused_and_not_done(self):   # done without it, it could be done twice
+        done = []
+
+        async def answer(body):
+            done.append(body)
+            return b""
+        host = self.ready(answer)
+        with contextlib.redirect_stderr(io.StringIO()):
+            host.handle(1, pack({"id": 5, "method": "POST", "path": "/", "query": "", "type": "text/plain", "once": 7}))
+            self.assertEqual(self.hear()[1], self.said(5, 500))
+        self.assertEqual(done, [])
+
     def test_a_request_before_the_engine_is_open_is_answered(self):
         with contextlib.redirect_stderr(io.StringIO()):
             host = self.loaded(Engine())

@@ -68,7 +68,7 @@ class _RestoreScreenState extends State<RestoreScreen> {
       _asked = false;
       return _bring();
     }
-    if (_next == null) return OpenPages.close(context);
+    if (_next == null) return _leave();
     setState(() => _busy = false); // as it was before
   }
 
@@ -100,7 +100,12 @@ class _RestoreScreenState extends State<RestoreScreen> {
     if (!mounted) return;
     // A password manager may keep one that opened the backup, and nothing else that was typed
     if (_asked) TextInput.finishAutofillContext(shouldSave: opened);
-    OpenPages.close(context);
+    _leave();
+  }
+
+  /// Unless the app has closed this page meanwhile: it may still be going off the screen.
+  void _leave() {
+    if (ModalRoute.of(context) case final page? when page.isActive) OpenPages.close(Navigator.of(context), page);
   }
 
   void _stop(String? said, _Next next) {
