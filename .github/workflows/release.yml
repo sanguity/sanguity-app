@@ -1,0 +1,172 @@
+# Builds, checks and signs a release from a tag, and leaves it as a draft: a person publishes it. docs/releasing.md has the steps.
+#
+# The key meets no code but the signer. What builds the app (Flutter, Gradle, packages from others) runs in a job that has no
+# secret. The next looks at what came out, since that code could have changed it. Only then is a person asked: the job that has the
+# key takes exactly the files that were looked at, runs scripts/sign_release.sh with it in one step, and builds nothing. The job that
+# may write a release has no key. python/tests/test_release.py knows this file by heart and fails if any of it changes.
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions: {}
+concurrency:   # one at a time, and none is stopped halfway
+  group: release
+  cancel-in-progress: false
+env:
+  FLUTTER_VERSION: 3.50.3
+  FLUTTER_COMMIT: 493b58a7f990b9f69491a0116208c713946ece77
+  TAG: ${{ github.ref_name }}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read   # what the checks of the commit said, and whether the environment asks a person
+    outputs:
+      commit: ${{ steps.commit.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false, fetch-depth: 0}   # with main and the tags before
+      - name: Is there a reason to stop?
+        run: python3 -I scripts/release_check.py before "$TAG"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Only true or false. This job has no environment: if it gets the key, so does every workflow
+          KEY_OUTSIDE: ${{ secrets.RELEASE_KEY != '' || secrets.RELEASE_KEY_PASSWORD != '' }}
+      - id: commit
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+  build:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false, ref: "${{ needs.check.outputs.commit }}"}
+      - name: Install Flutter   # as check.yml does
+        run: |
+          git clone -q -c advice.detachedHead=false --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = "$FLUTTER_COMMIT"
+          export PATH="$RUNNER_TEMP/flutter/bin:$PATH"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          flutter --disable-analytics
+          flutter config --enable-swift-package-manager
+          flutter --version
+          flutter pub get --enforce-lockfile
+      - run: bash scripts/fetch_engine.sh
+      - run: bash scripts/package_python.sh Android
+      - name: Build it, unsigned   # no armv7: the engine's Python has none
+        run: |
+          source scripts/env.sh
+          # The same version code in every file: a phone can then go from any of them to any newer one, Google Play's too
+          flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64 -P unsigned=true -P force-version-code-ignoring-abi=true
+          flutter build appbundle --release --target-platform android-arm64,android-x64 -P unsigned=true
+          mkdir unsigned
+          for kind in arm64-v8a x86_64; do
+            cp "build/app/outputs/flutter-apk/app-$kind-release.apk" "unsigned/sanguity-${TAG#v}-$kind.apk"
+          done
+          cp build/app/outputs/bundle/release/app-release.aab "unsigned/sanguity-${TAG#v}.aab"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: unsigned, path: unsigned/, if-no-files-found: error, retention-days: 30}   # as long as GitHub waits for a yes
+  look:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      sums: ${{ steps.look.outputs.sums }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false, ref: "${{ needs.check.outputs.commit }}"}
+      - id: files
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: {name: unsigned, path: unsigned}
+      - &gone
+        name: Are the files still there?
+        if: steps.files.outcome != 'success'
+        run: |
+          echo "::error::STOP: The files from the job before couldn't be fetched. GitHub keeps the unsigned ones for 30 days and the signed ones for one. Choose Re-run all jobs, which builds them again."
+          exit 1
+      - name: Get bundletool, which makes an app file of an app bundle   # as check.yml does
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/bundletool.jar" https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar
+          echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $RUNNER_TEMP/bundletool.jar" | sha256sum -c
+          echo "BUNDLETOOL=$RUNNER_TEMP/bundletool.jar" >> "$GITHUB_ENV"
+      - name: The app and version meant, no permissions but the lock's, no backups, a walled-off reader
+        id: look
+        run: python3 -I scripts/release_check.py built "$TAG" unsigned
+  sign:
+    needs: [check, look]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: release   # asks a person each time, and has the key
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false, ref: "${{ needs.check.outputs.commit }}"}
+      - id: files
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: {name: unsigned, path: unsigned}
+      - *gone
+      - name: Are they the ones that were looked at?
+        run: python3 -I scripts/release_check.py same "$TAG" unsigned
+        env:
+          SUMS: ${{ needs.look.outputs.sums }}
+      - name: Sign it
+        run: bash scripts/sign_release.sh unsigned signed android/release-key.txt
+        env:
+          RELEASE_KEY: ${{ secrets.RELEASE_KEY }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+      - name: Leave nothing of the key   # the script does so itself: this is for when it was killed
+        if: always()
+        run: rm -rf "$RUNNER_TEMP"/signing.*
+      - name: Is it signed with the key?   # the jobs before and after this one look at what's in it
+        run: python3 -I scripts/release_check.py signatures "$TAG" signed
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: signed, path: signed/, if-no-files-found: error, retention-days: 1}
+  draft:
+    needs: [check, sign]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write   # to make the draft
+      actions: write   # to take away the files the jobs handed on, which anyone with a GitHub account can get
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false, ref: "${{ needs.check.outputs.commit }}"}
+      - id: files
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: {name: signed, path: signed}
+      - *gone
+      - name: Is it still what was signed?   # and not what another job put in its place
+        run: python3 -I scripts/release_check.py signed "$TAG" signed
+      - name: Make the draft
+        run: |
+          stop() { echo "::error::$1"; exit 1; }
+          [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$TAG" --jq .sha)" = "$COMMIT" ] ||
+            stop "The tag $TAG was moved or deleted while this ran. Run the workflow for the new one."
+          drafts=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+          ! grep -qxF "$TAG" <<<"$drafts" ||
+            stop "There's a release or a draft for $TAG already. If it's a draft you don't want, delete it, then run the whole workflow again."
+          python3 -I scripts/release_check.py notes "$TAG" signed > notes.md
+          (cd signed && sha256sum sanguity-* | tee SHA256SUMS)
+          kind=()
+          case $TAG in *-test) kind=(--prerelease) ;; esac
+          gh release create "$TAG" --draft --verify-tag --title "Sanguity ${TAG#v}" --notes-file notes.md "${kind[@]}" signed/*
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ needs.check.outputs.commit }}
+      - name: Leave the files in the draft only
+        run: |
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[].id'); do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
+          done
+        env:
+          GH_TOKEN: ${{ github.token }}
