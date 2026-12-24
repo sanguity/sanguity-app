@@ -1,11 +1,26 @@
 """Run inside the app, in the engine's own Python (ReaderCheck.java): asks for walled-off readers as the engine does, and leaves
 in `said` a line for each check. The records are there: scripts/test_android_reader.sh made a profile first."""
-import asyncio, base64, json, os, platform, select, shutil, socket, struct, sys, tempfile, time, types
-
-import reader_hello
-from phone_host import android_reader, eyes
+import os, sys, time
 
 HOME = os.path.join(os.environ["SANGUITY_APP_HOME"], "sanguity")
+IN_THE_APP = "__name__" not in globals()   # as ReaderCheck.java runs it. python/tests/test_android_reader.py imports it
+
+
+def wait_for_the_engine():
+    until = time.monotonic() + 90
+    while not os.path.exists(os.path.join(HOME, "data", "sanguity.db")) or "server.main" not in sys.modules:
+        assert time.monotonic() < until, "the engine wasn't there after 90 s"
+        time.sleep(0.2)
+
+
+if IN_THE_APP:   # before any other import: until then the app's Python may not know where all of its own library is
+    wait_for_the_engine()
+
+import asyncio, base64, json, platform, select, shutil, socket, struct, tempfile, types   # noqa: E402
+
+import reader_hello   # noqa: E402
+from phone_host import android_reader, eyes   # noqa: E402
+
 PACKAGE = "com.sanguity.app"
 PAPERS = f"/data/data/{PACKAGE}/cache/reader-check-papers"   # ReaderCheck.java puts them there
 MOST_MB = 500   # of memory, for the biggest picture that's read
@@ -386,15 +401,7 @@ def test_the_engine_reads_a_document():
     return ", ".join(took)
 
 
-def wait_for_the_engine():
-    until = time.monotonic() + 90
-    while not os.path.exists(os.path.join(HOME, "data", "sanguity.db")) or "server.main" not in sys.modules:
-        assert time.monotonic() < until, "the engine wasn't there after 90 s"
-        time.sleep(0.2)
-
-
-if "__name__" not in globals():   # as ReaderCheck.java runs it. python/tests/test_android_reader.py imports it
-    wait_for_the_engine()
+if IN_THE_APP:
     for test in (test_hello, test_time_zone, test_more_of_the_engine, test_wall, test_sealed, test_lives_on, test_broken, test_own_place,
                  test_few_processes, test_a_new_one_each_time, test_overlapping, test_stopped, test_killed, test_a_file_is_added, test_eyes,
                  test_the_engine_reads_a_document):

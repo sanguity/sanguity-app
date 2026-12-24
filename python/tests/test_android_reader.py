@@ -1,7 +1,7 @@
 """Android's reader as the engine asks for it (phone_host/android_reader.py), with a library made up here in the place of the
 app's; and what the reader's process does (reader_start.py), with the check's own jobs before it
 (scripts/reader_check/reader_hello.py). The rest needs a phone: scripts/test_android_reader.sh."""
-import errno, importlib._bootstrap_external, importlib.util, io, json, os, re, socket, struct, subprocess, sys, tempfile, time, unittest, zipfile
+import builtins, errno, importlib._bootstrap_external, importlib.util, io, json, os, re, socket, struct, subprocess, sys, tempfile, time, unittest, zipfile
 from unittest import mock
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -349,6 +349,22 @@ threading.Thread(target=wall, daemon=True).start()
     def setUp(self):
         self.enterContext(mock.patch.dict(os.environ, SANGUITY_APP_HOME="/not/there"))
         self.enterContext(mock.patch.object(sys, "path", [*sys.path, CHECK]))
+
+    def test_it_imports_nothing_the_apps_python_may_not_find_yet(self):
+        """The app's Python can be asked before it knows where all of its own library is. Until the engine is there, what it has as it
+        starts has to do."""
+        class Waits(Exception):
+            pass
+        asked, its = [], builtins.__import__
+
+        def seen(name, *more, **how):
+            asked.append(name)
+            return its(name, *more, **how)
+        with open(os.path.join(CHECK, "reader_check.py"), encoding="utf-8") as f:
+            source = f.read()
+        with mock.patch("time.sleep", side_effect=Waits), mock.patch.object(builtins, "__import__", seen), self.assertRaises(Waits):
+            exec(source, {})   # with no name, as ReaderCheck.java runs it
+        self.assertEqual(asked, ["os", "sys", "time"])
 
     def test_what_phones_answered_is_right(self):
         self.walled_off()
