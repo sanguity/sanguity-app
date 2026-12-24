@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../engine/engine.dart';
 import '../phone/phone.dart';
+import 'frame.dart' show OpenPages;
 import 'page.dart';
 import 'password_field.dart';
 
@@ -67,7 +68,7 @@ class _RestoreScreenState extends State<RestoreScreen> {
       _asked = false;
       return _bring();
     }
-    if (_next == null) return Navigator.pop(context);
+    if (_next == null) return OpenPages.close(context);
     setState(() => _busy = false); // as it was before
   }
 
@@ -99,7 +100,7 @@ class _RestoreScreenState extends State<RestoreScreen> {
     if (!mounted) return;
     // A password manager may keep one that opened the backup, and nothing else that was typed
     if (_asked) TextInput.finishAutofillContext(shouldSave: opened);
-    Navigator.pop(context);
+    OpenPages.close(context);
   }
 
   void _stop(String? said, _Next next) {

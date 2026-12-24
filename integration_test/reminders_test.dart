@@ -70,10 +70,10 @@ void main() {
       final row = (await today()).cast<Map>().singleWhere((it) => it['at'] == last);
       final logged =
           await engine.post('$path/doses', {'dose': row['id'], 'state': 'taken', 'seen': row['seen']}) as Map;
-      reminders.changed(profile: ben);
+      reminders.changed();
       await ids((it) => it.length == mostReminders && !it.contains(id), 'logged');
       await engine.delete('$path/doses/${logged['logged_id']}');
-      reminders.changed(profile: ben);
+      reminders.changed();
       expect(await ids((it) => it.contains(id), 'taken back'), all);
       reminders.dispose();
       engine.close();

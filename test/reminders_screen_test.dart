@@ -53,7 +53,7 @@ void main() {
         ),
       ),
     );
-    await says(tester, answerOf([if (doses) due('a', '2099-12-12T01:00:00Z')], notices));
+    await says(tester, answerOf([if (doses) due('a', '2099-12-12T01:00:00Z')], notices: notices));
   }
 
   Future<void> tap(WidgetTester tester, String text) async {

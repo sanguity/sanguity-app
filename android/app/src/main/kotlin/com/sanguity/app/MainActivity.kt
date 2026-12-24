@@ -60,14 +60,13 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
     fun askToRemind(then: () -> Unit) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || asked != null) return then()
         asked = then
-        val all = PhoneReminders(applicationContext)
-        PhoneReminders.thread.execute {
-            runCatching { all.noteAsked() }
-            runOnUiThread { if (!isDestroyed) permission.launch(Manifest.permission.POST_NOTIFICATIONS) }
-        }
+        permission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
+    /** Also in a new screen, if Android closed the one that asked: the answer comes to that. */
     private fun answered() {
+        val all = PhoneReminders(applicationContext)
+        PhoneReminders.thread.execute { runCatching { all.noteAsked() } } // before [asked] asks what came of it, on the same thread
         asked?.invoke()
         asked = null
     }

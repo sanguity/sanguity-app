@@ -6,8 +6,9 @@
 ///     at a time; what comes meanwhile asks once more.
 ///   - An answer that's an error, or that the app doesn't know, says nothing: what's set stays set. An empty one takes them
 ///     all away. The answer isn't trusted to be sound: what's odd in it is left out.
-///   - The engine never has one whose moment has passed. The phone keeps such a one until it has come, and for a little
-///     while after (PhoneReminders.kt, PhoneReminders.swift), unless something was changed for whose dose it is.
+///   - One whose moment has come isn't among those any more. The answer says which of them still stand, as a dose of that
+///     moment isn't logged ("due"): those stay as they are, shown or still on their way, and any other goes, also from the
+///     phone's list of notifications (PhoneReminders.kt, PhoneReminders.swift). Whose it can't tell ("unsure") stay.
 ///   - A tap only says whose list to open. It waits until the records are open and unlocked (main.dart).
 library;
 
@@ -48,9 +49,9 @@ abstract interface class ReminderPhone {
   /// Who's told that a reminder was tapped, and that the phone's clock or time zone is another. Only the last one is.
   void listen({required void Function() tapped, required void Function() clock});
 
-  /// Sets these in place of all there are. Something was changed for the profiles in [of], or for [everyones]: theirs that
-  /// have come go too.
-  Future<void> set(List<Reminder> all, {bool everyones = false, Set<int> of = const {}});
+  /// Sets these in place of all that are still ahead. Of those whose moment has come the ones in [due] stay, and those of the
+  /// profiles in [unsure].
+  Future<void> set(List<Reminder> all, {Set<String> due = const {}, Set<int> unsure = const {}});
 
   Future<Allowed> allowed();
 
@@ -77,14 +78,14 @@ class RealReminderPhone implements ReminderPhone {
       });
 
   @override
-  Future<void> set(List<Reminder> all, {bool everyones = false, Set<int> of = const {}}) =>
+  Future<void> set(List<Reminder> all, {Set<String> due = const {}, Set<int> unsure = const {}}) =>
       _channel.invokeMethod<void>('set', {
         'reminders': [
           for (final one in all)
             {'id': one.id, 'at': one.at.millisecondsSinceEpoch, 'said': one.said, 'profile': ?one.profile},
         ],
-        'everyones': everyones,
-        'of': [...of],
+        'due': [...due],
+        'unsure': [...unsure],
       });
 
   @override
@@ -120,7 +121,6 @@ const mostReminders = 64;
 const _path = '/api/phone/reminders';
 
 class Reminders extends ChangeNotifier with WidgetsBindingObserver {
-  /// Make it after the [Opening]: as the app comes back, that hands the phone's time zone to the engine first.
   Reminders(this._phone, {this._now = DateTime.now}) {
     WidgetsBinding.instance.addObserver(this);
     _phone.listen(tapped: _takeTap, clock: _clockChanged);
@@ -138,8 +138,6 @@ class Reminders extends ChangeNotifier with WidgetsBindingObserver {
   Future<void>? _running;
   bool _again = false; // asked for while it ran
   bool _clears = false; // whatever is set goes first
-  bool _everyones = false; // something was changed, and the phone hasn't heard of it
-  final _of = <int>{}; // for whom
   List<String> _notices = const [];
   bool _hasDoses = false; // among the last ones set
   Allowed? _allowed;
@@ -175,9 +173,11 @@ class Reminders extends ChangeNotifier with WidgetsBindingObserver {
     _left = Completer()..future.ignore();
   }
 
-  /// There are none any more, or others took their place: nothing of theirs stays.
+  /// There are none any more, or others took their place: nothing of theirs stays, not even a tap, as the number it has may
+  /// be somebody else's now.
   Future<void> clear() {
     _clears = true;
+    _tap = null;
     _notices = const [];
     _hasDoses = false;
     _tell();
@@ -185,11 +185,8 @@ class Reminders extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   /// To be called after each change of a dose that's logged, of a schedule or its "Remind me", and of whatever else brings
-  /// or takes away medications or people. With [profile], whose it is: one of somebody else's that's due stays then.
-  void changed({int? profile}) {
-    profile == null ? _everyones = true : _of.add(profile);
-    unawaited(_setAgain());
-  }
+  /// or takes away medications or people: they're set again.
+  void changed() => unawaited(_setAgain());
 
   /// Whether the person can still be asked for leave to show them.
   Future<bool> get canAsk async {
@@ -219,7 +216,7 @@ class Reminders extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> _takeTap() async {
     try {
       final tap = await _phone.takeTap();
-      if (tap == null || _disposed) return;
+      if (tap == null || _disposed || _clears) return; // (one of what's about to go)
       _tap = tap;
       notifyListeners();
     } catch (_) {} // the app opens as usual
@@ -254,43 +251,44 @@ class Reminders extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _once() async {
     if (_clears) {
-      await _set(const [], everyones: true);
+      await _set(const []);
+      // One tapped before that, and not asked for yet, goes with them
+      try {
+        await _phone.takeTap();
+      } catch (_) {}
       _clears = false;
     }
     final engine = _engine;
     if (engine == null) return;
-    final everyones = _everyones, of = {..._of};
-    _everyones = false; // what's changed from here on is for the next time
-    _of.clear();
-    var heard = false;
-    try {
-      final (all, notices) = _read(await Future.any([engine.get(_path), _left.future]));
-      if (engine != _engine || _clears || _disposed) return; // of records that aren't there any more
-      _notices = notices;
-      _hasDoses = all.any((one) => one.profile != null);
-      _tell();
-      await _set(all, everyones: everyones, of: of);
-      heard = true;
-    } finally {
-      if (!heard) {
-        _everyones |= everyones;
-        _of.addAll(of);
-      }
-    }
+    final answer = _read(await Future.any([engine.get(_path), _left.future]));
+    if (engine != _engine || _clears || _disposed) return; // of records that aren't there any more
+    _notices = answer.notices;
+    _hasDoses = answer.ahead.any((one) => one.profile != null);
+    _tell();
+    await _set(answer.ahead, due: answer.due, unsure: answer.unsure);
   }
 
-  Future<void> _set(List<Reminder> all, {bool everyones = false, Set<int> of = const {}}) async {
+  Future<void> _set(List<Reminder> all, {Set<String> due = const {}, Set<int> unsure = const {}}) async {
     final tooLong = Completer<Never>();
     _limit = Timer(_within, () => tooLong.completeError(TimeoutException(null)));
     try {
-      await Future.any([_phone.set(all, everyones: everyones, of: of), tooLong.future]);
+      await Future.any([_phone.set(all, due: due, unsure: unsure), tooLong.future]);
     } finally {
       _limit?.cancel();
     }
   }
 
-  (List<Reminder>, List<String>) _read(Object? answer) {
-    if (answer case {'reminders': final List<Object?> all, 'notices': final List<Object?> notices}) {
+  /// Throws [FormatException] for one that's odd as a whole. An id or a number that can't be read in "due" or "unsure" is
+  /// that too: left out, it would take a reminder away that still stands.
+  ({List<Reminder> ahead, Set<String> due, Set<int> unsure, List<String> notices}) _read(Object? answer) {
+    if (answer
+        case {
+          'reminders': final List<Object?> all,
+          'due': final List<Object?> due,
+          'unsure': final List<Object?> unsure,
+          'notices': final List<Object?> notices,
+        }
+        when due.every((id) => id is String) && unsure.every((profile) => profile is int)) {
       final read = <String, Reminder>{};
       for (final one in all) {
         if (_one(one) case final one?) read.putIfAbsent(one.id, () => one);
@@ -301,7 +299,17 @@ class Reminders extends ChangeNotifier with WidgetsBindingObserver {
         for (final one in read.values)
           if (one.at.isAfter(now)) one,
       ]..sort((a, b) => a.at.compareTo(b.at));
-      return ([...ahead.take(mostReminders)], [...notices.whereType<String>()]);
+      return (
+        ahead: [...ahead.take(mostReminders)],
+        // And one that came while the answer was on its way
+        due: {
+          ...due.cast(),
+          for (final one in read.values)
+            if (!one.at.isAfter(now)) one.id,
+        },
+        unsure: {...unsure.cast()},
+        notices: [...notices.whereType<String>()],
+      );
     }
     throw const FormatException();
   }

@@ -7,8 +7,8 @@ import UserNotifications
 /// Everything here is on the main thread but what the notification center answers.
 final class PhoneReminders: NSObject, UNUserNotificationCenterDelegate {
   private static let most = 64  // an iPhone keeps no more
-  /// So long a notification stays whatever the engine says, for its moment is over the second it comes.
-  private static let fresh: TimeInterval = 15 * 60
+  /// Older than this it's another day's, and "due" is wrong.
+  private static let latest: TimeInterval = 12 * 60 * 60
 
   private let center = UNUserNotificationCenter.current()
   private var channel: FlutterMethodChannel?
@@ -33,17 +33,13 @@ final class PhoneReminders: NSObject, UNUserNotificationCenterDelegate {
     let about = call.arguments as? [String: Any] ?? [:]
     switch call.method {
     case "set":
-      guard let all = about["reminders"] as? [[String: Any]], let everyones = about["everyones"] as? Bool,
-        let of = about["of"] as? [Int]
+      guard let all = about["reminders"] as? [[String: Any]], let due = about["due"] as? [String],
+        let unsure = about["unsure"] as? [Int]
       else { return answer(failed) }
-      put(
-        all.prefix(Self.most).compactMap { request($0) },
-        changed: { profile in
-          if everyones { return true }
-          guard let profile else { return false }
-          return of.contains(profile)
-        }
-      ) { answer(nil) }
+      let next = all.prefix(Self.most), new = next.compactMap { request($0) }, ahead = Set(new.map(\.identifier))
+      // One whose moment came on the way here is due too
+      let come = next.compactMap { $0["id"] as? String }.filter { !ahead.contains($0) }
+      put(new, due: Set(due + come), unsure: Set(unsure)) { answer(nil) }
     case "allowed":
       allowed(answer)
     case "ask":
@@ -91,18 +87,23 @@ final class PhoneReminders: NSObject, UNUserNotificationCenterDelegate {
     return UNNotificationRequest(identifier: id, content: content, trigger: trigger)
   }
 
-  /// They take the place of all that wait. Of those that show, the ones go that came a while ago, or whose profile was
-  /// `changed`: the engine never has one whose moment has passed, so it says nothing of whether the dose was logged.
-  private func put(_ new: [UNNotificationRequest], changed: @escaping (Int?) -> Bool, then: @escaping () -> Void) {
+  /// They take the place of all that are still ahead. One whose moment has come stays exactly while it's `due`: a dose of
+  /// that moment isn't logged. Of the profiles in `unsure` the engine can't tell, so theirs stay.
+  private func put(_ new: [UNNotificationRequest], due: Set<String>, unsure: Set<Int>, then: @escaping () -> Void) {
     let center = self.center, ids = Set(new.map(\.identifier))
+    func stands(_ one: UNNotificationRequest) -> Bool {
+      if due.contains(one.identifier) { return true }
+      guard let profile = one.content.userInfo["profile"] as? Int else { return false }
+      return unsure.contains(profile)
+    }
     center.getPendingNotificationRequests { waiting in
-      center.removePendingNotificationRequests(
-        withIdentifiers: waiting.map(\.identifier).filter { !ids.contains($0) })
+      let over = waiting.filter {
+        let come = ($0.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() == nil
+        return !ids.contains($0.identifier) && !(come && stands($0))
+      }
+      center.removePendingNotificationRequests(withIdentifiers: over.map(\.identifier))
       center.getDeliveredNotifications { shown in
-        let over = shown.filter {
-          !(0...Self.fresh).contains(Date().timeIntervalSince($0.date))
-            || changed($0.request.content.userInfo["profile"] as? Int)
-        }
+        let over = shown.filter { !stands($0.request) || Date().timeIntervalSince($0.date) > Self.latest }
         center.removeDeliveredNotifications(withIdentifiers: over.map(\.request.identifier))
         // One that has the id of another takes its place. Without leave to show any the iPhone may take none: the app sets
         // them again once it's given

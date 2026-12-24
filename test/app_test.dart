@@ -1095,7 +1095,7 @@ void main() {
       world.data = null;
       world.keys = KeyNone();
       await open(tester);
-      expect([reminders.told.last.all, reminders.told.last.everyones], [isEmpty, true]);
+      expect([reminders.told.last.all, reminders.told.last.due], [isEmpty, isEmpty]);
       expect(world.remindersAsked, 0);
     });
 
@@ -1112,7 +1112,123 @@ void main() {
       await tap(tester, 'Use the backup');
       expect(whose('Ben'), findsOneWidget);
       expect([for (final it in reminders.told.take(2)) it.all.length], [0, 1]);
-      expect(reminders.told.first.everyones, isTrue);
+    });
+
+    testWidgets("a backup that opens the records already here: they're the same ones, and what is set stays", (
+      tester,
+    ) async {
+      world.keys = KeyNone();
+      world.fileKeys = [key];
+      await open(tester);
+      await tap(tester, 'I have a backup');
+      await tap(tester, 'Use the backup');
+      expect(find.text(keptSaid), findsOneWidget);
+      expect(reminders.told, isNotEmpty);
+      expect(reminders.told.where((it) => it.all.isEmpty), isEmpty);
+    });
+
+    testWidgets("a tap while the records can't be opened: it counts no more, whosever come next", (tester) async {
+      world.keys = KeyNone();
+      world.fileNames = ['Zoe', 'Maya'];
+      await open(tester);
+      await taps(tester, (profile: 2)); // Ben's then
+      await tap(tester, 'I have a backup');
+      await tap(tester, 'Use the backup');
+      expect(whose('Zoe'), findsOneWidget);
+      expect(find.byType(RestoreScreen), findsNothing);
+    });
+
+    testWidgets('nor one just before others take their place', (tester) async {
+      world.keys = KeyNone();
+      world.fileNames = ['Zoe', 'Maya'];
+      world.filePassword = 'right';
+      await open(tester);
+      await tap(tester, 'I have a backup');
+      await tap(tester, 'Use the backup');
+      await tester.enterText(find.byType(TextField), 'right');
+      world.restoring = Completer();
+      await tester.tap(find.text('Open the backup'));
+      await tester.pump();
+      reminders.tap = (profile: 2);
+      reminders.tapped();
+      await tester.pump();
+      world.restoring!.complete();
+      await tester.pumpAndSettle();
+      expect(whose('Zoe'), findsOneWidget);
+    });
+
+    testWidgets('a tap where the app failed to open: it counts no more', (tester) async {
+      world.opensFail.add('failed');
+      await open(tester);
+      await taps(tester, (profile: 2));
+      await tap(tester, 'Try again');
+      expect(whose('Ada'), findsOneWidget);
+    });
+
+    testWidgets('a tap while an iPhone gives no key yet: kept until the records open', (tester) async {
+      world.unreadable = true;
+      await open(tester);
+      await taps(tester, (profile: 2));
+      expect(find.text('Medications'), findsNothing);
+      world.unreadable = false;
+      await appIs(AppLifecycleState.paused); // for a moment, so the lock stays open
+      await appIs(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      shows('Ben', 'Medications');
+    });
+
+    testWidgets('a tap with no records: it counts no more once there are some', (tester) async {
+      world.data = null;
+      world.keys = KeyNone();
+      await open(tester);
+      await taps(tester, (profile: 1));
+      await tester.enterText(find.byType(TextField), 'Zoe');
+      await tap(tester, 'Start');
+      expect(whose('Zoe'), findsOneWidget);
+    });
+
+    testWidgets('a page that closes itself as a tap closes it takes nothing else away', (tester) async {
+      await open(tester);
+      late BuildContext page;
+      unawaited(
+        RecordPage.open(
+          tester.element(find.byType(HomeScreen)),
+          profile: const Profile(1, 'Ada'),
+          title: 'A page of Ada',
+          body: (context) => Builder(
+            builder: (context) {
+              page = context;
+              return const Text('Saving…');
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      reminders.tap = (profile: 2);
+      reminders.tapped();
+      await tester.idle();
+      expect(page.mounted, isTrue); // closed, and still there until the next frame
+      OpenPages.close(page);
+      await tester.pumpAndSettle();
+      expect(find.text('A page of Ada'), findsNothing);
+      shows('Ben', 'Medications');
+    });
+
+    testWidgets("the phone's zone is another: the engine has it before it's asked, whichever way that's heard of", (
+      tester,
+    ) async {
+      await open(tester);
+      world.zone = 'Asia/Tokyo';
+      reminders.clock();
+      await tester.pumpAndSettle();
+      expect(world.remindersZones.last, 'Asia/Tokyo');
+      await appIs(AppLifecycleState.paused);
+      await tester.pumpAndSettle();
+      world.zone = 'Europe/London';
+      world.remindersZones.clear();
+      await appIs(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(world.remindersZones.toSet(), {'Europe/London'});
     });
 
     testWidgets('a backup that does not open: what is set stays', (tester) async {
@@ -1127,16 +1243,16 @@ void main() {
       expect(reminders.told, isEmpty);
     });
 
-    testWidgets('someone is no longer there: what has come for them goes too', (tester) async {
+    testWidgets('someone is no longer there: they are set again', (tester) async {
       await open(tester);
       world.data!.names.removeLast();
       world.data!.ids?.removeLast();
-      expect(reminders.told.any((it) => it.everyones), isFalse);
+      final before = reminders.told.length;
       world.tellAgain();
       world.openKey = null;
       world.tellAgain();
       await tester.pumpAndSettle();
-      expect(reminders.told.any((it) => it.everyones), isTrue);
+      expect(reminders.told.length, greaterThan(before));
     });
 
     testWidgets("the tap that opened the app: that person's Medications, with the records", (tester) async {
@@ -1183,6 +1299,31 @@ void main() {
       expect(whose('Ada'), findsOneWidget);
       world.data!.names.add('Cleo');
       await away(tester);
+      expect(whose('Ada'), findsOneWidget);
+    });
+
+    testWidgets('someone who is gone by the time what is not saved was asked about: the app stays', (tester) async {
+      await open(tester);
+      unawaited(
+        RecordPage.open(
+          tester.element(find.byType(HomeScreen)),
+          profile: const Profile(1, 'Ada'),
+          title: 'A page of Ada',
+          body: (_) => Builder(
+            builder: (context) =>
+                TextButton(onPressed: () => OpenPages.holdsUnsaved(context, 'it', true), child: const Text('Type')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, 'Type');
+      await taps(tester, (profile: 2));
+      expect(find.text('Leave'), findsOneWidget);
+      world.data!.names.removeLast();
+      world.openKey = null;
+      world.tellAgain();
+      await tester.pumpAndSettle();
+      await tap(tester, 'Leave');
       expect(whose('Ada'), findsOneWidget);
     });
 

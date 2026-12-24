@@ -288,3 +288,15 @@ to_picker() {
   until_so 60 "Android's file picker" in_sheet
 }
 ask_welcome() { says "Welcome to Sanguity" "I have a backup"; }
+
+# The save sheet, and what the Overview says over the button that leads to it
+anyone="Anyone with this file can read your records. Save it where only you can get to it."
+only_with="New backups open only with your password."
+save_button='resource-id="android:id/button1"[^>]*enabled="true"'
+# From Home: until Android's save sheet is in front. Where Home doesn't know who can open a new backup, the first tap only
+# makes it say so
+to_sheet() {
+  until_so 30 "Home to say who can open a new backup, before one is made" mentions "\"($anyone|$only_with)\""
+  press '"Make a backup"'
+  until_so 90 "Android's save sheet" mentions 'package="[^"]*documentsui"' "$save_button"
+}

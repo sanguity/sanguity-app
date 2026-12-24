@@ -56,25 +56,26 @@ void main() {
     Reminder after(String id, Duration time) =>
         Reminder(id, DateTime.now().toUtc().add(time), 'Sanguity: a dose is due for Zoë', 1);
     const far = Duration(days: 2);
-    // Android gives no leave without its question, which nobody would answer here. So none shows there
+    // Android gives no leave without its question, which nobody would answer here. So none shows there, and all wait
     if (Platform.isIOS) await reminders.ask(quietly: true);
-    await reminders.set([after('a', far), after('b', far)], everyones: true);
+    await reminders.set([after('a', far), after('b', far)]);
     expect(await reminders.counts(), (waiting: 2, shown: 0));
     await reminders.set([after('b', far), after('c', Duration(seconds: Platform.isIOS ? 8 : 0))]);
-    // An iPhone brings it by itself. On Android its alarm may take ten minutes, but one that's due comes as they're set
-    for (var wait = 60; (await reminders.counts()).waiting > 1 && wait > 0; wait--) {
+    for (var wait = 60; Platform.isIOS && (await reminders.counts()).waiting > 1 && wait > 0; wait--) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
-      if (Platform.isAndroid) await reminders.set([after('b', far)]);
     }
-    expect(await reminders.counts(), (waiting: 1, shown: Platform.isIOS ? 1 : 0));
+    final come = Platform.isIOS ? (waiting: 1, shown: 1) : (waiting: 2, shown: 0);
+    expect(await reminders.counts(), come);
     expect(await reminders.takeTap(), isNull);
-    // It has only just come, and stays; until its dose is logged
-    await reminders.set([after('b', far)]);
-    expect((await reminders.counts()).shown, Platform.isIOS ? 1 : 0);
-    await reminders.set([after('b', far)], of: {1});
+    // It stays while the engine says that it stands, or can't tell; until its dose is logged
+    await reminders.set([after('b', far)], due: {'c'});
+    expect(await reminders.counts(), come);
+    await reminders.set([after('b', far)], unsure: {1});
+    expect(await reminders.counts(), come);
+    await reminders.set([after('b', far)], unsure: {2});
     await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
     expect(await reminders.counts(), (waiting: 1, shown: 0));
-    await reminders.set(const [], everyones: true);
+    await reminders.set(const []);
     expect(await reminders.counts(), (waiting: 0, shown: 0));
   }, skip: installedAgain);
 }

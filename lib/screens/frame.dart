@@ -310,6 +310,12 @@ class OpenPages extends NavigatorObserver {
     pages._unsaved.putIfAbsent(route, () => _Unsaved(() => pages._ask(route), route)).holds(field, it);
   }
 
+  /// Closes the page or dialog [context] is in, if it's still the one on top. For whatever closes itself after a wait: the
+  /// app may have closed it meanwhile ([closeAll], [keepOnly]), and Navigator.pop would take away what was under it.
+  static void close(BuildContext context) {
+    if (context.mounted && (ModalRoute.of(context)?.isCurrent ?? false)) Navigator.pop(context);
+  }
+
   Future<void> _ask(Route<dynamic> route) async {
     final leaves = await showDialog<bool>(
       context: navigator!.context,

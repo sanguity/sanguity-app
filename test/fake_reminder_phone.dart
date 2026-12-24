@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:sanguity_app/reminders.dart';
 
-typedef Told = ({List<Reminder> all, bool everyones, Set<int> of});
+typedef Told = ({List<Reminder> all, Set<String> due, Set<int> unsure});
 
 /// The phone's side of the reminders, played by the test.
 class FakeReminderPhone implements ReminderPhone {
@@ -29,8 +29,8 @@ class FakeReminderPhone implements ReminderPhone {
   }
 
   @override
-  Future<void> set(List<Reminder> all, {bool everyones = false, Set<int> of = const {}}) async {
-    told.add((all: all, everyones: everyones, of: of));
+  Future<void> set(List<Reminder> all, {Set<String> due = const {}, Set<int> unsure = const {}}) async {
+    told.add((all: all, due: due, unsure: unsure));
     await takes?.future;
     if (fails) throw StateError('/data/user/0');
   }
@@ -62,7 +62,9 @@ Map<String, Object?> due(String id, String at, {String name = 'Ben', int? profil
   'said': 'Sanguity: a dose is due for $name',
   'profile': profile,
 };
-Map<String, Object?> answerOf(List<Object?> reminders, [List<Object?> notices = const []]) => {
-  'reminders': reminders,
-  'notices': notices,
-};
+Map<String, Object?> answerOf(
+  List<Object?> reminders, {
+  List<Object?> due = const [],
+  List<Object?> notices = const [],
+  List<Object?> unsure = const [],
+}) => {'reminders': reminders, 'due': due, 'notices': notices, 'unsure': unsure};

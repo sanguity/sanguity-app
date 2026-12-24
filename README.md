@@ -29,8 +29,8 @@ whose they are, and the five tabs. `uv run scripts/make_look.py` makes the icons
 
 `lib/reminders.dart` has the phone remind of a dose that's due, or of a backup, by itself and with the app closed. The engine
 says which and when; the phone's side is `PhoneReminders`, in Kotlin and in Swift. A reminder says whose dose it is and never
-which. Android brings one up to ten minutes late, or up to an hour late when the phone has lain unused for long: exact alarms
-would need a permission of their own.
+which. Android usually brings one within ten minutes of its time, and later while the phone lies still or saves battery: from
+Android 12 on, exact alarms would need a permission of their own. One more than 12 hours late isn't shown any more.
 
 It opens with the phone's own lock, and locks again after it was away for a while (`lib/lock/`).
 
@@ -71,6 +71,8 @@ bash scripts/fetch_engine.sh             # once, and when engine.txt changes
 uv run --no-project --python 3.14 --with-requirements python/requirements.txt python -m unittest discover -s python/tests
 ```
 
+`android/gradlew -p android :app:testDebugUnitTest` runs the Kotlin tests, once the Android app was built.
+
 To see the screens without a phone: `PICTURES=<folder> flutter test test/pictures.dart` puts a picture of each in the folder.
 
 Every pull request also builds both apps on GitHub and runs them on a simulated Android phone and a simulated iPhone
@@ -95,9 +97,10 @@ without Google Play. For another Android, 9 for example:
 own that Android runs inside the app (`scripts/reader_check/`), so the app has no way in for it. GitHub runs it on the app
 bundle too, installed in several packages as Google Play does. Both scripts run on another Android with the line above.
 
-`test_android_reminders.sh` waits for a real reminder with the app closed, looks at the locked phone, taps the reminder, and
-restarts the phone and updates the app without opening it. On the iPhone only the phone's own side is tried, in `phone_test.dart`:
-that a reminder comes at its moment, and that it's taken away. Tapping one there, and the question for leave, are for people.
+`test_android_reminders.sh` waits for a real reminder with the app closed, looks at the locked phone, taps the reminder, also
+with Android's save sheet open, puts the clock back, and restarts the phone and updates the app without opening it. On the
+iPhone only the phone's own side is tried, in `phone_test.dart`: that a reminder comes at its moment, and that it's taken away.
+Tapping one there, and the question for leave, are for people.
 
 On the iPhone nothing can tap the system's own screens, so two parts of the app are replaced there, in the tests' code only:
 the file sheets by a copy to and from the app's folder, and the lock's prompt by a yes. The lock itself is in the pictures the

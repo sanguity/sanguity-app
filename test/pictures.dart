@@ -77,7 +77,7 @@ void main() {
       200,
       answerOf(
         [due('a', '2099-01-01T08:00:00Z')],
-        ['Not every reminder for Ben could be worked out. Open Medications to check the schedule.'],
+        notices: ['Not every reminder for Ben could be worked out. Open Medications to check the schedule.'],
       ),
     );
     await tester.pumpAndSettle();

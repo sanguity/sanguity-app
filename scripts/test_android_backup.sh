@@ -15,8 +15,6 @@ name=Ben              # adb can't type an accent
 password=snorvik47quelbast83dromple   # words that no line of Android's own has
 secret=$(sed -E 's/[0-9]+/|/g' <<<"$password")
 home="Records kept on this phone"
-anyone="Anyone with this file can read your records. Save it where only you can get to it."
-only_with="New backups open only with your password."
 kept=/data/data/$app/files/sanguity          # the engine's folders
 key=/data/data/$app/no_backup/data-key       # the key to them, wrapped
 
@@ -50,14 +48,6 @@ remove_task() {
 }
 files() { adb shell "cd /sdcard/Download && stat -c '%s %n' * 2>/dev/null || true" | tr -d '\r'; }
 same_files() { [ "$(files)" = "$1" ]; }
-save_button='resource-id="android:id/button1"[^>]*enabled="true"'
-# From Home: until Android's save sheet is in front. Where Home doesn't know who can open a new backup, the first tap only
-# makes it say so
-to_sheet() {
-  until_so 30 "Home to say who can open a new backup, before one is made" mentions "\"($anyone|$only_with)\""
-  press '"Make a backup"'
-  until_so 90 "Android's save sheet" mentions 'package="[^"]*documentsui"' "$save_button"
-}
 # From the save sheet: Save, and what has to come of it. $file is the backup's name, and $today its day; $day is that as the
 # app says it: with the year once that's over, as when this runs on 31 December
 save_there() {

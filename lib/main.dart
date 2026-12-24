@@ -118,7 +118,7 @@ class _SanguityAppState extends State<SanguityApp> {
     // can only be picked once Python runs
     if (widget.newProcess) _deleteCopy();
     _opening.addListener(_closePages);
-    _reminders = Reminders(widget.reminders); // after the opening, as it says
+    _reminders = Reminders(widget.reminders);
     _opening
       ..addListener(_remind)
       ..begin();
@@ -126,29 +126,35 @@ class _SanguityAppState extends State<SanguityApp> {
     widget.lock.addListener(_openTapped);
   }
 
-  /// The reminders are the open records'. Where there are none they go; where they only can't be opened they stay.
+  /// The reminders are the open records'. Where there are none they go; where they only can't be opened they stay. A tap
+  /// waits for what's still to be decided, and an iPhone's key that can't be read yet; else it opens nothing any more, as
+  /// these may be other records by the time they open.
   void _remind() {
     switch (_opening.stage) {
       case Home():
         _reminders.opened(_opening.engine!);
-        unawaited(_openTapped());
       case Welcome():
         _reminders.closed();
         unawaited(_reminders.clear());
-        _reminders.dropTap();
-      case StillOpening():
+      case StillOpening() || NoKey() || KeyUnread() || CouldntOpen():
         _reminders.closed();
-      case NoKey() || KeyUnread() || CouldntOpen():
-        _reminders.closed();
-        _reminders.dropTap();
     }
+    unawaited(_openTapped());
   }
 
   /// A reminder was tapped: once the records are open and unlocked, the Medications of whose dose it is, or Backups. The
   /// number counts only if these records have it.
   Future<void> _openTapped() async {
     final tap = _reminders.tap;
-    if (tap == null || widget.lock.state != LockState.open || _opening.stage is! Home) return;
+    if (tap == null) return;
+    switch (_opening.stage) {
+      case Welcome() || NoKey() || CouldntOpen():
+        return _reminders.dropTap();
+      case StillOpening() || KeyUnread():
+        return;
+      case Home():
+        if (widget.lock.state != LockState.open) return;
+    }
     _reminders.dropTap();
     if (!_has(tap) || !await _pages.closeAll() || !mounted || !_has(tap)) return;
     if (tap.profile case final id?) {
@@ -176,7 +182,6 @@ class _SanguityAppState extends State<SanguityApp> {
     final there = {for (final profile in _people) profile.person};
     final lost =
         wereOpen && _pages.keepOnly(_areOpen ? _people : const [], before: before, whose: Frame.whose(before, _last));
-    if (_areOpen && before.any((profile) => !there.contains(profile.person))) _reminders.changed();
     if (!before.any((profile) => there.contains(profile.person))) {
       _last.forget();
       _place.startAfresh();

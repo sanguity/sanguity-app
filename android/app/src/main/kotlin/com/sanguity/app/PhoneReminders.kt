@@ -22,9 +22,12 @@ import org.json.JSONObject
  */
 data class Reminder(val id: String, val at: Long, val said: String, val profile: Long?, val shown: Long = 0)
 
-/** Whose reminders something was changed for: those whose moment has passed go too then. */
-class Changed(private val everyones: Boolean, private val of: Set<Long>) {
-    fun has(one: Reminder) = everyones || one.profile in of
+/**
+ * What the engine says of the reminders whose moment has come: the ids in [due] still stand, as a dose of that moment isn't
+ * logged. Of the profiles in [unsure] it can't tell, so theirs stay.
+ */
+class Still(private val due: Set<String>, private val unsure: Set<Long>) {
+    fun has(one: Reminder) = one.id in due || one.profile in unsure
 }
 
 /** What's kept, as text, and what becomes of it: the part that needs no phone. */
@@ -34,9 +37,6 @@ object ReminderList {
 
     /** One that came later than this isn't shown any more: by then it's another day's, and "due" is wrong. */
     private const val LATEST = 12 * 60 * 60_000L
-
-    /** So long a notification stays whatever the engine says, for its moment is over the second it comes. */
-    private const val FRESH = 15 * 60_000L
 
     fun write(all: List<Reminder>) = JSONArray(
         all.map {
@@ -67,23 +67,26 @@ object ReminderList {
     }
 
     /**
-     * What's kept once the engine has answered with [new]. It never has one whose moment has passed, so that says nothing
-     * of whether the dose was logged. One not shown yet stays, as Android may bring it late, and so does a notification
-     * that has only just come; unless something was changed.
+     * What's kept once the engine has answered with [new]. One that's still ahead and isn't in it goes. One whose moment has
+     * come stays as it was, brought or not, exactly while it [still] stands.
      */
-    fun next(old: List<Reminder>, new: List<Reminder>, changed: Changed, now: Long): List<Reminder> {
+    fun next(old: List<Reminder>, new: List<Reminder>, still: Still, now: Long): List<Reminder> {
         val before = old.associateBy { it.id }
         val fresh = new.take(MOST).map {
             val same = before[it.id]
             // It came while the engine was answering
-            if (same != null && same.at == it.at && it.at <= now) it.copy(shown = same.shown) else it
+            if (same != null && it.at <= now) it.copy(shown = same.shown) else it
         }
         val ids = fresh.map { it.id }.toSet()
-        val stay = old.filter {
-            it.id !in ids && it.at <= now && !changed.has(it) && if (it.shown == 0L) !tooLate(it, now) else now - it.shown in 0..FRESH
-        }
-        return stay.takeLast(MOST) + fresh
+        return old.filter { it.id !in ids && it.at <= now && !tooLate(it, now) && still.has(it) } + fresh
     }
+
+    /** By a clock that may have been put back: what was brought is to come again where its moment is ahead once more. */
+    fun byClock(all: List<Reminder>, now: Long) = all.map { if (it.at > now) it.copy(shown = 0) else it }
+
+    /** What was brought and stands, but isn't among those that [show]: Android takes them away at an update and a restart. */
+    fun lost(all: List<Reminder>, show: Set<String>, now: Long) =
+        all.filter { it.shown != 0L && it.at <= now && !tooLate(it, now) && it.id !in show }
 
     fun isDue(one: Reminder, now: Long) = one.shown == 0L && one.at <= now && !tooLate(one, now)
 
@@ -107,35 +110,60 @@ class PhoneReminders(private val context: Context) {
     private val notifications = context.getSystemService(NotificationManager::class.java)
 
     /** Takes the place of all that's set. */
-    fun set(new: List<Reminder>, changed: Changed) {
+    fun set(new: List<Reminder>, still: Still) {
         val old = read()
-        val all = ReminderList.next(old, new, changed, System.currentTimeMillis())
+        val all = ReminderList.next(old, new, still, System.currentTimeMillis())
         keep(all) // first: an alarm that has no line in the file shows nothing
         val ids = all.map { it.id }.toSet()
         old.filter { it.id !in ids }.forEach(::disarm)
-        // Not by the old file, which may have been damaged
-        notifications.activeNotifications.filter { it.id == NUMBER && it.tag !in ids }.forEach { notifications.cancel(it.tag, NUMBER) }
-        makeChannel()
+        tidy(all)
         arm(all)
         showDue()
     }
 
-    /** An alarm, or Android's word that it was started, that the app was updated, or that its clock or zone is another. */
-    fun woken(forgotten: Boolean) {
+    /**
+     * An alarm; or, with [forgotten], Android's word that the phone was started, that the app was updated, or that the clock or
+     * zone is another. [emptied]: it was one of the first two, which take the notifications away too.
+     */
+    fun woken(forgotten: Boolean, emptied: Boolean) {
+        val old = read()
+        val all = ReminderList.byClock(old, System.currentTimeMillis())
+        if (all != old) {
+            keep(all)
+            tidy(all)
+        }
+        if (forgotten) arm(all)
+        if (emptied && mayShow()) ReminderList.lost(all, inShade(), System.currentTimeMillis()).forEach { show(it, quietly = true) }
         showDue()
-        if (forgotten) arm(read())
     }
 
+    /** Without the person's leave nothing counts as brought: it comes once they've given it, if it isn't too late by then. */
     private fun showDue() {
         val all = read()
         val now = System.currentTimeMillis()
         val due = all.filter { ReminderList.isDue(it, now) }
-        if (due.isEmpty()) return
-        makeChannel()
-        due.forEach(::show)
-        keep(all.map { if (it in due) it.copy(shown = now) else it })
+        if (due.isEmpty() || !mayShow()) return
+        val there = inShade() // of a time when the phone was too full to note it
+        due.filter { it.id !in there }.forEach { show(it) }
         due.forEach(::disarm) // the other alarm: Android gives an app only so many in an hour
+        keep(all.map { if (it in due) it.copy(shown = now) else it })
     }
+
+    private fun mayShow(): Boolean {
+        makeChannel()
+        return allowed() == "yes"
+    }
+
+    private fun inShade() = notifications.activeNotifications.filter { it.id == NUMBER }.mapNotNull { it.tag }.toSet()
+
+    /** Takes away the notifications of what isn't kept any more, or is to come again. Not by the old file: it may be damaged. */
+    private fun tidy(all: List<Reminder>) {
+        val brought = all.filter { it.shown != 0L }.map { it.id }.toSet()
+        inShade().filter { it !in brought }.forEach { notifications.cancel(it, NUMBER) }
+    }
+
+    /** The notification with this [id] was swiped away: the person is done with it, so it doesn't come back. */
+    fun swiped(id: String) = keep(read().filter { it.id != id || it.shown == 0L })
 
     /** What the notification with this [id] was about, once; null if there's none. */
     fun tapped(id: String): Tap? {
@@ -146,12 +174,20 @@ class PhoneReminders(private val context: Context) {
     }
 
     /**
-     * Two alarms for each. Neither needs the person's leave, and neither is exact: the one comes within ten minutes, but not
-     * while the phone lies still and dark for long; the other comes then too, but up to an hour late.
+     * Android 12 and up: two alarms for each, neither exact, as that needs the person's leave there. The one comes within ten
+     * minutes, but not while the phone lies still and dark for long; the other comes then too, usually within the hour.
+     * Before it, that other one could come many hours late, so there it's exact, which needs no leave.
      */
-    private fun arm(all: List<Reminder>) = all.filter { it.shown == 0L }.forEach {
-        alarms.setWindow(AlarmManager.RTC_WAKEUP, it.at, WINDOW, alarm(it, "soon", 0)!!)
-        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, it.at, alarm(it, "idle", 0)!!)
+    private fun arm(all: List<Reminder>) {
+        val now = System.currentTimeMillis()
+        all.filter { it.at > now }.forEach {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, it.at, alarm(it, "idle", 0)!!)
+            } else {
+                alarms.setWindow(AlarmManager.RTC_WAKEUP, it.at, WINDOW, alarm(it, "soon", 0)!!)
+                alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, it.at, alarm(it, "idle", 0)!!)
+            }
+        }
     }
 
     private fun disarm(one: Reminder) = listOf("soon", "idle").forEach { which ->
@@ -167,8 +203,12 @@ class PhoneReminders(private val context: Context) {
         flags or PendingIntent.FLAG_IMMUTABLE,
     )
 
-    private fun show(one: Reminder) {
+    private fun show(one: Reminder, quietly: Boolean = false) {
+        // To the screen that's there, closing Android's file sheet over it. Else there would be a second one, and the engine
+        // answers only the newest
         val open = Intent(context, MainActivity::class.java).setAction(OPEN + one.id)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val swiped = Intent(context, ReminderReceiver::class.java).setAction(SWIPED + one.id)
         fun notification(said: String) = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.reminder)
             .setColor(context.getColor(R.color.launcher_ground))
@@ -180,9 +220,12 @@ class PhoneReminders(private val context: Context) {
             one.id, NUMBER,
             notification(one.said)
                 .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE))
+                .setDeleteIntent(PendingIntent.getBroadcast(context, 0, swiped, PendingIntent.FLAG_IMMUTABLE))
                 .setAutoCancel(true)
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setPublicVersion(notification(public).build())
+                // Only a group's first makes a sound then, and this one has none
+                .apply { if (quietly) setGroup("again").setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY) }
                 .build(),
         )
     }
@@ -199,7 +242,7 @@ class PhoneReminders(private val context: Context) {
         else -> "no"
     }
 
-    /** Before the question, as no answer to it may be heard. */
+    /** The person has answered the phone's question, whatever they said. */
     fun noteAsked() {
         askedFile.createNewFile()
     }
@@ -224,11 +267,14 @@ class PhoneReminders(private val context: Context) {
         /** What a tap opens the app with, before the reminder's id. Whose it is, only the file says: any app can open ours. */
         const val OPEN = "com.sanguity.app.OPEN."
         private const val DUE = "com.sanguity.app.DUE."
+
+        /** What a swipe tells our own receiver, before the reminder's id. */
+        const val SWIPED = "com.sanguity.app.SWIPED."
         private const val CHANNEL = "reminders"
         private const val NUMBER = 1
 
-        /** The shortest Android 12 and later take. Those before take any without asking for more. */
-        private val WINDOW = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 10 * 60_000L else 1L
+        /** The shortest Android 12 and up take. */
+        private const val WINDOW = 10 * 60_000L
 
         val thread = Executors.newSingleThreadExecutor()
 
@@ -252,9 +298,9 @@ class ReminderCalls(private val activity: MainActivity, private val channel: Met
                 "set" -> {
                     val new = call.argument<List<Map<String, Any?>>>("reminders")!!
                         .mapNotNull { ReminderList.sound(it["id"], it["at"], it["said"], it["profile"]) }
-                    val of = call.argument<List<Number>>("of")!!.map { it.toLong() }.toSet()
-                    val changed = Changed(call.argument("everyones")!!, of)
-                    aside(result) { reminders.set(new, changed); null }
+                    val unsure = call.argument<List<Number>>("unsure")!!.map { it.toLong() }.toSet()
+                    val still = Still(call.argument<List<String>>("due")!!.toSet(), unsure)
+                    aside(result) { reminders.set(new, still); null }
                 }
                 "allowed" -> aside(result) { reminders.allowed() }
                 "ask" -> activity.askToRemind { aside(result) { reminders.allowed() } }

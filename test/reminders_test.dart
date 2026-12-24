@@ -49,9 +49,15 @@ void main() {
   }
 
   test('the records open: the engine is asked, and the phone gets each as it is', () async {
-    await opens(answerOf([due('a', one), due('b', two, name: 'Ada', profile: 2), due('c', two, profile: null)]));
+    await opens(
+      answerOf(
+        [due('a', one), due('b', two, name: 'Ada', profile: 2), due('c', two, profile: null)],
+        due: ['z', 'y'],
+        unsure: [3],
+      ),
+    );
     expect(channel.sent.single.$1, containsPair('path', '/api/phone/reminders'));
-    final (:all, :everyones, :of) = phone.told.single;
+    final (:all, due: come, :unsure) = phone.told.single;
     expect(
       [for (final it in all) (it.id, it.at, it.said, it.profile)],
       [
@@ -60,18 +66,27 @@ void main() {
         ('c', DateTime.utc(2026, 12, 12, 13), 'Sanguity: a dose is due for Ben', null),
       ],
     );
-    expect([everyones, of], [false, <int>{}]);
+    expect(
+      [come, unsure],
+      [
+        {'z', 'y'},
+        {3},
+      ],
+    );
   });
 
   test('an answer with none takes them all away; an error, or one that is odd as a whole, touches nothing', () async {
-    await opens(answerOf([due('a', one)], ['Not every reminder for Ben could be worked out.']));
+    await opens(answerOf([due('a', one)], notices: ['Not every reminder for Ben could be worked out.']));
     expect(phone.last, ['a']);
     for (final (body, status) in <(Object?, int)>[
       ({'detail': brokeSaid}, 500),
       (null, 200),
       ([], 200),
       ({'reminders': <Object>[]}, 200),
-      ({'reminders': 'none', 'notices': <Object>[]}, 200),
+      ({...answerOf([]), 'reminders': 'none'}, 200),
+      ({...answerOf([]), 'due': null}, 200), // an engine from before there was one
+      (answerOf([], due: ['a', 3]), 200),
+      (answerOf([], unsure: ['1']), 200),
       (
         answerOf([
           {'id': 'a'},
@@ -108,11 +123,13 @@ void main() {
           {...due('long', one), 'said': '🌻' * 300},
           due('late', one),
         ],
-        ['Said.', 3],
+        due: ['z'],
+        notices: ['Said.', 3],
       ),
     );
     expect(phone.last, ['long', 'late']);
     expect(phone.told.single.all.first.said, '🌻' * 200);
+    expect(phone.told.single.due, {'z', 'past', 'now'}); // two came while the answer was on its way
     expect(reminders.notices, ['Said.']);
   });
 
@@ -144,50 +161,21 @@ void main() {
     phone.takes = Completer();
     await opens(answerOf([due('a', one)]));
     reminders
-      ..changed(profile: 1)
-      ..changed(profile: 2)
-      ..changed(profile: 2);
+      ..changed()
+      ..changed()
+      ..changed();
     await pumpEventQueue();
     expect([asked(), phone.told.length], [1, 1]);
     phone.takes!.complete();
     phone.takes = null;
     await answers(answerOf([]));
-    expect(
-      [asked(), phone.told.length, phone.told.last.of],
-      [
-        2,
-        2,
-        {1, 2},
-      ],
-    );
+    expect([asked(), phone.told.length], [2, 2]);
     reminders.changed(); // while the engine is still answering
     await pumpEventQueue();
-    reminders.changed(profile: 3);
+    reminders.changed();
     await answers(answerOf([]));
     await answers(answerOf([]));
-    expect([for (final it in phone.told.skip(2)) (it.everyones, it.of.join())], [(true, ''), (false, '3')]);
-  });
-
-  test('whose dose was logged is told until the phone has heard it', () async {
-    await opens(answerOf([due('a', one)]));
-    reminders.changed(profile: 1);
-    await answers({'detail': brokeSaid}, status: 500);
-    phone.fails = true;
-    phone.clock();
-    await answers(answerOf([]));
-    phone.fails = false;
-    phone.clock();
-    await answers(answerOf([]));
-    phone.clock();
-    await answers(answerOf([]));
-    expect(
-      [for (final it in phone.told.skip(1)) it.of],
-      [
-        {1},
-        {1},
-        <int>{},
-      ],
-    );
+    expect([asked(), phone.told.length], [4, 4]);
   });
 
   test('closed records: nothing is asked, what is set stays, and an answer still to come sets nothing', () async {
@@ -202,12 +190,12 @@ void main() {
   });
 
   test('other records: all goes at once, also while the engine never answers', () async {
-    await opens(answerOf([due('a', one)], ['Said.']));
+    await opens(answerOf([due('a', one)], notices: ['Said.']));
     reminders.changed();
     await pumpEventQueue();
     reminders.closed();
     await reminders.clear();
-    expect([phone.last, phone.told.last.everyones, reminders.notices], [isEmpty, true, isEmpty]);
+    expect([phone.told.last.all, phone.told.last.due, reminders.notices], [isEmpty, isEmpty, isEmpty]);
     // One that the phone didn't hear of comes before the next answer
     phone.fails = true;
     await reminders.clear();
@@ -216,6 +204,31 @@ void main() {
     reminders.opened(engine);
     await answers(answerOf([due('b', one)]));
     expect([for (final it in phone.told.skip(before)) it.all.length], [0, 1]);
+  });
+
+  test('other records: a tap on one of the old ones counts no more, whenever it is heard of', () async {
+    phone.tap = (profile: 1);
+    phone.tapped();
+    await pumpEventQueue();
+    expect(reminders.tap, (profile: 1));
+    phone.takes = Completer();
+    final cleared = reminders.clear();
+    expect(reminders.tap, isNull);
+    await pumpEventQueue();
+    phone.tap = (profile: 1); // before the phone has taken them away
+    phone.tapped();
+    await pumpEventQueue();
+    phone.tap = (profile: 1); // and the app hasn't heard of this one yet
+    phone.takes!.complete();
+    phone.takes = null;
+    await cleared;
+    phone.tapped();
+    await pumpEventQueue();
+    expect(reminders.tap, isNull);
+    phone.tap = (profile: 2); // one of the new ones
+    phone.tapped();
+    await pumpEventQueue();
+    expect(reminders.tap, (profile: 2));
   });
 
   testWidgets('a phone that never says it has set them: after 20 seconds the next occasion tries again', (
@@ -278,15 +291,16 @@ void main() {
           Reminder('a', DateTime.utc(2026, 12, 12, 1), 'Said.', 3),
           Reminder('b', DateTime.utc(2026, 12, 12, 1), 'Said.', null),
         ],
-        of: {3},
+        due: {'z'},
+        unsure: {3},
       );
       expect(calls.single.arguments, {
         'reminders': [
           {'id': 'a', 'at': 1797037200000, 'said': 'Said.', 'profile': 3},
           {'id': 'b', 'at': 1797037200000, 'said': 'Said.'},
         ],
-        'everyones': false,
-        'of': [3],
+        'due': ['z'],
+        'unsure': [3],
       });
     });
 

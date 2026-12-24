@@ -14,14 +14,21 @@ source scripts/android.sh
 file=reminders.sanguity
 zone=America/New_York
 
-# The alarms Android has for the app, and the reminders the app keeps that haven't come. Only ever counted
+# The alarms Android has for the app, and the reminders the app keeps. Only ever counted
 alarms() { adb shell dumpsys alarm | { grep -oE "Alarm\{[0-9a-f]+ type 0 .* $app\}" || true; } | cut -d' ' -f1 | sort -u | wc -l; }
-kept() { adb shell "su 0 cat /data/data/$app/no_backup/reminders.json" | { grep -oE '"shown":0\b' || true; } | wc -l; }
+reminders() {   # reminders <what's asked of each, in Python: the reminder is it, the phone's time now>
+  adb shell "su 0 cat /data/data/$app/no_backup/reminders.json" \
+    | python3 -I -c "import json, sys; now = int(sys.argv[1]) * 1000; print(sum(bool($1) for it in json.load(sys.stdin)))" \
+      "$(adb shell date +%s | tr -d '\r')" 2>/dev/null || echo 0
+}
+ahead() { reminders 'it["at"] > now and not it["shown"]'; }
+brought() { reminders 'it["shown"]'; }
 # Two alarms for each, and there are many
-all_set() { local now; now=$(kept); [ "$now" -ge 55 ] && [ "$(alarms)" = $((now * 2)) ]; }
+all_set() { local now; now=$(ahead); [ "$now" -ge 55 ] && [ "$(alarms)" = $((now * 2)) ]; }
 none_set() { [ "$(alarms)" = 0 ]; }
 # How many show. A tag is a reminder's; Android adds one of its own over several
-shown() { adb shell dumpsys notification --noredact | { grep -oE "NotificationRecord\(0x[0-9a-f]+: pkg=$app .*tag=[0-9a-f]{16}\b" || true; } | sort -u | wc -l; }
+records() { adb shell dumpsys notification --noredact | { grep -oE "NotificationRecord\(0x[0-9a-f]+: pkg=$app .*tag=[0-9a-f]{16}\b" || true; } | cut -d: -f1 | sort -u; }
+shown() { records | wc -l; }
 show() { [ "$(shown)" = "$1" ]; }
 clock_is() { adb shell su 0 date "@$(TZ=$zone date -d "$day $1" +%s)" >/dev/null; }
 has_part() { says && grep -qE "$1" "$screen"; }
@@ -29,6 +36,11 @@ has_part() { says && grep -qE "$1" "$screen"; }
 whose() {
   until_so 90 "the records of $1" has_part "(text|content-desc)=\"$1\\b"
   until_so 30 "$2 to be the chosen tab" has_part "(text|content-desc)=\"$2\\b[^>]* selected=\"true\""
+}
+how_late() {
+  local late; late=$(($(adb shell date +%s | tr -d '\r') - $(TZ=$zone date -d "$day $1" +%s)))
+  [ $late -ge 0 ] || fail "it came before $1"
+  echo "The reminder of $1 came within $late s of it" | tee -a "$summary"
 }
 close_app() {
   adb shell input keyevent KEYCODE_HOME
@@ -60,7 +72,7 @@ to_picker
 until_so 120 "$file to be picked" tap_file "$file"
 whose Ada Overview   # the first of them
 until_so 60 "two alarms for each reminder" all_set
-echo "Reminders set: $(kept)"
+echo "Reminders set: $(ahead)"
 adb shell pm grant $app android.permission.POST_NOTIFICATIONS
 close_app
 show 0 || fail "a reminder shows before its time"
@@ -68,9 +80,7 @@ ready_before=$(readies)
 
 step "The one of 8:00, with the app closed"
 until_so 900 "the reminder of 8:00" show 1
-late=$(($(adb shell date +%s | tr -d '\r') - $(TZ=$zone date -d "$day 08:00" +%s)))
-[ $late -ge 0 ] || fail "it came before 8:00"
-echo "The reminder of 8:00 came within $late s of it" | tee -a "$summary"
+how_late 08:00
 [ "$(readies)" = "$ready_before" ] || fail "the records were opened for it"
 
 step "On the locked phone"
@@ -106,6 +116,26 @@ whose Ben Meds
 picture tapped
 until_so 30 "it to be gone" show 0
 
+step "A tap while Android's save sheet is open"
+to_overview() { press '(text|content-desc)="Overview\b'; whose Ben Overview; }
+screens() { adb shell dumpsys activity activities | grep -oE "ActivityRecord\{[0-9a-f]+ u0 $app/[^ ]+" | sort -u | wc -l; }
+to_overview
+to_sheet
+ready_before=$(readies)
+clock_is 10:00:05
+until_so 120 "the reminder of 10:00" show 1
+adb shell cmd statusbar expand-notifications
+until_so 60 "the reminder, over the sheet" tap '"Sanguity: a dose is due for Ben"'
+in_again() { ! asks_pin || type_pin; has_part '(text|content-desc)="Ben\b'; }   # it may have been away for a minute
+until_so 90 "the app, without the sheet" in_again
+whose Ben Meds
+[ "$(screens)" = 1 ] || fail "the app has $(screens) screens, one over the other"
+[ "$(readies)" = "$ready_before" ] || fail "the app was opened a second time"
+to_overview   # and the engine answers this screen still: it makes a backup
+to_sheet
+adb shell input keyevent KEYCODE_BACK
+whose Ben Overview
+
 step "Another app can't choose what's opened"
 close_app
 adb shell am force-stop $app
@@ -122,9 +152,15 @@ sleep 5
 until_so 60 "the reminders to be set still" all_set
 in_zone $zone
 
+step "The clock put forward, and back"
+clock_is 12:00:05
+until_so 120 "the reminder of 12:00" show 1
+clock_is 10:30
+until_so 60 "it to be gone, as it's still to come" show 0
+until_so 60 "the reminders to be set again" all_set
+
 step "Restarted, and never opened"
 adb shell locksettings clear --old $pin
-clock_is 09:50
 kill "$logging" 2>/dev/null || true
 start_of() { adb shell su 0 cat /proc/sys/kernel/random/boot_id 2>/dev/null | tr -d '\r'; }
 first=$(start_of)
@@ -141,19 +177,33 @@ until_so 120 "the phone to be done starting" settled
 until_so 120 "the reminders to be set again" all_set
 show 0 || fail "a reminder shows before its time"
 ready_before=$(readies)
-clock_is 10:10:30
-until_so 120 "the reminder of 10:00" show 1
+day=$(date -d "$day + 1 day" +%Y-%m-%d)
+clock_is 09:59
+until_so 120 "the reminder of 8:00, which is late now" show 1
+until_so 900 "the reminder of 10:00" show 2
+how_late 10:00
 
 step "Updated, and never opened"
+before=$(records)
 limit=300 adb install -r "$apk"
+# Android takes them away with the old version
+back_again() { local now; now=$(records); [ "$(wc -l <<<"$now")" = 2 ] && ! grep -qxF "$before" <<<"$now"; }
+until_so 120 "both that were there to be shown again" back_again
 until_so 120 "the reminders to be set again" all_set
-before=$(shown)   # Android may take the other one away with the old version
-clock_is 12:10:30
-until_so 120 "the reminder of 12:00" show $((before + 1))
+clock_is 12:00:05
+until_so 120 "the reminder of 12:00" show 3
 [ "$(readies)" = "$ready_before" ] || fail "the records were opened for them"
 adb shell cmd statusbar expand-notifications
 sleep 2
 picture in-the-shade
+swiped() {
+  show 2 && return
+  find_part '"Sanguity: a dose is due for Ben"' && adb shell input swipe "$x" "$y" 1070 "$y" 150
+  sleep 2
+  show 2
+}
+until_so 60 "one to be swiped away" swiped
+[ "$(brought)" = 2 ] || fail "the one that was swiped away is kept, and would come back"
 
 step "The phone's log"
 no_crash
