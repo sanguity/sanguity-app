@@ -316,13 +316,13 @@ void main() {
     }
   });
 
-  test('both phones open the same one page, which nothing outside their own code names', () {
+  test('both phones report a fault at the same one page, and open no other but those about tests', () {
     for (final file in [
       'android/app/src/main/kotlin/com/sanguity/app/MainActivity.kt',
       'ios/Runner/AppDelegate.swift',
     ]) {
       final addresses = RegExp(r'https?://[^"]*').allMatches(File(file).readAsStringSync()).map((found) => found[0]);
-      expect(addresses, ['https://github.com/sanguity/sanguity-app/issues'], reason: file);
+      expect(addresses, unorderedEquals([testPages, 'https://github.com/sanguity/sanguity-app/issues']), reason: file);
     }
   });
 

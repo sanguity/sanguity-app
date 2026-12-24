@@ -131,6 +131,38 @@ void main() {
     }
   });
 
+  test("a page about a test opens in the phone's browser, and nothing else does, by the letters", () async {
+    answers(() => null);
+    const page = 'https://medlineplus.gov/lab-tests/a-test/?b=c';
+    await phone.openPage(page);
+    expect(
+      [asked.single.method, asked.single.arguments],
+      [
+        'openPage',
+        {'page': page},
+      ],
+    );
+    for (final other in [
+      'https://medlineplus.gov.evil.example/',
+      'https://medlineplus.gov@evil.example/',
+      r'https://medlineplus.gov\@evil.example/',
+      r'https:\\medlineplus.gov/',
+      'http://medlineplus.gov/',
+      'https://medlineplus.gov',
+      'https://medlineplus.gov:81/',
+      ' https://medlineplus.gov/',
+      'HTTPS://medlineplus.gov/',
+      'https://evil.example/https://medlineplus.gov/',
+      'intent://medlineplus.gov/#Intent;end',
+      '',
+    ]) {
+      await expectLater(phone.openPage(other), failsSaying(browserSaid), reason: other);
+    }
+    expect(asked, hasLength(1));
+    answers(broken);
+    await expectLater(phone.openPage(page), failsSaying(browserSaid));
+  });
+
   test("a failure has words for a person, never the phone's own", () async {
     answers(broken);
     await expectLater(phone.keepKeys([one]), failsSaying(keepSaid));

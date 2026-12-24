@@ -36,8 +36,9 @@ void main() {
     await tester.shownHome('Zoë 🌻');
     expect(find.text('Backup: none yet'), findsOneWidget);
     expect(asker.asked, 0); // there was no key
+    await tester.toBackups();
 
-    /// One tap, as the sheet is a copy here. Home [says] first who can open it: where it doesn't know, a tap only makes it
+    /// One tap, as the sheet is a copy here. The page [says] first who can open it: where it doesn't know, a tap only makes it
     /// say so.
     Future<void> makes(String file, {required String says}) async {
       backupFile = file;

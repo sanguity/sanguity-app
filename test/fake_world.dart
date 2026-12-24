@@ -5,9 +5,15 @@ import 'dart:typed_data';
 import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/phone/phone.dart';
 
+import 'fake_adding.dart';
 import 'fake_backups.dart';
 import 'fake_channel.dart';
+import 'fake_documents.dart';
+import 'fake_labs.dart';
+import 'fake_meds.dart' hide answered;
+import 'fake_meds.dart' as meds_book show answered;
 import 'fake_phone.dart';
+import 'fake_records.dart';
 
 const needsSaid = 'This backup has a password.';
 const wrongSaid = "That password doesn't open this backup. Capital letters and spaces count.";
@@ -69,8 +75,36 @@ class World extends FakePhone with FakeBackups {
   /// The time zones the phone and Python have.
   String zone = 'America/New_York', pythonsZone = 'America/New_York';
 
+  /// What the engine says of the reminders, and how often it was asked. (Not in [log], as it's asked beside everything.)
+  (int, Object?) reminders = (
+    200,
+    const {'reminders': <Object>[], 'due': <Object>[], 'notices': <Object>[], 'unsure': <Object>[]},
+  );
+  int get remindersAsked => remindersZones.length;
+
+  /// The time zone Python had, each time it was asked.
+  final remindersZones = <String>[];
+
   /// More files than the profiles', so the engine says there may be records.
   bool leftovers = false;
+
+  /// The engine's Labs.
+  FakeLabs? labs;
+
+  /// The engine's Timeline, records and corrections.
+  FakeRecords? records;
+
+  /// The engine's Medications.
+  FakeMeds? meds;
+
+  /// The engine's Documents.
+  FakeDocuments? documents;
+
+  /// How often the pages kept were to go.
+  int forgets = 0;
+
+  /// The engine's imports.
+  FakeAdding? imports;
 
   int channels = 0;
   String? openKey; // while the engine is open, the first key it was opened with
@@ -154,8 +188,19 @@ class World extends FakePhone with FakeBackups {
     return incoming = picks;
   }
 
-  Future<(int, Object?)> _answer(_WorldChannel screen, String method, String path, Object? asked) async {
+  Future<(int, Object?)> _answer(
+    _WorldChannel screen,
+    String method,
+    String path,
+    Object? asked,
+    Map<String, Object?> head,
+  ) async {
     final post = method == 'POST';
+    if (path == '/host/forget') return (200, {'forgets': ++forgets}); // at any time, beside whatever goes on
+    if (path == '/api/phone/reminders') {
+      remindersZones.add(pythonsZone);
+      return openKey == null ? (500, {'detail': brokeSaid}) : reminders;
+    }
     await step('$path${post ? '' : '?'}');
     switch (path) {
       case '/host/open':
@@ -172,6 +217,16 @@ class World extends FakePhone with FakeBackups {
     if (openKey == null) return (500, {'detail': brokeSaid});
     const backup = '/api/phone/backup';
     if (path.startsWith(backup)) return answerBackup('$method ${path.substring(backup.length)}', asked);
+    if (FakeAdding.has(path)) return (imports ??= FakeAdding()).answer(head, asked);
+    if (documents case final documents? when documents.has(path, alone: records == null)) {
+      return documents.answer(head, asked);
+    }
+    if (labs case final labs? when labs.has(path)) return labs.answer(head, asked);
+    if (records case final records? when records.has(path)) return records.answer(head, asked);
+    if (meds case final meds? when path.contains('/phone/') || path.endsWith('/news/seen')) {
+      return meds.answer(head, asked);
+    }
+    if (path.endsWith('/phone/overview')) return (200, meds_book.answered('none.overview'));
     if (post) {
       if (noProfile case final no?) {
         noProfile = null;
@@ -181,6 +236,7 @@ class World extends FakePhone with FakeBackups {
       if (name.isEmpty) return (400, {'detail': 'Profile names are 1 to 80 characters.'});
       data!.names.add(name);
       await step('profile');
+      return (201, {'id': data!.ids?.last ?? data!.names.length});
     }
     if (noNames || noNamesOnce) {
       noNamesOnce = false;
@@ -278,7 +334,10 @@ class _WorldChannel extends FakeChannel {
       return say({'event': 'zone', 'zone': world.pythonsZone});
     }
     final asked = body.isEmpty ? null : jsonDecode(utf8.decode(body));
-    final (status, said) = await world._answer(this, head['method'] as String, head['path'] as String, asked);
-    if (!closed) answer(head['id'], status, said);
+    final (status, said) = await world._answer(this, head['method'] as String, head['path'] as String, asked, head);
+    if (closed) return;
+    said is Uint8List
+        ? say({'id': head['id'], 'status': status, 'type': 'image/png'}, said)
+        : answer(head['id'], status, said);
   }
 }

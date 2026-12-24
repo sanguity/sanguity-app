@@ -4,22 +4,25 @@ import UIKit
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let keyQueue = DispatchQueue(label: "com.sanguity.app.key", qos: .userInitiated)
+  private let reminders = PhoneReminders()
 
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    reminders.begin()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
-    let channel = FlutterMethodChannel(
-      name: "sanguity/phone", binaryMessenger: engineBridge.applicationRegistrar.messenger())
+    let messenger = engineBridge.applicationRegistrar.messenger()
+    let channel = FlutterMethodChannel(name: "sanguity/phone", binaryMessenger: messenger)
     channel.setMethodCallHandler { [weak self, files = PhoneFiles(), adding = PhoneAdding()] call, answer in
       self?.phone(call, files, adding, answer)
     }
     SentFiles.shared.heard = { channel.invokeMethod("sent", arguments: nil) }
+    reminders.listen(on: FlutterMethodChannel(name: "sanguity/reminders", binaryMessenger: messenger))
   }
 
   /// The phone's side of lib/phone/phone.dart. The files are the engine's own: a sheet that went with an older engine's
@@ -48,6 +51,11 @@ import UIKit
     case "pickFile":
       guard let to = about["to"] else { return answer(failed) }
       files.pick(to, answer: answer)
+    case "openPage":  // in the phone's browser. testPages in lib/phone/phone.dart says why it's by the letters
+      guard let page = about["page"], page.hasPrefix("https://medlineplus.gov/"), let address = URL(string: page) else {
+        return answer(failed)
+      }
+      UIApplication.shared.open(address) { opened in answer(opened ? nil : failed) }
     case "pickToAdd", "takeSent":
       guard let most = (call.arguments as? [String: NSNumber])?["most"]?.int64Value else { return answer(failed) }
       call.method == "pickToAdd" ? adding.pick(most, answer: answer) : adding.takeSent(most, answer: answer)
@@ -61,7 +69,7 @@ import UIKit
     case "about":
       let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
       answer(["version": version, "phone": phoneKind()])
-    case "openIssues":  // in the phone's browser. The app can open this one page, and Dart can't name another
+    case "openIssues":  // in the phone's browser: this one page, and Dart can't name another
       UIApplication.shared.open(URL(string: "https://github.com/sanguity/sanguity-app/issues")!) { opened in
         answer(opened ? nil : failed)
       }

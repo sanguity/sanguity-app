@@ -18,17 +18,66 @@ begin
 
 # shellcheck source=scripts/env.sh
 source scripts/env.sh
-# in_the_app <test>: one test in integration_test/, in a build of its own, on a phone without the app
+# in_the_app <test> <flutter's options...>: one test in integration_test/, in a build of its own, on a phone without the app,
+# or, where $again is set, with the app and its data as they are. What flutter says goes to out/, under the test's name
 in_the_app() {
-  local said=$out/$1.txt
-  echo "== integration_test/$1.dart"
-  adb uninstall $app >/dev/null 2>&1 || true
-  timeout 1500 flutter test "integration_test/$1.dart" --reporter expanded | tee "$said" \
-    || fail "integration_test/$1.dart failed, or took over 25 minutes"
-  grep -q 'All tests passed!' "$said" || fail "integration_test/$1.dart didn't run"
+  local test=$1 said=$out/$1${again:+-again}.txt; shift
+  echo "== integration_test/$test.dart $*"
+  [ -n "${again:-}" ] || adb uninstall $app >/dev/null 2>&1 || true
+  timeout 1500 flutter test "integration_test/$test.dart" --reporter expanded "$@" | tee "$said" | pictures_of \
+    || fail "integration_test/$test.dart failed, or took over 25 minutes"
+  grep -q 'All tests passed!' "$said" || fail "integration_test/$test.dart didn't run"
+}
+# What a test says, and a picture of the screen where it asks for one
+pictures_of() {
+  local line
+  while IFS= read -r line; do
+    printf '%s\n' "$line"
+    if [[ $line =~ Picture:\ ([a-z-]+) ]]; then adb exec-out screencap -p < /dev/null > "$out/${BASH_REMATCH[1]}.png" || true; fi
+  done
 }
 in_the_app phone_test
 in_the_app first_opening_test
+in_the_app reminders_test
+stopped_and_again() {   # <test> <what the log may not have>: once, and after the app was stopped
+  local said
+  in_the_app $1 --no-uninstall
+  adb shell am force-stop $app
+  until_so 30 "the process to stop" gone
+  again=yes in_the_app $1 --no-uninstall --dart-define=OPENED_AGAIN=true
+  for said in "$log" $out/$1*.txt; do
+    lacks "$said" -iE "$2" || fail "a name or a search was logged: $said"
+  done
+}
+stopped_and_again timeline_test 'avery|quorvane'
+stopped_and_again medications_test 'fictionamide'
+in_the_app labs_test
+in_the_app overview_test
+for said in "$log" $out/{labs,overview}_test.txt; do
+  lacks "$said" -iE 'hemoglobin|metformin|lisinopril' || fail "a lab's or a medication's name was logged: $said"
+done
+in_the_app documents_test
+for said in "$log" $out/documents_test.txt; do
+  lacks "$said" -iE 'quorvane|iron tablets' || fail "a document's name, its words or a search was logged: $said"
+done
+stopped_and_again adding_test 'quorvelin|zoë|biopsy'
+[ -f build/samples/expected.json ] || fail "the files to add aren't there: run scripts/samples.py first"
+in_zone America/St_Johns   # scripts/samples.py's: the reader has the phone's
+adb shell rm -rf /data/local/tmp/samples
+adb push build/samples /data/local/tmp/samples >/dev/null
+adb shell chmod -R a+rX /data/local/tmp/samples
+# The most memory each of the readers had, as long as it's there to be asked
+# shellcheck disable=SC2033   # the program adb, not android.sh's: it has a limit of its own here
+(exec timeout 1600 adb shell su 0 sh) > $out/reader-memory.txt 2>/dev/null <<'SH' & measuring=$!
+while sleep 0.2; do for p in $(pgrep -f com.sanguity.app:reader); do echo "$p $(grep VmHWM /proc/$p/status)"; done; done
+SH
+in_the_app add_test --dart-define=SAMPLES=/data/local/tmp/samples
+kill $measuring 2>/dev/null || true
+most=$(awk '$3 > most {most = $3} END {print int(most / 1024)}' $out/reader-memory.txt)
+[ "$most" -gt 0 ] || fail "no reader's process was seen, so what read the files?"
+{ echo; echo "Files added, Android:"; echo; grep -oE 'Added: .*' $out/add_test.txt | sed 's/^Added: /- /' | tr -d '\r'
+  echo "- The most memory a reader's process had: $most MB"; echo; } | tee -a "$summary"
+lacks "$log" -iE 'ada test|hemoglobin' || fail "the phone's log has something of a person's file"
 
 echo "== The release app"
 adb uninstall $app >/dev/null 2>&1 || true   # the test's build is another app to Android: another key
@@ -48,7 +97,7 @@ until_so 30 "the name in the field" says "$name"
 until_so 30 "the Start button" tap '"Start"'
 until_so 90 "\"sanguity: ready\" (Start)" more_readies_than "$opened"
 opened=$((opened + 1))
-on_screen "the profile is made" "Records kept on this phone" "$name"
+on_screen "the profile is made" "There are no records here yet" "$name"
 pid=$(process)
 
 # Bold text is turned on or off while the app is behind: Android then closes the app's screen and makes it anew when it's
@@ -61,7 +110,7 @@ if [ "$sdk" -ge 31 ]; then   # bold text is Android 12's
   adb shell settings put secure font_weight_adjustment "$([ "$bold" = 300 ] && echo 0 || echo 300)"
   sleep 3
   tap_icon
-  opening "Android had closed the screen, not the process" "Records kept on this phone" "$name"
+  opening "Android had closed the screen, not the process" "There are no records here yet" "$name"
   same_process "after Android closed the screen"
 fi
 
@@ -72,12 +121,12 @@ sleep 3
 if adb shell dumpsys activity activities | grep "ActivityRecord{.* $app/" >/dev/null; then
   echo "Back: Android $(adb shell getprop ro.build.version.release | tr -d '\r') hid the screen"
   tap_icon
-  on_screen "after Back" "Records kept on this phone" "$name"
+  on_screen "after Back" "There are no records here yet" "$name"
   [ "$(readies)" = "$opened" ] || fail "the screen was only hidden, and yet it opened the engine again"
 else
   echo "Back: Android $(adb shell getprop ro.build.version.release | tr -d '\r') closed the screen"
   tap_icon
-  opening "after Back" "Records kept on this phone" "$name"
+  opening "after Back" "There are no records here yet" "$name"
 fi
 in_front || fail "the app isn't in front after Back"
 same_process "after Back"
@@ -85,7 +134,7 @@ same_process "after Back"
 adb shell am force-stop $app
 until_so 30 "the process to stop" gone
 tap_icon
-opening "after the app was stopped" "Records kept on this phone" "$name"
+opening "after the app was stopped" "There are no records here yet" "$name"
 [ "$(process)" != "$pid" ] || fail "the process wasn't stopped"
 
 echo "== Other time zones"
@@ -97,7 +146,7 @@ send() { adb shell am start -f 0x18000000 -n com.sanguity.sender/.Sender --es ho
 # The engine's day, by the name it gives a backup: all it says of it for now
 offers() {
   says "Sanguity-backup-$1.sanguity" && return
-  tap '"Make a backup"' || true
+  tap '"Make a backup"' || tap '"Backups"' || tap "$more_tab" || true
   return 1
 }
 adb shell settings put global auto_time 0
@@ -112,7 +161,7 @@ off=$(($(adb shell date +%s | tr -d '\r') - late))
 adb shell am force-stop $app
 until_so 30 "the process to stop" gone
 tap_icon
-opening "at 23:30 in New York, when it's tomorrow in UTC" "Records kept on this phone" "$name"
+opening "at 23:30 in New York, when it's tomorrow in UTC" "There are no records here yet" "$name"
 until_so 90 "a backup of the evening, $evening" offers "$evening"
 adb exec-out screencap -p > $out/day-evening.png
 pid=$(process)
@@ -120,12 +169,12 @@ pid=$(process)
 # still open
 back_in() {
   adb shell input keyevent KEYCODE_BACK   # from Android's save sheet
-  on_screen "back from the save sheet" "Records kept on this phone" "$name"
+  on_screen "back from the save sheet" "Backups" "Make a backup"
   adb shell input keyevent KEYCODE_HOME
   until_so 30 "the app to go behind" behind
   in_zone "$1"
   "${@:3}"
-  on_screen "back, in $1" "Records kept on this phone" "$name"
+  on_screen "back, in $1" "Backups" "Make a backup"
   until_so 90 "a backup of $2, the day in $1" offers "$2"
   adb exec-out screencap -p > "$out/day-${1#*/}.png"
   same_process "back, in $1"
@@ -133,18 +182,29 @@ back_in() {
 }
 back_in Asia/Tokyo "$next" tap_icon
 back_in America/New_York "$evening" tap_icon
+# asks_whose: the app asks whose records the files are that were sent, before anything else
+asks_whose() { mentions 'Sent by another app:'; }
+# ... and takes an answer: a tap just as it comes is taken for one that was meant for what was there before
+takes_answer() { sleep 2; }
+turn_down() { tap 'Don.{1,6}t add"'; }
+send_and_turn_down() {
+  send one
+  until_so 60 "the question whose records these are" asks_whose
+  takes_answer
+  until_so 30 "\"Don't add\"" turn_down
+}
 # Another app brings it back too: with a file, and by starting the app's screen itself, where the first one is shown
-back_in Asia/Tokyo "$next" send one
+back_in Asia/Tokyo "$next" send_and_turn_down
 back_in America/New_York "$evening" send inside
 adb shell input keyevent KEYCODE_BACK
 lacks "$log" "time zone isn't known" || fail "Python doesn't know the phone's time zone"
 
 echo "== Files from another app"
 tmp=/data/data/$app/files/sanguity/tmp
-home="Records kept on this phone"
+home="There are no records here yet"   # the Overview, of records with nothing in them
 begun() { ! gone; }
 stopped() { adb shell am force-stop $app; until_so 30 "the process to stop" gone; }
-# The lots that were copied: a folder each. The app holds one until it's taken, which no screen does yet
+# The lots that were copied: a folder each. The app holds one until the question whose it is has its answer
 lots() { adb shell "su 0 ls $tmp" | tr -d '\r' | grep '^adding' | grep -v '\.part$' || true; }
 one_lot() { [ "$(lots | wc -l)" = 1 ]; }
 no_lot() { local it; it=$(lots); [ -z "$it" ] || fail "$1: $it"; }
@@ -169,10 +229,19 @@ leave() { adb shell dumpsys activity permissions | grep -F 'content://com.sangui
 no_leave() { local now; now=$(adb shell dumpsys activity permissions) && ! grep -qF 'content://com.sanguity.sender' <<<"$now"; }
 # Something sent meanwhile can have taken Android's prompt away
 asks_or_unlock() { asks_pin || { tap '"Unlock"' || true; return 1; }; }
-home_again() {
+unlock() {
   until_so 60 "Android to ask for the PIN, or Unlock" asks_or_unlock
   type_pin
+}
+home_again() {
+  unlock
   until_so 90 "$home" says "$home" "$name"
+}
+# With files that were sent, the question whose they are is over the records
+question_again() {
+  unlock
+  until_so 90 "the question whose records these are" asks_whose
+  mentions Quorvelin || fail "the question doesn't name the file"
 }
 until_so 120 "a PIN, without Android's own lock screen" has_pin
 
@@ -181,7 +250,7 @@ for how in one two view; do
   send $how
   locked_with_it
   leave || fail "the app has no leave of its own to read the file ($how)"
-  home_again
+  question_again
   until_so 60 "the lot to be copied ($how)" one_lot
   until_so 30 "the leave to read it to be given back ($how)" no_leave
   if [ $how = two ]; then holds 1 2; else holds 1; fi
@@ -235,7 +304,8 @@ for how in inside leaves extras; do
   echo "Started by another app while it was closed ($how): in a task of its own, and the icon opens it"
 done
 
-# Closed at the lock, with a file that waits: Android 9 to 11 ends the screen, and the leave to read the file goes with it
+# Closed at the lock, with a file that waits. Android 9 to 11 always ends the screen at Back, and later ones do if a share
+# opened it, not the icon: the file goes then, and the leave to read it. The next opening says so, and takes the next file
 leave_app() { in_front || asks_pin || return 0; adb shell input keyevent KEYCODE_BACK; sleep 2; return 1; }
 stopped
 send one
@@ -244,16 +314,29 @@ until_so 60 "the app to be left" leave_app
 sleep 3
 if [ "$(screens)" = 0 ]; then
   until_so 30 "the leave to read the file to be given back, as the screen is closed" no_leave
-  echo "Closed with a file that waits: the leave to read it is given back"
+  pid=$(process)
+  [ -n "$pid" ] || fail "Android ended the process too, so nothing can be said of the file"
+  tap_icon
+  unlock
+  until_so 90 "the app to say that the file is gone" mentions "Some files that were sent to Sanguity weren.{1,6}t kept. Send them again."
+  until_so 30 "OK" tap '"OK"'
+  until_so 60 "$home" says "$home" "$name"
+  no_lot "the file that was dropped is there all the same"
+  same_process "opened again after a file was dropped"
+  send one
+  until_so 60 "the question about the file that was sent again" asks_whose
+  until_so 60 "it to be copied" one_lot
+  holds 1
+  echo "Closed with a file that waits: the leave to read it is given back, the next opening says that it's gone, and it can be sent again"
 else
   leave || fail "the file still waits, and the leave to read it is gone"
 fi
 
-# Android makes the screen anew: the lot goes, as nothing took it, and the file isn't sent another time
+# Android makes the screen anew: the lot goes, as nobody answered, and the file isn't sent another time
 if [ "$sdk" -ge 31 ]; then   # as above
   stopped
   send one
-  home_again
+  question_again
   until_so 60 "the lot to be copied" one_lot
   opened=$(readies)
   adb shell input keyevent KEYCODE_HOME
@@ -284,7 +367,7 @@ if gone; then   # Android 9 and 10 still show the ended app's prompt. It opens n
   until_so 30 "the app to begin" begun
 fi
 locked_with_it
-home_again
+question_again
 until_so 60 "the lot to be copied, after the app was ended" one_lot
 holds 1
 
@@ -300,9 +383,12 @@ from_recents() {
 }
 stopped
 send one
-home_again
+question_again
 until_so 60 "the lot to be copied" one_lot
 adb shell am force-stop com.sanguity.sender   # or Back would show it, and it would be the first of the recent apps
+adb shell input keyevent KEYCODE_BACK
+until_so 30 "a line that leads back to the question" mentions 'Sent to Sanguity: '
+one_lot || fail "the files went with the question"
 adb shell input keyevent KEYCODE_BACK
 until_so 30 "the app to go behind" behind
 adb shell input keyevent KEYCODE_HOME
@@ -315,25 +401,56 @@ home_again
 sleep 10
 no_lot "opened from the recent apps, it was sent the file again"
 
-# What must be refused, and not end the app. The app says so once a screen takes that, and until then nothing after it is
-# copied: so a good file, sent next, is copied only if the first one never came
-refused() {
+# What must be refused, and not end the app: the app says why, and then takes a good file, sent next
+refused() {   # <what> <a pattern of what the app says>
   locked_with_it
   send one
-  home_again
-  sleep 10
-  no_lot "it wasn't refused ($1), or never came"
+  unlock
+  until_so 60 "the app to say why it wasn't taken ($1)" mentions "$2"
+  until_so 30 "OK" tap '"OK"'
+  until_so 60 "the question about the good file" asks_whose
+  until_so 60 "the good file to be copied" one_lot
+  holds 1
   echo "Refused: $1"
 }
-for how in words own; do
-  stopped
-  send $how
-  refused $how
-done
+stopped
+send words
+refused words "What was sent to Sanguity has no file in it"
+stopped
+send own
+refused own "Sanguity couldn.{1,6}t copy that"
 stopped
 there /data/data/$app/no_backup/data-key || fail "the key isn't where it's looked for"
 adb shell am start -a android.intent.action.VIEW -t application/json -d "file:///data/data/$app/no_backup/data-key" -n $app/.SentActivity
-refused "a file of the app's own, by its path"
+refused "a file of the app's own, by its path" "Sanguity couldn.{1,6}t copy that|has no file in it"
+
+echo "== Files from another app, for one of two people"
+stopped
+send labs
+question_again
+takes_answer
+until_so 30 "someone new" tap '"For someone new"'
+until_so 30 "the name's field" tap 'class="android.widget.EditText"'
+adb shell input text Ada
+until_so 30 "the name in the field" says "Ada"
+until_so 30 "the Add button" tap '"Add"'
+until_so 120 "what's in the file" mentions '1 new record' 'Ferritin' 'Ada'
+adb exec-out screencap -p > $out/sent-review.png
+no_lot "the files are on the phone still, once the engine has them"
+sleep 2   # until then a tap is taken for one that was meant for what was there before
+until_so 30 "\"Don't add\"" turn_down
+until_so 30 "the question before it's thrown away" tap '"Throw away"'
+until_so 30 "Ada's records" mentions "\"$home\"" '"Ada, Choose whose records to see'   # with two people the name is a button
+send labs   # each lot is asked about, and nobody is chosen beforehand
+until_so 60 "the question, with two people" mentions 'Whose records are these' "$name" Ada 'Someone new'
+takes_answer
+adb exec-out screencap -p > $out/sent-whose.png
+until_so 30 "$name" tap "\"$name\""
+until_so 120 "what's in the file" mentions '1 new record' 'Ferritin' "$name"
+sleep 2
+until_so 30 "the button that adds it" tap '"Add 1 record"'
+until_so 60 "that it was added" mentions '1 record added'
+adb exec-out screencap -p > $out/sent-added.png
 
 lacks <(grep -aE " flutter *: |sanguity\.app" "$log") -i quorvelin || fail "the app logged the file's name"
 adb uninstall com.sanguity.sender

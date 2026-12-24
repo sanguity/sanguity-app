@@ -1,8 +1,8 @@
 """Run inside the app, in the engine's own Python (ReaderCheck.java): asks for walled-off readers as the engine does, and leaves
 in `said` a line for each check. The records are there: scripts/test_android_reader.sh made a profile first."""
-import json, os, platform, select, socket, struct, sys, tempfile, time
+import asyncio, json, os, platform, select, socket, struct, sys, tempfile, time
 
-import reader_start
+import reader_hello
 from phone_host import android_reader
 
 HOME = os.path.join(os.environ["SANGUITY_APP_HOME"], "sanguity")
@@ -74,7 +74,7 @@ def hanging():
 
 def test_hello():
     said, first, took = hello()
-    here = reader_start.importers()
+    here = reader_hello.importers()
     assert not here["missing"] and len(here["formats"]) > 10, f"the app itself has {here}"
     assert {k: said[k] for k in here} == here, f"the reader has {said}"
     assert said["python"] == platform.python_version(), said["python"]
@@ -83,7 +83,7 @@ def test_hello():
 
 def test_time_zone():
     """scripts/test_android_reader.sh took the phone somewhere that isn't at UTC, in winter or in summer."""
-    said, here = hello()[0], reader_start.local_time()
+    said, here = hello()[0], reader_hello.local_time()
     assert here["tz"] and 0 not in here["ahead"], f"the app itself has {here}, so this says nothing"
     assert {k: said[k] for k in here} == here, f"the reader has {said['tz']}, {said['ahead']}, and the app {here}"
     return f"{said['tz']}, {said['ahead'][0]} hours from UTC in January and {said['ahead'][1]} in July, as in the app"
@@ -144,11 +144,11 @@ def test_wall():
     with socket.socket(socket.AF_UNIX) as listening:
         listening.bind("\0" + local)
         listening.listen()
-        here = reader_start.tries(mine)   # outside the wall the same tries get through, so they can
+        here = reader_hello.tries(mine)   # outside the wall the same tries get through, so they can
         inside = hello(tries={k: mine.get(k, []) + others.get(k, []) for k in {**mine, **others}} | {"service": mine["service"] + ["activity"]})[0]["tries"]
     # One that's open to it, asked for in the same way: so the key store's refusal is no broken question
     assert inside.pop("service: activity") == "yes", "it couldn't ask for any service, so its tries say nothing"
-    net = reader_start.tries(others)
+    net = reader_hello.tries(others)
     lines.extend(f"     {what}: walled off {got}, the app itself {(here | net).get(what)}" for what, got in sorted(inside.items()))
     assert set(here.values()) == {"yes"}, "the app itself couldn't do what it may, so the wall isn't what refused it"
     assert len(inside) == len(here) + len(net) + 1 and "yes" not in inside.values(), "the wall let something through"
@@ -224,6 +224,39 @@ def test_killed():
     return "the pipe ended, and the next one started"
 
 
+def test_a_file_is_added():
+    """The whole way, as a screen asks for it: what a person picked is read behind the wall, reviewed and saved."""
+    from phone_host.inside import Inside
+    from server import main, sandbox
+    assert sandbox.reader is android_reader.start, "the engine has another reader than the walled-off one"
+    engine = Inside(main.app)
+
+    def ask(method, path, body=None):
+        status, _, said = asyncio.run(engine.ask(method, path, body=b"" if body is None else json.dumps(body).encode()))
+        assert status < 300, f"{path} answered {status}"
+        return json.loads(said)
+
+    pid, began = ask("POST", "/api/profiles", {"name": "Ada Test"})["id"], time.monotonic()
+    folder = os.path.join(HOME, "tmp", "adding")
+    os.mkdir(folder)
+    with open(os.path.join(folder, "0"), "w") as f:
+        f.write("Date,Test,Result,Unit,Range\n2026-03-14,Hemoglobin,12.9,g/dL,13.5 - 17.5\n")
+    job = f"/api/profiles/{pid}/jobs/{ask('POST', f'/api/profiles/{pid}/phone/add', {'names': ['labs.csv']})['id']}"
+
+    def settled():
+        while (said := ask("GET", f"{job}/review"))["state"] in ("reading", "saving"):
+            assert time.monotonic() < began + 90, f"still {said['state']}"
+            time.sleep(0.1)
+        return said
+
+    review = settled()
+    assert (review["state"], [g["name"] for g in review["groups"]]) == ("review", ["Lab results"]), review["state"]
+    read = time.monotonic() - began
+    ask("POST", f"{job}/add", {"mark": review.get("mark")})
+    assert (said := settled()["state"]) == "saved", said
+    return f"read after {read:.1f} s, saved after {time.monotonic() - began:.1f} s"
+
+
 def wait_for_the_engine():
     until = time.monotonic() + 90
     while not os.path.exists(os.path.join(HOME, "data", "sanguity.db")) or "server.main" not in sys.modules:
@@ -233,7 +266,8 @@ def wait_for_the_engine():
 
 wait_for_the_engine()
 for test in (test_hello, test_time_zone, test_more_of_the_engine, test_wall, test_own_place, test_few_processes, test_a_new_one_each_time,
-             test_overlapping, test_stopped, test_killed):
+             test_overlapping, test_stopped, test_killed,
+             test_a_file_is_added):
     try:
         lines.append(f"ok {test.__name__}: {test()}")
     except Exception as e:

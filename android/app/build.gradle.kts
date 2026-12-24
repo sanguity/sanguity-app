@@ -146,3 +146,7 @@ androidComponents {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    testImplementation("junit:junit:4.13.2") // src/test: what needs no phone
+}

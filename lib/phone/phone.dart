@@ -22,10 +22,12 @@ const issuesSaid = "Your phone couldn't open the page. You can find it at github
 const copySaid = "Sanguity couldn't copy that. Try again, or choose another copy.";
 const noRoomSaid = "There isn't enough room on this phone to copy that. Make some room, then try again.";
 const stillCopyingSaid = 'Sanguity is still copying other files. Wait a moment, then try again.';
-const droppedSaid = 'Too many files were waiting, so some that were sent to Sanguity were left out. Send them again.';
+const droppedSaid = "Some files that were sent to Sanguity weren't kept. Send them again.";
 const noFileSaid = 'What was sent to Sanguity has no file in it.';
 const tooBigSaid = "That's more than Sanguity can take at once. Choose fewer files, or smaller ones.";
 const tooManySaid = 'Sanguity takes up to 500 files at once. Choose fewer.';
+
+const browserSaid = "Your phone couldn't open the page in a browser.";
 
 /// What came of reading the key.
 sealed class KeyRead {}
@@ -80,6 +82,9 @@ abstract interface class Phone {
   /// Python starts.
   Future<void> keepOutOfBackups();
 
+  /// Has the phone's own browser open [page], one of [testPages]. The app itself never goes on the internet.
+  Future<void> openPage(String page);
+
   /// The app's version, and what kind of phone this is with its system. Never the name a person gave it.
   Future<({String version, String phone})> about();
 
@@ -87,6 +92,10 @@ abstract interface class Phone {
   /// phone's own code, so nothing here can have another one opened, or one that tells something.
   Future<void> openIssues();
 }
+
+/// All the pages about tests are there, and the browser is sent nowhere else: MainActivity.kt and AppDelegate.swift each check
+/// it too. By the letters, before anything reads them as an address: up to that slash every reader takes the same site.
+const testPages = 'https://medlineplus.gov/';
 
 /// The phone couldn't.
 class PhoneFailed implements Exception {
@@ -305,6 +314,12 @@ class RealPhone implements Phone {
 
   @override
   Future<void> openIssues() => _ask<void>('openIssues', null, issuesSaid);
+
+  @override
+  Future<void> openPage(String page) async {
+    if (!page.startsWith(testPages)) throw PhoneFailed(browserSaid);
+    await _ask<void>('openPage', {'page': page}, browserSaid);
+  }
 
   /// The zone the phone is set to, by its name ("America/New_York"), or null if it doesn't say. Not in [Phone], as only the
   /// engine asks (engine/bridge.dart).

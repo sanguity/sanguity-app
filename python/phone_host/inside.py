@@ -64,10 +64,12 @@ class Inside:
         if error := self._error():
             log.error("The engine's stop failed: %s", raised(error))
 
-    async def ask(self, method, path, query="", body=b"", type="application/json") -> tuple[int, str, bytes]:
-        """(status, content type, body). path is plain text, query as in a URL. RuntimeError, from what the engine
-        raised, when it didn't answer whole. TooBig as soon as the body is over LARGEST: no more of it is taken then."""
-        headers = {"host": "localhost", "x-sanguity": "1", "content-type": type, "content-length": str(len(body))}
+    async def ask(self, method, path, query="", body=b"", type="application/json", once=None) -> tuple[int, str, bytes]:
+        """(status, content type, body). path is plain text, query as in a URL. once: the same for the same POST sent again,
+        which the engine then does once (its X-Sanguity-Once). RuntimeError, from what the engine raised, when it didn't
+        answer whole. TooBig as soon as the body is over LARGEST: no more of it is taken then."""
+        headers = {"host": "localhost", "x-sanguity": "1", "content-type": type, "content-length": str(len(body)),
+                   **({"x-sanguity-once": once} if once else {})}
         scope = {"type": "http", "asgi": ASGI, "http_version": "1.1", "method": method, "scheme": "http", "path": path,
                  "raw_path": quote(path).encode(), "query_string": query.encode(), "root_path": "",
                  "headers": [(k.encode(), v.encode()) for k, v in headers.items()], "client": None, "server": None,

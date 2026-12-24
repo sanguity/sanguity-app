@@ -78,6 +78,7 @@ void main() {
       ];
       expect(faint, look.brightness == Brightness.light ? ['warn on warnGround on selected'] : isEmpty);
       expect(contrast(look.lab, look.range, over: look.surface), greaterThanOrEqualTo(3), reason: 'lab on its range');
+      expect(contrast(look.ink2, look.range, over: look.surface), greaterThanOrEqualTo(4.5), reason: "a range's words");
     });
 
     test("$tone: so do the pairs Flutter's own parts are made of", () {

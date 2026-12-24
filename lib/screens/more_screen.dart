@@ -7,12 +7,23 @@ import '../lucide.dart';
 import '../phone/phone.dart' show PhoneFailed;
 import 'frame.dart';
 import 'page.dart';
+import 'records_around.dart';
 
 /// What the other tabs have no place for: a list, or the page chosen from it.
 class MoreScreen extends StatelessWidget {
-  const MoreScreen({super.key, required this.place, required this.lock, required this.backup, required this.about});
+  const MoreScreen({
+    super.key,
+    required this.place,
+    required this.lock,
+    required this.added,
+    required this.backup,
+    required this.about,
+  });
   final Place place;
   final Lock lock;
+
+  /// The part about what was added before.
+  final Widget added;
 
   /// The part about backups.
   final Widget backup;
@@ -32,7 +43,8 @@ class MoreScreen extends StatelessWidget {
         children: [
           Heading(name),
           ...switch (page) {
-            null => [_list()],
+            null => [_list(context)],
+            MorePage.added => [added],
             MorePage.backups => [backup],
             MorePage.lock => [if (!lock.phoneHasLock) const Note(noLockSaid), _LockAfter(lock)],
             MorePage.about => [about],
@@ -42,22 +54,38 @@ class MoreScreen extends StatelessWidget {
     },
   );
 
-  Widget _list() => Group(
-    padding: const EdgeInsets.symmetric(vertical: 4),
-    child: Column(
-      children: [
-        for (final page in MorePage.values) ...[
-          if (page.index > 0) const Divider(indent: Look.edge, endIndent: Look.edge),
-          ListTile(
-            leading: LucideIcon(page.icon),
-            title: Text(page.said),
-            subtitle: page == MorePage.lock ? Text('$afterSaid: ${lockAfterSaid[lock.after]}') : null,
-            trailing: const LucideIcon(Lucide.arrowRight),
-            onTap: () => place.open(page),
-          ),
+  Widget _list(BuildContext context) {
+    final rows = [
+      // Pages about the person whose tabs these are, over the tabs
+      _row(Lucide.files, 'Documents', () => RecordsAround.of(context).openDocuments(context)),
+      // The app's own, in the tab
+      for (final page in MorePage.values)
+        _row(
+          page.icon,
+          page.said,
+          () => place.open(page),
+          under: page == MorePage.lock ? '$afterSaid: ${lockAfterSaid[lock.after]}' : null,
+        ),
+    ];
+    return Group(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Column(
+        children: [
+          for (final (index, row) in rows.indexed) ...[
+            if (index > 0) const Divider(indent: Look.edge, endIndent: Look.edge),
+            row,
+          ],
         ],
-      ],
-    ),
+      ),
+    );
+  }
+
+  static Widget _row(Lucide icon, String said, VoidCallback open, {String? under}) => ListTile(
+    leading: LucideIcon(icon),
+    title: Text(said),
+    subtitle: under == null ? null : Text(under),
+    trailing: const LucideIcon(Lucide.arrowRight),
+    onTap: open,
   );
 }
 

@@ -1,0 +1,170 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart' hide LockState;
+
+import '../../changes.dart';
+import '../../document_copy.dart';
+import '../../documents.dart';
+import '../../lock/lock.dart';
+import '../../look.dart';
+import '../../opening.dart' show Profile;
+import '../../phone/phone.dart';
+import '../../shown.dart';
+import '../dated_row.dart';
+import '../frame.dart';
+import '../labs/parts.dart' show Lined;
+import '../page.dart';
+import '../records_around.dart';
+import '../timeline/card.dart';
+import '../timeline/record_line.dart';
+import 'document_pages.dart';
+
+/// One document: what's known of it, a copy of its file to save, and its pages or its text.
+class DocumentPage extends StatefulWidget {
+  const DocumentPage({
+    super.key,
+    required this.profile,
+    required this.id,
+    required this.title,
+    required this.documents,
+    required this.lock,
+    required this.changes,
+    required this.phone,
+    required this.folder,
+  });
+  final Profile profile;
+  final String id;
+
+  /// As it was where it's opened from: it shows until the document is there.
+  final String title;
+  final Documents documents;
+  final Lock lock;
+  final Changes changes;
+  final Phone phone;
+
+  /// The app's own folder on the phone.
+  final String folder;
+
+  @override
+  State<DocumentPage> createState() => _DocumentPageState();
+}
+
+class _DocumentPageState extends State<DocumentPage> {
+  late final _document = Shown(widget.lock, () => widget.documents.one(widget.id));
+  late final _copy = DocumentCopy(widget.documents, widget.id, widget.phone, widget.lock, folder: widget.folder);
+  final _scroll = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.changes.addListener(_again);
+    unawaited(_document.again());
+  }
+
+  @override
+  void dispose() {
+    widget.changes.removeListener(_again);
+    _document.dispose();
+    _copy.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _again() => unawaited(_document.again());
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _document,
+    builder: (context, _) {
+      final it = _document.now, title = it?.title ?? widget.title;
+      return RecordPage(
+        profile: widget.profile,
+        title: title,
+        child: LongPage(
+          controller: _scroll,
+          parts: [
+            _one(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 6,
+                children: [Heading(title), if (it != null) Text(it.day.said(context))],
+              ),
+            ),
+            ...switch ((it, _document.broken)) {
+              (final it?, _) => _parts(it),
+              (_, final broken?) when broken.refused && !broken.damaged => [_one(Said(broken.said))],
+              (_, final broken?) => [_one(Broken(broken, tryAgain: _again))],
+              _ => [_one(const Waiting())],
+            },
+          ],
+        ),
+      );
+    },
+  );
+
+  static Widget _one(Widget part) => SliverToBoxAdapter(child: part);
+
+  List<Widget> _parts(DocumentWords it) => [
+    ...linesOf(it.lines),
+    if (it.records.isNotEmpty)
+      LongGroup(
+        padding: const EdgeInsets.only(top: Look.edge, bottom: 4),
+        count: it.records.length + 1,
+        row: (context, index) {
+          if (index == 0) {
+            return const Padding(
+              padding: EdgeInsets.fromLTRB(Look.edge, 0, Look.edge, 4),
+              child: Heading('Belongs to', small: true),
+            );
+          }
+          final record = it.records[index - 1];
+          return Lined(
+            isFirst: index == 1,
+            child: DatedRow(
+              title: record.title,
+              day: record.day,
+              open: () => RecordsAround.of(context).open(context, id: record.id, title: record.title),
+            ),
+          );
+        },
+      ),
+    if (it.wordsSaid case final said?) _one(Text(said, style: Theme.of(context).textTheme.bodySmall)),
+    if (it.shown == ShownAs.no && it.said != null) _one(Text(it.said!)),
+    if (it.saves) _one(_SaveCopy(it, _copy)),
+    // Before a text, whose end may be far
+    if (it.shown == ShownAs.text && it.said != null) _one(Text(it.said!)),
+    if (it.text case final text?) ...textOf(text),
+    if (it.shown == ShownAs.pages)
+      DocumentPages(
+        id: widget.id,
+        title: it.title,
+        count: it.pages,
+        documents: widget.documents,
+        lock: widget.lock,
+        scroll: _scroll,
+      ),
+  ];
+}
+
+class _SaveCopy extends StatelessWidget {
+  const _SaveCopy(this.it, this.copy);
+  final DocumentWords it;
+  final DocumentCopy copy;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: copy,
+    builder: (context, _) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        Text(it.sharedSaid),
+        OutlinedButton(
+          onPressed: copy.isFree ? () => unawaited(copy.save()) : null,
+          child: Text(it.size == null ? 'Save a copy' : 'Save a copy (${it.size})', textAlign: TextAlign.center),
+        ),
+        if (copy.said case final said?) Said(said),
+      ],
+    ),
+  );
+}

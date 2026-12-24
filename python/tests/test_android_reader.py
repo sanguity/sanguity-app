@@ -1,6 +1,7 @@
 """Android's reader as the engine asks for it (phone_host/android_reader.py), with a library made up here in the place of the
-app's; and what the reader's process answers to a hello (reader_start.py). The rest needs a phone: scripts/test_android_reader.sh."""
-import errno, importlib.util, json, os, socket, struct, subprocess, sys, tempfile, unittest, zipfile
+app's; and what the reader's process does (reader_start.py), with the check's own jobs before it
+(scripts/reader_check/reader_hello.py). The rest needs a phone: scripts/test_android_reader.sh."""
+import errno, importlib._bootstrap_external, importlib.util, io, json, os, socket, struct, subprocess, sys, tempfile, unittest, zipfile
 from unittest import mock
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -10,6 +11,8 @@ from phone_host import android_reader   # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "scripts"))
 import pack_reader   # noqa: E402
+
+CHECK = os.path.join(os.path.dirname(HERE), "scripts", "reader_check")
 
 
 class Library:
@@ -88,6 +91,10 @@ class Starting(unittest.TestCase):
         self.assertTrue(all(map(is_open, others)))
 
 
+def pyc(source):
+    return importlib._bootstrap_external._code_to_timestamp_pyc(compile(source, "a.py", "exec", dont_inherit=True))
+
+
 class Packing(unittest.TestCase):
     """scripts/pack_reader.py, on made-up zips: what of the app's own Python the reader gets."""
     ZONE = "tzdata/zoneinfo/Europe/Paris"
@@ -97,6 +104,10 @@ class Packing(unittest.TestCase):
 
     def pack(self, *site):
         """The files put, with these more in the packages' zip."""
+        return set(pack_reader.pack(os.path.join(self.folder, "out"), self.zips(*site)))
+
+    def zips(self, *site, start=None):
+        """What serious_python makes. start: the Python that reader_start is compiled from, or None for the app's own."""
         needed = {p: [] for p in ("app", "site", "lib")}
         for name in pack_reader.NEEDED:
             part, rest = name.split("/", 1)
@@ -106,8 +117,53 @@ class Packing(unittest.TestCase):
             paths.append(os.path.join(self.folder, part + ".zip"))
             with zipfile.ZipFile(paths[-1], "w") as z:
                 for name in names + list(site if part == "site" else ()):
-                    z.writestr(name, importlib.util.MAGIC_NUMBER if name.endswith(".pyc") else b"")
-        return set(pack_reader.pack(os.path.join(self.folder, "out"), paths))
+                    data = importlib.util.MAGIC_NUMBER if name.endswith(".pyc") else b""
+                    if part == "app" and name.removesuffix(".pyc") in pack_reader.APP:
+                        with open(os.path.join(HERE, name.removesuffix("c")), "rb") as f:
+                            source = f.read()
+                        data = pyc(start if start is not None and name == "reader_start.pyc" else source)
+                    z.writestr(name, data)
+        return paths
+
+    def package(self, **instead):
+        """An app's package with the reader's Python as it was packed, but for what's instead: its path."""
+        zips, out = self.zips(), os.path.join(self.folder, "out")
+        put = pack_reader.pack(out, zips)
+        with zipfile.ZipFile(path := os.path.join(self.folder, "app.apk"), "w") as z:
+            for part, name in zip(zips, ("app", "sitepackages", "stdlib")):
+                z.write(part, f"assets/{name}.zip")
+            for name in put:
+                if name not in instead:
+                    z.write(os.path.join(out, "reader", name), f"assets/reader/{name}")
+            for name, data in instead.items():
+                z.writestr(f"assets/reader/{name}", data)
+        return path
+
+    def wrong(self, **instead):
+        with mock.patch("sys.stdout", io.StringIO()):
+            return pack_reader.check([self.package(**instead)])
+
+    def test_the_package_as_it_was_packed_is_right(self):
+        self.assertEqual(self.wrong(), [])
+
+    def test_another_start_than_the_source_isnt_packed(self):
+        with self.assertRaisesRegex(SystemExit, "reader_start"):
+            pack_reader.pack(os.path.join(self.folder, "out"), self.zips(start=b"import os\n"))
+
+    def test_another_start_in_the_package_is_found(self):
+        wrong = self.wrong(**{"app/reader_start.pyc": pyc(b"import os\n")})
+        self.assertEqual(len(wrong), 1, wrong)
+        self.assertIn("app/reader_start.pyc", wrong[0])
+
+    def test_the_checks_own_jobs_are_found_in_the_package(self):
+        with open(os.path.join(CHECK, "reader_hello.py"), "rb") as f:
+            hello = pyc(f.read())
+        self.assertIn("the reader's check is in the app: assets/reader/app/reader_start.pyc", self.wrong(**{"app/reader_start.pyc": hello}))
+        self.assertIn("the reader's check is in the app: assets/reader/app/reader_start_app.pyc",
+                      self.wrong(**{"app/reader_start_app.pyc": pyc(b"")}))
+
+    def test_an_engine_without_a_reader_isnt_packed(self):
+        self.assertIn("app/server/reader.pyc", pack_reader.NEEDED)
 
     def test_a_package_keeps_its_data(self):
         put = self.pack(self.ZONE, "tzdata/zones", "a/data.cfg")
@@ -124,7 +180,7 @@ class Packing(unittest.TestCase):
 
 
 class Hello(unittest.TestCase):
-    """reader_start.main in a process of its own, as on the phone."""
+    """The reader's start in a process of its own, as in the copy of the app the check is run on."""
 
     def run_it(self, job, before="", **env):
         with tempfile.TemporaryFile() as f:
@@ -132,7 +188,8 @@ class Hello(unittest.TestCase):
             f.flush()
             reading, writing = os.pipe()
             code = f"import sys; sys.path[:0] = [{HERE!r}, {HERE + '/engine'!r}]\n{before}\n" \
-                   f"import reader_start; reader_start.main({f.fileno()}, {f.fileno()}, {writing})"
+                   f"import reader_start; sys.modules['reader_start_app'] = reader_start\n" \
+                   f"sys.path.append({CHECK!r}); import reader_hello; reader_hello.main({f.fileno()}, {f.fileno()}, {writing})"
             done = subprocess.run([sys.executable, "-B", "-c", code], pass_fds=(f.fileno(), writing), capture_output=True, timeout=60,
                                   env=os.environ | env)
             os.close(writing)
@@ -192,7 +249,9 @@ class Hello(unittest.TestCase):
         self.assertEqual(self.run_it(b'{"a": 1}', engine)[0], [(b"o", 1)])
 
     def test_without_the_engines_reader_nothing_is_read(self):
-        self.assertEqual(self.run_it(b'{"a": 1}', "sys.modules['server.reader'] = None")[0], [])
+        frames, done = self.run_it(b'{"a": 1}', "sys.modules['server.reader'] = None")
+        self.assertEqual((frames, done.stdout, done.stderr), ([], b"", b""))
+        self.assertNotEqual(done.returncode, 0)
 
 
 if __name__ == "__main__":

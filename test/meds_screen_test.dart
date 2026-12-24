@@ -1,0 +1,705 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' hide LockState;
+import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
+import 'package:sanguity_app/screens/frame.dart';
+import 'package:sanguity_app/screens/meds/dose_rows.dart';
+import 'package:sanguity_app/screens/meds/told.dart';
+
+import 'fake_asker.dart';
+import 'fake_meds.dart';
+import 'meds_app.dart';
+import 'small_phone.dart';
+
+const morning = 'Metformin 500 mg, 1 tablet at 8:00 AM', evening = 'Metformin 500 mg, 1 tablet at 6:00 PM';
+final longName = answered('long.page')['name'] as String;
+
+void main() {
+  FakeMeds shows(String list) => FakeMeds({'GET medications': list});
+  Object? sent(FakeMeds meds, String what) => (meds.changes.last.body as Map)[what];
+  Map<String, Object?> row(String list, int index) =>
+      ((answered(list)['today'] as List)[index] as Map).cast<String, Object?>();
+
+  group('what it shows', () {
+    testWidgets('while it waits, nothing that could be taken for an answer', (tester) async {
+      final meds = bensMeds()..holds = Completer();
+      await openMeds(tester, meds, settles: false);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.textContaining('No medications'), findsNothing);
+      meds.holds!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Today'), findsOneWidget);
+    });
+
+    testWidgets('no medications: a sentence and what to do, and no card', (tester) async {
+      await openMeds(tester, shows('none.list'));
+      expect(find.text('No medications yet'), findsOneWidget);
+      for (final heading in ['Today', 'Taking now', 'Ended']) {
+        expect(find.text(heading), findsNothing);
+      }
+    });
+
+    testWidgets('only what ended: no empty cards beside it', (tester) async {
+      await openMeds(tester, shows('onlyended.list'));
+      expect([find.text('Ended').evaluate().length, find.text('Taking now').evaluate()], [1, isEmpty]);
+      expect(find.text('Today'), findsNothing);
+    });
+
+    testWidgets("the engine's words for each dose and medication; what ended is folded", (tester) async {
+      await openMeds(tester, bensMeds());
+      for (final said in [
+        '8:00 AM · 1 tablet',
+        'Taken · 8:06 AM · 1 tablet',
+        'As needed · 2 puffs',
+        'This week: 2 of 14 scheduled doses taken',
+        'Take 1 tablet daily · Since Jun 12, 2023',
+        '1 tablet at 8:00 AM every day',
+        'about 5 days left',
+        'Running low',
+      ]) {
+        expect(saying(said), findsAtLeast(1), reason: said);
+      }
+      expect(find.text('Amoxicillin 500 mg'), findsNothing);
+      await tester.tapOn(find.text('Ended'));
+      expect(find.text('Jan 10, 2022 – Jan 20, 2022'), findsOneWidget);
+    });
+
+    testWidgets('two at one time with different amounts: each says its own', (tester) async {
+      await openMeds(tester, shows('rules.list'));
+      expect(saying('10:15 AM · 1 tablet'), findsOneWidget);
+      expect(saying('10:15 AM · 5 ml'), findsOneWidget);
+    });
+
+    testWidgets('a screen reader hears what each row is, what is done and what a tap does', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await openMeds(tester, bensMeds());
+      expect(node(tester, 'Mark taken: $morning'), isTicked(false));
+      expect(node(tester, 'Undo: Lisinopril 10 mg, 1 tablet at 8:00 AM'), isTicked(true));
+      expect(node(tester, 'More for $evening'), isSemantics(isButton: true, hasTapAction: true));
+      expect(called('Log a dose: Albuterol inhaler · As needed'), findsOneWidget);
+      expect(
+        tester.getSemantics(find.text('about 5 days left')),
+        isSemantics(isButton: true, hasTapAction: true, hint: 'Opens its page'),
+      );
+      expect(tester.getSemantics(find.text('Ended')), isSemantics(isExpanded: false, isHeader: true));
+      expect(tester.getSemantics(find.text('Ended')).getSemanticsData().label, 'Ended\n4 medications');
+      semantics.dispose();
+    });
+
+    testWidgets('how many ended is the number of all of them, not of those that are here', (tester) async {
+      final meds = shows('many.list');
+      await openMeds(tester, meds);
+      expect(answered('many.list')['ended'], hasLength(100));
+      expect(find.text('120 medications'), findsOneWidget);
+      meds.shows['GET medications'] = 'onlyended.list';
+      engine.onZone!();
+      await tester.pumpAndSettle();
+      expect(find.text('1 medication'), findsOneWidget);
+    });
+
+    testWidgets('it fails: the words, a way to try again, and no empty list', (tester) async {
+      final meds = shows(FakeMeds.lost);
+      await openMeds(tester, meds);
+      expect([find.text(brokeSaid).evaluate().length, find.textContaining('No medications').evaluate()], [1, isEmpty]);
+      meds.shows['GET medications'] = 'ben.list';
+      await tester.tapOn(find.text('Try again'));
+      expect([find.text('Today').evaluate().length, find.text(brokeSaid).evaluate()], [1, isEmpty]);
+    });
+
+    testWidgets("an answer that isn't as the app knows it is a fault, not an empty list", (tester) async {
+      recorded['odd'] = {
+        'status': 200,
+        'answer': {...answered('ben.list'), 'now': 'none'},
+      };
+      await openMeds(tester, shows('odd'));
+      expect(find.text(brokeSaid), findsOneWidget);
+    });
+
+    testWidgets('more than a page of them comes as one scrolls, and what failed is asked for again', (tester) async {
+      final meds = shows('many.list')..shows['GET medications?now=100'] = FakeMeds.lost;
+      await openMeds(tester, meds);
+      int asked(String what) => meds.asked.where((ask) => ask.what == what).length;
+      expect(asked('GET medications?now=100'), 0);
+      expect(find.widgetWithText(ListTile, 'Currentolez 5 mg'), findsNothing);
+      await tester.scrollUntilVisible(find.text('Try again'), 3000, scrollable: find.byType(Scrollable).first);
+      meds.shows['GET medications?now=100'] = 'many.list.now';
+      await tester.tapOn(find.text('Try again'));
+      expect(find.widgetWithText(ListTile, 'Currentolez 5 mg'), findsOneWidget);
+      // A page it's in stays as long as it was when it's asked for again
+      await appIs(AppLifecycleState.paused);
+      await appIs(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(ListTile, 'Currentolez 5 mg'), findsOneWidget);
+
+      meds.shows['GET medications?ended=100'] = 'many.list.ended';
+      expect(asked('GET medications?ended=100'), 0);
+      await tester.tapOn(find.text('Ended'));
+      await tester.scrollUntilVisible(find.text('Pastineep 5 mg'), 3000, scrollable: find.byType(Scrollable).first);
+    });
+  });
+
+  group('a dose ticked', () {
+    testWidgets('it looks saved only once it is; then one tap takes it back', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final meds = bensMeds()..next.add('ben.taken');
+      await openMeds(tester, meds);
+      meds.holds = Completer();
+      await tester.tapOn(called('Mark taken: $morning'), settles: false);
+      expect(find.text(savingSaid), findsOneWidget);
+      expect(node(tester, 'Mark taken: $morning'), isSemantics(isChecked: false));
+      expect(meds.changes, hasLength(1));
+      expect(
+        [sent(meds, 'dose'), sent(meds, 'state'), sent(meds, 'seen')],
+        [row('ben.list', 1)['id'], 'taken', isEmpty],
+      );
+      expect((meds.changes.single.body as Map).containsKey('at'), isFalse);
+      expect(meds.changes.single.once, hasLength(32));
+
+      meds.shows['GET medications'] = 'ben.list.taken';
+      meds.holds!.complete();
+      meds.holds = null;
+      await tester.pumpAndSettle();
+      expect([find.text(savingSaid).evaluate(), saying('Taken · 8:00 AM · 1 tablet').evaluate().length], [isEmpty, 1]);
+      expect(node(tester, 'Undo: $morning'), isTicked(true));
+
+      await tester.later();
+      meds.next.add('ben.undone');
+      meds.shows['GET medications'] = 'ben.list';
+      await tester.tapOn(called('Undo: $morning'));
+      expect(meds.changes.last.what, 'DELETE doses/${row('ben.list.taken', 1)['logged_id']}');
+      expect(node(tester, 'Mark taken: $morning'), isTicked(false));
+      expect(find.text('Undone: the dose is gone from the log.'), findsOneWidget);
+      semantics.dispose();
+    });
+
+    testWidgets('tapped twice, before the answer and just after it: one dose, and it stays logged', (tester) async {
+      final meds = bensMeds()..next.add('ben.taken');
+      await openMeds(tester, meds);
+      meds.holds = Completer();
+      final box = tester.getCenter(called('Mark taken: $morning'));
+      await tester.tapAt(box);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tapAt(box);
+      await tester.pump(const Duration(milliseconds: 50));
+      meds.shows['GET medications'] = 'ben.list.taken';
+      meds.holds!.complete();
+      meds.holds = null;
+      await tester.pumpAndSettle();
+      await tester.tapAt(box); // now it says Undo there
+      await tester.pumpAndSettle();
+      expect(meds.changes, hasLength(1));
+      expect(called('Undo: $morning'), findsOneWidget);
+    });
+
+    testWidgets('while it is being saved nothing else can be said of it from "..."', (tester) async {
+      final meds = bensMeds()..next.add('ben.taken');
+      await openMeds(tester, meds);
+      final hold = meds.holds = Completer<void>();
+      await tester.tapOn(called('Mark taken: $morning'), settles: false);
+      await tester.tap(called('More for $morning'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Mark skipped'), findsNothing);
+      meds.shows['GET medications'] = 'ben.list.taken';
+      hold.complete();
+      meds.holds = null;
+      await tester.pumpAndSettle();
+      expect(meds.changes, hasLength(1));
+    });
+
+    testWidgets('as needed, tapped twice: one, though the button is there still', (tester) async {
+      final meds = bensMeds()..next.add('ben.needed');
+      await openMeds(tester, meds);
+      meds.shows['GET medications'] = 'ben.list.needed';
+      await tester.tapOn(find.text('Log a dose'));
+      await tester.tap(find.text('Log a dose'));
+      await tester.pumpAndSettle();
+      expect(meds.changes, hasLength(1));
+      await tester.later();
+      meds.next.add('ben.needed.undone');
+      await tester.tapOn(called('Undo: Albuterol inhaler'));
+      expect(meds.changes.last.what, startsWith('DELETE doses/'));
+    });
+
+    testWidgets('two of one medication, one after the other: sent in turn, the second knowing of the first', (
+      tester,
+    ) async {
+      final meds = bensMeds()..next.addAll(['ben.taken', 'ben.evening.taken']);
+      await openMeds(tester, meds);
+      meds.holds = Completer();
+      await tester.tapOn(called('Mark taken: $morning'), settles: false);
+      await tester.tap(called('Mark taken: $evening'));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect([meds.changes.length, find.text(savingSaid).evaluate().length], [1, 2]);
+      meds.shows['GET medications'] = 'ben.list.both';
+      meds.holds!.complete();
+      meds.holds = null;
+      await tester.pumpAndSettle();
+      expect(meds.changes, hasLength(2));
+      expect(sent(meds, 'seen'), [answered('ben.taken')['logged_id']]);
+      expect(meds.changes[0].once, isNot(meds.changes[1].once));
+      expect(called('Undo: Metformin'), findsNWidgets(2));
+    });
+
+    for (final (choice, answer, state) in [
+      ('Mark taken', 'ben.taken', 'taken'),
+      ('Mark taken late', 'ben.late', 'late'),
+      ('Mark skipped', 'ben.skipped', 'skipped'),
+    ]) {
+      testWidgets('$choice, from its "..."', (tester) async {
+        final meds = bensMeds()..next.add(answer);
+        await openMeds(tester, meds);
+        await tester.tapOn(called('More for $morning'));
+        await tester.tapOn(find.text(choice));
+        expect([meds.changes.length, sent(meds, 'state')], [1, state]);
+      });
+    }
+
+    testWidgets('taken at another time: the time chosen goes with it, and is said with its day', (tester) async {
+      final meds = bensMeds()..next.add('since.at');
+      await openMeds(tester, meds);
+      await tester.tapOn(called('More for $morning'));
+      await tester.tapOn(find.text('Taken at another time…'));
+      meds.shows['GET medications'] = 'since.list.at';
+      await tester.pickTime(9, 15, 'AM');
+      expect([sent(meds, 'state'), sent(meds, 'at')], ['taken', '09:15']);
+      expect(find.text(answered('since.at')['logged_said'] as String), findsOneWidget);
+    });
+
+    testWidgets('a time still to come is refused at the row, and nothing looks logged', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final meds = bensMeds()..next.add('ben.future');
+      await openMeds(tester, meds);
+      await tester.tapOn(called('Mark taken: $morning'));
+      expect(find.text("That time hasn't come yet."), findsOneWidget);
+      expect(node(tester, 'Mark taken: $morning'), isTicked(false));
+      semantics.dispose();
+    });
+
+    testWidgets('others came in between: said at the row, which then has them; tapped again it goes', (tester) async {
+      final meds = bensMeds()..next.addAll(['ben.evening.unseen', 'ben.evening.taken']);
+      await openMeds(tester, meds);
+      meds.shows['GET medications'] = 'ben.list.taken';
+      final box = tester.getCenter(called('Mark taken: $evening'));
+      await tester.tapAt(box);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('If you gave another, log it again.'), findsOneWidget);
+      await tester.tapAt(box); // the second of a double tap doesn't answer it
+      await tester.pumpAndSettle();
+      expect(meds.changes, hasLength(1));
+      await tester.later();
+      await tester.tapOn(called('Mark taken: $evening'));
+      expect(meds.changes, hasLength(2));
+      expect(sent(meds, 'seen'), row('ben.list.taken', 2)['seen']);
+      expect(meds.changes[0].once, isNot(meds.changes[1].once));
+    });
+
+    for (final (what, answer, after) in [
+      ('a new day', 'ben.newday', 'ben.list.newday'),
+      ('the schedule changed', 'plan.tap.changed', 'told.list.after'),
+      ('it was stopped', 'ben.stopped', 'onlyended.list'),
+    ]) {
+      testWidgets('$what: said over the page, with the list as it is now', (tester) async {
+        final meds = bensMeds()..next.add(answer);
+        await openMeds(tester, meds);
+        meds.shows['GET medications'] = after;
+        await tester.tapOn(called('Mark taken: $morning'));
+        final said = find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text(answered(answer)['detail'] as String),
+        );
+        expect(said, findsOneWidget);
+        await tester.tap(find.text('OK').last);
+        await tester.pumpAndSettle();
+        expect([find.byType(AlertDialog).evaluate(), find.byType(ToldNotes).evaluate()], [isEmpty, isEmpty]);
+      });
+    }
+  });
+
+  group('what a row says', () {
+    const med = 'Metformin 500 mg';
+    final at = answered('since.at')['logged_said'] as String;
+    const undone = 'Undone: the dose is gone from the log.', gone = "Nothing was logged. The day's list has changed.";
+    FakeMeds since() => FakeMeds({'GET medications': 'since.list'})..has(page: 'since.page', lines: 'since.lines');
+    void isAsAfter(FakeMeds meds, String what) => meds
+      ..shows['GET medications'] = 'since.list.$what'
+      ..has(page: 'since.page.$what', lines: 'since.lines');
+    Future<void> openIts(WidgetTester tester) => tester.tapOn(find.widgetWithText(ListTile, med));
+
+    testWidgets('that a dose is logged goes with the dose, wherever it was taken back', (tester) async {
+      final meds = since()..next.addAll(['since.at', 'since.at.undone']);
+      await openMeds(tester, meds);
+      await tester.tapOn(called('More for $morning'));
+      await tester.tapOn(find.text('Taken at another time…'));
+      isAsAfter(meds, 'at');
+      await tester.pickTime(9, 15, 'AM');
+      expect(find.text(at), findsOneWidget);
+      await openIts(tester);
+      isAsAfter(meds, 'at.undone');
+      await tester.tapOn(called('Undo: Taken · Dec 11'));
+      await tester.tapOn(find.text('Take it out'));
+      expect(meds.changes.last.what, recorded['since.at.undone']!['asked']);
+      await tester.tapOn(find.byTooltip('Back'));
+      expect([called('Mark taken: $morning').evaluate().length, find.text(at).evaluate()], [1, isEmpty]);
+    });
+
+    testWidgets('that one is undone goes once another is logged', (tester) async {
+      final meds = since()..next.addAll(['since.row', 'since.row.undone', 'since.form']);
+      await openMeds(tester, meds);
+      meds.shows['GET medications'] = 'since.list.row';
+      await tester.tapOn(called('Mark taken: $morning'));
+      await tester.later();
+      meds.shows['GET medications'] = 'since.list';
+      await tester.tapOn(called('Undo: $morning'));
+      expect(find.text(undone), findsOneWidget);
+      await openIts(tester);
+      await tester.tapOn(find.text('Log a dose').last);
+      isAsAfter(meds, 'form');
+      await tester.tapOn(find.text('Save'));
+      await tester.tapOn(find.byTooltip('Back'));
+      expect(find.text(undone), findsNothing);
+    });
+
+    testWidgets('that nothing was logged goes once the dose that was in the way is gone', (tester) async {
+      final meds = since()..next.add('since.row.unseen');
+      await openMeds(tester, meds);
+      isAsAfter(meds, 'form');
+      await tester.tapOn(called('Mark taken: $morning'));
+      final said = find.text(answered('since.row.unseen')['detail'] as String);
+      expect(said, findsOneWidget);
+      isAsAfter(meds, 'form.undone');
+      await appIs(AppLifecycleState.paused);
+      await appIs(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(said, findsNothing);
+    });
+
+    for (final lost in [false, true]) {
+      testWidgets('that one ${lost ? 'may not be' : 'was not'} logged stays as another of its medication is', (
+        tester,
+      ) async {
+        final meds = since()..next.addAll([lost ? FakeMeds.lost : 'since.row.future', 'since.evening']);
+        await openMeds(tester, meds);
+        final hold = meds.holdsChanges = Completer<void>();
+        await tester.tapOn(called('Mark taken: $morning'), settles: false);
+        await tester.tap(called('Mark taken: $evening'));
+        await tester.pump();
+        meds
+          ..shows['GET medications'] = 'since.list.evening'
+          ..holdsChanges = null;
+        hold.complete();
+        await tester.pumpAndSettle();
+        expect([called('Undo: $evening').evaluate().length, called('Mark taken: $morning').evaluate().length], [1, 1]);
+        final said = find.text(lost ? brokeSaid : answered('since.row.future')['detail'] as String);
+        expect(said, findsOneWidget);
+        await tester.later();
+        meds.next.add('since.row');
+        await tester.tapOn(called('Mark taken: $morning'));
+        expect(said, findsNothing);
+      });
+    }
+
+    for (final lost in [false, true]) {
+      testWidgets('that it ${lost ? 'may not be' : 'was not'} logged is a note once the day is another', (
+        tester,
+      ) async {
+        final meds = since()..next.add(lost ? FakeMeds.lost : 'since.row.future');
+        await openMeds(tester, meds);
+        final hold = meds.holdsChanges = Completer<void>();
+        await tester.tapOn(called('Mark taken: $morning'), settles: false);
+        final list = Completer<void>();
+        meds.holds = list;
+        hold.complete();
+        await tester.pump();
+        await tester.pump();
+        isAsAfter(meds, 'newday');
+        engine.onZone!();
+        meds.holds = null;
+        list.complete();
+        await tester.pumpAndSettle();
+        final said = lost ? brokeSaid : answered('since.row.future')['detail'] as String;
+        for (final where in [AlertDialog, ToldNotes]) {
+          for (final it in [said, med, 'Said on Dec 11, 2026']) {
+            expect(find.descendant(of: find.byType(where), matching: find.text(it)), findsOneWidget);
+          }
+        }
+        await tester.tap(find.text('OK').last);
+        await tester.pumpAndSettle();
+        expect(find.text(said), findsNothing);
+        expect(meds.changes, hasLength(1));
+      });
+    }
+
+    for (final time in [false, true]) {
+      testWidgets('the day ends under ${time ? 'the time dialog' : '"..."'}: nothing is sent, and it says so', (
+        tester,
+      ) async {
+        final meds = since();
+        await openMeds(tester, meds);
+        await tester.tapOn(called('More for $morning'));
+        if (time) await tester.tapOn(find.text('Taken at another time…'));
+        isAsAfter(meds, 'newday');
+        engine.onZone!();
+        await tester.pumpAndSettle();
+        if (time) {
+          await tester.pickTime(12, 5, 'AM');
+        } else {
+          await tester.tapOn(find.text('Taken at another time…'));
+        }
+        expect(meds.changes, isEmpty);
+        for (final it in [gone, med]) {
+          expect(find.descendant(of: find.byType(AlertDialog), matching: find.text(it)), findsOneWidget);
+        }
+        expect(find.byType(Dialog), findsOneWidget); // and no time is asked for
+        await tester.tap(find.text('OK').last);
+        await tester.pumpAndSettle();
+        expect(find.text(gone), findsNothing);
+      });
+    }
+
+    testWidgets('chosen from "..." right as the list came anew: the same dose, so it is sent as it was shown', (
+      tester,
+    ) async {
+      final meds = since()..next.add('since.row.unseen');
+      await openMeds(tester, meds);
+      await tester.tapOn(called('More for $morning'));
+      isAsAfter(meds, 'form');
+      engine.onZone!();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.text('Mark taken').last);
+      await tester.pumpAndSettle();
+      expect(meds.changes.single.body, recorded['since.row.unseen']!['body']);
+      expect(find.text(answered('since.row.unseen')['detail'] as String), findsOneWidget);
+    });
+  });
+
+  group('an answer that got lost', () {
+    testWidgets('it was logged: today is read again, and shows it', (tester) async {
+      final meds = bensMeds();
+      await openMeds(tester, meds);
+      meds.next.add(() {
+        meds.shows['GET medications'] = 'ben.list.taken';
+        return FakeMeds.lost;
+      });
+      await tester.tapOn(called('Mark taken: $morning'));
+      expect(called('Undo: $morning'), findsOneWidget);
+      expect([find.text(brokeSaid).evaluate(), meds.changes.length], [isEmpty, 1]);
+    });
+
+    testWidgets("it wasn't: it says so; tapped again, the very same is sent", (tester) async {
+      final meds = bensMeds()..next.addAll([FakeMeds.lost, 'ben.taken']);
+      await openMeds(tester, meds);
+      await tester.tapOn(called('Mark taken: $morning'));
+      expect([find.text(brokeSaid).evaluate().length, called('Mark taken: $morning').evaluate().length], [1, 1]);
+      await tester.later();
+      meds.shows['GET medications'] = 'ben.list.taken';
+      await tester.tapOn(called('Mark taken: $morning'));
+      final [first, second] = meds.changes;
+      expect([second.once, second.body], [first.once, first.body]);
+      expect([find.text(brokeSaid).evaluate(), called('Undo: $morning').evaluate().length], [isEmpty, 1]);
+    });
+
+    testWidgets('something else said of it then is another request', (tester) async {
+      final meds = bensMeds()..next.addAll([FakeMeds.lost, 'ben.skipped']);
+      await openMeds(tester, meds);
+      await tester.tapOn(called('Mark taken: $morning'));
+      await tester.later();
+      await tester.tapOn(called('More for $morning'));
+      await tester.tapOn(find.text('Mark skipped'));
+      expect(meds.changes[1].once, isNot(meds.changes[0].once));
+    });
+
+    testWidgets("today can't be read either: no list, and no guess", (tester) async {
+      final meds = bensMeds();
+      await openMeds(tester, meds);
+      meds.next.add(() {
+        meds.shows['GET medications'] = FakeMeds.lost;
+        return FakeMeds.lost;
+      });
+      await tester.tapOn(called('Mark taken: $morning'));
+      expect([find.text(brokeSaid).evaluate().length, find.text('Today').evaluate()], [1, isEmpty]);
+    });
+  });
+
+  group('whose they are', () {
+    Future<void> switchTo(WidgetTester tester, String name) async {
+      await tester.tap(find.byType(Avatar).first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.widgetWithText(ListTile, name));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    testWidgets('an answer that comes after a switch is dropped, and so is what a tap came to', (tester) async {
+      final meds = bensMeds()..shows['2 GET medications'] = 'none.list';
+      await openMeds(tester, meds, names: ['Ada', 'Ben']);
+      expect(meds.asked.map((ask) => ask.profile), everyElement('1'));
+      final hold = meds.holds = Completer<void>();
+      meds.next.add('ben.newday');
+      await tester.tapOn(called('Mark taken: $morning'), settles: false);
+      await switchTo(tester, 'Ben');
+      expect(find.textContaining('Metformin', skipOffstage: false), findsNothing);
+      hold.complete();
+      meds.holds = null;
+      await tester.pumpAndSettle();
+      expect(find.text('No medications yet'), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.textContaining('Metformin', skipOffstage: false), findsNothing);
+    });
+
+    testWidgets("one tapped and still waiting for its turn is sent for the one it's of", (tester) async {
+      final meds = bensMeds()
+        ..shows['2 GET medications'] = 'none.list'
+        ..next.addAll(['ben.taken', 'ben.evening.taken']);
+      await openMeds(tester, meds, names: ['Ada', 'Ben']);
+      final hold = meds.holds = Completer<void>();
+      await tester.tapOn(called('Mark taken: $morning'), settles: false);
+      await tester.tap(called('Mark taken: $evening'));
+      await switchTo(tester, 'Ben');
+      hold.complete();
+      meds.holds = null;
+      await tester.pumpAndSettle();
+      expect(meds.changes.map((ask) => ask.profile), ['1', '1']);
+    });
+
+    testWidgets('back again before the last one was logged: the list is read once it was', (tester) async {
+      final meds = bensMeds()
+        ..shows['2 GET medications'] = 'none.list'
+        ..next.add('ben.taken');
+      await openMeds(tester, meds, names: ['Ada', 'Ben']);
+      final hold = meds.holdsChanges = Completer<void>();
+      await tester.tapOn(called('Mark taken: $morning'), settles: false);
+      await switchTo(tester, 'Ben');
+      await switchTo(tester, 'Ada');
+      await tester.pumpAndSettle();
+      expect(called('Mark taken: $morning'), findsOneWidget);
+      meds
+        ..shows['GET medications'] = 'ben.list.taken'
+        ..holdsChanges = null;
+      hold.complete();
+      await tester.pumpAndSettle();
+      expect(called('Undo: $morning'), findsOneWidget);
+    });
+
+    testWidgets('locked while an answer is on its way: nothing is drawn or read out', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final meds = bensMeds()..next.add('ben.newday');
+      await openMeds(tester, meds);
+      final hold = meds.holds = Completer<void>();
+      await tester.tapOn(called('Mark taken: $morning'), settles: false);
+      asker.answer = null;
+      await appIs(AppLifecycleState.paused);
+      world.now += const Duration(hours: 1);
+      await appIs(AppLifecycleState.resumed);
+      hold.complete();
+      meds.holds = null;
+      await tester.pumpAndSettle();
+      expect(find.text('Sanguity is locked'), findsOneWidget);
+      expect([find.textContaining('Metformin').evaluate(), find.byType(AlertDialog).evaluate()], [isEmpty, isEmpty]);
+      expect(find.semantics.byLabel(RegExp('Metformin|new day')), findsNothing);
+      semantics.dispose();
+    });
+  });
+
+  group('another day', () {
+    testWidgets('midnight on the phone', (tester) async {
+      final start = tester.binding.clock.now();
+      final meds = bensMeds();
+      await openMeds(
+        tester,
+        meds,
+        now: () => DateTime(2026, 12, 11, 23, 59).add(tester.binding.clock.now().difference(start)),
+      );
+      final before = meds.asked.length;
+      await tester.pump(const Duration(seconds: 50));
+      expect(meds.asked, hasLength(before));
+      meds.shows['GET medications'] = 'ben.list.newday';
+      await tester.pump(const Duration(seconds: 11));
+      await tester.pumpAndSettle();
+      expect(meds.asked, hasLength(before + 1));
+      expect(find.text(answered('ben.list.newday')['week_said'] as String), findsOneWidget);
+      await tester.pump(const Duration(hours: 24)); // and the night after
+      expect(meds.asked, hasLength(before + 2));
+    });
+
+    testWidgets("back in front, and in another time zone: the last one's answer shows", (tester) async {
+      final meds = bensMeds();
+      await openMeds(tester, meds);
+      await appIs(AppLifecycleState.paused);
+      meds.shows['GET medications'] = 'ben.list.tokyo';
+      world.zone = 'Asia/Tokyo';
+      world.log.clear();
+      await appIs(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      final asked = world.log.where((step) => step.contains('zone') || step.contains('medications')).toList();
+      expect(asked.first, 'zone Asia/Tokyo'); // before anything is asked
+      expect(asked.length, greaterThan(1));
+      expect(find.text(answered('ben.list.tokyo')['week_said'] as String), findsOneWidget);
+    });
+
+    testWidgets("Python's days become another zone's, however late it says so", (tester) async {
+      final meds = bensMeds();
+      await openMeds(tester, meds);
+      meds.shows['GET medications'] = 'ben.list.tokyo';
+      engine.onZone!();
+      await tester.pumpAndSettle();
+      expect(find.text(answered('ben.list.tokyo')['week_said'] as String), findsOneWidget);
+    });
+
+    testWidgets("an answer from before a dose was logged isn't shown after it", (tester) async {
+      final meds = bensMeds()..next.add('ben.taken');
+      await openMeds(tester, meds);
+      final slow = meds.holds = Completer<void>();
+      await appIs(AppLifecycleState.paused);
+      await appIs(AppLifecycleState.resumed); // asks, and waits
+      await tester.pump();
+      meds.holds = null;
+      await tester.tapOn(called('Mark taken: $morning'), settles: false);
+      await tester.pump();
+      final saved = saying('Taken · 8:00 AM · 1 tablet');
+      expect(saved, findsOneWidget);
+      meds.shows['GET medications'] = 'ben.list.taken';
+      final next = meds.holds = Completer<void>(); // so that the old answer is the last there is for now
+      slow.complete();
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump();
+      expect(saved, findsOneWidget);
+      next.complete();
+      meds.holds = null;
+      await tester.pumpAndSettle();
+      expect(saved, findsOneWidget);
+    });
+  });
+
+  everyoneCanUse('today', last: 'Ended', show: (tester) => openMeds(tester, bensMeds()));
+  everyoneCanUse(
+    'what ended, unfolded',
+    last: 'Cetirizine 10 mg',
+    show: (tester) async {
+      await openMeds(tester, bensMeds());
+      await tester.tapOn(find.text('Ended'));
+    },
+  );
+  everyoneCanUse('very long names', last: 'Ended', show: (tester) => openMeds(tester, shows('long.list')));
+  everyoneCanUse('no medications', last: 'No medications yet', show: (tester) => openMeds(tester, shows('none.list')));
+  everyoneCanUse('it fails', last: 'Try again', show: (tester) => openMeds(tester, FakeMeds({})));
+  everyoneCanUse(
+    'the other things said of a dose',
+    last: 'Taken at another time…',
+    show: (tester) async {
+      await openMeds(tester, bensMeds());
+      await tester.tapOn(called('More for $morning'));
+    },
+  );
+  everyoneCanUse(
+    'a dose refused',
+    last: 'Ended',
+    show: (tester) async {
+      await openMeds(tester, bensMeds()..next.add('ben.evening.unseen'));
+      await tester.tapOn(called('Mark taken: $evening'));
+    },
+  );
+}

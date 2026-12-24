@@ -61,7 +61,7 @@ drop() {
     status=0; search 120 -qiE "$1" "$said" || status=$?
     case $status in
       1) continue ;;
-      0) echo "$said had the password or a profile's name. It was deleted" ;;
+      0) echo "$said had the password, a name or a search. It was deleted" ;;
       *) echo "$said couldn't be searched for the password. It was deleted" ;;
     esac
     rm -f "$said"; bad=yes
@@ -112,17 +112,29 @@ until_so 60 "the simulated iPhone's log" test -s "$log"
 source scripts/env.sh
 # begun <what flutter said>: a test has begun ("00:05 +2: its name"), not only been loaded
 begun() { [ -n "$(grep -E '^[0-9:]+ \+[0-9]+.*: ' "$1" | grep -v ': loading ')" ]; }
+# pictures_of <what flutter says>: a picture of the screen each time the test asks for one there, until it's killed
+pictures_of() {
+  local name taken=" "
+  while sleep 1; do
+    for name in $(sed -nE 's/^.*Picture: ([a-z-]+).*$/\1/p' "$1"); do
+      [[ $taken != *" $name "* ]] || continue
+      taken+="$name "
+      xcrun simctl io "$phone" screenshot "$out/$name.png" >/dev/null 2>&1 || true
+    done
+  done
+}
 # in_the_app <test> <flutter's options...>: one test in integration_test/, in a build of its own. The app and its data stay.
 # What flutter says goes to out/, under the test's name or $called.
 # Flutter finds the opened test by one line of the phone's log. On a slow Mac it can start reading after that line, and
 # then waits for good. So a test that hasn't begun 4 minutes after its build is started again, twice at most; one that has
 # begun never is
 in_the_app() {
-  local test=$1 said=$out/${called:-$1}.txt try run shown built_at status; shift
+  local test=$1 said=$out/${called:-$1}.txt try run shown taking built_at status; shift
   for try in 1 2 3; do
     echo "== integration_test/$test.dart $*"
     : > "$said"
     tail -f "$said" & shown=$!
+    pictures_of "$said" & taking=$!
     # (within, but not as a function: kill would stop that and leave flutter)
     perl -e 'alarm shift; exec @ARGV or exit 127' 1200 \
       flutter test "integration_test/$test.dart" --reporter expanded -d "$phone" --no-uninstall "$@" > "$said" & run=$!
@@ -137,7 +149,7 @@ in_the_app() {
       sleep 1
     done
     status=0; wait $run || status=$?
-    sleep 1; kill $shown; wait $shown 2>/dev/null || true
+    sleep 1; kill $shown $taking; wait $shown $taking 2>/dev/null || true
     [ $status != 0 ] || break
     if begun "$said" || [ -z "$built_at" ] || [ $try = 3 ]; then
       fail "integration_test/$test.dart failed, never began, or took over 20 minutes"
@@ -155,8 +167,38 @@ grep -q com_apple_backup_excludeItem $out/marks.txt || fail "the records' folder
 xcrun simctl uninstall "$phone" $app
 in_the_app phone_test --dart-define=INSTALLED_AGAIN=true
 xcrun simctl uninstall "$phone" $app
+[ -f build/samples/expected.json ] || fail "the files to add aren't there: run scripts/samples.py first"
+in_the_app add_test --dart-define=SAMPLES="$PWD/build/samples"   # a simulated iPhone reads the Mac's own files
+{ echo; echo "Files added, iPhone:"; echo; grep -oE 'Added: .*' $out/add_test.txt | sed 's/^Added: /- /'; echo; } | tee -a "$summary"
+xcrun simctl uninstall "$phone" $app
 xcrun simctl keychain "$phone" reset
-in_the_app first_opening_test   # its records stay, so the openings below show the profile it made
+in_the_app first_opening_test
+
+stopped_and_again() {   # <test>: once on a phone without the app, and after the app was stopped
+  xcrun simctl uninstall "$phone" $app
+  xcrun simctl keychain "$phone" reset
+  in_the_app $1
+  xcrun simctl terminate "$phone" $app 2>/dev/null || true
+  called=$1-again in_the_app $1 --dart-define=OPENED_AGAIN=true
+}
+echo "== A record renamed, and the app stopped and opened again"
+stopped_and_again timeline_test
+echo "== Labs, and a lab's chart"
+xcrun simctl uninstall "$phone" $app
+xcrun simctl keychain "$phone" reset
+in_the_app labs_test
+echo "== The Overview, and a dose ticked there"
+xcrun simctl uninstall "$phone" $app
+xcrun simctl keychain "$phone" reset
+in_the_app overview_test
+echo "== A document found and opened, and a copy of it saved"
+xcrun simctl uninstall "$phone" $app
+xcrun simctl keychain "$phone" reset
+in_the_app documents_test
+echo "== A dose logged, and the app stopped and opened again"
+stopped_and_again medications_test
+echo "== A file added, and undone once the app was stopped and opened again"
+stopped_and_again adding_test
 
 # kept_in <what> <folder>: fails if the password can be read in a file there, or if one couldn't be searched. False if the
 # folder isn't there, or has no file of SQLite's, so that nothing was searched. A file may go away meanwhile, so an error is
@@ -276,7 +318,7 @@ echo "== A file from another app, while the app is closed and locked"
 sent=$carried/Quorvelin-labs.json
 echo '{"resourceType": "Bundle", "type": "collection"}' > "$sent"
 tmp="$(xcrun simctl get_app_container "$phone" $app data)/Library/Application Support/sanguity/tmp"
-# The first file of each lot that was copied. The app holds a lot until it's taken, which no screen does yet
+# The first file of each lot that was copied. The app holds a lot until the question whose it is has its answer
 lots() { find "$tmp" -path '*/adding*/0' ! -path '*.part/*' 2>/dev/null; }
 copied() { [ -n "$(lots)" ]; }
 face() { xcrun simctl spawn "$phone" notifyutil -p com.apple.BiometricKit_Sim.pearl.match; }
@@ -311,10 +353,11 @@ xcrun simctl terminate "$phone" $app
 
 echo "== The password and the names, in what's kept of this run"
 # The phone's log, and what flutter said during each test, where the app's own prints go meanwhile
-for said in "$log" $out/{first_opening_test,backup_make_test,backup_restore_test,backup_restore_test-records-there}.txt; do
+for said in "$log" $out/{labs_test,overview_test,documents_test,first_opening_test,{timeline,medications,adding}_test{,-again},backup_make_test,backup_restore_test,backup_restore_test-records-there}.txt; do
   grep -q 'sanguity: ready' "$said" || fail "$said doesn't have the app's own lines, so looking in it shows nothing"
 done
-drop "$secret|zoë|ada test|quorvelin" || fail "the password, a name or a file's name was logged, or it can't be told"
+drop "$secret|zoë|ada test|avery|quorvane|fictionamide|hemoglobin|metformin|lisinopril|iron tablets|quorvelin|biopsy" \
+  || fail "the password, a name, a search or a file's name was logged, or it can't be told"
 
 for said in "$log" $out/*_test*.txt; do
   status=0; search 120 -q "time zone isn't known" "$said" || status=$?

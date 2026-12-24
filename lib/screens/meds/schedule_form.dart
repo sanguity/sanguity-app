@@ -1,0 +1,363 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../engine/engine.dart' show brokeSaid;
+import '../../icon.dart';
+import '../../look.dart';
+import '../../lucide.dart';
+import '../../meds.dart';
+import '../../reminders.dart';
+import '../../told.dart';
+import '../../when.dart';
+import '../choose.dart';
+import '../page.dart';
+import 'form.dart';
+
+/// A line of a medication's schedule, a new one or one that's there. What may be in it is the engine's to say: it refuses
+/// what may not, with words that are shown at that field.
+///
+/// An answer that got lost: the same line sent again as a change is answered as saved. A new one would be there twice, so
+/// the schedule is read first, and nothing is sent where it has a line that wasn't there before.
+class ScheduleForm extends StatefulWidget {
+  const ScheduleForm({
+    super.key,
+    required this.meds,
+    required this.med,
+    required this.schedule,
+    required this.line,
+    required this.told,
+    required this.reminders,
+    this.willRemind,
+  });
+  final Meds meds;
+  final Med med;
+  final Schedule schedule;
+
+  /// null: a new one.
+  final ScheduleLine? line;
+  final ToldList told;
+  final Reminders reminders;
+
+  /// Told once a line was saved that the phone is to remind of.
+  final VoidCallback? willRemind;
+
+  @override
+  State<ScheduleForm> createState() => _ScheduleFormState();
+}
+
+/// The amount and the unit at one time, or as needed.
+class _Amount {
+  _Amount(String amount, String unit)
+    : amount = TextEditingController(text: amount),
+      unit = TextEditingController(text: unit);
+  final TextEditingController amount, unit;
+
+  Json get now => {'amount': amount.text, 'unit': unit.text};
+
+  void dispose() {
+    amount.dispose();
+    unit.dispose();
+  }
+}
+
+class _Time extends _Amount {
+  _Time(this.at, super.amount, super.unit);
+  String at;
+
+  @override
+  Json get now => {'at': at, ...super.now};
+}
+
+class _ScheduleFormState extends FormOnPage<ScheduleForm> {
+  late final LineFields _start = widget.line ?? widget.schedule.fresh!;
+  late final _times = [for (final time in _start.times) _Time(time.at, time.amount, time.unit)];
+  late final _usual = _Amount(_start.usual.amount, _start.usual.unit);
+  late final _days = {..._start.days};
+  late String? _from = _start.from, _until = _start.until;
+  late bool _asNeeded = _start.asNeeded, _reminds = _start.reminds;
+  late String? _was = widget.line?.was;
+  late final String _atFirst;
+
+  static const _fields = ['times', 'amount', 'days', 'from', 'until', ''];
+  final _at = {for (final field in _fields) field: GlobalKey()};
+  final _wrong = <String, String>{}; // by field; '' is for the whole of it
+  ScheduleLine? _asSaved; // changed meanwhile: as it is now
+
+  bool _lost = false;
+  String? _sent;
+  String _once = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _atFirst = jsonEncode(_now);
+  }
+
+  @override
+  void dispose() {
+    for (final amount in [..._times, _usual]) {
+      amount.dispose();
+    }
+    super.dispose();
+  }
+
+  Json get _now => {
+    'times': [for (final time in _times) time.now],
+    'days': [
+      for (final day in widget.schedule.days)
+        if (_days.contains(day.id)) day.id,
+    ],
+    'from': _from,
+    'until': _until,
+    'asneeded': _asNeeded,
+    'usual': _usual.now,
+    'on': _reminds,
+  };
+
+  @override
+  bool get differs => jsonEncode(_now) != _atFirst;
+
+  Future<void> _save() async {
+    setState(_wrong.clear);
+    final meds = widget.meds,
+        med = widget.med.key,
+        line = widget.line,
+        told = widget.told,
+        reminders = widget.reminders;
+    if (_lost && await _mayBeThere()) return;
+    if (isGivenUp) return;
+    final body = _now, as = jsonEncode(body);
+    if (as != _sent) {
+      _sent = as;
+      _once = Meds.newOnce();
+    }
+    try {
+      final done = line == null
+          ? await meds.add(med, body, once: _once)
+          : await meds.change(med, line.id, {...body, 'was': _was});
+      // Also where the person has left the page meanwhile
+      reminders.changed();
+      told.add(done.said, widget.med, day: done.day);
+      if (body case {'on': true, 'asneeded': false}) widget.willRemind?.call();
+      leave();
+    } catch (error) {
+      final failure = Failure(error);
+      if (!failure.refused) {
+        reminders.changed(); // it may have been saved
+        if (line == null) {
+          _lost = true;
+          if (await _mayBeThere()) return;
+        }
+      }
+      if (!isHere(this)) return told.failed(failure.said, widget.med);
+      final now = failure.schedule?.lines.where((it) => it.id == line?.id).firstOrNull;
+      final field = _fields.contains(failure.field) ? failure.field! : '';
+      setState(() {
+        _wrong[field] = failure.said;
+        if (now != null) {
+          _asSaved = now;
+          _was = now.was; // it's shown, so the next Save is meant to replace it
+        }
+      });
+      showAt(_at[field]!);
+    }
+  }
+
+  /// After an answer to a new line that got lost: false once it's known that it isn't there, so that it may be sent again.
+  /// Where the schedule has a line now that it hadn't, the medication's page shows it, and the person is told to look.
+  Future<bool> _mayBeThere() async {
+    final Schedule now;
+    try {
+      now = await widget.meds.schedule(widget.med.key);
+    } catch (_) {
+      if (!isHere(this)) {
+        widget.told.failed(brokeSaid, widget.med);
+        return true;
+      }
+      setState(() => _wrong[''] = brokeSaid); // still not known: the next Save reads it again
+      showAt(_at['']!);
+      return true;
+    }
+    final before = {for (final line in widget.schedule.lines) line.id};
+    if (now.lines.every((line) => before.contains(line.id))) {
+      _lost = false;
+      return false;
+    }
+    widget.reminders.changed();
+    leaveUnsure(widget.told, widget.med);
+    return true;
+  }
+
+  static TimeOfDay _time(String at) =>
+      TimeOfDay(hour: int.parse(at.substring(0, 2)), minute: int.parse(at.substring(3)));
+
+  Future<void> _addTime() async {
+    final at = await chooseTime(context, TimeOfDay.now());
+    if (at != null && mounted) changed(() => _times.add(_Time(isoTime(at), '', _times.last.unit.text)));
+  }
+
+  Future<void> _changeTime(_Time time) async {
+    final at = await chooseTime(context, _time(time.at));
+    if (at != null && mounted) changed(() => time.at = isoTime(at));
+  }
+
+  void _removeTime(_Time time) {
+    changed(() => _times.remove(time));
+    WidgetsBinding.instance.addPostFrameCallback((_) => time.dispose()); // its fields are gone by then
+  }
+
+  Future<DateTime?> _date(String? now) {
+    final first = DateTime(1900),
+        last = DateTime(2200, 12, 31); // as far as the calendar goes; the engine says what it takes
+    var at = now == null ? DateTime.now() : DateTime.parse(now);
+    if (at.isBefore(first)) at = first;
+    if (at.isAfter(last)) at = last;
+    return chooseDay(context, at, first: first, last: last);
+  }
+
+  Future<void> _chooseFrom() async {
+    final day = await _date(_from);
+    if (day != null && mounted) changed(() => _from = isoDay(day));
+  }
+
+  Future<void> _chooseUntil() async {
+    final day = await _date(_until ?? _from);
+    if (day != null && mounted) changed(() => _until = isoDay(day));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    String said(String? day, String none) => day == null ? none : When(day).said(context);
+    Widget? wrong(String field) => switch (_wrong[field]) {
+      null => null,
+      final said => Wrong(said, key: _at[field]),
+    };
+    return AbsorbPointer(
+      absorbing: saving,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: Look.gap,
+        children: [
+          Text(widget.med.name),
+          _switch('As needed', _asNeeded, (on) => _asNeeded = on),
+          if (_asNeeded) ...[
+            const Heading('Usual amount (optional)', small: true),
+            _AmountFields(_usual, widget.schedule.units, of: 'usual', changed: () => changed(() {})),
+            ?wrong('amount'),
+          ] else ...[
+            const Heading('Times of day, each with its amount', small: true),
+            for (final (index, time) in _times.indexed)
+              Column(
+                key: ObjectKey(time),
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 8,
+                children: [
+                  Chosen(
+                    label: 'Time ${index + 1}',
+                    value: _time(time.at).format(context),
+                    choose: () => _changeTime(time),
+                  ),
+                  _AmountFields(time, widget.schedule.units, of: 'at time ${index + 1}', changed: () => changed(() {})),
+                  if (_times.length > 1)
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: TextButton(
+                        onPressed: () => _removeTime(time),
+                        child: Text('Remove', semanticsLabel: 'Remove time ${index + 1}'),
+                      ),
+                    ),
+                ],
+              ),
+            ?wrong('times'),
+            ?wrong('amount'),
+            OutlinedButton(onPressed: _addTime, child: const Text('Add another time')),
+          ],
+          const Heading('Days', small: true),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final day in widget.schedule.days)
+                FilterChip(
+                  label: Text(day.said),
+                  selected: _days.contains(day.id),
+                  onSelected: (on) => changed(() => on ? _days.add(day.id) : _days.remove(day.id)),
+                ),
+            ],
+          ),
+          ?wrong('days'),
+          Chosen(label: 'From', value: said(_from, 'Choose a date'), choose: _chooseFrom),
+          ?wrong('from'),
+          Chosen(
+            label: 'Until (optional)',
+            value: said(_until, 'No end date'),
+            choose: _chooseUntil,
+            clear: _until == null ? null : () => changed(() => _until = null),
+            clears: 'No end date',
+          ),
+          ?wrong('until'),
+          if (!_asNeeded) _switch('Remind me', _reminds, (on) => _reminds = on),
+          ?wrong(''),
+          if (_asSaved case final line?)
+            Group(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(line.said),
+                  Text(line.stateSaid, style: Theme.of(context).textTheme.bodySmall),
+                ],
+              ),
+            ),
+          buttons(() => save(_save)),
+        ],
+      ),
+    );
+  }
+
+  Widget _switch(String title, bool on, void Function(bool) then) => Group(
+    padding: EdgeInsets.zero,
+    child: SwitchListTile(title: Text(title), value: on, onChanged: (on) => changed(() => then(on))),
+  );
+}
+
+class _AmountFields extends StatelessWidget {
+  const _AmountFields(this.amount, this.units, {required this.of, required this.changed});
+  final _Amount amount;
+  final List<String> units;
+
+  /// Which one it is, for a screen reader.
+  final String of;
+  final VoidCallback changed;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 8,
+    children: [
+      TextField(
+        controller: amount.amount,
+        onChanged: (_) => changed(),
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: InputDecoration(label: Text('Amount', semanticsLabel: 'Amount, $of')),
+      ),
+      TextField(
+        controller: amount.unit,
+        onChanged: (_) => changed(),
+        autocorrect: false,
+        decoration: InputDecoration(
+          label: Text('Unit', semanticsLabel: 'Unit, $of'),
+          suffixIcon: PopupMenuButton<String>(
+            tooltip: 'Choose a unit, $of',
+            icon: const LucideIcon(Lucide.chevronDown),
+            onSelected: (unit) {
+              amount.unit.text = unit;
+              changed();
+            },
+            itemBuilder: (_) => [for (final unit in units) PopupMenuItem(value: unit, child: Text(unit))],
+          ),
+        ),
+      ),
+    ],
+  );
+}

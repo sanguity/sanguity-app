@@ -375,6 +375,73 @@ void main() {
     expect(await asked, {'password': false});
   });
 
+  test('put and patch: the JSON is sent, and the answer comes back', () async {
+    final asked = [
+      engine.put('/api/line', {'was': 'a'}),
+      engine.patch('/api/line', {'on': true}),
+    ];
+    await opened();
+    expect(
+      [for (final (head, body) in channel.sent) '${head['method']} ${head['path']} ${utf8.decode(body)}'],
+      ['PUT /api/line {"was":"a"}', 'PATCH /api/line {"on":true}'],
+    );
+    for (final (head, _) in channel.sent) {
+      channel.answer(head['id'], 200, head['method']);
+    }
+    expect(await Future.wait(asked), ['PUT', 'PATCH']);
+  });
+
+  test('a post is marked where it may be sent again, and only then', () async {
+    engine.post('/api/doses', {}, once: 'one tap').ignore();
+    engine.post('/api/doses', {}).ignore();
+    await opened();
+    expect([for (final (head, _) in channel.sent) head['once']], ['one tap', null]);
+    expect(channel.sent.last.$1.containsKey('once'), isFalse);
+  });
+
+  test("a refusal has the rest of the engine's answer", () async {
+    final asked = engine.post('/api/doses', {});
+    await opened();
+    channel.answer(channel.sent.single.$1['id'], 409, {'detail': 'It is logged already.', 'day': '2026-12-11'});
+    await expectLater(
+      asked,
+      throwsA(isA<EngineRefused>().having((e) => e.answer, 'answer', containsPair('day', '2026-12-11'))),
+    );
+  });
+
+  test('a picture: its bytes as they came; anything else under a yes is no answer, and a refusal is one', () async {
+    final asked = [
+      for (var n = 0; n < 4; n++) engine.picture('/api/page', query: {'width': '400'}),
+    ];
+    final [one, two, three, four] = asked;
+    final others = [
+      expectLater(two, refused(500, brokeSaid)),
+      expectLater(three, refused(409, 'Not now.')),
+      expectLater(four, refused(500, brokeSaid)),
+    ];
+    await opened();
+    final ids = [for (final (head, _) in channel.sent) head['id']];
+    expect(channel.sent.first.$1['query'], 'width=400');
+    channel
+      ..say({'id': ids[0], 'status': 200, 'type': 'image/png'}, [1, 255, 0])
+      ..answer(ids[1], 200, {'pages': 3})
+      ..answer(ids[2], 409, {'detail': 'Not now.', 'busy': true})
+      ..say({'id': ids[3], 'status': 200, 'type': 'text/html'}, utf8.encode('<p>'));
+    expect(await one, [1, 255, 0]);
+    await others.wait;
+  });
+
+  test('to forget is asked once the engine is loaded, open or not; before that it has nothing', () async {
+    await engine.forget();
+    expect(channel.sent, isEmpty);
+    channel.loaded(records: true);
+    final asked = engine.forget();
+    await pumpEventQueue();
+    expect([for (final (head, _) in channel.sent) (head['method'], head['path'])], [('POST', '/host/forget')]);
+    channel.answer(channel.sent.single.$1['id'], 200, {});
+    await asked;
+  });
+
   test('answers reach their own askers in any order', () async {
     await opened();
     final asked = [for (var i = 0; i < 50; i++) engine.get('/api/$i')];

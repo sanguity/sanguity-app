@@ -1,0 +1,392 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
+import 'package:material_ui/material_ui.dart' hide LockState;
+
+import '../changes.dart';
+import '../doses.dart';
+import '../engine/answer.dart';
+import '../engine/engine.dart';
+import '../icon.dart';
+import '../labs.dart' show Labs;
+import '../lock/lock.dart';
+import '../look.dart';
+import '../lucide.dart';
+import '../opening.dart' show Profile;
+import '../overview.dart';
+import '../phone/phone.dart';
+import '../shown.dart';
+import '../told.dart';
+import 'doses_around.dart';
+import 'frame.dart';
+import 'labs/lab_page.dart';
+import 'labs/parts.dart' show Lined;
+import 'labs/value_row.dart';
+import 'meds/dose_rows.dart';
+import 'meds/told.dart';
+import 'page.dart';
+
+const keptSaid =
+    "This backup opened the records that were already on this phone, so it didn't replace them. To use "
+    'the backup instead, remove Sanguity from this phone, install it again, and bring the backup back. That '
+    'deletes the records on this phone, which may be newer than the backup.';
+
+/// The Overview: what's to know first, all of it as the engine has it (overview.dart).
+///
+/// What's new from a file stays so until the person has had it before them for a moment and then leaves, or taps it. The
+/// engine is told then, once, of the profile it was shown for.
+class OverviewScreen extends StatefulWidget {
+  const OverviewScreen({
+    super.key,
+    required this.engine,
+    required this.profile,
+    required this.place,
+    required this.lock,
+    required this.changes,
+    required this.phone,
+    required this.told,
+    this.kept = false,
+    this.openAdded,
+    this.add,
+  });
+  final Engine engine;
+  final Profile profile;
+  final Place place;
+  final Lock lock;
+  final Changes changes;
+  final Phone phone;
+  final ToldList told;
+
+  /// Whether to say that a backup was not put in these records' place.
+  final bool kept;
+
+  /// To the files that were added. null: there's no such page, and the card of what's new isn't a button.
+  final VoidCallback? openAdded;
+
+  /// The way to add records. null: there's none, and no button for it.
+  final VoidCallback? add;
+
+  @override
+  State<OverviewScreen> createState() => _OverviewScreenState();
+}
+
+class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObserver {
+  late final _overviews = Overviews(widget.engine, widget.profile.id);
+  late final _labs = Labs(widget.engine, widget.profile.id);
+  late final _doses = DosesAround.of(context);
+  late final _now = _ShownOverview(widget.lock, _overviews, _doses);
+  late String _day; // the one it was asked on
+  late bool _isHere;
+
+  final _news = GlobalKey();
+  ({Timer timer, int import})? _looking; // since that import is on the screen
+  int? _seen; // its import, until that's told
+  Overview? _toldOf;
+
+  bool get _isTab => widget.place.tab == FrameTab.overview;
+
+  @override
+  void initState() {
+    super.initState();
+    _isHere = _isTab;
+    WidgetsBinding.instance.addObserver(this);
+    widget.changes.addListener(_ask);
+    widget.told.addListener(_ask);
+    widget.place.addListener(_moved);
+    widget.lock.addListener(_look);
+    _now.addListener(_look);
+    _doses.shownBy.add(_ask);
+    _day = widget.changes.day;
+    unawaited(_now.again());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    ModalRoute.of(context); // told as something comes over it, or goes
+    _look();
+  }
+
+  @override
+  void dispose() {
+    _leave();
+    WidgetsBinding.instance.removeObserver(this);
+    widget.changes.removeListener(_ask);
+    widget.told.removeListener(_ask);
+    widget.place.removeListener(_moved);
+    widget.lock.removeListener(_look);
+    _doses.shownBy.remove(_ask);
+    _now.dispose();
+    super.dispose();
+  }
+
+  /// On another tab it waits: it's asked as they come back to this one, whatever happened.
+  void _ask() {
+    if (_isTab) unawaited(_again());
+  }
+
+  /// What was told on another day isn't there any more meanwhile.
+  Future<void> _again() {
+    final day = widget.changes.day;
+    if (day != _day) _now.clear();
+    _day = day;
+    return _now.again();
+  }
+
+  void _tryAgain() {
+    _now.clear();
+    unawaited(_again());
+  }
+
+  void _moved() {
+    if (_isTab == _isHere) return;
+    _isHere = _isTab;
+    if (!_isHere) return _leave();
+    unawaited(_again());
+    _look();
+  }
+
+  void _lookNoMore() {
+    _looking?.timer.cancel();
+    _looking = null;
+  }
+
+  void _leave() {
+    _lookNoMore();
+    final seen = _seen;
+    if (seen == null) return;
+    _seen = null;
+    _toldOf = _now.now;
+    _overviews.saw(seen);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) => _look();
+
+  /// Once it's drawn: whether what's new is on the screen, and if so, whether it still is in a moment.
+  void _look() => WidgetsBinding.instance
+    ..ensureVisualUpdate()
+    ..addPostFrameCallback((_) {
+      if (!mounted) return;
+      final import = _inSight;
+      if (import != _looking?.import) _lookNoMore();
+      if (import == null || import == _seen || _looking != null) return;
+      final timer = Timer(const Duration(seconds: 1), () {
+        _looking = null;
+        if (_inSight == import) _seen = import;
+      });
+      _looking = (timer: timer, import: import);
+    });
+
+  /// The import of what's new, while all of its card is on the screen: not under another tab, a page or the lock.
+  int? get _inSight {
+    final now = _now.now, news = now?.news, card = _news.currentContext?.findRenderObject();
+    if (news == null || identical(now, _toldOf) || !_isTab || widget.lock.state != LockState.open) return null;
+    if ((WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed) != AppLifecycleState.resumed) return null;
+    if (!(ModalRoute.of(context)?.isCurrent ?? true) || card is! RenderBox || !card.hasSize) return null;
+    final around = RenderAbstractViewport.of(card) as RenderBox;
+    final its = card.localToGlobal(Offset.zero, ancestor: around) & card.size, all = Offset.zero & around.size;
+    return its.intersect(all).height >= math.min(its.height, all.height) - 1 ? news.import : null;
+  }
+
+  void _openAdded(News news) {
+    _seen = news.import;
+    _leave();
+    widget.openAdded!();
+  }
+
+  void _open(OutsideRow row) => unawaited(
+    LabPage.open(
+      context,
+      profile: widget.profile,
+      name: row.name,
+      labKey: row.key,
+      labs: _labs,
+      lock: widget.lock,
+      changes: widget.changes,
+      phone: widget.phone,
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => NotificationListener<ScrollMetricsNotification>(
+    onNotification: (_) {
+      _look();
+      return false;
+    },
+    child: NotificationListener<ScrollUpdateNotification>(
+      onNotification: (_) {
+        _look();
+        return false;
+      },
+      child: ListenableBuilder(
+        listenable: Listenable.merge([_now, _doses, widget.lock, widget.told]),
+        builder: (context, _) => TabBody(
+          FrameTab.overview.said,
+          refresh: _again,
+          children: [
+            if (widget.kept) const Note(keptSaid),
+            if (ToldNotes.any(widget.told, onlyFailed: true)) ToldNotes(widget.told, _doses.meds, onlyFailed: true),
+            ...switch ((_now.now, _now.broken)) {
+              (final now?, _) => _all(context, now),
+              (_, final broken?) => [Broken(broken, tryAgain: _tryAgain)],
+              _ => const [Waiting()],
+            },
+            if (!widget.lock.phoneHasLock) const Note(noLockSaid),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  List<Widget> _all(BuildContext context, Overview now) {
+    final styles = Theme.of(context).textTheme, doses = _doses.short;
+    return [
+      for (final said in now.notices) Note(said),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 4,
+        children: [
+          MediaQuery.withClampedTextScaling(maxScaleFactor: Look.largest, child: Heading(now.headline)),
+          if (now.under case final under?) Text(under),
+        ],
+      ),
+      if (widget.add case final add? when now.isEmpty) FilledButton(onPressed: add, child: const Text('Add records')),
+      if (now.outside.isNotEmpty || now.outsideNotes.isNotEmpty)
+        _Outside(now, open: _open, all: () => widget.place.show(FrameTab.labs)),
+      if (doses != null && doses.saysSomething)
+        TodayCard(
+          _doses,
+          doses.today,
+          after: [
+            if (doses.noneSaid case final said?)
+              Padding(padding: const EdgeInsets.fromLTRB(10, 8, 12, 8), child: Text(said)),
+            if (doses.moreSaid case final said?) _To(said, () => widget.place.show(FrameTab.meds)),
+          ],
+        ),
+      if (now.news case final news?)
+        _Card(
+          key: _news,
+          onTap: widget.openAdded == null ? null : () => _openAdded(news),
+          children: [
+            Text(news.said, style: styles.titleMedium),
+            Text(news.under, style: styles.bodySmall),
+          ],
+        ),
+      if (now.nextSaid case final said?) _Card(children: [Text(said)]),
+      if (now.backup.asks)
+        _Card(
+          onTap: () => widget.place.open(MorePage.backups),
+          children: [Text(now.backup.said, style: styles.titleMedium)],
+        )
+      else
+        Text(now.backup.said, style: styles.bodySmall),
+    ];
+  }
+}
+
+class _ShownOverview extends Shown<Overview> {
+  _ShownOverview(super.lock, this._overviews, this._doses);
+  final Overviews _overviews;
+  final Doses _doses;
+
+  @override
+  Future<Overview> ask() {
+    final mine = asked;
+    return _doses.settled(_overviews.now, isNeeded: () => mine == asked);
+  }
+
+  bool _hadSome = false;
+
+  /// The doses go to Doses, which has them as they are from then on. All but the first answer may have its rows where
+  /// something else was, a row or "Try again", also once that had gone meanwhile.
+  @override
+  void put(Overview? now, Failure? broken) {
+    final stayed = this.now != null && now != null && now.sameBesideDoses(this.now!);
+    _doses.putShort(now?.doses, moved: _hadSome && !stayed);
+    _hadSome |= now != null || broken != null;
+    super.put(now, broken);
+  }
+}
+
+/// The labs outside their range, each to its page.
+class _Outside extends StatelessWidget {
+  const _Outside(this.now, {required this.open, required this.all});
+  final Overview now;
+  final void Function(OutsideRow row) open;
+  final VoidCallback all;
+
+  @override
+  Widget build(BuildContext context) => Group(
+    padding: const EdgeInsets.only(top: Look.edge, bottom: 4),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (now.outsideSaid case final said?)
+          Padding(padding: const EdgeInsets.fromLTRB(Look.edge, 0, Look.edge, 4), child: Heading(said, small: true)),
+        for (final (index, row) in now.outside.indexed)
+          Lined(
+            key: ValueKey(row.id),
+            isFirst: index == 0,
+            child: ValueRow(
+              title: row.name,
+              lines: [row.said, ...ValueRow.linesOf(row.value)],
+              value: row.value,
+              onTap: () => open(row),
+            ),
+          ),
+        for (final said in now.outsideNotes)
+          Padding(padding: const EdgeInsets.fromLTRB(Look.edge, 4, Look.edge, 8), child: Text(said)),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: _To('All labs', all)),
+      ],
+    ),
+  );
+}
+
+/// The way to another tab, at a card's end.
+class _To extends StatelessWidget {
+  const _To(this.said, this.go);
+  final String said;
+  final VoidCallback go;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: AlignmentDirectional.centerStart,
+    child: TextButton(onPressed: go, child: Text(said)),
+  );
+}
+
+/// A card of a few words; one with [onTap] is a button.
+class _Card extends StatelessWidget {
+  const _Card({super.key, this.onTap, required this.children});
+  final VoidCallback? onTap;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final words = Padding(
+      padding: const EdgeInsets.all(Look.edge),
+      child: Row(
+        spacing: 10,
+        children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: children),
+          ),
+          if (onTap != null) const LucideIcon(Lucide.arrowRight),
+        ],
+      ),
+    );
+    return Group(
+      padding: EdgeInsets.zero,
+      child: MergeSemantics(
+        child: onTap == null
+            ? words
+            : Semantics(
+                button: true,
+                child: InkWell(onTap: onTap, child: words),
+              ),
+      ),
+    );
+  }
+}

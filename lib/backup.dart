@@ -261,7 +261,7 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
       _away = false;
       if (wasAway) {
         if (_stopped != null) _wait();
-        unawaited(_look());
+        unawaited(look());
       }
     }
     _changed();
@@ -300,8 +300,8 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
     _ => brokeSaid, // its own words may hold anything
   };
 
-  /// What the engine says by now, on the return. If it doesn't, what it said last stays.
-  Future<void> _look() async {
+  /// What the engine says by now: on the return, or once records were added. If it doesn't, what it said last stays.
+  Future<void> look() async {
     final asked = _statuses;
     try {
       final now = _readStatus(await _engine.get(_path));
@@ -435,7 +435,7 @@ const _path = '/api/phone/backup', _passwordPath = '$_path/password';
 
 BackupStatus _readStatus(Object? answer) {
   if (answer case {'password': final bool password, 'saved': final String? saved, 'ask': final bool asks}) {
-    final day = saved == null ? null : DateTime.tryParse(saved);
+    final day = saved == null ? null : DateTime.tryParse('${saved}T00:00Z'); // as When has it
     if ((saved == null) == (day == null)) return BackupStatus(password: password, saved: day, asks: asks);
   }
   throw EngineRefused(200, brokeSaid);

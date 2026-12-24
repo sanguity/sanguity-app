@@ -61,7 +61,9 @@ public class ReaderCheck extends Instrumentation {
             byte[] all = new byte[1 << 16];
             int size = 0;
             for (int n; (n = from.read(all, size, all.length - size)) > 0; ) size += n;
-            source = new String(all, 0, size, StandardCharsets.UTF_8);
+            // The first line lets it import what's beside it here: reader_hello.py
+            source = "import sys; sys.path.append('" + getContext().getPackageCodePath() + "/assets')\n"
+                + new String(all, 0, size, StandardCharsets.UTF_8);
         }
         for (long until = SystemClock.elapsedRealtime() + 90_000; SystemClock.elapsedRealtime() < until; ) {
             String said = python(source);

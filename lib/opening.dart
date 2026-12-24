@@ -18,6 +18,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' hide LockState;
 
+import 'engine/answer.dart';
 import 'engine/engine.dart';
 import 'lock/lock.dart';
 import 'log.dart';
@@ -84,7 +85,8 @@ class CouldntOpen extends Stage {
 
 class Opening extends ChangeNotifier with WidgetsBindingObserver {
   /// [_openEngine] starts Python, or joins the one that runs. It's called for each try, the last engine closed first.
-  Opening(this._openEngine, this._phone, this._lock) {
+  /// [broughtBack] is waited for as soon as a backup's records have taken the place of what was there.
+  Opening(this._openEngine, this._phone, this._lock, {this._broughtBack}) {
     final binding = WidgetsBinding.instance..addObserver(this);
     _inFront = (binding.lifecycleState ?? AppLifecycleState.resumed) == AppLifecycleState.resumed;
     _lock.addListener(_changed);
@@ -93,6 +95,7 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
   final Engine Function() _openEngine;
   final Phone _phone;
   final Lock _lock;
+  final Future<void> Function()? _broughtBack;
 
   Stage _stage = StillOpening();
   Engine? _engine;
@@ -114,6 +117,9 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
   bool _disposed = false;
 
   Stage get stage => _stage;
+
+  /// Told as [Engine.onZone] is, whichever engine it is.
+  void Function()? onZone;
 
   /// Open while the stage is [Home], for its screens.
   Engine? get engine => _engine;
@@ -139,6 +145,17 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
       _show(CouldntOpen(e.said));
       return null;
     }
+  });
+
+  /// From [Home]: makes another profile. Throws [EngineRefused] or [EngineFailed] if that didn't work, and null comes back
+  /// where something else goes on. The same [once] for the same name sent again.
+  Future<Profile?> addProfile(String name, {required String once}) => _alone<Profile?>(() async {
+    if (_stage is! Home) return null;
+    final id = readAnswer(await _engine!.post('/api/profiles', {'name': name}, once: once), (it) => it['id'] as int);
+    final profiles = await _profiles();
+    if (_disposed || _stage is! Home) return null;
+    await _showProfiles(profiles);
+    return profiles.where((profile) => profile.id == id).firstOrNull;
   });
 
   /// Brings back the backup at sanguity/tmp/incoming.sanguity, with the [password] typed if it has one. Throws
@@ -214,7 +231,9 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
       return _show(CouldntOpen(e.said));
     }
     if (_disposed) return;
-    _engine = _openEngine()..onLoaded = _heard;
+    _engine = _openEngine()
+      ..onLoaded = _heard
+      ..onZone = () => onZone?.call();
     await _decide();
   }
 
@@ -364,6 +383,7 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
       _show(CouldntOpen(e.said));
       return false;
     }
+    if (!kept) await _broughtBack?.call();
     _people = {};
     _backupKey = keys.first;
     _kept = kept;

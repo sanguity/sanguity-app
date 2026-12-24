@@ -53,6 +53,7 @@ class Adding extends ChangeNotifier {
   StreamSubscription<Copied>? _sent;
   final _held = <ToAdd>[]; // the next one first
   bool _picking = false;
+  int _lots = 0; // that came, or why they didn't
   bool _taken = false; // by a screen, which isn't done with it
   bool _begun = false, _disposed = false;
 
@@ -61,6 +62,9 @@ class Adding extends ChangeNotifier {
 
   /// Whether files are being copied, which takes as long as the app they come from wants.
   bool get copying => _phone.copying.value;
+
+  /// Whether [pick] would open the picker.
+  bool get isFree => _isOpen && !_picking && _held.isEmpty && !_taken;
 
   /// Once, as the app starts, before the [Opening] begins.
   void begin() {
@@ -74,7 +78,7 @@ class Adding extends ChangeNotifier {
 
   /// Opens the picker, unless something is [offered] or taken already. What came of it is [offered], if anything was picked.
   Future<void> pick() async {
-    if (!_isOpen || _picking || _held.isNotEmpty || _taken) return;
+    if (!isFree) return;
     _picking = true;
     _changed();
     ToAdd? came;
@@ -85,12 +89,24 @@ class Adding extends ChangeNotifier {
       came = NotCopied(e.said);
     }
     _picking = false;
-    if (came != null) _held.add(came);
-    _changed();
+    came == null ? _changed() : _came(came);
   }
 
-  /// Ends the copying. Nothing is offered then.
-  void stop() => unawaited(_phone.stopCopying());
+  /// Ends the copying: whether nothing came of it. It can have been done just then, and is offered all the same.
+  Future<bool> stop() {
+    final before = _lots, over = Completer<bool>();
+    void look() {
+      if (copying || _picking) return;
+      removeListener(look);
+      // (what was copied comes right after the word that it's over)
+      Timer.run(() => over.complete(_lots == before));
+    }
+
+    addListener(look);
+    unawaited(_phone.stopCopying());
+    look();
+    return over.future;
+  }
 
   /// What's [offered], for a screen to deal with. Files are its own until it says [done].
   ToAdd? take() {
@@ -122,8 +138,7 @@ class Adding extends ChangeNotifier {
 
   void _changed() {
     if (_disposed) return;
-    final free = _isOpen && !_picking && !_taken && _held.isEmpty;
-    if (!free) {
+    if (!isFree) {
       if (!(_sent?.isPaused ?? true)) _sent!.pause();
     } else if (_sent == null) {
       _sent = _phone
@@ -136,6 +151,7 @@ class Adding extends ChangeNotifier {
   }
 
   void _came(ToAdd what) {
+    _lots++;
     _held.add(what);
     _changed();
   }

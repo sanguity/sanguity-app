@@ -14,42 +14,12 @@ source scripts/android.sh
 name=Ben              # adb can't type an accent
 password=snorvik47quelbast83dromple   # words that no line of Android's own has
 secret=$(sed -E 's/[0-9]+/|/g' <<<"$password")
-home="Records kept on this phone"
-anyone="Anyone with this file can read your records. Save it where only you can get to it."
-only_with="New backups open only with your password."
+home="There are no records here yet"   # the Overview, of records with nothing in them
 kept=/data/data/$app/files/sanguity          # the engine's folders
 key=/data/data/$app/no_backup/data-key       # the key to them, wrapped
 
-step() { echo; echo "== $*"; }
-picture() { adb exec-out screencap -p > "$out/$1.png"; }
-keyboard_up() { local now; now=$(adb shell dumpsys input_method) && grep -q 'mInputShown=true' <<<"$now"; }
-# (Back would leave the page if no keyboard were up)
-hide_keyboard() {
-  keyboard_up || return 0
-  adb shell input keyevent KEYCODE_BACK
-  sleep 1
-}
-# press <pattern>: taps it once it's on the screen, further down the page too
-press() { until_so 60 "$1 on the screen" press_now "$1"; }
-press_now() {
-  tap "$1" && return
-  if keyboard_up; then hide_keyboard; else adb shell input swipe 500 1500 500 900 300; fi
-  return 1
-}
-# type_in <which field> <text without spaces>: the text is never said, not even by an adb that hangs
-type_in() {
-  until_so 30 "text field $1" tap 'class="android.widget.EditText"' "$1"
-  sleep 1
-  adb shell input text "$2" 2>/dev/null || fail "couldn't type in text field $1"
-}
-
 # ---------------------------------------------------------------- the lock
 
-# Locked, as a screen reader gets it: Android's prompt is cancelled, as only the window in front is read
-cancel() {
-  if asks_pin; then adb shell input keyevent KEYCODE_BACK; sleep 1; return 1; fi
-  grep -q '"Sanguity is locked"' "$screen" && grep -q '"Unlock"' "$screen"
-}
 # locked <what it is>: it asks, and without the PIN it shows nothing; with it, the records
 locked() {
   until_so 90 "Android to ask for the PIN ($1)" asks_pin
@@ -70,8 +40,6 @@ stop() {
 
 # ---------------------------------------------------------------- Android's own sheets
 
-in_sheet() { mentions 'package="[^"]*documentsui"'; }
-no_sheet() { look; [ -s "$screen" ] && ! grep -qE 'package="[^"]*documentsui"' "$screen"; }
 remove_task() {
   local id
   id=$(adb shell am stack list | tr -d '\r' | awk -v app="$app/" '/(Stack|Task) id=/ {split($2, part, "="); id = part[2]} index($0, app) {print id}')
@@ -80,38 +48,6 @@ remove_task() {
 }
 files() { adb shell "cd /sdcard/Download && stat -c '%s %n' * 2>/dev/null || true" | tr -d '\r'; }
 same_files() { [ "$(files)" = "$1" ]; }
-save_button='resource-id="android:id/button1"[^>]*enabled="true"'
-# Where <file> is in the picker, once it's in the same place twice, so that no list moves under the tap: $x and $y
-find_file() {
-  local was
-  if ! find_part "text=\"$1\""; then
-    tap 'text="Downloads"' || tap 'content-desc="Show roots"' || true
-    sleep 1
-    return 1
-  fi
-  was="$x $y"
-  find_part "text=\"$1\"" && [ "$x $y" = "$was" ]
-}
-# Only a picker that goes has taken the tap. One that stays is tapped again, but not before it had time to go: a second tap
-# would land in the app. $from is the phone's own time at the last tap
-tap_file() {
-  local n
-  find_file "$1" || return 1
-  from=$(adb shell "date +%s.%N; input tap $x $y" | tr -d '\r')
-  for n in 1 2 3 4 5 6 7 8; do
-    ! no_sheet || return 0
-    sleep 1
-  done
-  echo "The picker is still there, $n looks after the tap"
-  return 1
-}
-# From Home: until Android's save sheet is in front. Where Home doesn't know who can open a new backup, the first tap only
-# makes it say so
-to_sheet() {
-  until_so 30 "Home to say who can open a new backup, before one is made" mentions "\"($anyone|$only_with)\""
-  press '"Make a backup"'
-  until_so 90 "Android's save sheet" mentions 'package="[^"]*documentsui"' "$save_button"
-}
 # From the save sheet: Save, and what has to come of it. $file is the backup's name, and $today its day; $day is that as the
 # app says it: with the year once that's over, as when this runs on 31 December
 save_there() {
@@ -130,13 +66,6 @@ save_there() {
 }
 
 # ---------------------------------------------------------------- bringing a backup back
-
-# From Welcome: one tap, and Android's own picker is there
-to_picker() {
-  press '"I have a backup"'
-  until_so 60 "Android's file picker" in_sheet
-}
-ask_welcome() { says "Welcome to Sanguity" "I have a backup"; }
 
 ended_or_picking() { gone || in_sheet; }
 # The app ended as a phone short on memory does it, the moment <condition> is true after the tap on the file. $x and $y: where
@@ -240,7 +169,8 @@ tap_icon
 at_home "after the app switcher"
 
 step "A backup"
-until_so 30 "Home to say who can read a backup" says "$anyone"
+to_backups
+until_so 30 "the page to say who can read a backup" says "$anyone"
 to_sheet
 picture save-sheet
 echo "Android's save sheet says:"; on_the_screen
@@ -261,9 +191,10 @@ echo "What Android put there, and how often it was seen: ${seen:-nothing}"
 [ -n "$seen" ] || fail "Android never made the file, so this shows nothing"
 not_saved() {
   at_home "$1"
-  until_so 30 "Home to say that the last backup may not have been saved, and still the first one's day, $today ($1)" \
+  to_backups
+  until_so 30 "the page to say that the last backup may not have been saved, and still the first one's day, $today ($1)" \
     mentions "\"Backup: saved on $day\"" '"Your last backup may not have been saved\.'
-  lacks "$screen" -F '"Saved on' || fail "Home says that a backup was saved ($1)"
+  lacks "$screen" -F '"Saved on' || fail "the page says that a backup was saved ($1)"
 }
 locked "ended behind the sheet, then Save"
 unlock
@@ -297,8 +228,9 @@ at_home "brought back"   # with nothing asked
 until_so 30 "\"sanguity: ready\"" more_readies_than "$opened"
 ready=$(grep 'flutter *: sanguity: ready' "$log" | tail -1 | awk '{print $1}')
 awk -v a="$from" -v b="$ready" 'BEGIN {printf "Brought back in %.1f s, from the tap on the file\n", b - a}' | tee -a "$summary"
+to_backups
 until_so 30 "the day of the backup it came from, $today" mentions "\"Backup: saved on $day\""
-until_so 30 "Home to say who can read a backup, as there's no password" says "$anyone"
+until_so 30 "the page to say who can read a backup, as there's no password" says "$anyone"
 stop
 tap_icon
 locked "the records that were brought back"
@@ -341,6 +273,7 @@ for when in "-e $kept/data.restoring" "-e $kept/data.restoring/ready.json" "-e $
   done
 done
 at_home "brought back in the end"
+to_backups
 until_so 30 "the day of the backup it came from, $today" mentions "\"Backup: saved on $day\""
 
 step "A password for the backups"
@@ -353,7 +286,7 @@ hide_keyboard
 until_so 30 "the page with the fields" mentions 'EditText' '"Save"'
 lacks "$screen" -iE "$secret" || fail "the password can be read while it's typed"
 press '"Save"'
-until_so 90 "Home to say that new backups open only with the password" says "$home" "$only_with"
+until_so 90 "the page to say that new backups open only with the password" says "Backups" "$only_with"
 until_so 30 "the switch to be on" mentions 'content-desc="Add a password"[^>]* checked="true"'
 private=
 picture password-on
@@ -388,8 +321,9 @@ opened=$(readies)
 press '"Open the backup"'
 at_home "brought back with the password"
 until_so 30 "\"sanguity: ready\"" more_readies_than "$opened"
+to_backups
 until_so 30 "the day of the backup it came from, $today" mentions "\"Backup: saved on $day\""
-until_so 30 "Home to say that new backups open only with the password" says "$only_with"
+until_so 30 "the page to say that new backups open only with the password" says "$only_with"
 press '"Show my password"'
 type_pin
 until_so 30 "the password that opened the backup" says "$password"
@@ -397,7 +331,7 @@ adb shell input keyevent KEYCODE_HOME
 until_so 30 "the app to go behind" behind
 sleep 1
 tap_icon
-at_home "after leaving the password"
+on_backups
 lacks "$screen" -iE "$secret" || fail "the password is still there after leaving it"
 private=
 

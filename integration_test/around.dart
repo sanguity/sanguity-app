@@ -1,5 +1,5 @@
-/// What the backup's tests share: the app as main.dart starts it, with the real engine and the phone's real key storage. Only
-/// the two file sheets, which no test can tap, are copies to and from the app's Documents folder.
+/// What the tests with a backup share: the app as main.dart starts it, with the real engine and the phone's real key
+/// storage. Only the two file sheets, which no test can tap, are copies to and from the app's Documents folder.
 library;
 
 import 'dart:io';
@@ -13,7 +13,7 @@ import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/main.dart';
 import 'package:sanguity_app/phone/phone.dart';
-import 'package:sanguity_app/screens/home_screen.dart';
+import 'package:sanguity_app/screens/overview_screen.dart';
 
 /// Two backups, the first of which has no password. scripts/test_iphone.sh takes both out of the app's Documents folder, and
 /// puts them back.
@@ -51,8 +51,21 @@ class CopyingPhone implements Phone {
   Future<KeyRead> readKeys() => _real.readKeys();
   @override
   Future<void> keepKeys(List<String> keys) => _real.keepKeys(keys);
+
+  /// What's picked next to add: a file's name and what's in it. null: the phone's own picker.
+  static (String, List<int>)? toAdd;
+
   @override
-  Future<Copied?> pickToAdd({required int most}) => _real.pickToAdd(most: most);
+  Future<Copied?> pickToAdd({required int most}) async {
+    final (name, bytes) = toAdd ?? (null, null);
+    if (name == null) return _real.pickToAdd(most: most);
+    // Where, and as, the phone puts them
+    final lot = 'adding-${'1' * 36}', app = (await getApplicationSupportDirectory()).path;
+    final folder = await Directory('$app/sanguity/tmp/$lot').create(recursive: true);
+    await File('${folder.path}/0').writeAsBytes(bytes!);
+    return Copied(lot, [name], picked: true);
+  }
+
   @override
   Stream<Copied> sent({required int most}) => _real.sent(most: most);
   @override
@@ -63,6 +76,8 @@ class CopyingPhone implements Phone {
   Future<Duration> sinceStart() => _real.sinceStart();
   @override
   Future<void> keepOutOfBackups() => _real.keepOutOfBackups();
+  @override
+  Future<void> openPage(String page) => _real.openPage(page);
   @override
   Future<({String version, String phone})> about() => _real.about();
   @override
@@ -105,8 +120,8 @@ Future<String> startApp(WidgetTester tester, Asker asker) async {
   return documents;
 }
 
-/// The name where the Overview says whose records they are. The bar over it has it too.
-Finder onOverview(String name) => find.descendant(of: find.byType(HomeScreen), matching: find.text(name));
+/// The Overview, of this person.
+Finder onOverview(String name) => find.byWidgetPredicate((it) => it is OverviewScreen && it.profile.name == name);
 
 extension OnThePhone on WidgetTester {
   Iterable<String> get _texts => widgetList<Text>(find.byType(Text)).map((text) => text.data ?? '');
@@ -124,16 +139,22 @@ extension OnThePhone on WidgetTester {
   }
 
   /// Taps it once it takes a tap and has stayed in its place for a second: a page that scrolls by itself, as it does when the
-  /// keyboard comes, takes none.
-  Future<void> tapOn(String text) async {
-    final it = find.text(text), waited = Stopwatch()..start();
+  /// keyboard comes to a field just typed in, takes none, and may put it off the screen again.
+  Future<void> tapOn(String text) => tapOnIt(find.text(text));
+
+  Future<void> tapOnIt(Finder it) async {
+    final waited = Stopwatch()..start();
     await shown(it);
     await ensureVisible(it);
     Offset? was;
     for (var still = 0; still < 10;) {
-      if (waited.elapsed.inSeconds >= 60) fail('"$text" takes no tap, or never stays in its place');
+      if (waited.elapsed.inSeconds >= 60) {
+        final at = it.evaluate().isEmpty ? 'gone' : 'at ${getRect(it)}';
+        fail('${it.describeMatch(Plurality.one)}, $at: it takes no tap, or never stays in its place');
+      }
       await pump(const Duration(milliseconds: 100));
       final at = it.hitTestable().evaluate().isEmpty ? null : getCenter(it);
+      if (at == null && it.evaluate().isNotEmpty) await ensureVisible(it);
       still = at != null && at == was ? still + 1 : 0;
       was = at;
     }
@@ -171,11 +192,30 @@ extension OnThePhone on WidgetTester {
     fail('What was typed never landed in the field');
   }
 
+  /// The script that runs the test takes a picture of the screen now, as it reads this. Never of a real person's records.
+  Future<void> picture(String name) async {
+    debugPrint('Picture: $name');
+    for (var i = 0; i < 40; i++) {
+      await pump(const Duration(milliseconds: 100));
+    }
+  }
+
   Future<void> shownHome(String name) async {
-    await shown(find.text('Records kept on this phone'), seconds: 120);
+    // (what's said of backups is the end of whatever the engine says there)
+    await shown(
+      find.descendant(of: onOverview(name), matching: find.textContaining(RegExp('^(Backup:|Last backup) '))),
+      seconds: 120,
+    );
     await pump(const Duration(seconds: 1)); // the page over it may still be going
-    expect(onOverview(name), findsOneWidget);
+    expect(find.descendant(of: onOverview(name), matching: find.byType(Text)), findsWidgets);
     // Not findsNothing, which says what's in a field
     expect(find.byType(TextField).evaluate().isEmpty, isTrue, reason: 'there is a text field');
+  }
+
+  /// From the Overview, for the first time since the app opened.
+  Future<void> toBackups() async {
+    await tapOn('More');
+    await tapOn('Backups');
+    await shown(find.text('Make a backup'));
   }
 }

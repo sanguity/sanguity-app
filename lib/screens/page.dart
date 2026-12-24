@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
+import '../engine/answer.dart';
 import '../icon.dart';
 import '../look.dart';
 import '../lucide.dart';
@@ -18,14 +21,23 @@ class Named extends StatelessWidget {
 
 /// A page's parts below each other, scrolled if they don't fit.
 class PageBody extends StatelessWidget {
-  const PageBody({super.key, this.partsKey, required this.children});
+  const PageBody({super.key, this.partsKey, this.refresh, required this.children});
 
   /// Of all the parts together.
   final Key? partsKey;
+
+  /// What a pull down does.
+  final Future<void> Function()? refresh;
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
+  Widget build(BuildContext context) => switch (refresh) {
+    final refresh? => RefreshIndicator(onRefresh: refresh, child: _parts(const AlwaysScrollableScrollPhysics())),
+    null => _parts(null),
+  };
+
+  Widget _parts(ScrollPhysics? physics) => SingleChildScrollView(
+    physics: physics,
     padding: const EdgeInsets.fromLTRB(Look.edge, 8, Look.edge, 24),
     child: Center(
       child: ConstrainedBox(
@@ -45,14 +57,22 @@ class PageBody extends StatelessWidget {
 /// place. Anything in it that scrolls by itself, such as a sideways row, needs a PageStorageKey of its own for that:
 /// those without one all share one place, which isn't the page's.
 class TabBody extends StatelessWidget {
-  const TabBody(this.name, {super.key, required this.children});
+  const TabBody(this.name, {super.key, this.refresh, required this.children});
   final String name;
+
+  /// What a pull down does.
+  final Future<void> Function()? refresh;
   final List<Widget> children;
 
   @override
   Widget build(BuildContext context) => Named(
     name,
-    child: PageBody(key: PageStorageKey(name), partsKey: const PageStorageKey('parts'), children: children),
+    child: PageBody(
+      key: PageStorageKey(name),
+      partsKey: const PageStorageKey('parts'),
+      refresh: refresh,
+      children: children,
+    ),
   );
 }
 
@@ -178,4 +198,86 @@ class Said extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(liveRegion: true, child: Text(text));
+}
+
+/// In the place of what couldn't be shown.
+class Broken extends StatelessWidget {
+  const Broken(this.failure, {super.key, required this.tryAgain});
+  final Failure failure;
+  final VoidCallback tryAgain;
+
+  @override
+  Widget build(BuildContext context) => failure.damaged
+      ? Damaged(failure.said)
+      : Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Look.gap,
+          children: [
+            Said(failure.said),
+            OutlinedButton(onPressed: tryAgain, child: const Text('Try again')),
+          ],
+        );
+}
+
+const bringBackSaid =
+    'A backup can only be brought back to a phone without records. Remove Sanguity from this phone, install it again, '
+    'and choose "I have a backup". That deletes everything that is in Sanguity on this phone, for everyone in it, so '
+    'make sure you have the backup first.';
+
+/// In the place of a person's records that can't be put together any more, on every tab.
+class Damaged extends StatelessWidget {
+  const Damaged(this.said, {super.key, this.save});
+
+  /// The engine's words.
+  final String said;
+
+  /// Saves what can be read to a file; null: there's no way to yet.
+  final VoidCallback? save;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: Look.gap,
+    children: [
+      Semantics(liveRegion: true, child: Note(said)),
+      if (save != null) FilledButton(onPressed: save, child: const Text('Save what can be read')),
+      OutlinedButton(
+        onPressed: () => unawaited(
+          showDialog<void>(
+            context: context,
+            builder: (context) => AlertDialog(
+              scrollable: true,
+              title: const Text('Bring back a backup'),
+              content: const Text(bringBackSaid),
+              actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+            ),
+          ),
+        ),
+        child: const Text('Bring back a backup'),
+      ),
+    ],
+  );
+}
+
+/// While something is asked for.
+class Waiting extends StatelessWidget {
+  const Waiting({super.key});
+
+  @override
+  Widget build(BuildContext context) => const Padding(
+    padding: EdgeInsets.all(12),
+    child: Center(child: CircularProgressIndicator(semanticsLabel: 'Loading')),
+  );
+}
+
+/// Why something wasn't taken, said where it was typed.
+class Wrong extends StatelessWidget {
+  const Wrong(this.said, {super.key});
+  final String said;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Text(said, style: Theme.of(context).textTheme.bodyMedium!.copyWith(color: Look.of(context).crit)),
+  );
 }

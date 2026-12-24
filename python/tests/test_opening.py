@@ -1,6 +1,6 @@
 """Opening the engine and restoring: requests that come together, over test_host.py's made-up engine, then main.py with the
 real engine, each time in a process and folder of its own (phone.py). Fictional names only."""
-import asyncio, contextlib, errno, io, json, os, queue, shutil, signal, sqlite3, tempfile, threading, time, unicodedata
+import asyncio, base64, contextlib, errno, io, json, os, queue, re, shutil, signal, sqlite3, tempfile, threading, time, unicodedata
 import unittest
 from unittest import mock
 
@@ -62,6 +62,26 @@ class OneAtATime(InProcess):
         no = 503, {"detail": NO_SPACE_SAID, "why": "space", "restored": False}
         self.assertEqual(self.answers(2), ({0: no, 1: (200, {})}, [READY]))
         self.assertEqual(engine.app.starts, 1)
+
+    def test_the_pages_kept_go_at_once_whatever_else_goes_on(self):   # at the lock
+        engine = Engine(before_start=self.slow())
+        host = self.loaded(engine)
+        self.opens(host, 0)
+        self.begins()
+        self.ask(host, 1, path="/host/forget")
+        self.assertEqual(self.answers(1), ({1: (200, {})}, []))
+        self.assertEqual(engine.forgot, 1)
+        self.going.set()
+        self.assertEqual(self.answers(1)[0], {0: (200, {})})
+
+    def test_pages_that_cannot_go_are_no_yes(self):
+        def forget():
+            raise OSError(WORDS)
+        host = self.loaded(Engine(forget=forget))
+        self.ask(host, 1, path="/host/forget")
+        self.assertEqual(self.answers(1)[0], {1: (500, {"detail": BROKE_SAID})})
+        self.assertRegex(self.err.getvalue(), rf"^A request failed: OSError{AT}\n$")
+        self.assertNotIn(WORDS, self.err.getvalue())
 
     def test_a_restore_while_it_opens_is_refused(self):
         engine = Engine(before_start=self.slow())
@@ -447,6 +467,55 @@ class Opening(unittest.TestCase):
         self.assertEqual(self.names(phone), ["Ben"])
         phone.kill()
         self.quiet(phone)
+
+    def test_a_dose_sent_twice_is_logged_once_and_is_there_after_the_app_was_killed(self):
+        with open(os.path.join(PYTHON, "..", "integration_test", "medications_backup.dart"), encoding="ascii") as f:
+            file = base64.b64decode("".join(re.findall(r"^    '(.+)'", f.read(), re.M)))
+        home = self.folder()
+        phone = self.loaded(home)
+        with open(os.path.join(home, "sanguity", "tmp", "incoming.sanguity"), "wb") as f:
+            f.write(file)
+        status, back = phone.ask("POST", "/host/restore", {"password": None})
+        self.assertEqual((status, back.get("kept")), (200, False))
+        keys = [base64.b64decode(k) for k in back["keys"]]
+        self.assertEqual(phone.open(*keys), (200, {}))
+        pid = phone.ask("GET", "/api/me")[1]["profiles"][0]["id"]
+        meds, doses = f"/api/profiles/{pid}/phone/medications", f"/api/profiles/{pid}/phone/doses"
+        row = phone.ask("GET", meds)[1]["any_time"][0]
+        dose = {"dose": row["id"], "state": "taken", "seen": row["seen"]}
+        first, again = (phone.ask("POST", doses, dose, once="one tap") for _ in range(2))
+        self.assertEqual((first[0], again), (201, first))
+        status, other = phone.ask("POST", doses, dose, once="another tap")   # that knows nothing of the first
+        self.assertEqual((status, len(other["doses"])), (409, 1))
+        phone.kill()
+        phone = self.loaded(home, records=True)
+        self.assertEqual(phone.open(*keys), (200, {}))
+        self.assertEqual([d["id"] for d in phone.ask("GET", meds)[1]["any_time"][0]["logged"]], [first[1]["logged_id"]])
+
+    def test_a_lock_forgets_the_pages_kept(self):
+        home = self.folder()
+        phone = self.loaded(home, """
+import threading, time, sys
+def later():   # one page kept, and then whether it still is
+    while not hasattr(sys.modules.get("server.phone_documents"), "forget"):
+        time.sleep(0.01)
+    kept = sys.modules["server.phone_documents"]._pictures
+    kept["one"] = b"a page"
+    print("KEPT", file=sys.stderr, flush=True)
+    while kept:
+        time.sleep(0.01)
+    print("GONE", file=sys.stderr, flush=True)
+threading.Thread(target=later, daemon=True).start()
+""")
+        self.assertEqual(self.said_by(phone, "KEPT"), "KEPT\n")
+        self.assertEqual(phone.ask("POST", "/host/forget"), (200, {}))   # not open yet: nothing to refuse
+        self.assertEqual(self.said_by(phone, "GONE"), "KEPT\nGONE\n")
+
+    def said_by(self, phone, last):
+        end = time.monotonic() + WAIT
+        while last not in "".join(phone.err) and time.monotonic() < end:
+            time.sleep(0.01)
+        return "".join(phone.err)
 
     def test_the_next_start_needs_the_same_key(self):   # stopped as a phone does: killed
         home = self.folder()

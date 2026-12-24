@@ -49,8 +49,8 @@ class FakePhone implements Phone {
   final unsent = <Object>[];
   StreamController<Copied>? _sent;
 
-  void send(Object sent) {
-    unsent.add(sent);
+  void send(Object sent, {bool picked = false}) {
+    unsent.add(picked ? (sent as List<String>, picked: true) : sent);
     _deliver();
   }
 
@@ -59,6 +59,8 @@ class FakePhone implements Phone {
       switch (unsent.removeAt(0)) {
         case final List<String> names:
           _sent!.add(_copied(names, picked: false));
+        case (final List<String> names, picked: true):
+          _sent!.add(_copied(names, picked: true));
         case final failure:
           _sent!.addError(failure);
       }
@@ -109,6 +111,16 @@ class FakePhone implements Phone {
     return picks;
   }
 
+  /// The pages the browser was asked for.
+  final opened = <String>[];
+  bool browserFails = false;
+
+  @override
+  Future<void> openPage(String page) async {
+    if (browserFails) throw PhoneFailed(browserSaid);
+    opened.add(page);
+  }
+
   @override
   Future<Duration> sinceStart() async => now;
 
@@ -118,8 +130,8 @@ class FakePhone implements Phone {
     keptOut++;
   }
 
-  /// Whether the phone says what it is, and opens its browser; and how often it was asked for that.
-  bool aboutFails = false, browserFails = false;
+  /// Whether the phone says what it is, and how often the browser was asked for the page to report a fault.
+  bool aboutFails = false;
   int issuesOpened = 0;
 
   /// The browser comes only once this is complete.

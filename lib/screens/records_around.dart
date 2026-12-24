@@ -1,0 +1,132 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../changes.dart';
+import '../corrections.dart';
+import '../documents.dart';
+import '../engine/engine.dart';
+import '../lock/lock.dart';
+import '../opening.dart' show Profile;
+import '../phone/phone.dart';
+import '../records.dart';
+import 'documents/document_page.dart';
+import 'documents/documents_page.dart';
+import 'frame.dart';
+import 'record_notes.dart';
+import 'timeline/record_page.dart';
+
+/// Around one person's tabs: any of them, and any page over them, opens a record or a document by [of], and what was put right in one is
+/// said where it was opened from. With one [Corrections] for all of them, one thing at a time is put right, and sent once.
+class RecordsAround extends StatefulWidget {
+  const RecordsAround({
+    super.key,
+    required this.engine,
+    required this.profile,
+    required this.place,
+    required this.lock,
+    required this.changes,
+    required this.phone,
+    required this.folder,
+    required this.child,
+  });
+  final Engine engine;
+  final Profile profile;
+  final Place place;
+  final Lock lock;
+  final Changes changes;
+  final Phone phone;
+
+  /// The app's own folder on the phone.
+  final String folder;
+
+  /// The tabs.
+  final Widget child;
+
+  /// From a tab, or from a page that RecordPage.push or RecordPage.open put over one.
+  static RecordsAroundState of(BuildContext context) => RecordsScope.maybeOf(context)! as RecordsAroundState;
+
+  @override
+  State<RecordsAround> createState() => RecordsAroundState();
+}
+
+class RecordsAroundState extends State<RecordsAround> implements RecordsHere {
+  late final Records records;
+  late final Documents documents;
+  @override
+  late final Corrections corrections;
+  @override
+  final places = NotePlaces();
+  late FrameTab _tab = widget.place.tab;
+
+  @override
+  void initState() {
+    super.initState();
+    records = Records(widget.engine, widget.profile.id);
+    documents = Documents(widget.engine, widget.profile.id);
+    corrections = Corrections(records, widget.changes.told);
+    widget.place.addListener(_moved);
+  }
+
+  @override
+  void dispose() {
+    widget.place.removeListener(_moved);
+    corrections.dispose();
+    places.dispose();
+    super.dispose();
+  }
+
+  void _moved() {
+    if (widget.place.tab == _tab) return;
+    _tab = widget.place.tab;
+    corrections.left();
+  }
+
+  /// Opens the page of a record. Its [title] shows until the record is there.
+  void open(BuildContext context, {required int id, required String title}) => unawaited(
+    RecordPage.push(
+      context,
+      profile: widget.profile,
+      page: (profile) => OneRecordPage(
+        profile: profile,
+        id: id,
+        title: title,
+        records: records,
+        corrections: corrections,
+        lock: widget.lock,
+        changes: widget.changes,
+      ),
+    ),
+  );
+
+  /// All of the person's documents.
+  void openDocuments(BuildContext context) => unawaited(
+    RecordPage.push(
+      context,
+      profile: widget.profile,
+      page: (profile) =>
+          DocumentsPage(profile: profile, documents: documents, lock: widget.lock, changes: widget.changes),
+    ),
+  );
+
+  /// The page of one. Its [title] shows until the document is there.
+  void openDocument(BuildContext context, {required String id, required String title}) => unawaited(
+    RecordPage.push(
+      context,
+      profile: widget.profile,
+      page: (profile) => DocumentPage(
+        profile: profile,
+        id: id,
+        title: title,
+        documents: documents,
+        lock: widget.lock,
+        changes: widget.changes,
+        phone: widget.phone,
+        folder: widget.folder,
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => RecordsScope(this, child: RecordNotes(child: widget.child));
+}

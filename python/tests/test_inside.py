@@ -42,6 +42,17 @@ class Asking(unittest.TestCase):
         self.assertEqual(dict(seen["headers"]), {b"host": b"localhost", b"x-sanguity": b"1", b"content-type": b"text/y",
                                                  b"content-length": b"4"})
 
+    def test_what_is_sent_again_is_marked_as_the_same(self):
+        heads = []
+
+        async def app(scope, receive, send):
+            heads.append(dict(scope["headers"]).get(b"x-sanguity-once"))
+            await send({"type": "http.response.start", "status": 201, "headers": []})
+            await send({"type": "http.response.body", "body": b""})
+        for more in ({}, {"once": None}, {"once": "a1"}):
+            run(Inside(app).ask("POST", "/", **more))
+        self.assertEqual(heads, [None, None, b"a1"])
+
     def test_an_error_after_the_whole_answer_keeps_the_answer(self):   # what was done, was done
         async def app(scope, receive, send):
             await send({"type": "http.response.start", "status": 200, "headers": []})

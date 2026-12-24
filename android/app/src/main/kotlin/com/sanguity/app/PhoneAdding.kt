@@ -34,7 +34,6 @@ class PhoneAdding(private val activity: ComponentActivity) {
 
     private var asked: Asked? = null // until it's answered
     private val waiting = ArrayDeque<Lot>()
-    private var dropped = false // some of what came isn't in it, and that's to be said
     private val sheet = activity.registerForActivityResult(OpenFiles()) { picked(it) }
 
     /** Tells the Dart side something: "sent" when there's something to ask for, "copying" when files begin to be copied. */
@@ -99,23 +98,24 @@ class PhoneAdding(private val activity: ComponentActivity) {
         var fits = true
         for ((i, lot) in waiting.withIndex()) {
             val texts = lot.files.mapTo(ArrayList()) { it.toString() }
-            val leaves = lot.leaves.mapTo(ArrayList()) { it.toString() }
-            room -= (texts + leaves).sumOf { it.length }
+            room -= texts.sumOf { it.length }
             fits = room >= 0
             if (!fits) break
             state.putStringArrayList("$WAITING-$i", texts)
-            state.putStringArrayList("$WAITING-$i-leaves", leaves)
+            val leaves = lot.leaves.toSet()
+            state.putBooleanArray("$WAITING-$i-leaves", BooleanArray(lot.files.size) { lot.files[it] in leaves })
             state.putBoolean("$WAITING-$i-picked", lot.picked)
         }
         state.putBoolean("$WAITING-dropped", dropped || !fits)
     }
 
     fun restore(state: Bundle) {
-        dropped = state.getBoolean("$WAITING-dropped")
+        dropped = dropped || state.getBoolean("$WAITING-dropped")
         for (i in 0 until MOST_LOTS) {
-            val texts = state.getStringArrayList("$WAITING-$i") ?: return
-            val leaves = state.getStringArrayList("$WAITING-$i-leaves").orEmpty()
-            waiting += Lot(texts.map(Uri::parse), leaves.map(Uri::parse), state.getBoolean("$WAITING-$i-picked"))
+            val files = state.getStringArrayList("$WAITING-$i")?.map(Uri::parse) ?: return
+            val has = state.getBooleanArray("$WAITING-$i-leaves")
+            val leaves = files.filterIndexed { n, _ -> has?.getOrNull(n) == true }
+            waiting += Lot(files, leaves, state.getBoolean("$WAITING-$i-picked"))
         }
     }
 
@@ -131,6 +131,7 @@ class PhoneAdding(private val activity: ComponentActivity) {
         asked = null
         tell = {}
         if (!forGood) return
+        if (waiting.isNotEmpty()) dropped = true // Back at the lock, say: the next opening says so
         val lots = waiting.toList()
         waiting.clear()
         lots.forEach(::giveBack)
@@ -226,6 +227,9 @@ class PhoneAdding(private val activity: ComponentActivity) {
         /** Where an intent of the app's own for MainActivity has its mark, each time another. */
         const val MARK = "com.sanguity.app.sent"
         private val handed = mutableMapOf<String?, Lot?>() // by their mark, until MainActivity has its intent
+
+        /** Some of what came isn't kept, and that's to be said: by the next screen, if this one is gone. */
+        private var dropped = false
 
         /** Leaves [lot] here for MainActivity, if there is one, and says what to mark the intent for it with. */
         fun hand(lot: Lot?) = UUID.randomUUID().toString().also { handed[it] = lot }

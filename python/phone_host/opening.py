@@ -1,4 +1,5 @@
-"""Opening the engine with the keys the app hands over, and bringing a backup back: the requests the host answers itself.
+"""Opening the engine with the keys the app hands over, bringing a backup back, and forgetting what was shown: the requests
+the host answers itself.
 
   POST /host/open      {"keys": [base64, the current one first]}; {} once it's open, or 503 with why: "space", "key" (not on
                        this phone, or not these records'), "newer" (records a newer version made) or "failed"; and with
@@ -8,6 +9,8 @@
                        "password" (it has one, and this isn't it), "file" or "newer"; 409 while the phone holds records
                        that are open, or, with why "busy", while the engine opens or another restore runs; 507 with too
                        little room
+  POST /host/forget    {}, once the pages of documents the engine keeps in memory are gone: the app isn't open to the person
+                       any more. It waits for nothing, whatever else goes on, and before the engine is open there are none
 
 One engine runs at a time, and nothing is restored while one opens or runs. An open asked for meanwhile waits its turn, and
 then goes by what it finds: an engine that's open with the same current key is what it asked for. One that's open with
@@ -109,6 +112,9 @@ class Opening:
 
     async def answer(self, method: str, path: str, body: bytes, wanted: Callable[[], bool]) -> tuple[int, dict]:
         """(status, answer) for a path under /host/. wanted: whether the screen that asked is still there."""
+        if method == "POST" and path == "/host/forget":
+            await asyncio.to_thread(self._engine.forget)   # (a page being kept just then holds it up)
+            return 200, {}
         if method != "POST" or path not in ("/host/open", "/host/restore"):
             return 404, {"detail": BROKE_SAID}
         if path == "/host/restore" and self._under_way:

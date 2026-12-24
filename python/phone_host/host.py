@@ -122,11 +122,14 @@ class Host:
             if not self._opening or not all(isinstance(x, str) for x in asked):
                 raise ValueError("not a request, or too early for one")
             method, path, query, kind = asked
+            once = head.get("once")
+            if once is not None and not isinstance(once, str):   # left out, the request could be done twice
+                raise ValueError("not a request")
             if path.startswith("/host/"):   # the host's own, never the engine's
                 status, said = await self._opening.answer(method, path, body, lambda: port == self._port)
                 kind, said = "application/json", json.dumps(said).encode()
             else:
-                status, kind, said = await self._opening.ask(method, path, query, body, kind)
+                status, kind, said = await self._opening.ask(method, path, query, body, kind, once)
         except BaseException as e:   # a CancelledError of the engine's own too: someone waits for an answer
             if self._ending:
                 raise

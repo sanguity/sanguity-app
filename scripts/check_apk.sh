@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-# Fails unless the app asks for exactly its three permissions, none of them the internet, doesn't look for apps
-# to hand selected text to, keeps its data out of Android's backups, and has the reader for a person's files: walled off, with
-# its Python, and without the check that runs inside the app (scripts/reader_check/). And unless its list of licences has all
-# that's in it.
+# Fails unless the app asks for exactly its five permissions, none of them the internet, doesn't look for apps
+# to hand selected text to, lets other apps reach only its screen and what takes the files they send, keeps its data out of
+# Android's backups, and has the reader for a person's files: walled off, with its Python, and without the check that runs
+# inside the app or its jobs (scripts/reader_check/). And unless its list of licences has all that's in it.
 # Usage: bash scripts/check_apk.sh <apk>     (needs python3; aapt2 comes from $AAPT2, the PATH or the newest Android build tools)
 set -euo pipefail
 apk=${1:?Usage: $0 <apk>}
-# The phone's own lock, by its new name and its old one: Android asks the person nothing for these. The last AndroidX
-# adds; only the app itself can use it
+# The phone's own lock, by its new name and its old one, and word of a restart, to set the reminders again: Android asks the
+# person nothing for these. It asks them for the notifications. The last AndroidX adds; only the app itself can use it
 allowed=$(sort <<'NAMES'
+android.permission.POST_NOTIFICATIONS
+android.permission.RECEIVE_BOOT_COMPLETED
 android.permission.USE_BIOMETRIC
 android.permission.USE_FINGERPRINT
 com.sanguity.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
@@ -34,6 +36,24 @@ fi
 
 manifest=$("$aapt2" dump xmltree --file AndroidManifest.xml "$apk")
 [[ $manifest != *PROCESS_TEXT* ]] || { echo "  FAIL: other apps can offer themselves for selected text (PROCESS_TEXT)"; bad=1; }
+# What other apps can start or call. AndroidX's receiver only answers to who has Android's own DUMP, as adb does
+exported=$(awk '
+  function said() { if (open) print name (leave == "" ? "" : " (" leave ")"); open = 0; name = leave = "" }
+  / E: / { said(); part = $0 ~ / E: (activity|activity-alias|receiver|service|provider) /; at = match($0, /E:/) }
+  part && match($0, /A:/) == at + 2 {
+    value = $0; sub(/^[^=]*="?/, "", value); sub(/".*/, "", value)
+    if ($0 ~ /:name\(/) name = value
+    if ($0 ~ /:permission\(/) leave = value
+    if ($0 ~ /:exported\(.*=(true|\(type 0x12\)0xffffffff)/) open = 1
+  }
+  END { said() }' <<<"$manifest" | sort | xargs)
+echo "  Open to other apps: ${exported:-nothing}"
+if [ "$exported" != "androidx.profileinstaller.ProfileInstallReceiver (android.permission.DUMP) com.sanguity.app.MainActivity com.sanguity.app.SentActivity" ]; then
+  echo "  FAIL: only the app's screen, and what takes the files that are sent, may be open to other apps"; bad=1
+fi
+# Else Flutter takes a page's address from whatever app opens this one
+links=$(grep -A2 'flutter_deeplinking_enabled' <<<"$manifest" | grep -E ':value\(0x01010024\)=(false|\(type 0x12\)0x0)' || true)
+[ -n "$links" ] || { echo "  FAIL: flutter_deeplinking_enabled must be false"; bad=1; }
 backup=$(sed -n 's/^ *A: .*:\(allowBackup(.*\)/\1/p' <<<"$manifest")
 echo "  Backup: ${backup:-allowBackup is not set (Android then allows it)}"
 if ! [[ $backup =~ ^allowBackup\(0x01010280\)=(false|\(type\ 0x12\)0x0)$ ]]; then
@@ -77,7 +97,7 @@ if python3 -I - "$apk" <<'PY'
 import sys, zipfile
 with zipfile.ZipFile(sys.argv[1]) as z:
     dex = any(b"com/sanguity/app/check/" in z.read(n) for n in z.namelist() if n.endswith(".dex"))
-    sys.exit(not (dex or any("reader_check" in n or "readercheck" in n for n in z.namelist())))
+    sys.exit(not (dex or any("readercheck" in n for n in z.namelist())))   # its Python: pack_reader.py --check, above
 PY
 then
   echo "  FAIL: the check of the reader is in the app"; bad=1

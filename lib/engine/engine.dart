@@ -53,8 +53,11 @@ class EngineFailed implements Exception {
 
 /// The engine said no, or gave no answer that can be used.
 class EngineRefused implements Exception {
-  EngineRefused(this.status, this.said, [this.why, this.restored = false]);
+  EngineRefused(this.status, this.said, [this.why, this.restored = false, this.answer = const {}]);
   final int status;
+
+  /// All that the engine said: with a refusal it can tell what's there now.
+  final Map<Object?, Object?> answer;
 
   /// The reason in one word, where the app may do something about it (python/phone_host/opening.py has them all).
   final String? why;
@@ -65,6 +68,8 @@ class EngineRefused implements Exception {
   /// For the person to read.
   final String said;
 }
+
+typedef _Asked = ({String path, Completer<Object?> answer, bool isPicture});
 
 class Engine {
   /// [phoneZone] asks the phone for its time zone, by its name; null when it doesn't say.
@@ -85,7 +90,7 @@ class Engine {
   Future<void>? _checking; // the phone is asked for it
   var _loaded = Completer<Loaded>();
   var _ready = Completer<void>();
-  final _waiting = <int, (String, Completer<Object?>)>{}; // the path and who waits, by the request's id
+  final _waiting = <int, _Asked>{}; // by the request's id
   late final Timer _tooSlow;
   late final StreamSubscription<Uint8List> _listening;
   int _lastId = 0;
@@ -95,6 +100,10 @@ class Engine {
   /// What's on the phone, as last told, once the engine is in memory; or throws [EngineFailed], as it does when that
   /// takes too long. After it nothing here has a time limit.
   Future<Loaded> get loaded => _loaded.future;
+
+  /// The time zone the engine's days are in, by its name, as last heard; null if it isn't known. An answer still on its way
+  /// may go by the one before.
+  String? get zone => _zone;
 
   /// Told each time the engine says what's on the phone.
   void Function(Loaded)? onLoaded;
@@ -150,11 +159,29 @@ class Engine {
   }
 
   /// The answer's JSON, or null when it has no body. Asked before [ready], it waits for it, and throws what it throws.
-  Future<Object?> get(String path, {Map<String, String> query = const {}}) =>
-      _ask('GET', path, query: Uri(queryParameters: query).query);
+  Future<Object?> get(String path, {Map<String, String> query = const {}}) => _ask('GET', path, query: _query(query));
+  static String _query(Map<String, String> query) => Uri(queryParameters: query).query;
+
+  /// As [get], for an answer that's a PNG: its bytes as they came, which nobody has looked at yet.
+  Future<Uint8List> picture(String path, {Map<String, String> query = const {}}) async =>
+      await _ask('GET', path, query: Uri(queryParameters: query).query, isPicture: true) as Uint8List;
+
+  /// Has the engine drop the pages of documents it keeps in memory: the app isn't open to the person any more. It's done
+  /// whether the engine is open or not.
+  Future<void> forget() async {
+    if (_loaded.isCompleted) await _send('POST', '/host/forget');
+  }
+
+  /// As [get]. [once] marks what's to be done once, however often it's sent: another one each time, and the same one only
+  /// for the very same request sent again.
+  Future<Object?> post(String path, Object? json, {String? once, Map<String, String> query = const {}}) async =>
+      _ask('POST', path, query: _query(query), body: utf8.encode(jsonEncode(json)), once: once);
 
   /// As [get].
-  Future<Object?> post(String path, Object? json) async => _ask('POST', path, body: utf8.encode(jsonEncode(json)));
+  Future<Object?> patch(String path, Object? json) async => _ask('PATCH', path, body: utf8.encode(jsonEncode(json)));
+
+  /// As [get].
+  Future<Object?> put(String path, Object? json) async => _ask('PUT', path, body: utf8.encode(jsonEncode(json)));
 
   /// As [get].
   Future<Object?> delete(String path) => _ask('DELETE', path);
@@ -167,21 +194,35 @@ class Engine {
     _channel.close();
   }
 
-  Future<Object?> _ask(String method, String path, {String query = '', List<int> body = const []}) async {
+  Future<Object?> _ask(
+    String method,
+    String path, {
+    String query = '',
+    List<int> body = const [],
+    String? once,
+    bool isPicture = false,
+  }) async {
     await ready;
-    return _send(method, path, query: query, body: body);
+    return _send(method, path, query: query, body: body, once: once, isPicture: isPicture);
   }
 
-  Future<Object?> _send(String method, String path, {String query = '', List<int> body = const []}) async {
+  Future<Object?> _send(
+    String method,
+    String path, {
+    String query = '',
+    List<int> body = const [],
+    String? once,
+    bool isPicture = false,
+  }) async {
     while (_checking != null) {
       await _checking;
     }
     if (_closed) throw EngineFailed(brokeSaid);
     if (_failed case final said?) throw EngineFailed(said);
     final id = ++_lastId;
-    final head = {'id': id, 'method': method, 'path': path, 'query': query, 'type': 'application/json'};
+    final head = {'id': id, 'method': method, 'path': path, 'query': query, 'type': 'application/json', 'once': ?once};
     final asked = Completer<Object?>();
-    _waiting[id] = (path, asked);
+    _waiting[id] = (path: path, answer: asked, isPicture: isPicture);
     bool sent;
     try {
       sent = _channel.send(pack(head, body));
@@ -200,8 +241,8 @@ class Engine {
   void _fail(String said) {
     _tooSlow.cancel();
     _failed ??= said;
-    for (final (path, asked) in _waiting.values) {
-      asked.completeError(EngineFailed(path.startsWith('/host/') ? said : brokeSaid));
+    for (final (:path, :answer, isPicture: _) in _waiting.values) {
+      answer.completeError(EngineFailed(path.startsWith('/host/') ? said : brokeSaid));
     }
     _waiting.clear();
     if (!_loaded.isCompleted) _loaded.completeError(EngineFailed(said));
@@ -246,8 +287,11 @@ class Engine {
         final said = head['said'];
         _fail(said is String ? said : failedSaid);
       case {'id': final int id}:
-        final asked = _waiting.remove(id)?.$2;
-        if (asked != null) _answer(asked, head['status'], body);
+        final asked = _waiting.remove(id);
+        if (asked == null) return;
+        if (asked.isPicture && head['status'] == 200 && head['type'] == 'image/png') return asked.answer.complete(body);
+        // (what isn't a picture where one was asked for is no answer)
+        _answer(asked.answer, asked.isPicture && head['status'] == 200 ? 500 : head['status'], body);
     }
   }
 
@@ -266,7 +310,7 @@ class Engine {
       final Map<Object?, Object?> no = code >= 400 && json is Map ? json : const {};
       final detail = no['detail'], why = no['why'], restored = no['restored'] == true;
       asked.completeError(
-        EngineRefused(code, detail is String ? detail : brokeSaid, why is String ? why : null, restored),
+        EngineRefused(code, detail is String ? detail : brokeSaid, why is String ? why : null, restored, no),
       );
     }
   }
