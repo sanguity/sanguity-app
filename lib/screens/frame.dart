@@ -1,3 +1,7 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/gestures.dart' show HorizontalDragGestureRecognizer;
 import 'package:material_ui/material_ui.dart';
 
 import '../icon.dart';
@@ -247,12 +251,6 @@ class RecordPage extends StatelessWidget {
     required Widget Function(Profile profile) body,
   }) => Navigator.of(context).push(_RecordRoute(profile, title, body));
 
-  /// For a field on the page, with its own [context]: whether something is typed there that isn't saved. If the page has
-  /// to close then, the app says that it's lost.
-  static void holdsUnsaved(BuildContext context, bool it) {
-    if (ModalRoute.of(context) case final _RecordRoute page) page.unsaved = it;
-  }
-
   @override
   Widget build(BuildContext context) => Named(
     title,
@@ -274,7 +272,6 @@ class _RecordRoute extends PageRoute<void> with MaterialRouteTransitionMixin<voi
   Profile profile;
   final String title;
   final Widget Function(Profile profile) body;
-  bool unsaved = false;
 
   @override
   bool get maintainState => true;
@@ -292,6 +289,44 @@ class _RecordRoute extends PageRoute<void> with MaterialRouteTransitionMixin<voi
 /// What's open over the tabs: pages, lists, questions.
 class OpenPages extends NavigatorObserver {
   final _open = <Route<dynamic>>[]; // the lowest first
+  final _unsaved = <Route<dynamic>, _Unsaved>{};
+
+  /// For a form in any route over the tabs, with a [context] in it: whether [field] has something that isn't saved. Each
+  /// field has its own name here, and says no once it's saved or taken away. While one says yes, Back, an iPhone's swipe
+  /// and a tap beside a dialog ask before the route closes; and if the app has to close it, it says that something is lost.
+  ///
+  /// Navigator.pop doesn't ask. It's for a form that has saved; a button that only leaves takes Navigator.maybePop.
+  static void holdsUnsaved(BuildContext context, Object field, bool it) {
+    final route = ModalRoute.of(context);
+    final pages = Navigator.maybeOf(context)?.widget.observers.whereType<OpenPages>().firstOrNull;
+    if (route == null || pages == null || !pages._open.contains(route)) {
+      assert(route != null && !route.isActive, 'This is on no route over the tabs'); // (one that's closing is fine)
+      return;
+    }
+    assert(
+      route is! ModalBottomSheetRoute || !route.enableDrag && route.showDragHandle != true,
+      "A drag closes this sheet without asking: with a field it needs enableDrag: false, and no handle",
+    );
+    pages._unsaved.putIfAbsent(route, () => _Unsaved(() => pages._ask(route), route)).holds(field, it);
+  }
+
+  Future<void> _ask(Route<dynamic> route) async {
+    final leaves = await showDialog<bool>(
+      context: navigator!.context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: const Text('Leave without saving?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Leave')),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep writing')),
+        ],
+      ),
+    );
+    if (leaves == true && route.isCurrent) navigator!.pop();
+  }
+
+  /// Whether leaving what's on top has to be asked first, where an iPhone's swipe would leave it.
+  bool get _swipeAsks => _open.lastOrNull is PageRoute && (_unsaved[_open.last]?.any ?? false);
 
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
@@ -299,30 +334,113 @@ class OpenPages extends NavigatorObserver {
   }
 
   @override
-  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => _open.remove(route);
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => _gone(route);
 
   @override
-  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) => _open.remove(route);
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) => _gone(route);
 
-  /// Now that [people] are there, none once the records have closed: takes away whatever is about someone else, with all
-  /// that's over it. What's no person's page is about [whose] tabs it's over. Returns whether something typed is lost.
-  bool keepOnly(List<Profile> people, {required Profile whose}) {
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    final at = oldRoute == null ? -1 : _open.indexOf(oldRoute);
+    if (at < 0) return; // the tabs' own
+    _unsaved.remove(oldRoute);
+    newRoute == null ? _open.removeAt(at) : _open[at] = newRoute;
+  }
+
+  void _gone(Route<dynamic> route) {
+    _open.remove(route);
+    _unsaved.remove(route);
+  }
+
+  /// Now that [people] are there instead of [before], none once the records have closed: takes away whatever is about
+  /// someone else, with all that's over it, and the list of profiles if it isn't right any more. What's no person's page
+  /// is about [whose] tabs it's over. Returns whether something typed is lost.
+  bool keepOnly(List<Profile> people, {required List<Profile> before, required Profile whose}) {
     Profile? now(Profile then) => people.where((profile) => profile.person == then.person).firstOrNull;
-    var about = whose, unsaved = false;
-    for (final (index, route) in _open.indexed) {
+    Iterable<(int, String)> said(List<Profile> all) => all.map((profile) => (profile.person, profile.name));
+    final sameList = listEquals([...said(before)], [...said(people)]);
+    var about = whose, goes = false;
+    final going = <Route<dynamic>>[];
+    for (final route in _open) {
       if (route is _RecordRoute) about = route.profile;
       final still = now(about);
-      if (still == null) {
-        for (final gone in _open.sublist(index).reversed) {
-          unsaved |= gone is _RecordRoute && gone.unsaved;
-          navigator!.removeRoute(gone); // not popped: that shows it going, which can wait until the app is unlocked
-        }
-        break;
+      goes |= still == null;
+      if (goes || !sameList && route.settings == _Profiles.route) {
+        going.add(route);
+      } else if (route is _RecordRoute) {
+        route.renamed(still!);
       }
-      if (route is _RecordRoute) route.renamed(still);
     }
-    return unsaved;
+    final lost = going.any((route) => _unsaved[route]?.any ?? false);
+    // Not popped: that shows it going, which can wait until the app is unlocked
+    going.reversed.forEach(navigator!.removeRoute);
+    return lost;
   }
+}
+
+/// Which fields of a route have something unsaved. The route asks this before it's left.
+class _Unsaved implements PopEntry<Object?> {
+  _Unsaved(this._ask, ModalRoute<dynamic> route) {
+    route.registerPopEntry(this);
+  }
+  final VoidCallback _ask;
+  final _fields = <Object>{};
+
+  bool get any => _fields.isNotEmpty;
+
+  void holds(Object field, bool it) {
+    it ? _fields.add(field) : _fields.remove(field);
+    canPopNotifier.value = !any;
+  }
+
+  @override
+  final ValueNotifier<bool> canPopNotifier = ValueNotifier(true);
+
+  @override
+  void onPopInvokedWithResult(bool didPop, Object? result) {
+    if (!didPop && any) _ask();
+  }
+
+  @override
+  void onPopInvoked(bool didPop) {}
+}
+
+/// Asks where an iPhone's swipe from the edge would leave a page with something unsaved: Flutter lets such a page be
+/// swiped away without a question, or not at all. Around the app's Navigator.
+class SwipeAsks extends StatefulWidget {
+  const SwipeAsks({super.key, required this.pages, required this.child});
+  final OpenPages pages;
+  final Widget child;
+
+  @override
+  State<SwipeAsks> createState() => _SwipeAsksState();
+}
+
+class _SwipeAsksState extends State<SwipeAsks> {
+  static const _edge = 20.0, _far = 40.0; // the edge is as wide as Flutter's own
+  double _moved = 0;
+  late final _drag = HorizontalDragGestureRecognizer(debugOwner: this)
+    ..onStart = ((_) => _moved = 0)
+    ..onUpdate = ((drag) => _moved += drag.primaryDelta ?? 0)
+    ..onEnd = (_) {
+      if (_moved > _far && widget.pages._swipeAsks) widget.pages.navigator!.maybePop();
+    };
+
+  @override
+  void dispose() {
+    _drag.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: (finger) {
+      if (Theme.of(context).platform != TargetPlatform.iOS || !widget.pages._swipeAsks) return;
+      final edge = math.max(_edge, MediaQuery.paddingOf(context).left);
+      if (finger.localPosition.dx < edge) _drag.addPointer(finger);
+    },
+    child: widget.child,
+  );
 }
 
 class _Top extends StatelessWidget {
@@ -338,6 +456,7 @@ class _Top extends StatelessWidget {
       isScrollControlled: true, // as high as it needs with many profiles, or large text
       useSafeArea: true,
       showDragHandle: true,
+      routeSettings: _Profiles.route,
       builder: (context) => _Profiles(profiles, shown),
     );
     if (id != null) choose(id);
@@ -377,6 +496,7 @@ class _Top extends StatelessWidget {
 /// The sheet with all of them. It ends with the number of the one that's tapped.
 class _Profiles extends StatelessWidget {
   const _Profiles(this.profiles, this.shown);
+  static const route = RouteSettings(name: 'profiles');
   final List<Profile> profiles;
   final Profile shown;
 

@@ -133,7 +133,8 @@ class _SanguityAppState extends State<SanguityApp> {
     if (stage is Home) _people = stage.profiles;
     if (before.isEmpty) return;
     final there = {for (final profile in _people) profile.person};
-    final lost = wereOpen && _pages.keepOnly(_areOpen ? _people : const [], whose: Frame.whose(before, _last));
+    final lost =
+        wereOpen && _pages.keepOnly(_areOpen ? _people : const [], before: before, whose: Frame.whose(before, _last));
     if (!before.any((profile) => there.contains(profile.person))) {
       _last.forget();
       _place.startAfresh();
@@ -170,7 +171,10 @@ class _SanguityAppState extends State<SanguityApp> {
     darkTheme: _dark,
     builder: (context, child) => AnnotatedRegion(
       value: Look.of(context).bars,
-      child: LockCover(lock: widget.lock, child: child!),
+      child: LockCover(
+        lock: widget.lock,
+        child: SwipeAsks(pages: _pages, child: child!),
+      ),
     ),
     home: ListenableBuilder(
       listenable: _opening,
@@ -178,7 +182,7 @@ class _SanguityAppState extends State<SanguityApp> {
     ),
   );
 
-  static final _light = Look.light.theme, _dark = Look.dark.theme;
+  late final _light = Look.light.theme, _dark = Look.dark.theme;
 
   /// Another key is another page to a screen reader, and is said. Home stays the same one when the engine says anew what's
   /// there, with what goes on in it.
