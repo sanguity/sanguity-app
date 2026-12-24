@@ -12,6 +12,7 @@ import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/main.dart';
 import 'package:sanguity_app/phone/phone.dart';
+import 'package:sanguity_app/screens/home_screen.dart';
 
 /// Two backups, the first of which has no password. scripts/test_iphone.sh takes both out of the app's Documents folder, and
 /// puts them back.
@@ -87,6 +88,9 @@ Future<String> startApp(WidgetTester tester, Asker asker) async {
   return documents;
 }
 
+/// The name where the Overview says whose records they are. The bar over it has it too.
+Finder onOverview(String name) => find.descendant(of: find.byType(HomeScreen), matching: find.text(name));
+
 extension OnThePhone on WidgetTester {
   Iterable<String> get _texts => widgetList<Text>(find.byType(Text)).map((text) => text.data ?? '');
 
@@ -123,8 +127,8 @@ extension OnThePhone on WidgetTester {
   Future<void> shownHome(String name) async {
     await shown(find.text('Records kept on this phone'), seconds: 120);
     await pump(const Duration(seconds: 1)); // the page over it may still be going
-    expect(find.text(name), findsOneWidget);
-    // So the name is the list's. Not findsNothing, which says what's in a field
+    expect(onOverview(name), findsOneWidget);
+    // Not findsNothing, which says what's in a field
     expect(find.byType(TextField).evaluate().isEmpty, isTrue, reason: 'there is a text field');
   }
 }
