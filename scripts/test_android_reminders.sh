@@ -11,23 +11,28 @@ apk=${1:?Usage: $0 <release apk>}
 cd "$(dirname "$0")/.."
 # shellcheck source=scripts/android.sh
 source scripts/android.sh
-home="Records kept on this phone"
 file=reminders.sanguity
 zone=America/New_York
 
 # The alarms Android has for the app, and the reminders the app keeps that haven't come. Only ever counted
-alarms() { adb shell dumpsys alarm | grep -oE "Alarm\{[0-9a-f]+ type 0 .* $app\}" | cut -d' ' -f1 | sort -u | wc -l; }
+alarms() { adb shell dumpsys alarm | { grep -oE "Alarm\{[0-9a-f]+ type 0 .* $app\}" || true; } | cut -d' ' -f1 | sort -u | wc -l; }
 kept() { adb shell "su 0 cat /data/data/$app/no_backup/reminders.json" | { grep -oE '"shown":0\b' || true; } | wc -l; }
 # Two alarms for each, and there are many
 all_set() { local now; now=$(kept); [ "$now" -ge 55 ] && [ "$(alarms)" = $((now * 2)) ]; }
 none_set() { [ "$(alarms)" = 0 ]; }
 # How many show. A tag is a reminder's; Android adds one of its own over several
-shown() { adb shell dumpsys notification --noredact | grep -oE "NotificationRecord\(0x[0-9a-f]+: pkg=$app .*tag=[0-9a-f]{16}\b" | sort -u | wc -l; }
+shown() { adb shell dumpsys notification --noredact | { grep -oE "NotificationRecord\(0x[0-9a-f]+: pkg=$app .*tag=[0-9a-f]{16}\b" || true; } | sort -u | wc -l; }
 show() { [ "$(shown)" = "$1" ]; }
 clock_is() { adb shell su 0 date "@$(TZ=$zone date -d "$day $1" +%s)" >/dev/null; }
 in_zone() {
   adb shell su 0 cmd alarm set-timezone "$1" >/dev/null
   [ "$(adb shell getprop persist.sys.timezone | tr -d '\r')" = "$1" ] || fail "the phone's time zone isn't $1"
+}
+has_part() { says && grep -qE "$1" "$screen"; }
+# whose <name> <tab>: whose records show, and that this tab is the chosen one, each by itself and whatever is said after it
+whose() {
+  until_so 90 "the records of $1" has_part "(text|content-desc)=\"$1\\b"
+  until_so 30 "$2 to be the chosen tab" has_part "(text|content-desc)=\"$2\\b[^>]* selected=\"true\""
 }
 close_app() {
   adb shell input keyevent KEYCODE_HOME
@@ -58,7 +63,7 @@ tap_icon
 until_so 90 "the welcome" ask_welcome
 to_picker
 until_so 120 "$file to be picked" tap_file "$file"
-until_so 90 "Ada, the first of them" says "$home" Ada
+whose Ada Overview   # the first of them
 until_so 60 "two alarms for each reminder" all_set
 echo "Reminders set: $(kept)"
 adb shell pm grant $app android.permission.POST_NOTIFICATIONS
@@ -99,10 +104,11 @@ adb shell cmd statusbar expand-notifications
 until_so 60 "the reminder, with the name" tap '"Sanguity: a dose is due for Ben"'
 until_so 90 "Android to ask for the PIN" asks_pin
 until_so 30 "the lock without Android's prompt" cancel
-lacks "$screen" -wE "Ada|Ben|Medications" || fail "locked, and yet a screen reader gets whose it is"
+lacks "$screen" -wE "Ada|Ben|Medications|Meds" || fail "locked, and yet a screen reader gets whose it is"
 press '"Unlock"'
 type_pin
-on_screen "whose it is" Medications Ben
+whose Ben Meds
+picture tapped
 until_so 30 "it to be gone" show 0
 
 step "Another app can't choose what's opened"
@@ -111,7 +117,7 @@ adb shell am force-stop $app
 until_so 30 "no alarms, as Android forgets them with a stop" none_set
 adb shell am start -n $app/.MainActivity -a $app.OPEN.0123456789abcdef -d "sanguity:/x" >/dev/null
 type_pin
-on_screen "as at any opening" "$home" Ben
+whose Ben Overview   # as at any opening
 until_so 60 "the reminders to be set again" all_set
 
 step "Another time zone"
