@@ -228,8 +228,6 @@ def test_a_file_is_added():
     """The whole way, as a screen asks for it: what a person picked is read behind the wall, reviewed and saved."""
     from phone_host.inside import Inside
     from server import main, sandbox
-    if not hasattr(sandbox, "reader"):
-        return "not tried: this engine has no reader yet"
     assert sandbox.reader is android_reader.start, "the engine has another reader than the walled-off one"
     engine = Inside(main.app)
 

@@ -41,7 +41,11 @@ if [ "$kind" = aab ]; then
   [ "$(adb shell pm path $app | wc -l)" -gt 1 ] || fail "the app was installed in one package"
   ! grep -q ' lib/' <<<"$(unzip -l "$work"/apks/base-master*.apk)" || fail "the main package has the native parts, so nothing was split"
   [ "$(unzip -l "$package" | grep -oE 'base/lib/[^/]+' | sort -u | xargs)" = 'base/lib/arm64-v8a base/lib/x86_64' ] || fail "the bundle has parts for other processors than the two the app is built for"
-  zip -qd "$work/apks/base-master.apk" assets/reader/app/reader_start_app.pyc   # what was put in goes, from this copy
+  # What was put in goes from this copy, and the bundle's own comes back
+  zip -qd "$work/apks/base-master.apk" assets/reader/app/reader_start_app.pyc
+  mkdir -p "$work/own/assets/reader/app"
+  unzip -p "$package" base/assets/reader/app/reader_start.pyc > "$work/own/assets/reader/app/reader_start.pyc"
+  (cd "$work/own" && zip -q0X "$work/apks/base-master.apk" assets/reader/app/reader_start.pyc)
   bash scripts/check_apk.sh "$work/apks/base-master.apk" || fail "the main package isn't as it should be"
   python3 -I scripts/pack_reader.py --check "$work"/apks/*.apk || fail "the reader's Python isn't as it should be in the packages"
 else
@@ -81,6 +85,8 @@ done
   sed -n 's/^ok test_/- /p' "$said"; } >> "$summary"
 adb shell ps -A | grep -F "$app:reader" && fail "a reader is still there"
 no_crash
+# a_file_is_added's: the released app read it, and the app and its reader both ran
+lacks "$log" -iE 'ada test|hemoglobin|labs\.csv' || fail "the phone's log has something of a person's file"
 adb uninstall $app.check >/dev/null
 rm -rf "$work"
 echo OK

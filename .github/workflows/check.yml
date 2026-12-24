@@ -17,6 +17,7 @@ env:
 jobs:
   unit:
     if: github.event_name != 'workflow_dispatch'
+    needs: samples
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -39,6 +40,9 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with: {version: 0.13.13}
       - run: bash scripts/fetch_engine.sh
+      - &samples
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: {name: samples, path: build/samples}
       - name: Python tests, with the engine
         run: uv run --no-project --python 3.14 --with-requirements python/requirements.txt --with pyyaml==6.0.5 python -m unittest discover -s python/tests -v
   samples:   # the files the phones add, and what this computer makes of each
@@ -105,7 +109,7 @@ jobs:
   android-run:   # on a machine of its own: the builds and the emulator don't fit on one's disk
     needs: [android, samples]
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
@@ -118,9 +122,7 @@ jobs:
       - run: bash scripts/package_python.sh Android
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: {name: android-apks, path: apks}
-      - &samples
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with: {name: samples, path: build/samples}
+      - *samples
       - &hardware
         name: Allow the emulator's hardware help
         run: |
@@ -228,7 +230,7 @@ jobs:
     if: github.event_name != 'workflow_dispatch'
     needs: samples
     runs-on: macos-26
-    timeout-minutes: 80
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}

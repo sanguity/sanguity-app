@@ -134,6 +134,8 @@ flutter analyze
 flutter test
 bash scripts/test_kotlin.sh              # needs kotlinc and java
 bash scripts/fetch_engine.sh             # once, and when engine.txt changes
+# Files to add, made up, and what your computer makes of each, into build/samples/: for the tests here and on the phones
+uv run --no-project --python 3.14 --with-requirements python/requirements.txt python scripts/samples.py
 uv run --no-project --python 3.14 --with-requirements python/requirements.txt --with pyyaml==6.0.5 python -m unittest discover -s python/tests
 ```
 
@@ -150,8 +152,6 @@ Every pull request also builds both apps on GitHub and runs them on a simulated 
 (`.github/workflows/check.yml`). With an emulator of your own, after the steps under "Building it":
 
 ```bash
-# The files they add, and what your computer makes of each, into build/samples/
-uv run --no-project --python 3.14 --with-requirements python/requirements.txt python scripts/samples.py
 # Not on your own phone: they remove the app and its records
 bash scripts/test_android.sh build/app/outputs/flutter-apk/app-x86_64-release.apk
 bash scripts/test_android_backup.sh build/app/outputs/flutter-apk/app-x86_64-release.apk   # sets a PIN, moves the clock

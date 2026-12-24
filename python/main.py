@@ -87,9 +87,10 @@ def load(home, engine):
         sys.path.insert(0, engine)
     try:
         from server import crypto, main, phone, phone_backup, phone_documents, sandbox
-        if hasattr(sandbox, "reader"):   # an engine from before it had one reads no file on a phone
-            from phone_host.reading import reader_for_this_phone
-            sandbox.reader = reader_for_this_phone()
+        from phone_host.reading import reader_for_this_phone
+        if not hasattr(sandbox, "reader"):   # setting it would do nothing, and no file would ever be read
+            raise ImportError("the engine takes no reader")
+        sandbox.reader = reader_for_this_phone()
         say_versions()
     except Exception:
         unpack_again()
