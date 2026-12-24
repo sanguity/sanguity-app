@@ -205,9 +205,10 @@ until_so 120 "the reminder of 12:00" show 3
 adb shell cmd statusbar expand-notifications
 sleep 2
 picture in-the-shade
+# Nearly the row's whole width: a shorter swipe counts only by its speed, and a slow simulated phone gets that wrong
 swiped() {
   show 2 && return
-  find_part '"Sanguity: a dose is due for Ben"' && adb shell input swipe "$x" "$y" 1070 "$y" 150
+  find_part '"Sanguity: a dose is due for Ben"' && adb shell input swipe 200 "$y" 1060 "$y" 400
   sleep 2
   show 2
 }
