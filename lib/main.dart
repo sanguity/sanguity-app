@@ -58,7 +58,7 @@ bool _noPythonYet() {
   }
 }
 
-/// All the app ever logs of what it does; the tests on simulated phones wait for it.
+/// All the app ever logs of what it does, but for what goes wrong (log.dart); the tests on simulated phones wait for it.
 Engine saysReady(Engine engine) {
   engine.ready.then((_) => debugPrint('sanguity: ready'), onError: (_) {});
   return engine;

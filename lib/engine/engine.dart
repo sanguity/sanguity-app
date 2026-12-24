@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import '../log.dart';
 import 'frames.dart';
 
 const tooSlowSaid = "Sanguity is taking a long time to open. Try again, and if that doesn't help, restart your phone.";
@@ -70,7 +71,10 @@ class Engine {
   Engine(this._channel, {Duration openWithin = const Duration(seconds: 60), this._phoneZone}) {
     _loaded.future.ignore(); // whoever asks for it still gets its error
     _ready.future.ignore();
-    _tooSlow = Timer(openWithin, () => _fail(tooSlowSaid));
+    _tooSlow = Timer(openWithin, () {
+      logHere('the engine said nothing for ${openWithin.inSeconds} s');
+      _fail(tooSlowSaid);
+    });
     _listening = _channel.messages.listen(_take);
   }
 

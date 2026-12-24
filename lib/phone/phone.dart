@@ -10,6 +10,7 @@ import 'dart:math';
 import 'package:flutter/services.dart';
 
 import '../engine/engine.dart' show failedSaid, tooSlowSaid;
+import '../log.dart';
 
 const saveSaid = "Sanguity couldn't save the file there. Try again, or choose another place.";
 const pickSaid = "Sanguity couldn't read that file. Try again, or choose another copy.";
@@ -94,7 +95,8 @@ class RealPhone implements Phone {
     final String? text;
     try {
       text = await _channel.invokeMethod<String>('readKey').timeout(_readWithin);
-    } catch (_) {
+    } catch (e, stack) {
+      logBroke('readKey', e, stack);
       return KeyUnreadable();
     }
     if (text == null) return KeyNone();
@@ -138,10 +140,9 @@ class RealPhone implements Phone {
     try {
       final answer = _channel.invokeMethod<T>(what, about);
       return await (within == null ? answer : answer.timeout(within));
-    } on TimeoutException {
-      throw PhoneFailed(late ?? said);
-    } catch (_) {
-      throw PhoneFailed(said);
+    } catch (e, stack) {
+      logBroke(what, e, stack);
+      throw PhoneFailed(e is TimeoutException ? late ?? said : said);
     }
   }
 }

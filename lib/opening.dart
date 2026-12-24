@@ -20,6 +20,7 @@ import 'package:flutter/widgets.dart' hide LockState;
 
 import 'engine/engine.dart';
 import 'lock/lock.dart';
+import 'log.dart';
 import 'phone/phone.dart';
 
 const busySaid = 'Sanguity is still busy with your records. Wait a moment, then try again.';
@@ -395,6 +396,7 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
       _spared = true;
       return;
     }
+    if (stage is CouldntOpen) logHere("couldn't open"); // the error itself was logged where it was caught
     _stage = stage;
     notifyListeners();
   }
