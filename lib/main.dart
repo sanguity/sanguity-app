@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:serious_python/bridge.dart';
 
 import 'changes.dart';
+import 'document_copy.dart';
 import 'engine/bridge.dart';
 import 'engine/engine.dart';
 import 'last_profile.dart';
@@ -123,6 +124,7 @@ class _SanguityAppState extends State<SanguityApp> {
     // Left by a run that ended. Here, as some screens come without the engine's start, which deletes it too, and as a file
     // can only be picked once Python runs
     if (widget.newProcess) _deleteCopy();
+    DocumentCopy.deleteLeft(widget.folder);
     _opening.addListener(_closePages);
     widget.lock.addListener(_locks);
     _changes = Changes(widget.now); // after the opening: as the app comes back, that hands the time zone over first

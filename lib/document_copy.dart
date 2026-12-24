@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
@@ -15,11 +16,22 @@ const copyUnsureSaid =
 
 /// Saving a copy of one document, from the tap to what came of it. The engine makes the copy, plain, and the phone's sheet
 /// saves it where the person wants it. The engine is told to delete its own once the sheet is done with it, at the lock, or
-/// as the page closes, whichever is first; if it can't be told then, it's told at the next of these.
+/// as the page closes, whichever is first; if that fails, again at the next of these. What's left all the same, as where
+/// Android closes the app's screen with the sheet up, goes as the next screen begins ([deleteLeft]).
 class DocumentCopy extends ChangeNotifier {
+  /// Deletes what an earlier screen left, with no need of the engine or the records' key. The sheet it was for has nobody to
+  /// answer to any more, and a file that's being copied is open already: that goes on to its end.
+  static void deleteLeft(String folder) {
+    try {
+      Directory(_in(folder)).deleteSync(recursive: true);
+    } catch (_) {} // there's none, or the phone won't
+  }
+
+  /// Where the engine puts it (phone_documents.py there).
+  static String _in(String folder) => '$folder/sanguity/tmp/document';
+
   /// [folder] is the app's own.
-  DocumentCopy(this._documents, this._id, this._phone, this._lock, {required String folder})
-    : _files = '$folder/sanguity/tmp/document' {
+  DocumentCopy(this._documents, this._id, this._phone, this._lock, {required String folder}) : _files = _in(folder) {
     _lock.addListener(_locks);
   }
   final Documents _documents;
