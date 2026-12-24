@@ -52,7 +52,7 @@ drop() {
     status=0; search 120 -qiE "$1" "$said" || status=$?
     case $status in
       1) continue ;;
-      0) echo "$said had the password or a profile's name. It was deleted" ;;
+      0) echo "$said had the password, a name or a search. It was deleted" ;;
       *) echo "$said couldn't be searched for the password. It was deleted" ;;
     esac
     rm -f "$said"; bad=yes
@@ -147,7 +147,14 @@ xcrun simctl uninstall "$phone" $app
 in_the_app phone_test --dart-define=INSTALLED_AGAIN=true
 xcrun simctl uninstall "$phone" $app
 xcrun simctl keychain "$phone" reset
-in_the_app first_opening_test   # its records stay, so the openings below show the profile it made
+in_the_app first_opening_test
+
+echo "== A record renamed, and the app stopped and opened again"
+xcrun simctl uninstall "$phone" $app
+xcrun simctl keychain "$phone" reset
+in_the_app timeline_test
+xcrun simctl terminate "$phone" $app 2>/dev/null || true
+called=timeline_test-again in_the_app timeline_test --dart-define=OPENED_AGAIN=true
 
 # kept_in <what> <folder>: fails if the password can be read in a file there, or if one couldn't be searched. False if the
 # folder isn't there, or has no file of SQLite's, so that nothing was searched. A file may go away meanwhile, so an error is
@@ -265,10 +272,10 @@ with_a_face || fail "the simulated iPhone couldn't be given a face"
 
 echo "== The password and the names, in what's kept of this run"
 # The phone's log, and what flutter said during each test, where the app's own prints go meanwhile
-for said in "$log" $out/{first_opening_test,backup_make_test,backup_restore_test,backup_restore_test-records-there}.txt; do
+for said in "$log" $out/{first_opening_test,timeline_test,timeline_test-again,backup_make_test,backup_restore_test,backup_restore_test-records-there}.txt; do
   grep -q 'sanguity: ready' "$said" || fail "$said doesn't have the app's own lines, so looking in it shows nothing"
 done
-drop "$secret|zoë|ada test" || fail "the password or a name was logged, or it can't be told"
+drop "$secret|zoë|ada test|avery|quorvane" || fail "the password, a name or a search was logged, or it can't be told"
 
 for said in "$log" $out/*_test*.txt; do
   status=0; search 120 -q "time zone isn't known" "$said" || status=$?
