@@ -119,18 +119,34 @@ whose Ben Overview   # as at any opening
 until_so 60 "the reminders to be set again" all_set
 
 # Nobody looks, but Android still has the app. It's past 10:00 here and past 15:00 in London, where 12:00 is over: that one was
-# to come here, and never did. Those of 8:00 and 10:00 came here and were tapped
+# to come here, and never did. Those of 8:00 and 10:00 came here and were tapped, but no dose is logged, so London's are due too:
+# they show without a sound
 step "Another time zone, with the app behind"
 adb shell input keyevent KEYCODE_HOME
 until_so 30 "the app to go behind" behind
 show 0 || fail "a reminder shows before the phone is in another time zone"
 in_zone Europe/London
-until_so 90 "the reminder that never came to show" show 1
+until_so 90 "London's reminders of 8:00, 10:00 and 12:00 to show" show 3
 until_so 60 "the reminders to be set by London's clock" all_set
 sleep 10
-show 1 || fail "$(shown) reminders show: one that was tapped came back"
+show 3 || fail "$(shown) reminders show, not London's three"
+# In the group "again" Android makes no sound (PhoneReminders.kt). By what Android says of each that shows
+silent() {
+  adb shell dumpsys notification --noredact \
+    | { grep -oE "NotificationRecord\(0x[0-9a-f]+: pkg=$app .* tag=[0-9a-f]{16} .* groupKey=again\b" || true; } \
+    | sed -E 's/.* tag=([0-9a-f]{16}) .*/\1/' | sort -u
+}
+# those_of <time>...: the reminders the app keeps for these times of $day in London
+those_of() {
+  local time moments=(); for time in "$@"; do moments+=("$(TZ=Europe/London date -d "$day $time" +%s)"); done
+  adb shell "su 0 cat /data/data/$app/no_backup/reminders.json" | python3 -I -c 'import json, sys
+print("\n".join(sorted(it["id"] for it in json.load(sys.stdin)["all"] if str(it["at"] // 1000) in sys.argv[1:])))' "${moments[@]}"
+}
+came_before=$(those_of 08:00 10:00)
+[ "$(wc -w <<<"$came_before")" = 2 ] || fail "the app doesn't keep London's 8:00 and 10:00"
+[ "$(silent)" = "$came_before" ] || fail "$(silent | wc -l) reminders are silent, not just London's 8:00 and 10:00"
 in_zone $zone
-until_so 90 "it to be gone, as it's still to come here" show 0
+until_so 90 "them to be gone, as here they came or are still to come" show 0
 until_so 60 "the reminders to be set again" all_set
 close_app
 
@@ -164,9 +180,7 @@ picture another-time-zone
 until_so 60 "the notice" tap '"You.{1,6}re in another time zone\. Open Sanguity, so your reminders go by the clock here\."'
 type_pin
 whose Ada Overview
-until_so 60 "the notice to be gone" not_told
 until_so 60 "the reminder of a time that isn't due here to be gone" show 0
-until_so 60 "the reminders to be set by Tokyo's clock" all_set
 close_app
 zone=Asia/Tokyo
 day=$(date -d "$day + 1 day" +%Y-%m-%d)

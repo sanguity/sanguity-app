@@ -172,6 +172,9 @@ class ReminderListTest {
         fun asked(zone: String) = ReminderList.next(kept.copy(here = london), answer(zone), twelfth)
         assertEquals(listOf(false, true), listOf(london, york).map { says(asked(it), london) })
         assertEquals(london, asked(london).here) // so that one swiped away stays away
+        // Android didn't say that the zone changed, as after a forced stop: the way home is news all the same
+        assertEquals(london, ReminderList.next(kept.copy(here = york), answer(london), twelfth).here)
+        assertEquals(london, ReminderList.next(kept.copy(here = london), answer(york), twelfth).here)
     }
 
     @Test

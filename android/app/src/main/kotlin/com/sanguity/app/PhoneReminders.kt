@@ -48,7 +48,7 @@ data class Brought(val profile: Long?, val clock: String, val at: Long)
 
 /**
  * What's kept: the reminders, the time zone they're for, and what was brought of late, also where that's gone since. [here]:
- * the time zone the phone was in when Android last woke this; null before.
+ * the time zone the phone was in when Android last woke this, or the engine answered for another; null before.
  */
 data class Kept(
     val all: List<Reminder> = emptyList(), val zone: String? = null, val brought: List<Brought> = emptyList(),
@@ -150,7 +150,7 @@ object ReminderList {
         val new = if (isElsewhere) newHere(old, brought, answer, ids + stay.map { it.id }, now) else emptyList()
         // Those that count as brought from the start: known by their moment here from now on
         val marks = new.filter { it.shown != 0L }.mapNotNull { one -> clock(one.at, answer.zone)?.let { Brought(one.profile, it, one.at) } }
-        return Kept(new + stay + fresh, answer.zone ?: old.zone, (brought + marks).distinct(), old.here)
+        return Kept(new + stay + fresh, answer.zone ?: old.zone, (brought + marks).distinct(), if (isElsewhere) answer.zone else old.here)
     }
 
     /**
