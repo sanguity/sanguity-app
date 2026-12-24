@@ -299,7 +299,7 @@ class Lab {
   final String? recordedSaid;
   final Latest latest;
 
-  /// Another of that day, to be shown with it.
+  /// Another to be shown with it: of that day, or, where that day has only words, the last number.
   final Latest? beside;
 
   /// The one drawn.

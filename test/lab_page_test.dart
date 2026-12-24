@@ -316,6 +316,23 @@ void main() {
       expect([find.byType(LabChart).evaluate().length, isChosen('1 year')], [1, true]);
     });
 
+    testWidgets('says so until a good answer comes, and not only a next page', (tester) async {
+      onAPhone(tester);
+      await openPage(tester, 'mixed', 'Mixed (fictional)');
+      labs.fails['labs/${keyOf('mixed', 'Mixed (fictional)')}?span=1y'] = (500, {'detail': 'It went wrong.'});
+      await tester.tapOn(find.text('1 year'));
+      expect(find.text('It went wrong.'), findsOneWidget);
+      await tester.allSaid();
+      expect(labs.asked.where((ask) => ask.contains('after=')), hasLength(1));
+      tester.state<ScrollableState>(theList).position.jumpTo(0);
+      await tester.pumpAndSettle();
+      expect(find.text('It went wrong.'), findsOneWidget);
+      engine.onZone!();
+      await tester.pumpAndSettle();
+      expect(find.text('It went wrong.'), findsNothing);
+      expect(find.byType(LabChart), findsOneWidget);
+    });
+
     testWidgets('but nothing old stays where the records may have changed meanwhile', (tester) async {
       onAPhone(tester);
       await openPage(tester, 'ben', 'Hemoglobin');
@@ -373,6 +390,27 @@ void main() {
     expect([number.value.said, number.isLarge, words.isLarge], ['15.08', true, false]);
     expect(tester.getRect(find.text('High')).bottom, lessThan(640));
     expect(tester.getTopLeft(find.text('Flagged')).dy, lessThan(tester.getTopLeft(find.byType(ValueWords).at(1)).dy));
+  });
+
+  /// The first two values, from the top, of a page with these words leading and this changed in the other result.
+  Future<List<String>> firstTwo(WidgetTester tester, String words, Map<String, Object?> beside) async {
+    onAPhone(tester);
+    final page = jsonDecode(jsonEncode(answered('odd.Flagged words, number (fictional)'))) as Map;
+    (page['value'] as Map)['said'] = words;
+    ((page['beside'] as Map)['value'] as Map).addAll(beside.cast<String, dynamic>());
+    await openLabs(tester, ['odd'], as: () => labs.fails['labs/'] = (200, page));
+    await tester.openLab('Flagged words, number (fictional)');
+    return [for (final it in tester.widgetList<ValueWords>(find.byType(ValueWords)).take(2)) it.value.said];
+  }
+
+  testWidgets('a flagged number of an earlier day stays under the latest words, however long they are', (tester) async {
+    final words = 'Seen again and again. ' * 77;
+    expect(await firstTwo(tester, words, {'day': '2024-03-01'}), [words, '15.08']);
+  });
+
+  testWidgets("of two long flagged texts of one day the engine's leading one stays first", (tester) async {
+    final one = 'Seen again and again. ' * 77, two = 'Found once more. ' * 77;
+    expect(await firstTwo(tester, one, {'said': two, 'unit': ''}), [one, two]);
   });
 
   for (final (book, name, has) in [

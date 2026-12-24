@@ -350,6 +350,20 @@ void main() {
     expect(plot(), isNot(same(before)));
   });
 
+  testWidgets('another chart as wide is drawn as it is, not as the one before', (tester) async {
+    await show(tester, chartOf('ben.Hemoglobin'));
+    final other = chartOf('chart.Two ranges'), points = plotOf(other).points;
+    await show(tester, other);
+    final dots = [
+      for (final (method, args) in painted())
+        if (method == #drawCircle && (args[2] as Paint).color.toARGB32() == look.lab.toARGB32()) args[0] as Offset,
+    ];
+    expect(dots, [
+      for (final (index, point) in other.points.indexed)
+        if (point.flag == null) points[index],
+    ]);
+  });
+
   test("a flag's word is the engine's own", () {
     final words = <String, Set<String>>{};
     void look(Object? it) {
