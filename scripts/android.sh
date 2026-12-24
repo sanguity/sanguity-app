@@ -238,9 +238,10 @@ in_zone() {
   zone_is "$1" || fail "the phone's time zone isn't $1"
 }
 
+meant=   # what a crash's lines have that a check made happen
 # no_crash [--tried]: nor did anything ask for the network. --tried: but for the test that does on purpose
 no_crash() {
-  if grep -iE 'FATAL|AndroidRuntime|Unhandled Exception|ANR in|DEBUG *: .*>>>' "$log" | grep -E "om\.sanguity\.app|flutter *: "; then
+  if grep -iE 'FATAL|AndroidRuntime|Unhandled Exception|ANR in|DEBUG *: .*>>>' "$log" | grep -vF "${meant:-no such words}" | grep -E "om\.sanguity\.app|flutter *: "; then
     fail "the app crashed: see the lines above"
   fi
   python3 -I scripts/network_log.py "$@" "$log" || fail "the app needs the network, which it doesn't get: see the line above"
