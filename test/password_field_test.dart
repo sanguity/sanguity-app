@@ -155,22 +155,23 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('shown, and the app is left: hidden on the return, and still there; only covered, it stays', (
-    tester,
-  ) async {
-    await appIs(AppLifecycleState.resumed);
-    final text = await show(tester);
-    await tester.enterText(find.byType(TextField), 'three blue spoons');
-    await tester.tap(find.byTooltip('Show what you typed'));
-    await appIs(AppLifecycleState.inactive);
-    await appIs(AppLifecycleState.resumed);
-    await tester.pump();
-    expect(isHidden(tester), isFalse);
-    await appIs(AppLifecycleState.paused);
-    await appIs(AppLifecycleState.resumed);
-    await tester.pump();
-    expect([isHidden(tester), text.text], [true, 'three blue spoons']);
-  });
+  testWidgets(
+    'shown, and the app is no longer in front: hidden while it can still be seen, and still there on the return',
+    (tester) async {
+      await appIs(AppLifecycleState.resumed);
+      final text = await show(tester);
+      await tester.enterText(find.byType(TextField), 'three blue spoons');
+      await tester.tap(find.byTooltip('Show what you typed'));
+      await tester.pump();
+      expect(isHidden(tester), isFalse);
+      await appIs(AppLifecycleState.inactive);
+      await tester.pump();
+      expect(isHidden(tester), isTrue);
+      await appIs(AppLifecycleState.resumed);
+      await tester.pump();
+      expect([isHidden(tester), text.text], [true, 'three blue spoons']);
+    },
+  );
 
   for (final (makesNew, hint) in [(true, 'newPassword'), (false, 'password')]) {
     testWidgets('the password manager is told of a $hint; hidden or shown, the keyboard changes and learns nothing', (

@@ -566,13 +566,48 @@ void main() {
       }
     });
 
-    testWidgets('only covered, as by the control centre: it stays', (tester) async {
+    // So neither the app switcher has it, nor a return so soon that the phone never hid the app
+    testWidgets('no longer in front: gone while the app can still be seen, and on the return', (tester) async {
       await open(tester);
       await tap(tester, show);
+      expectPassword();
       await appIs(AppLifecycleState.inactive);
+      await tester.pump();
+      expectNoPassword();
+      await appIs(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expectNoPassword();
+      expect([lock.state, has(show)], [LockState.open, true]);
+    });
+
+    testWidgets("behind the phone's prompt, and the yes comes before the app is in front: it shows only then", (
+      tester,
+    ) async {
+      await open(tester);
+      final up = asker.up = Completer();
+      await tap(tester, show);
+      await appIs(AppLifecycleState.inactive);
+      up.complete(Asked.yes);
+      await tester.pumpAndSettle();
+      expectNoPassword();
+      expect(world.backupAsked.contains('GET /password'), isFalse);
       await appIs(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
       expectPassword();
+    });
+
+    testWidgets('no longer in front after the yes, before it came: it does not show', (tester) async {
+      await open(tester);
+      final hold = world.holds['GET /password'] = Completer();
+      await tap(tester, show);
+      await appIs(AppLifecycleState.inactive);
+      hold.complete();
+      await tester.pumpAndSettle();
+      expectNoPassword();
+      await appIs(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expectNoPassword();
+      expect(isOn(tester, show), isTrue);
     });
 
     testWidgets('while the phone asks, the rest is off; two taps ask once', (tester) async {
