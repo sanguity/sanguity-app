@@ -15,9 +15,7 @@
     {"ending": ".zip", "from": "epic_mychart.py", "android": ["application/zip", "application/x-zip-compressed"], "iphone": "public.zip-archive"},
     {"ending": ".ofx", "from": "_ofx.py", "android": ["application/x-ofx", "application/ofx"], "iphone": "com.sanguity.app.ofx"},
     {"ending": ".qfx", "from": "_ofx.py", "android": ["application/vnd.intu.qfx"], "iphone": "com.sanguity.app.ofx"},
-    {"ending": ".qbo", "from": "_ofx.py", "android": ["application/vnd.intu.qbo"], "iphone": "com.sanguity.app.ofx"}
-  ],
-  "by_content": [
-    {"ending": ".qif", "from": "payments_qif.py", "android": ["application/qif", "application/x-qif"], "iphone": "com.sanguity.app.qif"}
+    {"ending": ".qbo", "from": "_ofx.py", "android": ["application/vnd.intu.qbo"], "iphone": "com.sanguity.app.ofx"},
+    {"ending": ".qif", "from": "_payments.py", "android": ["application/qif", "application/x-qif"], "iphone": "com.sanguity.app.qif"}
   ]
 }

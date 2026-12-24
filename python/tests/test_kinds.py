@@ -8,8 +8,7 @@ IMPORTERS = os.path.join(ROOT, "python", "engine", "server", "importers")
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 
 with open(os.path.join(ROOT, "testdata", "kinds.json"), encoding="utf-8") as f:
-    KINDS = json.load(f)
-ALL = KINDS["read"] + KINDS["by_content"]
+    KINDS = json.load(f)["read"]
 
 
 def endings(tree):
@@ -31,13 +30,9 @@ class Kinds(unittest.TestCase):
             for ending in endings(tree):
                 named.setdefault(ending, set()).add(os.path.basename(path))
         self.assertIn(".jpg", never)
-        self.assertEqual({k for k in named if k not in never}, {x["ending"] for x in KINDS["read"]})
-        for x in KINDS["read"]:
+        self.assertEqual({k for k in named if k not in never}, {x["ending"] for x in KINDS})
+        for x in KINDS:
             self.assertLessEqual(set(x["from"].split(", ")), named[x["ending"]], x["ending"])
-
-    def test_what_is_known_by_its_content_is_still_read(self):
-        for x in KINDS["by_content"]:
-            self.assertTrue(os.path.exists(os.path.join(IMPORTERS, x["from"])), x["ending"])
 
 
 class Phones(unittest.TestCase):
@@ -46,7 +41,7 @@ class Phones(unittest.TestCase):
         sent = next(a for a in manifest.iter("activity") if a.get(ANDROID + "name") == ".SentActivity")
         types = {f.find("action").get(ANDROID + "name").rsplit(".")[-1]:
                  {d.get(ANDROID + "mimeType") for d in f.iter("data")} - {None} for f in sent.iter("intent-filter")}
-        want = {t for x in ALL for t in x["android"]} | {"application/octet-stream"}
+        want = {t for x in KINDS for t in x["android"]} | {"application/octet-stream"}
         self.assertEqual(types, {"SEND": want - {"text/plain"}, "SEND_MULTIPLE": want, "VIEW": want})
 
     def test_iphone(self):
@@ -55,8 +50,8 @@ class Phones(unittest.TestCase):
         listed = set(info["CFBundleDocumentTypes"][0]["LSItemContentTypes"])
         ours = {t["UTTypeIdentifier"]: t["UTTypeTagSpecification"]["public.filename-extension"]
                 for t in info["UTImportedTypeDeclarations"]}
-        self.assertLessEqual({x["iphone"] for x in ALL}, listed)
-        for x in ALL:
+        self.assertLessEqual({x["iphone"] for x in KINDS}, listed)
+        for x in KINDS:
             if x["iphone"] in ours:   # the others are the iPhone's own, by the same ending
                 self.assertIn(x["ending"][1:], ours[x["iphone"]])
 
