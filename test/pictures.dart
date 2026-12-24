@@ -10,6 +10,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
+import 'package:sanguity_app/doses.dart' show justNow;
 import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/main.dart';
 import 'package:sanguity_app/opening.dart' show Profile;
@@ -334,6 +335,8 @@ void main() {
     'add-someone-new': (tester) async {
       await add.openAdding(tester, names: ['Ben', 'Ada']);
       add.world.send(['MyChart.zip']);
+      await tester.pumpAndSettle();
+      await tester.pump(justNow); // it takes no tap before
       await tester.pumpAndSettle();
       await tap(tester, 'Someone new');
       await tap(tester, 'Add');
