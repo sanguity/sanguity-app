@@ -92,7 +92,7 @@ example:
 
 `test_android_reader.sh` tries the wall around the reader, from inside it, in the release app: its check is a package of its
 own that Android runs inside the app (`scripts/reader_check/`), so the app has no way in for it. GitHub runs it on the app
-bundle too, installed in several packages as Google Play does. Both scripts run on another Android with the line above.
+bundle too, installed in several packages as Google Play does. All three run on another Android with the line above.
 
 On the iPhone nothing can tap the system's own screens, so two parts of the app are replaced there, in the tests' code only:
 the file sheets by a copy to and from the app's folder, and the lock's prompt by a yes. The lock itself is in the pictures the

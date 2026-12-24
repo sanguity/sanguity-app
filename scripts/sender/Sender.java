@@ -9,7 +9,7 @@ import android.os.Bundle;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Sends what the extra "how" says, and stays there, as another app does. */
+/** Sends what the extra "how" says, and mostly stays there, as another app does. */
 public class Sender extends Activity {
     private static final String APP = "com.sanguity.app";
     private static final Uri ONE = Uri.parse("content://com.sanguity.sender/1"), TWO = Uri.parse("content://com.sanguity.sender/2");
@@ -19,7 +19,8 @@ public class Sender extends Activity {
         super.onCreate(state);
         if (state != null) return;
         Intent it = new Intent().setType("application/json").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        switch (getIntent().getStringExtra("how")) {
+        String how = getIntent().getStringExtra("how");
+        switch (how) {
             case "one": // "Share", with one file and with two; Android finds who takes them
                 it.setAction(Intent.ACTION_SEND).setPackage(APP).putExtra(Intent.EXTRA_STREAM, ONE);
                 break;
@@ -39,6 +40,13 @@ public class Sender extends Activity {
                 it.setAction(Intent.ACTION_SEND).setPackage(APP)
                     .putExtra(Intent.EXTRA_STREAM, Uri.parse("content://com.sanguity.app.androidx-startup/1"));
                 break;
+            case "extras": // Sanguity's screen, with what Flutter reads from an intent
+                straight(it);
+                it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                it.putExtra("cached_engine_id", "x").putExtra("cached_engine_group_id", "x")
+                    .putExtra("dart_entrypoint", "x").putExtra("route", "/x");
+                break;
+            case "leaves": // as "inside", but this app's screen under it goes at once
             case "inside": // Sanguity's screen itself, in this app's task, with a file marked as if it had come the right way
                 straight(it);
                 break;
@@ -48,6 +56,7 @@ public class Sender extends Activity {
                 break;
         }
         startActivity(it);
+        if (how.equals("leaves")) finish();
     }
 
     private static void straight(Intent it) {
