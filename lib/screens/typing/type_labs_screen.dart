@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
@@ -6,6 +7,7 @@ import '../../look.dart';
 import '../../opening.dart' show Profile;
 import '../../typed_number.dart';
 import '../../typing.dart';
+import '../meds/form.dart' show areTheySure;
 import '../page.dart';
 import 'type_form.dart';
 
@@ -88,7 +90,12 @@ class _TypeLabsScreenState extends ReadBackState<TypeLabsScreen> {
     });
   }
 
-  void _remove(_Result it) {
+  Future<void> _remove(_Result it) async {
+    if (it.hasAny) {
+      final title = 'Remove result ${_results.indexOf(it) + 1}?';
+      final sure = await areTheySure(context, title: title, about: 'What you typed in it goes too.', yes: 'Remove');
+      if (!sure || !mounted || !_results.contains(it)) return;
+    }
     typedIn(() {
       _results.remove(it);
       if (_at == it) _at = _results.last;
@@ -119,7 +126,7 @@ class _TypeLabsScreenState extends ReadBackState<TypeLabsScreen> {
           number: index + 1,
           form: form,
           isAt: _at == it,
-          remove: _results.length > 1 ? () => _remove(it) : null,
+          remove: _results.length > 1 ? () => unawaited(_remove(it)) : null,
           changed: typedIn,
           wrong: (field) => wrong(field, it),
           saysAll: saysAll,

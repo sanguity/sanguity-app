@@ -9,6 +9,7 @@ import 'package:sanguity_app/typed_number.dart';
 import 'package:sanguity_app/typing.dart';
 
 import 'fake_typing.dart';
+import 'fake_world.dart' show Kept;
 import 'small_phone.dart';
 import 'typing_app.dart';
 
@@ -151,10 +152,10 @@ void main() {
     await tester.toType('Lab results');
     await tester.chooseDay('Day', 18);
     await tester.result('Hemoglobin', '', unit: 'g/dL', low: '11.7', high: '15.5');
-    await tester.type('Result', '11,4');
+    await tester.type('Result', '1,250');
     await tester.readBack();
-    const said = 'Write it with a point, not a comma: 11.4.';
-    expect((last('read')['rows'] as List).single['value'], '11,4');
+    const said = 'Write it without the comma: 1250, or 1.250 with a point.';
+    expect((last('read')['rows'] as List).single['value'], '1,250');
     expect(wrongAt(tester, 'Result'), isNull); // still being typed
     await tester.tap(field('Low end'));
     await tester.pumpAndSettle();
@@ -164,10 +165,11 @@ void main() {
     await tester.on('Save');
     expect(there("Look at what's marked first. Nothing was saved."), isTrue);
     expect(there('Saved'), isFalse);
-    await tester.type('Result', '11.4');
+    await tester.type('Result', '11,4');
     await tester.readBack();
+    expect((last('read')['rows'] as List).single['value'], '11,4');
     expect(wrongAt(tester, 'Result'), isNull);
-    expect(there(low), isTrue);
+    expect(there(low), isTrue); // the engine reads the comma
     semantics.dispose();
   });
 
@@ -181,19 +183,52 @@ void main() {
     expect(there('Hemoglobin 114 g/dL, above 11.7–15.5. Last time it was 12.4 g/dL.'), isTrue);
   });
 
-  testWidgets('only what was read is saved: a tap before that reads it, and new words wait a moment', (tester) async {
+  testWidgets("only what was read is saved: a tap before that reads it, says so, and new words wait a moment", (
+    tester,
+  ) async {
+    const reading = 'Reading what you typed…';
+    const check = 'Nothing is saved yet. Check what will be saved, then tap Save again.';
+    final semantics = tester.ensureSemantics();
     await openTyping(tester);
     await tester.toType('Lab results');
     await tester.hemoglobin();
     await tester.ensureVisible(find.text('Save'));
+    final slow = typing.holds['read'] = Completer();
     await tester.tap(find.text('Save'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
+    expect(readOut(tester), contains(reading));
+    slow.complete();
+    typing.holds.clear();
+    await tester.pump();
+    await tester.pump();
     expect(there(low), isTrue);
+    expect(there(reading), isFalse);
+    expect(readOut(tester), contains(check));
     expect(typing.all('save'), isEmpty);
     expect(tester.takes('Save 1 result'), isFalse); // that tap may still be the first one's second
     await tester.readBack();
     expect(tester.takes('Save 1 result'), isTrue);
+    await tester.type('Laboratory (optional)', 'Quest');
+    expect(there(check), isFalse);
+    semantics.dispose();
+  });
+
+  testWidgets("one that couldn't be read back says that, and not that it's being read; Save reads it again", (
+    tester,
+  ) async {
+    await openTyping(tester);
+    await tester.toType('Lab results');
+    await tester.hemoglobin();
+    typing.next['read'] = [FakeTyping.lost];
+    await tester.readBack();
+    expect(there(notReadBackSaid), isTrue);
+    expect(find.textContaining('Reading what you typed'), findsNothing);
+    await tester.on('Save');
+    await tester.readBack();
+    expect(there(notReadBackSaid), isFalse);
+    expect(there(low), isTrue);
+    expect(typing.all('save'), isEmpty);
   });
 
   testWidgets('where records came in between, the new words are shown and nothing is saved', (tester) async {
@@ -254,7 +289,9 @@ void main() {
     await tester.hemoglobin();
     await tester.readBack();
     typing.next['save'] = [FakeTyping.lost];
+    final asked = meds.times('GET overview');
     await tester.on('Save 1 result');
+    expect(meds.times('GET overview'), greaterThan(asked)); // the tabs show it if it was saved
     expect(there(unsureSaid), isTrue);
     expect(jsonDecode(note().readAsStringSync()), {'profile': 1, 'saving': true});
     await tester.on('Save 1 result');
@@ -358,13 +395,94 @@ void main() {
     await tester.readBack();
     final slow = typing.holds['save'] = Completer();
     await tester.tapOn(find.text('Save 1 result'), settles: false);
-    await tester.tap(find.byTooltip('Back'));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.text('Leave'));
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.leaveWhileSaving();
     slow.complete();
     await tester.pumpAndSettle();
     expect(there('What you typed is saved.'), isTrue);
+  });
+
+  testWidgets("left while it's saved: the note is there until that's answered, and an answer that got lost is said", (
+    tester,
+  ) async {
+    await openTyping(tester);
+    await tester.toType('Lab results');
+    await tester.hemoglobin();
+    await tester.readBack();
+    typing.next['save'] = [FakeTyping.lost];
+    final slow = typing.holds['save'] = Completer();
+    await tester.tapOn(find.text('Save 1 result'), settles: false);
+    await tester.leaveWhileSaving();
+    expect(jsonDecode(note().readAsStringSync()), {'profile': 1, 'saving': true});
+    slow.complete();
+    await tester.pumpAndSettle();
+    expect(note().existsSync(), isFalse);
+    expect(there(unsureLateSaid), isTrue);
+  });
+
+  for (final isOnItsWay in [true, false]) {
+    testWidgets(
+      'its page is taken away ${isOnItsWay ? "while it's saved: it may be there" : 'before Save: it is lost'}',
+      (tester) async {
+        await openTyping(tester, names: ['Ben', 'Ada']);
+        await tester.toType('Lab results');
+        await tester.hemoglobin();
+        await tester.readBack();
+        final slow = typing.holds['save'] = Completer();
+        if (isOnItsWay) {
+          await tester.tapOn(find.text('Save 1 result'), settles: false);
+        }
+        world
+          ..data = Kept(world.data!.key, ['Ada'], ids: [2])
+          ..openKey = null
+          ..tellAgain();
+        await tester.pumpAndSettle();
+        expect(there('What you typed may not have been saved'), isOnItsWay);
+        expect(there("What you typed wasn't saved"), !isOnItsWay);
+        slow.complete();
+        await tester.pumpAndSettle();
+      },
+    );
+  }
+
+  for (final (then, said) in [
+    (FakeTyping.lost, undoneUnsureSaid),
+    ('ben.nothing.refused', recordedTyping['ben.nothing.refused']!['answer']['detail'] as String),
+  ]) {
+    testWidgets("an undo that didn't work after its page was left is said on the tabs: $then", (tester) async {
+      await openTyping(tester);
+      await tester.toType('Lab results');
+      await tester.hemoglobin();
+      await tester.readBack();
+      await tester.on('Save 1 result');
+      typing.next['undo'] = [then];
+      final slow = typing.holds['undo'] = Completer();
+      await tester.tapOn(find.text('Undo'), settles: false);
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pump(const Duration(milliseconds: 500));
+      slow.complete();
+      await tester.pumpAndSettle();
+      expect(there(said), isTrue);
+    });
+  }
+
+  testWidgets('Remove asks where something is typed in the result, and an empty one goes at once', (tester) async {
+    await openTyping(tester);
+    await tester.toType('Lab results');
+    await tester.hemoglobin();
+    await tester.on('Add another result');
+    await tester.tapOn(find.text('Remove').last);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(there('Result 2'), isFalse);
+    await tester.on('Add another result');
+    await tester.result('Zinc', '80', n: 2);
+    await tester.tapOn(find.text('Remove').last);
+    expect(there('Remove result 2?'), isTrue);
+    await tester.on('Cancel');
+    expect(textOf(tester, 'Test', 2), 'Zinc');
+    await tester.tapOn(find.text('Remove').last);
+    await tester.on('Remove');
+    expect(there('Result 2'), isFalse);
+    expect(textOf(tester, 'Test'), 'Hemoglobin');
   });
 
   testWidgets("Remove takes the right result away, with what's wrong with it", (tester) async {
@@ -379,6 +497,7 @@ void main() {
     await tester.on('Save 2 results');
     expect(wrongAt(tester, 'Result', 2), "This can't be read as a number. Write it like 11.4.");
     await tester.tapOn(find.text('Remove').first);
+    await tester.on('Remove');
     expect(textOf(tester, 'Test'), 'Zinc');
     expect(wrongAt(tester, 'Result'), "This can't be read as a number. Write it like 11.4.");
     expect(wrongAt(tester, 'Result', 2), isNull);

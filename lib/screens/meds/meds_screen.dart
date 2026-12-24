@@ -10,6 +10,7 @@ import '../../meds.dart';
 import '../../opening.dart' show Profile;
 import '../../reminders.dart';
 import '../../told.dart';
+import '../../typing.dart' show savedSaid;
 import '../doses_around.dart';
 import '../frame.dart';
 import '../page.dart';
@@ -29,6 +30,7 @@ class MedsScreen extends StatefulWidget {
     required this.reminders,
     required this.place,
     required this.add,
+    required this.change,
   });
   final Profile profile;
   final Changes changes;
@@ -40,6 +42,7 @@ class MedsScreen extends StatefulWidget {
 
   /// To the form for a medication of their own.
   final VoidCallback add;
+  final ChangeMed change;
 
   @override
   State<MedsScreen> createState() => _MedsScreenState();
@@ -80,22 +83,30 @@ class _MedsScreenState extends State<MedsScreen> {
   void _openNew() => WidgetsBinding.instance
     ..addPostFrameCallback((_) {
       if (!mounted) return;
-      if (widget.place.takeMed(widget.profile) case final med?) unawaited(_open(med));
+      if (widget.place.takeMed(widget.profile) case final med?) {
+        _told.add(savedSaid, med, day: null); // also where its page can't be shown
+        unawaited(_open(med));
+      }
     })
     ..ensureVisualUpdate();
 
   Future<void> _open(Med med) async {
-    await RecordPage.open(
+    await RecordPage.push(
       context,
       profile: widget.profile,
-      title: med.name,
-      body: (profile) => MedPageBody(
-        meds: _meds,
+      page: (profile) => MedScreen(
         med: med,
         profile: profile,
-        told: _told,
-        changes: widget.changes,
-        reminders: widget.reminders,
+        body: (med, isNow) => MedPageBody(
+          meds: _meds,
+          med: med,
+          isNow: isNow,
+          change: widget.change,
+          profile: profile,
+          told: _told,
+          changes: widget.changes,
+          reminders: widget.reminders,
+        ),
       ),
     );
     if (!mounted) return;

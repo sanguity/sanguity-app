@@ -14,36 +14,51 @@ import '../meds/form.dart';
 import '../page.dart';
 import 'type_form.dart';
 
-/// A medication of the person's own, typed in. It ends on the medication's page, where its schedule can be set.
+/// A medication of the person's own, typed in, or changed. It ends on the medication's page, where its schedule can be set.
 class TypeMedScreen extends StatefulWidget {
-  const TypeMedScreen({super.key, required this.profile, required this.kit});
+  const TypeMedScreen({super.key, required this.profile, required this.kit, this.own, this.saved});
   final Profile profile;
   final TypeKit kit;
+
+  /// The one to change, whose page this was opened from; null: a new one.
+  final OwnMed? own;
+
+  /// Told what a changed one is now.
+  final void Function(Med med)? saved;
 
   @override
   State<TypeMedScreen> createState() => _TypeMedScreenState();
 }
 
 class _TypeMedScreenState extends TypeState<TypeMedScreen> {
-  static const title = 'Add a medication';
-  final _texts = {
+  late final _before = widget.own?.fields ?? const <String, String>{};
+  late final title = widget.own == null ? 'Add a medication' : 'Change this medication';
+  late final _texts = {
     for (final field in ['name', 'strength', 'dose', 'route', 'prescriber', 'note', 'reason'])
-      field: TextEditingController(),
+      field: TextEditingController(text: _before[field]),
   };
-  String? _start, _stop, _wrong;
+  late String? _start = _dayOf('start'), _stop = _dayOf('stop');
+  final _keys = {for (final field in OwnMed.names) field: GlobalKey()};
   final _wrongAt = GlobalKey();
+
+  /// Why it wasn't saved, and the field that's about; null: all of it, or one that isn't here.
+  ({String? field, String said})? _wrong;
   String? _sent;
   String _once = '';
-  Map<String, Med>? _before; // those there were before it was first sent
+
+  String? _dayOf(String field) => switch (_before[field]) {
+    null || '' => null,
+    final day => day,
+  };
 
   @override
   TypeKit get kit => widget.kit;
   @override
   Profile get profile => widget.profile;
   @override
-  bool get isUnsure => _wrong == unsureSaid;
+  bool get isUnsure => _wrong?.said == unsureMedSaid;
   @override
-  bool get differs => _start != null || _stop != null || _texts.values.any((it) => it.text.isNotEmpty);
+  bool get differs => _now.entries.any((it) => it.value != (_before[it.key] ?? ''));
 
   @override
   void dispose() {
@@ -53,10 +68,13 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
     super.dispose();
   }
 
-  Json get _now => {
+  /// Whether why it stopped is asked: where it did, or where that was known without the day.
+  bool get _hasReason => _stop != null || _dayOf('stop') == null && _dayOf('reason') != null;
+
+  Map<String, String> get _now => {
     for (final MapEntry(:key, :value) in _texts.entries)
       // (a reason that was typed before the end was taken away again is none)
-      key: key == 'reason' && _stop == null ? '' : value.text,
+      key: key == 'reason' && !_hasReason ? '' : value.text,
     'start': _start ?? '',
     'stop': _stop ?? '',
   };
@@ -66,35 +84,42 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
     if (as != _sent) {
       _sent = as;
       _once = Meds.newOnce();
-      _before = null;
     }
     setState(() => _wrong = null);
-    kit.note.holds(who.id, saving: true);
+    final own = widget.own, saved = widget.saved;
+    final String page;
     try {
-      _before ??= await typing.meds();
-      if (isGivenUp) return kit.note.clear();
-      await typing.addMed(form, once: _once);
+      page = await kit.note.during(
+        who.id,
+        () => own == null ? typing.addMed(form, once: _once) : typing.changeMed(own, form),
+      );
     } catch (error) {
       final failure = Failure(error);
-      final said = failure.refused || _before == null ? failure.said : unsureSaid;
-      if (!isHere(this)) return tellLate(said);
-      setState(() => _wrong = said);
+      // It can be there, or was changed since: what's behind this page is asked for anew
+      if (!failure.refused || failure.isFinal) kit.intake.changed();
+      if (!isHere(this)) return tellLate(failure.refused ? failure.said : unsureLateSaid);
+      final field = failure.refused && _isShown(failure.field) ? failure.field : null;
+      setState(() => _wrong = (field: field, said: failure.refused ? failure.said : unsureMedSaid));
       keepNote();
-      return showAt(_wrongAt);
+      return showAt(_keys[field] ?? _wrongAt);
     }
-    // The engine gives no name for it that its page goes by, so it's the one that wasn't there before
-    Med? med;
-    try {
-      final now = await typing.meds();
-      final added = now.keys.where((key) => !_before!.containsKey(key));
-      if (added.length == 1) med = now[added.single];
-    } catch (_) {} // the tab says it
     kit.intake.changed();
-    if (!isHere(this)) return tellLate(savedLateSaid);
+    if (!isHere(this)) return tellLate(savedSaid);
     kit.note.clear();
     leave();
-    kit.openMed(who, med);
+    final med = (key: page, name: form['name']!.trim());
+    own == null ? kit.openMed(who, med) : saved?.call(med);
   });
+
+  bool _isShown(String? field) => _keys.containsKey(field) && (field != 'reason' || _hasReason);
+
+  /// What's wrong with a field is said until it's another.
+  void _typed(String field, [VoidCallback? what]) => changed(() {
+    what?.call();
+    if (_wrong?.field == field) _wrong = null;
+  });
+
+  String? _wrongWith(String field) => _wrong?.field == field ? _wrong!.said : null;
 
   Future<DateTime?> _date(String? now) => chooseDay(
     context,
@@ -105,16 +130,22 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
 
   Future<void> _chooseStart() async {
     final day = await _date(_start);
-    if (day != null && mounted) changed(() => _start = isoDay(day));
+    if (day != null && mounted) _typed('start', () => _start = isoDay(day));
   }
 
   Future<void> _chooseStop() async {
     final day = await _date(_stop ?? _start);
-    if (day != null && mounted) changed(() => _stop = isoDay(day));
+    if (day != null && mounted) _typed('stop', () => _stop = isoDay(day));
   }
 
-  Widget _field(String field, String label, {bool isLong = false}) =>
-      TypeField(label: label, text: _texts[field]!, changed: () => changed(() {}), isLong: isLong);
+  Widget _field(String field, String label, {bool isLong = false}) => TypeField(
+    key: _keys[field],
+    label: label,
+    text: _texts[field]!,
+    changed: () => _typed(field),
+    wrong: _wrongWith(field),
+    isLong: isLong,
+  );
 
   @override
   Widget build(BuildContext context) => RecordPage(
@@ -122,7 +153,7 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
     title: title,
     child: PageBody(
       children: [
-        const Heading(title),
+        Heading(title),
         const Text(emptySaid),
         AbsorbPointer(
           absorbing: saving,
@@ -134,22 +165,26 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
               _field('strength', 'Strength'),
               _field('dose', 'Dose and instructions'),
               Chosen(
+                key: _keys['start'],
                 label: 'Started',
                 value: _start == null ? 'Choose a date' : When(_start!).said(context),
                 choose: () => unawaited(_chooseStart()),
               ),
+              if (_wrongWith('start') case final said?) Wrong(said),
               Chosen(
+                key: _keys['stop'],
                 label: 'Stopped',
                 value: _stop == null ? 'No end date' : When(_stop!).said(context),
                 choose: () => unawaited(_chooseStop()),
-                clear: _stop == null ? null : () => changed(() => _stop = null),
+                clear: _stop == null ? null : () => _typed('stop', () => _stop = null),
                 clears: 'No end date',
               ),
-              if (_stop != null) _field('reason', 'Why it stopped'),
+              if (_wrongWith('stop') case final said?) Wrong(said),
+              if (_hasReason) _field('reason', 'Why it stopped'),
               _field('route', 'Route'),
               _field('prescriber', 'Prescribed by'),
               _field('note', 'Note', isLong: true),
-              if (_wrong case final said?) Wrong(said, key: _wrongAt),
+              if (_wrong case (field: null, :final said)) Wrong(said, key: _wrongAt),
             ],
           ),
         ),

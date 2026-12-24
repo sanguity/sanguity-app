@@ -7,10 +7,10 @@ import '../../adding.dart';
 import '../../intake.dart';
 import '../../last_profile.dart';
 import '../../look.dart';
-import '../../meds.dart' show Med, Meds;
+import '../../meds.dart' show Med, Meds, OwnMed;
 import '../../opening.dart' show Profile;
 import '../../phone/phone.dart' show stillCopyingSaid;
-import '../../typing.dart' show LostTyping;
+import '../../typing.dart' show LostTyping, savedSaid;
 import '../frame.dart';
 import '../typing/type_form.dart' show TypeKit;
 import '../typing/type_labs_screen.dart';
@@ -45,7 +45,7 @@ class AddingAround extends StatefulWidget {
   final Future<Profile?> Function(String name, {required String once}) addProfile;
 
   /// What the forms to type in need, given the way to a medication's page.
-  final TypeKit Function(void Function(Profile profile, Med? med) openMed) typing;
+  final TypeKit Function(void Function(Profile profile, Med med) openMed) typing;
 
   /// The frame.
   final Widget child;
@@ -307,10 +307,18 @@ class AddingAroundState extends State<AddingAround> {
     ).whenComplete(_kit.note.clear),
   );
 
-  void _openMed(Profile profile, Med? med) {
+  void _openMed(Profile profile, Med med) {
     _show(profile);
-    med == null ? widget.place.show(FrameTab.meds) : widget.place.openMed(profile, med);
+    if (profile.person != _shown.person) return _intake.tell(profile, savedSaid); // another's tabs are there
+    widget.place.openMed(profile, med);
   }
+
+  /// To the form for a change of a medication of the person's own, from its page.
+  Future<void> changeMed(Profile profile, OwnMed own, void Function(Med med) saved) => RecordPage.push(
+    context,
+    profile: profile,
+    page: (profile) => TypeMedScreen(profile: profile, kit: _kit, own: own, saved: saved),
+  ).whenComplete(_kit.note.clear);
 
   bool _fromPage = false; // what's picked was asked for on a page: its own then opens wherever that one was
 

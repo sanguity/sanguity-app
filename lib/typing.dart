@@ -23,13 +23,21 @@ import 'engine/answer.dart';
 import 'engine/engine.dart';
 import 'imports.dart';
 import 'lock/lock.dart';
-import 'meds.dart';
+import 'meds.dart' show Meds, OwnMed;
 import 'when.dart';
 
 export 'engine/answer.dart' show Json;
 
 const unsureSaid =
     "That didn't work, and it may be saved already. Tap Save again to find out: the same is never saved twice.";
+const savedSaid = 'What you typed is saved.';
+const unsureLateSaid = "What you typed may be saved. Look whether it's there before you type it again.";
+const unsureMedSaid = "That didn't work. It may be saved. Look in Medications before you save it again.";
+const undoneUnsureSaid =
+    "What you typed may still be in the records: its Undo wasn't answered. Look in More, then Added files.";
+
+/// The engine's own words for what went wrong inside the app speak of saving, and reading saves nothing.
+const notReadBackSaid = "What you typed couldn't be read back, so it isn't saved. Tap Save to try again.";
 const cantTypeSaid = "This version of the app can't show all that has to be asked about this, so it can't save it.";
 
 /// So long after the last change the engine reads the form.
@@ -98,10 +106,9 @@ class ReadBack {
 
 /// Asks the engine. Each throws what [Engine.get] does; [Failure] reads it.
 class Typing {
-  Typing(this.engine, int profile) : _at = '/api/profiles/$profile', _meds = Meds(engine, profile);
+  Typing(this.engine, int profile) : _at = '/api/profiles/$profile';
   final Engine engine;
   final String _at;
-  final Meds _meds;
 
   Future<TypeForm> form() async => readAnswer(await engine.get('$_at/phone/type'), TypeForm.new);
 
@@ -118,36 +125,15 @@ class Typing {
     (it) => it['state'] == 'undone' ? null : throw const FormatException('Not undone'),
   );
 
-  /// The engine's names for all the medications there are, with what they're called.
-  Future<Map<String, Med>> meds() async {
-    final all = <String, Med>{};
-    void take(MedList list) {
-      for (final (:key, :name) in [
-        for (final med in list.now.rows) (key: med.key, name: med.name),
-        for (final med in list.ended.rows) (key: med.key, name: med.name),
-      ]) {
-        all[key] = (key: key, name: name);
-      }
-    }
+  /// Saves a medication of the person's own, by its form's fields. What its page goes by.
+  Future<String> addMed(Json fields, {required String once}) async =>
+      readAnswer(await engine.post('$_at/medications/own', fields, once: once), (it) => it['page'] as String);
 
-    final first = await _meds.list();
-    take(first);
-    for (var next = first.now.next; next != null;) {
-      final more = await _meds.list({'now': '$next'});
-      take(more);
-      next = more.now.next;
-    }
-    for (var next = first.ended.next; next != null;) {
-      final more = await _meds.list({'ended': '$next'});
-      take(more);
-      next = more.ended.next;
-    }
-    return all;
-  }
-
-  /// Saves a medication of the person's own.
-  Future<void> addMed(Json fields, {required String once}) async =>
-      readAnswer(await engine.post('$_at/medications/own', fields, once: once), (it) => it['id'] as int);
+  /// Changes the one there is, if it's still as it was when [it] was read.
+  Future<String> changeMed(OwnMed it, Json fields) async => readAnswer(
+    await engine.put('$_at/medications/own/${it.id}', {...fields, 'was': it.was}),
+    (it) => it['page'] as String,
+  );
 }
 
 /// A form of results or of a visit, as the engine reads it.
@@ -212,10 +198,15 @@ class TypedIn extends ChangeNotifier implements Answering {
   /// A field has changed. What was wrong with the one before is said until the new one is read.
   void changed() {
     _wrong = null;
+    _isToCheck = false;
     _soon?.cancel();
     _soon = Timer(readsAfter, () => unawaited(read()));
     _tell();
   }
+
+  /// Whether a tap on Save only had the form read, as it wasn't yet: that's to be said, or it's taken for saved.
+  bool get isToCheck => _isToCheck && !_saving;
+  bool _isToCheck = false;
 
   /// Has the engine read it now. Whether what's shown is about the form as it is.
   Future<bool> read() async {
@@ -234,7 +225,8 @@ class TypedIn extends ChangeNotifier implements Answering {
       return true;
     } catch (error) {
       if (mine != _asked || !_isOpen || _disposed) return false;
-      _wrong = Failure(error).said;
+      final said = Failure(error).said;
+      _wrong = said == brokeSaid ? notReadBackSaid : said;
       _tell();
       return false;
     }
@@ -266,6 +258,8 @@ class TypedIn extends ChangeNotifier implements Answering {
   Future<ReadBack?> save() async {
     if (!takes) return null;
     if (!isCurrent && _hasAny()) {
+      _isToCheck = true;
+      _tell();
       await read();
       return null;
     }
@@ -277,6 +271,7 @@ class TypedIn extends ChangeNotifier implements Answering {
     _soon?.cancel();
     _asked++; // no answer on its way counts any more
     _saving = true;
+    _isToCheck = false;
     _wrong = null;
     _tell();
     try {
@@ -318,6 +313,7 @@ class TypedIn extends ChangeNotifier implements Answering {
     if (_saving) return;
     value is String ? _answers[ask.id] = value : _answers.remove(ask.id);
     _wrong = null;
+    _isToCheck = false;
     _tell();
     unawaited(read());
   }
@@ -338,7 +334,7 @@ class TypedIn extends ChangeNotifier implements Answering {
   }
 
   void _anew() {
-    if (_now != null) unawaited(read());
+    if (_now != null && !isUnsure) unawaited(read()); // that nobody knows whether it's saved stays said
   }
 
   void _tell() {
@@ -373,13 +369,47 @@ class TypingNote {
   }
 
   /// Other records take these ones' place, where the number may be somebody else's.
-  void forget() => said();
+  void forget() {
+    _form = null;
+    _sent.clear();
+    said();
+  }
 
+  LostTyping? _form; // what's typed on the page that's open
+  final _sent = <int>[]; // whose is on its way: its page can be left before it's answered
   String? _now; // what's in the file from here
 
-  /// Something of this person's is typed, or on its way to the engine.
+  /// Whether what was typed can be in the records, though nothing said so yet.
+  bool get mayBeSaved => _sent.isNotEmpty || (_form?.wasSaving ?? false);
+
+  /// Something of this person's is typed. [saving]: and nobody knows whether it's saved.
   void holds(int profile, {bool saving = false}) {
-    final now = jsonEncode({'profile': profile, 'saving': saving});
+    _form = (profile: profile, wasSaving: saving);
+    _write();
+  }
+
+  /// The page has nothing typed any more, or isn't there.
+  void clear() {
+    _form = null;
+    _write();
+  }
+
+  /// [save] sends what was typed for this person.
+  Future<T> during<T>(int profile, Future<T> Function() save) async {
+    _sent.add(profile);
+    _write();
+    try {
+      return await save();
+    } finally {
+      _sent.remove(profile);
+      _write();
+    }
+  }
+
+  void _write() {
+    final whose = _form?.profile ?? _sent.lastOrNull;
+    if (whose == null) return _now == null ? null : _delete();
+    final now = jsonEncode({'profile': whose, 'saving': mayBeSaved});
     if (now == _now) return; // each letter comes here
     _now = now;
     try {
@@ -388,10 +418,6 @@ class TypingNote {
         ..writeAsStringSync(now, flush: true)
         ..renameSync(_file.path);
     } catch (_) {} // the phone won't: its end then goes unsaid
-  }
-
-  void clear() {
-    if (_now != null) _delete();
   }
 
   void _delete() {

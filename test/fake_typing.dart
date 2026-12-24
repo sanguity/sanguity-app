@@ -20,7 +20,7 @@ class FakeTyping {
 
   final asked = <TypingAsk>[];
 
-  /// While one of these is set, what's asked so isn't answered: "read", "save", "undo", "med" or "form".
+  /// While one of these is set, what's asked so isn't answered: "read", "save", "undo", "med", "change", "remove" or "form".
   final holds = <String, Completer<void>>{};
 
   /// What the next one of a kind is answered instead: the name of an answer, or [lost], which it is once it was done.
@@ -30,10 +30,10 @@ class FakeTyping {
   /// The answers that were given to a key, as the engine keeps them.
   final _done = <String, (int, Object?)>{};
 
-  /// Told once something is saved.
+  /// Told once something is saved, or the medication changed or removed.
   void Function()? saved;
 
-  static final _its = RegExp(r'^/api/profiles/(\d+)/(phone/type|medications/own|imports/\d+/undo)$');
+  static final _its = RegExp(r'^/api/profiles/(\d+)/(phone/type|medications/own(?:/\d+)?|imports/\d+/undo)$');
   static bool has(String path) => _its.hasMatch(path);
 
   Iterable<TypingAsk> all(String kind) => asked.where((ask) => _kind(ask.what, ask.body) == kind);
@@ -42,6 +42,8 @@ class FakeTyping {
     'GET phone/type' => 'form',
     'POST medications/own' => 'med',
     'POST phone/type' => body['save'] == true ? 'save' : 'read',
+    _ when what.startsWith('PUT ') => 'change',
+    _ when what.startsWith('DELETE ') => 'remove',
     _ => 'undo',
   };
 
@@ -55,11 +57,12 @@ class FakeTyping {
         _done[once] ??
         switch (then) {
           final String name when name != lost => _of(name),
+          lost when kind == 'undo' => (200, null), // it was done; nobody hears of it
           _ => _find(kind, what, body),
         };
     if (said.$1 == 201 && once != null) _done[once] = said;
     await holds[kind]?.future;
-    if (said.$1 == 201) saved?.call();
+    if (said.$1 == 201 || said.$1 == 200 && (kind == 'change' || kind == 'remove')) saved?.call();
     return then == lost ? (500, {'detail': brokeSaid}) : said;
   }
 
@@ -72,7 +75,8 @@ class FakeTyping {
     if (kind == 'form') return _of('$book.form');
     final as = jsonEncode(body);
     for (final MapEntry(:key, :value) in recordedTyping.entries) {
-      if (key.startsWith('$book.') && value['asked'] == what && jsonEncode(value['body']) == as) return _of(key);
+      if (!key.startsWith('$book.') || value['asked'] != what) continue;
+      if (jsonEncode(value['body'] ?? const {}) == as) return _of(key);
     }
     if (kind == 'read') return _of('$book.empty');
     throw StateError('The engine was never asked $what $as');

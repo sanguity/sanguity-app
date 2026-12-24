@@ -37,12 +37,11 @@ class TypeKit {
   /// It tells the tabs what came of something whose page is gone.
   final Intake intake;
 
-  /// To the page of a medication that was just typed in; null: it isn't known which one of the list it is.
-  final void Function(Profile profile, Med? med) openMed;
+  /// To the page of a medication that was just typed in, which says that it's saved.
+  final void Function(Profile profile, Med med) openMed;
 }
 
 const emptySaid = "What you don't know can stay empty.";
-const savedLateSaid = 'What you typed is saved.';
 
 /// A form that something is typed in, whose page is gone once the app ends: there's a note of it until it's saved or left.
 abstract class TypeState<T extends StatefulWidget> extends FormOnPage<T> {
@@ -145,13 +144,16 @@ abstract class ReadBackState<T extends StatefulWidget> extends TypeState<T> {
     final who = profile, kit = this.kit;
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => saysAll = true);
-    if (typed.isCurrent) kit.note.holds(who.id, saving: true);
-    final saved = await typed.save();
+    final isSent = typed.isCurrent, saved = await (isSent ? kit.note.during(who.id, typed.save) : typed.save());
     if (saved != null) {
-      isHere(this) ? changed(() => _saved = saved) : tellLate(savedLateSaid);
+      isHere(this) ? changed(() => _saved = saved) : tellLate(savedSaid);
       return kit.intake.changed();
     }
-    if (!isHere(this)) return typed.wrong == null ? null : tellLate(typed.wrong!);
+    if (typed.isUnsure) kit.intake.changed(); // it can be there
+    if (!isHere(this)) {
+      if (!isSent) return; // it was only read
+      return typed.wrong == null ? null : tellLate(typed.isUnsure ? unsureLateSaid : typed.wrong!);
+    }
     keepNote();
     _showWhy();
   });
@@ -176,7 +178,12 @@ abstract class ReadBackState<T extends StatefulWidget> extends TypeState<T> {
       await _typing.undo(_saved!.saved!);
       if (mounted) setState(() => _undone = true);
     } catch (error) {
-      if (mounted) setState(() => _notUndone = Failure(error).said);
+      final failure = Failure(error);
+      if (isHere(this)) {
+        setState(() => _notUndone = failure.said);
+      } else {
+        tellLate(failure.refused ? failure.said : undoneUnsureSaid);
+      }
     }
     kit.intake.changed(); // it can be undone though the answer got lost
     if (mounted) setState(() => _undoing = false);
@@ -293,6 +300,9 @@ class _ReadBack extends StatelessWidget {
   const _ReadBack(this.typed, {super.key, required this.others});
   final TypedIn typed;
 
+  static const _readingSaid = 'Reading what you typed…';
+  static const _checkSaid = 'Nothing is saved yet. Check what will be saved, then tap Save again.';
+
   /// Problems with no field to be said at.
   final List<String> others;
 
@@ -308,11 +318,11 @@ class _ReadBack extends StatelessWidget {
         const Heading('What will be saved', small: true),
         if (now != null && now.said.isNotEmpty)
           _Lines(now.said)
-        else if (now?.already == null)
+        else if (typed.isToCheck && now == null && typed.wrong == null)
+          const Said(_readingSaid)
+        else if (now?.already == null && (now != null || typed.wrong == null))
           Text(
-            typed.now == null || now != null
-                ? 'What you type is read back here. Check it, then save.'
-                : 'Reading what you typed…',
+            typed.now == null || now != null ? 'What you type is read back here. Check it, then save.' : _readingSaid,
           ),
         if (now != null) ...[
           for (final ask in now.asks)
@@ -322,7 +332,10 @@ class _ReadBack extends StatelessWidget {
           for (final said in others) Wrong(said),
           if (now.hasUnknown) const Wrong(cantTypeSaid),
         ],
-        if (typed.wrong case final said?) Wrong(said),
+        if (typed.wrong case final said?)
+          Wrong(said)
+        else if (typed.isToCheck && now != null && now.problems.isEmpty && now.button != null && !now.hasUnknown)
+          const Said(_checkSaid),
       ],
     );
   }

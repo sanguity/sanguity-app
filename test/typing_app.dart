@@ -105,6 +105,14 @@ extension TypingTaps on WidgetTester {
     await result('Hemoglobin', value, unit: 'g/dL', low: '11.7', high: '15.5');
   }
 
+  /// Back and Leave, without waiting for what Save began.
+  Future<void> leaveWhileSaving() async {
+    await tap(find.byTooltip('Back'));
+    await pump(const Duration(milliseconds: 300));
+    await tap(find.text('Leave'));
+    await pump(const Duration(milliseconds: 300));
+  }
+
   /// Until the engine has read it, and the button takes a tap.
   Future<void> readBack() async {
     await pump(readsAfter);
@@ -112,9 +120,10 @@ extension TypingTaps on WidgetTester {
     await pumpAndSettle();
   }
 
-  bool takes(String said) => widget<ButtonStyleButton>(
-    find.ancestor(of: find.text(said), matching: find.byWidgetPredicate((it) => it is ButtonStyleButton)).last,
-  ).enabled;
+  bool takes(String said) => _button(said).enabled;
+  ButtonStyleButton _button(String said) => widget<ButtonStyleButton>(
+    find.ancestor(of: find.text(said).first, matching: find.byWidgetPredicate((it) => it is ButtonStyleButton)),
+  );
 }
 
 /// What a screen reader is told of by itself, as it comes.

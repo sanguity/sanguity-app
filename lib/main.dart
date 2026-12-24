@@ -286,6 +286,7 @@ class _SanguityAppState extends State<SanguityApp> {
     if (stage is Welcome) _people = const [];
     if (before.isEmpty) return;
     final there = {for (final profile in _people) profile.person}, shown = Frame.whose(before, _last);
+    final maybeSaved = _typing.mayBeSaved;
     final lost = wereOpen && _pages.keepOnly(_areOpen ? _people : const [], before: before, whose: shown);
     _told.removeWhere((person, _) => !there.contains(person));
     if (!before.any((profile) => there.contains(profile.person))) {
@@ -295,7 +296,7 @@ class _SanguityAppState extends State<SanguityApp> {
       _last.forget(); // they start with the next one, where nothing is as the one that's gone left it
       _place.startAfresh();
     }
-    if (lost) _sayLost();
+    if (lost) _sayLost(maybeSaved: maybeSaved);
   }
 
   /// Whose tabs show, and where in them the person is.
@@ -306,13 +307,18 @@ class _SanguityAppState extends State<SanguityApp> {
     _typing.forget();
   }
 
-  void _sayLost() => unawaited(
+  void _sayLost({required bool maybeSaved}) => unawaited(
     showDialog<void>(
       context: _pages.navigator!.context,
       builder: (context) => AlertDialog(
         scrollable: true,
-        title: const Text("What you typed wasn't saved"),
-        content: const Text('The page you typed it on had to close. If you still need it, type it again.'),
+        title: Text(maybeSaved ? 'What you typed may not have been saved' : "What you typed wasn't saved"),
+        content: Text(
+          maybeSaved
+              ? "The page you typed it on had to close while it was being saved. Look whether it's there before you type "
+                    'it again.'
+              : 'The page you typed it on had to close. If you still need it, type it again.',
+        ),
         actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
       ),
     ),
@@ -449,6 +455,7 @@ class _SanguityAppState extends State<SanguityApp> {
                 reminders: _reminders,
                 place: _place,
                 add: () => AddingAround.of(context).type(TypeKind.med),
+                change: AddingAround.of(context).changeMed,
               ),
               FrameTab.labs => LabsScreen(
                 engine: _opening.engine!,

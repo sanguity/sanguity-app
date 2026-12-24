@@ -9,15 +9,45 @@ import '../../meds.dart';
 import '../../opening.dart' show Profile;
 import '../../reminders.dart';
 import '../../told.dart';
+import '../../typing.dart' show savedSaid;
 import '../frame.dart';
 import '../page.dart';
 import '../reminders.dart';
 import 'dose_form.dart';
 import 'dose_rows.dart' show savingSaid;
-import 'form.dart' show isHere, showAt;
+import 'form.dart' show areTheySure, isHere, showAt;
 import 'meds_screen.dart' show Low, divided;
 import 'schedule_form.dart';
 import 'told.dart';
+
+const removedSaid = 'This medication is removed.';
+
+/// To the form for a medication of the person's own. Ends once that's closed, and tells [saved] of a change.
+typedef ChangeMed = Future<void> Function(Profile profile, OwnMed own, void Function(Med med) saved);
+
+/// The page of one medication. Its name can be changed there.
+class MedScreen extends StatefulWidget {
+  const MedScreen({super.key, required this.med, required this.profile, required this.body});
+  final Med med;
+  final Profile profile;
+
+  /// What's below its name; [isNow] is told what it's called.
+  final Widget Function(Med med, void Function(Med med) isNow) body;
+
+  @override
+  State<MedScreen> createState() => _MedScreenState();
+}
+
+class _MedScreenState extends State<MedScreen> {
+  late Med _med = widget.med;
+
+  @override
+  Widget build(BuildContext context) => RecordPage(
+    profile: widget.profile,
+    title: _med.name,
+    child: PageBody(children: [Heading(_med.name), widget.body(_med, (med) => setState(() => _med = med))]),
+  );
+}
 
 /// What there is about one medication, below its name.
 class MedPageBody extends StatefulWidget {
@@ -25,6 +55,8 @@ class MedPageBody extends StatefulWidget {
     super.key,
     required this.meds,
     required this.med,
+    required this.isNow,
+    required this.change,
     required this.profile,
     required this.told,
     required this.changes,
@@ -33,6 +65,10 @@ class MedPageBody extends StatefulWidget {
   final Meds meds;
 
   final Med med;
+
+  /// Told once it's called something else.
+  final void Function(Med med) isNow;
+  final ChangeMed change;
   final Profile profile;
   final ToldList told;
   final Changes changes;
@@ -51,6 +87,8 @@ class _MedPageBodyState extends State<MedPageBody> {
 
   int? _saving; // the line whose change is on its way
   ({int line, String said})? _refused; // why one wasn't made
+  bool _isOnOwn = false, _isRemoving = false, _isRemoved = false; // the medication itself, by its Remove
+  String? _staysSaid; // why the medication itself is still there
   final _held = Held();
   String get _key => widget.med.key;
   final _notes = GlobalKey();
@@ -78,13 +116,14 @@ class _MedPageBodyState extends State<MedPageBody> {
   }
 
   void _ask() {
+    if (_isRemoved) return; // its page is closing
     unawaited(_load());
     setState(() {}); // for what was told
   }
 
   /// All of it anew, as long as it was. Only the last one asked for counts.
   Future<void> _load() async {
-    final mine = ++_asked, before = _refused;
+    final mine = ++_asked, before = _refused, stayed = _staysSaid;
     try {
       final (page, schedule) = await (widget.meds.page(_key), widget.meds.schedule(_key)).wait;
       final rows = {...page.rows};
@@ -101,7 +140,9 @@ class _MedPageBodyState extends State<MedPageBody> {
         _broken = null;
         _rows.addAll(rows);
         if (_refused == before) _refused = null; // what's shown is how it is now
+        if (_staysSaid == stayed) _staysSaid = null;
       });
+      if (page.name != widget.med.name) widget.isNow((key: _key, name: page.name));
       if (page.today?.day case final day?) widget.told.day = day;
     } catch (error) {
       if (!mounted || mine != _asked) return;
@@ -129,7 +170,7 @@ class _MedPageBodyState extends State<MedPageBody> {
 
   /// One change of the line [id]; what's here shows it only once the engine has it.
   Future<void> _change(int id, Future<Done> Function() what, {bool reminds = false}) async {
-    if (_saving != null || _held.holds('schedule')) return;
+    if (_saving != null || _isOnOwn || _held.holds('schedule')) return;
     setState(() {
       _saving = id;
       _refused = null;
@@ -162,13 +203,69 @@ class _MedPageBodyState extends State<MedPageBody> {
   }
 
   Future<void> _remove(ScheduleLine line) async {
-    final sure = await _sure(context, title: 'Remove this from the schedule?', about: line.said, yes: 'Remove');
+    final sure = await areTheySure(context, title: 'Remove this from the schedule?', about: line.said, yes: 'Remove');
     if (sure && mounted) await _change(line.id, () => widget.meds.remove(_key, line.id));
   }
 
   Future<void> _undo(MedRow row) async {
-    final sure = await _sure(context, title: 'Take this dose out of the log?', about: row.said, yes: 'Take it out');
+    final sure = await areTheySure(
+      context,
+      title: 'Take this dose out of the log?',
+      about: row.said,
+      yes: 'Take it out',
+    );
     if (sure && mounted) await widget.told.undo(widget.meds, row.id!, widget.med);
+  }
+
+  Future<void> _changeOwn(OwnMed own) => widget.change(widget.profile, own, (med) {
+    widget.told.add(savedSaid, med, day: null);
+  });
+
+  Future<void> _removeOwn(OwnMed shown) async {
+    final med = widget.med, changes = widget.changes, told = widget.told;
+    setState(() {
+      _isOnOwn = true;
+      _staysSaid = null;
+    });
+    try {
+      // What goes with it can be more than when this page was read, and only the question says so
+      final own = (await widget.meds.page(_key)).own;
+      if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+      if (own == null) return _ask();
+      if (own.refused case final said?) return setState(() => _staysSaid = said);
+      final sure = await areTheySure(
+        context,
+        title: 'Remove ${med.name}?',
+        about: own.asks!,
+        yes: 'Remove',
+        no: 'Keep it',
+      );
+      if (!sure || !mounted) return;
+      setState(() => _isRemoving = true);
+      await widget.meds.removeOwn(own.id);
+      _removed(med, changes, told);
+    } catch (error) {
+      final failure = Failure(error);
+      if (failure.isGone) return _removed(med, changes, told);
+      if (!isHere(this)) {
+        told.failed(failure.said, med);
+        return failure.refused ? null : changes.told();
+      }
+      await _load(); // refused or lost: what's there now
+      if (_broken?.isGone ?? false) return _removed(med, changes, told); // it was done, and only the answer got lost
+      if (!failure.refused) changes.told();
+      if (mounted) setState(() => _staysSaid = failure.said); // (after what clears it)
+    } finally {
+      _isOnOwn = _isRemoving = false;
+      if (mounted) setState(() {});
+    }
+  }
+
+  void _removed(Med med, Changes changes, ToldList told) {
+    _isRemoved = true;
+    if (isHere(this)) OpenPages.close(Navigator.of(context), ModalRoute.of(context)!);
+    told.add(removedSaid, med, day: null);
+    changes.told();
   }
 
   Future<void> _edit(ScheduleLine? line) async {
@@ -219,7 +316,8 @@ class _MedPageBodyState extends State<MedPageBody> {
   );
 
   List<Widget> _all(MedPage page, Schedule schedule) => [
-    _About(page),
+    _About(page, own: page.own == null ? null : _ownWays(page.own!)),
+    if (_isRemoving || _staysSaid != null) Said(_isRemoving ? 'Removing…' : _staysSaid!),
     if (page.today != null) FilledButton(onPressed: _log, child: const Text('Log a dose')),
     if (schedule.lines.isNotEmpty || schedule.fresh != null) ...[
       const Heading('Schedule', small: true),
@@ -238,10 +336,22 @@ class _MedPageBodyState extends State<MedPageBody> {
     ..._list(MedRows.listings, 'In the records'),
   ];
 
+  Widget _ownWays(OwnMed own) => Wrap(
+    spacing: 8,
+    children: [
+      for (final (does, then) in [('Change', _changeOwn), ('Remove', _removeOwn)])
+        TextButton(
+          style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8)),
+          onPressed: _isOnOwn || _saving != null ? null : () => unawaited(then(own)),
+          child: Text(does, semanticsLabel: '$does this medication'),
+        ),
+    ],
+  );
+
   Widget _lineCard(ScheduleLine line) {
     final saves = _saving == line.id, styles = Theme.of(context).textTheme;
     Widget button(String does, VoidCallback then) => TextButton(
-      onPressed: _saving != null ? null : then,
+      onPressed: _saving != null || _isOnOwn ? null : then,
       child: Text(does, semanticsLabel: '$does: ${line.said}'),
     );
     return Group(
@@ -267,7 +377,7 @@ class _MedPageBodyState extends State<MedPageBody> {
               title: const Text('Remind me'),
               subtitle: Text(line.stateSaid),
               value: line.reminds,
-              onChanged: _saving != null
+              onChanged: _saving != null || _isOnOwn
                   ? null
                   : (on) => _change(line.id, () => widget.meds.remind(_key, line.id, on), reminds: on),
             ),
@@ -319,25 +429,12 @@ class _MedPageBodyState extends State<MedPageBody> {
   }
 }
 
-/// Asks before something is taken away; [about] is what.
-Future<bool> _sure(BuildContext context, {required String title, required String about, required String yes}) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: Text(title),
-        content: Text(about),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: Text(yes)),
-        ],
-      ),
-    ) ??
-    false;
-
 class _About extends StatelessWidget {
-  const _About(this.page);
+  const _About(this.page, {this.own});
   final MedPage page;
+
+  /// What can be done with one of the person's own.
+  final Widget? own;
 
   @override
   Widget build(BuildContext context) {
@@ -354,6 +451,7 @@ class _About extends StatelessWidget {
           for (final fact in page.facts) _Fact(fact.label, [fact.said]),
           for (final it in page.change) _Fact(it.label, [it.said, 'In the records: ${it.listed}']),
           if (page.again.isNotEmpty) _Fact('Started again', page.again),
+          ?own,
         ],
       ),
     );

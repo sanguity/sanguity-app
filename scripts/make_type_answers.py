@@ -83,12 +83,13 @@ def ben():
     b.labs("noday", HB, day="")
     b.labs("one", HB)
     b.labs("comma", {**HB, "value": "11,4"})
-    b.labs("comma.refused", {**HB, "value": "11,4"}, save=True)
+    b.labs("slip", {**HB, "value": "1,250"})
+    b.labs("slip.refused", {**HB, "value": "1,250"}, save=True)
     b.labs("tenfold", {**HB, "value": "114"})
     b.labs("novalue", {**HB, "value": ""})
     b.labs("nothing.refused", row(), day=DAY, save=True)
-    b.labs("comma.2", HB, {**ZINC, "value": "8O"}, NEW)
-    b.labs("comma.2.refused", HB, {**ZINC, "value": "8O"}, NEW, save=True)
+    b.labs("slip.2", HB, {**ZINC, "value": "8O"}, NEW)
+    b.labs("slip.2.refused", HB, {**ZINC, "value": "8O"}, NEW, save=True)
     b.saved("three", b.labs, HB, ZINC, NEW, **head)
     furlongs = row("Zinc", "12", "furlongs")
     q = b.labs("unit", furlongs)["asks"][0]
@@ -130,7 +131,7 @@ def long():
 
 
 def meds():
-    """A medication of their own, added to none; another of the same name; and what's refused."""
+    """A medication of their own, added to none; another of the same name; one changed, and removed; and what's refused."""
     b = Book("meds")
     fields = {"name": "Fictionamide", "strength": "10 mg", "dose": "1 tablet in the morning", "route": "", "prescriber": "Dr. Ada Quorvane",
               "note": "", "reason": "", "start": "2026-11-02", "stop": ""}
@@ -138,16 +139,38 @@ def meds():
     own = "/medications/own"
     b.ask("nostart", "POST", own, {**fields, "start": ""})
     b.ask("noname", "POST", own, {**fields, "name": ""})
-    b.ask("added", "POST", own, fields)
+    one = f"{own}/{b.ask('added', 'POST', own, fields)['id']}"
     now = b.ask("list.1", "GET", "/phone/medications")["now"]
     key = now[0]["key"]
-    b.ask("page.1", "GET", f"/phone/medications/{key}")
+    first, was = key, b.ask("page.1", "GET", f"/phone/medications/{key}")["own"]["was"]
     b.ask("schedule.1", "GET", f"/phone/medications/{key}/schedule")
     b.ask("added.2", "POST", own, {**fields, "start": "2026-11-20", "stop": "2026-11-20", "reason": "It made me dizzy"})
     after = b.ask("list.2", "GET", "/phone/medications")
     key = next(m["key"] for m in after["now"] + after["ended"] if m["key"] != key)
     b.ask("page.2", "GET", f"/phone/medications/{key}")
     b.ask("schedule.2", "GET", f"/phone/medications/{key}/schedule")
+
+    def look(n, key):
+        b.ask(f"list.{n}", "GET", "/phone/medications")
+        b.ask(f"schedule.{n}", "GET", f"/phone/medications/{key}/schedule")
+        return b.ask(f"page.{n}", "GET", f"/phone/medications/{key}")
+
+    changed = {**fields, "name": "Fictionamide XR", "strength": "5 mg"}
+    b.ask("change.badstop", "PUT", one, {**fields, "stop": "2026-10-01", "was": was})
+    b.ask("changed", "PUT", one, {**changed, "was": was})
+    b.ask("changed.again", "PUT", one, {**changed, "strength": "20 mg", "was": was})
+    look(3, first)
+    b.ask("line", "POST", f"/phone/medications/{first}/schedule", {"times": [{"at": "20:00", "amount": 1, "unit": "tablets"}],
+          "days": ["mo", "tu", "we", "th", "fr", "sa", "su"], "from": "2026-11-20", "on": True})
+    look(4, first)   # what removing it asks has the schedule in it now
+    b.ask("removed", "DELETE", one)
+    b.ask("removed.again", "DELETE", one)
+    look(5, first)
+    added = b.ask("added.3", "POST", own, {**fields, "name": "Otheramide"})
+    dose = look(6, added["page"])["log"]["dose"]
+    b.ask("dose", "POST", "/phone/doses", {"dose": dose["id"], "state": "taken", "seen": dose["seen"]})
+    look(7, added["page"])
+    b.ask("remove.refused", "DELETE", f"{own}/{added['id']}")
 
 
 def main():

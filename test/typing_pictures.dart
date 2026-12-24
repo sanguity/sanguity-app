@@ -90,6 +90,16 @@ Future<void> _med(WidgetTester tester, {List<String> names = const ['Ben']}) asy
   await tester.type('Prescribed by', 'Dr. Ada Quorvane');
 }
 
+/// The page of a medication of one's own, as it was after the step [n] of what was recorded.
+Future<void> _own(WidgetTester tester, {int n = 1, List<String> names = const ['Ben']}) async {
+  await openTyping(tester, book: 'meds', names: names);
+  meds
+    ..shows['GET medications'] = 'meds.list.$n'
+    ..has(page: 'meds.page.$n', lines: 'meds.schedule.$n');
+  await tester.on('Meds');
+  await tester.on((recordedTyping['meds.page.$n']!['answer'] as Map)['name'] as String);
+}
+
 final typingPictures = <String, Future<void> Function(WidgetTester)>{
   'typing-add': (tester) async {
     await openTyping(tester, names: [_long]);
@@ -117,7 +127,7 @@ final typingPictures = <String, Future<void> Function(WidgetTester)>{
   },
   'typing-labs-slip': (tester) async {
     await _labs(tester);
-    await tester.hemoglobin(value: '11,4');
+    await tester.hemoglobin(value: '1,250');
     await tester.readBack();
     await tester.on('Save');
   },
@@ -188,6 +198,58 @@ final typingPictures = <String, Future<void> Function(WidgetTester)>{
     await _med(tester);
     await tester.chooseDay('Started', 2);
     await tester.on('Save');
+  },
+  'typing-own-page': (tester) => _own(tester, names: [_long]),
+  'typing-own-asks': (tester) async {
+    await _own(tester, n: 4);
+    await tester.tapOn(find.text('Remove').first);
+  },
+  'typing-own-stays': (tester) async {
+    await _own(tester, n: 7);
+    await tester.tapOn(find.text('Remove').first);
+    await _to(tester, find.text('Remove').first, at: .3);
+  },
+  'typing-own-change': (tester) async {
+    await _own(tester, names: [_long]);
+    await tester.on('Change');
+  },
+  'typing-own-change-wrong': (tester) async {
+    await _own(tester);
+    await tester.on('Change');
+    await tester.type('Strength', '5 mg');
+    typing.next['change'] = ['meds.change.badstop'];
+    await tester.on('Save');
+  },
+  'typing-own-removed': (tester) async {
+    await _own(tester, n: 4);
+    typing.saved = () => meds.shows['GET medications'] = 'meds.list.5';
+    await tester.tapOn(find.text('Remove').first);
+    await tester.on('Remove');
+  },
+  'typing-med-unsure': (tester) async {
+    await _med(tester);
+    await tester.chooseDay('Started', 2);
+    typing.next['med'] = [FakeTyping.lost];
+    await tester.on('Save');
+  },
+  'typing-labs-check': (tester) async {
+    await _labs(tester);
+    await tester.hemoglobin();
+    await tester.on('Save');
+  },
+  'typing-labs-unread': (tester) async {
+    await _labs(tester);
+    await tester.hemoglobin();
+    typing.next['read'] = [FakeTyping.lost];
+    await tester.readBack();
+    await _down(tester);
+  },
+  'typing-labs-remove': (tester) async {
+    await _labs(tester);
+    await tester.hemoglobin();
+    await tester.on('Add another result');
+    await tester.result('Zinc', '80', n: 2);
+    await tester.tapOn(find.text('Remove').last);
   },
   'typing-meds-none': (tester) async {
     await openTyping(tester);

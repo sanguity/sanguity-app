@@ -68,6 +68,28 @@ abstract class FormOnPage<T extends StatefulWidget> extends State<T> {
   );
 }
 
+/// Asks before something is taken away; [about] is what.
+Future<bool> areTheySure(
+  BuildContext context, {
+  required String title,
+  required String about,
+  required String yes,
+  String no = 'Cancel',
+}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: Text(title),
+        content: Text(about),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(no)),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: Text(yes)),
+        ],
+      ),
+    ) ??
+    false;
+
 /// Whether a page can still say something: not once it's been left, though it may still be going off the screen.
 bool isHere(State state) => state.mounted && (ModalRoute.of(state.context)?.isActive ?? true);
 
