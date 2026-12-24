@@ -577,6 +577,26 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('a screen reader is told that it could not open for another reason than before', (tester) async {
+    final semantics = tester.ensureSemantics();
+    told.clear();
+    world
+      ..data = Kept(key, ['Zoë'])
+      ..keys = KeyThere([key])
+      ..unreadable = true;
+    await open(tester);
+    expect(toldOf(tester), ["Sanguity couldn't open"]);
+    world
+      ..unreadable = false
+      ..opensFail.add('failed');
+    await appIs(AppLifecycleState.inactive);
+    await appIs(AppLifecycleState.resumed); // the key is read again by itself
+    await tester.pumpAndSettle();
+    expect(find.text(failedSaid), findsOneWidget);
+    expect(toldOf(tester), ["Sanguity couldn't open"]);
+    semantics.dispose();
+  });
+
   for (final (news, logged) in [
     ({'event': 'ready', 'engine': 'abc'}, ['sanguity: ready']),
     ({'event': 'failed', 'said': 'Out of space.'}, <String>[]),
