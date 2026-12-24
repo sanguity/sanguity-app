@@ -41,6 +41,11 @@ Android 9 and up, iOS 15 and up. The Android app people install has no internet 
 lock, and keeps its data out of Android's backups and its transfers to a new phone; `scripts/check_apk.sh <apk>` checks
 all of that.
 
+Apple asks each app for a list of what it collects, and why it uses a few things that could tell phones apart, such as the
+age of a file or the free space. Nothing is collected; the reasons are in `ios/Runner/PrivacyInfo.xcprivacy`, and in
+`ios/PrivacyManifests/` for the parts that come without. `scripts/check_iphone.py` looks for such uses in the built app and
+fails for one without a reason.
+
 ## Building it
 
 You need Flutter 3.50.3, and the Android SDK or, for the iPhone, a Mac with Xcode. From this folder:
@@ -51,6 +56,7 @@ bash scripts/package_python.sh Android   # or iOS
 source scripts/env.sh                    # after packaging, in the shell that builds
 flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64
 flutter build ios --simulator --debug    # on a Mac, after packaging for iOS
+bash scripts/archive_iphone.sh           # the same, for a real iPhone: an archive to sign, looked at
 ```
 
 ## Tests
