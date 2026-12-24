@@ -1,6 +1,7 @@
 """The reader's seal (android/app/src/main/cpp/seal.c), built for this computer and tried in a process of its own: what it refuses,
 and that everything else goes on. The same tries as on a phone, and what the check there makes of them (scripts/reader_check/). And that
-nothing is read without it."""
+nothing is read without it; and that the engine reads whole files with it. GitHub runs this on an arm64 computer too, whose filter is
+the one most phones have."""
 import json, os, platform, shutil, subprocess, sys, tempfile, unittest
 from unittest import mock
 
@@ -8,7 +9,9 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.path.dirname(HERE)
 CHECK = os.path.join(ROOT, "scripts", "reader_check")
 SOURCE = os.path.join(ROOT, "android", "app", "src", "main", "cpp", "seal.c")
-sys.path.insert(0, HERE)
+sys.path[:0] = [HERE, os.path.join(HERE, "tests")]
+
+from phone import Phone   # noqa: E402
 
 TRIES = """
 import ctypes, json, os, signal, socket, sys, tempfile, threading
@@ -38,6 +41,13 @@ def built(folder):
     library = os.path.join(folder, "libseal.so")
     subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-shared", "-fPIC", "-o", library, SOURCE], check=True)
     return library
+
+
+def instead(library):
+    """Python that has a process take this library for the app's, or, without one, a seal that does nothing."""
+    seal = f"its({library!r})" if library else "types.SimpleNamespace(reader_seal=lambda watched: 0)"
+    return f"import ctypes, types; its = ctypes.CDLL; ctypes.CDLL = lambda name, *more, **how: " \
+           f"{seal} if name == 'libreader.so' else its(name, *more, **how)"
 
 
 @unittest.skipUnless(CAN, "needs Linux and a compiler")
@@ -78,6 +88,68 @@ class Sealed(unittest.TestCase):
 
     def test_the_rest_goes_on(self):
         self.assertEqual((self.said["kept"], self.said["files"], self.said["again"]), ("still", "files", 0))
+
+
+def words(review):
+    """A review without what's made up anew each time: its mark, and what stands for each answer to a question, for which its place
+    does (integration_test/adds.dart does the same)."""
+    said = json.loads(json.dumps(review))
+    del said["mark"]
+    for asked in said["asks"]:
+        places = {option["value"]: f"option {place}" for place, option in enumerate(asked["options"])}
+        for option in asked["options"]:
+            option["value"] = places[option["value"]]
+        picked = asked["picked"]
+        asked["picked"] = [places.get(one, one) for one in picked] if isinstance(picked, list) else places.get(picked, picked)
+    return said
+
+
+@unittest.skipUnless(CAN, "needs Linux and a compiler")
+class Reads(unittest.TestCase):
+    """The samples, added as on a phone, but read by sealed processes. Each review has to be the one scripts/samples.py was given, whose
+    reader isn't one."""
+    # Run before main.py: the engine's reader is a process that starts as Android's does (reader_start.py)
+    READER = """
+import os, subprocess, sys
+from phone_host import reading
+def start(job, files):
+    mine, its = os.pipe()
+    handed = [os.open(f"/proc/self/fd/{{fd}}", os.O_RDONLY) for fd in (job, files)] + [its]
+    code = {code!r} + f"import reader_start; reader_start.main({{', '.join(map(str, handed))}})"
+    reader = subprocess.Popen([sys.executable, "-B", "-c", code], pass_fds=handed)
+    for fd in handed:
+        os.close(fd)
+    def stop():
+        reader.kill()
+        reader.wait()
+    print("a sealed reader", file=sys.stderr, flush=True)
+    return mine, stop
+reading.reader_for_this_phone = lambda: start
+"""
+
+    def test_the_samples_as_without_it(self):
+        samples = os.path.join(ROOT, "build", "samples")
+        try:
+            with open(os.path.join(samples, "expected.json"), encoding="utf-8") as f:
+                expected = json.load(f)
+        except FileNotFoundError:
+            self.fail("build/samples/ isn't there: run scripts/samples.py first")
+        library, home = (self.enterContext(tempfile.TemporaryDirectory()) for _ in range(2))
+        code = f"import sys; sys.path[:0] = [{HERE!r}, {HERE + '/engine'!r}]\n{instead(built(library))}\n"
+        phone = Phone(home, self.READER.format(code=code), zone="America/St_Johns")   # as scripts/samples.py
+        self.addCleanup(phone.end)
+        self.addCleanup(phone.process.kill)
+        self.assertEqual(phone.hear()[1]["event"], "loaded", "".join(phone.err))
+        self.assertEqual(phone.open(b"k" * 32)[0], 200)
+        self.assertGreater(len(expected), 4)
+        for name, said in expected.items():
+            with self.subTest(name), open(os.path.join(samples, name), "rb") as f:
+                readers = phone.err.count("a sealed reader\n")
+                job = phone.add(phone.ask("POST", "/api/profiles", {"name": "Ada Test"})[1]["id"], {name: f.read()})
+                review = phone.settled(job, 600)
+                self.assertEqual(words(review), words(said))
+                self.assertGreater(phone.err.count("a sealed reader\n"), readers)
+                self.assertEqual(phone.save(job, review)["state"], "saved")
 
 
 class NeverWithout(unittest.TestCase):

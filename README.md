@@ -224,6 +224,8 @@ How long a phone takes over far bigger files than those, and how much memory, is
 `test_android_reader.sh` tries the wall around the reader, from inside it, in the release app: its check is a package of its
 own that Android runs inside the app (`scripts/reader_check/`), and the jobs it asks for are put only in the copy it
 installs. What the process gives up is tried before and after, and the run's summary says what Android's own code asked for of it.
+As the simulated phones aren't arm64, `python/tests/test_seal.py` tries the same on an arm64 computer of GitHub's, and reads the
+samples there; by hand with `-f only="the reader's filter on arm64"`.
 GitHub runs it on the app bundle too, installed in several packages as Google Play does. It has the reader read the
 made-up papers in `testdata/papers/` too, and files made to break it (`scripts/reader_check/papers.py`), with no more memory than
 the engine leaves it; on the iPhone `integration_test/phone_test.dart` does. All three scripts run on another Android with the

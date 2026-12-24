@@ -6,7 +6,7 @@ on:
   workflow_dispatch:   # only the simulated Android phones, the reader's too, of another Android. The one with 16 KB pages always has the same
     inputs:
       api-level: {description: "Android's API level: 28 is Android 9, the oldest the app is for, 37.0 is Android 17", default: '28'}
-      only: {description: 'Which of them', type: choice, options: [all, the one with 16 KB pages, from one version to the next, the app ended at bad moments, how long the biggest files take], default: all}
+      only: {description: 'Which of them', type: choice, options: [all, the reader's filter on arm64, the one with 16 KB pages, from one version to the next, the app ended at bad moments, how long the biggest files take], default: all}
 permissions:
   contents: read
 concurrency:
@@ -59,6 +59,25 @@ jobs:
       - run: uv run --no-project --python 3.14 --with-requirements python/requirements.txt python scripts/samples.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: {name: samples, path: build/samples/, if-no-files-found: error}
+  # What the reader of a person's files gives up (seal.c), by the numbers most phones have for it: the simulated ones here are x86_64
+  arm64:
+    if: ${{ !inputs.only || inputs.only == 'all' || inputs.only == 'the reader''s filter on arm64' }}
+    needs: samples
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - *uv
+      - run: bash scripts/fetch_engine.sh
+      - *samples
+      - name: The tests aren't left out for want of anything
+        run: test "$(uname -m)" = aarch64 && cc --version
+      - name: Try the filter, and read files with it
+        run: |
+          for test in test_seal test_reading; do
+            uv run --no-project --python 3.14 --with-requirements python/requirements.txt python -m unittest discover -s python/tests -p "$test.py" -v
+          done
   android:
     if: ${{ !inputs.only || inputs.only == 'all' || inputs.only == 'the one with 16 KB pages' || inputs.only == 'from one version to the next' }}
     runs-on: ubuntu-latest

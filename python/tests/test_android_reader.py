@@ -188,10 +188,7 @@ class Hello(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        library = test_seal.built(cls.enterClassContext(tempfile.TemporaryDirectory())) if test_seal.CAN else None
-        seal = f"its({library!r})" if library else "types.SimpleNamespace(reader_seal=lambda watched: 0)"
-        cls.SEAL = f"import ctypes, types; its = ctypes.CDLL; ctypes.CDLL = lambda name, *more, **how: " \
-                   f"{seal} if name == 'libreader.so' else its(name, *more, **how)"
+        cls.SEAL = test_seal.instead(test_seal.built(cls.enterClassContext(tempfile.TemporaryDirectory())) if test_seal.CAN else None)
 
     def run_it(self, job, before="", person=b"", **env):
         with tempfile.TemporaryFile() as f, tempfile.TemporaryFile() as files:
