@@ -24,6 +24,13 @@ import 'phone/phone.dart';
 
 const busySaid = 'Sanguity is still busy with your records. Wait a moment, then try again.';
 
+/// Someone whose records are kept, by the engine's number for them.
+class Profile {
+  const Profile(this.id, this.name);
+  final int id;
+  final String name;
+}
+
 /// What's to be shown.
 sealed class Stage {
   /// Whether a backup may be brought back from here.
@@ -40,8 +47,11 @@ class Welcome extends Stage {
 
 /// The records are open.
 class Home extends Stage {
-  Home(this.names, {this.kept = false});
-  final List<String> names;
+  Home(this.profiles, {this.kept = false});
+
+  /// At least one.
+  final List<Profile> profiles;
+  List<String> get names => [for (final profile in profiles) profile.name];
 
   /// A backup was to take these records' place, and its keys opened them instead. Said once.
   final bool kept;
@@ -222,7 +232,7 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
         case KeyUnreadable():
           _show(KeyUnread());
         case KeyThere(:final keys):
-          if (await _opens(keys)) await _showNames(await _names());
+          if (await _opens(keys)) await _showProfiles(await _profiles());
       }
     } on EngineFailed catch (e) {
       _show(CouldntOpen(e.said));
@@ -242,10 +252,13 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<List<String>> _names() async {
+  Future<List<Profile>> _profiles() async {
     try {
       final me = await _engine!.get('/api/me');
-      return [for (final profile in (me as Map)['profiles'] as List) (profile as Map)['name'] as String];
+      return [
+        for (final profile in ((me as Map)['profiles'] as List).cast<Map<Object?, Object?>>())
+          Profile(profile['id'] as int, profile['name'] as String),
+      ];
     } on EngineRefused catch (e) {
       throw EngineFailed(e.said);
     } on TypeError {
@@ -253,13 +266,13 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _showNames(List<String> names) async {
+  Future<void> _showProfiles(List<Profile> profiles) async {
     final theirs = _openWith!.first == _backupKey, kept = theirs && _kept;
     _kept = false;
-    if (names.isEmpty) return _show(Welcome());
+    if (profiles.isEmpty) return _show(Welcome());
     if (_unasked && !theirs && !await _lock.askAgain()) return _show(CouldntOpen(couldntSaid));
     _unasked = false;
-    _show(Home(names, kept: kept));
+    _show(Home(profiles, kept: kept));
   }
 
   Future<String?> _start(String name) async {
@@ -287,17 +300,17 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
       _show(CouldntOpen(failedSaid)); // records made now could never be opened again
       return null;
     }
-    var names = await _names();
-    if (names.isEmpty) {
+    var profiles = await _profiles();
+    if (profiles.isEmpty) {
       try {
         await _engine!.post('/api/profiles', {'name': name});
       } on EngineRefused catch (e) {
         return e.said;
       }
       _unasked = false; // they're at it themselves
-      names = await _names();
+      profiles = await _profiles();
     }
-    await _showNames(names);
+    await _showProfiles(profiles);
     return null;
   }
 

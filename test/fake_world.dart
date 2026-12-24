@@ -176,7 +176,7 @@ class World extends FakePhone with FakeBackups {
       200,
       {
         'profiles': [
-          for (final name in data!.names) {'name': name},
+          for (final (index, name) in data!.names.indexed) {'id': index + 1, 'name': name},
         ],
       },
     );

@@ -23,4 +23,14 @@ dev_dependencies:
   flutter_lints: ^6.0.0
 
 flutter:
-  uses-material-design: true # the icons' font
+  uses-material-design: true # its icons' font, for the parts of Flutter's own that draw one
+  assets:
+    - assets/fonts/Inter-OFL.txt
+    - assets/icons/Lucide-LICENSE.txt
+  fonts: # Inter 4, in two files as the self-hosted app has it (scripts/make_look.py)
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter.ttf
+    - family: InterExt
+      fonts:
+        - asset: assets/fonts/InterExt.ttf

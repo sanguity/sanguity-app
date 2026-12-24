@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/lock/lock_screen.dart';
+import 'package:sanguity_app/look.dart';
 import 'package:sanguity_app/phone/phone.dart';
 import 'package:sanguity_app/screens/backup_screen.dart';
 import 'package:sanguity_app/screens/home_screen.dart';
@@ -68,8 +69,8 @@ void main() {
     await engine.open((world.keys as KeyThere).keys);
     await tester.pumpWidget(
       MaterialApp(
-        theme: ThemeData.light(),
-        darkTheme: ThemeData.dark(),
+        theme: Look.light.theme,
+        darkTheme: Look.dark.theme,
         builder: (context, child) => LockCover(lock: lock, child: child!),
         home: BackupScreen(
           engine: engine,
@@ -78,7 +79,9 @@ void main() {
           folder: '/app',
           cache: cache.path,
           now: () => today,
-          home: (backup) => HomeScreen(names: const ['Zoë'], lock: lock, backup: backup),
+          home: (backup) => Scaffold(
+            body: HomeScreen(name: 'Zoë', lock: lock, backup: backup),
+          ),
         ),
       ),
     );
@@ -305,7 +308,12 @@ void main() {
       await tester.tap(find.text('Save'), warnIfMissed: false);
       await tester.pumpAndSettle();
       expect(isOn(tester, 'Save'), isFalse);
-      expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.arrow_back)).onPressed, isNull);
+      expect(
+        tester
+            .widget<IconButton>(find.ancestor(of: find.byTooltip('Back'), matching: find.byType(IconButton)))
+            .onPressed,
+        isNull,
+      );
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(has(about), isTrue);
@@ -1024,7 +1032,7 @@ void main() {
 
   everyoneCanUse(
     'Home with all it can say of backups',
-    last: '15 minutes',
+    last: show,
     show: (tester) async {
       world
         ..password = right

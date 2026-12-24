@@ -1,6 +1,8 @@
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sanguity_app/look.dart';
 
 /// A phone of 360×640, in light or dark, with text at [text] times its size.
 void smallPhone(WidgetTester tester, {Brightness brightness = Brightness.light, double text = 1}) {
@@ -15,7 +17,19 @@ void smallPhone(WidgetTester tester, {Brightness brightness = Brightness.light, 
 }
 
 /// [screen] by itself, as the app shows it.
-Widget alone(Widget screen) => MaterialApp(theme: ThemeData.light(), darkTheme: ThemeData.dark(), home: screen);
+Widget alone(Widget screen) => MaterialApp(theme: Look.light.theme, darkTheme: Look.dark.theme, home: screen);
+
+/// Android's 48 by 48, which is more than an iPhone's 44. Flutter's own calls a button too small when it's half scrolled
+/// away.
+class _TapTargets extends MinimumTapTargetGuideline {
+  const _TapTargets() : super(size: const Size.square(48), link: 'developer.android.com');
+
+  @override
+  bool shouldSkipNode(SemanticsNode node) {
+    final seen = node.parentPaintClipRect, its = node.rect;
+    return super.shouldSkipNode(node) || seen != null && (its.top <= seen.top || its.bottom >= seen.bottom);
+  }
+}
 
 /// It fits, no text is cut short, everything can be scrolled to, and Flutter's guidelines hold all the way down. [cut] is a
 /// field's name that may be cut short here: the tests' letters are twice as wide as a phone's.
@@ -27,8 +41,7 @@ Future<void> everyoneCanUseIt(WidgetTester tester, {required String last, String
       final said = text.text.toPlainText();
       if (said != cut) expect(text.didExceedMaxLines, isFalse, reason: said);
     }
-    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
-    await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(const _TapTargets()));
     await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
     await expectLater(tester, meetsGuideline(textContrastGuideline));
   }
@@ -60,5 +73,12 @@ void everyoneCanUse(
         await everyoneCanUseIt(tester, last: last, cut: cut);
       });
     }
+  }
+}
+
+/// The app's own letters, which a test has only once they're loaded, and then for the rest of its file.
+Future<void> realLetters() async {
+  for (final name in ['Inter', 'InterExt']) {
+    await (FontLoader(name)..addFont(rootBundle.load('assets/fonts/$name.ttf'))).load();
   }
 }

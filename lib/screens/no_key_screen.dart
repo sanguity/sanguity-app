@@ -8,9 +8,10 @@ class NoKeyScreen extends StatelessWidget {
   final VoidCallback useBackup;
 
   @override
-  Widget build(BuildContext context) => PlainPage(
+  Widget build(BuildContext context) => StepPage(
+    title: "The key to your records isn't on this phone",
+    hasBack: false,
     children: [
-      const Heading("The key to your records isn't on this phone"),
       const Text(
         "Your records are locked with a key that was kept on this phone, and it's gone. Nobody can open them without "
         'it. A backup brings your records back.',

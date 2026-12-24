@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show SemanticsFlag;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -62,6 +63,13 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// The name on the Overview. The bar over it has the name too.
+  Finder whose(String name, {bool skipOffstage = true}) => find.descendant(
+    of: find.byType(HomeScreen, skipOffstage: skipOffstage),
+    matching: find.text(name, skipOffstage: skipOffstage),
+    skipOffstage: skipOffstage,
+  );
+
   testWidgets('opening: it says so, with a spinner; one engine, closed with the screen', (tester) async {
     final channel = FakeChannel();
     var opened = 0;
@@ -106,7 +114,7 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Zoë');
     await tap(tester, 'Start');
     expect(find.text('Records kept on this phone'), findsOneWidget);
-    expect(find.text('Zoë'), findsOneWidget);
+    expect(whose('Zoë'), findsOneWidget);
     expect([find.byType(TextField).evaluate(), asker.asked], [isEmpty, 0]);
   });
 
@@ -114,7 +122,7 @@ void main() {
     await open(tester);
     await tap(tester, 'I have a backup');
     expect(world.pickedTo, '/app/sanguity/tmp/incoming.sanguity');
-    expect([find.byType(RestoreScreen).evaluate(), find.text('Ben').evaluate().length], [isEmpty, 1]);
+    expect([find.byType(RestoreScreen).evaluate(), whose('Ben').evaluate().length], [isEmpty, 1]);
   });
 
   testWidgets('a backup with a password: asked for once the file is picked', (tester) async {
@@ -127,7 +135,7 @@ void main() {
     expect(find.text(wrongSaid), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'right');
     await tap(tester, 'Open the backup');
-    expect([find.byType(RestoreScreen).evaluate(), find.text('Ben').evaluate().length], [isEmpty, 1]);
+    expect([find.byType(RestoreScreen).evaluate(), whose('Ben').evaluate().length], [isEmpty, 1]);
   });
 
   testWidgets('the file sheet cancelled: Welcome, as it was left, and it can be opened again', (tester) async {
@@ -139,7 +147,7 @@ void main() {
     expect(world.log.contains('/host/restore'), isFalse);
     world.picks = true;
     await tap(tester, 'I have a backup');
-    expect(find.text('Ben'), findsOneWidget);
+    expect(whose('Ben'), findsOneWidget);
   });
 
   group("the app's copy of the file", () {
@@ -270,7 +278,7 @@ void main() {
     );
     await tap(tester, 'I have a backup');
     await tap(tester, 'Use the backup');
-    expect(find.text('Ben'), findsOneWidget);
+    expect(whose('Ben'), findsOneWidget);
   });
 
   testWidgets('no key, and a backup whose keys open the records here: they show, and Home says why, once', (
@@ -282,7 +290,7 @@ void main() {
     await open(tester);
     await tap(tester, 'I have a backup');
     await tap(tester, 'Use the backup');
-    expect([find.text('Zoë').evaluate().length, find.text(keptSaid).evaluate().length, asker.asked], [1, 1, 0]);
+    expect([whose('Zoë').evaluate().length, find.text(keptSaid).evaluate().length, asker.asked], [1, 1, 0]);
     expect(
       tester.getTopLeft(find.text('Make a backup')).dy, // the part about backups is there too
       greaterThan(tester.getBottomLeft(find.text(keptSaid)).dy),
@@ -290,7 +298,67 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     world.restart();
     await open(tester);
-    expect([find.text('Zoë').evaluate().length, find.text(keptSaid).evaluate().length], [1, 0]);
+    expect([whose('Zoë').evaluate().length, find.text(keptSaid).evaluate().length], [1, 0]);
+  });
+
+  testWidgets('the profile looked at last is the one the next opening shows', (tester) async {
+    final folder = Directory.systemTemp.createTempSync('sanguity-app-test-');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    world
+      ..data = Kept(key, ['Ada', 'Ben'])
+      ..keys = KeyThere([key]);
+    await open(tester, folder: folder.path);
+    expect([whose('Ada').evaluate().length, whose('Ben').evaluate()], [1, isEmpty]);
+    await tester.tap(find.text('Ada').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ben'));
+    await tester.pumpAndSettle();
+    expect(whose('Ben'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    world.restart();
+    await open(tester, folder: folder.path);
+    expect(whose('Ben'), findsOneWidget);
+  });
+
+  testWidgets('a backup made, and a password seen, from More: it comes back there', (tester) async {
+    world
+      ..data = Kept(key, ['Ben'])
+      ..keys = KeyThere([key])
+      ..password = 'three blue spoons';
+    await open(tester);
+    await tap(tester, 'More');
+    await tap(tester, 'Backups');
+    await tap(tester, 'Make a backup');
+    expect([find.text('Backups').evaluate().length, find.textContaining('Saved on 23').evaluate().length], [1, 1]);
+    await tap(tester, 'Show my password');
+    expect(find.text('three blue spoons'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect([find.text('Backups').evaluate().length, find.text('three blue spoons').evaluate()], [1, isEmpty]);
+    await tap(tester, 'Show my password');
+    await appIs(AppLifecycleState.paused);
+    await appIs(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('three blue spoons', skipOffstage: false), findsNothing);
+    expect(find.text('Backups'), findsOneWidget);
+    await tap(tester, 'Overview');
+    expect(whose('Ben'), findsOneWidget);
+  });
+
+  testWidgets('locked over the list of profiles: none of them shows, or is read out', (tester) async {
+    final semantics = tester.ensureSemantics();
+    world
+      ..data = Kept(key, ['Ada', 'Ben'])
+      ..keys = KeyThere([key]);
+    await open(tester);
+    await tester.tap(find.text('Ada').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Ben'), findsOneWidget);
+    asker.answer = Asked.no;
+    await away(tester);
+    expect([find.text('Ada').evaluate(), find.text('Ben').evaluate()], [isEmpty, isEmpty]);
+    expect(find.semantics.byLabel(RegExp('Ada|Ben|Overview')), findsNothing);
+    semantics.dispose();
   });
 
   for (final iphone in [false, true]) {
@@ -320,7 +388,7 @@ void main() {
       expect(world.channels, iphone ? 0 : 1); // Python isn't started before the folder is out of backups
       silent.complete();
       await tap(tester, 'Try again');
-      expect(find.text('Zoë'), findsOneWidget);
+      expect(whose('Zoë'), findsOneWidget);
     });
   }
 
@@ -356,7 +424,7 @@ void main() {
     expect(find.text('I have a backup'), findsNothing);
     world.unreadable = false;
     await tap(tester, 'Try again');
-    expect(find.text('Zoë'), findsOneWidget);
+    expect(whose('Zoë'), findsOneWidget);
   });
 
   testWidgets('locked: the records are opened behind it, and nothing of them shows until it is unlocked', (
@@ -370,14 +438,14 @@ void main() {
     await open(tester);
     expect([lock.state, find.text('Unlock').evaluate().length], [LockState.locked, 1]);
     expect(world.openKey, key);
-    expect(find.text('Ben'), findsNothing);
-    expect(find.text('Ben', skipOffstage: false), findsOneWidget);
+    expect(whose('Ben'), findsNothing);
+    expect(whose('Ben', skipOffstage: false), findsOneWidget);
     expect(find.semantics.byLabel('Ben'), findsNothing);
 
     asker.answer = Asked.yes;
     await tester.tap(find.text('Unlock'));
     await tester.pumpAndSettle();
-    expect(find.text('Ben'), findsOneWidget);
+    expect(whose('Ben'), findsOneWidget);
     expect(world.log.where((step) => step == '/host/open'), hasLength(1));
     semantics.dispose();
   });
@@ -399,7 +467,7 @@ void main() {
     await away(tester);
     expect(find.text('right'), findsOneWidget);
     await tap(tester, 'Open the backup');
-    expect(find.text('Ben'), findsOneWidget);
+    expect(whose('Ben'), findsOneWidget);
   });
 
   testWidgets(
@@ -424,7 +492,7 @@ void main() {
       expect([lock.state, world.log.contains('/host/restore')], [LockState.locked, false]);
       asker.answer = Asked.yes;
       await tap(tester, 'Unlock');
-      expect([find.byType(RestoreScreen).evaluate(), find.text('Ben').evaluate().length], [isEmpty, 1]);
+      expect([find.byType(RestoreScreen).evaluate(), whose('Ben').evaluate().length], [isEmpty, 1]);
       expect(world.log.where((step) => step == '/host/restore'), hasLength(1));
     },
   );
@@ -438,14 +506,14 @@ void main() {
     await tap(tester, 'Make a backup');
     expect(find.textContaining('Saved on 23 December'), findsOneWidget);
     expect(
-      [world.savedFrom.single, find.text('Ben').evaluate().length],
+      [world.savedFrom.single, whose('Ben').evaluate().length],
       ['/app/sanguity/tmp/backup/Sanguity-backup-2026-12-23.sanguity', 1],
     );
   });
 
   everyoneCanUse(
     'opened, with the lock over it',
-    last: '15 minutes',
+    last: 'Make a backup',
     show: (tester) async {
       world
         ..data = Kept(key, ['Ben'])
@@ -453,6 +521,61 @@ void main() {
       await open(tester);
     },
   );
+
+  /// The pages a screen reader has been told of since the last call, by their names: it says one as it comes, which it knows
+  /// by its being another part than before.
+  final told = <int>{};
+  List<String> toldOf(WidgetTester tester) => [
+    for (final page in find.semantics.byFlag(SemanticsFlag.namesRoute).evaluate())
+      if (told.add(page.id)) page.label,
+  ];
+
+  testWidgets('a screen reader is told of each change of what the app shows', (tester) async {
+    final semantics = tester.ensureSemantics();
+    told.clear();
+    world.picks = false;
+    final channel = FakeChannel();
+    lock = newLock(asker, () async => now);
+    var engines = 0;
+    await tester.pumpWidget(
+      SanguityApp(
+        open: () => engines++ == 0 ? Engine(channel) : world.engine(),
+        phone: world,
+        lock: lock,
+        folder: '/app',
+        cache: '/nowhere',
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(toldOf(tester), ['Opening your records…']);
+    channel.say({'event': 'failed', 'said': 'Out of space.'});
+    await tester.pumpAndSettle();
+    expect(toldOf(tester), ["Sanguity couldn't open"]);
+    await tap(tester, 'Try again');
+    expect(toldOf(tester), ['Welcome to Sanguity']);
+    await tester.enterText(find.byType(TextField), 'Zoë');
+    await tap(tester, 'Start');
+    expect(toldOf(tester), ['Overview']);
+    semantics.dispose();
+  });
+
+  testWidgets('a screen reader is told that the key is gone, or cannot be read', (tester) async {
+    final semantics = tester.ensureSemantics();
+    told.clear();
+    world
+      ..data = Kept(key, ['Zoë'])
+      ..keys = KeyThere([key])
+      ..unreadable = true;
+    await open(tester);
+    expect(toldOf(tester), ["Sanguity couldn't open"]);
+    world
+      ..unreadable = false
+      ..keys = KeyNone();
+    await tap(tester, 'Try again');
+    expect(toldOf(tester), ["The key to your records isn't on this phone"]);
+    semantics.dispose();
+  });
 
   for (final (news, logged) in [
     ({'event': 'ready', 'engine': 'abc'}, ['sanguity: ready']),

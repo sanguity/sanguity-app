@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../icon.dart';
+import '../lucide.dart';
+
 /// Where a backup's password is typed, in an AutofillGroup. The keyboard doesn't correct, suggest or learn it. The phone's
 /// password manager may keep it and fill it in. It's hidden, and then can't be copied, until its button is tapped, and
 /// hidden again once the app is left.
@@ -66,10 +69,9 @@ class _PasswordFieldState extends State<PasswordField> {
       labelText: widget.label,
       helperText: widget.help,
       helperMaxLines: 20, // all of it, with large text too
-      border: const OutlineInputBorder(),
       suffixIcon: IconButton(
         onPressed: () => setState(() => _hidden = !_hidden),
-        icon: Icon(_hidden ? Icons.visibility : Icons.visibility_off),
+        icon: LucideIcon(_hidden ? Lucide.eye : Lucide.eyeOff),
         tooltip: _hidden ? 'Show what you typed' : 'Hide what you typed',
       ),
     ),

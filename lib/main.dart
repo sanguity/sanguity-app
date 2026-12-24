@@ -7,13 +7,17 @@ import 'package:serious_python/bridge.dart';
 
 import 'engine/bridge.dart';
 import 'engine/engine.dart';
+import 'last_profile.dart';
 import 'lock/lock.dart';
 import 'lock/lock_screen.dart';
+import 'look.dart';
 import 'opening.dart';
 import 'phone/phone.dart';
 import 'screens/backup_screen.dart';
 import 'screens/couldnt_open_screen.dart';
+import 'screens/frame.dart';
 import 'screens/home_screen.dart';
+import 'screens/more_screen.dart';
 import 'screens/no_key_screen.dart';
 import 'screens/page.dart';
 import 'screens/restore_screen.dart';
@@ -95,6 +99,8 @@ class SanguityApp extends StatefulWidget {
 
 class _SanguityAppState extends State<SanguityApp> {
   late final _opening = Opening(widget.open, widget.phone, widget.lock);
+  late final _last = LastProfile(File('${widget.folder}/profile.json'));
+  final _place = Place();
   bool _backupAsked = false;
   bool _copyIsDone = false; // the file to bring back was tried from here, and the engine doesn't read it any more
 
@@ -110,28 +116,59 @@ class _SanguityAppState extends State<SanguityApp> {
   @override
   void dispose() {
     _opening.dispose();
+    _place.dispose();
+    _last.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Sanguity',
-    theme: ThemeData.light(),
-    darkTheme: ThemeData.dark(),
-    builder: (context, child) => LockCover(lock: widget.lock, child: child!),
-    home: ListenableBuilder(listenable: _opening, builder: (context, _) => _screen(context, _opening.stage)),
+    theme: _light,
+    darkTheme: _dark,
+    builder: (context, child) => AnnotatedRegion(
+      value: Look.of(context).bars,
+      child: LockCover(lock: widget.lock, child: child!),
+    ),
+    home: ListenableBuilder(
+      listenable: _opening,
+      builder: (context, _) => KeyedSubtree(key: _keyOf(_opening.stage), child: _screen(context, _opening.stage)),
+    ),
   );
 
+  static final _light = Look.light.theme, _dark = Look.dark.theme;
+
+  /// Another key is another page to a screen reader, and is said. Home stays the same one when the engine says anew what's
+  /// there, with what goes on in it.
+  static Key _keyOf(Stage stage) => ValueKey(switch (stage) {
+    CouldntOpen(:final said) => said,
+    _ => stage.runtimeType,
+  });
+
   Widget _screen(BuildContext context, Stage stage) => switch (stage) {
-    StillOpening() => const PlainPage(children: [Text('Opening your records…'), CircularProgressIndicator()]),
+    StillOpening() => const StepPage(
+      title: 'Opening your records…',
+      hasBack: false,
+      children: [Center(child: CircularProgressIndicator())],
+    ),
     Welcome() => WelcomeScreen(start: _opening.start, useBackup: () => _useBackup(context)),
-    Home(:final names, :final kept) => BackupScreen(
+    Home(:final profiles, :final kept) => BackupScreen(
       engine: _opening.engine!,
       phone: widget.phone,
       lock: widget.lock,
       folder: widget.folder,
       cache: widget.cache,
-      home: (backup) => HomeScreen(names: names, lock: widget.lock, kept: kept, backup: backup),
+      home: (backup) => Frame(
+        place: _place,
+        last: _last,
+        profiles: profiles,
+        screen: (tab, profile) => switch (tab) {
+          FrameTab.overview => HomeScreen(name: profile.name, lock: widget.lock, kept: kept, backup: backup),
+          FrameTab.meds => const NothingYet('Medications'),
+          FrameTab.labs || FrameTab.timeline => NothingYet(tab.said),
+          FrameTab.more => MoreScreen(place: _place, lock: widget.lock, backup: backup),
+        },
+      ),
     ),
     NoKey() => NoKeyScreen(useBackup: () => _useBackup(context, instead: true)),
     KeyUnread() => CouldntOpenScreen(said: keyUnreadSaid, tryAgain: _opening.tryAgain),
