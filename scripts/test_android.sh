@@ -157,10 +157,13 @@ back_in Asia/Tokyo "$next" tap_icon
 back_in America/New_York "$evening" tap_icon
 # asks_whose: the app asks whose records the files are that were sent, before anything else
 asks_whose() { mentions 'Sent by another app:'; }
+# ... and takes an answer: a tap just as it comes is taken for one that was meant for what was there before
+takes_answer() { sleep 2; }
 turn_down() { tap 'Don.{1,6}t add"'; }
 send_and_turn_down() {
   send one
   until_so 60 "the question whose records these are" asks_whose
+  takes_answer
   until_so 30 "\"Don't add\"" turn_down
 }
 # Another app brings it back too: with a file, and by starting the app's screen itself, where the first one is shown
@@ -384,6 +387,7 @@ echo "== Files from another app, for one of two people"
 stopped
 send labs
 question_again
+takes_answer
 until_so 30 "someone new" tap '"For someone new"'
 until_so 30 "the name's field" tap 'class="android.widget.EditText"'
 adb shell input text Ada
@@ -398,6 +402,7 @@ until_so 30 "the question before it's thrown away" tap '"Throw away"'
 until_so 30 "Ada's records" says "$home" "Ada"
 send labs   # each lot is asked about, and nobody is chosen beforehand
 until_so 60 "the question, with two people" mentions 'Whose records are these' "$name" Ada 'Someone new'
+takes_answer
 adb exec-out screencap -p > $out/sent-whose.png
 until_so 30 "$name" tap "\"$name\""
 until_so 120 "what's in the file" mentions '1 new record' 'Ferritin' "$name"

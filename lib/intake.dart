@@ -667,7 +667,7 @@ class Intake extends ChangeNotifier {
     one._shows = false;
     if (!one.isOver || !_all.contains(one)) return;
     // "Nothing new" would wait at the engine for ever, and nobody can add it
-    if (one.step == AddStep.nothing && one._job != null) one._imports.discard(one._job!).ignore();
+    if (one.step == AddStep.nothing && one._job != null && !one.wasStopped) one._imports.discard(one._job!).ignore();
     _remove(one);
   }
 
