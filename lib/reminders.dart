@@ -9,14 +9,14 @@
 ///   - One whose moment has come isn't among those any more. The answer says which of them still stand, as a dose of that
 ///     moment isn't logged ("due"): those stay as they are, shown or still on their way, and any other goes, also from the
 ///     phone's list of notifications (PhoneReminders.kt, PhoneReminders.swift). Whose it can't tell ("unsure") stay.
-///   - Each comes when the phone's own clock says its time, wherever the phone is by then and with the app closed: the phone
-///     keeps that time beside the moment. One that came before a flight west doesn't come again there by itself.
-///   - For the engine a dose has another moment in another time zone, and so another reminder. A flight east can pass over the
-///     8:00 that was set, and a dose taken before it may count for that one: the phone doesn't bring it then, and Android says
-///     to open the app. So "due" comes whole, and the phone is told the zone: where that's another than the last
-///     time, it shows what's due and never came. What's due there and came isn't shown again, also where it was swiped away or
-///     tapped; an iPhone can't always tell, and shows it without a sound then. One the engine has still ahead comes at its
-///     time, as any that isn't logged.
+///   - What's set keeps its moment, also in another time zone, until the app is opened there: by the clock there it could come
+///     soon after a dose taken on the way, and only the engine knows which time that dose counts for. Android shows a notice
+///     to open the app meanwhile; an iPhone doesn't wake a closed app for it.
+///   - In another time zone a dose has another moment, and so another reminder. A flight east can pass over the 8:00 that was
+///     set. So "due" comes whole, and the phone is told the zone: where that's another than the last time, it shows what's
+///     due and never came. What's due there and came at that moment isn't shown again, also where it was swiped away or
+///     tapped. If one of the same clock time came at another moment, it's shown without a sound. One that's still
+///     ahead there comes at its moment, as any that isn't logged.
 ///   - A tap only says whose list to open. It waits until the records are open and unlocked (main.dart).
 library;
 

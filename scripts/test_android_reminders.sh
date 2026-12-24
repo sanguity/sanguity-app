@@ -36,15 +36,6 @@ day=$(date -d "$(adb shell date +%Y-%m-%d | tr -d '\r') + 1 day" +%Y-%m-%d)
 clock_is 07:57:30
 limit=300 adb install "$apk"
 
-# Android tells the app of these as of one that was swiped away. (A swipe itself is no use here: this phone let one go back
-# to its place time after time, however far it went)
-cleared() { show 0 || { tap '"Clear all"' && sleep 2 && show 0; }; }
-# It hears of it in Android's own time
-none_kept() { [ "$(brought)" = 0 ] && all_set; }
-# The notice that the phone is in another time zone
-told() { [ "$(adb shell dumpsys notification --noredact | grep -cE "NotificationRecord\(0x[0-9a-f]+: pkg=$app .*id=2 tag=null")" != 0 ]; }
-not_told() { ! told; }
-
 step "A backup with reminders"
 tap_icon
 until_so 90 "the welcome" ask_welcome
@@ -141,7 +132,6 @@ show 1 || fail "$(shown) reminders show: one that was tapped came back"
 in_zone $zone
 until_so 90 "it to be gone, as it's still to come here" show 0
 until_so 60 "the reminders to be set again" all_set
-until_so 30 "no notice of another time zone, as the app has asked the engine" not_told
 close_app
 
 step "The clock put forward, and back"
@@ -151,47 +141,55 @@ clock_is 10:30
 until_so 60 "it to be gone, as it's still to come" show 0
 until_so 60 "the reminders to be set again" all_set
 
-# From 10:30 in New York to 0:30 the day after in Tokyo. The one of 12:00 is over there: only the engine can say whether it's due
+# From 10:05 in New York to 23:05 in Tokyo, where the day's 12:00 is 11 hours over. It's to come here in two hours all the same,
+# at 2:00 by the clock there
 step "Another time zone, with the app closed"
+# The notice's number, and no tag. (Not grep -q: adb would fail as nobody reads on)
+told() { adb shell dumpsys notification --noredact | grep -E "NotificationRecord\(0x[0-9a-f]+: pkg=$app .*id=2 tag=null" >/dev/null; }
+not_told() { ! told; }
+clock_is 10:05
+not_told || fail "a notice of another time zone, at home"
 ready_before=$(readies)
 in_zone Asia/Tokyo
 until_so 60 "the notice that it's another time zone" told
+sleep 10
+show 0 || fail "a reminder shows as the time zone changes"
+clock_is 11:59:30
+until_so 900 "the reminder of 12:00, at its moment" show 1
+how_late 12:00
+[ "$(readies)" = "$ready_before" ] || fail "the records were opened for it"
+adb shell cmd statusbar expand-notifications
+sleep 2
+picture another-time-zone
+until_so 60 "the notice" tap '"You.{1,6}re in another time zone\. Open Sanguity, so your reminders go by the clock here\."'
+type_pin
+whose Ada Overview
+until_so 60 "the notice to be gone" not_told
+until_so 60 "the reminder of a time that isn't due here to be gone" show 0
 until_so 60 "the reminders to be set by Tokyo's clock" all_set
-show 0 || fail "a reminder shows that nobody asked the engine about"
+close_app
 zone=Asia/Tokyo
 day=$(date -d "$day + 1 day" +%Y-%m-%d)
 clock_is 07:59:30
 until_so 900 "the reminder of 8:00 in Tokyo" show 1
 how_late 08:00
-[ "$(readies)" = "$ready_before" ] || fail "the records were opened for it"
-adb shell cmd statusbar expand-notifications
-sleep 2
-picture another-time-zone
-until_so 60 "the notice" tap '"You.{1,6}re in another time zone\. Open Sanguity to check today.{1,6}s doses\."'
-type_pin
-whose Ada Overview
-until_so 60 "the notice to be gone" not_told
-until_so 60 "the reminders to be set by the engine" all_set
-show 1 || fail "$(shown) reminders show in Tokyo, and one came"
-close_app
-# Back, it's 18:00 the day before. That dose's reminder came, so it doesn't at New York's 8:00; the one of 10:00 does
+# Back it's 18:00 of the day before, and the notice comes with each change and goes with the way back
+in_zone America/New_York
+until_so 60 "the notice, as the reminders go by Tokyo's clock now" told
+in_zone Asia/Tokyo
+until_so 60 "the notice to be gone, without the app" not_told
 in_zone America/New_York
 until_so 60 "the notice, again" told
-zone=America/New_York
-clock_is 08:00:05
-sleep 20
-show 1 || fail "$(shown) reminders show: the one of 8:00 came a second time, or is gone"
-clock_is 10:00:05
-until_so 120 "the reminder of 10:00" show 2
 adb shell am start -n $app/.MainActivity >/dev/null
 type_pin
 whose Ada Overview
-until_so 60 "the notice to be gone" not_told
-until_so 60 "the reminders to be set by the engine" all_set
+until_so 60 "the notice to be gone, without a tap on it" not_told
+until_so 60 "the reminders to be set by New York's clock" all_set
+sleep 10
+show 0 || fail "$(shown) reminders show: one of 8:00, 10:00 or 12:00, which came at its moment, came back"
 close_app
-adb shell cmd statusbar expand-notifications
-until_so 60 "the reminders to be cleared away" cleared
-until_so 180 "the app to hear of it" none_kept
+zone=America/New_York
+day=$(date -d "$day - 1 day" +%Y-%m-%d)
 
 step "Restarted, and never opened"
 adb shell locksettings clear --old $pin
@@ -230,7 +228,12 @@ until_so 120 "the reminder of 12:00" show 3
 adb shell cmd statusbar expand-notifications
 sleep 2
 picture in-the-shade
+# Android tells the app of these as of one that was swiped away. (A swipe itself is no use here: this phone let one go back
+# to its place time after time, however far it went)
+cleared() { show 0 || { tap '"Clear all"' && sleep 2 && show 0; }; }
 until_so 60 "the reminders to be cleared away" cleared
+# It hears of it in Android's own time
+none_kept() { [ "$(brought)" = 0 ] && all_set; }
 since=$SECONDS
 until_so 180 "the app to hear of it, or the ones that were cleared away would come back" none_kept
 echo "The app heard within $((SECONDS - since)) s that its reminders were cleared away"
