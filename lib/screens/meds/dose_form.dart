@@ -7,6 +7,7 @@ import '../../told.dart';
 import '../../when.dart';
 import '../choose.dart';
 import '../page.dart';
+import '../whole.dart';
 import 'form.dart';
 
 /// Logs a dose from a medication's page: today's, one of yesterday's that's still open, or another of yesterday's.
@@ -206,7 +207,7 @@ class _DoseFormState extends FormOnPage<DoseForm> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 14,
       children: [
-        Text(widget.med.name),
+        Whole(widget.med.name),
         const Heading('Which dose', small: true),
         if (_newDay case final said?) Wrong(said, key: _newDayAt),
         Group(
@@ -222,7 +223,7 @@ class _DoseFormState extends FormOnPage<DoseForm> {
             child: Column(
               children: [
                 for (final (dose, day, said) in _doses(context))
-                  RadioListTile(value: dose.id, title: Text(said), subtitle: Text(When(day).said(context))),
+                  RadioListTile(value: dose.id, title: Whole(said), subtitle: Text(When(day).said(context))),
               ],
             ),
           ),

@@ -267,7 +267,7 @@ void main() {
   testWidgets('a text with every mark it knows: each part on its own, none run together', (tester) async {
     Future<List<String>> shown(String text) async {
       await tester.pumpWidget(alone(Scaffold(body: ListView(children: written(text)))));
-      return [for (final it in tester.widgetList<Text>(find.byType(Text))) it.data!];
+      return [for (final it in tester.widgetList<Text>(find.byWidgetPredicate((it) => it is Text))) it.data!];
     }
 
     expect(await shown('# One\nTwo\nthree\n\n## Four ##\n> five\n> six\n'), ['One', 'Two three', 'Four', 'five six']);

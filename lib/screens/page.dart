@@ -7,6 +7,7 @@ import '../engine/answer.dart';
 import '../icon.dart';
 import '../look.dart';
 import '../lucide.dart';
+import 'whole.dart';
 
 /// Names what it holds as a page's route is named, so a screen reader says it when it comes. It has to be another part of
 /// the screen than the page before it, by its place or its key: one that only changes its words isn't said.
@@ -85,7 +86,7 @@ class Heading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final styles = Theme.of(context).textTheme;
-    return Semantics(header: true, child: Text(text, style: small ? styles.titleMedium : styles.headlineSmall));
+    return Semantics(header: true, child: Whole(text, style: small ? styles.titleMedium : styles.headlineSmall));
   }
 }
 
@@ -184,7 +185,7 @@ class Note extends StatelessWidget {
           spacing: 10,
           children: [
             LucideIcon(Lucide.triangleAlert, color: look.warn),
-            Expanded(child: Text(text)),
+            Expanded(child: Whole(text)),
           ],
         ),
       ),
@@ -198,7 +199,7 @@ class Said extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Semantics(liveRegion: true, child: Text(text));
+  Widget build(BuildContext context) => Semantics(liveRegion: true, child: Whole(text));
 }
 
 /// In the place of what couldn't be shown.
@@ -332,6 +333,6 @@ class Wrong extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     liveRegion: true,
-    child: Text(said, style: Theme.of(context).textTheme.bodyMedium!.copyWith(color: Look.of(context).crit)),
+    child: Whole(said, style: Theme.of(context).textTheme.bodyMedium!.copyWith(color: Look.of(context).crit)),
   );
 }
