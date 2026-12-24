@@ -66,6 +66,12 @@ void main() {
     expect(textOf(tester, 'Test', 2), 'Zinc');
     await tester.readBack();
     expect(there(low), isTrue);
+    await tester.on('Save 3 results');
+    expect(there('Saved'), isTrue);
+    // The engine answers the same key with what it did then, and does nothing
+    final keys = [for (final ask in typing.all('save')) ask.once];
+    expect(keys, hasLength(2));
+    expect(keys.toSet(), hasLength(2));
   });
 
   testWidgets('a lab is found by a few letters, theirs first, and what was last said is a hint only', (tester) async {

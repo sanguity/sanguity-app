@@ -5,7 +5,8 @@
 ///   - What's sent to be saved is the form as it was read, with the mark of the very answer that's shown. While a newer one is
 ///     on its way, or has just come, nothing is saved. Where the engine says no, what it says now is shown instead.
 ///   - Only the last question's answer counts. One that comes while the app is locked is dropped, and asked for again.
-///   - The same form sent again has the same key, so an answer that got lost never saves it twice.
+///   - The same form sent again after an answer that got lost has the same key, so that never saves it twice. Once a save was
+///     answered its key is done with.
 ///   - While something is typed there's a note of it on the phone, for the next opening to say that it's gone. It has whose it
 ///     was, as a number, and never what was typed, as it can be read by anyone who gets at the app's folder.
 library;
@@ -279,7 +280,9 @@ class TypedIn extends ChangeNotifier implements Answering {
     _wrong = null;
     _tell();
     try {
-      return await _typing.save(form, mark: _now?.mark ?? '', once: _once);
+      final saved = await _typing.save(form, mark: _now?.mark ?? '', once: _once);
+      _sent = null; // the same once more, after an undo, is another save: with this key nothing would be done
+      return saved;
     } catch (error) {
       final failure = Failure(error);
       ReadBack? now;
