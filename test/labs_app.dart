@@ -1,3 +1,5 @@
+import 'dart:ui' show FlutterView;
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
@@ -130,6 +132,30 @@ String asSaid(String drawn) => drawn.replaceAll('\u00a0', ' ').replaceAll('\u206
 Finder get theList =>
     find.byWidgetPredicate((it) => it is Scrollable && it.axisDirection == AxisDirection.down).hitTestable().last;
 
+/// That the words in front stand out enough from what's behind them, but for those the list's edge cuts: what's behind the
+/// edge would be measured with them. The longest, which the next screenful may cut too, are measured all the same. [whole] is
+/// told of each, and whether it was measured by now.
+Future<void> expectContrast(WidgetTester tester, [Map<String, bool>? whole]) =>
+    expectLater(tester, meetsGuideline(_ContrastButCut(tester, whole ?? {})));
+
+class _ContrastButCut extends MinimumTextContrastGuideline {
+  const _ContrastButCut(this.tester, this.whole);
+  final WidgetTester tester;
+  final Map<String, bool> whole;
+
+  @override
+  bool isNodeOffScreen(Rect paintBounds, FlutterView window) {
+    final its = paintBounds.deflate(4), list = tester.getRect(theList); // it comes with 4 around it
+    bool cuts(double edge) => its.top < edge && its.bottom > edge;
+    final isCut = its.height < list.height * .4 && (cuts(list.top) || cuts(list.bottom));
+    for (final words in tester.renderObjectList<RenderParagraph>(find.byType(RichText))) {
+      if ((words.localToGlobal(Offset.zero) - its.topLeft).distance > 1) continue;
+      whole.update(words.text.toPlainText(), (was) => was || !isCut, ifAbsent: () => !isCut);
+    }
+    return isCut || super.isNodeOffScreen(paintBounds, window);
+  }
+}
+
 /// One test for each of light and dark, and text at 100% and 200%, on a small phone: on each screenful down to the end
 /// nothing overflows or is cut short, and Flutter's guidelines hold; what can be tapped is 48 by 48.
 void labsForEveryone(String name, {required String has, required Future<void> Function(WidgetTester) show}) {
@@ -141,6 +167,7 @@ void labsForEveryone(String name, {required String has, required Future<void> Fu
         final semantics = tester.ensureSemantics();
         smallPhone(tester, brightness: brightness, text: text);
         await show(tester);
+        final whole = <String, bool>{};
         final said = await tester.allSaid(
           each: () async {
             expect(tester.takeException(), isNull);
@@ -149,22 +176,14 @@ void labsForEveryone(String name, {required String has, required Future<void> Fu
               expect(text.size.width, lessThanOrEqualTo(360), reason: text.text.toPlainText());
             }
             await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-            // Of a line that the screen's edge cuts, the letters can be out of sight: then it's measured a little further on
-            if (!(await textContrastGuideline.evaluate(tester)).passed) {
-              final at = tester.state<ScrollableState>(theList).position, was = at.pixels;
-              at.jumpTo((was + 24).clamp(0, at.maxScrollExtent));
-              await tester.pumpAndSettle();
-              if (!(await textContrastGuideline.evaluate(tester)).passed) {
-                at.jumpTo((was + 72).clamp(0, at.maxScrollExtent));
-                await tester.pumpAndSettle();
-              }
-              await expectLater(tester, meetsGuideline(textContrastGuideline));
-              at.jumpTo(was);
-              await tester.pumpAndSettle();
-            }
+            await expectContrast(tester, whole);
           },
         );
         expect(said, contains(has));
+        expect([
+          for (final MapEntry(:key, :value) in whole.entries)
+            if (!value) key,
+        ], isEmpty); // each was measured once
         expect(await tooSmall(tester), isEmpty);
         semantics.dispose();
       });
