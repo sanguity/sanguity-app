@@ -142,7 +142,7 @@ void main() {
     expect([find.text(said).evaluate().length, find.text('Try again').evaluate()], [1, isEmpty]);
     expect(find.text('Save what can be read'), findsOneWidget);
     await tester.pushes('Bring back a backup');
-    expect(find.textContaining('Everything on this phone is replaced'), findsOneWidget);
+    expect(find.textContaining('Everything in Sanguity on this phone is replaced'), findsOneWidget);
   });
 
   everyoneCanUse(

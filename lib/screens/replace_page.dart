@@ -37,12 +37,12 @@ class _ReplacePageState extends State<ReplacePage> {
     var sure = false;
     String? said;
     try {
-      sure = await widget.lock.askAgain();
+      sure = await widget.lock.askAgainAndReturn();
     } on PhoneFailed catch (e) {
       said = e.said;
     }
     if (!mounted) return;
-    if (sure && widget.lock.state == LockState.open && (ModalRoute.of(context)?.isCurrent ?? false)) {
+    if (sure && (ModalRoute.of(context)?.isCurrent ?? false)) {
       return Navigator.pop(context, true);
     }
     setState(() {
@@ -59,8 +59,8 @@ class _ReplacePageState extends State<ReplacePage> {
       back: () => Navigator.maybePop(context),
       children: [
         const Note(
-          "Everything on this phone is replaced by what's in the backup, for everyone in it. What isn't in the backup is "
-          "deleted. It can't be undone.",
+          "Everything in Sanguity on this phone is replaced by what's in the backup. Anyone who isn't in the backup is "
+          "removed from this phone. It can't be undone.",
         ),
         const Text("If the backup can't be used, nothing on this phone changes."),
         if (people.isNotEmpty)

@@ -8,6 +8,7 @@ import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/screens/more/remove_page.dart';
 import 'package:sanguity_app/screens/welcome_screen.dart';
 
+import 'fake_meds.dart' show bensMeds;
 import 'fake_more.dart';
 import 'more_app.dart';
 import 'small_phone.dart';
@@ -192,6 +193,24 @@ void main() {
       world.removing!.complete();
       await tester.pumpAndSettle();
       expect([there('It went wrong.'), tester.takes('Remove')], [true, true]);
+    });
+
+    testWidgets("a no that comes once its page was taken away is said wherever the app is then", (tester) async {
+      await openMore(tester, names: ['Ben', 'Ada'], as: () => world.meds = bensMeds());
+      world
+        ..noRemoving = (500, {'detail': 'It went wrong.'})
+        ..removing = Completer();
+      await asks(tester);
+      await types(tester, 'Ben');
+      await tester.tapOn(find.text('Remove'), settles: false);
+      reminders
+        ..tap = (profile: 2)
+        ..tapped();
+      await tester.pumpAndSettle();
+      expect(find.byType(RemovePage), findsNothing);
+      world.removing!.complete();
+      await tester.pumpAndSettle();
+      expect(there("Ben wasn't removed. It went wrong."), isTrue);
     });
 
     testWidgets('damaged: nothing was removed, and the two ways on', (tester) async {

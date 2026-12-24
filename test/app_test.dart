@@ -225,6 +225,50 @@ void main() {
       expect([find.text('I have a backup').evaluate().length, copy.existsSync()], [1, true]);
     });
 
+    testWidgets('a new screen with the records open: it is gone, as no restore reads it then', (tester) async {
+      world
+        ..data = Kept(key, ['Ben'])
+        ..keys = KeyThere([key]);
+      asker.answer = Asked.no;
+      await open(tester, folder: folder);
+      expect([lock.state, copy.existsSync()], [LockState.locked, false]);
+    });
+
+    testWidgets('picked to replace damaged records, and locked meanwhile: there until it was used', (tester) async {
+      world
+        ..data = Kept(key, ['Ben'])
+        ..keys = KeyThere([key])
+        ..opensFail.add('damaged!')
+        ..fileNames = ['Zoë']
+        ..fileKeys = [newKey()];
+      await open(tester, folder: folder);
+      await tap(tester, 'Bring back a backup');
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      final picking = world.picking = Completer();
+      await tester.tap(find.text("Replace what's on this phone"));
+      await tester.pump(const Duration(seconds: 1));
+      copy.writeAsStringSync('Zoë');
+      asker.answer = Asked.no;
+      await appIs(AppLifecycleState.paused);
+      now += const Duration(hours: 1);
+      await appIs(AppLifecycleState.resumed);
+      picking.complete();
+      await tester.pump(const Duration(seconds: 1));
+      expect([lock.state, copy.existsSync(), world.replaces], [LockState.locked, true, isEmpty]);
+      asker.answer = Asked.yes;
+      await tester.tap(find.text('Unlock'));
+      await tester.pumpAndSettle();
+      expect(whose('Zoë'), findsOneWidget);
+      expect(
+        [copy.existsSync(), world.replaces],
+        [
+          false,
+          [true],
+        ],
+      );
+    });
+
     for (final newProcess in [true, false]) {
       testWidgets("a document's copy is gone on the first screen, locked and before the engine, "
           '${newProcess ? 'in a new process' : 'also where the process was kept'}; only that', (tester) async {

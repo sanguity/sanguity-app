@@ -59,7 +59,7 @@ void main() {
       await toMore(tester, profile('Ben'));
       await tester.tapOn('Lab tests');
       await tester.tapOn('mmol/L, g/L (SI)');
-    await waits(tester); // the list of them has gone
+      await waits(tester); // the list of them has gone
       await tester.shown(profile('mmol/L, g/L (SI)').hitTestable());
       await tester.picture('profile');
       await back(tester);

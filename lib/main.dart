@@ -176,6 +176,7 @@ class _SanguityAppState extends State<SanguityApp> {
       isNewProcess: widget.newProcess,
     )..begin();
     _opening
+      ..addListener(_dropLeftCopy)
       ..addListener(_remind)
       ..onZone = _changes.zoned
       ..begin();
@@ -398,6 +399,9 @@ class _SanguityAppState extends State<SanguityApp> {
                 renamed: () => unawaited(_opening.lookAgain()),
                 addPerson: () => unawaited(AddingAround.of(context).addPerson()),
                 remove: _removePerson,
+                say: (said) {
+                  if (mounted) unawaited(_say(said));
+                },
                 toBackups: () => unawaited(_openBackups()),
               ),
               child: DosesAround(
@@ -477,17 +481,19 @@ class _SanguityAppState extends State<SanguityApp> {
   Future<void> _removePerson(Profile profile, String name) async {
     final said = await _opening.removeProfile(profile, name);
     _changes.told();
-    if (said == null || !mounted) return;
-    await showDialog<void>(
-      context: _pages.navigator!.context,
-      routeSettings: OpenPages.told,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        content: Text(said),
-        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
-      ),
-    );
+    if (said != null && mounted) await _say(said);
   }
+
+  /// Over whatever is there.
+  Future<void> _say(String said) => showDialog<void>(
+    context: _pages.navigator!.context,
+    routeSettings: OpenPages.told,
+    builder: (context) => AlertDialog(
+      scrollable: true,
+      content: Text(said),
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+    ),
+  );
 
   /// To the page that saves what can be read, of whomever [context]'s page is about, or else the tabs, or of [of].
   void _saveWhatCan(BuildContext context, {Profile? of}) {
@@ -538,8 +544,11 @@ class _SanguityAppState extends State<SanguityApp> {
           ),
         ),
       );
+    } on EngineRefused catch (e) {
+      if (mounted) unawaited(_say(e.said));
     } finally {
       _asksToReplace = false;
+      if (mounted) _dropLeftCopy();
     }
   }
 
@@ -591,6 +600,12 @@ class _SanguityAppState extends State<SanguityApp> {
       _copyIsDone = true;
       rethrow;
     }
+  }
+
+  /// Android can close the screen and keep the process, and then the file that was picked is left with nobody to drop it, and
+  /// an engine that never starts anew. While the records are open no restore reads it: the engine has just said so.
+  void _dropLeftCopy() {
+    if (_opening.stage is Home && !_asksToReplace) _deleteCopy();
   }
 
   /// It holds someone's records, and may hold their key. One that stays is deleted as the app or the engine next starts.

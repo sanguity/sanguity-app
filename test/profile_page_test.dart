@@ -39,8 +39,26 @@ void main() {
     for (final said in ['Name', 'Birth date', sexSaid, 'Lab tests', 'Weight', 'Temperature', 'Height', rangesSaid]) {
       expect(there(said), isTrue, reason: said);
     }
-    expect(find.text('For every profile on this phone'), findsNWidgets(4));
     expect([typed(tester), there('Used only for results whose report gives none')], ['Ben', true]);
+    // The four beside each other have the same words, so they stand over them once
+    final under = find.text('For every profile on this phone');
+    expect(under, findsOneWidget);
+    double top(Finder it) => tester.getTopLeft(it).dy;
+    expect(top(under), allOf(greaterThan(top(find.text(sexSaid))), lessThan(top(find.text('Lab tests')))));
+  });
+
+  testWidgets("a field's own words stay under it, also where one further on has the same", (tester) async {
+    const every = 'For every profile on this phone';
+    withField('apart', 'ben.profile', {'key': 'units.weight', 'under': 'Only here'});
+    withField('apart', 'apart', {'key': 'units.height', 'under': null});
+    withField('apart', 'apart', {'key': 'name', 'under': 'Shown at the top'});
+    final more = await openMore(tester);
+    more.shows[get] = 'apart';
+    await tester.openProfile();
+    expect([find.text(every).evaluate().length, there('Only here'), there('Shown at the top')], [2, true, true]);
+    double top(Finder it) => tester.getTopLeft(it).dy;
+    expect(top(find.text(every).first), greaterThan(top(find.text('Lab tests'))));
+    expect(top(find.text('Shown at the top')), greaterThan(top(find.text('Name'))));
   });
 
   testWidgets("a field of a kind or a key this version doesn't know isn't drawn, and the rest is", (tester) async {
@@ -201,6 +219,55 @@ void main() {
       expect([for (var n = 0; n < 6; n++) typed(tester, n)], ['Magnesium', 'mg/dL', '', '', '1.6x', '2.4']);
       await tester.back();
       expect(there('Leave without saving?'), isTrue);
+    });
+
+    testWidgets('a comma for the decimals is read, on a keyboard that has it', (tester) async {
+      final more = await open(tester);
+      more.next.add('ben.range.set');
+      await tester.on('Add a range');
+      await type(tester, {'Lab': 'Magnesium', 'Unit': 'mg/dL', 'Low': '1,6', 'High': ' 2,45 '});
+      final keyboard = tester.widget<TextField>(find.widgetWithText(TextField, 'Low')).keyboardType;
+      expect([keyboard.signed, keyboard.decimal], [true, true]); // an iPhone's with the point and the comma
+      await tester.on('Save');
+      expect(((more.sent.single.$2 as Map)['value'] as List).single, {...magnesium, 'low': 1.6, 'high': 2.45});
+    });
+
+    testWidgets("a comma that may be for thousands isn't guessed: why, at its field, and nothing is sent", (
+      tester,
+    ) async {
+      final more = await open(tester);
+      await tester.on('Add a range');
+      await type(tester, {'Lab': 'Platelets', 'Unit': '/uL', 'Low': '1,500', 'High': '4000'});
+      await tester.on('Save');
+      const said = '“1,500” can be read two ways. Type 1500, or 1.5.';
+      expect([more.sent, there(said)], [isEmpty, true]);
+      expect(find.descendant(of: find.widgetWithText(TextField, 'Low'), matching: find.text(said)), findsOneWidget);
+      more.next.add('ben.range.set');
+      await type(tester, {'Low': '1500'});
+      expect(there(said), isFalse);
+      await tester.on('Save');
+      expect((((more.sent.single.$2 as Map)['value'] as List).single as Map)['low'], 1500);
+    });
+
+    testWidgets("what this version doesn't know of a range goes back as it came", (tester) async {
+      final field = (answeredMore('ben.range.more')['fields'] as List).last as Map;
+      withField('method', 'ben.range.more', {
+        'key': 'ranges',
+        'value': [
+          for (final one in field['value'] as List) {...one as Map, 'method': 3},
+        ],
+        'columns': [
+          ...field['columns'] as List,
+          {'key': 'method', 'label': 'Method', 'options': null},
+        ],
+      });
+      final more = await open(tester, as: () => world.more.shows[get] = 'method');
+      await tester.on((field['rows'] as List).last as String);
+      expect(there('Method'), isFalse);
+      await type(tester, {'High': '2.5'});
+      more.next.add('ben.range.more');
+      await tester.on('Save');
+      expect([for (final one in (more.sent.single.$2 as Map)['value'] as List) (one as Map)['method']], [3, 3]);
     });
 
     testWidgets('one is changed, and the others go with it as they are', (tester) async {

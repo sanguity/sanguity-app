@@ -19,7 +19,13 @@ import 'remove_page.dart';
 
 /// What the person's profile page can do beyond the engine's form. The app has it.
 class ProfileWays {
-  const ProfileWays({required this.renamed, required this.addPerson, required this.remove, required this.toBackups});
+  const ProfileWays({
+    required this.renamed,
+    required this.addPerson,
+    required this.remove,
+    required this.say,
+    required this.toBackups,
+  });
 
   /// The name may be another now.
   final VoidCallback renamed;
@@ -27,6 +33,9 @@ class ProfileWays {
 
   /// Removes this one, with the name as it was typed. Throws what the engine does; once it ends well, the page is gone.
   final Future<void> Function(Profile profile, String name) remove;
+
+  /// Says something whose page has gone, over whatever is there now.
+  final void Function(String said) say;
   final VoidCallback toBackups;
 }
 
@@ -171,6 +180,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
           backupSaid: removing.backup,
           confirm: removing.confirm,
           remove: (name) => widget.ways.remove(profile, name),
+          say: widget.ways.say,
           toBackups: widget.ways.toBackups,
         ),
       ),
@@ -187,11 +197,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
         children: [
           const Heading('Profile'),
           ...switch ((_form.now, _form.broken)) {
-            (final now?, _) => [
-              if (now.unread case final said?) Note(said),
-              for (final field in now.fields) KeyedSubtree(key: ValueKey(field.key), child: _field(field)),
-              _foot(context),
-            ],
+            (final now?, _) => [if (now.unread case final said?) Note(said), ..._fields(now.fields), _foot(context)],
             (_, final broken?) => [Broken(broken, tryAgain: _again)],
             _ => const [Waiting()],
           },
@@ -218,11 +224,28 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
     ],
   );
 
-  Widget _field(ProfileField field) {
+  /// The same words under fields that are beside each other stand once, over all of them.
+  Iterable<Widget> _fields(List<ProfileField> fields) sync* {
+    for (final (index, field) in fields.indexed) {
+      final under = field.under;
+      bool isLikeOne(int at) => under != null && fields.elementAtOrNull(at)?.under == under;
+      final follows = index > 0 && isLikeOne(index - 1), isFirst = !follows && isLikeOne(index + 1);
+      if (isFirst) yield _Under(under!);
+      yield KeyedSubtree(key: ValueKey(field.key), child: _field(field, follows || isFirst ? null : under));
+    }
+  }
+
+  Widget _field(ProfileField field, String? under) {
     final wrong = _wrong[field.key], isSending = _sending.contains(field.key);
     return switch (field) {
-      WordsField() => _Words(field, wrong: wrong, isSending: isSending, set: (words) => _set(field, words)),
-      DayField() => _around(field, wrong, [
+      WordsField() => _Words(
+        field,
+        under: under,
+        wrong: wrong,
+        isSending: isSending,
+        set: (words) => _set(field, words),
+      ),
+      DayField() => _around(under, wrong, [
         Chosen(
           label: field.label,
           value: isSending ? 'Saving…' : field.said,
@@ -231,14 +254,14 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
           clears: 'Clear',
         ),
       ]),
-      ChoiceField() => _around(field, wrong, [
+      ChoiceField() => _around(under, wrong, [
         Chosen(
           label: field.label,
           value: isSending ? 'Saving…' : field.said,
           choose: isSending ? null : () => unawaited(_chooseFrom(field)),
         ),
       ]),
-      RangesField() => _around(field, wrong, [
+      RangesField() => _around(under, wrong, [
         Heading(field.label, small: true),
         if (field.rows.isNotEmpty)
           Group(
@@ -267,10 +290,10 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
     };
   }
 
-  static Widget _around(ProfileField field, String? wrong, List<Widget> its) => Column(
+  static Widget _around(String? under, String? wrong, List<Widget> its) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: 6,
-    children: [...its, if (field.under case final under?) _Under(under), if (wrong != null) Wrong(wrong)],
+    children: [...its, if (under != null) _Under(under), if (wrong != null) Wrong(wrong)],
   );
 }
 
@@ -285,9 +308,9 @@ class _Under extends StatelessWidget {
 /// A field that's typed. It's saved once that's confirmed, by the keyboard or its button; until then, and where the engine
 /// says no, what was typed stays.
 class _Words extends StatefulWidget {
-  const _Words(this.field, {required this.wrong, required this.isSending, required this.set});
+  const _Words(this.field, {required this.under, required this.wrong, required this.isSending, required this.set});
   final WordsField field;
-  final String? wrong;
+  final String? under, wrong;
   final bool isSending;
   final Future<bool> Function(String words) set;
 
@@ -348,7 +371,7 @@ class _WordsState extends State<_Words> {
         onSubmitted: (_) => unawaited(_save()),
         decoration: InputDecoration(labelText: widget.field.label, errorText: widget.wrong, errorMaxLines: 20),
       ),
-      if (widget.field.under case final under?) _Under(under),
+      if (widget.under case final under?) _Under(under),
       if (_differs)
         Align(
           alignment: AlignmentDirectional.centerEnd,

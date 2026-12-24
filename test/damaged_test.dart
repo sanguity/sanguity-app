@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart';
+import 'package:sanguity_app/opening.dart' show busySaid;
 import 'package:sanguity_app/phone/phone.dart';
 import 'package:sanguity_app/lock/lock.dart' show Asked;
 import 'package:sanguity_app/screens/frame.dart';
@@ -8,6 +11,7 @@ import 'package:sanguity_app/screens/more/export_page.dart';
 import 'package:sanguity_app/screens/replace_page.dart';
 import 'package:sanguity_app/screens/restore_screen.dart';
 
+import 'fake_asker.dart' show appIs;
 import 'documents_app.dart' show DocumentTaps, documents, openDocuments;
 import 'fake_documents.dart' show answeredDocument, recordedDocuments;
 import 'fake_meds.dart' as meds;
@@ -202,7 +206,13 @@ void main() {
 
     testWidgets('the page says that all goes, and its button waits a moment', (tester) async {
       await asks(tester);
-      expect([saidIn('Everything on this phone is replaced'), saidIn("can't be undone")], [true, true]);
+      expect(
+        there(
+          "Everything in Sanguity on this phone is replaced by what's in the backup. Anyone who isn't in the backup is removed "
+          "from this phone. It can't be undone.",
+        ),
+        isTrue,
+      );
       final before = asker.asked;
       await tester.tap(find.text(replace), warnIfMissed: false);
       await tester.pumpAndSettle();
@@ -230,6 +240,60 @@ void main() {
         expect([find.byType(ReplacePage).evaluate().length, world.pickedTo, world.replaces], [1, null, isEmpty]);
       });
     }
+
+    testWidgets("a yes on a screen of the phone's own counts once the app is back in front, and not before", (
+      tester,
+    ) async {
+      await asks(tester);
+      await tester.waits();
+      final up = asker.up = Completer();
+      await tester.tapOn(find.text(replace), settles: false);
+      await appIs(AppLifecycleState.paused);
+      up.complete(Asked.yes);
+      await tester.pump(const Duration(seconds: 1));
+      expect(world.pickedTo, isNull);
+      asker.up = null;
+      await appIs(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(world.replaces, [true]);
+    });
+
+    testWidgets('a yes, and back only much later: locked, and no file is asked for', (tester) async {
+      await asks(tester);
+      await tester.waits();
+      final up = asker.up = Completer();
+      await tester.tapOn(find.text(replace), settles: false);
+      await appIs(AppLifecycleState.paused);
+      up.complete(Asked.yes);
+      await tester.pump(const Duration(seconds: 1));
+      asker.up = null;
+      await app.Taps(tester).locks();
+      expect(world.pickedTo, isNull);
+      asker.answer = Asked.yes;
+      await tester.tap(find.text('Unlock'));
+      await tester.pumpAndSettle();
+      expect([find.byType(ReplacePage).evaluate().length, world.pickedTo], [1, null]);
+      expect(tester.takes(replace), isTrue);
+    });
+
+    testWidgets('something else is under way just then: that is said, and nothing is replaced', (tester) async {
+      await openMore(tester, as: () => world.more.shows['GET phone/also'] = 'damaged');
+      picks();
+      await tester.openProfile();
+      final says = world.saying = Completer();
+      world.more.next.add('ben.name.set');
+      await tester.enterText(find.byType(TextField).first, 'Benedict');
+      await tester.pumpAndSettle();
+      await tester.on('Save'); // and who's there is asked for anew
+      await tester.back();
+      await tester.on(bring);
+      await tester.waits();
+      await tester.on(replace);
+      expect([there(busySaid), world.pickedTo], [true, null]);
+      says.complete();
+      await tester.on('OK');
+      expect([there(busySaid), there(bring)], [false, true]);
+    });
 
     testWidgets('no file is picked: all as it was', (tester) async {
       await asks(tester);

@@ -226,8 +226,14 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
   /// From [Home] or from damaged records that don't open, once the person said that a backup is to take the place of what's
   /// here. Nothing of the records shows while the [page] is up, and nothing else goes on. It's given what brings back the
   /// file that was picked, as [useBackup] does, but in the place of whatever is here. What came of it shows once the page has
-  /// ended: the backup's records, or else the ones there were.
-  Future<void> replaceWith(Future<void> Function(Future<bool> Function(String? password) use) page) => _alone(() async {
+  /// ended: the backup's records, or else the ones there were. [EngineRefused], with why "busy", where something else goes
+  /// on: the page never came then.
+  Future<void> replaceWith(Future<void> Function(Future<bool> Function(String? password) use) page) async {
+    if (_busy) throw EngineRefused(409, busySaid, 'busy');
+    await _alone(() => _replaceWith(page));
+  }
+
+  Future<void> _replaceWith(Future<void> Function(Future<bool> Function(String? password) use) page) async {
     final was = _stage;
     if (was is! Home && !(was is CouldntOpen && was.damaged)) return;
     _show(StillOpening());
@@ -257,7 +263,7 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
         _show(was);
       }
     }
-  });
+  }
 
   /// Brings back the backup at sanguity/tmp/incoming.sanguity, with the [password] typed if it has one. Throws
   /// [EngineRefused] or [PhoneFailed], with words for the person, if that didn't work. Otherwise the stage tells what came

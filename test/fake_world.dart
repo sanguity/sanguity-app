@@ -79,6 +79,9 @@ class World extends FakePhone with FakeBackups {
   /// The answer to the next profile, for a refusal.
   (int, Object)? noProfile;
 
+  /// While it's set, saying who's there takes that long.
+  Completer<void>? saying;
+
   /// The names come as something that isn't a list.
   bool noNames = false;
   bool noNamesOnce = false;
@@ -258,6 +261,7 @@ class World extends FakePhone with FakeBackups {
       await step('profile');
       return (201, {'id': its.numbers.last});
     }
+    await saying?.future;
     if (noMe case final no?) return no;
     if (noNames || noNamesOnce) {
       noNamesOnce = false;

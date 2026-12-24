@@ -6,6 +6,7 @@ import '../../engine/answer.dart';
 import '../../look.dart';
 import '../../opening.dart' show Profile;
 import '../frame.dart';
+import '../meds/form.dart' show isHere;
 import '../page.dart';
 
 /// Asks before somebody is removed with all that's theirs. The engine judges the name that's typed.
@@ -17,6 +18,7 @@ class RemovePage extends StatefulWidget {
     required this.backupSaid,
     required this.confirm,
     required this.remove,
+    required this.say,
     required this.toBackups,
   });
   final Profile profile;
@@ -26,6 +28,9 @@ class RemovePage extends StatefulWidget {
 
   /// Ends once they're gone, and this page with them. Throws what the engine does.
   final Future<void> Function(String name) remove;
+
+  /// Says it over whatever is there, once this page has gone.
+  final void Function(String said) say;
   final VoidCallback toBackups;
 
   @override
@@ -49,13 +54,18 @@ class _RemovePageState extends State<RemovePage> {
       _removing = true;
       _broken = null;
     });
+    final RemovePage(:say, profile: Profile(:name)) = widget;
     Failure? broken;
     try {
       await widget.remove(_name.text);
     } catch (error) {
       broken = Failure(error);
     }
-    if (!mounted) return;
+    if (!isHere(this)) {
+      // Taken away meanwhile, by a reminder that was tapped
+      if (broken != null) say("$name wasn't removed. ${broken.said}");
+      return;
+    }
     setState(() {
       _removing = false;
       _broken = broken;

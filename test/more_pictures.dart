@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sanguity_app/screens/frame.dart';
 
 import 'more_app.dart';
+import 'fake_more.dart';
 
 // What pictures.dart shows of More's pages, of the damaged page, and of a backup in the place of what's here.
 
@@ -106,6 +107,14 @@ final morePictures = <String, Future<void> Function(WidgetTester)>{
     more.next.add('ben.range.refused');
     await tester.on('Save');
   },
+  'more-range-comma': (tester) async {
+    await openMore(tester);
+    await tester.openProfile();
+    await tester.on('Add a range');
+    await tester.enterText(find.widgetWithText(TextField, 'Low'), '1,500');
+    await tester.pumpAndSettle();
+    await tester.on('Save');
+  },
   'more-remove': (tester) async {
     await openMore(tester);
     await tester.openProfile();
@@ -129,6 +138,15 @@ final morePictures = <String, Future<void> Function(WidgetTester)>{
   'more-changes-none': (tester) => _more(tester, [MoreRow.changes], book: 'none'),
   'more-changes-undo': (tester) => _more(tester, [MoreRow.changes, 'Undo']),
   'more-export': (tester) => _more(tester, [MoreRow.export]),
+  'more-export-unasked': (tester) async {
+    final more = await openMore(tester);
+    recordedMore['no'] = {
+      'status': 409,
+      'answer': {'detail': 'These records are damaged.', 'damaged': true},
+    };
+    more.shows['GET phone/profile'] = 'no';
+    await tester.on(MoreRow.export);
+  },
   'more-export-making': (tester) async {
     final more = await openMore(tester);
     await tester.on(MoreRow.export);

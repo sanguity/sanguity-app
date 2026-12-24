@@ -103,6 +103,20 @@ void main() {
       expect((opening.stage as Home).kept, isFalse);
     });
 
+    test('while something else goes on it is refused, and says so', () async {
+      holds(['Ben']);
+      await opens();
+      world.saying = Completer();
+      unawaited(opening.lookAgain());
+      await expectLater(
+        opening.replaceWith((_) async => fail('The page came')),
+        throwsA(isA<EngineRefused>().having((it) => (it.why, it.said), 'why', ('busy', busySaid))),
+      );
+      world.saying!.complete();
+      await pumpEventQueue();
+      expect([opening.stage, world.replaces], [isA<Home>(), isEmpty]);
+    });
+
     test('left without a try: all as it was, and no engine is opened anew', () async {
       holds(['Ben']);
       final stage = await opens();
