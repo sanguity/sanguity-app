@@ -68,10 +68,7 @@ final morePictures = <String, Future<void> Function(WidgetTester)>{
     await tester.on('Also saved');
   },
   'more-long': (tester) => openMore(tester, book: 'long', names: [_long, 'Ben']),
-  'more-damaged': (tester) async {
-    await _damaged(tester);
-    await _down(tester, 2000);
-  },
+  'more-damaged': _damaged,
   'more-people': (tester) async {
     await openMore(tester);
     await tester.tapOn(find.text('Ben').first);
