@@ -6,7 +6,6 @@ import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import androidx.core.content.IntentCompat
 
 /**
  * What other apps share files to, or open them with. It shows nothing and hands on where the files are to MainActivity,
@@ -17,13 +16,13 @@ class SentActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val files = try {
-            files().filterNotNull().take(PhoneAdding.MOST_FILES + 1) // one too many is enough to say so
+            files()
         } catch (e: RuntimeException) { // another app wrote it
             emptyList()
         }
         // As the launcher's own, so that the app's icon finds the same task later
         val on = Intent.makeMainActivity(ComponentName(this, MainActivity::class.java))
-            .putExtra(PhoneAdding.SENT, true)
+            .putExtra(PhoneAdding.MARK, PhoneAdding.mark())
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         on.clipData = files.toClip()
         try {
@@ -34,12 +33,12 @@ class SentActivity : Activity() {
         finish()
     }
 
-    private fun files(): List<Uri?> = when (intent.action) {
-        Intent.ACTION_SEND -> listOf(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
-        Intent.ACTION_SEND_MULTIPLE ->
-            IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
-        Intent.ACTION_VIEW -> listOf(intent.data)
-        else -> emptyList()
+    /** None if anything among them isn't an address: before Android 14 nothing else looks at what a list holds. */
+    private fun files(): List<Uri> {
+        @Suppress("DEPRECATION") // the newer ways need to be told what it is
+        val told = if (intent.action == Intent.ACTION_VIEW) intent.data else intent.extras?.get(Intent.EXTRA_STREAM)
+        val all = (told as? List<*> ?: listOf(told)).take(PhoneAdding.MOST_FILES + 1) // one too many is enough to say so
+        return all.filterIsInstance<Uri>().takeIf { it.size == all.size }.orEmpty()
     }
 }
 

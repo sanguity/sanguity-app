@@ -251,17 +251,38 @@ with_a_face || fail "the simulated iPhone couldn't be given a face"
 echo "== A file from another app, while the app is closed and locked"
 sent=$carried/Quorvelin-labs.json
 echo '{"resourceType": "Bundle", "type": "collection"}' > "$sent"
-copy="$(xcrun simctl get_app_container "$phone" $app data)/Library/Application Support/sanguity/tmp/adding/0"
+tmp="$(xcrun simctl get_app_container "$phone" $app data)/Library/Application Support/sanguity/tmp"
+# The first file of each lot that was copied. The app holds a lot until it's taken, which no screen does yet
+lots() { find "$tmp" -path '*/adding*/0' ! -path '*.part/*' 2>/dev/null; }
+copied() { [ -n "$(lots)" ]; }
+face() { xcrun simctl spawn "$phone" notifyutil -p com.apple.BiometricKit_Sim.pearl.match; }
+still_locked() { sleep 15; ! copied || fail "the file was copied while the app was locked"; }
 xcrun simctl terminate "$phone" $app || true
-[ ! -e "$copy" ] || fail "there's a file before any was sent"
+! copied || fail "there's a file before any was sent"
 xcrun simctl openurl "$phone" "file://$sent" || fail "the simulated iPhone doesn't open files"
-sleep 15
+still_locked
 xcrun simctl io "$phone" screenshot $out/iphone-sent-locked.png
-[ ! -e "$copy" ] || fail "the file was copied while the app was locked"
-xcrun simctl spawn "$phone" notifyutil -p com.apple.BiometricKit_Sim.pearl.match
-until_so 60 "the file to be copied" test -e "$copy"
-cmp "$sent" "$copy" || fail "the copy isn't the file"
+face
+until_so 60 "the file to be copied" copied
+cmp "$sent" "$(lots)" || fail "the copy isn't the file"
 xcrun simctl io "$phone" screenshot $out/iphone-sent-open.png
+xcrun simctl terminate "$phone" $app
+
+# Sent again, and the app ended before anybody unlocked it: the file waits for the next start, and only for that one
+xcrun simctl openurl "$phone" "file://$sent"
+still_locked
+xcrun simctl terminate "$phone" $app
+xcrun simctl launch "$phone" $app
+still_locked
+face
+until_so 60 "the file to be copied, after the app was ended" copied
+cmp "$sent" "$(lots)" || fail "the copy isn't the file, after the app was ended"
+xcrun simctl terminate "$phone" $app
+xcrun simctl launch "$phone" $app
+still_locked
+face
+sleep 15
+! copied || fail "the file was offered a second time"
 xcrun simctl terminate "$phone" $app
 
 echo "== The password and the names, in what's kept of this run"

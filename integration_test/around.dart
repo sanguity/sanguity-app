@@ -48,9 +48,9 @@ class CopyingPhone implements Phone {
   @override
   Future<void> keepKeys(List<String> keys) => _real.keepKeys(keys);
   @override
-  Future<List<String>?> pickToAdd({required int most}) => _real.pickToAdd(most: most);
+  Future<Copied?> pickToAdd({required int most}) => _real.pickToAdd(most: most);
   @override
-  Stream<List<String>> sent({required int most}) => _real.sent(most: most);
+  Stream<Copied> sent({required int most}) => _real.sent(most: most);
   @override
   ValueListenable<bool> get copying => _real.copying;
   @override

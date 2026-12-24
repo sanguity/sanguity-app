@@ -27,7 +27,8 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <!-- "Share" and "Open with" in other apps. octet-stream is a file they know no more of, as some exports are -->
+        <!-- "Share" and "Open with" in other apps, for every kind the engine reads (testdata/kinds.json). octet-stream is a
+            file the other app knows no more of, as with .ccda. One text/plain is left out: that's any link or words shared -->
         <activity
             android:name=".SentActivity"
             android:exported="true"
@@ -37,20 +38,51 @@
             android:theme="@android:style/Theme.NoDisplay">
             <intent-filter>
                 <action android:name="android.intent.action.SEND"/>
-                <action android:name="android.intent.action.SEND_MULTIPLE"/>
                 <category android:name="android.intent.category.DEFAULT"/>
-                <data android:mimeType="application/zip"/>
-                <data android:mimeType="application/x-zip-compressed"/>
                 <data android:mimeType="application/xml"/>
                 <data android:mimeType="text/xml"/>
                 <data android:mimeType="application/json"/>
-                <data android:mimeType="application/pdf"/>
+                <data android:mimeType="application/fhir+json"/>
+                <data android:mimeType="application/x-ndjson"/>
+                <data android:mimeType="application/ndjson"/>
+                <data android:mimeType="application/fhir+ndjson"/>
+                <data android:mimeType="application/jsonl"/>
                 <data android:mimeType="text/csv"/>
                 <data android:mimeType="text/comma-separated-values"/>
-                <data android:mimeType="text/plain"/>
+                <data android:mimeType="text/tab-separated-values"/>
+                <data android:mimeType="application/pdf"/>
+                <data android:mimeType="application/zip"/>
+                <data android:mimeType="application/x-zip-compressed"/>
                 <data android:mimeType="application/x-ofx"/>
                 <data android:mimeType="application/ofx"/>
                 <data android:mimeType="application/vnd.intu.qfx"/>
+                <data android:mimeType="application/vnd.intu.qbo"/>
+                <data android:mimeType="application/qif"/>
+                <data android:mimeType="application/x-qif"/>
+                <data android:mimeType="application/octet-stream"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="application/xml"/>
+                <data android:mimeType="text/xml"/>
+                <data android:mimeType="text/plain"/>
+                <data android:mimeType="application/json"/>
+                <data android:mimeType="application/fhir+json"/>
+                <data android:mimeType="application/x-ndjson"/>
+                <data android:mimeType="application/ndjson"/>
+                <data android:mimeType="application/fhir+ndjson"/>
+                <data android:mimeType="application/jsonl"/>
+                <data android:mimeType="text/csv"/>
+                <data android:mimeType="text/comma-separated-values"/>
+                <data android:mimeType="text/tab-separated-values"/>
+                <data android:mimeType="application/pdf"/>
+                <data android:mimeType="application/zip"/>
+                <data android:mimeType="application/x-zip-compressed"/>
+                <data android:mimeType="application/x-ofx"/>
+                <data android:mimeType="application/ofx"/>
+                <data android:mimeType="application/vnd.intu.qfx"/>
+                <data android:mimeType="application/vnd.intu.qbo"/>
                 <data android:mimeType="application/qif"/>
                 <data android:mimeType="application/x-qif"/>
                 <data android:mimeType="application/octet-stream"/>
@@ -59,18 +91,25 @@
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <data android:scheme="content"/>
-                <data android:mimeType="application/zip"/>
-                <data android:mimeType="application/x-zip-compressed"/>
                 <data android:mimeType="application/xml"/>
                 <data android:mimeType="text/xml"/>
+                <data android:mimeType="text/plain"/>
                 <data android:mimeType="application/json"/>
-                <data android:mimeType="application/pdf"/>
+                <data android:mimeType="application/fhir+json"/>
+                <data android:mimeType="application/x-ndjson"/>
+                <data android:mimeType="application/ndjson"/>
+                <data android:mimeType="application/fhir+ndjson"/>
+                <data android:mimeType="application/jsonl"/>
                 <data android:mimeType="text/csv"/>
                 <data android:mimeType="text/comma-separated-values"/>
-                <data android:mimeType="text/plain"/>
+                <data android:mimeType="text/tab-separated-values"/>
+                <data android:mimeType="application/pdf"/>
+                <data android:mimeType="application/zip"/>
+                <data android:mimeType="application/x-zip-compressed"/>
                 <data android:mimeType="application/x-ofx"/>
                 <data android:mimeType="application/ofx"/>
                 <data android:mimeType="application/vnd.intu.qfx"/>
+                <data android:mimeType="application/vnd.intu.qbo"/>
                 <data android:mimeType="application/qif"/>
                 <data android:mimeType="application/x-qif"/>
                 <data android:mimeType="application/octet-stream"/>

@@ -26,6 +26,8 @@
 				<string>com.adobe.pdf</string>
 				<string>public.comma-separated-values-text</string>
 				<string>public.plain-text</string>
+				<string>public.tab-separated-values-text</string>
+				<string>com.sanguity.app.clinical</string>
 				<string>com.sanguity.app.ofx</string>
 				<string>com.sanguity.app.qif</string>
 			</array>
@@ -97,6 +99,28 @@
 	</array>
 	<key>UTImportedTypeDeclarations</key>
 	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.sanguity.app.clinical</string>
+			<key>UTTypeDescription</key>
+			<string>Clinical document</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>ccda</string>
+					<string>ccd</string>
+					<string>cda</string>
+					<string>fhir</string>
+					<string>ndjson</string>
+					<string>jsonl</string>
+				</array>
+			</dict>
+		</dict>
 		<dict>
 			<key>UTTypeIdentifier</key>
 			<string>com.sanguity.app.ofx</string>

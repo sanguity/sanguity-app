@@ -1,5 +1,8 @@
 package com.sanguity.app
 
+import android.annotation.SuppressLint
+import android.app.ActivityManager
+import android.content.ComponentName
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -24,9 +27,33 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
         } else {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
+        if (!isTheOne()) return finish()
+        one = this
         // One that's opened as it was had its intent already
         if (savedInstanceState == null) adding.sent(intent) else adding.restore(savedInstanceState)
     }
+
+    /**
+     * Another app can have Android make a second screen, in a task of its own or inside that app's, where that app could put
+     * its own over it. The app has one engine and one lock, so there's one screen: the first is shown then, or a new one in
+     * a task of the app's own. This one's Dart side hasn't begun yet, and won't.
+     */
+    private fun isTheOne(): Boolean {
+        val first = one?.takeIf { !it.isFinishing && !it.isDestroyed }
+        when {
+            first != null -> (getSystemService(ACTIVITY_SERVICE) as ActivityManager).appTasks
+                .firstOrNull { it.idNow() == first.taskId }?.moveToFront()
+            isTaskRoot -> return true
+            else -> startActivity(
+                Intent.makeMainActivity(ComponentName(this, MainActivity::class.java))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+        return false
+    }
+
+    @Suppress("DEPRECATION") // taskId is Android 10's
+    private fun ActivityManager.AppTask.idNow() = runCatching { taskInfo.id }.getOrNull() // it may be gone by now
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -41,6 +68,7 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
     override fun onDestroy() {
         files.stop()
         adding.stop()
+        if (one === this) one = null
         super.onDestroy()
     }
 
@@ -77,5 +105,9 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
     private companion object {
         /** One for the whole process: a new screen's work on the key waits for an old one's. */
         val keyThread = Executors.newSingleThreadExecutor()
+
+        /** The app's screen. */
+        @SuppressLint("StaticFieldLeak") // it's let go as it's destroyed
+        var one: MainActivity? = null
     }
 }

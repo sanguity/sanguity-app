@@ -16,19 +16,19 @@ class TooBig : IOException()
 class Handed(val name: String?, val size: Long, val bytes: InputStream, val whole: () -> Unit)
 
 /**
- * Copies files to add to adding/0, 1, … in [tmp], in place of what's there: all of them, whole and with at most [most]
- * bytes together, or none. Until then they're in a folder of their own beside it, which lib/adding.dart deletes too if the
- * app ends meanwhile. Nothing of Android's is in here, so that scripts/test_kotlin.sh can try it.
+ * Copies one lot of files to add to 0, 1, … in a new [folder] in [tmp]: all of them, whole and with at most [most] bytes
+ * together, or none. Until then the folder has another name, and lib/adding.dart deletes it if the app ends meanwhile. Nothing of Android's is in here, so that scripts/test_kotlin.sh can try it.
  */
 class Copying(private val tmp: File, private val most: Long) {
-    private val part = File(tmp, "adding-" + UUID.randomUUID())
+    /** Its name. */
+    val folder = "adding-" + UUID.randomUUID()
+    private val part = File(tmp, "$folder.part")
     @Volatile private var stopped = false
     private var placed = false
 
     /** The names, as they were told. Takes as long as the other app wants, so never on the main thread. */
     fun all(files: Sequence<Handed>): List<String?> {
         val names = mutableListOf<String?>()
-        val old = File(part.path + "-old")
         try {
             part.mkdirs()
             var left = most
@@ -36,11 +36,10 @@ class Copying(private val tmp: File, private val most: Long) {
                 left -= file.bytes.use { copy(file, File(part, "${names.size}"), left) }
                 names += file.name
             }
-            place(old)
+            place()
             return names
         } finally {
             part.deleteRecursively()
-            old.deleteRecursively()
         }
     }
 
@@ -52,10 +51,8 @@ class Copying(private val tmp: File, private val most: Long) {
     }
 
     @Synchronized
-    private fun place(old: File) {
-        val place = File(tmp, "adding")
-        place.renameTo(old) // deleting it can take a while, and a stop would wait for that
-        if (stopped || !part.renameTo(place)) throw IOException()
+    private fun place() {
+        if (stopped || !part.renameTo(File(tmp, folder))) throw IOException()
         placed = true
     }
 
