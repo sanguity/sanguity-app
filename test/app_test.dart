@@ -454,7 +454,7 @@ void main() {
     await tap(tester, 'More');
     await tap(tester, 'Backups');
     await tap(tester, 'Make a backup');
-    expect([find.text('Backups').evaluate().length, find.textContaining('Saved on 23').evaluate().length], [1, 1]);
+    expect([find.text('Backups').evaluate().length, find.textContaining('Saved on Dec 23').evaluate().length], [1, 1]);
     await tap(tester, 'Show my password');
     expect(find.text('three blue spoons'), findsOneWidget);
     await tester.binding.handlePopRoute();
@@ -1070,7 +1070,7 @@ void main() {
     expect(find.text('Backup: none yet'), findsOneWidget);
     await tap(tester, 'Backup: none yet');
     await tap(tester, 'Make a backup');
-    expect(find.textContaining('Saved on 23 December'), findsOneWidget);
+    expect(find.textContaining('Saved on Dec 23, 2026'), findsOneWidget);
     expect(world.savedFrom.single, '/app/sanguity/tmp/backup/Sanguity-backup-2026-12-23.sanguity');
     await tap(tester, 'Overview');
     expect(whose('Ben'), findsOneWidget);

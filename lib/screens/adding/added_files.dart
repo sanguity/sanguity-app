@@ -13,16 +13,15 @@ import '../../look.dart';
 import '../../lucide.dart';
 import '../../opening.dart' show Profile;
 import '../../shown.dart';
+import '../../when.dart';
 import '../frame.dart';
 import '../page.dart';
 import '../question.dart';
 import 'review.dart';
 
-/// "Mar 2, 2026, 8:30 AM", on the phone's clock.
-String _at(BuildContext context, int seconds) {
-  final at = DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
-  return '${MaterialLocalizations.of(context).formatShortDate(at)}, ${TimeOfDay.fromDateTime(at).format(context)}';
-}
+/// On the phone's clock.
+String _at(BuildContext context, int seconds) =>
+    When.at(DateTime.fromMillisecondsSinceEpoch(seconds * 1000)).said(context);
 
 /// All that was added to one person's records, the newest first.
 class AddedFiles extends StatefulWidget {

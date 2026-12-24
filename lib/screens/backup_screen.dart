@@ -8,6 +8,7 @@ import '../engine/engine.dart';
 import '../lock/lock.dart';
 import '../look.dart';
 import '../phone/phone.dart';
+import '../when.dart';
 import 'page.dart';
 import 'password_field.dart';
 import 'question.dart';
@@ -24,7 +25,6 @@ class BackupScreen extends StatefulWidget {
     required this.cache,
     required this.home,
     this.changed,
-    this.now = DateTime.now,
   });
 
   /// Open.
@@ -40,9 +40,6 @@ class BackupScreen extends StatefulWidget {
 
   /// Home, with the part about backups in its place.
   final Widget Function(Widget backup) home;
-
-  /// The time of day, for whether a day is in this year.
-  final DateTime Function() now;
 
   @override
   State<BackupScreen> createState() => _BackupScreenState();
@@ -89,7 +86,7 @@ class _BackupScreenState extends State<BackupScreen> {
           if (!popped && step is! AtHome) _backup.back(); // at Home the frame has its own Back
         },
         child: switch (step) {
-          AtHome() => widget.home(_AtHome(_backup, widget.now(), turnOff: _turnOff)),
+          AtHome() => widget.home(_AtHome(_backup, turnOff: _turnOff)),
           ShowsPassword(:final password) => StepPage(
             key: ObjectKey(step),
             title: 'Your password',
@@ -113,9 +110,8 @@ class _BackupScreenState extends State<BackupScreen> {
 }
 
 class _AtHome extends StatelessWidget {
-  const _AtHome(this.backup, this.today, {required this.turnOff});
+  const _AtHome(this.backup, {required this.turnOff});
   final Backup backup;
-  final DateTime today;
 
   /// The password, once they're sure.
   final VoidCallback turnOff;
@@ -131,7 +127,7 @@ class _AtHome extends StatelessWidget {
           if (status != null) ...[
             Text(switch (status.saved) {
               null => 'Backup: none yet',
-              final day => 'Backup: saved on ${_said(day, today)}',
+              final day => 'Backup: saved on ${When.onDay(day).said(context)}',
             }, style: Theme.of(context).textTheme.titleMedium),
             if (status.asks)
               Text(
@@ -145,7 +141,7 @@ class _AtHome extends StatelessWidget {
           if (backup.said case final said?) Said(said),
           if (backup.justSaved case final day?)
             Said(
-              "Saved on ${_said(day, today)}. Sanguity can't see whether the file is still there, so keep it somewhere "
+              "Saved on ${When.onDay(day).said(context)}. Sanguity can't see whether the file is still there, so keep it somewhere "
               'safe.',
             ),
           if (status != null)
@@ -169,15 +165,6 @@ class _AtHome extends StatelessWidget {
     );
   }
 }
-
-const _months = [
-  'January', 'February', 'March', 'April', 'May', 'June', //
-  'July', 'August', 'September', 'October', 'November', 'December',
-];
-
-/// "23 December", with the year if it isn't this one.
-String _said(DateTime day, DateTime today) =>
-    '${day.day} ${_months[day.month - 1]}${day.year == today.year ? '' : ' ${day.year}'}';
 
 /// Where the password is typed, twice: the first, or another one. What's typed is only in its fields.
 class _NewPassword extends StatefulWidget {

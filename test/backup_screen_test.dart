@@ -16,9 +16,9 @@ import 'fake_backups.dart';
 import 'fake_world.dart';
 import 'small_phone.dart';
 
-const none = 'Backup: none yet', saved = 'Backup: saved on 23 December';
+const none = 'Backup: none yet', saved = 'Backup: saved on Dec 23, 2026';
 const savedSaid =
-    "Saved on 23 December. Sanguity can't see whether the file is still there, so keep it somewhere safe.";
+    "Saved on Dec 23, 2026. Sanguity can't see whether the file is still there, so keep it somewhere safe.";
 const make = 'Make a backup', show = 'Show my password', making = 'Making your backup…', stop = 'Stop waiting';
 const anyone = 'Anyone with this file can read your records. Save it where only you can get to it.';
 const onlyWith = 'New backups open only with your password.';
@@ -43,7 +43,6 @@ void main() {
   late FakeAsker asker;
   late Lock lock;
   late Directory cache;
-  late DateTime today;
 
   setUp(() {
     final key = newKey();
@@ -51,7 +50,6 @@ void main() {
       ..data = Kept(key, ['Zoë'])
       ..keys = KeyThere([key]);
     asker = FakeAsker();
-    today = DateTime(2026, 12, 24);
     cache = Directory.systemTemp.createTempSync('sanguity-app-test-');
     addTearDown(() => cache.deleteSync(recursive: true));
   });
@@ -78,7 +76,6 @@ void main() {
           lock: lock,
           folder: '/app',
           cache: cache.path,
-          now: () => today,
           home: (backup) => Scaffold(body: TabBody('Backups', children: [backup])),
         ),
       ),
@@ -709,7 +706,7 @@ void main() {
       await tap(tester, make);
       expect(world.backupLog.last.$2, {'name': name, 'saved': false});
       expectLive(tester, saveSaid);
-      expect([has(saveSaid), has('Backup: saved on 31 December 2025'), notes()], [true, true, isEmpty]);
+      expect([has(saveSaid), has('Backup: saved on Dec 31, 2025'), notes()], [true, true, isEmpty]);
     });
 
     testWidgets('no room for it: its words, and no sheet', (tester) async {
@@ -730,7 +727,7 @@ void main() {
         world.refuses['POST /done'] = answer;
         await tap(tester, make);
         expect([has(brokeSaid), find.textContaining('Saved on').evaluate()], [true, isEmpty]);
-        expect(find.textContaining('saved on 23'), findsNothing);
+        expect(find.textContaining('saved on Dec 23'), findsNothing);
       });
     }
 
@@ -836,12 +833,12 @@ void main() {
         await tester.pump(const Duration(seconds: 20));
         await tap(tester, stop);
         expectDone(world.backupLog.last, {'name': name, 'saved': false});
-        expect([has('Backup: saved on 1 December'), has(stillSaving), isOn(tester, make)], [true, true, false]);
+        expect([has('Backup: saved on Dec 1, 2026'), has(stillSaving), isOn(tester, make)], [true, true, false]);
         expect(notes(), [name]); // so that it's said if the app ends now
         final asked = world.backupLog.length;
         answer == null ? sheet.completeError(PhoneFailed(saveSaid)) : sheet.complete(answer);
         await tester.pumpAndSettle();
-        expect([world.backupLog.length, has('Backup: saved on 1 December')], [asked, true]);
+        expect([world.backupLog.length, has('Backup: saved on Dec 1, 2026')], [asked, true]);
         expect(find.textContaining('Saved on'), findsNothing);
         expect([has(stillSaving), isOn(tester, make), notes()], [false, true, isEmpty]);
       });
@@ -930,7 +927,7 @@ void main() {
         ]) {
           expect(has(line), line == said);
         }
-        expect(has(day == null ? none : 'Backup: saved on 1 November'), isTrue);
+        expect(has(day == null ? none : 'Backup: saved on Nov 1, 2026'), isTrue);
       });
     }
 
