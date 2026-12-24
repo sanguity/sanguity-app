@@ -183,6 +183,7 @@ void main() {
       channel.answer(before, 200, answerOf([due('eight-York', two)]));
       await pumpEventQueue(); // the engine's messages come one by one
       channel.say({'event': 'zone', 'zone': 'Europe/London'});
+      await answers(answerOf([due('eight-York', two)])); // asked for before that too
       await answers(late);
       await appIs(AppLifecycleState.resumed);
       await answers(late);
@@ -191,6 +192,18 @@ void main() {
       expect(phone.told.last.due.single.said, 'Sanguity: a dose is due for Ben');
     },
   );
+
+  test("an answer of the zone before, come after the new zone's word: not set, and asked for again", () async {
+    await opens(answerOf([due('eight-York', two)]));
+    reminders.changed();
+    await pumpEventQueue();
+    channel.say({'event': 'zone', 'zone': 'Europe/London'});
+    await answers(answerOf([due('eight-York', two)], notices: ['Said.']));
+    expect([asked(), phone.told.length, reminders.notices], [3, 1, isEmpty]);
+    await answers(answerOf([], due: [due('eight-London', '2026-12-11T08:00:00Z')]));
+    expect([asked(), phone.told.length], [3, 2]);
+    expect('${phone.told.last.zone} ${idsOf(phone.told.last.due)}', 'Europe/London [eight-London]');
+  });
 
   test('one at a time; what changes meanwhile is asked for once more, after it', () async {
     phone.takes = Completer();

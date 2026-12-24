@@ -136,11 +136,12 @@ object ReminderList {
         }
         val ids = fresh.map { it.id }.toSet()
         val stay = old.all.filter { it.id !in ids && it.at <= now && !tooLate(it, now) && answer.stillHas(it) }
+        val brought = old.brought.filter { it.at <= now && now - it.at <= KNOWN } // one that's ahead again is to come again
         val isElsewhere = old.zone != null && answer.zone != null && answer.zone != old.zone
         return Kept(
-            (if (isElsewhere) newHere(old, answer, ids + stay.map { it.id }) else emptyList()) + stay + fresh,
+            (if (isElsewhere) newHere(old, brought, answer, ids + stay.map { it.id }) else emptyList()) + stay + fresh,
             answer.zone ?: old.zone,
-            old.brought.filter { it.at <= now && now - it.at <= KNOWN },
+            brought,
         )
     }
 
@@ -148,13 +149,13 @@ object ReminderList {
      * What's due in the time zone the phone is in now, and isn't among [ids]. A dose whose reminder shows has this one in its
      * place, brought already. One that came and is gone, swiped away or tapped, doesn't come back. Any other is to come.
      */
-    private fun newHere(old: Kept, answer: Answer, ids: Set<String>) =
+    private fun newHere(old: Kept, brought: List<Brought>, answer: Answer, ids: Set<String>) =
         answer.due.filter { it.id !in ids }.take(MOST).mapNotNull { one ->
             val clock = clock(one.at, answer.zone)
             val shown = old.all.find { it.shown != 0L && it.profile == one.profile && clock != null && clock(it.at, old.zone) == clock }
             when {
                 shown != null -> one.copy(shown = shown.shown)
-                old.brought.any { it.profile == one.profile && it.clock == clock } -> null
+                brought.any { it.profile == one.profile && it.clock == clock } -> null
                 else -> one
             }
         }

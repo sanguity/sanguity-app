@@ -11,7 +11,8 @@
 ///     phone's list of notifications (PhoneReminders.kt, PhoneReminders.swift). Whose it can't tell ("unsure") stay.
 ///   - In another time zone a dose has another moment, and so another reminder. A flight east can pass over the 8:00 that was
 ///     set. So "due" comes whole, and the phone is told the zone: where that's another than the last time, it shows what's
-///     due and never came. What came, by the clock of then, doesn't come twice, also where it was swiped away or tapped.
+///     due and never came. What's due there and came by the clock of before isn't shown again, also where it was swiped
+///     away or tapped. One that's still ahead there comes at its moment, as any that isn't logged.
 ///   - A tap only says whose list to open. It waits until the records are open and unlocked (main.dart).
 library;
 
@@ -269,9 +270,14 @@ class Reminders extends ChangeNotifier with WidgetsBindingObserver {
     }
     final engine = _engine;
     if (engine == null) return;
+    await Future.any([engine.ready, _left.future]); // before that it has said no zone
+    final zone = engine.zone;
     final answer = _read(await Future.any([engine.get(_path), _left.future]));
-    final zone = engine.zone; // the answer's: no other can come between
     if (engine != _engine || _clears || _disposed) return; // of records that aren't there any more
+    if (engine.zone != zone) {
+      _again = true; // nobody knows which of the two it goes by
+      return;
+    }
     _notices = answer.notices;
     _hasDoses = answer.ahead.any((one) => one.profile != null);
     _tell();

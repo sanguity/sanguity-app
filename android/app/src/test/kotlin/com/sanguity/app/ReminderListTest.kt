@@ -146,6 +146,18 @@ class ReminderListTest {
     }
 
     @Test
+    fun `zone and clock put right at once - what showed by the wrong ones is shown again`() {
+        // In London, with New York's zone and the clock 5 hours ahead
+        val noon = one("noon in York", twelfth + 17 * hour)
+        val (first, shown) = shows(Kept(listOf(noon), york), twelfth + 17 * hour)
+        assertEquals(listOf("noon in York"), first)
+        val now = twelfth + 12 * hour + 60_000
+        val woken = shown.copy(all = ReminderList.byClock(shown.all, now)) // the receiver first, as on a phone
+        val next = ReminderList.next(woken, answer(london, one("noon in London", twelfth + 12 * hour)), now)
+        assertEquals(listOf("noon in London"), shows(next, now).first)
+    }
+
+    @Test
     fun `what came is known for two days, through every answer of the same records, and forgotten with them`() {
         val came = shows(Kept(listOf(one("a", twelfth)), london), twelfth).second.without("a")
         fun known(now: Long) = ReminderList.next(came, answer(london), now).brought.map { it.clock }
