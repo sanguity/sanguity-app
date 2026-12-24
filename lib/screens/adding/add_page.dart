@@ -158,7 +158,6 @@ class _AddPageState extends State<AddPage> {
         Heading(it.headline ?? 'Added'),
         Text("In $who's records now. To take them out again: More, then Added files."),
         if (it.later case final later?) Text(later, style: Theme.of(context).textTheme.bodySmall),
-        NotesOf(it),
         if (_one.asksBackup)
           Group(
             child: Column(
@@ -171,6 +170,7 @@ class _AddPageState extends State<AddPage> {
               ],
             ),
           ),
+        NotesOf(it),
       ],
       foot: [
         if (_one.hasLabs) FilledButton(onPressed: () => _close(widget.seeLabs), child: const Text("See what's new")),

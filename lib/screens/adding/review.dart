@@ -158,7 +158,11 @@ class _GroupCard extends StatelessWidget {
             ),
           ),
           if (isOpen) ...[
-            for (final row in group.rows) ...[_Row(row), const Divider(indent: Look.edge, endIndent: Look.edge)],
+            for (final (index, row) in group.rows.indexed) ...[
+              _Row(row),
+              if (group.more > 0 || index < group.rows.length - 1)
+                const Divider(indent: Look.edge, endIndent: Look.edge),
+            ],
             if (group.more > 0)
               Padding(
                 padding: const EdgeInsets.fromLTRB(Look.edge, 12, Look.edge, 0),

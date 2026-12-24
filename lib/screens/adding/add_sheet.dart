@@ -17,7 +17,7 @@ class AddButton extends StatelessWidget {
   Widget build(BuildContext context) => IconButton.filled(
     onPressed: () => unawaited(AddingAround.of(context).add()),
     tooltip: 'Add records',
-    icon: const LucideIcon(Lucide.plus),
+    icon: LucideIcon(Lucide.plus, color: Look.of(context).onFill),
     style: IconButton.styleFrom(
       minimumSize: const Size.square(48),
       shape: const RoundedRectangleBorder(borderRadius: Look.corner),

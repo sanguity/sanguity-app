@@ -173,7 +173,7 @@ class _AddedPageState extends State<_AddedPage> {
           mainAxisSize: MainAxisSize.min,
           spacing: 8,
           children: [
-            Text("All that this brought goes from ${who.name}'s records. You can add the file again."),
+            Text("What this brought goes from ${who.name}'s records. You can add the file again."),
             if (_it.note case final note?) Text(note),
           ],
         ),
