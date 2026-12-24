@@ -236,6 +236,13 @@ moments_open() {
 }
 moments_gone() { ! kill -0 "$moment_pid" 2>/dev/null; }
 moments_said() { LC_ALL=C grep -a 'flutter: ' "$log"; }
+moments_reader() {
+  moments_go_on
+  until_so 60 "the file to be taken in" test -e "$moments_at/moments/reading"
+  sleep 0.5
+  rm "$moments_at/moments/reading"
+  echo "The reader is a thread of the app on an iPhone, so nobody can see from outside how far it is after half a second"
+}
 moments_go_on() { rm "$moments_at/moments/hold"; }
 left() { df -k "$disk" | awk 'END {print $4}'; }
 moments_room() {
@@ -249,7 +256,7 @@ moments_room() {
   done
   now=$(left)
   echo "Room left: $now KB"
-  [ "$now" -le $((want * 1024 + 4096)) ] || fail "the disk won't be filled: $now KB are left"
+  [ "$now" -le $((want * 1024 + 1024)) ] || fail "the disk won't be filled: $now KB are left"
 }
 all_moments
 xcrun simctl terminate "$phone" $app 2>/dev/null || true

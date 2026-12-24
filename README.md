@@ -197,6 +197,8 @@ bash scripts/test_android_backup.sh build/app/outputs/flutter-apk/app-x86_64-rel
 bash scripts/test_android_reminders.sh build/app/outputs/flutter-apk/app-x86_64-release.apk   # the same, and restarts it
 bash scripts/test_android_reader.sh build/app/outputs/flutter-apk/app-x86_64-release.apk   # or an app bundle
 bash scripts/test_android_pages.sh build/app/outputs/flutter-apk/app-x86_64-release.apk    # an emulator with 16 KB pages
+bash scripts/build_last.sh build/last.apk
+bash scripts/test_android_update.sh build/last.apk build/app/outputs/flutter-apk/app-x86_64-release.apk   # from the last version to this one
 bash scripts/test_android_moments.sh                                                       # fills the phone, too
 bash scripts/test_iphone.sh                                                                # on a Mac
 ```
@@ -217,7 +219,7 @@ and its words are read. Each time the records have to be whole or as before, wit
 
 How long a phone takes over far bigger files than those, and how much memory, is measured by hand, on Android:
 `gh workflow run check.yml --ref <branch> -f api-level=35 -f only='how long the biggest files take'`. The files are made there
-(`scripts/big_samples.py`), up to an Apple Health export of 2 GB, beyond what the app takes.
+(`scripts/big_samples.py`), up to an Apple Health export of 1000 MB.
 
 `test_android_reader.sh` tries the wall around the reader, from inside it, in the release app: its check is a package of its
 own that Android runs inside the app (`scripts/reader_check/`), and the jobs it asks for are put only in the copy it
@@ -235,6 +237,11 @@ with Android's save sheet open, takes the phone to another time zone, puts the c
 the app without opening it. On the iPhone only the phone's own side is tried, in `phone_test.dart`: that a reminder comes at
 its moment, or in another time zone where that's over, and that it's taken away. Tapping one there, and the question for
 leave, are for people.
+
+`test_android_update.sh` gives the last version people had (`scripts/last_build.txt`) records, a schedule, a password and a backup,
+puts this version over it and looks for all of it; then the older one over this one, which Android refuses, a month in which
+nobody opens the app, and backups of a later version in the older app. GitHub runs only that with
+`-f only='from one version to the next'`.
 
 On the iPhone nothing can tap the system's own screens, so two parts of the app are replaced there, in the tests' code only:
 the file sheets by a copy to and from the app's folder, and the lock's prompt by a yes. (`timeline_test.dart`,

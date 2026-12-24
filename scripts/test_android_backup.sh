@@ -343,15 +343,42 @@ until_so 30 "\"sanguity: ready\"" more_readies_than "$opened"
 to_backups
 until_so 30 "the day of the backup it came from, $today" mentions "\"Backup: saved on $day\""
 until_so 30 "the page to say that new backups open only with the password" says "$only_with"
-press '"Show my password"'
-type_pin
-until_so 30 "the password that opened the backup" says "$password"
-adb shell input keyevent KEYCODE_HOME
-until_so 30 "the app to go behind" behind
-sleep 1
-tap_icon
+# A quick trip to the start screen, and the app switcher opened from the app itself, which shows the app as it is: Android
+# hides the app in neither, or not in time. What the switcher shows then has to be what it shows of the page about backups
+switcher() {   # switcher <file>: the screen's bare pixels
+  adb shell input keyevent KEYCODE_APP_SWITCH
+  sleep 3
+  adb exec-out screencap > "$1"
+  tap_icon
+}
+seen=$(mktemp -d)
+switcher "$seen/page"
 on_backups
-lacks "$screen" -iE "$secret" || fail "the password is still there after leaving it"
+for way in home switcher; do
+  press '"Show my password"'
+  type_pin
+  until_so 30 "the password that opened the backup" says "$password"
+  if [ $way = home ]; then
+    adb shell input keyevent KEYCODE_HOME
+    until_so 30 "the app to go behind" behind
+    tap_icon
+  else
+    switcher "$seen/password"
+  fi
+  on_backups
+  lacks "$screen" -iE "$secret" || fail "the password is still there after leaving it ($way)"
+done
+python3 -I - "$seen/page" "$seen/password" <<'PY' || fail "the app switcher shows another page than the one about backups, once the password was shown"
+import struct, sys
+one, two = (open(path, "rb").read() for path in sys.argv[1:])
+wide, high = struct.unpack("<II", one[:8])
+start = len(one) - wide * high * 4 + wide * 4 * (high // 20)   # below the clock
+assert len(one) == len(two) and start > 0
+other = sum(one[i:i + 4] != two[i:i + 4] for i in range(start, len(one), 4)) / (wide * high)
+print(f"The app switcher over the page about backups, and where the password was shown: {other:.2%} differs")
+sys.exit(other > 0.01)
+PY
+rm -r "$seen"
 private=
 
 step "Without a screen lock"

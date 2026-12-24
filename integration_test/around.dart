@@ -164,13 +164,30 @@ extension OnThePhone on WidgetTester {
     }
   }
 
+  /// Waits until there's exactly one of it: while one page slides over another, which takes an iPhone longer, both are there.
+  Future<void> alone(Finder it) async {
+    await shown(it);
+    final waited = Stopwatch()..start();
+    while (it.evaluate().length != 1) {
+      if (waited.elapsed.inSeconds >= 60) {
+        fail(
+          '${it.evaluate().length} on the screen after 60 s: ${it.describeMatch(Plurality.many)}'.replaceAll(
+            password,
+            '(the password)',
+          ),
+        );
+      }
+      await pump(const Duration(milliseconds: 100));
+    }
+  }
+
   /// Taps it once it takes a tap and has stayed in its place for a second: a page that scrolls by itself, as it does when the
   /// keyboard comes to a field just typed in, takes none, and may put it off the screen again.
   Future<void> tapOn(String text) => tapOnIt(find.text(text));
 
   Future<void> tapOnIt(Finder it) async {
     final waited = Stopwatch()..start();
-    await shown(it);
+    await alone(it);
     await ensureVisible(it);
     Offset? was;
     for (var still = 0; still < 10;) {
@@ -192,7 +209,7 @@ extension OnThePhone on WidgetTester {
   /// didn't have what was typed; its own keyboard is the likely cause, but nobody has shown that. So each repeat is said, as
   /// it could also be the app's fault, but never what was typed.
   Future<void> typeIn(Finder field, String text) async {
-    await shown(field);
+    await alone(field);
     bool has() =>
         state<EditableTextState>(find.descendant(of: field, matching: find.byType(EditableText)))
             .textEditingValue
