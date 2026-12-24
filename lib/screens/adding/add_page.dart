@@ -303,27 +303,36 @@ class WithFoot extends StatelessWidget {
             ),
           ),
         ),
-        if (foot.isNotEmpty)
-          DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: Look.of(context).ring)),
-            ),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: space.maxHeight / 2),
-              child: SingleChildScrollView(
-                primary: false,
-                padding: const EdgeInsets.fromLTRB(Look.edge, 12, Look.edge, 12),
-                child: Center(
-                  heightFactor: 1,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: Look.widest),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: foot),
-                  ),
-                ),
-              ),
-            ),
-          ),
+        if (foot.isNotEmpty) Foot(most: space.maxHeight / 2, children: foot),
       ],
+    ),
+  );
+}
+
+/// Buttons at the bottom of a page, [most] high at most: more are scrolled.
+class Foot extends StatelessWidget {
+  const Foot({super.key, required this.most, required this.children});
+  final double most;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      border: Border(top: BorderSide(color: Look.of(context).ring)),
+    ),
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: most),
+      child: SingleChildScrollView(
+        primary: false,
+        padding: const EdgeInsets.fromLTRB(Look.edge, 12, Look.edge, 12),
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: Look.widest),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: children),
+          ),
+        ),
+      ),
     ),
   );
 }

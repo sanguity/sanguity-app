@@ -1,16 +1,20 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show setEquals;
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide LockState;
 
 import '../../adding.dart';
 import '../../intake.dart';
 import '../../last_profile.dart';
+import '../../lock/lock.dart';
 import '../../look.dart';
 import '../../meds.dart' show Meds;
 import '../../opening.dart' show Profile;
-import '../../phone/phone.dart' show stillCopyingSaid;
+import '../../phone/page_camera.dart';
+import '../../phone/phone.dart' show Phone, stillCopyingSaid;
+import '../../scanning.dart';
 import '../frame.dart';
+import '../pages_screen.dart';
 import 'add_page.dart';
 import 'add_sheet.dart';
 import 'whose.dart';
@@ -26,6 +30,13 @@ class AddingAround extends StatefulWidget {
     required this.last,
     required this.profiles,
     required this.addProfile,
+    required this.scanning,
+    required this.startScan,
+    required this.openDocument,
+    required this.phone,
+    required this.camera,
+    required this.lock,
+    required this.now,
     required this.child,
   });
   final Intake intake;
@@ -36,6 +47,18 @@ class AddingAround extends StatefulWidget {
 
   /// As Opening's.
   final Future<Profile?> Function(String name, {required String once}) addProfile;
+
+  final Scanning scanning;
+  final Scan Function(Profile profile) startScan;
+
+  /// Opens a document over the tabs, if they're that person's.
+  final void Function(Profile profile, String id, String title) openDocument;
+  final Phone phone;
+  final PageCamera Function() camera;
+  final Lock lock;
+
+  /// The phone's clock.
+  final DateTime Function() now;
 
   /// The frame.
   final Widget child;
@@ -96,6 +119,8 @@ class AddingAroundState extends State<AddingAround> {
     if (widget.pages.typed.value) return; // they're writing: once that's done with
     if (_intake.cutShort case final it?) {
       next = () => _sayCutShort(it);
+    } else if (widget.scanning.lost case final said?) {
+      next = () => _say(said).then((_) => widget.scanning.saidLost());
     } else {
       switch (_intake.adding.offered) {
         case final NotCopied it:
@@ -244,14 +269,48 @@ class AddingAroundState extends State<AddingAround> {
   /// "+"
   Future<void> add() async {
     final profile = _shown;
-    final what = await showModalBottomSheet<bool>(
+    final what = await showModalBottomSheet<ToAddNow>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
       builder: (_) => AddSheet(profile),
     );
-    if (what == true && mounted) pick(profile);
+    if (!mounted) return;
+    switch (what) {
+      case ToAddNow.file:
+        pick(profile);
+      case ToAddNow.scan:
+        _scan(profile);
+      case null:
+    }
+  }
+
+  /// The page of a new scan. The pages that aren't saved go with it.
+  void _scan(Profile profile) {
+    final scan = widget.startScan(profile);
+    unawaited(
+      RecordPage.push(
+        context,
+        profile: profile,
+        page: (profile) => PagesScreen(
+          scan,
+          profile: profile,
+          phone: widget.phone,
+          camera: widget.camera,
+          lock: widget.lock,
+          now: widget.now,
+          addFile: () => pick(profile),
+          open: (id, title) {
+            _show(profile);
+            // (another person's tabs are there with the next frame)
+            WidgetsBinding.instance
+              ..addPostFrameCallback((_) => widget.openDocument(profile, id, title))
+              ..ensureVisualUpdate();
+          },
+        ),
+      ).whenComplete(scan.giveUp),
+    );
   }
 
   bool _fromPage = false; // what's picked was asked for on a page: its own then opens wherever that one was

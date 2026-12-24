@@ -18,13 +18,16 @@ import 'lock/lock_screen.dart';
 import 'look.dart';
 import 'more.dart';
 import 'opening.dart';
+import 'phone/page_camera.dart';
 import 'phone/phone.dart';
 import 'reminders.dart';
+import 'scanning.dart';
 import 'screens/about_screen.dart';
 import 'screens/adding/add_sheet.dart';
 import 'screens/adding/added_files.dart';
 import 'screens/adding/adding_around.dart';
 import 'screens/adding/lines.dart';
+import 'screens/adding/page_photo.dart' show forgetPhotos;
 import 'screens/backup_screen.dart';
 import 'screens/couldnt_open_screen.dart';
 import 'screens/doses_around.dart';
@@ -98,6 +101,7 @@ class SanguityApp extends StatefulWidget {
     this.reminders = const RealReminderPhone(),
     this.now = DateTime.now,
     this.mostToAdd = 2 << 30,
+    this.camera = RealPageCamera.new,
   });
 
   /// Called once, and again for each new try; the engine is closed first, and with the app's screen.
@@ -120,6 +124,9 @@ class SanguityApp extends StatefulWidget {
 
   /// What shows the reminders.
   final ReminderPhone reminders;
+
+  /// What the app's own page for scanning takes its photos with, a new one each time.
+  final PageCamera Function() camera;
 
   /// The phone's clock.
   final DateTime Function() now;
@@ -146,6 +153,8 @@ class _SanguityAppState extends State<SanguityApp> {
   late final Reminders _reminders;
   late final Changes _changes;
   late final Intake _intake;
+  late final Scanning _scanning;
+  final _around = <int, GlobalKey<RecordsAroundState>>{}; // each person's own, so that nothing of one is another's
   final _place = Place();
   final _pages = OpenPages();
   final _told = <int, ToldList>{}; // by person
@@ -168,6 +177,7 @@ class _SanguityAppState extends State<SanguityApp> {
     _reminders = Reminders(widget.reminders);
     // (a record put right can end a medication, and an import or its undo brings or takes some)
     _changes = Changes(widget.now)..addListener(_reminders.changed);
+    _scanning = Scanning(widget.phone, _changes, folder: widget.folder, cache: widget.cache)..begin();
     _intake = Intake(
       _adding,
       _opening,
@@ -191,7 +201,14 @@ class _SanguityAppState extends State<SanguityApp> {
   void _locks() {
     final isOpen = widget.lock.state == LockState.open;
     // (an engine that failed keeps none)
-    if (_wasOpen && !isOpen) unawaited(_opening.engine?.forget().catchError((_) {}));
+    if (_wasOpen && !isOpen) {
+      unawaited(_opening.engine?.forget().catchError((_) {}));
+      forgetPhotos();
+    }
+    // (the phone hides it itself as the app leaves the screen, and only this shows it again)
+    if (widget.phone.scansItself && _wasOpen != isOpen) {
+      unawaited(widget.phone.hideScan(hidden: !isOpen).catchError((_) {}));
+    }
     _wasOpen = isOpen;
   }
 
@@ -301,21 +318,30 @@ class _SanguityAppState extends State<SanguityApp> {
     _intake.forget();
   }
 
-  void _sayLost() => unawaited(
-    showDialog<void>(
-      context: _pages.navigator!.context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: const Text("What you typed wasn't saved"),
-        content: const Text('The page you typed it on had to close. If you still need it, type it again.'),
-        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+  void _sayLost() {
+    final (what, how) = _scanning.hasPages
+        ? ("The pages you scanned weren't saved", 'Their page had to close. If you still need them, scan them again.')
+        : (
+            "What you typed wasn't saved",
+            'The page you typed it on had to close. If you still need it, type it again.',
+          );
+    unawaited(
+      showDialog<void>(
+        context: _pages.navigator!.context,
+        builder: (context) => AlertDialog(
+          scrollable: true,
+          title: Text(what),
+          content: Text(how),
+          actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   @override
   void dispose() {
     _intake.dispose();
+    _scanning.dispose();
     widget.lock
       ..removeListener(_locks)
       ..removeListener(_openTapped);
@@ -381,6 +407,16 @@ class _SanguityAppState extends State<SanguityApp> {
         last: _last,
         profiles: profiles,
         addProfile: _opening.addProfile,
+        scanning: _scanning,
+        startScan: (profile) => _scanning.start(_opening.engine!, profile),
+        openDocument: (profile, id, title) {
+          final its = _around[profile.person], at = its?.currentContext;
+          if (at != null) its!.currentState!.openDocument(at, id: id, title: title);
+        },
+        phone: widget.phone,
+        camera: widget.camera,
+        lock: widget.lock,
+        now: widget.now,
         child: Builder(
           builder: (context) => Frame(
             place: _place,
@@ -389,6 +425,7 @@ class _SanguityAppState extends State<SanguityApp> {
             actions: [SearchButton(_place), const AddButton()],
             addPerson: () => unawaited(AddingAround.of(context).addPerson()),
             around: (profile, tabs) => RecordsAround(
+              key: _around.putIfAbsent(profile.person, GlobalKey.new),
               engine: _opening.engine!,
               profile: profile,
               place: _place,

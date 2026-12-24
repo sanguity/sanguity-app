@@ -25,7 +25,10 @@ class AddButton extends StatelessWidget {
   );
 }
 
-/// The ways to add something. It ends with true for a file.
+/// What can be added.
+enum ToAddNow { file, scan }
+
+/// The ways to add something. It ends with the one that's tapped.
 class AddSheet extends StatelessWidget {
   const AddSheet(this.profile, {super.key});
   final Profile profile;
@@ -38,7 +41,13 @@ class AddSheet extends StatelessWidget {
         leading: const IconBox(LucideIcon(Lucide.fileUp)),
         title: const Text('A file'),
         subtitle: const Text('A hospital export, a lab PDF, Apple Health, a spreadsheet'),
-        onTap: () => Navigator.pop(context, true),
+        onTap: () => Navigator.pop(context, ToAddNow.file),
+      ),
+      ListTile(
+        leading: const IconBox(LucideIcon(Lucide.scanLine)),
+        title: const Text('Scan a page'),
+        subtitle: const Text('Take pictures of a paper'),
+        onTap: () => Navigator.pop(context, ToAddNow.scan),
       ),
     ],
   );

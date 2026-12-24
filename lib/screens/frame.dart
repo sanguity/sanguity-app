@@ -335,9 +335,10 @@ class RecordPage extends StatelessWidget {
     BuildContext context, {
     required Profile profile,
     required Widget Function(Profile profile) page,
+    RecordsHere? around,
   }) {
     // A route isn't below the page it's opened from, so what that page has around it is handed on
-    final here = RecordsScope.maybeOf(context);
+    final here = around ?? RecordsScope.maybeOf(context);
     return Navigator.of(context)
         .push(_RecordRoute(profile, here == null ? page : (profile) => RecordsScope(here, child: page(profile))));
   }
@@ -388,7 +389,9 @@ class OpenPages extends NavigatorObserver {
   /// and a tap beside a dialog ask before the route closes; and if the app has to close it, it says that something is lost.
   ///
   /// Navigator.pop doesn't ask. It's for a form that has saved; a button that only leaves takes Navigator.maybePop.
-  static void holdsUnsaved(BuildContext context, Object field, bool it) {
+  ///
+  /// [asks] is for what isn't written, in other words than a form's: whether to leave. The route's last one holds.
+  static void holdsUnsaved(BuildContext context, Object field, bool it, {Future<bool> Function()? asks}) {
     final route = ModalRoute.of(context);
     final pages = Navigator.maybeOf(context)?.widget.observers.whereType<OpenPages>().firstOrNull;
     if (route == null || pages == null || !pages._open.contains(route)) {
@@ -399,7 +402,9 @@ class OpenPages extends NavigatorObserver {
       route is! ModalBottomSheetRoute || !route.enableDrag && route.showDragHandle != true,
       "A drag closes this sheet without asking: with a field it needs enableDrag: false, and no handle",
     );
-    pages._unsaved.putIfAbsent(route, () => _Unsaved(() => pages._ask(route), route)).holds(field, it);
+    pages._unsaved.putIfAbsent(route, () => _Unsaved(() => pages._ask(route), route))
+      ..asks = asks
+      ..holds(field, it);
     pages._tellTyped();
   }
 
@@ -438,19 +443,23 @@ class OpenPages extends NavigatorObserver {
   }
 
   Future<void> _ask(Route<dynamic> route) async {
-    final leaves = await showDialog<bool>(
-      context: navigator!.context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: const Text('Leave without saving?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Leave')),
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep writing')),
-        ],
-      ),
-    );
-    if (leaves == true && route.isCurrent) navigator!.pop();
+    final leaves = await (_unsaved[route]?.asks ?? _asksToLeave)();
+    if (leaves && route.isCurrent) navigator!.pop();
   }
+
+  Future<bool> _asksToLeave() async =>
+      await showDialog<bool>(
+        context: navigator!.context,
+        builder: (context) => AlertDialog(
+          scrollable: true,
+          title: const Text('Leave without saving?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Leave')),
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep writing')),
+          ],
+        ),
+      ) ??
+      false;
 
   /// Whether leaving what's on top has to be asked first, where an iPhone's swipe would leave it.
   bool get _swipeAsks => _open.lastOrNull is PageRoute && (_unsaved[_open.last]?.any ?? false);
@@ -529,6 +538,7 @@ class _Unsaved implements PopEntry<Object?> {
     route.registerPopEntry(this);
   }
   final VoidCallback _ask;
+  Future<bool> Function()? asks;
   final _fields = <Object>{};
 
   bool get any => _fields.isNotEmpty;
