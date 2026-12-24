@@ -18,14 +18,23 @@ class Named extends StatelessWidget {
 
 /// A page's parts below each other, scrolled if they don't fit.
 class PageBody extends StatelessWidget {
-  const PageBody({super.key, this.partsKey, required this.children});
+  const PageBody({super.key, this.partsKey, this.refresh, required this.children});
 
   /// Of all the parts together.
   final Key? partsKey;
+
+  /// What a pull down does.
+  final Future<void> Function()? refresh;
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
+  Widget build(BuildContext context) => switch (refresh) {
+    final refresh? => RefreshIndicator(onRefresh: refresh, child: _parts(const AlwaysScrollableScrollPhysics())),
+    null => _parts(null),
+  };
+
+  Widget _parts(ScrollPhysics? physics) => SingleChildScrollView(
+    physics: physics,
     padding: const EdgeInsets.fromLTRB(Look.edge, 8, Look.edge, 24),
     child: Center(
       child: ConstrainedBox(
@@ -45,14 +54,22 @@ class PageBody extends StatelessWidget {
 /// place. Anything in it that scrolls by itself, such as a sideways row, needs a PageStorageKey of its own for that:
 /// those without one all share one place, which isn't the page's.
 class TabBody extends StatelessWidget {
-  const TabBody(this.name, {super.key, required this.children});
+  const TabBody(this.name, {super.key, this.refresh, required this.children});
   final String name;
+
+  /// What a pull down does.
+  final Future<void> Function()? refresh;
   final List<Widget> children;
 
   @override
   Widget build(BuildContext context) => Named(
     name,
-    child: PageBody(key: PageStorageKey(name), partsKey: const PageStorageKey('parts'), children: children),
+    child: PageBody(
+      key: PageStorageKey(name),
+      partsKey: const PageStorageKey('parts'),
+      refresh: refresh,
+      children: children,
+    ),
   );
 }
 

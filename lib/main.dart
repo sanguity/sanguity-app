@@ -16,12 +16,13 @@ import 'opening.dart';
 import 'phone/phone.dart';
 import 'screens/backup_screen.dart';
 import 'screens/couldnt_open_screen.dart';
+import 'screens/doses_around.dart';
 import 'screens/frame.dart';
-import 'screens/home_screen.dart';
 import 'screens/labs/labs_screen.dart';
 import 'screens/meds/meds_screen.dart';
 import 'screens/more_screen.dart';
 import 'screens/no_key_screen.dart';
+import 'screens/overview_screen.dart';
 import 'screens/page.dart';
 import 'screens/records_around.dart';
 import 'screens/restore_screen.dart';
@@ -126,7 +127,7 @@ class _SanguityAppState extends State<SanguityApp> {
     _opening.addListener(_closePages);
     _changes = Changes(widget.now); // after the opening: as the app comes back, that hands the time zone over first
     _opening
-      ..onZone = _changes.told
+      ..onZone = _changes.zoned
       ..begin();
   }
 
@@ -223,16 +224,20 @@ class _SanguityAppState extends State<SanguityApp> {
           place: _place,
           lock: widget.lock,
           changes: _changes,
-          child: tabs,
+          child: DosesAround(engine: _opening.engine!, profile: profile, told: _toldOf(profile), child: tabs),
         ),
         screen: (tab, profile) => switch (tab) {
-          FrameTab.overview => HomeScreen(name: profile.name, lock: widget.lock, kept: kept, backup: backup),
-          FrameTab.meds => MedsScreen(
+          FrameTab.overview => OverviewScreen(
             engine: _opening.engine!,
             profile: profile,
+            place: _place,
+            lock: widget.lock,
             changes: _changes,
-            told: _told.putIfAbsent(profile.person, ToldList.new),
+            phone: widget.phone,
+            told: _toldOf(profile),
+            kept: kept,
           ),
+          FrameTab.meds => MedsScreen(profile: profile, changes: _changes, told: _toldOf(profile)),
           FrameTab.labs => LabsScreen(
             engine: _opening.engine!,
             profile: profile,
@@ -254,6 +259,8 @@ class _SanguityAppState extends State<SanguityApp> {
       useBackup: takesBackup ? () => _useBackup(context, instead: true) : null,
     ),
   };
+
+  ToldList _toldOf(Profile profile) => _told.putIfAbsent(profile.person, ToldList.new);
 
   /// The app's copy of the backup picked.
   String get _copy => '${widget.folder}/sanguity/tmp/incoming.sanguity';

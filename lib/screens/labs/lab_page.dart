@@ -40,6 +40,23 @@ class LabPage extends StatefulWidget {
   final Changes changes;
   final Phone phone;
 
+  /// Over a tab. Ends once it's closed.
+  static Future<void> open(
+    BuildContext context, {
+    required Profile profile,
+    required String name,
+    required String labKey,
+    required Labs labs,
+    required Lock lock,
+    required Changes changes,
+    required Phone phone,
+  }) => RecordPage.push(
+    context,
+    profile: profile,
+    page: (profile) =>
+        LabPage(profile: profile, name: name, labKey: labKey, labs: labs, lock: lock, changes: changes, phone: phone),
+  );
+
   @override
   State<LabPage> createState() => _LabPageState();
 }

@@ -14,7 +14,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sanguity_app/backup.dart';
 import 'package:sanguity_app/phone/phone.dart';
-import 'package:sanguity_app/screens/home_screen.dart';
+import 'package:sanguity_app/screens/overview_screen.dart';
 
 import 'around.dart';
 
@@ -27,8 +27,9 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   const phone = RealPhone();
 
-  /// Home, where backups have no password, and one was saved.
+  /// Backups have no password, and one was saved. From the Overview.
   Future<void> noPassword(WidgetTester tester) async {
+    await tester.toBackups();
     await tester.shown(find.textContaining('Backup: saved on '));
     expect(find.text(anyoneSaid), findsOneWidget);
     expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value, isFalse);

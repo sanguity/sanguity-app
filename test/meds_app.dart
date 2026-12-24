@@ -42,7 +42,13 @@ Future<void> openMeds(
       now: now ?? DateTime.now,
     ),
   );
-  await tester.pumpAndSettle();
+  if (meds.holds == null) {
+    await tester.pumpAndSettle();
+  } else {
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 50)); // the Overview waits
+    }
+  }
   await tester.tap(find.text('Meds'));
   settles ? await tester.pumpAndSettle() : await tester.pump(const Duration(milliseconds: 300));
 }

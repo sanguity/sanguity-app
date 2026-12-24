@@ -4,8 +4,11 @@ import 'dart:io';
 
 import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
 
-/// What the engine answered, by name (scripts/make_med_answers.py).
-final recorded = (jsonDecode(File('testdata/medications.json').readAsStringSync()) as Map).cast<String, Map>();
+/// What the engine answered, by name (scripts/make_med_answers.py and make_overview_answers.py).
+final recorded = {
+  for (final file in ['medications', 'overview'])
+    ...(jsonDecode(File('testdata/$file.json').readAsStringSync()) as Map).cast<String, Map>(),
+};
 
 /// One of those, whole.
 Map<String, Object?> answered(String name) => (recorded[name]!['answer'] as Map).cast<String, Object?>();
@@ -13,8 +16,8 @@ Map<String, Object?> answered(String name) => (recorded[name]!['answer'] as Map)
 /// What's asked of the engine's Medications.
 typedef Ask = ({String profile, String what, Object? body, Object? once});
 
-/// The engine's Medications, played with what it answered once. What's read is as [shows] has it; what's changed is answered
-/// by [next], in turn.
+/// The engine's Medications and Overview, played with what it answered once. What's read is as [shows] has it; what's changed
+/// is answered by [next], in turn, but for what was seen of the news.
 class FakeMeds {
   FakeMeds(Map<String, String> shows) : shows = {...shows};
 
@@ -38,11 +41,22 @@ class FakeMeds {
   /// The same, of what's to be changed.
   Completer<void>? holdsChanges;
   final asked = <Ask>[];
+  int times(String what) => asked.where((ask) => ask.what == what).length;
+
+  /// The imports said to be seen, each with whose they are, as "1: 3".
+  List<String> get seen => [
+    for (final ask in asked)
+      if (ask.what == seenNews) '${ask.profile}: ${(ask.body as Map)['import']}',
+  ];
+  static const seenNews = 'PUT seen';
+
+  /// What comes of saying so, where it's an error.
+  bool seenFails = false;
 
   /// What was asked to be changed.
   List<Ask> get changes => [
     for (final ask in asked)
-      if (!ask.what.startsWith('GET ')) ask,
+      if (!ask.what.startsWith('GET ') && ask.what != seenNews) ask,
   ];
 
   /// The medication, its page and its schedule, by the names of a book of answers.
@@ -57,6 +71,10 @@ class FakeMeds {
     final query = head['query'] as String;
     final what = '${head['method']} ${rest.join('/')}${query.isEmpty ? '' : '?${Uri.decodeQueryComponent(query)}'}';
     asked.add((profile: profile, what: what, body: body, once: head['once']));
+    if (what == seenNews) {
+      await holdsChanges?.future;
+      return seenFails ? (500, {'detail': brokeSaid}) : (200, const <String, Object?>{});
+    }
     Object name;
     if (what.startsWith('GET ')) {
       name = shows['$profile $what'] ?? shows[what] ?? lost; // as it is when it's asked, however late it comes

@@ -1,4 +1,5 @@
-/// Today's doses as a person logs them, on one person's Medications.
+/// Today's doses as a person logs them: one for the person's Overview and Medications together, so that one ticked on either
+/// is ticked on the other, and every rule here holds for both.
 ///
 ///   - Nothing looks logged before the engine says that it is: until then the row says "Saving…".
 ///   - One tap logs one dose. It has a mark of its own, which goes with it if it has to be sent again, and says which doses the
@@ -67,6 +68,22 @@ class Doses extends ChangeNotifier {
   MedList? get list => _list;
   MedList? _list;
 
+  /// Today as the Overview has it; null: not there.
+  TodayInShort? get short => _short;
+  TodayInShort? _short;
+
+  /// Those that show doses, to ask anew once all that was sent is answered: what's left of a supply goes by them, and an
+  /// answer can have got lost.
+  final shownBy = <VoidCallback>{};
+
+  Meds get meds => _meds;
+
+  /// The row as it is now, on either tab, of the day last heard of.
+  TodaysDose? _row(String id) => [
+    for (final today in [_short?.today, _list?.today])
+      if (today != null && today.day == _told.day) ?today.row(id),
+  ].firstOrNull;
+
   /// Why there's nothing to show.
   String? get broken => _broken;
   String? _broken;
@@ -110,8 +127,14 @@ class Doses extends ChangeNotifier {
           _again = _onTheirWay == 0; // else it's asked for once those are answered
           continue;
         }
-        final was = _list;
-        if (now != null && (_broken != null || was != null && !was.today.same(now.today))) _held.hold(_all);
+        final was = _list, shortWas = _short;
+        if (now != null) _short = _short?.asOf(now.today);
+        if (now != null &&
+            (_broken != null ||
+                was != null && !was.today.same(now.today) ||
+                shortWas != null && !shortWas.today.same(_short!.today))) {
+          _held.hold(_all);
+        }
         _broken = failure?.said;
         _list = now;
         if (now != null) {
@@ -122,6 +145,37 @@ class Doses extends ChangeNotifier {
       } while (_again);
     } finally {
       _asking = false;
+    }
+  }
+
+  /// What the Overview has just been told of them; null: it shows none. [moved]: whether its rows may be elsewhere now.
+  void putShort(TodayInShort? short, {required bool moved}) {
+    if (_disposed) return;
+    final were = [_short?.today, if (short?.isWhole ?? false) _list?.today].nonNulls;
+    if (moved || short != null && were.any((it) => !it.same(short.today))) _held.hold(_all);
+    _short = short;
+    if (short != null) {
+      _told.day = short.today.day;
+      if (short.isWhole) _list = _list?.copyWith(today: short.today);
+      _forget(short.today, isWhole: short.isWhole);
+    }
+    notifyListeners();
+  }
+
+  /// What [ask] comes to, asked for again where a dose was logged or taken back meanwhile: it can be from before that.
+  Future<T> settled<T>(Future<T> Function() ask) async {
+    while (true) {
+      while (_onTheirWay > 0) {
+        await _last;
+      }
+      final before = _changes;
+      bool counts() => _disposed || _changes == before && _onTheirWay == 0;
+      try {
+        final now = await ask();
+        if (counts()) return now;
+      } catch (_) {
+        if (counts()) rethrow;
+      }
     }
   }
 
@@ -187,7 +241,7 @@ class Doses extends ChangeNotifier {
   /// there. Then nothing is done, and they're told.
   bool isGone(TodaysDose row, {bool undoes = false}) {
     if (_disposed) return true;
-    if (row.isLoggedAs(_list?.today.row(row.id))) return false;
+    if (row.isLoggedAs(_row(row.id))) return false;
     _told.failed(undoes ? "Nothing was taken back. The day's list has changed." : nothingLogged, row.med);
     return true;
   }
@@ -223,7 +277,10 @@ class Doses extends ChangeNotifier {
       }
       _held.hold(row);
       notifyListeners();
-      if (_onTheirWay == 0) unawaited(ask()); // what's left of a supply goes by the doses; and a lost answer
+      if (_onTheirWay > 0) return;
+      for (final ask in [...shownBy]) {
+        ask();
+      }
     });
   }
 
@@ -246,23 +303,26 @@ class Doses extends ChangeNotifier {
   void _take(Today today) {
     if (_disposed) return;
     _told.day = today.day;
-    if (_list case final list?) _list = list.copyWith(today: today);
+    _list = _list?.copyWith(today: today);
+    _short = _short?.asOf(today);
     _unsay(today);
   }
 
   void _say(TodaysDose dose, String said, {bool failed = false, bool alone = false}) {
-    final row = _disposed ? null : _list?.today.row(dose.id);
+    final row = _disposed ? null : _row(dose.id);
     if (row != null) {
-      _said[dose.id] = (said: said, row: row, day: _list!.today.day, failed: failed, alone: alone);
+      _said[dose.id] = (said: said, row: row, day: _told.day!, failed: failed, alone: alone);
     } else if (failed) {
       _told.failed(said, dose.med);
     }
   }
 
-  void _unsay(Today today) {
+  /// Not [isWhole]: a row that isn't there may be all the same, as it was.
+  void _unsay(Today today, {bool isWhole = true}) {
     final homeless = <_Said>[];
     _said.removeWhere((id, it) {
       final row = today.row(id);
+      if (row == null && !isWhole && it.day == today.day) return false;
       if (row == null && it.failed) homeless.add(it);
       return row == null || !(it.alone ? it.row.isLoggedAs(row) : it.row.isShownAs(row));
     });
@@ -272,11 +332,12 @@ class Doses extends ChangeNotifier {
   }
 
   /// What was said of rows that aren't as they were, and the taps that may have come through.
-  void _forget(Today today) {
-    _unsay(today);
+  void _forget(Today today, {bool isWhole = true}) {
+    _unsay(today, isWhole: isWhole);
     _lost.removeWhere((id, tap) {
       final row = today.row(id);
-      return row == null || !row.seen.every((tap.sent!['seen'] as List).contains);
+      if (row == null) return isWhole;
+      return !row.seen.every((tap.sent!['seen'] as List).contains);
     });
   }
 

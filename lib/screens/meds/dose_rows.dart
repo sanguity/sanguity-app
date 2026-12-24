@@ -13,9 +13,12 @@ import '../page.dart';
 
 /// Today's doses: those with a time, each with a box to tick, and then the medications without one.
 class TodayCard extends StatelessWidget {
-  const TodayCard(this.doses, this.today, {super.key});
+  const TodayCard(this.doses, this.today, {super.key, this.after = const []});
   final Doses doses;
   final Today today;
+
+  /// Under them all.
+  final List<Widget> after;
 
   @override
   Widget build(BuildContext context) => Group(
@@ -37,6 +40,7 @@ class TodayCard extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
             child: Text(said, style: Theme.of(context).textTheme.bodySmall),
           ),
+        ...after,
       ],
     ),
   );

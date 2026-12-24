@@ -34,6 +34,10 @@ Labs (`lib/labs.dart`, `lib/screens/labs/`) shows what the engine says of a pers
 and what a chart has are all the engine's, and no screen works one out. The tests go by the engine's own recorded answers in
 `testdata/labs.json`, which `scripts/make_lab_answers.py` makes.
 
+The Overview (`lib/overview.dart`, `lib/screens/overview_screen.dart`) is what a person sees first, and the engine's as well:
+what's on it, in which order and in which words. A dose ticked there is the same as one ticked on Medications, as both tabs
+share one `lib/doses.dart` (`lib/screens/doses_around.dart`).
+
 It opens with the phone's own lock, and locks again after it was away for a while (`lib/lock/`).
 
 So three things guard the records:
@@ -72,9 +76,9 @@ bash scripts/fetch_engine.sh             # once, and when engine.txt changes
 uv run --no-project --python 3.14 --with-requirements python/requirements.txt python -m unittest discover -s python/tests
 ```
 
-The widget tests of the Timeline and of Medications go by what the engine itself answered (`testdata/timeline.json`,
-`testdata/medications.json`). When `engine.txt` changes, `scripts/make_timeline_answers.py` and `scripts/make_med_answers.py`
-ask it anew; their first lines say how.
+The widget tests of the Overview, the Timeline and Medications go by what the engine itself answered (`testdata/overview.json`,
+`testdata/timeline.json`, `testdata/medications.json`). When `engine.txt` changes, `scripts/make_overview_answers.py`,
+`scripts/make_timeline_answers.py` and `scripts/make_med_answers.py` ask it anew; their first lines say how.
 
 To see the screens without a phone: `PICTURES=<folder> flutter test test/pictures.dart` puts a picture of each in the folder.
 

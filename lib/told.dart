@@ -21,10 +21,12 @@ class ToldList extends ChangeNotifier {
   void Function(Told told)? over;
 
   /// [day] is the one it was said on; [undo] is the dose it says was logged.
-  void add(String said, Med med, {required String? day, int? undo}) {
+  void add(String said, Med med, {required String? day, int? undo}) => _add(Told(said, med, day, undo));
+
+  void _add(Told told) {
     all
-      ..removeWhere((told) => told.said == said && told.med.key == med.key)
-      ..add(news = Told(said, med, day, undo));
+      ..removeWhere((other) => other.said == told.said && other.med.key == told.med.key)
+      ..add(news = told);
     notifyListeners();
     news = null;
   }
@@ -32,7 +34,7 @@ class ToldList extends ChangeNotifier {
   /// Something wasn't done, or maybe not, and where it was asked for isn't there any more to say it. It's kept as any other,
   /// however what shows it at once goes away. [on]: the day it was said on, if that isn't this one.
   void failed(String said, Med med, {String? on}) {
-    add(said, med, day: on ?? day);
+    _add(Told(said, med, on ?? day, null, failed: true));
     over?.call(all.last);
   }
 
@@ -77,10 +79,13 @@ class ToldList extends ChangeNotifier {
 }
 
 class Told {
-  Told(this.said, this.med, this.day, this.undo);
+  Told(this.said, this.med, this.day, this.undo, {this.failed = false});
   final String said;
   final Med med;
   final String? day;
   final int? undo;
+
+  /// Whether it's of something that wasn't done, or maybe not.
+  final bool failed;
   bool undoing = false;
 }

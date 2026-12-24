@@ -242,7 +242,7 @@ class _Whose extends StatelessWidget {
         Flexible(
           child: Text(
             profile.name,
-            maxLines: 1, // the Overview and the list of profiles have all of it
+            maxLines: 1, // the list of profiles has all of it
             overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.titleMedium,
           ),

@@ -12,7 +12,7 @@ import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/main.dart';
 import 'package:sanguity_app/phone/phone.dart';
-import 'package:sanguity_app/screens/home_screen.dart';
+import 'package:sanguity_app/screens/overview_screen.dart';
 
 /// Two backups, the first of which has no password. scripts/test_iphone.sh takes both out of the app's Documents folder, and
 /// puts them back.
@@ -94,8 +94,8 @@ Future<String> startApp(WidgetTester tester, Asker asker) async {
   return documents;
 }
 
-/// The name where the Overview says whose records they are. The bar over it has it too.
-Finder onOverview(String name) => find.descendant(of: find.byType(HomeScreen), matching: find.text(name));
+/// The Overview, of this person.
+Finder onOverview(String name) => find.byWidgetPredicate((it) => it is OverviewScreen && it.profile.name == name);
 
 extension OnThePhone on WidgetTester {
   Iterable<String> get _texts => widgetList<Text>(find.byType(Text)).map((text) => text.data ?? '');
@@ -160,10 +160,18 @@ extension OnThePhone on WidgetTester {
   }
 
   Future<void> shownHome(String name) async {
-    await shown(find.text('Records kept on this phone'), seconds: 120);
+    // (what's said of backups is the end of whatever the engine says there)
+    await shown(find.descendant(of: onOverview(name), matching: find.textContaining('ackup')), seconds: 120);
     await pump(const Duration(seconds: 1)); // the page over it may still be going
-    expect(onOverview(name), findsOneWidget);
+    expect(find.descendant(of: onOverview(name), matching: find.byType(Text)), findsWidgets);
     // Not findsNothing, which says what's in a field
     expect(find.byType(TextField).evaluate().isEmpty, isTrue, reason: 'there is a text field');
+  }
+
+  /// From the Overview, for the first time since the app opened.
+  Future<void> toBackups() async {
+    await tapOn('More');
+    await tapOn('Backups');
+    await shown(find.text('Make a backup'));
   }
 }

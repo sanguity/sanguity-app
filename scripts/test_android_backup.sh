@@ -15,7 +15,7 @@ name=Ben              # adb can't type an accent
 pin=1234
 password=snorvik47quelbast83dromple   # words that no line of Android's own has
 secret=$(sed -E 's/[0-9]+/|/g' <<<"$password")
-home="Records kept on this phone"
+home="There are no records here yet"   # the Overview, of records with nothing in them
 anyone="Anyone with this file can read your records. Save it where only you can get to it."
 only_with="New backups open only with your password."
 kept=/data/data/$app/files/sanguity          # the engine's folders
@@ -90,6 +90,13 @@ unlock() {
   at_home "after the PIN"
 }
 at_home() { until_so 90 "$home, $name ($1)" says "$home" "$name"; }
+# From the Overview to the page about backups
+to_backups() {
+  press "$more_tab"
+  press '"Backups"'
+  on_backups
+}
+on_backups() { until_so 60 "the page about backups" says "Backups" "Make a backup"; }
 stop() {
   adb shell am force-stop $app
   until_so 30 "the process to stop" gone
@@ -132,10 +139,10 @@ tap_file() {
   echo "The picker is still there, $n looks after the tap"
   return 1
 }
-# From Home: until Android's save sheet is in front. Where Home doesn't know who can open a new backup, the first tap only
+# From the page about backups: until Android's save sheet is in front. Where it doesn't know who can open a new backup, the first tap only
 # makes it say so
 to_sheet() {
-  until_so 30 "Home to say who can open a new backup, before one is made" mentions "\"($anyone|$only_with)\""
+  until_so 30 "the page to say who can open a new backup, before one is made" mentions "\"($anyone|$only_with)\""
   press '"Make a backup"'
   until_so 90 "Android's save sheet" mentions 'package="[^"]*documentsui"' "$save_button"
 }
@@ -279,7 +286,8 @@ tap_icon
 at_home "after the app switcher"
 
 step "A backup"
-until_so 30 "Home to say who can read a backup" says "$anyone"
+to_backups
+until_so 30 "the page to say who can read a backup" says "$anyone"
 to_sheet
 picture save-sheet
 echo "Android's save sheet says:"; on_the_screen
@@ -300,9 +308,10 @@ echo "What Android put there, and how often it was seen: ${seen:-nothing}"
 [ -n "$seen" ] || fail "Android never made the file, so this shows nothing"
 not_saved() {
   at_home "$1"
-  until_so 30 "Home to say that the last backup may not have been saved, and still the first one's day, $today ($1)" \
+  to_backups
+  until_so 30 "the page to say that the last backup may not have been saved, and still the first one's day, $today ($1)" \
     mentions "\"Backup: saved on $day\"" '"Your last backup may not have been saved\.'
-  lacks "$screen" -F '"Saved on' || fail "Home says that a backup was saved ($1)"
+  lacks "$screen" -F '"Saved on' || fail "the page says that a backup was saved ($1)"
 }
 locked "ended behind the sheet, then Save"
 unlock
@@ -336,8 +345,9 @@ at_home "brought back"   # with nothing asked
 until_so 30 "\"sanguity: ready\"" more_readies_than "$opened"
 ready=$(grep 'flutter *: sanguity: ready' "$log" | tail -1 | awk '{print $1}')
 awk -v a="$from" -v b="$ready" 'BEGIN {printf "Brought back in %.1f s, from the tap on the file\n", b - a}' | tee -a "$summary"
+to_backups
 until_so 30 "the day of the backup it came from, $today" mentions "\"Backup: saved on $day\""
-until_so 30 "Home to say who can read a backup, as there's no password" says "$anyone"
+until_so 30 "the page to say who can read a backup, as there's no password" says "$anyone"
 stop
 tap_icon
 locked "the records that were brought back"
@@ -380,6 +390,7 @@ for when in "-e $kept/data.restoring" "-e $kept/data.restoring/ready.json" "-e $
   done
 done
 at_home "brought back in the end"
+to_backups
 until_so 30 "the day of the backup it came from, $today" mentions "\"Backup: saved on $day\""
 
 step "A password for the backups"
@@ -392,7 +403,7 @@ hide_keyboard
 until_so 30 "the page with the fields" mentions 'EditText' '"Save"'
 lacks "$screen" -iE "$secret" || fail "the password can be read while it's typed"
 press '"Save"'
-until_so 90 "Home to say that new backups open only with the password" says "$home" "$only_with"
+until_so 90 "the page to say that new backups open only with the password" says "Backups" "$only_with"
 until_so 30 "the switch to be on" mentions 'content-desc="Add a password"[^>]* checked="true"'
 private=
 picture password-on
@@ -427,8 +438,9 @@ opened=$(readies)
 press '"Open the backup"'
 at_home "brought back with the password"
 until_so 30 "\"sanguity: ready\"" more_readies_than "$opened"
+to_backups
 until_so 30 "the day of the backup it came from, $today" mentions "\"Backup: saved on $day\""
-until_so 30 "Home to say that new backups open only with the password" says "$only_with"
+until_so 30 "the page to say that new backups open only with the password" says "$only_with"
 press '"Show my password"'
 type_pin
 until_so 30 "the password that opened the backup" says "$password"
@@ -436,7 +448,7 @@ adb shell input keyevent KEYCODE_HOME
 until_so 30 "the app to go behind" behind
 sleep 1
 tap_icon
-at_home "after leaving the password"
+on_backups
 lacks "$screen" -iE "$secret" || fail "the password is still there after leaving it"
 private=
 

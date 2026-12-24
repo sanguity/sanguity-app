@@ -41,8 +41,9 @@ stopped_and_again() {   # <test> <what the log may not have>: once, and after th
 stopped_and_again timeline_test 'avery|quorvane'
 stopped_and_again medications_test 'fictionamide'
 in_the_app labs_test
-for said in "$log" $out/labs_test.txt; do
-  lacks "$said" -i hemoglobin || fail "a lab's name was logged: $said"
+in_the_app overview_test
+for said in "$log" $out/{labs,overview}_test.txt; do
+  lacks "$said" -iE 'hemoglobin|metformin|lisinopril' || fail "a lab's or a medication's name was logged: $said"
 done
 
 echo "== The release app"
@@ -63,7 +64,7 @@ until_so 30 "the name in the field" says "$name"
 until_so 30 "the Start button" tap '"Start"'
 until_so 90 "\"sanguity: ready\" (Start)" more_readies_than "$opened"
 opened=$((opened + 1))
-on_screen "the profile is made" "Records kept on this phone" "$name"
+on_screen "the profile is made" "There are no records here yet" "$name"
 pid=$(process)
 
 # Bold text is turned on or off while the app is behind: Android then closes the app's screen and makes it anew when it's
@@ -74,7 +75,7 @@ until_so 30 "the app to go behind" behind
 adb shell settings put secure font_weight_adjustment "$([ "$bold" = 300 ] && echo 0 || echo 300)"
 sleep 3
 tap_icon
-opening "Android had closed the screen, not the process" "Records kept on this phone" "$name"
+opening "Android had closed the screen, not the process" "There are no records here yet" "$name"
 same_process "after Android closed the screen"
 
 # Back. Newer Androids only hide the screen then, so no other "ready" is due
@@ -84,12 +85,12 @@ sleep 3
 if adb shell dumpsys activity activities | grep "ActivityRecord{.* $app/" >/dev/null; then
   echo "Back: Android $(adb shell getprop ro.build.version.release | tr -d '\r') hid the screen"
   tap_icon
-  on_screen "after Back" "Records kept on this phone" "$name"
+  on_screen "after Back" "There are no records here yet" "$name"
   [ "$(readies)" = "$opened" ] || fail "the screen was only hidden, and yet it opened the engine again"
 else
   echo "Back: Android $(adb shell getprop ro.build.version.release | tr -d '\r') closed the screen"
   tap_icon
-  opening "after Back" "Records kept on this phone" "$name"
+  opening "after Back" "There are no records here yet" "$name"
 fi
 in_front || fail "the app isn't in front after Back"
 same_process "after Back"
@@ -97,13 +98,13 @@ same_process "after Back"
 adb shell am force-stop $app
 until_so 30 "the process to stop" gone
 tap_icon
-opening "after the app was stopped" "Records kept on this phone" "$name"
+opening "after the app was stopped" "There are no records here yet" "$name"
 [ "$(process)" != "$pid" ] || fail "the process wasn't stopped"
 
 # The engine's day, by the name it gives a backup: all it says of it for now
 offers() {
   says "Sanguity-backup-$1.sanguity" && return
-  tap '"Make a backup"' || true
+  tap '"Make a backup"' || tap '"Backups"' || tap "$more_tab" || true
   return 1
 }
 adb shell settings put global auto_time 0
@@ -113,19 +114,19 @@ adb shell su 0 date "@$(TZ=America/New_York date -d "$evening 23:30" +%s)" >/dev
 adb shell am force-stop $app
 until_so 30 "the process to stop" gone
 tap_icon
-opening "at 23:30 in New York, when it's tomorrow in UTC" "Records kept on this phone" "$name"
+opening "at 23:30 in New York, when it's tomorrow in UTC" "There are no records here yet" "$name"
 until_so 90 "a backup of the evening, $evening" offers "$evening"
 adb exec-out screencap -p > $out/day-evening.png
 pid=$(process)
 # back_in <zone> <day>: the app is left, the phone goes there, and the app is returned to: the same one, still open
 back_in() {
   adb shell input keyevent KEYCODE_BACK   # from Android's save sheet
-  on_screen "back from the save sheet" "Records kept on this phone" "$name"
+  on_screen "back from the save sheet" "Backups" "Make a backup"
   adb shell input keyevent KEYCODE_HOME
   until_so 30 "the app to go behind" behind
   in_zone "$1"
   tap_icon
-  on_screen "back, in $1" "Records kept on this phone" "$name"
+  on_screen "back, in $1" "Backups" "Make a backup"
   until_so 90 "a backup of $2, the day in $1" offers "$2"
   adb exec-out screencap -p > "$out/day-${1#*/}.png"
   same_process "back, in $1"

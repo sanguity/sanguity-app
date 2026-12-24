@@ -9,7 +9,7 @@ import 'package:sanguity_app/lock/lock_screen.dart';
 import 'package:sanguity_app/look.dart';
 import 'package:sanguity_app/phone/phone.dart';
 import 'package:sanguity_app/screens/backup_screen.dart';
-import 'package:sanguity_app/screens/home_screen.dart';
+import 'package:sanguity_app/screens/page.dart';
 
 import 'fake_asker.dart';
 import 'fake_backups.dart';
@@ -79,9 +79,7 @@ void main() {
           folder: '/app',
           cache: cache.path,
           now: () => today,
-          home: (backup) => Scaffold(
-            body: HomeScreen(name: 'Zoë', lock: lock, backup: backup),
-          ),
+          home: (backup) => Scaffold(body: TabBody('Backups', children: [backup])),
         ),
       ),
     );

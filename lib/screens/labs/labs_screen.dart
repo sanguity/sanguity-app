@@ -121,18 +121,15 @@ class _LabsScreenState extends State<LabsScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _open(LabRow row) async {
-    await RecordPage.push(
+    await LabPage.open(
       context,
       profile: widget.profile,
-      page: (profile) => LabPage(
-        profile: profile,
-        name: row.name,
-        labKey: row.key,
-        labs: _labs,
-        lock: widget.lock,
-        changes: widget.changes,
-        phone: widget.phone,
-      ),
+      name: row.name,
+      labKey: row.key,
+      labs: _labs,
+      lock: widget.lock,
+      changes: widget.changes,
+      phone: widget.phone,
     );
     if (mounted) _again(); // it may be gone, as its page said
   }

@@ -11,7 +11,7 @@ import 'package:sanguity_app/main.dart';
 import 'package:sanguity_app/phone/phone.dart';
 import 'package:sanguity_app/screens/couldnt_open_screen.dart';
 import 'package:sanguity_app/screens/frame.dart';
-import 'package:sanguity_app/screens/home_screen.dart';
+import 'package:sanguity_app/screens/overview_screen.dart';
 import 'package:sanguity_app/screens/restore_screen.dart';
 
 import 'fake_asker.dart';
@@ -64,12 +64,9 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// The name on the Overview. The bar over it has the name too.
-  Finder whose(String name, {bool skipOffstage = true}) => find.descendant(
-    of: find.byType(HomeScreen, skipOffstage: skipOffstage),
-    matching: find.text(name, skipOffstage: skipOffstage),
-    skipOffstage: skipOffstage,
-  );
+  /// The Overview, of this person.
+  Finder whose(String name, {bool skipOffstage = true}) =>
+      find.byWidgetPredicate((it) => it is OverviewScreen && it.profile.name == name, skipOffstage: skipOffstage);
 
   testWidgets('opening: it says so, with a spinner; one engine, closed with the screen', (tester) async {
     final channel = FakeChannel();
@@ -133,7 +130,7 @@ void main() {
     await open(tester);
     await tester.enterText(find.byType(TextField), 'Zoë');
     await tap(tester, 'Start');
-    expect(find.text('Records kept on this phone'), findsOneWidget);
+    expect(find.text('There are no records here yet'), findsOneWidget);
     expect(whose('Zoë'), findsOneWidget);
     expect([find.byType(TextField).evaluate(), asker.asked], [isEmpty, 0]);
   });
@@ -301,7 +298,7 @@ void main() {
     expect(whose('Ben'), findsOneWidget);
   });
 
-  testWidgets('no key, and a backup whose keys open the records here: they show, and Home says why, once', (
+  testWidgets('no key, and a backup whose keys open the records here: they show, and the Overview says why, once', (
     tester,
   ) async {
     world
@@ -312,7 +309,7 @@ void main() {
     await tap(tester, 'Use the backup');
     expect([whose('Zoë').evaluate().length, find.text(keptSaid).evaluate().length, asker.asked], [1, 1, 0]);
     expect(
-      tester.getTopLeft(find.text('Make a backup')).dy, // the part about backups is there too
+      tester.getTopLeft(find.text('There are no records here yet')).dy,
       greaterThan(tester.getBottomLeft(find.text(keptSaid)).dy),
     );
     await tester.pumpWidget(const SizedBox());
@@ -375,7 +372,7 @@ void main() {
   Future<void> openLab(WidgetTester tester, {String typed = ''}) async {
     unawaited(
       RecordPage.open(
-        tester.element(find.byType(HomeScreen)),
+        tester.element(find.byType(OverviewScreen)),
         profile: tester.widget<Frame>(find.byType(Frame)).profiles.first,
         title: 'Ferritin',
         body: (profile) => Column(children: [Text("${profile.name}'s ferritin"), field('note')]),
@@ -465,14 +462,14 @@ void main() {
   ) async {
     final other = newKey();
     await openAdaAndBen(tester);
-    final overview = tester.element(find.byType(HomeScreen));
+    final overview = tester.element(find.byType(OverviewScreen));
     await openLab(tester);
     tester.widget<Frame>(find.byType(Frame, skipOffstage: false)).place.show(FrameTab.labs);
     world.keys = KeyThere([other]);
     await openAnew(tester, Kept(other, ['Cleo', 'Dora']));
     expect([lab.evaluate(), whose('Cleo').evaluate().length], [isEmpty, 1]);
     expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 0);
-    expect(tester.element(find.byType(HomeScreen)), isNot(overview));
+    expect(tester.element(find.byType(OverviewScreen)), isNot(overview));
     expect(find.textContaining('Ada', skipOffstage: false), findsNothing);
   });
 
@@ -491,7 +488,7 @@ void main() {
     await tester.pumpAndSettle();
     await openAnew(tester, Kept(key, ['Ben'], ids: [2]));
     expect([lab.evaluate(), find.text('Sure?').evaluate()], [isEmpty, isEmpty]);
-    ask(find.byType(HomeScreen));
+    ask(find.byType(OverviewScreen));
     await tester.pumpAndSettle();
     await openAnew(tester, Kept(key, ['Ben', 'Cleo'], ids: [2, 3]));
     expect(find.text('Sure?'), findsOneWidget);
@@ -549,7 +546,7 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      push(tester.element(find.byType(HomeScreen)));
+      push(tester.element(find.byType(OverviewScreen)));
       await tester.pumpAndSettle();
       await tester.enterText(name, 'iron');
       await tester.enterText(day, 'x');
@@ -565,7 +562,7 @@ void main() {
       await tap(tester, 'Leave');
       expect([find.text(ask).evaluate(), name.evaluate(), whose('Ada').evaluate().length], [isEmpty, isEmpty, 1]);
 
-      push(tester.element(find.byType(HomeScreen)));
+      push(tester.element(find.byType(OverviewScreen)));
       await tester.pumpAndSettle();
       await tester.enterText(name, 'iron');
       await tester.enterText(name, '');
@@ -582,7 +579,7 @@ void main() {
     expect(find.text(ask), findsOneWidget);
     await tap(tester, 'Leave');
     expect(lab, findsNothing);
-    routes['a dialog']!(tester.element(find.byType(HomeScreen)));
+    routes['a dialog']!(tester.element(find.byType(OverviewScreen)));
     await tester.pumpAndSettle();
     await tester.enterText(name, 'iron');
     await tester.tapAt(const Offset(5, 5));
@@ -596,7 +593,7 @@ void main() {
       (_) => openLab(tester),
       (context) async => routes['a page']!(context),
     ]) {
-      await push(tester.element(find.byType(HomeScreen)));
+      await push(tester.element(find.byType(OverviewScreen)));
       await tester.pumpAndSettle();
       final typing = find.byType(TextField).first;
       Future<void> swipe([double from = 5]) async {
@@ -634,14 +631,17 @@ void main() {
 
   testWidgets('a field that is on no route over the tabs fails', (tester) async {
     await openAdaAndBen(tester);
-    expect(() => OpenPages.holdsUnsaved(tester.element(find.byType(HomeScreen)), 'name', true), throwsAssertionError);
+    expect(
+      () => OpenPages.holdsUnsaved(tester.element(find.byType(OverviewScreen)), 'name', true),
+      throwsAssertionError,
+    );
     expect(() => OpenPages.holdsUnsaved(tester.element(find.byType(Navigator)), 'name', true), throwsAssertionError);
   });
 
   testWidgets('a sheet that a drag closes without asking takes no field', (tester) async {
     await openAdaAndBen(tester);
     unawaited(
-      showModalBottomSheet<void>(context: tester.element(find.byType(HomeScreen)), builder: (_) => field('name')),
+      showModalBottomSheet<void>(context: tester.element(find.byType(OverviewScreen)), builder: (_) => field('name')),
     );
     await tester.pumpAndSettle();
     expect(() => OpenPages.holdsUnsaved(tester.element(name), 'name', true), throwsAssertionError);
@@ -744,6 +744,8 @@ void main() {
       'a question',
       'Turn off the password?',
       (tester) async {
+        await tap(tester, 'More');
+        await tap(tester, 'Backups');
         await tester.ensureVisible(find.byType(Switch));
         await tester.pumpAndSettle();
         await tester.tap(find.byType(Switch));
@@ -927,23 +929,23 @@ void main() {
     },
   );
 
-  testWidgets('Home: a backup is made from there, with one tap', (tester) async {
+  testWidgets('a backup is made from the page the Overview leads to, with one tap there', (tester) async {
     world
       ..data = Kept(key, ['Ben'])
       ..keys = KeyThere([key]);
     await open(tester);
     expect(find.text('Backup: none yet'), findsOneWidget);
+    await tap(tester, 'Backup: none yet');
     await tap(tester, 'Make a backup');
     expect(find.textContaining('Saved on 23 December'), findsOneWidget);
-    expect(
-      [world.savedFrom.single, whose('Ben').evaluate().length],
-      ['/app/sanguity/tmp/backup/Sanguity-backup-2026-12-23.sanguity', 1],
-    );
+    expect(world.savedFrom.single, '/app/sanguity/tmp/backup/Sanguity-backup-2026-12-23.sanguity');
+    await tap(tester, 'Overview');
+    expect(whose('Ben'), findsOneWidget);
   });
 
   everyoneCanUse(
     'opened, with the lock over it',
-    last: 'Make a backup',
+    last: 'Backup: none yet',
     show: (tester) async {
       world
         ..data = Kept(key, ['Ben'])

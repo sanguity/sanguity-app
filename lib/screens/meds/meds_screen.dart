@@ -3,8 +3,6 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../changes.dart';
-import '../../doses.dart';
-import '../../engine/engine.dart';
 import '../../icon.dart';
 import '../../look.dart';
 import '../../lucide.dart';
@@ -12,6 +10,7 @@ import '../../meds.dart';
 import '../../opening.dart' show Profile;
 import '../../reminders.dart';
 import '../../told.dart';
+import '../doses_around.dart';
 import '../frame.dart';
 import '../page.dart';
 import 'dose_rows.dart';
@@ -23,13 +22,11 @@ import 'told.dart';
 class MedsScreen extends StatefulWidget {
   const MedsScreen({
     super.key,
-    required this.engine,
     required this.profile,
     required this.changes,
     required this.told,
     this.reminders = const Reminders(),
   });
-  final Engine engine;
   final Profile profile;
   final Changes changes;
   final ToldList told;
@@ -40,9 +37,9 @@ class MedsScreen extends StatefulWidget {
 }
 
 class _MedsScreenState extends State<MedsScreen> {
-  late final _meds = Meds(widget.engine, widget.profile.id);
+  late final _doses = DosesAround.of(context);
+  late final _meds = _doses.meds;
   late final _told = widget.told;
-  late final _doses = Doses(_meds, _told);
   final _notes = GlobalKey();
   bool _showsEnded = false;
 
@@ -50,9 +47,8 @@ class _MedsScreenState extends State<MedsScreen> {
   void initState() {
     super.initState();
     widget.changes.addListener(_ask);
-    _told
-      ..addListener(_ask) // what was changed on a medication's page
-      ..over = _tell;
+    _told.addListener(_ask); // what was changed on a medication's page
+    _doses.shownBy.add(_ask);
     unawaited(_doses.ask());
   }
 
@@ -60,8 +56,7 @@ class _MedsScreenState extends State<MedsScreen> {
   void dispose() {
     widget.changes.removeListener(_ask);
     _told.removeListener(_ask);
-    if (_told.over == _tell) _told.over = null;
-    _doses.dispose();
+    _doses.shownBy.remove(_ask);
     super.dispose();
   }
 
@@ -69,34 +64,6 @@ class _MedsScreenState extends State<MedsScreen> {
     unawaited(_doses.ask());
     setState(() {}); // for what was told
   }
-
-  /// Over whatever is open, as the row or the form it's about is gone. Only OK closes the note as well.
-  void _tell(Told it) => unawaited(
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false, // the tap was meant for what was there before
-      routeSettings: OpenPages.told,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: Text(it.med.name),
-        content: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          spacing: 4,
-          children: [Text(it.said), ?saidOn(context, _told, it)],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-              _told.close(it);
-            },
-            child: const Text('OK'),
-          ),
-        ],
-      ),
-    ),
-  );
 
   Future<void> _open(Med med) async {
     await RecordPage.open(

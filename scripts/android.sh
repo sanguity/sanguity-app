@@ -92,6 +92,7 @@ place() {
   set -- $box
   x=$((($1 + $3) / 2)) y=$((($2 + $4) / 2))
 }
+more_tab='"More(&#10;[^"]*)?"'   # its tab at the foot, which also says where it is among the others
 tap() { find_part "$@" && adb shell input tap "$x" "$y"; }
 
 opened=0

@@ -5,6 +5,8 @@ library;
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show listEquals;
+
 import 'engine/answer.dart';
 import 'engine/engine.dart';
 import 'when.dart';
@@ -57,8 +59,9 @@ typedef Med = ({String key, String name});
 
 /// One of today's rows.
 sealed class TodaysDose extends Dose {
-  TodaysDose(super.it) : med = (key: it['key'] as String, name: it['name'] as String);
+  TodaysDose(super.it) : med = (key: it['key'] as String, name: it['name'] as String), _asTold = jsonEncode(it);
   final Med med;
+  final String _asTold;
   String get name => med.name;
 
   /// What's logged of it, so that two answers can be told apart.
@@ -111,18 +114,56 @@ class Today {
     : day = _day(it['day']),
       timed = readAll(it['today'], TimedDose.new),
       untimed = readAll(it['any_time'], UntimedDose.new),
-      weekSaid = it['week_said'] as String?,
-      _asTold = jsonEncode([it['day'], it['today'], it['any_time']]);
+      weekSaid = it['week_said'] as String?;
+  Today._(this.day, this.timed, this.untimed, this.weekSaid);
   final String day;
   final List<TimedDose> timed;
   final List<UntimedDose> untimed;
   final String? weekSaid;
-  final String _asTold;
 
-  bool same(Today other) => _asTold == other._asTold;
+  Iterable<TodaysDose> get _rows => [...timed, ...untimed];
+
+  /// Whether the rows are the same ones, each as it was.
+  bool same(Today other) =>
+      day == other.day &&
+      listEquals([for (final row in _rows) row._asTold], [for (final row in other._rows) row._asTold]);
 
   /// The row a dose was tapped on, as it is now.
-  TodaysDose? row(String id) => [...timed, ...untimed].where((row) => row.id == id).firstOrNull;
+  TodaysDose? row(String id) => _rows.where((row) => row.id == id).firstOrNull;
+
+  /// Of this one only the rows that [other] has.
+  Today _asFarAs(Today other) {
+    bool has(TodaysDose row) => other.row(row.id) != null;
+    return Today._(day, [...timed.where(has)], [...untimed.where(has)], weekSaid);
+  }
+}
+
+/// Today as the Overview has it: on a day of very many doses it's only open ones, as many as have room there.
+class TodayInShort {
+  TodayInShort(Json it)
+    : this._(
+        Today(it),
+        isWhole: it['more'] as int == 0,
+        moreSaid: it['more_said'] as String?,
+        noneSaid: it['none_said'] as String?,
+      );
+  TodayInShort._(this.today, {required this.isWhole, required this.moreSaid, required this.noneSaid});
+  final Today today;
+
+  /// Whether Medications has no more of them.
+  final bool isWhole;
+
+  /// That Medications has more; and why there are none.
+  final String? moreSaid, noneSaid;
+
+  /// Whether there's anything to show of it.
+  bool get saysSomething =>
+      today.timed.isNotEmpty || today.untimed.isNotEmpty || [today.weekSaid, moreSaid, noneSaid].nonNulls.isNotEmpty;
+
+  /// The same rows as they are [now], of the whole day. Those of a day that's over stay until this is asked for again.
+  TodayInShort asOf(Today now) => !isWhole && now.day != today.day
+      ? this
+      : TodayInShort._(isWhole ? now : now._asFarAs(today), isWhole: isWhole, moreSaid: moreSaid, noneSaid: noneSaid);
 }
 
 /// A part of a long list, and where the engine goes on.

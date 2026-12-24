@@ -48,7 +48,7 @@ until_so 30 "the name's field" tap 'class="android.widget.EditText"'
 adb shell input text Ben
 until_so 30 "the name in the field" says Ben
 until_so 30 "the Start button" tap '"Start"'
-until_so 90 "the profile" says "Records kept on this phone" Ben
+until_so 90 "the profile" says "There are no records here yet" Ben
 
 # The check asks for its reader to be killed: the app itself can't
 kill_when_asked() {

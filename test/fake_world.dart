@@ -8,7 +8,8 @@ import 'package:sanguity_app/phone/phone.dart';
 import 'fake_backups.dart';
 import 'fake_channel.dart';
 import 'fake_labs.dart';
-import 'fake_meds.dart';
+import 'fake_meds.dart' hide answered;
+import 'fake_meds.dart' as meds_book show answered;
 import 'fake_phone.dart';
 import 'fake_records.dart';
 
@@ -189,7 +190,10 @@ class World extends FakePhone with FakeBackups {
     if (path.startsWith(backup)) return answerBackup('$method ${path.substring(backup.length)}', asked);
     if (labs case final labs? when labs.has(path)) return labs.answer(head, asked);
     if (records case final records? when records.has(path)) return records.answer(head, asked);
-    if (meds case final meds? when path.contains('/phone/')) return meds.answer(head, asked);
+    if (meds case final meds? when path.contains('/phone/') || path.endsWith('/news/seen')) {
+      return meds.answer(head, asked);
+    }
+    if (path.endsWith('/phone/overview')) return (200, meds_book.answered('none.overview'));
     if (post) {
       if (noProfile case final no?) {
         noProfile = null;

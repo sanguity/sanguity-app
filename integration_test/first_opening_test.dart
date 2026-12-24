@@ -38,11 +38,9 @@ void main() {
     expect(find.text('Welcome to Sanguity'), findsOneWidget);
     await tester.typeIn(find.byType(TextField), 'Zoë 🌻');
     await tester.tapOn('Start');
-    await shown('Records kept on this phone', const Duration(seconds: 30));
+    await shown('There are no records here yet', const Duration(seconds: 30));
     expect(find.byType(TextField), findsNothing); // so the name is the profile's, not the field's
-    expect(
-      tester.getTopLeft(onOverview('Zoë 🌻')).dy,
-      greaterThan(tester.getBottomLeft(find.text('Records kept on this phone')).dy),
-    );
+    expect(onOverview('Zoë 🌻'), findsOneWidget);
+    expect(find.text('Zoë 🌻'), findsOneWidget);
   });
 }

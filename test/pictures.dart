@@ -24,6 +24,7 @@ import 'fake_meds.dart' as meds_book show answered;
 import 'fake_records.dart';
 import 'fake_world.dart';
 import 'labs_pictures.dart';
+import 'overview_pictures.dart';
 import 'small_phone.dart';
 import 'timeline_app.dart' show Taps, openTimeline;
 
@@ -292,7 +293,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'wrong');
       await tap(tester, 'Open the backup');
     },
-    'overview': (tester) => open(tester, names: ['Ben'], as: () => world.asks = true),
+    ...overviewPictures,
     'overview-no-lock': (tester) => open(tester, names: ['Ada', long, 'Ben'], as: () => asker.hasLock = false),
     'overview-long-name': (tester) => open(tester, names: [long, 'Ben']),
     'profiles': (tester) async {
@@ -313,10 +314,14 @@ void main() {
     },
     'turn-off': (tester) async {
       await open(tester, names: ['Ben'], as: () => world.password = 'three blue spoons');
+      await tap(tester, 'More');
+      await tap(tester, 'Backups');
       await tap(tester, 'Add a password');
     },
     'new-password': (tester) async {
       await open(tester, names: ['Ben']);
+      await tap(tester, 'More');
+      await tap(tester, 'Backups');
       await tap(tester, 'Add a password');
     },
     'more-lock': (tester) async {

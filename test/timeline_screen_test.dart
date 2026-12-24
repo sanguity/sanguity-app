@@ -292,7 +292,7 @@ void main() {
       await tester.back();
       expect([find.byType(TextField).evaluate(), there('1 lab result')], [isEmpty, true]);
       await tester.back();
-      expect(there('Records kept on this phone'), isTrue);
+      expect(there('There are no records here yet'), isTrue);
     });
 
     testWidgets('what was searched for is gone once the search is closed, and is in no log', (tester) async {

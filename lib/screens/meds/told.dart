@@ -18,22 +18,24 @@ Widget? saidOn(BuildContext context, ToldList told, Told it) => switch (it.day) 
 };
 
 /// What was said, each with a way to close it. On a medication's own page only what's about that one ([of]); elsewhere each
-/// has its medication's name.
+/// has its medication's name. Away from Medications, only what wasn't done ([onlyFailed]).
 class ToldNotes extends StatelessWidget {
-  const ToldNotes(this.told, this.meds, {super.key, this.of});
+  const ToldNotes(this.told, this.meds, {super.key, this.of, this.onlyFailed = false});
   final ToldList told;
   final Meds meds;
   final Med? of;
+  final bool onlyFailed;
 
-  static bool any(ToldList told, {Med? of}) => _shown(told, of).isNotEmpty;
-  static Iterable<Told> _shown(ToldList told, Med? of) => told.all.where((it) => of == null || it.med.key == of.key);
+  static bool any(ToldList told, {Med? of, bool onlyFailed = false}) => _shown(told, of, onlyFailed).isNotEmpty;
+  static Iterable<Told> _shown(ToldList told, Med? of, bool onlyFailed) =>
+      told.all.where((it) => (of == null || it.med.key == of.key) && (it.failed || !onlyFailed));
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: Look.gap,
     children: [
-      for (final it in _shown(told, of))
+      for (final it in _shown(told, of, onlyFailed))
         Group(
           key: ObjectKey(it),
           padding: const EdgeInsets.fromLTRB(Look.edge, 14, 8, 4),
