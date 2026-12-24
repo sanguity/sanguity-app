@@ -16,7 +16,7 @@ env:
   FLUTTER_COMMIT: 493b58a7f990b9f69491a0116208c713946ece77
 jobs:
   unit:
-    if: false   # for a while
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -72,7 +72,7 @@ jobs:
           path: build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
   android-run:   # on a machine of its own: the builds and the emulator don't fit on one's disk
-    if: false   # for a while
+    if: github.event_name != 'workflow_dispatch'
     needs: android
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -111,7 +111,6 @@ jobs:
         if: always()
         with: {name: android-run, path: out/}
   android-backup-run:
-    if: false   # for a while
     needs: android
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -166,47 +165,8 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: {name: android-reader-run, path: out/}
-  broken-build:
-    if: github.event_name != 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy: {fail-fast: false, matrix: {how: [unwalled, kept, open]}}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: {persist-credentials: false}
-      - run: python3 scripts/breaks.py ${{ matrix.how }}
-      - *flutter
-      - run: bash scripts/fetch_engine.sh
-      - run: bash scripts/package_python.sh Android
-      - run: |
-          source scripts/env.sh
-          flutter build apk --release --split-per-abi --target-platform android-x64
-          bash scripts/check_apk.sh build/app/outputs/flutter-apk/app-x86_64-release.apk || true
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: {name: 'broken-${{ matrix.how }}', path: build/app/outputs/flutter-apk/app-x86_64-release.apk}
-  broken-run:
-    needs: broken-build
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy: {fail-fast: false, matrix: {how: [unwalled, kept, open]}}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: {persist-credentials: false}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with: {name: 'broken-${{ matrix.how }}', path: built}
-      - *hardware
-      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_7
-          ram-size: 4096M
-          disk-size: 8G
-          emulator-build: 16740729
-          script: bash scripts/test_android_reader.sh built/app-x86_64-release.apk
   iphone:
-    if: false   # for a while
+    if: github.event_name != 'workflow_dispatch'
     runs-on: macos-26
     timeout-minutes: 60
     steps:
