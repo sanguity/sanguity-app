@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../more.dart';
 import '../../opening.dart' show Profile;
+import '../../typed_number.dart';
 import '../adding/add_sheet.dart' show SheetBody;
 import '../frame.dart';
 import '../meds/form.dart';
@@ -31,12 +32,14 @@ class _RangePageState extends FormOnPage<RangePage> {
     final at? => widget.field.ranges[at],
     null => {
       // A new one is for the first choice there is of each
-      for (final column in widget.field.columns) column.key: column.options?.firstOrNull?.value,
+      for (final column in widget.field.columns)
+        if (column.options != null || _isKnown(column.key)) column.key: column.options?.firstOrNull?.value,
     },
   };
   late final _typed = {
     for (final column in widget.field.columns)
-      if (column.options == null) column.key: TextEditingController(text: _textOf(_was[column.key])),
+      if (column.options == null && _isKnown(column.key))
+        column.key: TextEditingController(text: _textOf(_was[column.key])),
   };
   late final _chosen = {
     for (final column in widget.field.columns)
@@ -45,6 +48,12 @@ class _RangePageState extends FormOnPage<RangePage> {
   String? _wrong;
 
   static const _numbers = {'ageFrom', 'ageTo', 'low', 'high'}, _text = {'lab', 'unit'};
+
+  /// Else it isn't shown, and goes back as it came.
+  static bool _isKnown(String key) => _numbers.contains(key) || _text.contains(key);
+
+  final _unread = <String, String>{}; // by field: why what's typed there isn't taken for a number
+  late final _at = {for (final key in _numbers) key: GlobalKey()};
 
   /// 5.0 is a 5 to a person.
   static String _textOf(Object? value) => switch (value) {
@@ -74,14 +83,24 @@ class _RangePageState extends FormOnPage<RangePage> {
           ? field.text
           : field.text.trim().isEmpty
           ? null
-          : num.tryParse(field.text.trim()) ?? field.text,
+          : typedNumber(field.text) ?? field.text,
     ..._chosen,
   };
 
-  Future<void> _save() => _send([
-    for (final (index, range) in widget.field.ranges.indexed) index == widget.at ? _now : range,
-    if (widget.at == null) _now,
-  ]);
+  Future<void> _save() async {
+    if (saving) return;
+    setState(() {
+      _wrong = null;
+      for (final key in _numbers) {
+        if (twoWaysSaid(_typed[key]?.text ?? '') case final said?) _unread[key] = said;
+      }
+    });
+    if (_typed.keys.where(_unread.containsKey).firstOrNull case final first?) return showAt(_at[first]!);
+    await _send([
+      for (final (index, range) in widget.field.ranges.indexed) index == widget.at ? _now : range,
+      if (widget.at == null) _now,
+    ]);
+  }
 
   Future<void> _send(List<Json> ranges) => save(() async {
     setState(() => _wrong = null);
@@ -156,20 +175,19 @@ class _RangePageState extends FormOnPage<RangePage> {
           for (final column in widget.field.columns)
             if (column.options case final options?)
               _choice(column.key, column.label, options)
-            else if (_numbers.contains(column.key) || _text.contains(column.key))
+            else if (_isKnown(column.key))
               TextField(
+                key: _at[column.key],
                 controller: _typed[column.key],
                 readOnly: saving,
                 autocorrect: false,
                 enableSuggestions: false,
                 enableIMEPersonalizedLearning: false,
                 autofillHints: null,
-                keyboardType: _numbers.contains(column.key)
-                    ? const TextInputType.numberWithOptions(decimal: true)
-                    : TextInputType.text,
+                keyboardType: _numbers.contains(column.key) ? numberKeyboard : TextInputType.text,
                 textInputAction: TextInputAction.next,
-                onChanged: (_) => changed(() {}),
-                decoration: InputDecoration(labelText: column.label),
+                onChanged: (_) => changed(() => _unread.remove(column.key)),
+                decoration: InputDecoration(labelText: column.label, errorText: _unread[column.key], errorMaxLines: 20),
               ),
           if (_wrong case final said?) Wrong(said),
           buttons(() => unawaited(_save())),

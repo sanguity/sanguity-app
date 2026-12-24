@@ -376,6 +376,30 @@ void main() {
       });
     }
 
+    testWidgets('a comma for the decimals goes as typed: the engine reads it', (tester) async {
+      final meds = planned()..next.add('plan.changed');
+      await openForm(tester, meds);
+      await tester.enterText(field(0), '0,5');
+      await tester.tapOn(find.text('Save'));
+      expect(sent(meds)['times'], contains(containsPair('amount', '0,5')));
+    });
+
+    for (final asNeeded in [false, true]) {
+      testWidgets("an amount that may be two isn't guessed (${asNeeded ? 'as needed' : 'at a time'}): "
+          'what to type instead, and nothing is sent', (tester) async {
+        final meds = planned()..next.add('plan.changed');
+        await openForm(tester, meds);
+        if (asNeeded) await tester.tapOn(find.text('As needed'));
+        await tester.enterText(field(0), '1,500');
+        await tester.tapOn(find.text('Save'));
+        expect(find.text('“1,500” can be read two ways. Type 1500, or 1.5.').hitTestable(), findsOneWidget);
+        expect([meds.changes, find.widgetWithText(TextField, '1,500').evaluate().length], [isEmpty, 1]);
+        await tester.enterText(field(0), '1.5');
+        await tester.tapOn(find.text('Save'));
+        expect([meds.changes.length, find.byType(ScheduleForm).evaluate()], [1, isEmpty]);
+      });
+    }
+
     testWidgets('the usual amount refused is said there', (tester) async {
       final meds = planned()..next.add('plan.no.usual');
       await openForm(tester, meds);
