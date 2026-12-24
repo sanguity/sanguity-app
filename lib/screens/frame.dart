@@ -35,6 +35,11 @@ enum MorePage {
   final Lucide icon;
 }
 
+/// The pages under More that are one person's, over the tabs, by what they're called.
+abstract final class MoreRow {
+  static const changes = 'Changes you made', export = 'Export';
+}
+
 /// Where in the frame a person is. Kept outside it, as the way to a backup takes the frame's place and then gives it back.
 class Place extends ChangeNotifier {
   FrameTab _tab = FrameTab.overview;
@@ -76,7 +81,8 @@ class Place extends ChangeNotifier {
     notifyListeners();
   }
 
-  void open(MorePage page) {
+  /// Under More; null: its list.
+  void open(MorePage? page) {
     _tab = FrameTab.more;
     _page = page;
     notifyListeners();
@@ -115,6 +121,7 @@ class Frame extends StatelessWidget {
     required this.last,
     required this.profiles,
     this.actions = const [],
+    this.addPerson,
     this.around,
     required this.screen,
   });
@@ -126,6 +133,9 @@ class Frame extends StatelessWidget {
 
   /// At the end of the bar at the top: where the search and "+" go once they do something.
   final List<Widget> actions;
+
+  /// The way to another person, at the end of the list of them. null: there's none, and no button for it.
+  final VoidCallback? addPerson;
 
   /// What's around all of a person's tabs, and goes with them.
   final Widget Function(Profile profile, Widget tabs)? around;
@@ -163,7 +173,7 @@ class Frame extends StatelessWidget {
                 if (tab == FrameTab.more && place.page != null)
                   BackBar(place.back, profile: place.page == MorePage.added ? shown : null) // whose they are
                 else
-                  _Top(profiles: profiles, shown: shown, choose: _choose, actions: actions),
+                  _Top(profiles: profiles, shown: shown, choose: _choose, addPerson: addPerson, actions: actions),
                 Expanded(
                   child: PageStorage(
                     bucket: place.scrolled,
@@ -405,6 +415,12 @@ class OpenPages extends NavigatorObserver {
   /// Of a dialog that says something a person has to read, whatever it came over.
   static const told = RouteSettings(name: 'told');
 
+  /// Whose page it is that [context] is on; null: no person's, or the tabs.
+  static Profile? whose(BuildContext context) => switch (ModalRoute.of(context)) {
+    final _RecordRoute route => route.profile,
+    _ => null,
+  };
+
   /// Of a sheet with all the profiles, which isn't right any more once they're others.
   static const everyone = RouteSettings(name: 'profiles');
 
@@ -573,29 +589,36 @@ class _SwipeAsksState extends State<SwipeAsks> {
 }
 
 class _Top extends StatelessWidget {
-  const _Top({required this.profiles, required this.shown, required this.choose, required this.actions});
+  const _Top({
+    required this.profiles,
+    required this.shown,
+    required this.choose,
+    required this.addPerson,
+    required this.actions,
+  });
   final List<Profile> profiles;
   final Profile shown;
   final void Function(int id) choose;
+  final VoidCallback? addPerson;
   final List<Widget> actions;
 
   Future<void> _ask(BuildContext context) async {
-    final id = await showModalBottomSheet<int>(
+    final what = await showModalBottomSheet<Object>(
       context: context,
       isScrollControlled: true, // as high as it needs with many profiles, or large text
       useSafeArea: true,
       showDragHandle: true,
       routeSettings: OpenPages.everyone,
-      builder: (context) => _Profiles(profiles, shown),
+      builder: (context) => _Profiles(profiles, shown, adds: addPerson != null),
     );
-    if (id != null) choose(id);
+    if (what is int) choose(what);
+    if (what == _Profiles.another) addPerson?.call();
   }
 
   @override
   Widget build(BuildContext context) {
-    // With one there's nothing to choose, so it's no button
-    final onTap = profiles.length > 1 ? () => _ask(context) : null;
-    final who = _Whose(shown, chooses: onTap != null);
+    // Also for one: the bar cuts a long name, and the list has all of it
+    final who = _Whose(shown, chooses: true);
     return Padding(
       padding: const EdgeInsets.fromLTRB(Look.edge - 4, 4, Look.edge, 4),
       child: Row(
@@ -604,15 +627,13 @@ class _Top extends StatelessWidget {
           Expanded(
             child: Align(
               alignment: AlignmentDirectional.centerStart,
-              child: onTap == null
-                  ? who
-                  : MergeSemantics(
-                      child: Semantics(
-                        button: true,
-                        hint: 'Choose whose records to see',
-                        child: InkWell(onTap: onTap, borderRadius: Look.corner, child: who),
-                      ),
-                    ),
+              child: MergeSemantics(
+                child: Semantics(
+                  button: true,
+                  hint: 'Choose whose records to see',
+                  child: InkWell(onTap: () => _ask(context), borderRadius: Look.corner, child: who),
+                ),
+              ),
             ),
           ),
           ...actions,
@@ -622,11 +643,17 @@ class _Top extends StatelessWidget {
   }
 }
 
-/// The sheet with all of them. It ends with the number of the one that's tapped.
+const addPersonSaid = 'Add another person';
+
+/// The sheet with all of them. It ends with the number of the one that's tapped, or with [another].
 class _Profiles extends StatelessWidget {
-  const _Profiles(this.profiles, this.shown);
+  const _Profiles(this.profiles, this.shown, {required this.adds});
+  static const another = 'another';
   final List<Profile> profiles;
   final Profile shown;
+
+  /// Whether another one can be added.
+  final bool adds;
 
   @override
   Widget build(BuildContext context) => Named(
@@ -648,6 +675,15 @@ class _Profiles extends StatelessWidget {
                 selected: profile == shown,
                 trailing: profile == shown ? const LucideIcon(Lucide.check) : null,
                 onTap: () => Navigator.pop(context, profile.id),
+              ),
+            if (adds)
+              ListTile(
+                leading: const SizedBox(
+                  width: Look.avatar,
+                  child: Center(child: LucideIcon(Lucide.plus)),
+                ),
+                title: const Text(addPersonSaid),
+                onTap: () => Navigator.pop(context, another),
               ),
           ],
         ),

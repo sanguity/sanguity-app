@@ -1289,7 +1289,7 @@ void main() {
       final pages = Navigator.of(tester.element(find.byType(OverviewScreen)));
       for (final page in [
         const Scaffold(body: Text('Under it')),
-        RestoreScreen(pickFile: () => picked.future, useBackup: (_) async => false),
+        RestoreScreen(pickFile: () => picked.future, useBackup: (_) async => false, lock: newLock(), drop: () {}),
       ]) {
         unawaited(pages.push(MaterialPageRoute<void>(builder: (_) => page)));
         await tester.pumpAndSettle();

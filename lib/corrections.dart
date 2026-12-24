@@ -33,7 +33,10 @@ class Sent {
 /// What's said over the tab, as the page it's about is closed.
 class ListNote {
   /// The record with this [title] is hidden.
-  ListNote.hidden(String title, {required int this.event, required this.undo}) : word = 'Hidden', more = '“$title”';
+  ListNote.hidden(String title, {required int this.event, required this.undo})
+    : word = 'Hidden',
+      // Without [undo], as that answer got lost, it can only be brought back from the list
+      more = undo == null ? '“$title”. To bring it back, open More, then Changes you made.' : '“$title”';
 
   /// A correction that isn't [Sent.done].
   ListNote.not(Sent sent)
@@ -126,8 +129,6 @@ class Corrections extends ChangeNotifier {
     (now, _) => now == null,
     shows,
     done: (undo) {
-      // Without [undo], as that answer got lost, it can only be brought back from a list of what was put right. This version
-      // has none yet; the way there goes into this note
       notes.add(ListNote.hidden(it.title, event: it.id, undo: undo));
       close();
     },

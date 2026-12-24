@@ -134,7 +134,10 @@ class AddingAroundState extends State<AddingAround> {
       builder: (context) => AlertDialog(
         scrollable: true,
         title: it.title == null || said == null ? null : Text('${it.title!}$whose'),
-        content: Text(said ?? 'Sanguity stopped while it was reading ${it.title ?? 'a file'}${whose.replaceFirst(',', '')}. Nothing was saved.'),
+        content: Text(
+          said ??
+              'Sanguity stopped while it was reading ${it.title ?? 'a file'}${whose.replaceFirst(',', '')}. Nothing was saved.',
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Pick it again')),
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('OK')),
@@ -189,19 +192,41 @@ class AddingAroundState extends State<AddingAround> {
     if (one != null) open(one);
   }
 
-  final _onces = <String, String>{}; // by name: the same person isn't made twice
+  final _onces = <String, String>{}; // by name, until they're there: the same person isn't made twice
 
   /// null: they didn't, after all.
-  Future<Profile?> _makeSomeone() async {
+  Future<Profile?> _makeSomeone({String? title}) async {
     Profile? made;
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (_) => SomeoneNewDialog(
-        add: (name) async => made = await widget.addProfile(name, once: _onces[name] ??= Meds.newOnce()),
+        title: title,
+        add: (name) async {
+          made = await widget.addProfile(name, once: _onces[name] ??= Meds.newOnce());
+          if (made != null) _onces.remove(name); // another one of that name is another person
+          return made;
+        },
       ),
     );
     return made;
+  }
+
+  /// Asks for a name, and shows that person's empty Overview.
+  Future<void> addPerson() async {
+    if (_asks) return;
+    _asks = true;
+    try {
+      final made = await _makeSomeone(title: addPersonSaid);
+      if (made == null || !mounted || !await widget.pages.closeAll() || !mounted) return;
+      widget.place.endSearch();
+      widget.last.choose(made.id);
+      widget.place.open(null);
+      widget.place.show(FrameTab.overview);
+    } finally {
+      _asks = false;
+      if (mounted) _soon();
+    }
   }
 
   /// The question about what another app sent, that was put off.

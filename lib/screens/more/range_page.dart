@@ -1,0 +1,205 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../more.dart';
+import '../../opening.dart' show Profile;
+import '../adding/add_sheet.dart' show SheetBody;
+import '../frame.dart';
+import '../meds/form.dart';
+import '../page.dart';
+
+/// One of the person's own ranges, or a new one, by the columns the engine says it's made of. The engine judges it, with all
+/// the others beside it, and what was typed stays until it's taken.
+class RangePage extends StatefulWidget {
+  const RangePage({super.key, required this.profile, required this.field, required this.at, required this.set});
+  final Profile profile;
+  final RangesField field;
+
+  /// Which of them it is; null: another one.
+  final int? at;
+
+  /// Sends the whole list. null: it's taken.
+  final Future<Failure?> Function(List<Json> ranges) set;
+
+  @override
+  State<RangePage> createState() => _RangePageState();
+}
+
+class _RangePageState extends FormOnPage<RangePage> {
+  late final Json _was = switch (widget.at) {
+    final at? => widget.field.ranges[at],
+    null => {
+      // A new one is for the first choice there is of each
+      for (final column in widget.field.columns) column.key: column.options?.firstOrNull?.value,
+    },
+  };
+  late final _typed = {
+    for (final column in widget.field.columns)
+      if (column.options == null) column.key: TextEditingController(text: _textOf(_was[column.key])),
+  };
+  late final _chosen = {
+    for (final column in widget.field.columns)
+      if (column.options != null) column.key: _was[column.key] as String?,
+  };
+  String? _wrong;
+
+  static const _numbers = {'ageFrom', 'ageTo', 'low', 'high'}, _text = {'lab', 'unit'};
+
+  /// 5.0 is a 5 to a person.
+  static String _textOf(Object? value) => switch (value) {
+    null => '',
+    final double number when number == number.truncateToDouble() && number.abs() < 1e15 => '${number.truncate()}',
+    _ => '$value',
+  };
+
+  @override
+  void dispose() {
+    for (final one in _typed.values) {
+      one.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  bool get differs =>
+      _typed.entries.any((it) => it.value.text != _textOf(_was[it.key])) ||
+      _chosen.entries.any((it) => it.value != _was[it.key]);
+
+  /// As the engine takes them: a number as one, nothing as none, and what isn't one as it was typed, for the engine to say so.
+  Json get _now => {
+    ..._was, // with what this version doesn't know of
+    for (final MapEntry(:key, value: field) in _typed.entries)
+      key: !_numbers.contains(key)
+          ? field.text
+          : field.text.trim().isEmpty
+          ? null
+          : num.tryParse(field.text.trim()) ?? field.text,
+    ..._chosen,
+  };
+
+  Future<void> _save() => _send([
+    for (final (index, range) in widget.field.ranges.indexed) index == widget.at ? _now : range,
+    if (widget.at == null) _now,
+  ]);
+
+  Future<void> _send(List<Json> ranges) => save(() async {
+    setState(() => _wrong = null);
+    final failure = await widget.set(ranges);
+    if (failure == null) return leave();
+    if (mounted) setState(() => _wrong = failure.said);
+  });
+
+  Future<void> _remove() async {
+    if (saving) return;
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: const Text('Remove this range?'),
+        content: Text(widget.field.rows[widget.at!]),
+        actions: [
+          Late(
+            child: TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Remove')),
+          ),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep it')),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    await _send([
+      for (final (index, range) in widget.field.ranges.indexed)
+        if (index != widget.at) range,
+    ]);
+  }
+
+  Future<void> _chooseLab() async {
+    final lab = await showModalBottomSheet<({String name, String unit})>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (context) => SheetBody(
+        'Labs in these records',
+        children: [
+          for (final it in widget.field.labs)
+            ListTile(
+              title: Text(it.name),
+              subtitle: it.unit.isEmpty ? null : Text(it.unit),
+              onTap: () => Navigator.pop(context, it),
+            ),
+        ],
+      ),
+    );
+    if (lab == null || !mounted) return;
+    changed(() {
+      _typed['lab']?.text = lab.name;
+      _typed['unit']?.text = lab.unit;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final title = widget.at == null ? 'Add a range' : 'Change a range';
+    return RecordPage(
+      profile: widget.profile,
+      title: title,
+      child: PageBody(
+        children: [
+          Heading(title),
+          if (widget.field.under case final under?) Text(under),
+          if (widget.field.labs.isNotEmpty)
+            OutlinedButton(
+              onPressed: saving ? null : () => unawaited(_chooseLab()),
+              child: const Text('Choose one of the labs in these records'),
+            ),
+          for (final column in widget.field.columns)
+            if (column.options case final options?)
+              _choice(column.key, column.label, options)
+            else if (_numbers.contains(column.key) || _text.contains(column.key))
+              TextField(
+                controller: _typed[column.key],
+                readOnly: saving,
+                autocorrect: false,
+                enableSuggestions: false,
+                enableIMEPersonalizedLearning: false,
+                autofillHints: null,
+                keyboardType: _numbers.contains(column.key)
+                    ? const TextInputType.numberWithOptions(decimal: true)
+                    : TextInputType.text,
+                textInputAction: TextInputAction.next,
+                onChanged: (_) => changed(() {}),
+                decoration: InputDecoration(labelText: column.label),
+              ),
+          if (_wrong case final said?) Wrong(said),
+          buttons(() => unawaited(_save())),
+          if (widget.at != null)
+            OutlinedButton(
+              onPressed: saving ? null : () => unawaited(_remove()),
+              child: const Text('Remove this range'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _choice(String key, String label, List<Option> options) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 6,
+    children: [
+      Heading(label, small: true),
+      Group(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: RadioGroup<String>(
+          groupValue: _chosen[key],
+          onChanged: (it) {
+            if (!saving) changed(() => _chosen[key] = it);
+          },
+          child: Column(
+            children: [for (final it in options) RadioListTile(value: it.value, title: Text(it.said))],
+          ),
+        ),
+      ),
+    ],
+  );
+}

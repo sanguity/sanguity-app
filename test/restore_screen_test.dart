@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart';
+import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/phone/phone.dart';
 import 'package:sanguity_app/screens/restore_screen.dart';
 
+import 'fake_asker.dart';
 import 'fake_world.dart' show needsSaid, wrongSaid;
 import 'small_phone.dart';
 
@@ -17,17 +19,24 @@ void main() {
   late List<String?> used;
   late Completer<bool> answer;
   late Future<bool> Function() pick;
-  late int picks;
+  late int picks, drops;
+  late FakeAsker asker;
+  late Lock lock;
+  late Duration now;
 
   setUp(() {
     used = [];
     pick = () async => true;
-    picks = 0;
+    picks = drops = 0;
   });
 
   /// Over another page, as the app shows it. The engine's [first] answer is made here, to go by the test's clock.
-  Future<void> show(WidgetTester tester, {Completer<bool>? first}) async {
+  Future<void> show(WidgetTester tester, {Completer<bool>? first, bool replaces = false}) async {
     answer = first ?? Completer();
+    now = const Duration(hours: 1);
+    lock = newLock(asker = FakeAsker(), () async => now);
+    await appIs(AppLifecycleState.resumed);
+    await lock.start(needed: false);
     await tester.pumpWidget(alone(const Scaffold(body: Text('Under it'))));
     unawaited(
       Navigator.of(tester.element(find.text('Under it'))).push(
@@ -41,6 +50,9 @@ void main() {
               used.add(password);
               return answer.future;
             },
+            lock: lock,
+            drop: () => drops++,
+            replaces: replaces,
           ),
         ),
       ),
@@ -100,6 +112,61 @@ void main() {
     expect(has(bringing), isTrue);
     await answers(tester);
     expect([isGone(), picks, used.length], [true, 1, 1]);
+  });
+
+  group("the app's copy of the file", () {
+    /// An hour away, and the phone says no.
+    Future<void> locks(WidgetTester tester) async {
+      asker.answer = Asked.no;
+      await appIs(AppLifecycleState.paused);
+      now += const Duration(hours: 1);
+      await appIs(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(lock.state, LockState.locked);
+    }
+
+    testWidgets('one that could not be brought back yet goes at the lock, and is picked again', (tester) async {
+      await show(tester);
+      await answers(tester, EngineRefused(507, 'No room.'));
+      expect([has(again), drops], [true, 0]);
+      await locks(tester);
+      expect([has(again), has(theFile), drops], [false, true, 1]);
+      await tap(tester, theFile);
+      expect(picks, 2);
+    });
+
+    testWidgets('one with a password stays there: they may be fetching it', (tester) async {
+      await show(tester);
+      await answers(tester, needs(needsSaid));
+      await locks(tester);
+      expect([has(its), drops], [true, 0]);
+    });
+
+    testWidgets('goes with the page, however that goes', (tester) async {
+      await show(tester);
+      await answers(tester, needs(needsSaid));
+      expect(drops, 0); // it's still needed
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect([isGone(), drops], [true, 1]);
+      await show(tester);
+      await tester.pumpWidget(const SizedBox()); // as where Android makes the screen anew
+      expect(drops, 2);
+    });
+  });
+
+  testWidgets("in the place of what's here: whatever goes wrong, it's said that all is as it was", (tester) async {
+    const said = "What's on this phone is as it was.";
+    await show(tester, replaces: true);
+    await answers(tester, EngineRefused(400, 'Not a backup.', 'file'));
+    expect([has('Not a backup.'), has(said)], [true, true]);
+    await tap(tester, another);
+    await tester.pumpAndSettle();
+    await answers(tester, needs(needsSaid));
+    expect(has(said), isFalse); // nothing went wrong yet
+    await type(tester, 'spoons');
+    await answers(tester, needs(wrongSaid));
+    expect([has(wrongSaid), has(said)], [true, true]);
   });
 
   testWidgets('cancelled: back where they were, with nothing started', (tester) async {

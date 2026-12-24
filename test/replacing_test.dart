@@ -7,7 +7,6 @@ import 'package:sanguity_app/opening.dart';
 import 'package:sanguity_app/phone/phone.dart';
 
 import 'fake_asker.dart';
-import 'fake_world.dart';
 import 'openings.dart';
 
 /// Removing somebody, and a backup in the place of what's on the phone: the parts of an opening that take records away.

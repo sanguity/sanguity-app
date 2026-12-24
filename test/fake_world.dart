@@ -12,6 +12,7 @@ import 'fake_documents.dart';
 import 'fake_labs.dart';
 import 'fake_meds.dart' hide answered;
 import 'fake_meds.dart' as meds_book show answered;
+import 'fake_more.dart';
 import 'fake_phone.dart';
 import 'fake_records.dart';
 
@@ -109,6 +110,9 @@ class World extends FakePhone with FakeBackups {
 
   /// The engine's Documents.
   FakeDocuments? documents;
+
+  /// The engine's pages of More.
+  FakeMore more = FakeMore();
 
   /// How often the pages kept were to go.
   int forgets = 0;
@@ -220,13 +224,15 @@ class World extends FakePhone with FakeBackups {
         return answer;
       case '/host/restore':
         await restoring?.future;
-        final answer = noRestore ?? _restore(screen, (asked as Map)['password'] as String?, replace: asked['replace'] as bool);
+        final answer =
+            noRestore ?? _restore(screen, (asked as Map)['password'] as String?, replace: asked['replace'] as bool);
         await step('restore: ${answer.$1}');
         return answer;
     }
     if (openKey == null) return (500, {'detail': brokeSaid});
     const backup = '/api/phone/backup';
     if (path.startsWith(backup)) return answerBackup('$method ${path.substring(backup.length)}', asked);
+    if (more.has(method, path)) return more.answer(head, asked);
     if (FakeAdding.has(path)) return (imports ??= FakeAdding()).answer(head, asked);
     if (documents case final documents? when documents.has(path, alone: records == null)) {
       return documents.answer(head, asked);
@@ -237,6 +243,7 @@ class World extends FakePhone with FakeBackups {
       return meds.answer(head, asked);
     }
     if (path.endsWith('/phone/overview')) return (200, meds_book.answered('none.overview'));
+    if (method == 'DELETE') await removing?.future;
     if (method == 'DELETE') return _remove(int.parse(path.split('/').last), (asked as Map)['confirm_name'] as String);
     if (post) {
       if (noProfile case final no?) {
@@ -271,6 +278,9 @@ class World extends FakePhone with FakeBackups {
   (int, Object)? noRemoving;
   bool removesAnyway = false;
 
+  /// While it's set, removing takes that long.
+  Completer<void>? removing;
+
   /// What it says afterwards.
   String? removedSaid;
 
@@ -294,12 +304,9 @@ class World extends FakePhone with FakeBackups {
     (int, Object?) no(String why) => (
       503,
       {
-        'detail': {
-          'space': noSpaceSaid,
-          'key': noKeySaid,
-          'newer': newerRecordsSaid,
-          'damaged': damagedSaid,
-        }[why] ?? failedSaid,
+        'detail':
+            {'space': noSpaceSaid, 'key': noKeySaid, 'newer': newerRecordsSaid, 'damaged': damagedSaid}[why] ??
+            failedSaid,
         'why': why,
         'restored': _restored,
       },

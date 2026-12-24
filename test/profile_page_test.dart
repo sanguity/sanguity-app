@@ -1,0 +1,315 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' hide LockState;
+import 'package:sanguity_app/engine/engine.dart';
+import 'package:sanguity_app/lock/lock.dart' show Asked;
+
+import 'fake_more.dart';
+import 'more_app.dart';
+import 'small_phone.dart';
+
+void main() {
+  const put = 'PUT phone/profile', get = 'GET phone/profile';
+  const sexSaid = 'Sex used for reference ranges', rangesSaid = 'Ranges for results without one';
+  final field = find.byType(TextField);
+  String typed(WidgetTester tester, [int at = 0]) => tester.widget<TextField>(field.at(at)).controller!.text;
+  String detail(String name) => answeredMore(name)['detail'] as String;
+
+  /// [name]'s answer with this field in the place of the one with its key, or at the end.
+  void withField(String name, String like, Map<String, Object?> its) {
+    final it = answeredMore(like);
+    final all = [for (final one in it['fields'] as List) (one as Map).cast<String, Object?>()];
+    final at = all.indexWhere((one) => one['key'] == its['key']);
+    at < 0 ? all.add(its) : all[at] = {...all[at], ...its};
+    recordedMore[name] = {
+      'status': 200,
+      'answer': {...it, 'fields': all},
+    };
+  }
+
+  Future<FakeMore> open(WidgetTester tester, {String book = 'ben', void Function()? as}) async {
+    final more = await openMore(tester, book: book, as: as);
+    await tester.openProfile();
+    return more;
+  }
+
+  testWidgets("the engine's fields, each with its words and what's under it", (tester) async {
+    await open(tester);
+    for (final said in ['Name', 'Birth date', sexSaid, 'Lab tests', 'Weight', 'Temperature', 'Height', rangesSaid]) {
+      expect(there(said), isTrue, reason: said);
+    }
+    expect(find.text('For every profile on this phone'), findsNWidgets(4));
+    expect([typed(tester), there('Used only for results whose report gives none')], ['Ben', true]);
+  });
+
+  testWidgets("a field of a kind or a key this version doesn't know isn't drawn, and the rest is", (tester) async {
+    withField('odd', 'ben.profile', {'key': 'sex', 'kind': 'slider', 'value': 3});
+    withField('odd', 'odd', {'key': 'theme', 'kind': 'choice', 'label': 'Theme'});
+    final more = await openMore(tester);
+    more.shows[get] = 'odd';
+    await tester.openProfile();
+    expect([there(sexSaid), there('Theme')], [false, false]);
+    expect([there('Name'), there('Lab tests'), there(rangesSaid)], [true, true, true]);
+  });
+
+  testWidgets("a field that isn't as the app knows it: something went wrong, never a guess", (tester) async {
+    withField('broken', 'ben.profile', {'key': 'sex', 'value': 3});
+    final more = await openMore(tester);
+    more.shows[get] = 'broken';
+    await tester.openProfile();
+    expect([there(brokeSaid), there('Try again')], [true, true]);
+  });
+
+  testWidgets('a choice is sent as it is made, once, and what shows is the answer', (tester) async {
+    final more = await open(tester);
+    more.next.add('ben.units.set');
+    final waits = more.holds[put] = Completer();
+    more.shows[get] = 'ben.units.set';
+    await tester.on('Lab tests');
+    await tester.tapOn(find.text('mmol/L, g/L (SI)'), settles: false);
+    expect(there('Saving…'), isTrue);
+    await tester.tapOn(find.text('Saving…'), settles: false); // not again meanwhile
+    expect(there('mg/dL, g/dL (conventional)'), isFalse);
+    waits.complete();
+    await tester.pumpAndSettle();
+    expect(more.sentSaid, [r'PUT phone/profile {"key":"units.lab","value":"si"}']);
+    expect([there('mmol/L, g/L (SI)'), there('Saving…')], [true, false]);
+  });
+
+  testWidgets('the one there is chosen again: nothing is sent', (tester) async {
+    final more = await open(tester);
+    await tester.on(sexSaid);
+    await tester.tapOn(find.widgetWithText(ListTile, 'Not set').last);
+    expect(more.sent, isEmpty);
+  });
+
+  testWidgets('another unit: Labs is asked for anew', (tester) async {
+    await openMore(tester);
+    await tester.tapOn(tab('Labs'));
+    await tester.tapOn(tab('More'));
+    await tester.openProfile();
+    world.more.next.add('ben.units.set');
+    final asked = world.labs!.asked.length;
+    await tester.on('Lab tests');
+    await tester.on('mmol/L, g/L (SI)');
+    expect(world.labs!.asked.length, greaterThan(asked));
+  });
+
+  testWidgets('the name is sent once it is confirmed, and stands in the bar', (tester) async {
+    final more = await open(tester);
+    expect(there('Save'), isFalse);
+    await tester.enterText(field.first, 'Benedict');
+    await tester.pumpAndSettle();
+    expect(more.sent, isEmpty); // not as it's typed
+    more.next.add('ben.name.set');
+    more.shows[get] = 'ben.name.set';
+    world.data!.names[0] = 'Benedict';
+    await tester.on('Save');
+    expect(more.sentSaid, ['PUT phone/profile {"key":"name","value":"Benedict"}']);
+    expect([there('Save'), typed(tester)], [false, 'Benedict']);
+    await tester.back();
+    expect(find.text('Benedict'), findsNWidgets(2)); // in the bar and in More's list
+    expect(there('Leave without saving?'), isFalse);
+  });
+
+  testWidgets('a name the engine refuses: why at the field, and what was typed stays', (tester) async {
+    final more = await open(tester);
+    more.next.add('ben.name.refused');
+    await tester.enterText(field.first, ' ');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect([there(detail('ben.name.refused')), typed(tester)], [true, ' ']);
+    await tester.awayFor(const Duration(seconds: 5)); // it's asked for anew as they come back
+    expect(typed(tester), ' ');
+    await tester.back();
+    expect(there('Leave without saving?'), isTrue);
+  });
+
+  testWidgets('a birth date that is refused: why, at it; and it can be cleared', (tester) async {
+    final more = await open(tester, as: () => world.more.shows[get] = 'ben.birth.set');
+    more.next.add('ben.birth.refused');
+    await tester.on('Birth date');
+    await tester.on('OK');
+    expect(more.sentSaid.single, 'PUT phone/profile {"key":"birthDate","value":"1980-04-30"}');
+    expect([there(detail('ben.birth.refused')), there('Apr 30, 1980')], [true, true]);
+    more.next.add('ben.profile');
+    more.shows[get] = 'ben.profile';
+    await tester.on('Clear');
+    expect(more.sentSaid.last, 'PUT phone/profile {"key":"birthDate","value":""}');
+    expect([there(detail('ben.birth.refused')), there('Clear')], [false, false]);
+  });
+
+  testWidgets('no day is chosen: nothing is sent', (tester) async {
+    final more = await open(tester);
+    await tester.on('Birth date');
+    await tester.on('Cancel');
+    expect(more.sent, isEmpty);
+  });
+
+  testWidgets('an answer that got lost: said, and all of it is asked for anew', (tester) async {
+    final more = await open(tester);
+    more.next.add(FakeMore.lost);
+    more.shows[get] = 'ben.sex.set';
+    await tester.on(sexSaid);
+    await tester.on('Female');
+    expect([there(brokeSaid), there('Female')], [true, true]); // it was done all the same
+    expect(more.sent.length, 1);
+  });
+
+  group('own ranges', () {
+    Future<void> type(WidgetTester tester, Map<String, String> what) async {
+      for (final MapEntry(key: label, value: words) in what.entries) {
+        await tester.ensureVisible(find.widgetWithText(TextField, label));
+        await tester.enterText(find.widgetWithText(TextField, label), words);
+        await tester.pumpAndSettle();
+      }
+    }
+
+    const magnesium = {'lab': 'Magnesium', 'unit': 'mg/dL', 'sex': 'any', 'ageFrom': null, 'ageTo': null};
+
+    testWidgets('one is added: numbers as numbers, nothing as none', (tester) async {
+      final more = await open(tester);
+      more.next.add('ben.range.set');
+      more.shows[get] = 'ben.range.set';
+      await tester.on('Add a range');
+      await tester.on('Choose one of the labs in these records');
+      await tester.on('Magnesium');
+      expect([typed(tester, 0), typed(tester, 1)], ['Magnesium', 'mg/dL']);
+      await type(tester, {'Low': '1.6', 'High': '2.4'});
+      await tester.on('Save');
+      expect(more.sent.single.$2, {
+        'key': 'ranges',
+        'value': [
+          {...magnesium, 'low': 1.6, 'high': 2.4},
+        ],
+      });
+      final row = ((answeredMore('ben.range.set')['fields'] as List).last as Map)['rows'] as List;
+      expect([there('Add a range'), there(row.single as String)], [true, true]);
+    });
+
+    testWidgets("the engine refuses it: why, and all that was typed stays; what isn't a number goes as it is", (
+      tester,
+    ) async {
+      final more = await open(tester);
+      more.next.add('ben.range.number');
+      await tester.on('Add a range');
+      await type(tester, {'Lab': 'Magnesium', 'Unit': 'mg/dL', 'Low': '1.6x', 'High': '2.4'});
+      await tester.on('Save');
+      expect(((more.sent.single.$2 as Map)['value'] as List).single, {...magnesium, 'low': '1.6x', 'high': 2.4});
+      expect(there(detail('ben.range.number')), isTrue);
+      expect([for (var n = 0; n < 6; n++) typed(tester, n)], ['Magnesium', 'mg/dL', '', '', '1.6x', '2.4']);
+      await tester.back();
+      expect(there('Leave without saving?'), isTrue);
+    });
+
+    testWidgets('one is changed, and the others go with it as they are', (tester) async {
+      final more = await open(tester, as: () => world.more.shows[get] = 'ben.range.more');
+      final field = (answeredMore('ben.range.more')['fields'] as List).last as Map, all = field['value'] as List;
+      await tester.on((field['rows'] as List).last as String);
+      expect(typed(tester, 5), '2.4');
+      await type(tester, {'High': '2.5'});
+      more.next.add('ben.range.more');
+      await tester.on('Save');
+      expect((more.sent.single.$2 as Map)['value'], [
+        all.first,
+        {...all.last as Map, 'high': 2.5},
+      ]);
+    });
+
+    testWidgets('one is removed, once they say so', (tester) async {
+      final more = await open(tester, as: () => world.more.shows[get] = 'ben.range.more');
+      final field = (answeredMore('ben.range.more')['fields'] as List).last as Map;
+      await tester.on((field['rows'] as List).first as String);
+      await tester.on('Remove this range');
+      await tester.tap(find.text('Remove'), warnIfMissed: false); // the same tap once more
+      await tester.pumpAndSettle();
+      expect([there('Remove this range?'), more.sent], [true, isEmpty]);
+      await tester.waits();
+      more.next.add('ben.range.set');
+      await tester.on('Remove');
+      expect((more.sent.single.$2 as Map)['value'], [(field['value'] as List).last]);
+      expect(there('Add a range'), isTrue);
+    });
+  });
+
+  testWidgets("some of it can't be read: said over the rest", (tester) async {
+    final unread = 'Some of this could not be read.';
+    recordedMore['unread'] = {
+      'status': 200,
+      'answer': {...answeredMore('ben.profile'), 'unread': unread},
+    };
+    await open(tester, as: () => world.more.shows[get] = 'unread');
+    expect([there(unread), there('Name')], [true, true]);
+  });
+
+  testWidgets("another's answer, late, is on nobody's page", (tester) async {
+    final more = await openMore(
+      tester,
+      names: ['Ben', 'Ada'],
+      as: () {
+        world.more.shows['2 $get'] = 'long.profile';
+      },
+    );
+    more.shows['2 $get'] = 'long.profile';
+    final waits = more.holds[get] = Completer();
+    await tester.tapOn(find.widgetWithText(ListTile, 'Ben'), settles: false);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tapOn(find.text('Ben').first, settles: false); // (still turning, so nothing settles)
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tapOn(find.widgetWithText(ListTile, 'Ada'), settles: false);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tapOn(find.widgetWithText(ListTile, 'Ada'), settles: false);
+    await tester.pump(const Duration(seconds: 1));
+    waits.complete();
+    await tester.pumpAndSettle();
+    expect(typed(tester), (((answeredMore('long.profile')['fields'] as List).first) as Map)['value']);
+  });
+
+  testWidgets("one that comes behind the lock isn't shown, and is asked for once it's open", (tester) async {
+    final more = await openMore(tester);
+    final waits = more.holds[get] = Completer();
+    await tester.tapOn(find.widgetWithText(ListTile, 'Ben'), settles: false);
+    await tester.pump(const Duration(seconds: 1));
+    final asked = more.asked.where((it) => it == get).length;
+    await tester.locks();
+    waits.complete();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(TextField, skipOffstage: false), findsNothing);
+    asker.answer = Asked.yes;
+    await tester.tap(find.text('Unlock'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsOneWidget);
+    expect(more.asked.where((it) => it == get).length, greaterThan(asked));
+  });
+
+  for (final (what, book) in [('Ben', 'ben'), ('the longest name', 'long')]) {
+    everyoneCanUse(
+      'The profile, $what',
+      last: book == 'ben' ? 'Remove Ben' : 'Remove $_long',
+      cut: _long,
+      show: (tester) async {
+        await openMore(tester, book: book, names: [book == 'ben' ? 'Ben' : _long]);
+        await tester.openProfile(book == 'ben' ? 'Ben' : _long);
+      },
+    );
+  }
+
+  everyoneCanUse(
+    'A range, refused',
+    last: 'Cancel',
+    show: (tester) async {
+      final more = await open(tester);
+      more.next.add('ben.range.refused');
+      await tester.on('Add a range');
+      await tester.enterText(field.first, 'Magnesium');
+      await tester.pumpAndSettle();
+      await tester.on('Save');
+      expect(there(detail('ben.range.refused')), isTrue);
+    },
+  );
+}
+
+const _long = 'Bartholomew-Featherstonehaugh Wolfeschlegelsteinhausenberger';

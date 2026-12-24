@@ -243,7 +243,17 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
   List<Widget> _all(BuildContext context, Overview now) {
     final styles = Theme.of(context).textTheme, doses = _doses.short;
     return [
-      for (final said in now.notices) Note(said),
+      for (final (:id, :said) in now.notices)
+        if (id == Overview.damagedNotice)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Note(said),
+              if (WaysOn.maybeOf(context) case final ways?) _To(saveWhatCanSaid, () => ways.save(context)),
+            ],
+          )
+        else
+          Note(said),
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 4,

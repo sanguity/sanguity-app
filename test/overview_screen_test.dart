@@ -227,8 +227,7 @@ void main() {
   });
 
   group("a schedule's line that can't be read", () {
-    String damaged(String book) =>
-        ((answered('$book.overview')['doses'] as Map)['damaged'] as Map)['said'] as String;
+    String damaged(String book) => ((answered('$book.overview')['doses'] as Map)['damaged'] as Map)['said'] as String;
 
     testWidgets('is said over the doses that can be, with the way to the medications', (tester) async {
       await openOverview(tester, bookOf('damaged'));
@@ -282,7 +281,8 @@ void main() {
     final whole = answered('bens.overview'), doses = whole['doses'] as Map;
     final missing = {
       for (final key in ['empty', 'under', 'outside_said', 'new', 'next', 'backup']) key: without(whole, key),
-      for (final key in ['week_said', 'more', 'more_said', 'none_said', 'damaged']) key: {...whole, 'doses': without(doses, key)},
+      for (final key in ['week_said', 'more', 'more_said', 'none_said', 'damaged'])
+        key: {...whole, 'doses': without(doses, key)},
     };
     for (final MapEntry(:key, :value) in missing.entries) {
       recorded['without'] = {'status': 200, 'answer': value};
@@ -850,7 +850,13 @@ void main() {
 
   test('a short day of the doses goes on with the whole one, and stays as it is over another day', () {
     final short = TodayInShort((answered('many.overview')['doses'] as Map).cast());
-    final whole = TodayInShort({...answered('many.taken'), 'more': 0, 'more_said': null, 'none_said': null, 'damaged': null}).today;
+    final whole = TodayInShort({
+      ...answered('many.taken'),
+      'more': 0,
+      'more_said': null,
+      'none_said': null,
+      'damaged': null,
+    }).today;
     final now = short.asOf(whole);
     expect([for (final row in now.today.timed) row.id], [for (final row in short.today.timed) row.id]);
     expect([now.today.timed.first.state, now.today.weekSaid], ['taken', whole.weekSaid]);

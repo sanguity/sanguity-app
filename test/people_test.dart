@@ -1,0 +1,247 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' hide LockState;
+import 'package:sanguity_app/engine/engine.dart';
+import 'package:sanguity_app/screens/frame.dart';
+import 'package:sanguity_app/screens/more/remove_page.dart';
+import 'package:sanguity_app/screens/welcome_screen.dart';
+
+import 'fake_more.dart';
+import 'more_app.dart';
+import 'small_phone.dart';
+
+/// Another person, and one that goes.
+void main() {
+  final field = find.byType(TextField);
+  final removing = (answeredMore('ben.profile')['removing'] as Map).cast<String, String>();
+
+  int made() => askedOf('/api/profiles');
+  int removed([int id = 1]) => askedOf('/api/profiles/$id?');
+  Finder bar(String name) => find.descendant(of: find.byType(Row), matching: find.text(name)).first;
+
+  group('another person', () {
+    Future<void> asks(WidgetTester tester, String name) async {
+      await tester.on(addPersonSaid);
+      await tester.enterText(field.last, name);
+      await tester.pumpAndSettle();
+    }
+
+    for (final (where, go) in [
+      ('from the name in the bar', (WidgetTester tester) => tester.tapOn(find.text('Ben').first)),
+      ('from the profile', (WidgetTester tester) => tester.openProfile()),
+    ]) {
+      testWidgets('$where: a name, then their empty Overview, with the way to add records', (tester) async {
+        await openMore(tester);
+        await go(tester);
+        await asks(tester, 'Ada');
+        await tester.on('Add');
+        expect([made(), world.data!.names.last], [1, 'Ada']);
+        expect([there('Ada'), there('Add records'), there('Ben')], [true, true, false]);
+        expect(find.byType(RecordPage), findsNothing);
+      });
+    }
+
+    testWidgets('tapped twice it is sent once', (tester) async {
+      await openMore(tester);
+      await tester.openProfile();
+      await asks(tester, 'Ada');
+      await tester.tap(find.text('Add'));
+      await tester.tap(find.text('Add'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect([made(), world.data!.names.length], [1, 2]);
+    });
+
+    testWidgets('a name the engine refuses is said, and stays', (tester) async {
+      await openMore(tester);
+      await tester.openProfile();
+      world.noProfile = (400, {'detail': 'There is one of that name.'});
+      await asks(tester, 'Ben');
+      await tester.on('Add');
+      expect([there('There is one of that name.'), world.data!.names.length], [true, 1]);
+      expect(tester.widget<TextField>(field.last).controller!.text, 'Ben');
+    });
+  });
+
+  group('removing', () {
+    Future<void> asks(WidgetTester tester, {String name = 'Ben'}) async {
+      await tester.openProfile(name);
+      await tester.on('Remove $name');
+    }
+
+    Future<void> types(WidgetTester tester, String name) async {
+      await tester.ensureVisible(field.last);
+      await tester.enterText(field.last, name);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('what goes is asked for just before the question, which has a page of its own', (tester) async {
+      final more = await openMore(tester);
+      await tester.openProfile();
+      const now = 'This removes 135 records.';
+      recordedMore['now'] = {
+        'status': 200,
+        'answer': {
+          ...answeredMore('ben.profile'),
+          'removing': {...removing, 'said': now},
+        },
+      };
+      more.shows['GET phone/profile'] = 'now';
+      await tester.on('Remove Ben');
+      expect(find.byType(RemovePage), findsOneWidget);
+      for (final said in [now, removing['backup']!, removing['confirm']!]) {
+        expect(there(said), isTrue, reason: said);
+      }
+      expect([tester.takes('Remove'), removed()], [false, 0]);
+    });
+
+    testWidgets('the button waits for something typed, and the engine judges it', (tester) async {
+      await openMore(tester, names: ['Ben', 'Ada']);
+      await asks(tester);
+      await types(tester, 'Bern');
+      await tester.on('Remove');
+      expect(there("Type the profile's name exactly to confirm."), isTrue);
+      expect([tester.widget<TextField>(field.last).controller!.text, world.data!.names.length], ['Bern', 2]);
+      await types(tester, '');
+      expect(tester.takes('Remove'), isFalse);
+    });
+
+    testWidgets('then the next one is there, and nothing of the one before', (tester) async {
+      final folder = Directory.systemTemp.createTempSync('sanguity-app-test-');
+      addTearDown(() => folder.deleteSync(recursive: true));
+      await openMore(tester, names: ['Ben', 'Ada'], folder: folder.path);
+      await tester.tapOn(find.text('Ben').first);
+      await tester.on('Ben'); // chosen, and so kept for the next opening
+      expect(File('${folder.path}/profile.json').existsSync(), isTrue);
+      await tester.tapOn(tab('Labs'));
+      await tester.tapOn(tab('More'));
+      await asks(tester);
+      await types(tester, 'Ben');
+      final asked = world.remindersAsked;
+      await tester.on('Remove');
+      expect(
+        [removed(), world.data!.names],
+        [
+          1,
+          ['Ada'],
+        ],
+      );
+      expect(find.byType(RecordPage, skipOffstage: false), findsNothing);
+      expect(find.text('Ben', skipOffstage: false), findsNothing);
+      expect(bar('Ada'), findsOneWidget);
+      expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, FrameTab.overview.index);
+      expect(File('${folder.path}/profile.json').existsSync(), isFalse);
+      expect(world.remindersAsked, greaterThan(asked));
+      expect(there("What you typed wasn't saved"), isFalse);
+    });
+
+    testWidgets('the last one: as at the first opening, and no reminder is set any more', (tester) async {
+      await openMore(tester);
+      await asks(tester);
+      await types(tester, 'Ben');
+      await tester.on('Remove');
+      expect([find.byType(WelcomeScreen).evaluate().length, removed()], [1, 1]);
+      expect(find.byType(RecordPage, skipOffstage: false), findsNothing);
+      await tester.enterText(field, 'Zoë');
+      await tester.on('Start');
+      expect([there('Zoë'), there('Add records')], [true, true]); // on the Overview, not where the last one was
+    });
+
+    testWidgets('what the engine says afterwards is said, wherever the app is then', (tester) async {
+      await openMore(tester);
+      world.removedSaid = 'Something was left behind.';
+      await asks(tester);
+      await types(tester, 'Ben');
+      await tester.on('Remove');
+      expect([there('Something was left behind.'), find.byType(WelcomeScreen).evaluate().length], [true, 1]);
+      await tester.on('OK');
+      expect(there('Something was left behind.'), isFalse);
+    });
+
+    testWidgets('tapped twice it is sent once', (tester) async {
+      await openMore(tester, names: ['Ben', 'Ada']);
+      await asks(tester);
+      await types(tester, 'Ben');
+      await tester.ensureVisible(find.text('Remove'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove'));
+      await tester.tap(find.text('Remove'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(
+        [removed(), world.data!.names],
+        [
+          1,
+          ['Ada'],
+        ],
+      );
+    });
+
+    testWidgets("while it's done the page stays, so that what came of it is said there", (tester) async {
+      await openMore(tester);
+      world
+        ..noRemoving = (500, {'detail': 'It went wrong.'})
+        ..removing = Completer();
+      await asks(tester);
+      await types(tester, 'Ben');
+      await tester.tapOn(find.text('Remove'), settles: false);
+      expect(tester.takes('Removing…'), isFalse);
+      await tester.binding.handlePopRoute();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(RemovePage), findsOneWidget);
+      world.removing!.complete();
+      await tester.pumpAndSettle();
+      expect([there('It went wrong.'), tester.takes('Remove')], [true, true]);
+    });
+
+    testWidgets('damaged: nothing was removed, and the two ways on', (tester) async {
+      await openMore(tester);
+      await asks(tester);
+      final said = answeredMore('ben.remove.damaged')['detail'] as String;
+      world.noRemoving = (409, {'detail': said, 'damaged': true});
+      await types(tester, 'Ben');
+      await tester.on('Remove');
+      for (final it in [said, 'Save what can be read', 'Bring back a backup']) {
+        expect(there(it), isTrue, reason: it);
+      }
+    });
+
+    testWidgets("what would go can't be told: no question, and why", (tester) async {
+      final more = await openMore(tester);
+      await tester.openProfile();
+      recordedMore['lost'] = {'status': 500, 'answer': FakeMore.lost.$2};
+      more.shows['GET phone/profile'] = 'lost';
+      await tester.on('Remove Ben');
+      expect([there(brokeSaid), find.byType(RemovePage).evaluate()], [true, isEmpty]);
+      expect([tester.takes('Remove Ben'), removed()], [true, 0]);
+    });
+
+    testWidgets('locked while that was asked: no question', (tester) async {
+      final more = await openMore(tester);
+      await tester.openProfile();
+      final waits = more.holds['GET phone/profile'] = Completer();
+      await tester.tapOn(find.text('Remove Ben'), settles: false);
+      await tester.locks();
+      waits.complete();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(RemovePage, skipOffstage: false), findsNothing);
+    });
+
+    testWidgets('the way to a backup leads there', (tester) async {
+      await openMore(tester);
+      await asks(tester);
+      await tester.on('To Backups');
+      expect([there('Make a backup'), find.byType(RecordPage).evaluate()], [true, isEmpty]);
+    });
+
+    everyoneCanUse(
+      'The question',
+      last: 'Remove',
+      show: (tester) async {
+        await openMore(tester);
+        await asks(tester);
+        await types(tester, 'Ben');
+      },
+    );
+  });
+}

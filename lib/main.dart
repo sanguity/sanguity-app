@@ -10,11 +10,13 @@ import 'changes.dart';
 import 'document_copy.dart';
 import 'engine/bridge.dart';
 import 'engine/engine.dart';
+import 'export.dart';
 import 'intake.dart';
 import 'last_profile.dart';
 import 'lock/lock.dart';
 import 'lock/lock_screen.dart';
 import 'look.dart';
+import 'more.dart';
 import 'opening.dart';
 import 'phone/phone.dart';
 import 'reminders.dart';
@@ -29,11 +31,15 @@ import 'screens/doses_around.dart';
 import 'screens/frame.dart';
 import 'screens/labs/labs_screen.dart';
 import 'screens/meds/meds_screen.dart';
+import 'screens/more/also.dart';
+import 'screens/more/export_page.dart';
+import 'screens/more/profile_page.dart' show ProfileWays;
 import 'screens/more_screen.dart';
 import 'screens/no_key_screen.dart';
 import 'screens/overview_screen.dart';
 import 'screens/page.dart';
 import 'screens/records_around.dart';
+import 'screens/replace_page.dart';
 import 'screens/restore_screen.dart';
 import 'screens/timeline/timeline_screen.dart';
 import 'screens/welcome_screen.dart';
@@ -126,7 +132,15 @@ class SanguityApp extends StatefulWidget {
 }
 
 class _SanguityAppState extends State<SanguityApp> {
-  late final _opening = Opening(widget.open, widget.phone, widget.lock, broughtBack: () => _reminders.clear());
+  late final _opening = Opening(
+    widget.open,
+    widget.phone,
+    widget.lock,
+    broughtBack: () {
+      _forget(); // of what was there, where a backup took its place
+      return _reminders.clear();
+    },
+  );
   late final _adding = Adding(widget.phone, widget.lock, _opening, folder: widget.folder, most: widget.mostToAdd);
   late final _last = LastProfile(File('${widget.folder}/profile.json'));
   late final Reminders _reminders;
@@ -146,6 +160,7 @@ class _SanguityAppState extends State<SanguityApp> {
     if (widget.newProcess) _deleteCopy();
     _adding.begin();
     DocumentCopy.deleteLeft(widget.folder);
+    Export.deleteLeft(widget.folder);
     _opening.addListener(_closePages);
     widget.lock.addListener(_locks);
     // After the opening, both: as the app comes back, that hands the time zone over first
@@ -194,6 +209,37 @@ class _SanguityAppState extends State<SanguityApp> {
     unawaited(_openTapped());
   }
 
+  Engine? _saidDamaged; // the one that was open as that was said
+
+  /// That some records can't be read, once for each opening. The Overview says so itself, so this is for where a tap on a
+  /// reminder led past it.
+  void _sayDamaged() {
+    if (_opening.stage case Home(:final damaged?) when _saidDamaged != _opening.engine) {
+      if (_place.tab == FrameTab.overview) return;
+      _saidDamaged = _opening.engine;
+      unawaited(
+        showDialog<void>(
+          context: _pages.navigator!.context,
+          routeSettings: OpenPages.told,
+          builder: (context) => AlertDialog(
+            scrollable: true,
+            content: Text(damaged),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.pop(context);
+                  _saveWhatCan(context);
+                },
+                child: const Text(saveWhatCanSaid),
+              ),
+              TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK')),
+            ],
+          ),
+        ),
+      );
+    }
+  }
+
   /// A reminder was tapped: once the records are open and unlocked, the Medications of whose dose it is, or Backups. The
   /// number counts only if these records have it.
   Future<void> _openTapped() async {
@@ -215,6 +261,7 @@ class _SanguityAppState extends State<SanguityApp> {
     } else {
       _place.open(MorePage.backups);
     }
+    _sayDamaged();
   }
 
   bool _has(Tap tap) => switch (_opening.stage) {
@@ -230,16 +277,26 @@ class _SanguityAppState extends State<SanguityApp> {
     final before = _people, wereOpen = _areOpen, stage = _opening.stage;
     _areOpen = stage is Home;
     if (stage is Home) _people = stage.profiles;
+    if (stage is Welcome) _people = const [];
     if (before.isEmpty) return;
-    final there = {for (final profile in _people) profile.person};
-    final lost =
-        wereOpen && _pages.keepOnly(_areOpen ? _people : const [], before: before, whose: Frame.whose(before, _last));
+    final there = {for (final profile in _people) profile.person}, shown = Frame.whose(before, _last);
+    final lost = wereOpen && _pages.keepOnly(_areOpen ? _people : const [], before: before, whose: shown);
     _told.removeWhere((person, _) => !there.contains(person));
     if (!before.any((profile) => there.contains(profile.person))) {
       _last.forget();
       _place.startAfresh();
+    } else if (!there.contains(shown.person)) {
+      _last.forget(); // they start with the next one, where nothing is as the one that's gone left it
+      _place.startAfresh();
     }
     if (lost) _sayLost();
+  }
+
+  /// Whose tabs show, and where in them the person is.
+  void _forget() {
+    _last.forget();
+    _place.startAfresh();
+    _intake.forget();
   }
 
   void _sayLost() => unawaited(
@@ -279,7 +336,11 @@ class _SanguityAppState extends State<SanguityApp> {
       value: Look.of(context).bars,
       child: LockCover(
         lock: widget.lock,
-        child: SwipeAsks(pages: _pages, child: child!),
+        child: WaysOn(
+          save: _saveWhatCan,
+          bringBack: () => unawaited(_replace()),
+          child: SwipeAsks(pages: _pages, child: child!),
+        ),
       ),
     ),
     home: ListenableBuilder(
@@ -318,83 +379,180 @@ class _SanguityAppState extends State<SanguityApp> {
         last: _last,
         profiles: profiles,
         addProfile: _opening.addProfile,
-        child: Frame(
-          place: _place,
-          last: _last,
-          profiles: profiles,
-          actions: [SearchButton(_place), const AddButton()],
-          around: (profile, tabs) => RecordsAround(
-            engine: _opening.engine!,
-            profile: profile,
+        child: Builder(
+          builder: (context) => Frame(
             place: _place,
-            lock: widget.lock,
-            changes: _changes,
-            phone: widget.phone,
-            folder: widget.folder,
-            child: DosesAround(
-              engine: _opening.engine!,
-              profile: profile,
-              changes: _changes,
-              reminders: _reminders,
-              told: _toldOf(profile),
-              child: AddingLines(intake: _intake, profile: profile, child: tabs),
-            ),
-          ),
-          screen: (tab, profile) => switch (tab) {
-            FrameTab.overview => Builder(
-              builder: (context) => OverviewScreen(
-                engine: _opening.engine!,
-                profile: profile,
-                place: _place,
-                lock: widget.lock,
-                changes: _changes,
-                phone: widget.phone,
-                told: _toldOf(profile),
-                kept: kept,
-                openAdded: () => _place.open(MorePage.added),
-                add: () => unawaited(AddingAround.of(context).add()),
-              ),
-            ),
-            FrameTab.meds => MedsScreen(
-              profile: profile,
-              changes: _changes,
-              told: _toldOf(profile),
-              reminders: _reminders,
-            ),
-            FrameTab.labs => LabsScreen(
+            last: _last,
+            profiles: profiles,
+            actions: [SearchButton(_place), const AddButton()],
+            addPerson: () => unawaited(AddingAround.of(context).addPerson()),
+            around: (profile, tabs) => RecordsAround(
               engine: _opening.engine!,
               profile: profile,
               place: _place,
               lock: widget.lock,
               changes: _changes,
               phone: widget.phone,
-            ),
-            FrameTab.timeline => TimelineScreen(place: _place, lock: widget.lock, changes: _changes),
-            FrameTab.more => MoreScreen(
-              place: _place,
-              lock: widget.lock,
-              added: AddedFiles(
+              folder: widget.folder,
+              ways: ProfileWays(
+                renamed: () => unawaited(_opening.lookAgain()),
+                addPerson: () => unawaited(AddingAround.of(context).addPerson()),
+                remove: _removePerson,
+                toBackups: () => unawaited(_openBackups()),
+              ),
+              child: DosesAround(
                 engine: _opening.engine!,
                 profile: profile,
+                changes: _changes,
+                reminders: _reminders,
+                told: _toldOf(profile),
+                child: AddingLines(intake: _intake, profile: profile, child: tabs),
+              ),
+            ),
+            screen: (tab, profile) => switch (tab) {
+              FrameTab.overview => Builder(
+                builder: (context) => OverviewScreen(
+                  engine: _opening.engine!,
+                  profile: profile,
+                  place: _place,
+                  lock: widget.lock,
+                  changes: _changes,
+                  phone: widget.phone,
+                  told: _toldOf(profile),
+                  kept: kept,
+                  openAdded: () => _place.open(MorePage.added),
+                  add: () => unawaited(AddingAround.of(context).add()),
+                ),
+              ),
+              FrameTab.meds => MedsScreen(
+                profile: profile,
+                changes: _changes,
+                told: _toldOf(profile),
+                reminders: _reminders,
+              ),
+              FrameTab.labs => LabsScreen(
+                engine: _opening.engine!,
+                profile: profile,
+                place: _place,
                 lock: widget.lock,
                 changes: _changes,
-                intake: _intake,
+                phone: widget.phone,
               ),
-              backup: backup,
-              about: AboutScreen(phone: widget.phone, engine: _opening.engine!.version),
-            ),
-          },
+              FrameTab.timeline => TimelineScreen(place: _place, lock: widget.lock, changes: _changes),
+              FrameTab.more => MoreScreen(
+                place: _place,
+                lock: widget.lock,
+                profile: profile,
+                also: AlsoSavedPart(more: More(_opening.engine!, profile.id), lock: widget.lock, changes: _changes),
+                added: AddedFiles(
+                  engine: _opening.engine!,
+                  profile: profile,
+                  lock: widget.lock,
+                  changes: _changes,
+                  intake: _intake,
+                ),
+                backup: backup,
+                about: AboutScreen(phone: widget.phone, engine: _opening.engine!.version),
+              ),
+            },
+          ),
         ),
       ),
     ),
     NoKey() => NoKeyScreen(useBackup: () => _useBackup(context, instead: true)),
     KeyUnread() => CouldntOpenScreen(said: keyUnreadSaid, tryAgain: _opening.tryAgain),
-    CouldntOpen(:final said, :final takesBackup) => CouldntOpenScreen(
+    CouldntOpen(:final said, :final takesBackup, :final damaged) => CouldntOpenScreen(
       said: [said],
       tryAgain: _opening.tryAgain,
       useBackup: takesBackup ? () => _useBackup(context, instead: true) : null,
+      bringBack: damaged ? () => unawaited(_replace()) : null,
     ),
   };
+
+  Future<void> _openBackups() async {
+    if (await _pages.closeAll()) _place.open(MorePage.backups);
+  }
+
+  /// Removes them, and says what the engine does of it over whatever is there then: the next person, or the first opening.
+  Future<void> _removePerson(Profile profile, String name) async {
+    final said = await _opening.removeProfile(profile, name);
+    _changes.told();
+    if (said == null || !mounted) return;
+    await showDialog<void>(
+      context: _pages.navigator!.context,
+      routeSettings: OpenPages.told,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        content: Text(said),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+      ),
+    );
+  }
+
+  /// To the page that saves what can be read, of whomever [context]'s page is about, or else the tabs, or of [of].
+  void _saveWhatCan(BuildContext context, {Profile? of}) {
+    if (_opening.stage case Home(:final profiles)) {
+      final whose = of ?? OpenPages.whose(context) ?? Frame.whose(profiles, _last);
+      unawaited(
+        RecordPage.push(
+          _pages.navigator!.context,
+          profile: whose,
+          page: (profile) => ExportPage(
+            profile: profile,
+            more: More(_opening.engine!, profile.id),
+            lock: widget.lock,
+            phone: widget.phone,
+            folder: widget.folder,
+          ),
+        ),
+      );
+    }
+  }
+
+  bool _asksToReplace = false;
+
+  /// "Bring back a backup", from damaged records: the page that says that all that's here is replaced, and only after its
+  /// button and the phone's lock the file. Nothing else in the app replaces records that are there.
+  Future<void> _replace() async {
+    if (_asksToReplace || _backupAsked) return; // a second tap
+    _asksToReplace = true;
+    try {
+      final people = switch (_opening.stage) {
+        Home(:final profiles) => profiles,
+        _ => const <Profile>[],
+      };
+      final sure = await _pages.navigator!.push(
+        MaterialPageRoute<bool>(
+          builder: (_) => ReplacePage(
+            lock: widget.lock,
+            people: people,
+            save: (context, profile) => _saveWhatCan(context, of: profile),
+          ),
+        ),
+      );
+      if (sure != true || !mounted || !await _pages.closeAll() || !mounted) return;
+      await _opening.replaceWith(
+        (use) => _pages.navigator!.push(
+          MaterialPageRoute<void>(
+            builder: (_) => _restoreScreen(replaces: true, (password) => _tries(() => use(password))),
+          ),
+        ),
+      );
+    } finally {
+      _asksToReplace = false;
+    }
+  }
+
+  RestoreScreen _restoreScreen(Future<bool> Function(String? password) useBackup, {bool replaces = false}) =>
+      RestoreScreen(
+        pickFile: () => widget.phone.pickFile(_copy),
+        useBackup: useBackup,
+        lock: widget.lock,
+        drop: () {
+          if (_copyIsDone) _deleteCopy();
+        },
+        replaces: replaces,
+      );
 
   ToldList _toldOf(Profile profile) => _told.putIfAbsent(profile.person, ToldList.new);
 
@@ -407,26 +565,24 @@ class _SanguityAppState extends State<SanguityApp> {
     _backupAsked = true;
     try {
       if (instead && !await sureToUseBackup(context) || !context.mounted) return;
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => RestoreScreen(pickFile: () => widget.phone.pickFile(_copy), useBackup: _bringBack),
-        ),
-      );
-      if (_copyIsDone) _deleteCopy();
+      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _restoreScreen(_bringBack)));
     } finally {
       _backupAsked = false;
     }
   }
 
-  Future<bool> _bringBack(String? password) async {
-    _copyIsDone = false;
+  Future<bool> _bringBack(String? password) {
     // Now, as the app may end at any moment from here on. No records are open, so nobody misses it if they stay
-    _last.forget();
-    _place.startAfresh();
-    _intake.forget();
+    _forget();
+    return _tries(() => _opening.useBackup(password));
+  }
+
+  Future<bool> _tries(Future<bool> Function() use) async {
+    _copyIsDone = false;
     try {
-      final opened = await _opening.useBackup(password);
-      _copyIsDone = _opening.stage is! CouldntOpen; // else the engine may have been given up on in the middle
+      final opened = await use();
+      // Else the engine may have been given up on in the middle
+      _copyIsDone = opened || _opening.stage is! CouldntOpen && _opening.stage is! StillOpening;
       return opened;
     } on EngineRefused catch (e) {
       _copyIsDone = e.why != 'busy'; // that's perhaps with an earlier screen's

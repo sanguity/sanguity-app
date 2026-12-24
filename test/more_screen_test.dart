@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/lock/lock.dart';
+import 'package:sanguity_app/opening.dart' show Profile;
 import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/screens/more_screen.dart';
 
@@ -32,6 +33,8 @@ void main() {
           body: MoreScreen(
             place: place,
             lock: lock,
+            profile: const Profile(1, 'Ben'),
+            also: const Text('What is also saved'),
             added: const Text('What was added'),
             backup: const Text('The part about backups'),
             about: const Text('The page about the app'),
@@ -76,8 +79,11 @@ void main() {
   testWidgets('the list, from the top', (tester) async {
     await show(tester, page: null);
     double top(String said) => tester.getTopLeft(find.text(said)).dy;
-    const all = ['Documents', 'Added files', 'Backups', 'Lock', 'About Sanguity'];
-    expect(find.byType(ListTile), findsNWidgets(all.length));
+    const all = [
+      'Documents', 'Added files', 'Ben', 'Changes you made', 'Export', 'Backups', 'Lock', 'About Sanguity', //
+      'What is also saved',
+    ];
+    expect(find.byType(ListTile), findsNWidgets(all.length - 1));
     expect([...all]..sort((a, b) => top(a).compareTo(top(b))), all);
   });
 
@@ -132,7 +138,7 @@ void main() {
     expect([shown(tester), lock.after], [minute, minute]);
   });
 
-  everyoneCanUse('More', last: 'About Sanguity', show: (tester) => show(tester, page: null));
+  everyoneCanUse('More', last: 'What is also saved', show: (tester) => show(tester, page: null));
   everyoneCanUse('the lock', last: '15 minutes', show: (tester) => show(tester, hasLock: false));
   everyoneCanUse(
     'a choice that cannot be kept',
