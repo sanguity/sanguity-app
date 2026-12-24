@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import '../log.dart';
 import 'frames.dart';
 
 const tooSlowSaid = "Sanguity is taking a long time to open. Try again, and if that doesn't help, restart your phone.";
@@ -70,7 +71,10 @@ class Engine {
   Engine(this._channel, {Duration openWithin = const Duration(seconds: 60), this._phoneZone}) {
     _loaded.future.ignore(); // whoever asks for it still gets its error
     _ready.future.ignore();
-    _tooSlow = Timer(openWithin, () => _fail(tooSlowSaid));
+    _tooSlow = Timer(openWithin, () {
+      logHere('the engine said nothing for ${openWithin.inSeconds} s');
+      _fail(tooSlowSaid);
+    });
     _listening = _channel.messages.listen(_take);
   }
 
@@ -120,6 +124,10 @@ class Engine {
 
   /// Completes once the engine is open ([open]), or throws [EngineFailed] if it couldn't even be loaded.
   Future<void> get ready => _ready.future;
+
+  /// Which engine it is, by its own word: the commit it was made from. null until it's [ready].
+  String? get version => _version;
+  String? _version;
 
   /// Opens the records with [keys], in base64: the first encrypts, any of them opens what was written with it. Throws
   /// [EngineRefused] if they don't open, and may then be tried again.
@@ -226,6 +234,8 @@ class Engine {
         final zone = head['zone'];
         _tell(Loaded(records: records, restored: restored, open: open), zone is String ? zone : null);
       case {'event': 'ready'}:
+        final version = head['engine'];
+        if (version is String) _version = version;
         if (!_ready.isCompleted) _ready.complete(); // it's said again when a new screen asks
       case {'event': 'zone'}:
         final last = _zone, zone = head['zone'];

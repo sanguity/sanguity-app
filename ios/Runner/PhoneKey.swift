@@ -1,8 +1,20 @@
 import Foundation
 import Security
 
-/// The phone couldn't. Why isn't told: the reason may hold a path.
-struct PhoneError: Error {}
+/// The phone couldn't. Why isn't told, as the reason may hold a path: only where in the code, and the keychain's own number
+/// for it.
+struct PhoneError: Error, CustomNSError {
+  static let errorDomain = "PhoneError"
+  let errorCode: Int
+  let file: String
+  let line: Int
+
+  init(_ status: OSStatus = 0, file: String = #fileID, line: Int = #line) {
+    errorCode = Int(status)
+    self.file = file
+    self.line = line
+  }
+}
 
 /// The key to the records, as text, in the iPhone's keychain: only on this phone, and only while it's unlocked. It
 /// stays there when the app is removed. Never on the main thread, and one call at a time.
@@ -25,12 +37,13 @@ enum PhoneKey {
     let old = try read(unlocked: unlocked)  // one that can't be read now may be fine later: it isn't written over
     SecItemDelete(item(trial) as CFDictionary)
     defer { SecItemDelete(item(trial) as CFDictionary) }
-    guard add(new, to: trial) == errSecSuccess, try text(in: trial) == new else { throw PhoneError() }
+    let tried = add(new, to: trial)
+    guard tried == errSecSuccess, try text(in: trial) == new else { throw PhoneError(tried) }
     let status =
       old == nil ? add(new, to: account) : SecItemUpdate(item(account) as CFDictionary, kept(new) as CFDictionary)
     if status == errSecSuccess { return }
     // The keychain is another process: its answer can be lost after the write was done
-    guard (try? text(in: account)) == new else { throw PhoneError() }
+    guard (try? text(in: account)) == new else { throw PhoneError(status) }
   }
 
   private static func text(in account: String) throws -> String? {
@@ -43,8 +56,8 @@ enum PhoneKey {
       return text
     case errSecItemNotFound:
       return nil
-    default:
-      throw PhoneError()
+    case let status:
+      throw PhoneError(status)
     }
   }
 

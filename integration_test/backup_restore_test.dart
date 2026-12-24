@@ -81,12 +81,12 @@ void main() {
     await tester.tapOn('Use the backup');
     await tester.shown(find.text('This backup has a password'));
     final field = find.byType(TextField);
-    await tester.enterText(field, '${password}x');
+    await tester.typeIn(field, '${password}x');
     await tester.tapOn('Open the backup');
     await tester.shown(find.textContaining("That password doesn't open this backup."));
     final typed = tester.widget<TextField>(field).controller!.text;
     expect(typed == '${password}x', isTrue, reason: 'what was typed is in the field still'); // never said here
-    await tester.enterText(field, password);
+    await tester.typeIn(field, password);
     await tester.tapOn('Open the backup');
     await tester.shownHome(added); // first by name. The backup doesn't have it, so these are the phone's own
     expect(find.text(keptSaid), findsOneWidget);

@@ -6,14 +6,22 @@ import dart_bridge
 import sys, threading
 
 
-def broke(what, kind):
-    """One line of the log: what kind of error it was, never its words or its traceback, which hold paths."""
-    print(f"{what}: {kind.__name__}", file=sys.stderr, flush=True)
+def broke(what, kind, error=None):
+    """One line of the log: what kind of error it was and where in the code, never its words or its traceback, which hold
+    paths."""
+    said = kind.__name__
+    try:
+        from phone_host import raised
+        said = raised(error) if error is not None else said
+    except Exception:   # it's what's missing or damaged
+        pass
+    print(f"{what}: {said}", file=sys.stderr, flush=True)
 
 
-sys.excepthook = lambda kind, *_: broke("Python stopped", kind)   # before anything else is imported, which may fail
-threading.excepthook = lambda e: broke("A thread stopped", e.exc_type)
-sys.unraisablehook = lambda e: broke("Python went on after", e.exc_type)
+# Before anything else is imported, which may fail
+sys.excepthook = lambda kind, error, _: broke("Python stopped", kind, error)
+threading.excepthook = lambda e: broke("A thread stopped", e.exc_type, e.exc_value)
+sys.unraisablehook = lambda e: broke("Python went on after", e.exc_type, e.exc_value)
 
 import contextlib, functools, logging, os, platform, queue, types   # noqa: E402
 
@@ -95,9 +103,11 @@ def load(home, engine):
 
 
 def commit(engine):
+    """Which engine it is, for the page About, and whether it's no release of it."""
+    draft = " (draft)" if os.path.exists(os.path.join(engine, "draft.txt")) else ""   # scripts/fetch_engine.sh
     try:
         with open(os.path.join(engine, "commit.txt"), encoding="ascii") as f:
-            return f.read().strip()
+            return f.read().strip() + draft
     except OSError:
         return "unknown"
 
@@ -130,14 +140,14 @@ def say_failed(port):
         from phone_host.frames import pack
         dart_bridge.send_bytes(port, pack({"event": "failed", "said": FAILED_SAID}))
     except Exception as e:
-        broke("Nobody could be told", type(e))
+        broke("Nobody could be told", type(e), e)
 
 
 def set_up_or_say(port):
     try:
         return set_up(port)
     except Exception as e:
-        broke("The host didn't start", type(e))
+        broke("The host didn't start", type(e), e)
         unpack_again()
         say_failed(port)
 

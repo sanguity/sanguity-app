@@ -1,0 +1,4 @@
+Copyright (C) AB Strakt
+Copyright (C) Jean-Paul Calderone
+
+Its license is pyOpenSSL's own: the Apache License, Version 2.0.

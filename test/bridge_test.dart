@@ -143,9 +143,12 @@ void main() {
       await tester.pump();
       expect(came(), said, reason: '$error');
       engine.close();
+      // The kind of error, and none of its words
+      expect(log.single, startsWith("sanguity: Python wasn't started: ${error.runtimeType}"));
+      expect(log.single, isNot(matches('ENOSPC|space|/data|extractAsset|EACCES|denied|words')));
+      log.clear();
     }
     debugPrint = before;
-    expect(log, isEmpty);
   });
 
   testWidgets('a start that says what went wrong fails at once, in our words', (tester) async {

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:serious_python/bridge.dart';
 
+import 'adding.dart';
 import 'engine/bridge.dart';
 import 'engine/engine.dart';
 import 'last_profile.dart';
@@ -13,6 +14,7 @@ import 'lock/lock_screen.dart';
 import 'look.dart';
 import 'opening.dart';
 import 'phone/phone.dart';
+import 'screens/about_screen.dart';
 import 'screens/backup_screen.dart';
 import 'screens/couldnt_open_screen.dart';
 import 'screens/frame.dart';
@@ -58,7 +60,7 @@ bool _noPythonYet() {
   }
 }
 
-/// All the app ever logs of what it does; the tests on simulated phones wait for it.
+/// All the app ever logs of what it does, but for what goes wrong (log.dart); the tests on simulated phones wait for it.
 Engine saysReady(Engine engine) {
   engine.ready.then((_) => debugPrint('sanguity: ready'), onError: (_) {});
   return engine;
@@ -73,6 +75,7 @@ class SanguityApp extends StatefulWidget {
     required this.folder,
     required this.cache,
     this.newProcess = false,
+    this.mostToAdd = 2 << 30,
   });
 
   /// Called once, and again for each new try; the engine is closed first, and with the app's screen.
@@ -93,12 +96,16 @@ class SanguityApp extends StatefulWidget {
   /// the screen and keep the process.
   final bool newProcess;
 
+  /// How many bytes of files may be added at once: 2 GB, until the engine says what it takes.
+  final int mostToAdd;
+
   @override
   State<SanguityApp> createState() => _SanguityAppState();
 }
 
 class _SanguityAppState extends State<SanguityApp> {
   late final _opening = Opening(widget.open, widget.phone, widget.lock);
+  late final _adding = Adding(widget.phone, widget.lock, _opening, folder: widget.folder, most: widget.mostToAdd);
   late final _last = LastProfile(File('${widget.folder}/profile.json'));
   final _place = Place();
   final _pages = OpenPages();
@@ -111,6 +118,7 @@ class _SanguityAppState extends State<SanguityApp> {
     // Left by a run that ended. Here, as some screens come without the engine's start, which deletes it too, and as a file
     // can only be picked once Python runs
     if (widget.newProcess) _deleteCopy();
+    _adding.begin();
     _opening
       ..addListener(_closePages)
       ..begin();
@@ -149,6 +157,7 @@ class _SanguityAppState extends State<SanguityApp> {
 
   @override
   void dispose() {
+    _adding.dispose();
     _opening.dispose();
     _place.dispose();
     _last.dispose();
@@ -204,7 +213,12 @@ class _SanguityAppState extends State<SanguityApp> {
           FrameTab.overview => HomeScreen(name: profile.name, lock: widget.lock, kept: kept, backup: backup),
           FrameTab.meds => const NothingYet('Medications'),
           FrameTab.labs || FrameTab.timeline => NothingYet(tab.said),
-          FrameTab.more => MoreScreen(place: _place, lock: widget.lock, backup: backup),
+          FrameTab.more => MoreScreen(
+            place: _place,
+            lock: widget.lock,
+            backup: backup,
+            about: AboutScreen(phone: widget.phone, engine: _opening.engine!.version),
+          ),
         },
       ),
     ),

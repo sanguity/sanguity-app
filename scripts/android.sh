@@ -15,9 +15,17 @@ fail() {
   look
   on_the_screen >&2
   [ -n "$private" ] || adb exec-out screencap -p > $out/failed.png || true
+  echo "What went wrong in the app, by its own words (lib/log.dart, python/phone_host/):" >&2
+  what_broke | without_secret >&2 || true
   echo "The app's last lines in the phone's log:" >&2
-  grep -E " (flutter|flet.python|E AndroidRuntime|F libc|F DEBUG|ActivityManager) *: " "$log" 2>/dev/null | tail -40 | without_secret >&2 || true
+  grep -E " (flutter|flet.python|sanguity|E AndroidRuntime|F libc|F DEBUG|ActivityManager) *: " "$log" 2>/dev/null | tail -40 | without_secret >&2 || true
   exit 1
+}
+# The kinds of errors and the lines of code they went through. Apart from the rest, which can be long. The one warning is there
+# at every opening
+what_broke() {
+  LC_ALL=C grep -aE ' E (flet\.python|sanguity) *: |flutter *: sanguity: ' "$log" \
+    | grep -avE 'sanguity: ready|WARNING py\.warnings' | tail -40
 }
 # Every adb command has a limit: $limit, or 60 s. One that's hung can't be waited for by until_so.
 # In the foreground: put behind, as timeout does by itself, adb stops where it reads the terminal
@@ -81,6 +89,11 @@ says() {
   fi
   local text; for text in "$@"; do grep -qF "\"$text\"" "$screen" || return 1; done
 }
+# mentions <pattern...>: whether the screen has them all
+mentions() {
+  look
+  local pattern; for pattern in "$@"; do grep -qE "$pattern" "$screen" || return 1; done
+}
 # find_part <pattern> [which]: $x and $y are the middle of the first part of the screen that has it, or of the second...
 find_part() { look; place "$@"; }
 # place: as find_part, on the screen as it was at the last look
@@ -93,6 +106,44 @@ place() {
   x=$((($1 + $3) / 2)) y=$((($2 + $4) / 2))
 }
 tap() { find_part "$@" && adb shell input tap "$x" "$y"; }
+
+# ---------------------------------------------------------------- the phone's own lock
+
+pin=1234
+# The phone's own, where the PIN goes: a field, or, in Android 17, only keys under the words the app gives it. Never one of
+# the app's own parts, whose fields for a password look the same
+prompt='password="true"|"Unlock Sanguity"'
+# on_theirs <pattern>: whether a part of the screen that isn't the app's had it at the last look
+on_theirs() { grep -vF "package=\"$app\"" "$screen" | grep -E "$1" >/dev/null; }
+asks_pin() { look; on_theirs "$prompt"; }
+no_prompt() { look; [ -s "$screen" ] && ! on_theirs "$prompt"; }
+pin_goes_in() { look; on_theirs 'password="true"|(text|content-desc)="1"'; }
+type_pin() {
+  local digit
+  until_so 60 "Android to ask for the PIN" asks_pin
+  until_so 30 "a field or keys for the PIN" pin_goes_in
+  sleep 1
+  if on_theirs 'password="true"'; then
+    adb shell input text $pin
+    adb shell input keyevent KEYCODE_ENTER
+  else
+    for digit in $(fold -w1 <<<$pin) Enter; do until_so 30 "the PIN's key $digit" tap "(text|content-desc)=\"$digit\""; done
+  fi
+  until_so 30 "Android's prompt to go" no_prompt
+}
+# An Android that's still starting, whatever it says, brings up its lock screen once there's a PIN, and that covers the app.
+# The PIN is then taken away and set again
+has_pin() {
+  settled || return 1
+  adb shell locksettings set-pin $pin
+  sleep 5
+  if no_lock_screen; then return 0; fi
+  adb shell locksettings clear --old $pin
+  return 1
+}
+
+# there <file of the app's>: asked as root, so only on an emulator without Google Play
+there() { [ "$(adb shell "su 0 sh -c '[ -e $1 ] && echo yes || echo no'" | tr -d '\r')" = yes ]; }
 
 opened=0
 # The app's icon is tapped; $since is the phone's own time then
@@ -111,7 +162,7 @@ opening() {
 figures() {
   local what=$1 at=$2 seconds memory
   seconds=$(awk -v a="$since" -v b="$at" 'BEGIN {printf "%.1f", b - a}')
-  memory=$(adb shell dumpsys meminfo $app | sed -nE 's/.*TOTAL PSS: *([0-9]+).*/\1/p')
+  memory=$(adb shell dumpsys meminfo $app | sed -nE 's/^ *TOTAL( PSS)?: *([0-9]+).*/\2/p')
   [ -n "$memory" ] || fail "no memory figure ($what)"
   echo "| Android: $what | $seconds | $((memory / 1024)) |" | tee -a "$summary"
 }

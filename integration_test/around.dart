@@ -4,6 +4,7 @@ library;
 
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
@@ -51,9 +52,21 @@ class CopyingPhone implements Phone {
   @override
   Future<void> keepKeys(List<String> keys) => _real.keepKeys(keys);
   @override
+  Future<Copied?> pickToAdd({required int most}) => _real.pickToAdd(most: most);
+  @override
+  Stream<Copied> sent({required int most}) => _real.sent(most: most);
+  @override
+  ValueListenable<bool> get copying => _real.copying;
+  @override
+  Future<void> stopCopying() => _real.stopCopying();
+  @override
   Future<Duration> sinceStart() => _real.sinceStart();
   @override
   Future<void> keepOutOfBackups() => _real.keepOutOfBackups();
+  @override
+  Future<({String version, String phone})> about() => _real.about();
+  @override
+  Future<void> openIssues() => _real.openIssues();
 }
 
 /// In the place of the phone's prompt, which nothing can answer on a simulated iPhone.
@@ -126,6 +139,36 @@ extension OnThePhone on WidgetTester {
     }
     await tap(it);
     await pump();
+  }
+
+  /// Types it into the field, and again if it isn't there or doesn't stay for a second. On a simulated iPhone a field once
+  /// didn't have what was typed; its own keyboard is the likely cause, but nobody has shown that. So each repeat is said, as
+  /// it could also be the app's fault, but never what was typed.
+  Future<void> typeIn(Finder field, String text) async {
+    await shown(field);
+    bool has() =>
+        state<EditableTextState>(find.descendant(of: field, matching: find.byType(EditableText)))
+            .textEditingValue
+            .text ==
+        text;
+    for (var tries = 0; tries < 5; tries++) {
+      if (tries > 0) {
+        debugPrint('typed again, try ${tries + 1}');
+        // The iPhone can take its keyboard away, and then only a tap brings it back: enterText does nothing for a field that
+        // it had last
+        await ensureVisible(field);
+        await tap(field);
+        await pump();
+      }
+      await enterText(field, text);
+      var still = 0;
+      while (still < 10 && has()) {
+        await pump(const Duration(milliseconds: 100));
+        still++;
+      }
+      if (has()) return;
+    }
+    fail('What was typed never landed in the field');
   }
 
   Future<void> shownHome(String name) async {
