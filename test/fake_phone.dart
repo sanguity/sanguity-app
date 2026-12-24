@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show Rect;
 
 import 'package:flutter/foundation.dart';
 import 'package:sanguity_app/phone/phone.dart';
@@ -128,6 +129,56 @@ class FakePhone implements Phone {
   Future<void> keepOutOfBackups() async {
     if (backupsFail) throw PhoneFailed('It went wrong.');
     keptOut++;
+  }
+
+  /// Whether it has a page of its own for scanning, and what comes of each time that's asked for: the pages, null for left, or a
+  /// failure.
+  @override
+  bool scansItself = false;
+  final scanned = <Object?>[];
+  int scansAsked = 0;
+
+  @override
+  Future<int?> scanPages(String folder) async {
+    scansAsked++;
+    final came = scanned.removeAt(0);
+    if (came is Completer<List<Uint8List>?>) return _placed(await came.future, folder);
+    if (came is PhoneFailed) throw came;
+    return _placed(came as List<Uint8List>?, folder);
+  }
+
+  /// Whether its page for that is out of sight.
+  bool isHidden = false;
+  @override
+  Future<void> hideScan({required bool hidden}) async => isHidden = hidden;
+
+  int? _placed(List<Uint8List>? pages, String folder) {
+    if (pages == null) return null;
+    Directory(folder).createSync(recursive: true);
+    for (final (index, page) in pages.indexed) {
+      File('$folder/$index').writeAsBytesSync(page);
+    }
+    return pages.length;
+  }
+
+  /// The parts pages were made of; and why the next one can't be.
+  final cuts = <Rect>[];
+  PhoneFailed? cutFails;
+
+  @override
+  Future<void> cutPage(String photo, String to, {required Rect part}) async {
+    cuts.add(part);
+    if (cutFails case final failure?) throw failure;
+    File(photo).copySync(to);
+  }
+
+  int settingsOpened = 0;
+  bool settingsFail = false;
+
+  @override
+  Future<void> openSettings() async {
+    settingsOpened++;
+    if (settingsFail) throw PhoneFailed(settingsSaid);
   }
 
   /// Whether the phone says what it is, and how often the browser was asked for the page to report a fault.

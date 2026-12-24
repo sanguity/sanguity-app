@@ -17,8 +17,11 @@ import android.view.WindowManager
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 import java.util.TimeZone
+import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
 /** Also the phone's side of lib/phone/phone.dart. An error is answered without its words: they may hold a path. */
@@ -178,6 +181,8 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
                 }
                 "saveFile" -> files.save(call.argument("path")!!, call.argument("name")!!, result)
                 "pickFile" -> files.pick(call.argument("to")!!, result)
+                "cutPage" -> cutPage(call, result)
+                "openSettings" -> openSettings(result)
                 "openPage" -> openPage(call.argument("page")!!, result)
                 "pickToAdd" -> adding.pick(call.argument<Number>("most")!!.toLong(), result)
                 "takeSent" -> adding.takeSent(call.argument<Number>("most")!!.toLong(), result)
@@ -194,6 +199,23 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
                 else -> result.notImplemented()
             }
         }
+    }
+
+    /** A page out of a photo the app's own camera just took. A thread of its own: the key's mustn't wait for pictures. */
+    private fun cutPage(call: MethodCall, result: MethodChannel.Result) {
+        val photo = File(call.argument<String>("photo")!!)
+        val to = File(call.argument<String>("to")!!)
+        val part = call.argument<List<Double>>("part")!!
+        val side = call.argument<Int>("side")!!
+        val quality = call.argument<Int>("quality")!!
+        aside(result, pictures) { PagePhoto.cut(photo, to, InPhoto.of(part), side, quality); null }
+    }
+
+    /** The phone's settings, where they're about this app: its permissions are there. */
+    private fun openSettings(result: MethodChannel.Result) {
+        val page = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+        val opened = runCatching { startActivity(page) }.isSuccess
+        if (opened) result.success(null) else result.error("failed", null, null)
     }
 
     /** In the phone's browser. Nothing but a page about a test: testPages in lib/phone/phone.dart says why it's by the letters. */
@@ -215,18 +237,21 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
      * Runs the work off the main thread, and answers on it. An error is logged by its kind and the lines of code it went
      * through, never its words, as lib/log.dart does it.
      */
-    private fun aside(result: MethodChannel.Result, work: () -> String?) = keyThread.execute {
+    private fun aside(result: MethodChannel.Result, on: Executor = keyThread, work: () -> String?) = on.execute {
         val done = runCatching(work) // the Keystore throws Errors too
         done.onFailure { error ->
             val lines = error.stackTrace.take(8).joinToString(" < ") { "${it.className}.${it.methodName}:${it.lineNumber}" }
             Log.e("sanguity", "Android's side: ${error.javaClass.name}, at $lines")
         }
-        runOnUiThread { done.fold(result::success) { result.error("failed", null, null) } }
+        runOnUiThread { done.fold(result::success) { result.error(if (it is NoRoom) "room" else "failed", null, null) } }
     }
 
     private companion object {
         /** One for the whole process: a new screen's work on the key waits for an old one's. */
         val keyThread = Executors.newSingleThreadExecutor()
+
+        /** One photo at a time: each takes much memory. */
+        val pictures = Executors.newSingleThreadExecutor()
 
         /** The app's screen. */
         @SuppressLint("StaticFieldLeak") // it's let go as it's destroyed

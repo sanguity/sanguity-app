@@ -18,8 +18,8 @@ import UIKit
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     let messenger = engineBridge.applicationRegistrar.messenger()
     let channel = FlutterMethodChannel(name: "sanguity/phone", binaryMessenger: messenger)
-    channel.setMethodCallHandler { [weak self, files = PhoneFiles(), adding = PhoneAdding()] call, answer in
-      self?.phone(call, files, adding, answer)
+    channel.setMethodCallHandler { [weak self, files = PhoneFiles(), adding = PhoneAdding(), camera = PageCamera()] call, answer in
+      self?.phone(call, files, adding, camera, answer)
     }
     SentFiles.shared.heard = { channel.invokeMethod("sent", arguments: nil) }
     reminders.listen(on: FlutterMethodChannel(name: "sanguity/reminders", binaryMessenger: messenger))
@@ -27,7 +27,9 @@ import UIKit
 
   /// The phone's side of lib/phone/phone.dart. The files are the engine's own: a sheet that went with an older engine's
   /// screen, never answered, mustn't keep this one's from opening.
-  private func phone(_ call: FlutterMethodCall, _ files: PhoneFiles, _ adding: PhoneAdding, _ answer: @escaping FlutterResult) {
+  private func phone(
+    _ call: FlutterMethodCall, _ files: PhoneFiles, _ adding: PhoneAdding, _ camera: PageCamera, _ answer: @escaping FlutterResult
+  ) {
     let about = call.arguments as? [String: String] ?? [:]
     let unlocked = UIApplication.shared.isProtectedDataAvailable
     switch call.method {
@@ -61,6 +63,16 @@ import UIKit
       call.method == "pickToAdd" ? adding.pick(most, answer: answer) : adding.takeSent(most, answer: answer)
     case "stopCopying":
       answer(nil)  // the iPhone copies them itself, before it hands them over
+    case "scanPages":
+      guard let asked = call.arguments as? [String: Any], let folder = asked["folder"] as? String,
+        let side = asked["side"] as? Int, let quality = asked["quality"] as? Int
+      else { return answer(failed) }
+      camera.scan(to: folder, side: side, quality: quality, answer: answer)
+    case "hideScan":
+      camera.hide(call.arguments as? Bool ?? true)
+      answer(nil)
+    case "openSettings":  // the iPhone's page about this app: its leave for the camera is there
+      UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) { opened in answer(opened ? nil : failed) }
     case "timeZone":
       answer(phoneZone())
     case "sinceStart":

@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import ImageIO
 import UniformTypeIdentifiers
 
 /// Files to add to the records: the ones picked, and the ones other apps send (SentFiles), when lib/phone/phone.dart asks
@@ -213,12 +214,20 @@ private func moved(_ lot: Lot, most: Int64) throws -> [String: Any] {
   }
   guard !lot.files.isEmpty else { throw NotAdded.none }
   guard lot.files.count <= mostFiles else { throw NotAdded.many }
-  var left = most
-  for file in lot.files {
+  func size(_ file: URL) throws -> Int64 {
     var about = stat()  // of a link itself, and not of what it leads to. A folder can look like a file to the picker
     guard lstat(file.path, &about) == 0, about.st_mode & S_IFMT == S_IFREG else { throw NotAdded.failed }
-    guard about.st_size <= left else { throw NotAdded.big }
-    left -= about.st_size
+    return about.st_size
+  }
+  var left = most, names = lot.names
+  for (index, file) in lot.files.enumerated() {
+    var its = try size(file)
+    if its <= left, let name = try madeJpeg(file, names[index]) {
+      names[index] = name
+      its = try size(file)
+    }
+    guard its <= left else { throw NotAdded.big }
+    left -= its
   }
   let name = "adding-" + UUID().uuidString
   let tmp = try engineTmp(), part = tmp.appendingPathComponent(name + ".part", isDirectory: true)
@@ -228,5 +237,32 @@ private func moved(_ lot: Lot, most: Int64) throws -> [String: Any] {
     try disk.moveItem(at: file, to: part.appendingPathComponent("\(index)"))
   }
   guard rename(part.path, tmp.appendingPathComponent(name).path) == 0 else { throw NotAdded.failed }
-  return ["folder": name, "names": lot.names, "picked": lot.folder == nil]
+  return ["folder": name, "names": names, "picked": lot.folder == nil]
+}
+
+private let longestSide = 4096  // of a photo made a JPEG: a page is well read with less
+
+/// Makes a photo in Apple's own format, which the engine doesn't read, a JPEG in the same place, upright and with nothing of what
+/// a camera writes beside it, as where it was taken. Its new name; nil for any other file, or one that can't be made one: the
+/// engine says then that it can't read it.
+private func madeJpeg(_ file: URL, _ name: String) throws -> String? {
+  let old = name as NSString
+  guard ["heic", "heif"].contains(old.pathExtension.lowercased()) else { return nil }
+  return try autoreleasepool {
+    let how: [CFString: Any] = [
+      kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+      kCGImageSourceThumbnailMaxPixelSize: longestSide,
+    ]
+    guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
+      let photo = CGImageSourceCreateThumbnailAtIndex(source, 0, how as CFDictionary)
+    else { return nil }
+    let made = file.appendingPathExtension("jpg")
+    defer { try? FileManager.default.removeItem(at: made) }
+    guard let to = CGImageDestinationCreateWithURL(made as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else {
+      throw NotAdded.failed
+    }
+    CGImageDestinationAddImage(to, photo, [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary)
+    guard CGImageDestinationFinalize(to), rename(made.path, file.path) == 0 else { throw NotAdded.failed }
+    return (old.deletingPathExtension as NSString).appendingPathExtension("jpg")
+  }
 }

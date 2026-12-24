@@ -72,6 +72,30 @@ class CopyingPhone implements Phone {
   ValueListenable<bool> get copying => _real.copying;
   @override
   Future<void> stopCopying() => _real.stopCopying();
+
+  /// The pages an iPhone's own scanner comes back with next: a simulated one has no camera, and nothing can tap that page. null: the
+  /// phone's own way.
+  static List<List<int>>? toScan;
+
+  @override
+  bool get scansItself => _real.scansItself;
+  @override
+  Future<int?> scanPages(String folder) async {
+    final pages = toScan;
+    if (pages == null) return _real.scanPages(folder);
+    await Directory(folder).create(recursive: true);
+    for (final (index, page) in pages.indexed) {
+      await File('$folder/$index').writeAsBytes(page);
+    }
+    return pages.length;
+  }
+
+  @override
+  Future<void> hideScan({required bool hidden}) => _real.hideScan(hidden: hidden);
+  @override
+  Future<void> cutPage(String photo, String to, {required Rect part}) => _real.cutPage(photo, to, part: part);
+  @override
+  Future<void> openSettings() => _real.openSettings();
   @override
   Future<Duration> sinceStart() => _real.sinceStart();
   @override

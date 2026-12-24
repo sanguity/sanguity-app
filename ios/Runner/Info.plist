@@ -59,6 +59,8 @@
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<false/>
+	<key>NSCameraUsageDescription</key>
+	<string>Sanguity uses the camera only while you scan a page for your records. The pictures stay on this phone.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Sanguity uses Face ID to unlock your records.</string>
 	<key>UIApplicationSceneManifest</key>
