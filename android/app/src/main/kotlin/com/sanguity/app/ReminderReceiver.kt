@@ -14,6 +14,8 @@ class ReminderReceiver : BroadcastReceiver() {
         val action = intent.action ?: return
         val changed = action == Intent.ACTION_TIME_CHANGED || action == Intent.ACTION_TIMEZONE_CHANGED
         val emptied = action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_MY_PACKAGE_REPLACED
+        // This process may not have heard of it yet. First: the reminders are set by it, and the app asks at once which it is
+        if (action == Intent.ACTION_TIMEZONE_CHANGED) TimeZone.setDefault(null)
         val done = goAsync()
         PhoneReminders.thread.execute {
             // An error's words may hold a name, so they go nowhere
@@ -24,8 +26,6 @@ class ReminderReceiver : BroadcastReceiver() {
             }
             done.finish()
         }
-        // This process may not have heard of it yet, and the app asks at once which zone it is
-        if (action == Intent.ACTION_TIMEZONE_CHANGED) TimeZone.setDefault(null)
         if (changed) PhoneReminders.tell?.invoke("clock")
     }
 }

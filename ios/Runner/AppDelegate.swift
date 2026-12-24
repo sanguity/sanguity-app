@@ -97,7 +97,7 @@ import UIKit
 
 /// The phone's time zone, by the link iOS keeps to its file. Not TimeZone.current, which is TZ's where that's set: the
 /// engine keeps the last zone it got there, so another one would never be seen. It's only for where the link can't be read.
-private func phoneZone() -> String {
+func phoneZone() -> String {
   for link in ["/var/db/timezone/localtime", "/etc/localtime"] {  // an iPhone's, and a simulated one's: the Mac's
     if let file = try? FileManager.default.destinationOfSymbolicLink(atPath: link),
       let folder = file.range(of: "zoneinfo/", options: .backwards)
