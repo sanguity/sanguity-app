@@ -31,9 +31,9 @@ import 'reminders.dart';
 import 'whole.dart';
 
 const keptSaid =
-    "This backup opened the records that were already on this phone, so it didn't replace them. To use "
-    'the backup instead, remove Sanguity from this phone, install it again, and bring the backup back. That '
-    'deletes the records on this phone, which may be newer than the backup.';
+    "This backup opened the records that were already on this phone, so it didn't replace them. Removing Sanguity deletes "
+    'the records on this phone, which may be newer than the backup. Do it only if you want the backup instead: then '
+    'install Sanguity again and bring the backup back.';
 
 /// The Overview: what's to know first, all of it as the engine has it (overview.dart).
 ///
@@ -312,7 +312,7 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
             Text(news.under, style: styles.bodySmall),
           ],
         ),
-      if (now.nextSaid case final said?) _Card(children: [Text(said)]),
+      if (now.nextSaid case final said?) _Card(children: [Whole(said)]),
       if (!now.backup.asks)
         Text(now.backup.said, style: styles.bodySmall)
       else if (!_warnsOfBackup(now))

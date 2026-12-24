@@ -248,6 +248,8 @@ void main() {
         lessThan(tester.getTopLeft(find.text(said('none', 'headline'))).dy),
       );
       expect(keptSaid, contains('which may be newer than the backup'));
+      // What's lost is said before how to do it
+      expect(keptSaid.indexOf('deletes the records'), lessThan(keptSaid.indexOf('install Sanguity again')));
     });
 
     testWidgets('a phone with no screen lock: it says so, until there is one', (tester) async {
