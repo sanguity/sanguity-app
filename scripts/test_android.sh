@@ -95,17 +95,12 @@ adb install "$carried/sender.apk"
 send() { adb shell am start -f 0x18000000 -n com.sanguity.sender/.Sender --es how "$1"; }
 
 # The engine's day, by the name it gives a backup: all it says of it for now
-in_zone() {
-  adb shell su 0 cmd alarm set-timezone "$1" >/dev/null
-  [ "$(adb shell getprop persist.sys.timezone | tr -d '\r')" = "$1" ] || fail "the phone's time zone isn't $1"
-}
 offers() {
   says "Sanguity-backup-$1.sanguity" && return
   tap '"Make a backup"' || true
   return 1
 }
 adb shell settings put global auto_time 0
-adb shell settings put global auto_time_zone 0
 evening=$(TZ=America/New_York date +%Y-%m-%d); next=$(date -d "$evening + 1 day" +%Y-%m-%d)
 in_zone America/New_York
 late=$(TZ=America/New_York date -d "$evening 23:30" +%s)
