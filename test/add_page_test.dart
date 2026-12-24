@@ -28,7 +28,7 @@ bool isOn(WidgetTester tester, String said) =>
 bool filesAreThere() => Directory('${folder.path}/sanguity/tmp/adding').existsSync();
 
 void main() {
-  testWidgets('"+" is on every tab, and its sheet has whose records and the one way there is', (tester) async {
+  testWidgets('"+" is on every tab, and its sheet has whose records and the ways there are', (tester) async {
     await openAdding(tester, names: ['Ben', 'Ada']);
     for (final tab in ['Overview', 'Labs', 'Meds', 'Timeline', 'More']) {
       await tester.tap(find.text(tab).last);
@@ -39,7 +39,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text("Add to Ben's records"), findsOneWidget);
     expect(find.text('A hospital export, a lab PDF, Apple Health, a spreadsheet'), findsOneWidget);
-    expect(find.descendant(of: find.byType(BottomSheet), matching: find.byType(ListTile)), findsOneWidget);
+    expect(find.text('A result, a visit or a medication'), findsOneWidget);
+    expect(find.descendant(of: find.byType(BottomSheet), matching: find.byType(ListTile)), findsNWidgets(2));
   });
 
   testWidgets('from the picker to the records', (tester) async {
