@@ -81,13 +81,16 @@ lacks() {
 on_the_screen() {
   sed -nE 's/.* text="([^"]*)".* content-desc="([^"]*)".*/\1\n\2/p' "$screen" | sed '/^$/d' | without_secret | sed 's/^/  /'
 }
+# (whose records they are stands in the bar, as a button that says what a tap on it does)
 says() {
   look
   if grep -q 'id/aerr_close' "$screen"; then   # a box from before they were hidden (below), so not about our app
     tap 'id/aerr_close' || true
     return 1
   fi
-  local text; for text in "$@"; do grep -qF "\"$text\"" "$screen" || return 1; done
+  local text; for text in "$@"; do
+    grep -qF -e "\"$text\"" -e "\"$text, Choose whose records to see\"" "$screen" || return 1
+  done
 }
 # mentions <pattern...>: whether the screen has them all
 mentions() {

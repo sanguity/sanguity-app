@@ -63,7 +63,7 @@ void main() {
     );
     expect(asker.asked, 1); // not again
 
-    // For the next run. The app has no screen for it yet, and lists it from the next opening on
+    // For the next run, past the app's own screens (more_test.dart has those)
     await engine.post('/api/profiles', {'name': added});
     final me = await engine.get('/api/me') as Map;
     expect([

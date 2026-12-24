@@ -60,6 +60,10 @@ in_the_app documents_test
 for said in "$log" $out/documents_test.txt; do
   lacks "$said" -iE 'quorvane|iron tablets' || fail "a document's name, its words or a search was logged: $said"
 done
+in_the_app more_test
+for said in "$log" $out/more_test.txt; do
+  lacks "$said" -iE 'quorvane|chest x-ray' || fail "a name or a record was logged: $said"
+done
 stopped_and_again adding_test 'quorvelin|zoë|biopsy'
 [ -f build/samples/expected.json ] || fail "the files to add aren't there: run scripts/samples.py first"
 in_zone America/St_Johns   # scripts/samples.py's: the reader has the phone's

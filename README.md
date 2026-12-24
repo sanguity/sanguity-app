@@ -58,6 +58,16 @@ has each page drawn elsewhere, and what comes is looked at before it's decoded (
 the screen are kept, and none at the lock. `lib/document_copy.dart` saves a copy of a file, and says at its top when the app's
 own goes. The tests go by `testdata/documents.json`, which `scripts/make_document_answers.py` makes.
 
+More (`lib/more.dart`, `lib/screens/more/`) has a person's profile, the changes they made with their Undo, and an export of
+everything, which `lib/export.dart` has the engine make, hands to the phone's save sheet, and has deleted whatever came of it.
+What a field of the profile is, how it's chosen and why it's refused is the engine's; the app knows the kinds of fields only,
+and leaves out one it doesn't know. Removing somebody can't be undone, so it has a page of its own and asks for their name.
+
+Records that turn out to be damaged are said to be so by one part on every page (`Damaged` in `lib/screens/page.dart`), with
+the ways to save what can be read and to bring back a backup. Only from there, and where the records don't open for damage,
+does a backup take the place of what's on the phone (`lib/screens/replace_page.dart`): after a page that says what it means,
+and the phone's lock. Everywhere else the engine refuses one while there are records.
+
 It opens with the phone's own lock, and locks again after it was away for a while (`lib/lock/`).
 
 So three things guard the records:
@@ -141,10 +151,10 @@ uv run --no-project --python 3.14 --with-requirements python/requirements.txt --
 
 `android/gradlew -p android :app:testDebugUnitTest` runs the Kotlin tests of the reminders, once the Android app was built.
 
-The widget tests of the Overview, the Timeline, Medications and adding files go by what the engine itself answered
-(`testdata/overview.json`, `testdata/timeline.json`, `testdata/medications.json`, `testdata/adding.json`). When `engine.txt`
-changes, `scripts/make_overview_answers.py`, `scripts/make_timeline_answers.py`, `scripts/make_med_answers.py` and
-`scripts/make_add_answers.py` ask it anew; their first lines say how.
+The widget tests of the Overview, the Timeline, Medications, adding files and More go by what the engine itself answered
+(`testdata/overview.json`, `testdata/timeline.json`, `testdata/medications.json`, `testdata/adding.json`,
+`testdata/more.json`). When `engine.txt` changes, `scripts/make_overview_answers.py`, `scripts/make_timeline_answers.py`,
+`scripts/make_med_answers.py`, `scripts/make_add_answers.py` and `scripts/make_more_answers.py` ask it anew; their first lines say how.
 
 To see the screens without a phone: `PICTURES=<folder> flutter test test/pictures.dart` puts a picture of each in the folder.
 
@@ -161,7 +171,7 @@ bash scripts/test_iphone.sh                                                     
 ```
 
 `test_android_backup.sh` uses the release app as a person does, by what the screen says and by taps: the lock with a PIN, a
-backup through Android's own file sheets, everything wiped and brought back, and the app ended at bad moments. That a backup
+backup through Android's own file sheets, everything wiped and brought back, an export, and the app ended at bad moments. That a backup
 file cut short is refused as damaged isn't tried on a phone, only in the engine's own tests. `test_android.sh` also sends
 the app files from another one (`scripts/sender/`). Both need an emulator without Google Play. For another Android, 9 for
 example:
