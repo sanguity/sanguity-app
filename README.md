@@ -27,6 +27,11 @@ and once. Another app may say anything of what it sends, so on both phones only 
 which rules, such as that only what was on the screen is added. `lib/imports.dart` asks the engine, whose words the screens
 (`lib/screens/adding/`) show.
 
+What's typed in (`lib/typing.dart`, `lib/screens/typing/`) is read by the engine as it's typed. It says in words what would be
+saved, with its flag, and only that is saved. The last unit and range are said as a hint and never filled in. A form stays
+behind the lock; once the app has ended it's gone, and the next opening says so. The tests go by `testdata/typing.json`, which
+`scripts/make_type_answers.py` makes.
+
 On Android, a person's files are read in a process of its own that Android walls off from the records, the key and the
 network, a new one for each job (`android/app/src/main/kotlin/com/sanguity/app/Reader.kt`). The engine's Python asks for it
 (`python/phone_host/android_reader.py`), and `python/reader_start.py` is where it starts. Its Python lies loose in the app's
@@ -152,7 +157,7 @@ uv run --no-project --python 3.14 --with-requirements python/requirements.txt --
 `android/gradlew -p android :app:testDebugUnitTest` runs the Kotlin tests of the reminders, once the Android app was built.
 
 The widget tests of the Overview, the Timeline, Medications, adding files and More go by what the engine itself answered
-(`testdata/overview.json`, `testdata/timeline.json`, `testdata/medications.json`, `testdata/adding.json`,
+(`testdata/overview.json`, `testdata/timeline.json`, `testdata/medications.json`, `testdata/adding.json`, `testdata/typing.json`,
 `testdata/more.json`). When `engine.txt` changes, `scripts/make_overview_answers.py`, `scripts/make_timeline_answers.py`,
 `scripts/make_med_answers.py`, `scripts/make_add_answers.py` and `scripts/make_more_answers.py` ask it anew; their first lines say how.
 
@@ -193,7 +198,7 @@ leave, are for people.
 
 On the iPhone nothing can tap the system's own screens, so two parts of the app are replaced there, in the tests' code only:
 the file sheets by a copy to and from the app's folder, and the lock's prompt by a yes. (`timeline_test.dart`,
-`medications_test.dart` and `adding_test.dart` do the same on both phones.) The lock itself is in the pictures the
+`medications_test.dart`, `adding_test.dart` and `type_in_test.dart` do the same on both phones.) The lock itself is in the pictures the
 script takes of the app as it is (`iphone-run`): it asks for the passcode, stays locked after another app, and opens for a
 simulated face. Nothing checks those pictures: look at them.
 

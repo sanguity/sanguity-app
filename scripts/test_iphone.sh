@@ -203,6 +203,8 @@ echo "== A dose logged, and the app stopped and opened again"
 stopped_and_again medications_test
 echo "== A file added, and undone once the app was stopped and opened again"
 stopped_and_again adding_test
+echo "== A result and a medication typed in, and the app stopped in the middle of another and opened again"
+stopped_and_again type_in_test
 
 # kept_in <what> <folder>: fails if the password can be read in a file there, or if one couldn't be searched. False if the
 # folder isn't there, or has no file of SQLite's, so that nothing was searched. A file may go away meanwhile, so an error is
@@ -357,7 +359,7 @@ xcrun simctl terminate "$phone" $app
 
 echo "== The password and the names, in what's kept of this run"
 # The phone's log, and what flutter said during each test, where the app's own prints go meanwhile
-for said in "$log" $out/{labs_test,overview_test,documents_test,more_test,first_opening_test,{timeline,medications,adding}_test{,-again},backup_make_test,backup_restore_test,backup_restore_test-records-there}.txt; do
+for said in "$log" $out/{labs_test,overview_test,documents_test,more_test,first_opening_test,{timeline,medications,adding,type_in}_test{,-again},backup_make_test,backup_restore_test,backup_restore_test-records-there}.txt; do
   grep -q 'sanguity: ready' "$said" || fail "$said doesn't have the app's own lines, so looking in it shows nothing"
 done
 drop "$secret|zoë|ada test|avery|quorvane|fictionamide|hemoglobin|chest x-ray|metformin|lisinopril|iron tablets|quorvelin|biopsy" \

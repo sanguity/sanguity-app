@@ -65,6 +65,7 @@ for said in "$log" $out/more_test.txt; do
   lacks "$said" -iE 'quorvane|chest x-ray' || fail "a name or a record was logged: $said"
 done
 stopped_and_again adding_test 'quorvelin|zoë|biopsy'
+stopped_and_again type_in_test 'quorvelin|zoë|fictionamide'
 [ -f build/samples/expected.json ] || fail "the files to add aren't there: run scripts/samples.py first"
 in_zone America/St_Johns   # scripts/samples.py's: the reader has the phone's
 adb shell rm -rf /data/local/tmp/samples
