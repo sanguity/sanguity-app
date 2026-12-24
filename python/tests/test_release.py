@@ -371,6 +371,15 @@ class Signing(unittest.TestCase):
             self.assertEqual(len(self.wrong()), 2)
 
 
+    def test_the_signatures_alone(self):
+        """As the job that had the key looks at them: without Android's own programs opening the files."""
+        self.apps("0.2.0", 6)
+        self.sign()
+        with mock.patch.object(release_check, "other_app", side_effect=AssertionError("opened")):
+            self.assertEqual(self.wrong(code=None), [])
+            self.name_key("other")
+            self.assertEqual(len(self.wrong(code=None)), 3)
+
     def bundle(self, *more, app="sanguity-0.2.0-arm64-v8a.apk"):
         """A made-up bundle, and what stands in for bundletool: it makes the app file given of it."""
         with zipfile.ZipFile(f"{self.unsigned}/sanguity-0.2.0.aab", "w") as z:
@@ -388,7 +397,7 @@ class Signing(unittest.TestCase):
                     z.write(self.of_bundle, "universal.apk")
                 return True, "", 0
             if walls is not None and words[0] == "bash":
-                return walls, "::set-output name=sums::x", 0
+                return walls, "::set-output name=sums::x\n:::error:::x\n##[error]x ###[add-path]x", 0
             return real(*words)
         self.out = io.StringIO()
         with (mock.patch.object(release_check, "ask_tool", ask), mock.patch.dict(os.environ, BUNDLETOOL="bundletool.jar"),
@@ -398,7 +407,8 @@ class Signing(unittest.TestCase):
     def test_built_as_meant(self):
         self.bundle()
         self.assertEqual(self.built(walls=True), [])
-        self.assertNotIn("::", self.out.getvalue())   # what a file says can't give GitHub an order
+        for order in ("::", "##["):   # what a file says can't give GitHub an order, in either way of writing one
+            self.assertNotIn(order, self.out.getvalue())
 
     def test_built_without_the_walls(self):
         """The real check_apk.sh, on apps that ask for the internet."""
@@ -536,7 +546,7 @@ cp build/app/outputs/bundle/release/app-release.aab "unsigned/sanguity-${TAG#v}.
         {"run": "bash scripts/sign_release.sh unsigned signed android/release-key.txt", "env": {
             "RELEASE_KEY": "${{ secrets.RELEASE_KEY }}", "RELEASE_KEY_PASSWORD": "${{ secrets.RELEASE_KEY_PASSWORD }}"}},
         {"if": "always()", "run": 'rm -rf "$RUNNER_TEMP"/signing.*'},
-        {"run": 'python3 -I scripts/release_check.py signed "$TAG" signed'},
+        {"run": 'python3 -I scripts/release_check.py signatures "$TAG" signed'},
         keep("signed", 1),
     ], needs=["check", "look"], environment="release"),
     "draft": job(10, {"contents": "write", "actions": "write"}, [
@@ -555,13 +565,13 @@ python3 -I scripts/release_check.py notes "$TAG" signed > notes.md
 kind=()
 case $TAG in *-test) kind=(--prerelease) ;; esac
 gh release create "$TAG" --draft --verify-tag --title "Sanguity ${TAG#v}" --notes-file notes.md "${kind[@]}" signed/*
-"""},
+""", "env": {"GH_TOKEN": "${{ github.token }}", "COMMIT": "${{ needs.check.outputs.commit }}"}},
         {"run": """\
 for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[].id'); do
   gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
 done
-"""},
-    ], needs=["check", "sign"], env={"GH_TOKEN": "${{ github.token }}", "COMMIT": "${{ needs.check.outputs.commit }}"}),
+""", "env": {"GH_TOKEN": "${{ github.token }}"}},
+    ], needs=["check", "sign"]),
 }
 
 

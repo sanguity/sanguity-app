@@ -1,10 +1,11 @@
 # Releasing the Android app
 
 You push a tag. GitHub checks that nothing speaks against the release, builds the app, looks at what came out, asks you for a yes,
-signs it, and leaves a **draft** that only people who may change this repository see. You look at it, try it, and publish it yourself. Nothing here publishes.
+signs it, and leaves a **draft** that only people who may change this repository see. You look
+at it, try it, and publish it yourself. Nothing here publishes.
 
-- [Once: the signing key](#once-the-signing-key)
 - [Once: who can say yes](#once-who-can-say-yes)
+- [Once: the signing key](#once-the-signing-key)
 - [Once: the environment on GitHub](#once-the-environment-on-github)
 - [Each release](#each-release)
 - [When it stops](#when-it-stops)
@@ -13,13 +14,50 @@ signs it, and leaves a **draft** that only people who may change this repository
 - [Google Play](#google-play)
 - [iPhone](#iphone)
 
+## Once: who can say yes
+
+GitHub will hold the key and use it only after your yes. But **whoever holds a token of your account with the scope `repo` can say that
+yes too, and can change the rule that asks**. That includes any program, and any AI agent, on a computer where `gh` is signed in as
+you: `gh auth login` makes such a token. So do these four things, in this order, before there is a key.
+
+1. **Two-factor login** on your account: your picture → **Settings → Password and authentication → Two-factor authentication**. Keep
+   the recovery codes in your password manager and on paper.
+2. **A smaller token for computers and agents.** Your picture → **Settings → Developer settings → Personal access tokens →
+   Fine-grained tokens → Generate new token**:
+   - Resource owner: `sanguity`. If it isn't in the list, the organization has to allow such tokens first, in its own settings.
+   - Repository access: **Only select repositories**, the ones the computer works on.
+   - Permissions, **Read and write**: Actions, Contents, Issues, Pull requests, Workflows. Nothing else, and above all **not
+     Administration, Deployments, Environments or Secrets**: Deployments is what can say yes, the others can change the rule or the key.
+   - An end date, and a note in your calendar.
+3. **Take away the big ones.** On every computer that builds or runs agents: `gh auth logout`, then `gh auth login`, **Paste an
+   authentication token**, and the new one. `gh auth status` must show a token that begins with `github_pat_`. Then on GitHub, go
+   through three lists:
+   - **Settings → Applications → Authorized OAuth Apps**: open each one, and revoke every app with full control of repositories. GitHub
+     CLI is one; an editor or a program that keeps your git login can be others.
+   - **Settings → Applications → Authorized GitHub Apps**: open each one, and revoke any that may write Administration or Deployments.
+   - **Settings → Developer settings → Personal access tokens → Tokens (classic)**: delete each one with `repo`.
+
+   A program that still has an old one stops working then: give it a smaller one too.
+4. **A rule for the tags.** In this repository: **Settings → Rules → Rulesets → New ruleset → New tag ruleset**. Name it `releases`, set
+   **Enforcement status** to **Active**, add the target `v*` (**Add target → Include by pattern**), tick **Restrict creations**,
+   **Restrict updates** and **Restrict deletions**, and put only **Repository admin** into the bypass list. Now nobody else can make,
+   move or delete such a tag. A token of your own account counts as you, the smaller one too: against that it's the yes that holds.
+
+From then on say yes only in the browser, on a computer you trust.
+
 ## Once: the signing key
 
 Android takes an update only if it's signed with the key of the version that's there, or with a new key that the old one vouches for. So
-there's one key for all versions, it's made once, and it has to last for as long as the app does. It's a small file with a password. Both stay with you: never in a chat, an
-email, or a repository.
+there's one key for all versions, it's made once, and it has to last for as long as the app does. It's a small file with a
+password. Both stay with you: never in a chat, an email, or a repository.
+
+First see to [who can say yes](#once-who-can-say-yes).
 
 ### 1. Make it, on your own computer
+
+Use a computer on which no AI agent runs, and no other program that's signed in to GitHub as you: while the file is there, such a program
+could read it. If you pause anywhere between here and the end of the environment's part, make the two copies first and delete the file
+from the computer: then only the copies are left, and you go on from one of them.
 
 You need `keytool`, which comes with Java. If typing `keytool` in a terminal (PowerShell on Windows) says it isn't found, install a
 JDK from [adoptium.net](https://adoptium.net) and open a new terminal.
@@ -62,36 +100,10 @@ Among the answer is a line like `SHA256: 4C:71:EC:...`, 32 pairs. That's the cer
 file shows it. Put the pairs, without the word `SHA256:`, into [`android/release-key.txt`](../android/release-key.txt) in place of
 `none yet`, as the file's only line, and merge that into `main`. From then on the workflow refuses any other key.
 
-## Once: who can say yes
-
-GitHub will hold the key and use it only after your yes. But **whoever holds a token of your account with the scope `repo` can say that
-yes too, and can change the rule that asks**. That includes any program, and any AI agent, on a computer where `gh` is signed in as
-you: `gh auth login` makes such a token. So do these four things, in this order, before the key goes in.
-
-1. **Two-factor login** on your account: your picture → **Settings → Password and authentication → Two-factor authentication**. Keep
-   the recovery codes with the key's password.
-2. **A smaller token for computers and agents.** Your picture → **Settings → Developer settings → Personal access tokens →
-   Fine-grained tokens → Generate new token**:
-   - Resource owner: `sanguity`. If it isn't in the list, the organization has to allow such tokens first, in its own settings.
-   - Repository access: **Only select repositories**, the ones the computer works on.
-   - Permissions, **Read and write**: Actions, Contents, Issues, Pull requests, Workflows. Nothing else, and above all **not
-     Administration, Deployments, Environments or Secrets**: Deployments is what can say yes, the others can change the rule or the key.
-   - An end date, and a note in your calendar.
-3. **Take away the big ones.** On every computer that builds or runs agents: `gh auth logout`, then `gh auth login`, **Paste an
-   authentication token**, and the new one. `gh auth status` must show a token that begins with `github_pat_`. Then on GitHub, under
-   **Settings → Applications → Authorized OAuth Apps**, revoke **GitHub CLI**, and under **Developer settings → Personal access tokens →
-   Tokens (classic)** delete each one with `repo`. A program that still has an old one stops working then: give it a smaller one too.
-4. **A rule for the tags.** In this repository: **Settings → Rules → Rulesets → New ruleset → New tag ruleset**. Name it `releases`, set
-   **Enforcement status** to **Active**, add the target `v*` (**Add target → Include by pattern**), tick **Restrict creations**,
-   **Restrict updates** and **Restrict deletions**, and put only **Repository admin** into the bypass list. Now nobody else can make,
-   move or delete such a tag. A token of your own account counts as you, the smaller one too: against that it's the yes that holds.
-
-From then on say yes only in the browser, on a computer you trust.
-
 ## Once: the environment on GitHub
 
-An environment keeps the key and gives it to a job only after a yes. Do this before you push a tag, and after
-[who can say yes](#once-who-can-say-yes).
+An environment keeps the key and gives it to a job only after a yes. Do this before you push a tag, on
+the computer you made the key on.
 
 1. In the repository on GitHub: **Settings → Environments → New environment**. Name it `release`.
 2. Tick **Required reviewers**, add yourself, and save. Leave **Prevent self-review** off, since you push the tag and approve it too.
@@ -230,3 +242,5 @@ There's no release for the iPhone yet, and no workflow for one. What's missing: 
 accept), the app's entry in App Store Connect, and signing by Apple's rules, with a certificate and a profile from that account, done by
 Xcode on a Mac. People can get an iPhone app only through Apple: TestFlight for testers, the App Store for everyone. GitHub builds the
 app for a simulated iPhone at every change, which needs none of this.
+
+Make the iPhone archive only with `scripts/archive_iphone.sh`; one made in Xcode or with `flutter build ipa` lacks what Apple asks for.

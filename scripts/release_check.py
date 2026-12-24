@@ -5,6 +5,8 @@ tells it as a person needs it. It never sees the key.
     python3 -I scripts/release_check.py built <tag> <folder>     are the files the app and version meant, with its walls? Then it
                                                                  writes their checksums for the jobs after it
     python3 -I scripts/release_check.py same <tag> <folder>      are they still those, by the checksums in $SUMS?
+    python3 -I scripts/release_check.py signatures <tag> <folder>   are they signed with the key? Only that, for the job that had it:
+                                                                 GitHub's program there still knows the key, so nothing else opens them
     python3 -I scripts/release_check.py signed <tag> <folder>    are they signed with the key, and the app and version meant?
     python3 -I scripts/release_check.py notes <tag> <folder>     the release's notes, printed
 
@@ -183,6 +185,11 @@ def right_files(folder, tag):
     return []
 
 
+def no_orders(said):
+    """What a stranger's file says, for printing: GitHub takes ::word:: and ##[word] in what's printed for an order."""
+    return re.sub(r":(?=:)", ": ", said).replace("##[", "# #[")
+
+
 def built(folder, tag, code):
     """What's wrong with the files before they're signed: the job that built them ran other people's code, so its word isn't enough."""
     if wrong := right_files(folder, tag):
@@ -198,7 +205,7 @@ def built(folder, tag, code):
             if other := other_app(path, name, tag, code):
                 wrong.append(other)
             good, said, _ = ask_tool("bash", os.path.join(os.path.dirname(os.path.abspath(__file__)), "check_apk.sh"), path)
-            print(f"{name}:\n{said.replace('::', ': :')}")   # two colons would be an order to GitHub, and a stranger's file is quoted here
+            print(f"{name}:\n{no_orders(said)}")
             if not good:
                 wrong.append(f"{name} hasn't the walls the app must have: the lines above that begin with FAIL say which. Mend that, "
                              "then tag the commit that has it.")
@@ -214,7 +221,7 @@ def app_of_bundle(path, place):
         apks = os.path.join(place, "all.apks")
         good, said, _ = ask_tool(java("java"), "-jar", os.environ["BUNDLETOOL"], "build-apks", "--mode=universal", f"--bundle={path}", f"--output={apks}")
         if not good:
-            print(said.replace("::", ": :"))
+            print(no_orders(said))
             return None
         with zipfile.ZipFile(apks) as z:
             return z.extract("universal.apk", place)
@@ -253,7 +260,7 @@ def signers(path):
 
 
 def signed(folder, tag, code, wanted):
-    """What's wrong with the signed files, as sentences: one for a file at most."""
+    """What's wrong with the signed files, as sentences: one for a file at most. With code None only the signatures are looked at."""
     if wrong := right_files(folder, tag):
         return wrong
     for name in names(tag):
@@ -267,7 +274,7 @@ def signed(folder, tag, code, wanted):
         elif not is_test(tag) and any("CN=Android Debug" in owner for owner in by[1]):
             wrong.append(f"{name} is signed with a debug key, which is only for versions that end in -test. Make a key of your own: "
                          "docs/releasing.md says how.")
-        elif name.endswith(".apk") and (other := other_app(path, name, tag, code)):
+        elif code is not None and name.endswith(".apk") and (other := other_app(path, name, tag, code)):
             wrong.append(other)
     return wrong
 
@@ -338,8 +345,8 @@ def main(what, tag, folder=None):
         return say(wrong)
     if what == "same":
         return say(same(folder, tag, os.environ.get("SUMS")))
-    if what == "signed":
-        wrong = signed(folder, tag, code, wanted)
+    if what in ("signatures", "signed"):
+        wrong = signed(folder, tag, code if what == "signed" else None, wanted)
         if not wrong:
             print(f"All of {tag} is signed with the key {KEY_FILE} names.")
         return say(wrong)

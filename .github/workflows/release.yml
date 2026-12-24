@@ -126,8 +126,8 @@ jobs:
       - name: Leave nothing of the key   # the script does so itself: this is for when it was killed
         if: always()
         run: rm -rf "$RUNNER_TEMP"/signing.*
-      - name: Is it signed with the key, and what was meant?
-        run: python3 -I scripts/release_check.py signed "$TAG" signed
+      - name: Is it signed with the key?   # the jobs before and after this one look at what's in it
+        run: python3 -I scripts/release_check.py signatures "$TAG" signed
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: {name: signed, path: signed/, if-no-files-found: error, retention-days: 1}
   draft:
@@ -137,9 +137,6 @@ jobs:
     permissions:
       contents: write   # to make the draft
       actions: write   # to take away the files the jobs handed on, which anyone with a GitHub account can get
-    env:
-      GH_TOKEN: ${{ github.token }}
-      COMMIT: ${{ needs.check.outputs.commit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false, ref: "${{ needs.check.outputs.commit }}"}
@@ -163,8 +160,13 @@ jobs:
           kind=()
           case $TAG in *-test) kind=(--prerelease) ;; esac
           gh release create "$TAG" --draft --verify-tag --title "Sanguity ${TAG#v}" --notes-file notes.md "${kind[@]}" signed/*
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ needs.check.outputs.commit }}
       - name: Leave the files in the draft only
         run: |
           for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[].id'); do
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
           done
+        env:
+          GH_TOKEN: ${{ github.token }}
