@@ -14,7 +14,7 @@
 		5A6E17C32F0A000200C0DE01 /* PhoneAdding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A6E17C32F0A000100C0DE01 /* PhoneAdding.swift */; };
 		5A6E17C42F0A000200C0DE01 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 5A6E17C42F0A000100C0DE01 /* PrivacyInfo.xcprivacy */; };
 		5A6E17C22F0A000400C0DE01 /* PhoneReminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A6E17C22F0A000300C0DE01 /* PhoneReminders.swift */; };
-		5A6E17C52F0A000200C0DE01 /* PageCamera.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A6E17C52F0A000100C0DE01 /* PageCamera.swift */; };
+		5A6E17D52F0A000200C0DE01 /* PageCamera.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A6E17D52F0A000100C0DE01 /* PageCamera.swift */; };
 		5A6E17E12F0A000200C0DE01 /* Eyes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A6E17E12F0A000100C0DE01 /* Eyes.swift */; };
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
 		7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */; };
@@ -47,7 +47,7 @@
 		5A6E17C32F0A000100C0DE01 /* PhoneAdding.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = PhoneAdding.swift; sourceTree = "<group>"; };
 		5A6E17C42F0A000100C0DE01 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		5A6E17C22F0A000300C0DE01 /* PhoneReminders.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = PhoneReminders.swift; sourceTree = "<group>"; };
-		5A6E17C52F0A000100C0DE01 /* PageCamera.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = PageCamera.swift; sourceTree = "<group>"; };
+		5A6E17D52F0A000100C0DE01 /* PageCamera.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = PageCamera.swift; sourceTree = "<group>"; };
 		5A6E17E12F0A000100C0DE01 /* Eyes.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Eyes.swift; sourceTree = "<group>"; };
 		74858FAE1ED2DC5600515810 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
@@ -119,7 +119,7 @@
 				5A6E17C22F0A000100C0DE01 /* PhoneFiles.swift */,
 				5A6E17C32F0A000100C0DE01 /* PhoneAdding.swift */,
 				5A6E17C22F0A000300C0DE01 /* PhoneReminders.swift */,
-				5A6E17C52F0A000100C0DE01 /* PageCamera.swift */,
+				5A6E17D52F0A000100C0DE01 /* PageCamera.swift */,
 				5A6E17E12F0A000100C0DE01 /* Eyes.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 			);
@@ -265,7 +265,7 @@
 				5A6E17C22F0A000200C0DE01 /* PhoneFiles.swift in Sources */,
 				5A6E17C32F0A000200C0DE01 /* PhoneAdding.swift in Sources */,
 				5A6E17C22F0A000400C0DE01 /* PhoneReminders.swift in Sources */,
-				5A6E17C52F0A000200C0DE01 /* PageCamera.swift in Sources */,
+				5A6E17D52F0A000200C0DE01 /* PageCamera.swift in Sources */,
 				5A6E17E12F0A000200C0DE01 /* Eyes.swift in Sources */,
 				5A6E17C12F0A000200C0DE01 /* PhoneKey.swift in Sources */,
 			);
