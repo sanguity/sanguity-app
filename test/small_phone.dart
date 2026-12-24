@@ -1,6 +1,8 @@
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sanguity_app/look.dart';
 
 /// A phone of 360×640, in light or dark, with text at [text] times its size.
 void smallPhone(WidgetTester tester, {Brightness brightness = Brightness.light, double text = 1}) {
@@ -15,7 +17,44 @@ void smallPhone(WidgetTester tester, {Brightness brightness = Brightness.light, 
 }
 
 /// [screen] by itself, as the app shows it.
-Widget alone(Widget screen) => MaterialApp(theme: ThemeData.light(), darkTheme: ThemeData.dark(), home: screen);
+Widget alone(Widget screen) => MaterialApp(theme: Look.light.theme, darkTheme: Look.dark.theme, home: screen);
+
+/// What can be tapped and is under 48 by 48, Android's least; an iPhone's 44 is less. Each is scrolled into view and
+/// measured there, so that none is taken for smaller than it is. Flutter's own check isn't used: it passes whatever
+/// touches the screen's edge, and measures what's half scrolled away as it is then.
+Future<List<String>> tooSmall(WidgetTester tester) async {
+  final owner = tester.binding.renderViews.single.owner!.semanticsOwner!, seen = <int>{}, found = <String>[];
+  List<SemanticsNode> targets() {
+    final all = <SemanticsNode>[];
+    bool look(SemanticsNode node) {
+      final its = node.getSemanticsData();
+      final taps = its.hasAction(SemanticsAction.tap) || its.hasAction(SemanticsAction.longPress);
+      if (taps && !node.isMergedIntoParent && !its.flagsCollection.isLink) all.add(node);
+      node.visitChildren(look);
+      return true;
+    }
+
+    look(owner.rootSemanticsNode!);
+    return all;
+  }
+
+  // One at a time, as scrolling can bring new ones
+  while (true) {
+    final next = targets().where((node) => !seen.contains(node.id)).firstOrNull;
+    if (next == null) return found;
+    seen.add(next.id);
+    owner.performAction(next.id, SemanticsAction.showOnScreen);
+    await tester.pumpAndSettle();
+    final shown = targets().where((node) => node.id == next.id).firstOrNull;
+    if (shown == null) continue; // it went as others came
+    var its = shown.rect;
+    for (SemanticsNode? node = shown; node != null; node = node.parent) {
+      if (node.transform case final transform?) its = MatrixUtils.transformRect(transform, its);
+    }
+    final size = its.size / tester.view.devicePixelRatio;
+    if (size.width < 47.99 || size.height < 47.99) found.add('Too small to tap: $size, ${shown.label}${shown.tooltip}');
+  }
+}
 
 /// It fits, no text is cut short, everything can be scrolled to, and Flutter's guidelines hold all the way down. [cut] is a
 /// field's name that may be cut short here: the tests' letters are twice as wide as a phone's.
@@ -27,18 +66,20 @@ Future<void> everyoneCanUseIt(WidgetTester tester, {required String last, String
       final said = text.text.toPlainText();
       if (said != cut) expect(text.didExceedMaxLines, isFalse, reason: said);
     }
-    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
-    await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
     await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
     await expectLater(tester, meetsGuideline(textContrastGuideline));
   }
 
-  await look();
-  await tester.ensureVisible(find.text(last));
-  await tester.pumpAndSettle();
-  expect(find.text(last).hitTestable(), findsOneWidget);
-  await look();
-  semantics.dispose();
+  try {
+    await look();
+    await tester.ensureVisible(find.text(last));
+    await tester.pumpAndSettle();
+    expect(find.text(last).hitTestable(), findsOneWidget);
+    await look();
+    expect(await tooSmall(tester), isEmpty);
+  } finally {
+    semantics.dispose();
+  }
 }
 
 /// One test for each of light and dark, and text at 100% and 200%. [show] puts the screen up.
@@ -60,5 +101,12 @@ void everyoneCanUse(
         await everyoneCanUseIt(tester, last: last, cut: cut);
       });
     }
+  }
+}
+
+/// The app's own letters, which a test has only once they're loaded, and then for the rest of its file.
+Future<void> realLetters() async {
+  for (final name in ['Inter', 'InterExt']) {
+    await (FontLoader(name)..addFont(rootBundle.load('assets/fonts/$name.ttf'))).load();
   }
 }

@@ -24,6 +24,9 @@ network, a new one for each job (`android/app/src/main/kotlin/com/sanguity/app/R
 (`python/phone_host/android_reader.py`), and `python/reader_start.py` is where it starts. Its Python lies loose in the app's
 package, put there by the build (`scripts/pack_reader.py`), and it goes by the phone's time zone as well.
 
+`lib/look.dart` has the look: every colour, size of text and corner. `lib/screens/frame.dart` is what's around the records:
+whose they are, and the five tabs. `uv run scripts/make_look.py` makes the icons, the launcher's too, from `assets/icons/`.
+
 It opens with the phone's own lock, and locks again after it was away for a while (`lib/lock/`).
 
 So three things guard the records:
@@ -61,6 +64,8 @@ flutter test
 bash scripts/fetch_engine.sh             # once, and when engine.txt changes
 uv run --no-project --python 3.14 --with-requirements python/requirements.txt python -m unittest discover -s python/tests
 ```
+
+To see the screens without a phone: `PICTURES=<folder> flutter test test/pictures.dart` puts a picture of each in the folder.
 
 Every pull request also builds both apps on GitHub and runs them on a simulated Android phone and a simulated iPhone
 (`.github/workflows/check.yml`). With an emulator of your own, after the steps under "Building it":

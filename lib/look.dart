@@ -1,0 +1,285 @@
+/// How the app looks, light and dark: the one place that names a colour, a size of text or a corner. The colours are the
+/// self-hosted app's warm ones (www/css/tokens.css there). Red is only for what's out of its range, or wrong.
+library;
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'icon.dart';
+import 'lucide.dart';
+
+class Look {
+  const Look._({
+    required this.brightness,
+    required this.page,
+    required this.surface,
+    required this.raised,
+    required this.selected,
+    required this.ink,
+    required this.ink2,
+    required this.muted,
+    required this.grid,
+    required this.ring,
+    required this.axis,
+    required this.field,
+    required this.fill,
+    required this.onFill,
+    required this.crit,
+    required this.good,
+    required this.warn,
+    required this.warnGround,
+    required this.lab,
+    required this.range,
+    required this.visit,
+    required this.message,
+    required this.document,
+    required this.imaging,
+    required this.brand,
+    required this.scrim,
+  });
+
+  final Brightness brightness;
+
+  /// Grounds: the page, a card on it, what's over both, and what's chosen.
+  final Color page, surface, raised, selected;
+
+  /// Text. [muted] is too faint on [selected].
+  final Color ink, ink2, muted;
+
+  /// Lines: between rows, around a card, a chart's axis, and the edge of a field or a button.
+  final Color grid, ring, axis, field;
+
+  /// A button that's filled, and what's on it.
+  final Color fill, onFill;
+
+  /// Out of its range or wrong; in it or done; to be seen to. [warnGround] is not for over [selected].
+  final Color crit, good, warn, warnGround;
+
+  /// The kinds of records, and a lab's range. For marks and icons on a card, never for text: [imaging] is too faint on
+  /// the other grounds.
+  final Color lab, range, visit, message, document, imaging;
+
+  /// The logo's, and what's on it. Not on [selected].
+  final Color brand;
+  static const onBrand = Color(0xFFFFFFFF);
+
+  /// Behind a sheet or a question.
+  final Color scrim;
+
+  static const light = Look._(
+    brightness: Brightness.light,
+    page: Color(0xFFF6F4F3),
+    surface: Color(0xFFFFFFFF),
+    raised: Color(0xFFFFFFFF),
+    selected: Color(0xFFEEEAE9),
+    ink: Color(0xFF151213),
+    ink2: Color(0xFF423C3E),
+    muted: Color(0xFF736C6E),
+    grid: Color(0xFFEEEAE9),
+    ring: Color(0xFFE9E4E3),
+    axis: Color(0xFFCDC7C6),
+    field: Color(0xFF888183),
+    fill: Color(0xFF241F21),
+    onFill: Color(0xFFFFFFFF),
+    crit: Color(0xFFB3261E),
+    good: Color(0xFF1E6B34),
+    warn: Color(0xFF8A5A00),
+    warnGround: Color(0x148A5A00),
+    lab: Color(0xFF2A78D6),
+    range: Color(0x1A2A78D6),
+    visit: Color(0xFF008300),
+    message: Color(0xFF6250D6),
+    document: Color(0xFF68686F),
+    imaging: Color(0xFFEB6834),
+    brand: Color(0xFF8A2438),
+    scrim: Color(0x73000000),
+  );
+
+  static const dark = Look._(
+    brightness: Brightness.dark,
+    page: Color(0xFF0D0B0C),
+    surface: Color(0xFF171415),
+    raised: Color(0xFF201C1D),
+    selected: Color(0xFF2A2526),
+    ink: Color(0xFFF2EEEE),
+    ink2: Color(0xFFD6CFD0),
+    muted: Color(0xFF9D9597),
+    grid: Color(0xFF252122),
+    ring: Color(0xFF2A2526),
+    axis: Color(0xFF3D3739),
+    field: Color(0xFF767072),
+    fill: Color(0xFFECE8E8),
+    onFill: Color(0xFF0D0B0C),
+    crit: Color(0xFFF2877C),
+    good: Color(0xFF6BC08A),
+    warn: Color(0xFFF0C35A),
+    warnGround: Color(0x1AF0C35A),
+    lab: Color(0xFF4890EA),
+    range: Color(0x293987E5),
+    visit: Color(0xFF2F9E44),
+    message: Color(0xFF9085E9),
+    document: Color(0xFF8B8B93),
+    imaging: Color(0xFFD95926),
+    brand: Color(0xFFB4485E),
+    scrim: Color(0x99000000),
+  );
+
+  static Look of(BuildContext context) => Theme.of(context).brightness == Brightness.dark ? dark : light;
+
+  /// From the screen's edge, and from a card's; between the parts of a page; and how wide a page gets on a big screen.
+  static const edge = 16.0, gap = 14.0, widest = 560.0;
+
+  /// Of an icon, and of the round picture beside a name.
+  static const icon = 22.0, avatar = 32.0;
+
+  static const corner = BorderRadius.all(Radius.circular(12)), cardCorner = BorderRadius.all(Radius.circular(18));
+  static const _sheetCorner = Radius.circular(24);
+
+  /// For the phone's own bars, which lie over the app's page: their icons in the other tone.
+  SystemUiOverlayStyle get bars {
+    final icons = brightness == Brightness.light ? Brightness.dark : Brightness.light;
+    return SystemUiOverlayStyle(
+      statusBarColor: const Color(0x00000000),
+      statusBarBrightness: brightness, // an iPhone wants to know what's behind them
+      statusBarIconBrightness: icons,
+      systemNavigationBarColor: surface,
+      systemNavigationBarIconBrightness: icons,
+    );
+  }
+
+  static TextStyle _text(double size, FontWeight weight, Color colour, {double height = 1.45, double spacing = 0}) =>
+      TextStyle(
+        fontFamily: 'Inter',
+        fontFamilyFallback: const ['InterExt'], // the same, for the letters fewer names have
+        fontSize: size,
+        fontWeight: weight,
+        color: colour,
+        height: height,
+        letterSpacing: spacing * size,
+        leadingDistribution: TextLeadingDistribution.even, // in the middle of its line, so of a button too
+      );
+
+  /// A record's value: its figures are all as wide, so that those below each other line up. Not for other text, whose
+  /// hyphens it would set apart.
+  TextStyle get value => _text(18, FontWeight.w600, ink).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+
+  ThemeData get theme {
+    const regular = FontWeight.w400, medium = FontWeight.w500, semibold = FontWeight.w600, bold = FontWeight.w700;
+    final body = _text(16, regular, ink), small = _text(14, regular, muted), button = _text(16, semibold, ink);
+    final heading = _text(17, semibold, ink, spacing: -.01), title = _text(20, semibold, ink, spacing: -.01);
+    const buttonShape = RoundedRectangleBorder(borderRadius: corner), buttonSize = Size(64, 52);
+    OutlineInputBorder edged(Color colour, [double width = 1]) => OutlineInputBorder(
+      borderRadius: corner,
+      borderSide: BorderSide(color: colour, width: width),
+    );
+    return ThemeData(
+      brightness: brightness,
+      colorScheme: ColorScheme(
+        brightness: brightness,
+        primary: fill,
+        onPrimary: onFill,
+        secondary: fill,
+        onSecondary: onFill,
+        secondaryContainer: selected,
+        onSecondaryContainer: ink,
+        error: crit,
+        onError: onFill,
+        surface: page,
+        onSurface: ink,
+        onSurfaceVariant: ink2,
+        surfaceContainerLowest: surface,
+        surfaceContainerLow: surface,
+        surfaceContainer: surface,
+        surfaceContainerHigh: raised,
+        surfaceContainerHighest: selected,
+        outline: field,
+        outlineVariant: ring,
+        scrim: scrim,
+      ),
+      scaffoldBackgroundColor: page,
+      cardColor: surface,
+      fontFamily: body.fontFamily,
+      fontFamilyFallback: body.fontFamilyFallback,
+      textTheme: TextTheme(
+        headlineSmall: _text(26, bold, ink, height: 1.2, spacing: -.02),
+        titleLarge: title,
+        titleMedium: heading,
+        bodyLarge: body,
+        bodyMedium: body,
+        bodySmall: small,
+        labelLarge: button,
+      ),
+      iconTheme: IconThemeData(color: ink, size: icon),
+      actionIconTheme: ActionIconThemeData(backButtonIconBuilder: (_) => const LucideIcon(Lucide.arrowLeft)),
+      dividerTheme: DividerThemeData(color: grid, space: 1, thickness: 1),
+      appBarTheme: AppBarThemeData(
+        backgroundColor: page,
+        foregroundColor: ink,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        titleTextStyle: heading,
+        iconTheme: IconThemeData(color: ink, size: icon),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(minimumSize: buttonSize, shape: buttonShape, textStyle: button),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          minimumSize: buttonSize,
+          shape: buttonShape,
+          textStyle: button,
+          foregroundColor: ink,
+          side: BorderSide(color: field),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(shape: buttonShape, textStyle: button, foregroundColor: ink),
+      ),
+      iconButtonTheme: IconButtonThemeData(style: IconButton.styleFrom(iconSize: icon)),
+      inputDecorationTheme: InputDecorationThemeData(
+        filled: true,
+        fillColor: surface,
+        border: edged(field),
+        enabledBorder: edged(field),
+        focusedBorder: edged(ink, 2),
+        errorBorder: edged(crit),
+        focusedErrorBorder: edged(crit, 2),
+      ),
+      listTileTheme: ListTileThemeData(
+        iconColor: ink,
+        titleTextStyle: _text(16, medium, ink),
+        subtitleTextStyle: small,
+        contentPadding: const EdgeInsets.symmetric(horizontal: edge),
+        horizontalTitleGap: 12,
+        minLeadingWidth: icon,
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: raised,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(_sheetCorner)),
+        titleTextStyle: title,
+        contentTextStyle: body,
+        barrierColor: scrim,
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: raised,
+        modalBarrierColor: scrim,
+        dragHandleColor: axis,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: _sheetCorner)),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: surface,
+        elevation: 0,
+        height: 68,
+        indicatorColor: selected,
+        iconTheme: WidgetStateProperty.resolveWith(
+          (states) => IconThemeData(color: states.contains(WidgetState.selected) ? ink : muted, size: icon),
+        ),
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? _text(12.5, semibold, ink, height: 1.2)
+              : _text(12.5, medium, muted, height: 1.2),
+        ),
+      ),
+    );
+  }
+}

@@ -24,6 +24,16 @@ import 'phone/phone.dart';
 
 const busySaid = 'Sanguity is still busy with your records. Wait a moment, then try again.';
 
+/// Someone whose records are kept, by the engine's number for them.
+class Profile {
+  const Profile(this.id, this.name, {int? person}) : person = person ?? id;
+  final int id;
+  final String name;
+
+  /// Who it is, as long as the app runs: the same after a rename, another where somebody else has the number now.
+  final int person;
+}
+
 /// What's to be shown.
 sealed class Stage {
   /// Whether a backup may be brought back from here.
@@ -40,8 +50,11 @@ class Welcome extends Stage {
 
 /// The records are open.
 class Home extends Stage {
-  Home(this.names, {this.kept = false});
-  final List<String> names;
+  Home(this.profiles, {this.kept = false});
+
+  /// At least one.
+  final List<Profile> profiles;
+  List<String> get names => [for (final profile in profiles) profile.name];
 
   /// A backup was to take these records' place, and its keys opened them instead. Said once.
   final bool kept;
@@ -85,11 +98,15 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
   Loaded? _loaded; // what the stage goes by
   List<String>? _openWith; // the keys, once the engine has opened with them
   List<String> _unfit = const []; // the ones that opened nothing
+  String? _whoseKey; // the first the records of [_people] were opened with
+  Map<int, int> _people = {}; // who has which number, as last told
+  int _lastPerson = 0;
   KeyRead? _read; // the key, as the stage goes by it; null until then
   String? _backupKey; // the first of a backup's that was brought back
   bool _kept = false; // and it opens the records that were here: to be said
   bool _unasked = false; // the lock is open without having asked, as there was no key
   bool _busy = false; // one thing at a time
+  bool _spares = false, _spared = false; // records show, and what fails first doesn't; it did
   bool _cameBack = false; // to the front, meanwhile
   late bool _inFront;
   Completer<void>? _change;
@@ -205,7 +222,21 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
     final last = _loaded;
     if (_busy || last == null) return;
     final same = now.records == last.records && now.restored == last.restored;
-    if (!same || _openWith != null && !now.open) unawaited(_alone(_decide));
+    if (!same || _openWith != null && !now.open) unawaited(_alone(_stage is Home ? _decideTwice : _decide));
+  }
+
+  /// From [Home], as somebody may be in the middle of something there: only what comes of it twice takes that away.
+  Future<void> _decideTwice() async {
+    _spares = true;
+    try {
+      await _decide();
+    } finally {
+      _spares = false;
+    }
+    if (!_spared) return;
+    _spared = false;
+    await _untilOpen(); // until then an iPhone would only say the same
+    if (!_disposed) await _decide();
   }
 
   /// The stage, by the key and by what the engine found. Records are opened, even if they're open since an earlier
@@ -224,7 +255,7 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
         case KeyUnreadable():
           _show(KeyUnread());
         case KeyThere(:final keys):
-          if (await _opens(keys)) await _showNames(await _names());
+          if (await _opens(keys)) await _showProfiles(await _profiles());
       }
     } on EngineFailed catch (e) {
       _show(CouldntOpen(e.said));
@@ -244,10 +275,19 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<List<String>> _names() async {
+  Future<List<Profile>> _profiles() async {
     try {
       final me = await _engine!.get('/api/me');
-      return [for (final profile in (me as Map)['profiles'] as List) (profile as Map)['name'] as String];
+      final now = [
+        for (final profile in ((me as Map)['profiles'] as List).cast<Map<Object?, Object?>>())
+          (profile['id'] as int, profile['name'] as String),
+      ];
+      // The engine never gives a number twice in the same records. Others have another key, or came with a restore. A
+      // number that was gone for a while is taken for somebody else's too
+      final before = _whoseKey == _openWith!.first ? _people : const <int, int>{};
+      _whoseKey = _openWith!.first;
+      _people = {for (final (id, _) in now) id: before[id] ?? ++_lastPerson};
+      return [for (final (id, name) in now) Profile(id, name, person: _people[id])];
     } on EngineRefused catch (e) {
       throw EngineFailed(e.said);
     } on TypeError {
@@ -255,13 +295,13 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _showNames(List<String> names) async {
+  Future<void> _showProfiles(List<Profile> profiles) async {
     final theirs = _openWith!.first == _backupKey, kept = theirs && _kept;
     _kept = false;
-    if (names.isEmpty) return _show(Welcome());
+    if (profiles.isEmpty) return _show(Welcome());
     if (_unasked && !theirs && !await _lock.askAgain()) return _show(CouldntOpen(couldntSaid));
     _unasked = false;
-    _show(Home(names, kept: kept));
+    _show(Home(profiles, kept: kept));
   }
 
   Future<String?> _start(String name) async {
@@ -289,17 +329,17 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
       _show(CouldntOpen(failedSaid)); // records made now could never be opened again
       return null;
     }
-    var names = await _names();
-    if (names.isEmpty) {
+    var profiles = await _profiles();
+    if (profiles.isEmpty) {
       try {
         await _engine!.post('/api/profiles', {'name': name});
       } on EngineRefused catch (e) {
         return e.said;
       }
       _unasked = false; // they're at it themselves
-      names = await _names();
+      profiles = await _profiles();
     }
-    await _showNames(names);
+    await _showProfiles(profiles);
     return null;
   }
 
@@ -322,6 +362,7 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
       _show(CouldntOpen(e.said));
       return false;
     }
+    _people = {};
     _backupKey = keys.first;
     _kept = kept;
     final both = {...keys, ...old}.take(64).toList(); // more the engine doesn't take
@@ -349,6 +390,10 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
 
   void _show(Stage stage) {
     if (_disposed) return;
+    if (_spares && stage is! Home) {
+      _spared = true;
+      return;
+    }
     _stage = stage;
     notifyListeners();
   }

@@ -62,7 +62,7 @@ void main() {
     );
     expect(asker.asked, 1); // not again
 
-    // For the next run. The app has no screen for it yet
+    // For the next run. The app has no screen for it yet, and lists it from the next opening on
     await engine.post('/api/profiles', {'name': added});
     final me = await engine.get('/api/me') as Map;
     expect([
@@ -88,9 +88,11 @@ void main() {
     expect(typed == '${password}x', isTrue, reason: 'what was typed is in the field still'); // never said here
     await tester.enterText(field, password);
     await tester.tapOn('Open the backup');
-    await tester.shownHome('Zoë 🌻');
+    await tester.shownHome(added); // first by name. The backup doesn't have it, so these are the phone's own
     expect(find.text(keptSaid), findsOneWidget);
-    expect(find.text(added), findsOneWidget); // so they're the phone's, not the backup's
+    await tester.tap(find.text(added).first); // in the bar
+    await tester.tapOn('Zoë 🌻');
+    await tester.shown(onOverview('Zoë 🌻'));
     await noPassword(tester); // as they had none
     expect(await phone.readKeys(), isA<KeyThere>());
   }, skip: !recordsThere);

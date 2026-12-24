@@ -19,9 +19,10 @@ class CouldntOpenScreen extends StatelessWidget {
   final VoidCallback? useBackup;
 
   @override
-  Widget build(BuildContext context) => PlainPage(
+  Widget build(BuildContext context) => StepPage(
+    title: "Sanguity couldn't open",
+    hasBack: false,
     children: [
-      const Heading("Sanguity couldn't open"),
       for (final said in said) Text(said),
       FilledButton(onPressed: tryAgain, child: const Text('Try again')),
       if (useBackup != null) OutlinedButton(onPressed: useBackup, child: const Text('I have a backup')),

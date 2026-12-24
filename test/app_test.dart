@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show SemanticsFlag;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +10,7 @@ import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/main.dart';
 import 'package:sanguity_app/phone/phone.dart';
 import 'package:sanguity_app/screens/couldnt_open_screen.dart';
+import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/screens/home_screen.dart';
 import 'package:sanguity_app/screens/restore_screen.dart';
 
@@ -61,6 +63,13 @@ void main() {
     await appIs(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
   }
+
+  /// The name on the Overview. The bar over it has the name too.
+  Finder whose(String name, {bool skipOffstage = true}) => find.descendant(
+    of: find.byType(HomeScreen, skipOffstage: skipOffstage),
+    matching: find.text(name, skipOffstage: skipOffstage),
+    skipOffstage: skipOffstage,
+  );
 
   testWidgets('opening: it says so, with a spinner; one engine, closed with the screen', (tester) async {
     final channel = FakeChannel();
@@ -125,7 +134,7 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Zoë');
     await tap(tester, 'Start');
     expect(find.text('Records kept on this phone'), findsOneWidget);
-    expect(find.text('Zoë'), findsOneWidget);
+    expect(whose('Zoë'), findsOneWidget);
     expect([find.byType(TextField).evaluate(), asker.asked], [isEmpty, 0]);
   });
 
@@ -133,7 +142,7 @@ void main() {
     await open(tester);
     await tap(tester, 'I have a backup');
     expect(world.pickedTo, '/app/sanguity/tmp/incoming.sanguity');
-    expect([find.byType(RestoreScreen).evaluate(), find.text('Ben').evaluate().length], [isEmpty, 1]);
+    expect([find.byType(RestoreScreen).evaluate(), whose('Ben').evaluate().length], [isEmpty, 1]);
   });
 
   testWidgets('a backup with a password: asked for once the file is picked', (tester) async {
@@ -146,7 +155,7 @@ void main() {
     expect(find.text(wrongSaid), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'right');
     await tap(tester, 'Open the backup');
-    expect([find.byType(RestoreScreen).evaluate(), find.text('Ben').evaluate().length], [isEmpty, 1]);
+    expect([find.byType(RestoreScreen).evaluate(), whose('Ben').evaluate().length], [isEmpty, 1]);
   });
 
   testWidgets('the file sheet cancelled: Welcome, as it was left, and it can be opened again', (tester) async {
@@ -158,7 +167,7 @@ void main() {
     expect(world.log.contains('/host/restore'), isFalse);
     world.picks = true;
     await tap(tester, 'I have a backup');
-    expect(find.text('Ben'), findsOneWidget);
+    expect(whose('Ben'), findsOneWidget);
   });
 
   group("the app's copy of the file", () {
@@ -289,7 +298,7 @@ void main() {
     );
     await tap(tester, 'I have a backup');
     await tap(tester, 'Use the backup');
-    expect(find.text('Ben'), findsOneWidget);
+    expect(whose('Ben'), findsOneWidget);
   });
 
   testWidgets('no key, and a backup whose keys open the records here: they show, and Home says why, once', (
@@ -301,7 +310,7 @@ void main() {
     await open(tester);
     await tap(tester, 'I have a backup');
     await tap(tester, 'Use the backup');
-    expect([find.text('Zoë').evaluate().length, find.text(keptSaid).evaluate().length, asker.asked], [1, 1, 0]);
+    expect([whose('Zoë').evaluate().length, find.text(keptSaid).evaluate().length, asker.asked], [1, 1, 0]);
     expect(
       tester.getTopLeft(find.text('Make a backup')).dy, // the part about backups is there too
       greaterThan(tester.getBottomLeft(find.text(keptSaid)).dy),
@@ -309,7 +318,477 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     world.restart();
     await open(tester);
-    expect([find.text('Zoë').evaluate().length, find.text(keptSaid).evaluate().length], [1, 0]);
+    expect([whose('Zoë').evaluate().length, find.text(keptSaid).evaluate().length], [1, 0]);
+  });
+
+  testWidgets('the profile looked at last is the one the next opening shows', (tester) async {
+    final folder = Directory.systemTemp.createTempSync('sanguity-app-test-');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    world
+      ..data = Kept(key, ['Ada', 'Ben'])
+      ..keys = KeyThere([key]);
+    await open(tester, folder: folder.path);
+    expect([whose('Ada').evaluate().length, whose('Ben').evaluate()], [1, isEmpty]);
+    await tester.tap(find.text('Ada').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ben'));
+    await tester.pumpAndSettle();
+    expect(whose('Ben'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    world.restart();
+    await open(tester, folder: folder.path);
+    expect(whose('Ben'), findsOneWidget);
+  });
+
+  testWidgets('a backup made, and a password seen, from More: it comes back there', (tester) async {
+    world
+      ..data = Kept(key, ['Ben'])
+      ..keys = KeyThere([key])
+      ..password = 'three blue spoons';
+    await open(tester);
+    await tap(tester, 'More');
+    await tap(tester, 'Backups');
+    await tap(tester, 'Make a backup');
+    expect([find.text('Backups').evaluate().length, find.textContaining('Saved on 23').evaluate().length], [1, 1]);
+    await tap(tester, 'Show my password');
+    expect(find.text('three blue spoons'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect([find.text('Backups').evaluate().length, find.text('three blue spoons').evaluate()], [1, isEmpty]);
+    await tap(tester, 'Show my password');
+    await appIs(AppLifecycleState.paused);
+    await appIs(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('three blue spoons', skipOffstage: false), findsNothing);
+    expect(find.text('Backups'), findsOneWidget);
+    await tap(tester, 'Overview');
+    expect(whose('Ben'), findsOneWidget);
+  });
+
+  /// One that says whether it holds something, as a form's do.
+  Widget field(String name) => Builder(
+    builder: (context) =>
+        TextField(key: ValueKey(name), onChanged: (text) => OpenPages.holdsUnsaved(context, name, text.isNotEmpty)),
+  );
+
+  /// A page about one of the shown one's records, with a field.
+  Future<void> openLab(WidgetTester tester, {String typed = ''}) async {
+    unawaited(
+      RecordPage.open(
+        tester.element(find.byType(HomeScreen)),
+        profile: tester.widget<Frame>(find.byType(Frame)).profiles.first,
+        title: 'Ferritin',
+        body: (profile) => Column(children: [Text("${profile.name}'s ferritin"), field('note')]),
+      ),
+    );
+    await tester.pumpAndSettle();
+    if (typed.isNotEmpty) await tester.enterText(find.byType(TextField), typed);
+  }
+
+  /// The engine says that it isn't open any more, and has [now].
+  Future<void> openAnew(WidgetTester tester, Kept now) async {
+    world
+      ..data = now
+      ..openKey = null
+      ..tellAgain();
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> openAdaAndBen(WidgetTester tester) async {
+    world
+      ..data = Kept(key, ['Ada', 'Ben'])
+      ..keys = KeyThere([key]);
+    await open(tester);
+  }
+
+  final lab = find.textContaining("'s ferritin", skipOffstage: false);
+  const lost = "What you typed wasn't saved";
+
+  for (final (what, names, ids, fails) in <(String, List<String>, List<int>, void Function()?)>[
+    ('nothing else', ['Ada', 'Ben'], [1, 2], null),
+    ('another one renamed', ['Ada', 'Bob'], [1, 2], null),
+    ('another one added', ['Ada', 'Ben', 'Cleo'], [1, 2, 3], null),
+    ('another one gone', ['Ada'], [1], null),
+    ('they are renamed', ['Zoe', 'Ben'], [1, 2], null),
+    ('the phone did not give the key once', ['Ada', 'Ben'], [1, 2], () => world.readsAs.add(KeyUnreadable())),
+    ('they did not open once', ['Ada', 'Ben'], [1, 2], () => world.opensFail.add('failed')),
+    ('the names did not come once', ['Ada', 'Ben'], [1, 2], () => world.noNamesOnce = true),
+  ]) {
+    testWidgets("the records open anew, $what: someone's page stays, with what was typed", (tester) async {
+      await openAdaAndBen(tester);
+      await openLab(tester, typed: 'iron');
+      fails?.call();
+      await openAnew(tester, Kept(key, names, ids: ids));
+      expect(find.text("${names.first}'s ferritin"), findsOneWidget);
+      expect(find.descendant(of: find.byType(BackBar), matching: find.text(names.first)), findsOneWidget);
+      expect([find.text('iron').evaluate().length, find.text(lost).evaluate()], [1, isEmpty]);
+      expect([world.readsAs, world.opensFail, world.noNamesOnce], [isEmpty, isEmpty, false]);
+    });
+  }
+
+  for (final typed in ['iron', '']) {
+    final said = typed.isEmpty ? 'nothing typed, nothing said' : 'and that what was typed is lost is said';
+    testWidgets("someone isn't there any more: their page goes; $said", (tester) async {
+      await openAdaAndBen(tester);
+      await openLab(tester, typed: typed);
+      await openAnew(tester, Kept(key, ['Ben'], ids: [2]));
+      expect([lab.evaluate(), whose('Ben').evaluate().length], [isEmpty, 1]);
+      expect(find.text(lost), typed.isEmpty ? findsNothing : findsOneWidget);
+      if (typed.isEmpty) return;
+      await tap(tester, 'OK');
+      expect(find.text(lost), findsNothing);
+    });
+
+    testWidgets('the records close: the page goes; $said', (tester) async {
+      await openAdaAndBen(tester);
+      await openLab(tester, typed: typed);
+      world.opensFail.addAll(['failed', 'failed']);
+      await openAnew(tester, Kept(key, ['Ada', 'Ben']));
+      expect([lab.evaluate(), find.text(failedSaid).evaluate().length], [isEmpty, 1]);
+      expect(find.text(lost), typed.isEmpty ? findsNothing : findsOneWidget);
+      if (typed.isNotEmpty) await tap(tester, 'OK');
+      await tap(tester, 'Try again');
+      expect([lab.evaluate(), whose('Ada').evaluate().length], [isEmpty, 1]);
+    });
+  }
+
+  testWidgets("typed and then saved: nothing is lost, so nothing's said", (tester) async {
+    await openAdaAndBen(tester);
+    await openLab(tester, typed: 'iron');
+    await tester.enterText(find.byType(TextField), '');
+    await openAnew(tester, Kept(key, ['Ben'], ids: [2]));
+    expect([lab.evaluate(), find.text(lost).evaluate()], [isEmpty, isEmpty]);
+  });
+
+  testWidgets("other people's records, with the same numbers: the page goes, and the tabs start afresh", (
+    tester,
+  ) async {
+    final other = newKey();
+    await openAdaAndBen(tester);
+    final overview = tester.element(find.byType(HomeScreen));
+    await openLab(tester);
+    tester.widget<Frame>(find.byType(Frame, skipOffstage: false)).place.show(FrameTab.labs);
+    world.keys = KeyThere([other]);
+    await openAnew(tester, Kept(other, ['Cleo', 'Dora']));
+    expect([lab.evaluate(), whose('Cleo').evaluate().length], [isEmpty, 1]);
+    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 0);
+    expect(tester.element(find.byType(HomeScreen)), isNot(overview));
+    expect(find.textContaining('Ada', skipOffstage: false), findsNothing);
+  });
+
+  testWidgets('a question on a page goes with it; one over the tabs stays while whose tabs they are is there', (
+    tester,
+  ) async {
+    await openAdaAndBen(tester);
+    await openLab(tester);
+    void ask(Finder where) => unawaited(
+      showDialog<void>(
+        context: tester.element(where),
+        builder: (_) => const AlertDialog(title: Text('Sure?')),
+      ),
+    );
+    ask(find.byType(TextField));
+    await tester.pumpAndSettle();
+    await openAnew(tester, Kept(key, ['Ben'], ids: [2]));
+    expect([lab.evaluate(), find.text('Sure?').evaluate()], [isEmpty, isEmpty]);
+    ask(find.byType(HomeScreen));
+    await tester.pumpAndSettle();
+    await openAnew(tester, Kept(key, ['Ben', 'Cleo'], ids: [2, 3]));
+    expect(find.text('Sure?'), findsOneWidget);
+    await openAnew(tester, Kept(key, ['Cleo'], ids: [3]));
+    expect(find.text('Sure?'), findsNothing);
+  });
+
+  const ask = 'Leave without saving?';
+  final note = find.byKey(const ValueKey('note'));
+
+  /// A route with two fields, over what's there.
+  final routes = <String, void Function(BuildContext)>{
+    'a dialog': (context) => unawaited(
+      showDialog<void>(
+        context: context,
+        builder: (_) => AlertDialog(
+          content: Column(mainAxisSize: MainAxisSize.min, children: [field('name'), field('day')]),
+        ),
+      ),
+    ),
+    'a sheet': (context) => unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        enableDrag: false,
+        builder: (_) => Column(children: [field('name'), field('day')]),
+      ),
+    ),
+    'a page': (context) => unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => Scaffold(body: Column(children: [field('name'), field('day')])),
+        ),
+      ),
+    ),
+  };
+  final name = find.byKey(const ValueKey('name')), day = find.byKey(const ValueKey('day'));
+
+  for (final MapEntry(key: what, value: push) in routes.entries) {
+    testWidgets("$what over someone's page with something typed in it, and they are gone: it's said", (tester) async {
+      await openAdaAndBen(tester);
+      await openLab(tester);
+      push(tester.element(note));
+      await tester.pumpAndSettle();
+      await tester.enterText(name, 'iron');
+      await tester.enterText(day, 'x');
+      await tester.enterText(day, ''); // the other one still has something
+      await openAnew(tester, Kept(key, ['Ben'], ids: [2]));
+      expect([lab.evaluate(), name.evaluate(), find.text(lost).evaluate().length], [isEmpty, isEmpty, 1]);
+    });
+
+    testWidgets('$what with something typed in it: Back asks; Keep writing, Leave, and nothing typed', (tester) async {
+      await openAdaAndBen(tester);
+      Future<void> back() async {
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+      }
+
+      push(tester.element(find.byType(HomeScreen)));
+      await tester.pumpAndSettle();
+      await tester.enterText(name, 'iron');
+      await tester.enterText(day, 'x');
+      await tester.enterText(day, '');
+      await back();
+      expect(find.text(ask), findsOneWidget);
+      await tap(tester, 'Keep writing');
+      expect([find.text(ask).evaluate(), find.text('iron').evaluate().length], [isEmpty, 1]);
+      await back();
+      await back(); // from the question: not left
+      expect([find.text(ask).evaluate(), find.text('iron').evaluate().length], [isEmpty, 1]);
+      await back();
+      await tap(tester, 'Leave');
+      expect([find.text(ask).evaluate(), name.evaluate(), whose('Ada').evaluate().length], [isEmpty, isEmpty, 1]);
+
+      push(tester.element(find.byType(HomeScreen)));
+      await tester.pumpAndSettle();
+      await tester.enterText(name, 'iron');
+      await tester.enterText(name, '');
+      await back();
+      expect([find.text(ask).evaluate(), name.evaluate()], [isEmpty, isEmpty]);
+    });
+  }
+
+  testWidgets("a tap beside a dialog, and a page's own Back, ask too", (tester) async {
+    await openAdaAndBen(tester);
+    await openLab(tester, typed: 'iron');
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text(ask), findsOneWidget);
+    await tap(tester, 'Leave');
+    expect(lab, findsNothing);
+    routes['a dialog']!(tester.element(find.byType(HomeScreen)));
+    await tester.pumpAndSettle();
+    await tester.enterText(name, 'iron');
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect([find.text(ask).evaluate().length, name.evaluate().length], [1, 1]);
+  });
+
+  testWidgets("an iPhone's swipe asks where something is typed, and only then", (tester) async {
+    await openAdaAndBen(tester);
+    for (final push in <Future<void> Function(BuildContext)>[
+      (_) => openLab(tester),
+      (context) async => routes['a page']!(context),
+    ]) {
+      await push(tester.element(find.byType(HomeScreen)));
+      await tester.pumpAndSettle();
+      final typing = find.byType(TextField).first;
+      Future<void> swipe([double from = 5]) async {
+        await tester.dragFrom(Offset(from, 500), const Offset(600, 0));
+        await tester.pumpAndSettle();
+      }
+
+      await tester.enterText(typing, 'iron');
+      await swipe(100);
+      expect(find.text(ask), findsNothing);
+      await swipe();
+      expect([find.text(ask).evaluate().length, typing.evaluate().length], [1, 1]);
+      await swipe(); // the question has none
+      expect(find.text(ask), findsOneWidget);
+      await tap(tester, 'Keep writing');
+      expect(find.text('iron'), findsOneWidget);
+      await tester.enterText(typing, '');
+      await swipe();
+      expect([find.text(ask).evaluate(), find.byType(TextField).evaluate()], [isEmpty, isEmpty]);
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  testWidgets('they are gone while the app asks: the question goes too, and what was typed is said to be lost', (
+    tester,
+  ) async {
+    await openAdaAndBen(tester);
+    await openLab(tester, typed: 'iron');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await openAnew(tester, Kept(key, ['Ben'], ids: [2]));
+    expect([find.text(ask).evaluate(), lab.evaluate(), find.text(lost).evaluate().length], [isEmpty, isEmpty, 1]);
+    await tap(tester, 'OK');
+    expect(whose('Ben'), findsOneWidget);
+  });
+
+  testWidgets('a field that is on no route over the tabs fails', (tester) async {
+    await openAdaAndBen(tester);
+    expect(() => OpenPages.holdsUnsaved(tester.element(find.byType(HomeScreen)), 'name', true), throwsAssertionError);
+    expect(() => OpenPages.holdsUnsaved(tester.element(find.byType(Navigator)), 'name', true), throwsAssertionError);
+  });
+
+  testWidgets('a sheet that a drag closes without asking takes no field', (tester) async {
+    await openAdaAndBen(tester);
+    unawaited(
+      showModalBottomSheet<void>(context: tester.element(find.byType(HomeScreen)), builder: (_) => field('name')),
+    );
+    await tester.pumpAndSettle();
+    expect(() => OpenPages.holdsUnsaved(tester.element(name), 'name', true), throwsAssertionError);
+  });
+
+  testWidgets("a page put in another's place goes with its person, and is all that goes", (tester) async {
+    await openAdaAndBen(tester);
+    await openLab(tester, typed: 'iron');
+    unawaited(
+      Navigator.of(tester.element(note))
+          .pushReplacement(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text("Ada's iron")))),
+    );
+    await tester.pumpAndSettle();
+    await openAnew(tester, Kept(key, ['Ben'], ids: [2]));
+    expect([find.text("Ada's iron").evaluate(), whose('Ben').evaluate().length], [isEmpty, 1]);
+    expect([tester.takeException(), find.text(lost).evaluate()], [isNull, isEmpty]);
+  });
+
+  for (final (what, names, ids, stays) in [
+    ('nothing changed', ['Ada', 'Ben'], [1, 2], true),
+    ('one is renamed', ['Ada', 'Bob'], [1, 2], false),
+    ('one is gone and another added', ['Ada', 'Cleo'], [1, 3], false),
+    ('they come in another order', ['Ben', 'Ada'], [2, 1], false),
+  ]) {
+    testWidgets('the list of profiles is open, and $what: it ${stays ? 'stays' : 'closes'}', (tester) async {
+      await openAdaAndBen(tester);
+      await tester.tap(find.text('Ada').first);
+      await tester.pumpAndSettle();
+      await openAnew(tester, Kept(key, names, ids: ids));
+      expect(find.text('Whose records?'), stays ? findsOneWidget : findsNothing);
+    });
+  }
+
+  everyoneCanUse(
+    'the question before leaving',
+    last: 'Keep writing',
+    show: (tester) async {
+      await openAdaAndBen(tester);
+      await openLab(tester, typed: 'iron');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text(ask), findsOneWidget);
+    },
+  );
+
+  testWidgets('a page that goes while the app is locked is not there for a moment after', (tester) async {
+    await openAdaAndBen(tester);
+    await openLab(tester);
+    asker.answer = Asked.no;
+    await away(tester);
+    await openAnew(tester, Kept(key, ['Ben'], ids: [2]));
+    asker.answer = Asked.yes;
+    await tester.tap(find.text('Unlock'));
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(lab, findsNothing);
+    }
+    expect(whose('Ben'), findsOneWidget);
+  });
+
+  /// Everything a person can read on the screen.
+  List<String> read(WidgetTester tester) => [
+    for (final text in tester.widgetList<RichText>(find.byType(RichText))) text.text.toPlainText(),
+  ];
+
+  for (final (what, there, opens) in <(String, String, Future<void> Function(WidgetTester))>[
+    (
+      'the list of profiles',
+      'Whose records?',
+      (tester) async {
+        await tester.tap(find.text('Ada').first);
+        await tester.pumpAndSettle();
+      },
+    ),
+    (
+      "More's page about the lock",
+      'Lock again after',
+      (tester) async {
+        await tap(tester, 'More');
+        await tap(tester, 'Lock');
+      },
+    ),
+    ("a record's page", "Ada's ferritin", openLab),
+    (
+      'the licenses',
+      'Powered by Flutter',
+      (tester) async {
+        await tap(tester, 'More');
+        await tap(tester, 'About Sanguity');
+        await tester.tap(find.text('Licenses'));
+        await tester.pump();
+        for (var i = 0; i < 100 && find.text('Inter (letters)').evaluate().isEmpty; i++) {
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50))); // read from files
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        await tester.pumpAndSettle();
+      },
+    ),
+    (
+      'a question',
+      'Turn off the password?',
+      (tester) async {
+        await tester.ensureVisible(find.byType(Switch));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(Switch));
+        await tester.pumpAndSettle();
+      },
+    ),
+  ]) {
+    testWidgets('locked over $what: only the lock shows and is read out; unlocked, it is all there again', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      world
+        ..data = Kept(key, ['Ada', 'Ben'])
+        ..keys = KeyThere([key])
+        ..password = 'three blue spoons';
+      await open(tester);
+      await opens(tester);
+      expect(find.text(there), findsOneWidget);
+      final before = read(tester);
+      asker.answer = Asked.no;
+      await away(tester);
+      expect(read(tester), ['Sanguity is locked', 'Unlock']);
+      final heard = find.semantics.byPredicate((node) => node.label.isNotEmpty).evaluate().map((node) => node.label);
+      expect(heard.toSet(), {'Sanguity is locked', 'Unlock'});
+      asker.answer = Asked.yes;
+      await tap(tester, 'Unlock');
+      expect(read(tester), before);
+      semantics.dispose();
+    });
+  }
+
+  testWidgets('a backup brought back: its first profile and the Overview, whoever was looked at before', (
+    tester,
+  ) async {
+    final folder = Directory.systemTemp.createTempSync('sanguity-app-test-');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    File('${folder.path}/profile.json').writeAsStringSync('{"profile":2}');
+    world.fileNames = ['Cleo', 'Dora'];
+    await open(tester, folder: folder.path);
+    await tap(tester, 'I have a backup');
+    expect(whose('Cleo'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    world.restart();
+    await open(tester, folder: folder.path);
+    expect(whose('Cleo'), findsOneWidget);
   });
 
   for (final iphone in [false, true]) {
@@ -339,7 +818,7 @@ void main() {
       expect(world.channels, iphone ? 0 : 1); // Python isn't started before the folder is out of backups
       silent.complete();
       await tap(tester, 'Try again');
-      expect(find.text('Zoë'), findsOneWidget);
+      expect(whose('Zoë'), findsOneWidget);
     });
   }
 
@@ -375,7 +854,7 @@ void main() {
     expect(find.text('I have a backup'), findsNothing);
     world.unreadable = false;
     await tap(tester, 'Try again');
-    expect(find.text('Zoë'), findsOneWidget);
+    expect(whose('Zoë'), findsOneWidget);
   });
 
   testWidgets('locked: the records are opened behind it, and nothing of them shows until it is unlocked', (
@@ -389,14 +868,14 @@ void main() {
     await open(tester);
     expect([lock.state, find.text('Unlock').evaluate().length], [LockState.locked, 1]);
     expect(world.openKey, key);
-    expect(find.text('Ben'), findsNothing);
-    expect(find.text('Ben', skipOffstage: false), findsOneWidget);
+    expect(whose('Ben'), findsNothing);
+    expect(whose('Ben', skipOffstage: false), findsOneWidget);
     expect(find.semantics.byLabel('Ben'), findsNothing);
 
     asker.answer = Asked.yes;
     await tester.tap(find.text('Unlock'));
     await tester.pumpAndSettle();
-    expect(find.text('Ben'), findsOneWidget);
+    expect(whose('Ben'), findsOneWidget);
     expect(world.log.where((step) => step == '/host/open'), hasLength(1));
     semantics.dispose();
   });
@@ -418,7 +897,7 @@ void main() {
     await away(tester);
     expect(find.text('right'), findsOneWidget);
     await tap(tester, 'Open the backup');
-    expect(find.text('Ben'), findsOneWidget);
+    expect(whose('Ben'), findsOneWidget);
   });
 
   testWidgets(
@@ -443,7 +922,7 @@ void main() {
       expect([lock.state, world.log.contains('/host/restore')], [LockState.locked, false]);
       asker.answer = Asked.yes;
       await tap(tester, 'Unlock');
-      expect([find.byType(RestoreScreen).evaluate(), find.text('Ben').evaluate().length], [isEmpty, 1]);
+      expect([find.byType(RestoreScreen).evaluate(), whose('Ben').evaluate().length], [isEmpty, 1]);
       expect(world.log.where((step) => step == '/host/restore'), hasLength(1));
     },
   );
@@ -457,14 +936,14 @@ void main() {
     await tap(tester, 'Make a backup');
     expect(find.textContaining('Saved on 23 December'), findsOneWidget);
     expect(
-      [world.savedFrom.single, find.text('Ben').evaluate().length],
+      [world.savedFrom.single, whose('Ben').evaluate().length],
       ['/app/sanguity/tmp/backup/Sanguity-backup-2026-12-23.sanguity', 1],
     );
   });
 
   everyoneCanUse(
     'opened, with the lock over it',
-    last: '15 minutes',
+    last: 'Make a backup',
     show: (tester) async {
       world
         ..data = Kept(key, ['Ben'])
@@ -472,6 +951,81 @@ void main() {
       await open(tester);
     },
   );
+
+  /// The pages a screen reader has been told of since the last call, by their names: it says one as it comes, which it knows
+  /// by its being another part than before.
+  final told = <int>{};
+  List<String> toldOf(WidgetTester tester) => [
+    for (final page in find.semantics.byFlag(SemanticsFlag.namesRoute).evaluate())
+      if (told.add(page.id)) page.label,
+  ];
+
+  testWidgets('a screen reader is told of each change of what the app shows', (tester) async {
+    final semantics = tester.ensureSemantics();
+    told.clear();
+    world.picks = false;
+    final channel = FakeChannel();
+    lock = newLock(asker, () async => now);
+    var engines = 0;
+    await tester.pumpWidget(
+      SanguityApp(
+        open: () => engines++ == 0 ? Engine(channel) : world.engine(),
+        phone: world,
+        lock: lock,
+        folder: '/app',
+        cache: '/nowhere',
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(toldOf(tester), ['Opening your records…']);
+    channel.say({'event': 'failed', 'said': 'Out of space.'});
+    await tester.pumpAndSettle();
+    expect(toldOf(tester), ["Sanguity couldn't open"]);
+    await tap(tester, 'Try again');
+    expect(toldOf(tester), ['Welcome to Sanguity']);
+    await tester.enterText(find.byType(TextField), 'Zoë');
+    await tap(tester, 'Start');
+    expect(toldOf(tester), ['Overview']);
+    semantics.dispose();
+  });
+
+  testWidgets('a screen reader is told that the key is gone, or cannot be read', (tester) async {
+    final semantics = tester.ensureSemantics();
+    told.clear();
+    world
+      ..data = Kept(key, ['Zoë'])
+      ..keys = KeyThere([key])
+      ..unreadable = true;
+    await open(tester);
+    expect(toldOf(tester), ["Sanguity couldn't open"]);
+    world
+      ..unreadable = false
+      ..keys = KeyNone();
+    await tap(tester, 'Try again');
+    expect(toldOf(tester), ["The key to your records isn't on this phone"]);
+    semantics.dispose();
+  });
+
+  testWidgets('a screen reader is told that it could not open for another reason than before', (tester) async {
+    final semantics = tester.ensureSemantics();
+    told.clear();
+    world
+      ..data = Kept(key, ['Zoë'])
+      ..keys = KeyThere([key])
+      ..unreadable = true;
+    await open(tester);
+    expect(toldOf(tester), ["Sanguity couldn't open"]);
+    world
+      ..unreadable = false
+      ..opensFail.add('failed');
+    await appIs(AppLifecycleState.inactive);
+    await appIs(AppLifecycleState.resumed); // the key is read again by itself
+    await tester.pumpAndSettle();
+    expect(find.text(failedSaid), findsOneWidget);
+    expect(toldOf(tester), ["Sanguity couldn't open"]);
+    semantics.dispose();
+  });
 
   for (final (news, logged) in [
     ({'event': 'ready', 'engine': 'abc'}, ['sanguity: ready']),

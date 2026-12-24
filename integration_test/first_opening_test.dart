@@ -7,7 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sanguity_app/main.dart' as app;
 import 'package:sanguity_app/phone/phone.dart';
 
-import 'around.dart' show OnThePhone;
+import 'around.dart' show OnThePhone, onOverview;
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -39,9 +39,9 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Zoë 🌻');
     await tester.tapOn('Start');
     await shown('Records kept on this phone', const Duration(seconds: 30));
-    expect(find.byType(TextField), findsNothing); // so the name is the list's, not the field's
+    expect(find.byType(TextField), findsNothing); // so the name is the profile's, not the field's
     expect(
-      tester.getTopLeft(find.text('Zoë 🌻')).dy,
+      tester.getTopLeft(onOverview('Zoë 🌻')).dy,
       greaterThan(tester.getBottomLeft(find.text('Records kept on this phone')).dy),
     );
   });

@@ -1,0 +1,567 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/gestures.dart' show HorizontalDragGestureRecognizer;
+import 'package:material_ui/material_ui.dart';
+
+import '../icon.dart';
+import '../last_profile.dart';
+import '../look.dart';
+import '../lucide.dart';
+import '../opening.dart' show Profile;
+import 'page.dart';
+
+enum FrameTab {
+  overview('Overview', Lucide.layoutGrid),
+  labs('Labs', Lucide.testTubeDiagonal),
+  meds('Meds', Lucide.pill),
+  timeline('Timeline', Lucide.chartGantt),
+  more('More', Lucide.ellipsis);
+
+  const FrameTab(this.said, this.icon);
+  final String said;
+  final Lucide icon;
+}
+
+enum MorePage {
+  backups('Backups', Lucide.archive),
+  lock('Lock', Lucide.lock),
+  about('About Sanguity', Lucide.info);
+
+  const MorePage(this.said, this.icon);
+  final String said;
+  final Lucide icon;
+}
+
+/// Where in the frame a person is. Kept outside it, as the way to a backup takes the frame's place and then gives it back.
+class Place extends ChangeNotifier {
+  FrameTab _tab = FrameTab.overview;
+  MorePage? _page;
+
+  FrameTab get tab => _tab;
+
+  /// The one open under More, whichever tab shows. null is More's own list.
+  MorePage? get page => _page;
+
+  /// Whether Back leaves the app.
+  bool get isFirst => _tab == FrameTab.overview;
+
+  /// How far each tab was scrolled.
+  PageStorageBucket get scrolled => _scrolled;
+  PageStorageBucket _scrolled = PageStorageBucket();
+
+  /// As at an opening: for other records than before.
+  void startAfresh() {
+    _tab = FrameTab.overview;
+    _page = null;
+    _scrolled = PageStorageBucket();
+    notifyListeners();
+  }
+
+  /// A tap on a tab. On More's while it shows: back to its list.
+  void show(FrameTab tab) {
+    if (tab == _tab) _page = null;
+    _tab = tab;
+    notifyListeners();
+  }
+
+  void open(MorePage page) {
+    _tab = FrameTab.more;
+    _page = page;
+    notifyListeners();
+  }
+
+  /// From a page of More to its list, from any other tab to the Overview.
+  void back() {
+    if (_tab == FrameTab.more && _page != null) {
+      _page = null;
+    } else {
+      _tab = FrameTab.overview;
+    }
+    notifyListeners();
+  }
+}
+
+/// What's around every screen with records: whose they are at the top, the tabs at the foot.
+class Frame extends StatelessWidget {
+  const Frame({
+    super.key,
+    required this.place,
+    required this.last,
+    required this.profiles,
+    this.actions = const [],
+    required this.screen,
+  });
+  final Place place;
+  final LastProfile last;
+
+  /// At least one.
+  final List<Profile> profiles;
+
+  /// At the end of the bar at the top: where the search and "+" go once they do something.
+  final List<Widget> actions;
+
+  /// A tab's own part, for the profile that shows.
+  final Widget Function(FrameTab tab, Profile profile) screen;
+
+  /// Whose tabs show.
+  static Profile whose(List<Profile> profiles, LastProfile last) =>
+      profiles.firstWhere((profile) => profile.id == last.id, orElse: () => profiles.first);
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([place, last]),
+    builder: (context, _) {
+      final shown = whose(profiles, last);
+      final look = Look.of(context), tab = place.tab;
+      return PopScope(
+        canPop: place.isFirst,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped) place.back();
+        },
+        child: Scaffold(
+          body: SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                if (tab == FrameTab.more && place.page != null)
+                  BackBar(place.back)
+                else
+                  _Top(profiles: profiles, shown: shown, choose: last.choose, actions: actions),
+                Expanded(
+                  child: PageStorage(
+                    bucket: place.scrolled,
+                    // The key is the person's, for what's kept of a tab as for how far it was scrolled: whatever one
+                    // person's tabs hold, or still wait for, is gone once another's show
+                    child: _Tabs(key: PageStorageKey(shown.person), tab: tab, screen: (tab) => screen(tab, shown)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          bottomNavigationBar: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: look.ring)),
+            ),
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.1, // more, and "Overview" doesn't fit a small phone; each has its icon, and is read out
+              child: NavigationBar(
+                selectedIndex: tab.index,
+                onDestinationSelected: (index) => place.show(FrameTab.values[index]),
+                destinations: [
+                  for (final tab in FrameTab.values) NavigationDestination(icon: LucideIcon(tab.icon), label: tab.said),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+/// One tab's part at a time. Each is made when it first shows, and then stays as it was left.
+class _Tabs extends StatefulWidget {
+  const _Tabs({super.key, required this.tab, required this.screen});
+  final FrameTab tab;
+  final Widget Function(FrameTab tab) screen;
+
+  @override
+  State<_Tabs> createState() => _TabsState();
+}
+
+class _TabsState extends State<_Tabs> {
+  final _made = <FrameTab>{};
+
+  @override
+  Widget build(BuildContext context) {
+    _made.add(widget.tab);
+    return IndexedStack(
+      index: widget.tab.index,
+      sizing: StackFit.expand,
+      children: [for (final tab in FrameTab.values) _made.contains(tab) ? widget.screen(tab) : const SizedBox.shrink()],
+    );
+  }
+}
+
+/// A name in a bar at the top, on one line.
+class _Whose extends StatelessWidget {
+  const _Whose(this.profile, {this.chooses = false});
+  final Profile profile;
+
+  /// Whether a tap leads to the others.
+  final bool chooses;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 10,
+      children: [
+        Avatar(profile.name),
+        Flexible(
+          child: Text(
+            profile.name,
+            maxLines: 1, // the Overview and the list of profiles have all of it
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        ),
+        if (chooses) const LucideIcon(Lucide.chevronDown),
+      ],
+    ),
+  );
+}
+
+/// The bar of a page with a way back.
+class BackBar extends StatelessWidget {
+  const BackBar(this.back, {super.key, this.profile});
+  final VoidCallback back;
+
+  /// Whose page it is, where the tabs don't show it.
+  final Profile? profile;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsetsDirectional.fromSTEB(4, 4, Look.edge, 4),
+    child: Row(
+      children: [
+        BackArrow(back),
+        if (profile case final profile?) Expanded(child: _Whose(profile)),
+      ],
+    ),
+  );
+}
+
+/// A page about one thing among a person's records, over the tabs: a lab, a medication, a record. It's a route of the
+/// app's, so the lock covers it too, and [OpenPages] closes it once that person isn't there any more.
+class RecordPage extends StatelessWidget {
+  const RecordPage._(this.profile, this.title, this.body);
+  final Profile profile;
+  final String title;
+  final Widget Function(Profile profile) body;
+
+  /// [title] is what it's about; [body] is all that's below that. Ends once the page is closed.
+  static Future<void> open(
+    BuildContext context, {
+    required Profile profile,
+    required String title,
+    required Widget Function(Profile profile) body,
+  }) => Navigator.of(context).push(_RecordRoute(profile, title, body));
+
+  @override
+  Widget build(BuildContext context) => Named(
+    title,
+    child: Scaffold(
+      body: SafeArea(
+        child: Column(
+          children: [
+            BackBar(() => Navigator.maybePop(context), profile: profile),
+            Expanded(child: PageBody(children: [Heading(title), body(profile)])),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _RecordRoute extends PageRoute<void> with MaterialRouteTransitionMixin<void> {
+  _RecordRoute(this.profile, this.title, this.body);
+  Profile profile;
+  final String title;
+  final Widget Function(Profile profile) body;
+
+  @override
+  bool get maintainState => true;
+
+  @override
+  Widget buildContent(BuildContext context) => RecordPage._(profile, title, body);
+
+  void renamed(Profile now) {
+    if (now.name == profile.name) return;
+    profile = now;
+    changedExternalState(); // drawn again
+  }
+}
+
+/// What's open over the tabs: pages, lists, questions.
+class OpenPages extends NavigatorObserver {
+  final _open = <Route<dynamic>>[]; // the lowest first
+  final _unsaved = <Route<dynamic>, _Unsaved>{};
+
+  /// For a form in any route over the tabs, with a [context] in it: whether [field] has something that isn't saved. Each
+  /// field has its own name here, and says no once it's saved or taken away. While one says yes, Back, an iPhone's swipe
+  /// and a tap beside a dialog ask before the route closes; and if the app has to close it, it says that something is lost.
+  ///
+  /// Navigator.pop doesn't ask. It's for a form that has saved; a button that only leaves takes Navigator.maybePop.
+  static void holdsUnsaved(BuildContext context, Object field, bool it) {
+    final route = ModalRoute.of(context);
+    final pages = Navigator.maybeOf(context)?.widget.observers.whereType<OpenPages>().firstOrNull;
+    if (route == null || pages == null || !pages._open.contains(route)) {
+      assert(route != null && !route.isActive, 'This is on no route over the tabs'); // (one that's closing is fine)
+      return;
+    }
+    assert(
+      route is! ModalBottomSheetRoute || !route.enableDrag && route.showDragHandle != true,
+      "A drag closes this sheet without asking: with a field it needs enableDrag: false, and no handle",
+    );
+    pages._unsaved.putIfAbsent(route, () => _Unsaved(() => pages._ask(route), route)).holds(field, it);
+  }
+
+  Future<void> _ask(Route<dynamic> route) async {
+    final leaves = await showDialog<bool>(
+      context: navigator!.context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: const Text('Leave without saving?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Leave')),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep writing')),
+        ],
+      ),
+    );
+    if (leaves == true && route.isCurrent) navigator!.pop();
+  }
+
+  /// Whether leaving what's on top has to be asked first, where an iPhone's swipe would leave it.
+  bool get _swipeAsks => _open.lastOrNull is PageRoute && (_unsaved[_open.last]?.any ?? false);
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (previousRoute != null) _open.add(route);
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => _gone(route);
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) => _gone(route);
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    final at = oldRoute == null ? -1 : _open.indexOf(oldRoute);
+    if (at < 0) return; // the tabs' own
+    _unsaved.remove(oldRoute);
+    newRoute == null ? _open.removeAt(at) : _open[at] = newRoute;
+  }
+
+  void _gone(Route<dynamic> route) {
+    _open.remove(route);
+    _unsaved.remove(route);
+  }
+
+  /// Now that [people] are there instead of [before], none once the records have closed: takes away whatever is about
+  /// someone else, with all that's over it, and the list of profiles if it isn't right any more. What's no person's page
+  /// is about [whose] tabs it's over. Returns whether something typed is lost.
+  bool keepOnly(List<Profile> people, {required List<Profile> before, required Profile whose}) {
+    Profile? now(Profile then) => people.where((profile) => profile.person == then.person).firstOrNull;
+    Iterable<(int, String)> said(List<Profile> all) => all.map((profile) => (profile.person, profile.name));
+    final sameList = listEquals([...said(before)], [...said(people)]);
+    var about = whose, goes = false;
+    final going = <Route<dynamic>>[];
+    for (final route in _open) {
+      if (route is _RecordRoute) about = route.profile;
+      final still = now(about);
+      goes |= still == null;
+      if (goes || !sameList && route.settings == _Profiles.route) {
+        going.add(route);
+      } else if (route is _RecordRoute) {
+        route.renamed(still!);
+      }
+    }
+    final lost = going.any((route) => _unsaved[route]?.any ?? false);
+    // Not popped: that shows it going, which can wait until the app is unlocked
+    going.reversed.forEach(navigator!.removeRoute);
+    return lost;
+  }
+}
+
+/// Which fields of a route have something unsaved. The route asks this before it's left.
+class _Unsaved implements PopEntry<Object?> {
+  _Unsaved(this._ask, ModalRoute<dynamic> route) {
+    route.registerPopEntry(this);
+  }
+  final VoidCallback _ask;
+  final _fields = <Object>{};
+
+  bool get any => _fields.isNotEmpty;
+
+  void holds(Object field, bool it) {
+    it ? _fields.add(field) : _fields.remove(field);
+    canPopNotifier.value = !any;
+  }
+
+  @override
+  final ValueNotifier<bool> canPopNotifier = ValueNotifier(true);
+
+  @override
+  void onPopInvokedWithResult(bool didPop, Object? result) {
+    if (!didPop && any) _ask();
+  }
+
+  @override
+  void onPopInvoked(bool didPop) {}
+}
+
+/// Asks where an iPhone's swipe from the edge would leave a page with something unsaved: Flutter lets such a page be
+/// swiped away without a question, or not at all. Around the app's Navigator.
+class SwipeAsks extends StatefulWidget {
+  const SwipeAsks({super.key, required this.pages, required this.child});
+  final OpenPages pages;
+  final Widget child;
+
+  @override
+  State<SwipeAsks> createState() => _SwipeAsksState();
+}
+
+class _SwipeAsksState extends State<SwipeAsks> {
+  static const _edge = 20.0, _far = 40.0; // the edge is as wide as Flutter's own
+  double _moved = 0;
+  late final _drag = HorizontalDragGestureRecognizer(debugOwner: this)
+    ..onStart = ((_) => _moved = 0)
+    ..onUpdate = ((drag) => _moved += drag.primaryDelta ?? 0)
+    ..onEnd = (_) {
+      if (_moved > _far && widget.pages._swipeAsks) widget.pages.navigator!.maybePop();
+    };
+
+  @override
+  void dispose() {
+    _drag.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: (finger) {
+      if (Theme.of(context).platform != TargetPlatform.iOS || !widget.pages._swipeAsks) return;
+      final edge = math.max(_edge, MediaQuery.paddingOf(context).left);
+      if (finger.localPosition.dx < edge) _drag.addPointer(finger);
+    },
+    child: widget.child,
+  );
+}
+
+class _Top extends StatelessWidget {
+  const _Top({required this.profiles, required this.shown, required this.choose, required this.actions});
+  final List<Profile> profiles;
+  final Profile shown;
+  final void Function(int id) choose;
+  final List<Widget> actions;
+
+  Future<void> _ask(BuildContext context) async {
+    final id = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true, // as high as it needs with many profiles, or large text
+      useSafeArea: true,
+      showDragHandle: true,
+      routeSettings: _Profiles.route,
+      builder: (context) => _Profiles(profiles, shown),
+    );
+    if (id != null) choose(id);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // With one there's nothing to choose, so it's no button
+    final onTap = profiles.length > 1 ? () => _ask(context) : null;
+    final who = _Whose(shown, chooses: onTap != null);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Look.edge - 4, 4, Look.edge, 4),
+      child: Row(
+        spacing: 8,
+        children: [
+          Expanded(
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: onTap == null
+                  ? who
+                  : MergeSemantics(
+                      child: Semantics(
+                        button: true,
+                        hint: 'Choose whose records to see',
+                        child: InkWell(onTap: onTap, borderRadius: Look.corner, child: who),
+                      ),
+                    ),
+            ),
+          ),
+          ...actions,
+        ],
+      ),
+    );
+  }
+}
+
+/// The sheet with all of them. It ends with the number of the one that's tapped.
+class _Profiles extends StatelessWidget {
+  const _Profiles(this.profiles, this.shown);
+  static const route = RouteSettings(name: 'profiles');
+  final List<Profile> profiles;
+  final Profile shown;
+
+  @override
+  Widget build(BuildContext context) => Named(
+    'Whose records?',
+    child: SingleChildScrollView(
+      child: SafeArea(
+        top: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(Look.edge, 0, Look.edge, 8),
+              child: Heading('Whose records?', small: true),
+            ),
+            for (final profile in profiles)
+              ListTile(
+                leading: Avatar(profile.name),
+                title: Text(profile.name),
+                selected: profile == shown,
+                trailing: profile == shown ? const LucideIcon(Lucide.check) : null,
+                onTap: () => Navigator.pop(context, profile.id),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// The first letter of a name, for the eye only.
+class Avatar extends StatelessWidget {
+  const Avatar(this.name, {super.key});
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: Container(
+      width: Look.avatar,
+      height: Look.avatar,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(shape: BoxShape.circle, color: Look.of(context).brand),
+      child: Text(
+        name.characters.take(1).toUpperCase().string,
+        textScaler: TextScaler.noScaling, // it's a picture
+        style: Theme.of(context).textTheme.labelLarge!.copyWith(color: Look.onBrand),
+      ),
+    ),
+  );
+}
+
+/// In the place of a screen that isn't made yet.
+class NothingYet extends StatelessWidget {
+  const NothingYet(this.what, {super.key});
+  final String what;
+
+  @override
+  Widget build(BuildContext context) => TabBody(
+    what,
+    children: [
+      Heading(what),
+      const Text(
+        'Nothing here yet. This is an early version of Sanguity to try out, and this screen is still to come.',
+      ),
+    ],
+  );
+}
