@@ -27,21 +27,31 @@ moments_open() {
 moments_gone() { [ "$(process)" != "$pid" ]; }
 moments_said() { LC_ALL=C grep -a ' flutter *: ' "$log"; }
 moments_go_on() { adb shell su 0 rm "$files/hold"; }
-# The engine puts a limit on the memory of the reader's process just before it takes the file (server/reader.py), and Android has
-# none there: so that says that Python is up and at the file, not only that the process is. The time is its thread's own, in
-# hundredths of a second of a processor
-at_work() {
+# By a loop on the phone itself, as a fast one reads the file in the time adb takes to ask twice. The engine puts a limit on the
+# memory of the reader's process just before it takes the file (server/reader.py), and Android has none there: so that says that
+# Python is up and at the file, not only that the process is. A fifth of a second later it's in the middle of it. The time printed
+# is its thread's own, in hundredths of a second of a processor
+moments_reader() {
+  local worked
   worked=$(adb shell su 0 sh <<SH | tr -d '\r'
-for p in \$(pgrep -f $app:reader); do
-  grep -q '^Max address space *[0-9]' /proc/\$p/limits || continue
-  for t in /proc/\$p/task/*; do [ "\$(cat \$t/comm)" != reader ] || cat \$t/stat; done
+rm $files/hold
+n=0
+while [ \$n -lt 400 ]; do
+  n=\$((n + 1))
+  sleep 0.05
+  [ -e $files/reading ] || continue
+  for p in \$(pgrep -f $app:reader); do
+    grep -q '^Max address space *[0-9]' /proc/\$p/limits || continue
+    sleep 0.2
+    for t in /proc/\$p/task/*; do
+      [ "\$(cat \$t/comm)" = reader ] || continue
+      cat \$t/stat && rm $files/reading && exit
+    done
+  done 2>/dev/null
 done
 SH
   )
-  [ -n "$worked" ]
-}
-moments_reader() {
-  until_so 20 "the reader to have the file" at_work
+  [ -n "$worked" ] || fail "nobody saw the reader at the file"
   echo "The reader has the file, and has had $(awk '{print $14 + $15}' <<<"$worked") hundredths of a second of a processor"
 }
 # In KB, what the phone has left for apps: root itself may have more

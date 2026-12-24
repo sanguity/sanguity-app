@@ -8,7 +8,8 @@
 #   moments_gone        whether the app that was opened last has ended
 #   moments_said        all that the app has said so far
 #   moments_room <MB>   leaves the phone so much room and no more; <all> gives it all back
-#   moments_reader      fails unless the reader is at work on a file by now, and prints how it can tell; or says why it can't
+#   moments_reader      watches for the reader: deletes moments/hold as it begins to, and moments/reading, which is there from when
+#                       a file was taken in, once the reader is in the middle of it. Prints how it can tell, or why it can't
 #   moments_go_on       deletes moments/hold
 # One phone at a time can be full, and only here: nothing else on it is asked to work meanwhile.
 moment_lines() { moments_said | grep -aoE '(Moment|Fill): .*|Reader *.?$' || true; }
@@ -24,7 +25,7 @@ moment() {
     line=$(moment_lines | sed -n "${seen}p" | tr -d '\r')
     case $line in
       "Fill: "*) moments_room "${line#Fill: }"; moments_go_on ;;
-      Reader*) moments_reader; moments_go_on ;;
+      Reader*) moments_reader ;;
       "Moment: $step | ok"*)
         echo "$line"
         until_so 60 "the app to have ended itself ($step)" moments_gone

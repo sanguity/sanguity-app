@@ -5,8 +5,8 @@
 ///
 /// The step's name is in the first file of moments/next/, which goes once it's read: an app that Android opens by itself does
 /// nothing. What it says, for the script: "Moment: its name | ok…" or "Moment: its name | FAIL…" as it ends; "Fill: 4" where the
-/// phone is to have 4 MB of room and no more, or "Fill: all" for all of it; and "Reader" where the script is to look at what the
-/// reader does. After those two it waits until moments/hold is gone.
+/// phone is to have 4 MB of room and no more, or "Fill: all" for all of it; and "Reader" where the script is to watch the reader.
+/// After those two it waits until moments/hold is gone.
 library;
 
 import 'dart:async';
@@ -198,16 +198,19 @@ class Moments {
     _ends('$files files unpacked');
   }
 
-  /// Its reader is asked for as the file is taken in, and takes a while to begin: the script waits until it's at the file. Where
-  /// it can't tell, as on an iPhone, the second has to do.
+  /// Its reader is asked for as the file is taken in, and takes a while to begin. How long, and how long it's at it, goes by the
+  /// phone, so the script watches it from before the file is there, and takes moments/reading away once it's in the middle.
   Future<void> reading() async {
     _is(await _looked(), 'none');
+    await _held('Reader'); // until it's watching
     await _added();
-    final waited = Stopwatch()..start();
-    await Future<void>.delayed(const Duration(seconds: 1));
-    await _held('Reader');
+    final waited = Stopwatch()..start(), reading = File('$home/moments/reading')..writeAsStringSync('');
+    while (reading.existsSync()) {
+      _expect(waited.elapsed.inSeconds < 60, "the reader wasn't seen at the file");
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
     _is(await _stands(), 'reading');
-    _ends('${seconds(waited.elapsed)} s after the file was taken in, while it was read');
+    _ends('${waited.elapsedMilliseconds} ms after the file was taken in, while it was read');
   }
 
   Future<void> review() async {
