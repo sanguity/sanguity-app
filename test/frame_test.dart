@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -207,6 +209,132 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('after a switch nothing of the one before shows, nor comes late; back again, nothing of the other', (
+    tester,
+  ) async {
+    final answers = <String, Completer<String>>{};
+    await show(
+      tester,
+      profiles: three.take(2).toList(),
+      body: (tab, profile) => tab == FrameTab.labs
+          ? _Loads(profile.name, (name) => (answers[name] = Completer()).future)
+          : TabBody(tab.said, children: const []),
+    );
+    Future<void> switchTo(String name) async {
+      await tap(tester, find.byType(Avatar));
+      await tap(tester, find.widgetWithText(ListTile, name));
+    }
+
+    double scrolled() => tester.state<ScrollableState>(find.byType(Scrollable).first).position.pixels;
+    await tap(tester, tab('Labs'));
+    await tester.enterText(find.byType(TextField), 'iron');
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -200));
+    await tester.pumpAndSettle();
+    expect(scrolled(), greaterThan(100));
+    final late = answers['Ada']!;
+
+    await switchTo('Ben');
+    expect([find.text('iron', skipOffstage: false).evaluate(), scrolled()], [isEmpty, 0]);
+    late.complete("Ada's result");
+    await tester.pumpAndSettle();
+    expect(find.text("Ada's result", skipOffstage: false), findsNothing);
+    answers['Ben']!.complete("Ben's result");
+    await tester.pumpAndSettle();
+    expect(find.text("Ben's result", skipOffstage: false), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'zinc');
+
+    await switchTo('Ada');
+    expect(find.textContaining(RegExp("Ben's result|zinc|iron"), skipOffstage: false), findsNothing);
+    answers['Ada']!.complete("Ada's result");
+    await tester.pumpAndSettle();
+    expect(find.text("Ada's result", skipOffstage: false), findsOneWidget);
+  });
+
+  testWidgets('a tab is made when it first shows, and kept; at a switch only the one that shows is made', (
+    tester,
+  ) async {
+    final made = <String>[];
+    await show(
+      tester,
+      body: (tab, profile) => _Loads('${profile.name} ${tab.name}', (what) {
+        made.add(what);
+        return Future.value('');
+      }),
+    );
+    expect(made, ['Ada overview']);
+    await tap(tester, tab('Labs'));
+    await tap(tester, tab('Overview'));
+    await tap(tester, tab('Labs'));
+    expect(made, ['Ada overview', 'Ada labs']);
+    last.choose(1);
+    await tester.pumpAndSettle();
+    expect(made.skip(2), ['Ben labs']);
+  });
+
+  testWidgets('afresh, for other records: the Overview, and no tab is scrolled', (tester) async {
+    await show(
+      tester,
+      body: (tab, _) => TabBody(tab.said, children: [for (var i = 0; i < 40; i++) Text('${tab.name} $i')]),
+    );
+    await tap(tester, tab('Labs'));
+    await tester.drag(find.text('labs 8'), const Offset(0, -300));
+    await tester.pumpAndSettle();
+    final frame = tester.widget(find.byType(Frame));
+    await tester.pumpWidget(alone(const Text('Choose your backup')));
+    place
+      ..open(MorePage.lock)
+      ..startAfresh();
+    expect([place.tab, place.page], [FrameTab.overview, null]);
+    await tester.pumpWidget(alone(frame));
+    await tap(tester, tab('Labs'));
+    expect(tester.getTopLeft(find.text('labs 0')).dy, inInclusiveRange(0, 200));
+  });
+
+  /// A page about one lab of [whose], over Labs.
+  Future<void> openLab(WidgetTester tester, [Profile whose = const Profile(3, 'Ada')]) async {
+    place.show(FrameTab.labs);
+    await tester.pumpAndSettle();
+    unawaited(
+      RecordPage.open(
+        tester.element(find.byType(TabBody)),
+        profile: whose,
+        title: 'Ferritin',
+        body: (profile) => Text('Of ${profile.id}, ${profile.name}'),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets("a record's page is over the tabs: whose it is, what it's about, and a way back to where it was", (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await show(tester);
+    for (final goBack in [() => tap(tester, find.byTooltip('Back')), () => back(tester)]) {
+      await openLab(tester);
+      expect([find.text('Ada').evaluate().length, find.text('Of 3, Ada').evaluate().length], [1, 1]);
+      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.semantics.byHint(hint), findsNothing); // another is chosen from the tabs
+      expect(
+        find.semantics.byPredicate((node) => node.label == 'Ferritin' && node.flagsCollection.namesRoute),
+        findsOneWidget,
+      );
+      await goBack();
+      expect([find.text('Ferritin').evaluate(), find.text("Ada's labs").evaluate().length], [isEmpty, 1]);
+      expect([place.tab, left()], [FrameTab.labs, 0]);
+    }
+    semantics.dispose();
+  });
+
+  testWidgets("a record's page: an iPhone's swipe from the edge closes it", (tester) async {
+    await show(tester);
+    await openLab(tester);
+    await tester.dragFrom(const Offset(5, 300), const Offset(600, 0));
+    await tester.pumpAndSettle();
+    expect([find.text('Ferritin').evaluate(), find.text("Ada's labs").evaluate().length], [isEmpty, 1]);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
   testWidgets('the list closed without choosing: the same one', (tester) async {
     await show(tester);
     await tap(tester, find.text('Ada'));
@@ -251,6 +379,15 @@ void main() {
     },
   );
   everyoneCanUse(
+    "a record's page, the long name",
+    last: 'Of 8, $long',
+    cut: long,
+    show: (tester) async {
+      await show(tester);
+      await openLab(tester, three.last);
+    },
+  );
+  everyoneCanUse(
     'a tab with nothing yet',
     last: 'Medications',
     show: (tester) => show(tester, body: (_, _) => const NothingYet('Medications')),
@@ -273,4 +410,32 @@ void main() {
       });
     }
   });
+}
+
+/// As a screen that asks the engine once, when it's made.
+class _Loads extends StatefulWidget {
+  const _Loads(this.what, this.ask);
+  final String what;
+  final Future<String> Function(String what) ask;
+
+  @override
+  State<_Loads> createState() => _LoadsState();
+}
+
+class _LoadsState extends State<_Loads> {
+  String _said = '';
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(
+      widget.ask(widget.what).then((said) {
+        if (mounted) setState(() => _said = said);
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      TabBody('Labs', children: [const TextField(), Text(_said), const SizedBox(height: 2000)]);
 }

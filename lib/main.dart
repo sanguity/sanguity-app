@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:serious_python/bridge.dart';
@@ -101,6 +102,7 @@ class _SanguityAppState extends State<SanguityApp> {
   late final _opening = Opening(widget.open, widget.phone, widget.lock);
   late final _last = LastProfile(File('${widget.folder}/profile.json'));
   final _place = Place();
+  final _navigator = GlobalKey<NavigatorState>();
   bool _backupAsked = false;
   bool _copyIsDone = false; // the file to bring back was tried from here, and the engine doesn't read it any more
 
@@ -110,7 +112,22 @@ class _SanguityAppState extends State<SanguityApp> {
     // Left by a run that ended. Here, as some screens come without the engine's start, which deletes it too, and as a file
     // can only be picked once Python runs
     if (widget.newProcess) _deleteCopy();
-    _opening.begin();
+    _opening
+      ..addListener(_closePages)
+      ..begin();
+  }
+
+  List<Profile>? _whose; // the last stage's, where that was Home
+
+  /// What's open over somebody's records (a page, a list, a question) goes with them, once they close or aren't the same
+  /// people's any more.
+  void _closePages() {
+    final before = _whose;
+    final now = _whose = switch (_opening.stage) {
+      Home(:final profiles) => profiles,
+      _ => null,
+    };
+    if (before != null && !listEquals(before, now)) _navigator.currentState?.popUntil((route) => route.isFirst);
   }
 
   @override
@@ -124,6 +141,7 @@ class _SanguityAppState extends State<SanguityApp> {
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Sanguity',
+    navigatorKey: _navigator,
     theme: _light,
     darkTheme: _dark,
     builder: (context, child) => AnnotatedRegion(
@@ -201,6 +219,9 @@ class _SanguityAppState extends State<SanguityApp> {
 
   Future<bool> _bringBack(String? password) async {
     _copyIsDone = false;
+    // Now, as the app may end at any moment from here on. No records are open, so nobody misses it if they stay
+    _last.forget();
+    _place.startAfresh();
     try {
       final opened = await _opening.useBackup(password);
       _copyIsDone = _opening.stage is! CouldntOpen; // else the engine may have been given up on in the middle

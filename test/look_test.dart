@@ -18,49 +18,102 @@ double contrast(Color one, Color ground, {Color? over}) {
 void main() {
   for (final look in [Look.light, Look.dark]) {
     final tone = look.brightness.name;
-    final grounds = {'page': look.page, 'surface': look.surface, 'raised': look.raised};
+    final grounds = {'page': look.page, 'surface': look.surface, 'raised': look.raised, 'selected': look.selected};
+    final text = {
+      'ink': look.ink,
+      'ink2': look.ink2,
+      'muted': look.muted,
+      'crit': look.crit,
+      'good': look.good,
+      'warn': look.warn,
+    };
+    final marks = {
+      'field': look.field,
+      'fill': look.fill,
+      'brand': look.brand,
+      'lab': look.lab,
+      'visit': look.visit,
+      'message': look.message,
+      'document': look.document,
+      'imaging': look.imaging,
+    };
 
-    test('$tone: text is 4.5:1 or more on all it stands on', () {
-      final all = {...grounds, 'selected': look.selected};
-      for (final (what, colour, on) in [
-        ('ink', look.ink, all),
-        ('ink2', look.ink2, all),
-        ('muted', look.muted, grounds),
-        ('crit', look.crit, all),
-        ('good', look.good, all),
-        ('warn', look.warn, all),
-        ('onFill', look.onFill, {'fill': look.fill}),
-        ('onFill', look.onFill, {'crit': look.crit}),
-        ('onBrand', Look.onBrand, {'brand': look.brand}),
-      ]) {
-        for (final MapEntry(key: ground, value: under) in on.entries) {
-          expect(contrast(colour, under), greaterThanOrEqualTo(4.5), reason: '$what on $ground');
-        }
-      }
-      for (final under in grounds.values) {
-        for (final colour in [look.ink, look.warn]) {
-          expect(contrast(colour, look.warnGround, over: under), greaterThanOrEqualTo(4.5));
-        }
-      }
+    test('$tone: every colour there is has its part in what is measured here', () {
+      final there = [
+        for (final line in RegExp(
+          r'^  final Color (.+);',
+          multiLine: true,
+        ).allMatches(File('lib/look.dart').readAsStringSync()))
+          ...line[1]!.split(', '),
+      ];
+      const onTheirOwn = ['onFill', 'warnGround', 'range'], neverAlone = ['grid', 'ring', 'axis', 'scrim'];
+      expect(there, unorderedEquals([...grounds.keys, ...text.keys, ...marks.keys, ...onTheirOwn, ...neverAlone]));
     });
 
-    test('$tone: edges and marks are 3:1 or more', () {
-      for (final MapEntry(key: ground, value: under) in grounds.entries) {
-        for (final (what, colour) in [('field', look.field), ('fill', look.fill), ('brand', look.brand)]) {
-          expect(contrast(colour, under), greaterThanOrEqualTo(3), reason: '$what on $ground');
-        }
-      }
-      for (final (what, colour) in [
-        ('lab', look.lab),
-        ('visit', look.visit),
-        ('message', look.message),
-        ('document', look.document),
-        ('imaging', look.imaging),
-        ('crit', look.crit),
+    test('$tone: text is 4.5:1 or more and a mark 3:1 on every ground, but for the pairs lib/look.dart rules out', () {
+      final faint = [
+        for (final (all, least) in [(text, 4.5), (marks, 3.0)])
+          for (final MapEntry(key: what, value: colour) in all.entries)
+            for (final MapEntry(key: ground, value: under) in grounds.entries)
+              if (contrast(colour, under) < least) '$what on $ground',
+      ];
+      expect(faint, switch (look.brightness) {
+        Brightness.light => ['muted on selected', 'imaging on page', 'imaging on selected'],
+        Brightness.dark => ['brand on selected'],
+      });
+    });
+
+    test('$tone: what stands on a colour, or on a tint over a ground, can be read', () {
+      for (final (what, colour, under) in [
+        ('onFill on fill', look.onFill, look.fill),
+        ('onFill on crit', look.onFill, look.crit),
+        ('onBrand on brand', Look.onBrand, look.brand),
       ]) {
-        expect(contrast(colour, look.surface), greaterThanOrEqualTo(3), reason: '$what on a card');
+        expect(contrast(colour, under), greaterThanOrEqualTo(4.5), reason: what);
       }
+      final faint = [
+        for (final (what, colour) in [('ink', look.ink), ('ink2', look.ink2), ('warn', look.warn)])
+          for (final MapEntry(key: ground, value: under) in grounds.entries)
+            if (contrast(colour, look.warnGround, over: under) < 4.5) '$what on warnGround on $ground',
+      ];
+      expect(faint, look.brightness == Brightness.light ? ['warn on warnGround on selected'] : isEmpty);
       expect(contrast(look.lab, look.range, over: look.surface), greaterThanOrEqualTo(3), reason: 'lab on its range');
+    });
+
+    test("$tone: so do the pairs Flutter's own parts are made of", () {
+      final its = look.theme.colorScheme;
+      final surfaces = [
+        its.surface,
+        its.surfaceDim,
+        its.surfaceBright,
+        its.surfaceContainerLowest,
+        its.surfaceContainerLow,
+        its.surfaceContainer,
+        its.surfaceContainerHigh,
+        its.surfaceContainerHighest,
+      ];
+      for (final (index, (one, under)) in [
+        (its.onPrimary, its.primary),
+        (its.onPrimaryContainer, its.primaryContainer),
+        (its.onSecondary, its.secondary),
+        (its.onSecondaryContainer, its.secondaryContainer),
+        (its.onTertiary, its.tertiary),
+        (its.onTertiaryContainer, its.tertiaryContainer),
+        (its.onError, its.error),
+        (its.onErrorContainer, its.errorContainer),
+        (its.onInverseSurface, its.inverseSurface),
+        for (final under in surfaces) ...[
+          (its.onSurface, under),
+          (its.onSurfaceVariant, under),
+          (its.primary, under),
+          (its.error, under),
+        ],
+      ].indexed) {
+        expect(contrast(one, under), greaterThanOrEqualTo(4.5), reason: 'text pair $index');
+      }
+      for (final under in surfaces) {
+        expect(contrast(its.outline, under), greaterThanOrEqualTo(3));
+      }
     });
 
     test("$tone: Flutter's own parts get the look's colours", () {

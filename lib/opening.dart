@@ -29,6 +29,11 @@ class Profile {
   const Profile(this.id, this.name);
   final int id;
   final String name;
+
+  @override
+  bool operator ==(Object other) => other is Profile && id == other.id && name == other.name;
+  @override
+  int get hashCode => Object.hash(id, name);
 }
 
 /// What's to be shown.

@@ -42,6 +42,18 @@ class Place extends ChangeNotifier {
   /// Whether Back leaves the app.
   bool get isFirst => _tab == FrameTab.overview;
 
+  /// How far each tab was scrolled.
+  PageStorageBucket get scrolled => _scrolled;
+  PageStorageBucket _scrolled = PageStorageBucket();
+
+  /// As at an opening: for other records than before.
+  void startAfresh() {
+    _tab = FrameTab.overview;
+    _page = null;
+    _scrolled = PageStorageBucket();
+    notifyListeners();
+  }
+
   /// A tap on a tab. On More's while it shows: back to its list.
   void show(FrameTab tab) {
     if (tab == _tab) _page = null;
@@ -105,18 +117,15 @@ class Frame extends StatelessWidget {
             child: Column(
               children: [
                 if (tab == FrameTab.more && place.page != null)
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Padding(padding: const EdgeInsets.all(4), child: BackArrow(place.back)),
-                  )
+                  BackBar(place.back)
                 else
                   _Top(profiles: profiles, shown: shown, choose: last.choose, actions: actions),
                 Expanded(
-                  child: IndexedStack(
-                    // All are there, so that each is as it was left
-                    index: tab.index,
-                    sizing: StackFit.expand,
-                    children: [for (final tab in FrameTab.values) screen(tab, shown)],
+                  child: PageStorage(
+                    bucket: place.scrolled,
+                    // The key is the profile's, for what's kept of a tab as for how far it was scrolled: whatever one
+                    // person's tabs hold, or still wait for, is gone once another's show
+                    child: _Tabs(key: PageStorageKey(shown.id), tab: tab, screen: (tab) => screen(tab, shown)),
                   ),
                 ),
               ],
@@ -144,6 +153,112 @@ class Frame extends StatelessWidget {
   );
 }
 
+/// One tab's part at a time. Each is made when it first shows, and then stays as it was left.
+class _Tabs extends StatefulWidget {
+  const _Tabs({super.key, required this.tab, required this.screen});
+  final FrameTab tab;
+  final Widget Function(FrameTab tab) screen;
+
+  @override
+  State<_Tabs> createState() => _TabsState();
+}
+
+class _TabsState extends State<_Tabs> {
+  final _made = <FrameTab>{};
+
+  @override
+  Widget build(BuildContext context) {
+    _made.add(widget.tab);
+    return IndexedStack(
+      index: widget.tab.index,
+      sizing: StackFit.expand,
+      children: [for (final tab in FrameTab.values) _made.contains(tab) ? widget.screen(tab) : const SizedBox.shrink()],
+    );
+  }
+}
+
+/// A name in a bar at the top, on one line.
+class _Whose extends StatelessWidget {
+  const _Whose(this.profile, {this.chooses = false});
+  final Profile profile;
+
+  /// Whether a tap leads to the others.
+  final bool chooses;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 10,
+      children: [
+        Avatar(profile.name),
+        Flexible(
+          child: Text(
+            profile.name,
+            maxLines: 1, // the Overview and the list of profiles have all of it
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        ),
+        if (chooses) const LucideIcon(Lucide.chevronDown),
+      ],
+    ),
+  );
+}
+
+/// The bar of a page with a way back.
+class BackBar extends StatelessWidget {
+  const BackBar(this.back, {super.key, this.profile});
+  final VoidCallback back;
+
+  /// Whose page it is, where the tabs don't show it.
+  final Profile? profile;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsetsDirectional.fromSTEB(4, 4, Look.edge, 4),
+    child: Row(
+      children: [
+        BackArrow(back),
+        if (profile case final profile?) Expanded(child: _Whose(profile)),
+      ],
+    ),
+  );
+}
+
+/// A page about one thing among a person's records, over the tabs: a lab, a medication, a record. It's a route of the
+/// app's, so the lock covers it too, and the app closes it if the records close or are no longer the same people's.
+class RecordPage extends StatelessWidget {
+  const RecordPage._(this.profile, this.title, this.body);
+  final Profile profile;
+  final String title;
+  final Widget Function(Profile profile) body;
+
+  /// [title] is what it's about; [body] is all that's below that. Ends once the page is closed.
+  static Future<void> open(
+    BuildContext context, {
+    required Profile profile,
+    required String title,
+    required Widget Function(Profile profile) body,
+  }) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => RecordPage._(profile, title, body)));
+
+  @override
+  Widget build(BuildContext context) => Named(
+    title,
+    child: Scaffold(
+      body: SafeArea(
+        child: Column(
+          children: [
+            BackBar(() => Navigator.maybePop(context), profile: profile),
+            Expanded(child: PageBody(children: [Heading(title), body(profile)])),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 class _Top extends StatelessWidget {
   const _Top({required this.profiles, required this.shown, required this.choose, required this.actions});
   final List<Profile> profiles;
@@ -166,25 +281,7 @@ class _Top extends StatelessWidget {
   Widget build(BuildContext context) {
     // With one there's nothing to choose, so it's no button
     final onTap = profiles.length > 1 ? () => _ask(context) : null;
-    final who = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 10,
-        children: [
-          Avatar(shown.name),
-          Flexible(
-            child: Text(
-              shown.name,
-              maxLines: 1, // the Overview and the list of profiles have all of it
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-          ),
-          if (onTap != null) const LucideIcon(Lucide.chevronDown),
-        ],
-      ),
-    );
+    final who = _Whose(shown, chooses: onTap != null);
     return Padding(
       padding: const EdgeInsets.fromLTRB(Look.edge - 4, 4, Look.edge, 4),
       child: Row(

@@ -52,13 +52,14 @@ class Look {
   /// A button that's filled, and what's on it.
   final Color fill, onFill;
 
-  /// Out of its range or wrong; in it or done; to be seen to.
+  /// Out of its range or wrong; in it or done; to be seen to. [warnGround] is not for over [selected].
   final Color crit, good, warn, warnGround;
 
-  /// The kinds of records, and a lab's range. For marks and icons on a card, never for text.
+  /// The kinds of records, and a lab's range. For marks and icons on a card, never for text: [imaging] is too faint on
+  /// the other grounds.
   final Color lab, range, visit, message, document, imaging;
 
-  /// The logo's, and what's on it.
+  /// The logo's, and what's on it. Not on [selected].
   final Color brand;
   static const onBrand = Color(0xFFFFFFFF);
 

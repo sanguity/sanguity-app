@@ -29,6 +29,16 @@ void main() {
     expect([last.id, LastProfile(File('/nowhere/profile.json')).id], [7, null]);
   });
 
+  test('forgotten: none, also at the next opening, and no file; again, nothing', () {
+    final last = LastProfile(file)..choose(7);
+    var told = 0;
+    last.addListener(() => told++);
+    last.forget();
+    expect([last.id, told, file.existsSync(), LastProfile(file).id], [null, 1, false, null]);
+    last.forget();
+    LastProfile(File('/nowhere/profile.json')).forget();
+  });
+
   for (final damaged in ['', '{"profile"', '{"profile": "Zoë"}', '[7]']) {
     test('a damaged file is none: $damaged', () {
       file.writeAsStringSync(damaged);

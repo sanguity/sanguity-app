@@ -8,8 +8,10 @@ import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/main.dart';
+import 'package:sanguity_app/opening.dart' show Profile;
 import 'package:sanguity_app/phone/phone.dart';
 import 'package:sanguity_app/screens/couldnt_open_screen.dart';
+import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/screens/home_screen.dart';
 import 'package:sanguity_app/screens/restore_screen.dart';
 
@@ -345,20 +347,126 @@ void main() {
     expect(whose('Ben'), findsOneWidget);
   });
 
-  testWidgets('locked over the list of profiles: none of them shows, or is read out', (tester) async {
-    final semantics = tester.ensureSemantics();
-    world
-      ..data = Kept(key, ['Ada', 'Ben'])
-      ..keys = KeyThere([key]);
-    await open(tester);
-    await tester.tap(find.text('Ada').first);
+  /// A page about one of Ada's records.
+  Future<void> openLab(WidgetTester tester) async {
+    unawaited(
+      RecordPage.open(
+        tester.element(find.byType(HomeScreen)),
+        profile: const Profile(1, 'Ada'),
+        title: 'Ferritin',
+        body: (profile) => Text("${profile.name}'s ferritin"),
+      ),
+    );
     await tester.pumpAndSettle();
-    expect(find.text('Ben'), findsOneWidget);
-    asker.answer = Asked.no;
-    await away(tester);
-    expect([find.text('Ada').evaluate(), find.text('Ben').evaluate()], [isEmpty, isEmpty]);
-    expect(find.semantics.byLabel(RegExp('Ada|Ben|Overview')), findsNothing);
-    semantics.dispose();
+  }
+
+  for (final (what, names, stays) in [
+    ("the same people's: a record's page stays", ['Ada', 'Ben'], true),
+    ("other people's: a record's page of before is gone", ['Cleo'], false),
+  ]) {
+    testWidgets('the records open anew, $what', (tester) async {
+      world
+        ..data = Kept(key, ['Ada', 'Ben'])
+        ..keys = KeyThere([key]);
+      await open(tester);
+      await openLab(tester);
+      world
+        ..data = Kept(key, names)
+        ..openKey = null
+        ..tellAgain();
+      await tester.pumpAndSettle();
+      expect(find.text("Ada's ferritin"), stays ? findsOneWidget : findsNothing);
+      if (!stays) expect(whose('Cleo'), findsOneWidget);
+    });
+  }
+
+  /// Everything a person can read on the screen.
+  List<String> read(WidgetTester tester) => [
+    for (final text in tester.widgetList<RichText>(find.byType(RichText))) text.text.toPlainText(),
+  ];
+
+  for (final (what, there, opens) in <(String, String, Future<void> Function(WidgetTester))>[
+    (
+      'the list of profiles',
+      'Whose records?',
+      (tester) async {
+        await tester.tap(find.text('Ada').first);
+        await tester.pumpAndSettle();
+      },
+    ),
+    (
+      "More's page about the lock",
+      'Lock again after',
+      (tester) async {
+        await tap(tester, 'More');
+        await tap(tester, 'Lock');
+      },
+    ),
+    ("a record's page", "Ada's ferritin", openLab),
+    (
+      'the licenses',
+      'Powered by Flutter',
+      (tester) async {
+        await tap(tester, 'More');
+        await tap(tester, 'About Sanguity');
+        await tester.tap(find.text('Licenses'));
+        await tester.pump();
+        for (var i = 0; i < 100 && find.text('Inter (letters)').evaluate().isEmpty; i++) {
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50))); // read from files
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        await tester.pumpAndSettle();
+      },
+    ),
+    (
+      'a question',
+      'Turn off the password?',
+      (tester) async {
+        await tester.ensureVisible(find.byType(Switch));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(Switch));
+        await tester.pumpAndSettle();
+      },
+    ),
+  ]) {
+    testWidgets('locked over $what: only the lock shows and is read out; unlocked, it is all there again', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      world
+        ..data = Kept(key, ['Ada', 'Ben'])
+        ..keys = KeyThere([key])
+        ..password = 'three blue spoons';
+      await open(tester);
+      await opens(tester);
+      expect(find.text(there), findsOneWidget);
+      final before = read(tester);
+      asker.answer = Asked.no;
+      await away(tester);
+      expect(read(tester), ['Sanguity is locked', 'Unlock']);
+      final heard = find.semantics.byPredicate((node) => node.label.isNotEmpty).evaluate().map((node) => node.label);
+      expect(heard.toSet(), {'Sanguity is locked', 'Unlock'});
+      asker.answer = Asked.yes;
+      await tap(tester, 'Unlock');
+      expect(read(tester), before);
+      semantics.dispose();
+    });
+  }
+
+  testWidgets('a backup brought back: its first profile and the Overview, whoever was looked at before', (
+    tester,
+  ) async {
+    final folder = Directory.systemTemp.createTempSync('sanguity-app-test-');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    File('${folder.path}/profile.json').writeAsStringSync('{"profile":2}');
+    world.fileNames = ['Cleo', 'Dora'];
+    await open(tester, folder: folder.path);
+    await tap(tester, 'I have a backup');
+    expect(whose('Cleo'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    world.restart();
+    await open(tester, folder: folder.path);
+    expect(whose('Cleo'), findsOneWidget);
   });
 
   for (final iphone in [false, true]) {

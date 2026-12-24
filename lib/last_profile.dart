@@ -29,6 +29,17 @@ class LastProfile extends ChangeNotifier {
     }
   }
 
+  /// For when other records take these ones' place, where the number may be somebody else's.
+  void forget() {
+    _id = null;
+    notifyListeners();
+    try {
+      _settings.deleteSync();
+    } on FileSystemException {
+      return; // there was none
+    }
+  }
+
   int? _read() {
     try {
       if (jsonDecode(_settings.readAsStringSync()) case {'profile': final int id}) return id;
