@@ -216,6 +216,7 @@ review has to be the one a computer gave in the same run. What it took is in the
 On both phones the app is also ended at bad moments, as a phone ends one, and the phone filled (`integration_test/moments.dart`,
 `scripts/moments.sh`): while files are unpacked and read, at the review, while they're saved and undone, while a page is scanned
 and its words are read. Each time the records have to be whole or as before, with nothing plain left on the phone.
+The iPhone's alone: `gh workflow run check.yml --ref <branch> -f only='the app ended at bad moments on an iPhone'`.
 
 How long a phone takes over far bigger files than those, and how much memory, is measured by hand, on Android:
 `gh workflow run check.yml --ref <branch> -f api-level=35 -f only='how long the biggest files take'`. The files are made there
