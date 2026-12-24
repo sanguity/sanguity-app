@@ -132,7 +132,7 @@ class _ResultRow extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 2,
           children: [
-            Text(line.label),
+            Whole(line.label),
             Wrap(
               spacing: 12,
               crossAxisAlignment: WrapCrossAlignment.center,

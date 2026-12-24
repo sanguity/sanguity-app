@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../imports.dart';
 import '../../look.dart';
 import '../page.dart';
+import '../whole.dart';
 
 /// Said of an option that's the app's, on a card where the others are names out of the file or the records.
 const ownSaid = 'Not a name from your files or records';
@@ -36,7 +37,7 @@ class AskCard extends StatelessWidget {
                 // (a line either way, so that the options stay under the finger)
                 if (ask.must) Text(picked == null ? 'Answer this first' : 'Answered', style: small),
                 Heading(ask.said, small: true),
-                if (ask.why case final why?) Text(why, style: small),
+                if (ask.why case final why?) Whole(why, style: small),
                 if (one.wrongWith(ask) case final said?) Wrong(said),
               ],
             ),
@@ -111,7 +112,7 @@ class _Options extends StatelessWidget {
               controlAffinity: ListTileControlAffinity.leading,
               value: ticked?.contains(option.value) ?? false,
               onChanged: can ? (_) => turn(option.value) : null,
-              title: Text(option.said),
+              title: Whole(option.said),
               subtitle: own(option),
             ),
           CheckboxListTile(
@@ -136,7 +137,7 @@ class _Options extends StatelessWidget {
               key: ValueKey(option.value),
               enabled: can,
               value: option.value,
-              title: Text(option.said),
+              title: Whole(option.said),
               subtitle: own(option),
             ),
         ],
@@ -185,7 +186,9 @@ class _OptionSheetState extends State<_OptionSheet> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: ask == null
-                          ? const [Padding(padding: EdgeInsets.all(Look.edge), child: Said("This isn't asked any more."))]
+                          ? const [
+                              Padding(padding: EdgeInsets.all(Look.edge), child: Said("This isn't asked any more.")),
+                            ]
                           : [
                               Padding(
                                 padding: const EdgeInsets.fromLTRB(Look.edge, 0, Look.edge, 8),

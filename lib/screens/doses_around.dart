@@ -12,6 +12,7 @@ import '../told.dart';
 import 'frame.dart';
 import 'meds/told.dart';
 import 'question.dart';
+import 'whole.dart';
 
 /// Around one person's tabs: their doses, which the Overview and Medications both log here. What wasn't done, and has no row
 /// any more to be said at, is said over whichever tab shows.
@@ -74,7 +75,7 @@ class _DosesAroundState extends State<DosesAround> {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           spacing: 4,
-          children: [Text(it.said), ?saidOn(context, _told, it)],
+          children: [Whole(it.said), ?saidOn(context, _told, it)],
         ),
         closed: () => _told.close(it),
       ),

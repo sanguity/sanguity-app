@@ -556,7 +556,7 @@ void main() {
         tester.getRect(find.text(name)).bottom,
         lessThanOrEqualTo(tester.getRect(inRow(name, find.byType(ValueWords))).top),
       );
-      expect(find.text(whole('1234567.89 nanomol/min/mg protein'), findRichText: true), findsOneWidget);
+      expect(find.text('1234567.89 nanomol/min/mg protein', findRichText: true), findsOneWidget);
     });
 
     testWidgets('at 200% too', (tester) async {

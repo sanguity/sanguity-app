@@ -46,8 +46,12 @@ class FlagWord extends StatelessWidget {
   }
 }
 
-/// The unit after a value, which never stands on another line than its number.
-String unitAfter(String unit) => unit.isEmpty ? '' : '\u00a0${whole('1 $unit').substring(2)}';
+/// The unit after a value, which never stands on another line than its number, but for one so long that it would be torn.
+String unitAfter(String unit) => switch (unit.length) {
+  0 => '',
+  <= 14 => '\u00a0${whole('1 $unit').substring(2)}', // "mL/min/1.73 m²"
+  _ => ' $unit',
+};
 
 /// A value and its unit, on as many lines as they need.
 class ValueWords extends StatelessWidget {
@@ -72,8 +76,11 @@ class ValueWords extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      Text.rich(spanOf(context, value, isLarge: isLarge), textAlign: align, semanticsLabel: value.withUnit);
+  Widget build(BuildContext context) => Text.rich(
+    spanOf(context, value, isLarge: isLarge),
+    textAlign: align,
+    semanticsLabel: value.withUnit,
+  );
 }
 
 /// A strip whose middle half is the range, and a mark where the value lies. For the eye only: the words say it too.

@@ -13,6 +13,7 @@ import '../labs/parts.dart';
 import '../page.dart';
 import '../question.dart';
 import '../timeline/card.dart';
+import '../whole.dart';
 
 /// What the person changed in the records, newest first, each with its Undo.
 class ChangesPage extends StatefulWidget {
@@ -144,8 +145,8 @@ class _ChangesPageState extends State<ChangesPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(row.said),
-                if (row.under case final under?) Text(under, style: small),
+                Whole(row.said),
+                if (row.under case final under?) Whole(under, style: small),
                 Text('Changed ${row.day.said(context)}', style: small),
               ],
             ),

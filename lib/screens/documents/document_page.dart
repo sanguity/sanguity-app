@@ -19,6 +19,7 @@ import '../page.dart';
 import '../records_around.dart';
 import '../timeline/card.dart';
 import '../timeline/record_line.dart';
+import '../whole.dart';
 import 'document_pages.dart';
 import 'reading_words.dart';
 
@@ -187,7 +188,7 @@ class _SaveCopy extends StatelessWidget {
         Text(it.sharedSaid),
         OutlinedButton(
           onPressed: copy.isFree ? () => unawaited(copy.save()) : null,
-          child: Text(it.size == null ? 'Save a copy' : 'Save a copy (${it.size})', textAlign: TextAlign.center),
+          child: Whole(it.size == null ? 'Save a copy' : 'Save a copy (${it.size})', textAlign: TextAlign.center),
         ),
         if (copy.said case final said?) Said(said),
       ],

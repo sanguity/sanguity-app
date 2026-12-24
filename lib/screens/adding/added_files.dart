@@ -17,6 +17,7 @@ import '../../when.dart';
 import '../frame.dart';
 import '../page.dart';
 import '../question.dart';
+import '../whole.dart';
 import 'add_sheet.dart' show AddRecords;
 import 'review.dart';
 
@@ -224,11 +225,11 @@ class _AddedPageState extends State<_AddedPage> {
             Text('Added ${_at(context, _it.at)}'),
             if (undone != null) ...[
               _justUndone ? const Said('Undone. What it brought is gone.') : Text('Undone ${_at(context, undone)}'),
-              if (_it.note case final note?) Text(note),
+              if (_it.note case final note?) Whole(note),
             ] else ...[
               if (brought != null) ...[
                 if (brought.headline case final headline?) Heading(headline, small: true),
-                if (brought.later case final later?) Text(later),
+                if (brought.later case final later?) Whole(later),
               ] else if (broken != null)
                 Broken(broken, tryAgain: _again)
               else if (_it.job != null)

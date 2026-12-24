@@ -237,7 +237,7 @@ class _Top extends StatelessWidget {
         if (isOver) ...[?other, const Divider()],
         _LatestWords(lab.latest),
         if (!isOver && other != null) ...[const Divider(), other],
-        if (lab.recordedSaid case final said?) Text(said, style: Theme.of(context).textTheme.bodySmall),
+        if (lab.recordedSaid case final said?) Whole(said, style: Theme.of(context).textTheme.bodySmall),
       ],
     );
   }
@@ -341,9 +341,9 @@ class _AboutCard extends StatelessWidget {
         children: [
           const Heading('What is this test?', small: true),
           if (lab.about case final about?) ...[
-            Text(about.said),
-            Text(about.why),
-            Text(about.general, style: small),
+            Whole(about.said),
+            Whole(about.why),
+            Whole(about.general, style: small),
             Text(about.source, style: small),
           ],
           if (lab.page case final page?)

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../labs.dart';
 import '../../look.dart';
+import '../whole.dart';
 import 'value.dart';
 
 /// A lab's results over time: the line and its points over the ranges they had. A touch, or a drag to the side, shows the
@@ -174,7 +175,7 @@ class _Key extends StatelessWidget {
     spacing: 8,
     children: [
       CustomPaint(size: const Size(16, 14), painter: _KeyPainter(draw)),
-      Flexible(child: Text(said, style: Theme.of(context).textTheme.bodySmall)),
+      Flexible(child: Whole(said, style: Theme.of(context).textTheme.bodySmall)),
     ],
   );
 }

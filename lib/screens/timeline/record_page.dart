@@ -250,7 +250,7 @@ class _OneRecordPageState extends State<OneRecordPage> {
           for (final doc in it.docs)
             ListTile(
               leading: LucideIcon(Lucide.fileText, color: Look.of(context).document),
-              title: Text(doc.title),
+              title: Whole(doc.title),
               trailing: const LucideIcon(Lucide.arrowRight),
               onTap: () => RecordsAround.of(context).openDocument(context, id: doc.id, title: doc.title),
             ),
@@ -318,7 +318,7 @@ class _Done extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         isNews ? Said(said) : Whole(said),
-        if (more case final more?) Text(more, style: Theme.of(context).textTheme.bodySmall),
+        if (more case final more?) Whole(more, style: Theme.of(context).textTheme.bodySmall),
         Align(
           alignment: AlignmentDirectional.centerEnd,
           child: TextButton(onPressed: undo, child: Text(button)),

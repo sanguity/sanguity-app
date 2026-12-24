@@ -45,7 +45,9 @@ class _ReviewBodyState extends State<ReviewBody> {
 
   @override
   Widget build(BuildContext context) {
-    final it = widget.one.review!, open = _open ?? {?it.groups.firstOrNull?.name}, small = Theme.of(context).textTheme.bodySmall;
+    final it = widget.one.review!,
+        open = _open ?? {?it.groups.firstOrNull?.name},
+        small = Theme.of(context).textTheme.bodySmall;
     final days = switch ((it.from?.said(context), it.to?.said(context))) {
       (final from?, final to?) => from == to ? ', $from' : ', $from to $to',
       (final day?, _) || (_, final day?) => ', $day',
@@ -63,7 +65,7 @@ class _ReviewBodyState extends State<ReviewBody> {
             Heading(it.headline ?? it.title),
             Text(widget.one.title, style: small),
             Text('${it.title}$days'),
-            if (it.already case final already?) Text(already),
+            if (it.already case final already?) Whole(already),
           ],
         ),
         if (it.left case final left?) Note(left),
@@ -77,7 +79,7 @@ class _ReviewBodyState extends State<ReviewBody> {
         for (final group in it.groups)
           _GroupCard(group, isOpen: open.contains(group.name), turn: () => _turn(group.name)),
         NotesOf(it, hasCards: false),
-        if (it.later case final later?) Text(later, style: small),
+        if (it.later case final later?) Whole(later, style: small),
       ],
     );
   }
@@ -105,7 +107,7 @@ class NotesOf extends StatelessWidget {
       children: [
         for (final note in it.notes)
           if (!note.read)
-            if (!note.open) Text(note.said) else if (hasCards) Note(note.said),
+            if (!note.open) Whole(note.said) else if (hasCards) Note(note.said),
         if (read.isNotEmpty) ...[
           const Heading('Noticed while reading these files', small: true),
           for (final note in read)

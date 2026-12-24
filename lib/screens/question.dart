@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../look.dart';
 import 'page.dart';
+import 'whole.dart';
 
 /// Every question of the app: what changes nothing comes first and is "Cancel", and last what's asked about, named by what it
 /// does. In one order everywhere, as a hand learns where the safe one is. test/question_test.dart finds one made otherwise.
@@ -66,7 +67,7 @@ class Question extends StatelessWidget {
     return AlertDialog(
       scrollable: true,
       insetPadding: _around(context),
-      title: Text(title),
+      title: Whole(title),
       content: about,
       actionsOverflowButtonSpacing: _apart,
       actions: [
@@ -88,7 +89,7 @@ Widget _parts(List<String> said) => Column(
   crossAxisAlignment: CrossAxisAlignment.start,
   mainAxisSize: MainAxisSize.min,
   spacing: 8,
-  children: [for (final part in said) Text(part)],
+  children: [for (final part in said) Whole(part)],
 );
 
 /// Something to be read, which asks nothing: "OK" closes it, and comes first as a question's "Cancel" does. [does] is a way on
@@ -110,7 +111,7 @@ class Notice extends StatelessWidget {
     scrollable: true,
     insetPadding: _around(context),
     title: switch (title) {
-      final title? => Text(title),
+      final title? => Whole(title),
       null => null,
     },
     content: about,

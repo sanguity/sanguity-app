@@ -10,6 +10,7 @@ import '../frame.dart';
 import '../meds/form.dart';
 import '../page.dart';
 import '../question.dart';
+import '../whole.dart';
 
 /// One of the person's own ranges, or a new one, by the columns the engine says it's made of. The engine judges it, with all
 /// the others beside it, and what was typed stays until it's taken.
@@ -163,7 +164,7 @@ class _RangePageState extends FormOnPage<RangePage> {
       child: PageBody(
         children: [
           Heading(title),
-          if (widget.field.under case final under?) Text(under),
+          if (widget.field.under case final under?) Whole(under),
           if (widget.field.labs.isNotEmpty)
             OutlinedButton(
               onPressed: saving ? null : () => unawaited(_chooseLab()),

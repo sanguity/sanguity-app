@@ -48,11 +48,21 @@ void main() {
             if (made.hasMatch(line)) '${file.path}:${index + 1}: ${line.trim()}',
     ];
     expect(found, isEmpty);
-    expect(made.allMatches(File('lib/screens/question.dart').readAsStringSync()), hasLength(2)); // (it finds them there)
+    expect(
+      made.allMatches(File('lib/screens/question.dart').readAsStringSync()),
+      hasLength(2),
+    ); // (it finds them there)
     expect(made.hasMatch('  builder: (context) => AlertDialog('), isTrue);
   });
 
   final cancel = find.text('Cancel'), does = find.text('Take it out');
+
+  testWidgets('a value in it stays on one line', (tester) async {
+    await tester.pumpWidget(
+      alone(const Question(title: 'Remove Lisinopril 10 mg?', does: 'Remove', yes: null, no: null)),
+    );
+    expect(find.text('Remove Lisinopril 10\u00a0mg?', findRichText: true), findsOneWidget);
+  });
 
   testWidgets('the safe one is on the left, and with large letters on top', (tester) async {
     smallPhone(tester);

@@ -14,6 +14,7 @@ import '../adding/add_sheet.dart' show SheetBody;
 import '../choose.dart';
 import '../frame.dart';
 import '../page.dart';
+import '../whole.dart';
 import 'range_page.dart';
 import 'remove_page.dart';
 
@@ -289,7 +290,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
                       button: true,
                       hint: 'Change or remove it',
                       child: ListTile(
-                        title: Text(said),
+                        title: Whole(said),
                         trailing: const LucideIcon(Lucide.arrowRight),
                         onTap: () => _openRange(field, index),
                       ),
@@ -316,7 +317,7 @@ class _Under extends StatelessWidget {
   final String said;
 
   @override
-  Widget build(BuildContext context) => Text(said, style: Theme.of(context).textTheme.bodySmall);
+  Widget build(BuildContext context) => Whole(said, style: Theme.of(context).textTheme.bodySmall);
 }
 
 /// A field that's typed. It's saved once that's confirmed, by the keyboard or its button; until then, and where the engine
