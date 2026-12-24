@@ -9,16 +9,6 @@ sys.path[:0] = [HERE, os.path.join(HERE, "tests")]
 from phone import Phone   # noqa: E402
 from phone_host import android_reader, reading   # noqa: E402
 
-SERVER = os.path.join(HERE, "engine", "server")
-
-
-def engine_has(file, words=""):
-    try:
-        with open(os.path.join(SERVER, file), encoding="utf-8") as f:
-            return words in f.read()
-    except FileNotFoundError:
-        return False
-
 
 def quest():
     """A lab's PDF, of two pages. Without it the tests that need it fail: none may pass by not being tried."""
@@ -144,10 +134,6 @@ class Reading(unittest.TestCase):
 
     def test_a_page_asked_for_while_a_file_is_read(self):
         """It waits a moment for its turn, then says why there's no page, in the engine's words; the file goes on."""
-        if not engine_has("phone_documents.py"):   # goes once engine.txt names one that has them
-            print("\n!!! NOT TRIED: a page asked for while a file is read. The engine in engine.txt shows no documents yet !!!",
-                  file=sys.stderr, flush=True)
-            self.skipTest("the engine in engine.txt shows no documents yet")
         phone = self.phone(HELD)
         ada, ben = (self.profile(phone, name) for name in ("Ada Test", "Ben Test"))
         job = phone.add(ada, {"Quest.pdf": quest()})
