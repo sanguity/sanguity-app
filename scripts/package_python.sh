@@ -9,5 +9,6 @@ cmp -s python/engine/commit.txt engine.txt || {
 source scripts/env.sh
 # -r three times: the packager hands pip "-r python/requirements.txt" word by word.
 # Compiled, and without the .py files: a phone would compile them at every start, since it's told to write no .pyc.
+# The packages go without what no phone needs: their commands, what's written for a compiler, one package's test cases.
 dart run serious_python:main package python -p "$1" -r -r -r python/requirements.txt --exclude tests \
-  --compile-app --compile-packages
+  --compile-app --compile-packages --cleanup-packages --cleanup-package-files '**/test_cases.pyc'
