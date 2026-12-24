@@ -201,7 +201,7 @@ def look(app):
     # The engine is the app's own code, and what it asks the phone goes through Python
     for kind, names in used.get("Frameworks/Python.framework", {}).items():
         used.setdefault("", {}).setdefault(kind, set()).update(names)
-    for folder in sorted(used.keys() | {""}):
+    for folder in sorted(used.keys() | {""} | OURS & frameworks):
         name, uses, path = folder or os.path.basename(app), used.get(folder, {}), os.path.join(app, folder, PRIVACY)
         listed = reasons(path, [], name) if os.path.exists(path) else set()
         for kind, names in sorted(uses.items()):

@@ -127,6 +127,10 @@ class App(unittest.TestCase):
         self.framework("Flutter", binary(), more)   # that one came with it
         self.assertEqual(self.wrong(), [])
 
+    def test_the_reasons_of_a_framework_that_uses_nothing_any_more(self):
+        self.framework("pydantic_core._pydantic_core", binary(), {FILES: ["C617.1"]})
+        self.tells("pydantic_core._pydantic_core.framework", "FileTimestamp", "nothing")
+
     def test_a_reason_apple_does_not_have(self):
         self.plist("PrivacyInfo.xcprivacy", **privacy({**OURS, DISK: ["C617.1"]}))
         self.tells("PrivacyInfo.xcprivacy", "C617.1")
