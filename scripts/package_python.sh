@@ -9,6 +9,7 @@ rm -f assets/licences.json build/licences-looked.txt
 cmp -s python/engine/commit.txt engine.txt || {
   echo "python/engine/ isn't the engine engine.txt names: run bash scripts/fetch_engine.sh first" >&2; exit 1; }
 source scripts/env.sh
+
 # -r three times: the packager hands pip "-r python/requirements.txt" word by word.
 # The packages go without what no phone needs: their commands, what's written for a compiler, one package's test cases.
 package=(dart run serious_python:main package python -p "$1" -r -r -r python/requirements.txt --exclude tests

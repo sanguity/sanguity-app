@@ -24,3 +24,4 @@ for reasons in ios/PrivacyManifests/*.xcprivacy; do
 done
 python3 scripts/check_packages.py "$app/serious_python_darwin_serious_python_darwin.bundle/site-packages"
 python3 scripts/check_iphone.py "$app"
+python3 scripts/licences.py --check "$app"
