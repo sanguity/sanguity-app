@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../day_watch.dart';
+import '../../changes.dart';
 import '../../doses.dart' show Held;
 import '../../look.dart';
 import '../../meds.dart';
@@ -26,7 +26,7 @@ class MedPageBody extends StatefulWidget {
     required this.med,
     required this.profile,
     required this.told,
-    required this.watch,
+    required this.changes,
     required this.reminders,
   });
   final Meds meds;
@@ -34,7 +34,7 @@ class MedPageBody extends StatefulWidget {
   final Med med;
   final Profile profile;
   final ToldList told;
-  final DayWatch watch;
+  final Changes changes;
   final Reminders reminders;
 
   @override
@@ -57,14 +57,14 @@ class _MedPageBodyState extends State<MedPageBody> {
   @override
   void initState() {
     super.initState();
-    widget.watch.addListener(_ask);
+    widget.changes.addListener(_ask);
     widget.told.addListener(_heard);
     unawaited(_load());
   }
 
   @override
   void dispose() {
-    widget.watch.removeListener(_ask);
+    widget.changes.removeListener(_ask);
     widget.told.removeListener(_heard);
     _held.dispose();
     super.dispose();
@@ -188,7 +188,7 @@ class _MedPageBodyState extends State<MedPageBody> {
       context,
       profile: widget.profile,
       title: 'Log a dose',
-      body: (_) => DoseForm(meds: widget.meds, med: widget.med, page: page, told: widget.told, watch: widget.watch),
+      body: (_) => DoseForm(meds: widget.meds, med: widget.med, page: page, told: widget.told, changes: widget.changes),
     );
     if (mounted) _ask();
   }

@@ -5,54 +5,26 @@ library;
 import 'dart:convert';
 import 'dart:math';
 
-import 'days.dart';
+import 'engine/answer.dart';
 import 'engine/engine.dart';
+import 'when.dart';
 
-typedef Json = Map<String, Object?>;
+export 'engine/answer.dart' show Failure, Json;
 
-/// An answer that isn't as the app knows it is said as any other fault of the app's.
-T _read<T>(Object? answer, T Function(Json) as) {
-  try {
-    return as((answer as Map).cast<String, Object?>());
-  } on TypeError {
-    throw EngineRefused(200, brokeSaid);
-  } on FormatException {
-    throw EngineRefused(200, brokeSaid);
-  }
-}
-
-List<T> _all<T>(Object? list, T Function(Json) as) => [
-  for (final one in list as List) as((one as Map).cast<String, Object?>()),
-];
 List<int> _ids(Object? list) => [...(list as List).cast<int>()];
 List<String> _texts(Object? list) => [...(list as List).cast<String>()];
 
 /// As it's written, once it's sure that it's a day.
 String _day(Object? it) {
   final day = it as String;
-  dateOf(day);
+  When(day);
   return day;
 }
 
-/// What a request came to that didn't work.
-class Failure {
-  Failure(Object error)
-    : said = switch (error) {
-        EngineRefused(:final said) || EngineFailed(:final said) => said,
-        _ => brokeSaid,
-      },
-      refused = error is EngineRefused && error.status >= 400 && error.status < 500,
-      _answer = error is EngineRefused ? error.answer : const {};
-
-  /// For the person to read.
-  final String said;
-
-  /// Whether the engine said no, so that nothing was done. Otherwise nobody knows: it may have been done.
-  final bool refused;
-  final Map<Object?, Object?> _answer;
-
+/// What a refusal says besides its words.
+extension OfMeds on Failure {
   /// Whether it was refused for doses logged in between, which it then names.
-  bool get isForOthers => _answer.containsKey('doses');
+  bool get isForOthers => answer.containsKey('doses');
 
   /// Today as it is now, where the engine told.
   Today? get today => _there('any_time', Today.new);
@@ -61,12 +33,12 @@ class Failure {
   Schedule? get schedule => _there('lines', Schedule.new);
 
   /// What of a form it's about, by the engine's name for it.
-  String? get field => _answer['field'] is String ? _answer['field'] as String : null;
+  String? get field => answer['field'] is String ? answer['field'] as String : null;
 
   T? _there<T>(String what, T Function(Json) as) {
-    if (!_answer.containsKey(what)) return null;
+    if (!answer.containsKey(what)) return null;
     try {
-      return _read(_answer, as);
+      return readAnswer(answer, as);
     } on EngineRefused {
       return null;
     }
@@ -125,7 +97,7 @@ class UntimedDose extends TodaysDose {
     : atSaid = it['at_said'] as String,
       amountSaid = it['amount_said'] as String?,
       doSaid = it['do_said'] as String,
-      logged = _all(it['logged'], (one) => (id: one['id'] as int?, said: one['said'] as String));
+      logged = readAll(it['logged'], (one) => (id: one['id'] as int?, said: one['said'] as String));
   final String atSaid, doSaid;
   final String? amountSaid;
   final List<({int? id, String said})> logged;
@@ -137,8 +109,8 @@ class UntimedDose extends TodaysDose {
 class Today {
   Today(Json it)
     : day = _day(it['day']),
-      timed = _all(it['today'], TimedDose.new),
-      untimed = _all(it['any_time'], UntimedDose.new),
+      timed = readAll(it['today'], TimedDose.new),
+      untimed = readAll(it['any_time'], UntimedDose.new),
       weekSaid = it['week_said'] as String?,
       _asTold = jsonEncode([it['day'], it['today'], it['any_time']]);
   final String day;
@@ -182,9 +154,9 @@ class MedList {
   MedList(Json it)
     : this._(
         Today(it),
-        Part(_all(it['now'], MedNow.new), it['now_next'] as int?),
+        Part(readAll(it['now'], MedNow.new), it['now_next'] as int?),
         Part(
-          _all(
+          readAll(
             it['ended'],
             (one) => (key: one['key'] as String, name: one['name'] as String, under: one['under'] as String),
           ),
@@ -230,7 +202,7 @@ class OpenDose extends Dose {
 
 /// What can be logged from a medication's page on one day.
 class DayDoses extends Dose {
-  DayDoses(super.it) : day = _day(it['day']), open = it['open'] == null ? const [] : _all(it['open'], OpenDose.new);
+  DayDoses(super.it) : day = _day(it['day']), open = it['open'] == null ? const [] : readAll(it['open'], OpenDose.new);
   final String day;
   final List<OpenDose> open;
 }
@@ -241,18 +213,18 @@ class MedPage {
       doseSaid = it['dose_said'] as String?,
       sinceSaid = it['since_said'] as String?,
       found = it['found'] as String,
-      facts = _all(it['facts'], (one) => (label: one['label'] as String, said: one['said'] as String)),
+      facts = readAll(it['facts'], (one) => (label: one['label'] as String, said: one['said'] as String)),
       change = it['change'] == null
           ? const []
-          : _all(
+          : readAll(
               it['change'],
               (one) => (label: one['label'] as String, said: one['said'] as String, listed: one['listed'] as String),
             ),
-      again = _all(it['again'], (one) => one['said'] as String),
-      supply = it['supply'] == null ? null : _read(it['supply'], Supply.new),
+      again = readAll(it['again'], (one) => one['said'] as String),
+      supply = it['supply'] == null ? null : readAnswer(it['supply'], Supply.new),
       weekSaid = _of(it['log'])['week_said'] as String?,
-      today = _of(it['log'])['dose'] == null ? null : _read(_of(it['log'])['dose'], DayDoses.new),
-      yesterday = _of(it['log'])['yesterday'] == null ? null : _read(_of(it['log'])['yesterday'], DayDoses.new),
+      today = _of(it['log'])['dose'] == null ? null : readAnswer(_of(it['log'])['dose'], DayDoses.new),
+      yesterday = _of(it['log'])['yesterday'] == null ? null : readAnswer(_of(it['log'])['yesterday'], DayDoses.new),
       rows = {for (final kind in MedRows.values) kind: _part(kind, it)};
   final String kindSaid, found;
   final String? doseSaid, sinceSaid, weekSaid;
@@ -284,7 +256,7 @@ class MedPage {
         more: [one['when'] as String, ?one['under'] as String?],
       ),
     };
-    return Part(_all(list['rows'], row), list['next']);
+    return Part(readAll(list['rows'], row), list['next']);
   }
 }
 
@@ -297,12 +269,15 @@ class Supply {
 /// The fields of a line of a schedule, as the form has them. An amount is the text typed: the engine reads it.
 class LineFields {
   LineFields(Json it)
-    : times = _all(it['times'], (one) => (at: one['at'] as String, amount: _amount(one), unit: one['unit'] as String)),
+    : times = readAll(
+        it['times'],
+        (one) => (at: one['at'] as String, amount: _amount(one), unit: one['unit'] as String),
+      ),
       days = {..._texts(it['days'])},
       from = it['from'] as String?,
       until = it['until'] as String?,
       asNeeded = it['asneeded'] as bool,
-      usual = it['usual'] == null ? (amount: '', unit: '') : _read(it['usual'], _usual),
+      usual = it['usual'] == null ? (amount: '', unit: '') : readAnswer(it['usual'], _usual),
       reminds = it['on'] as bool,
       paused = it['paused'] as bool;
   final List<({String at, String amount, String unit})> times;
@@ -338,10 +313,10 @@ class ScheduleLine extends LineFields {
 
 class Schedule {
   Schedule(Json it)
-    : lines = _all(it['lines'], ScheduleLine.new),
-      fresh = it['new'] == null ? null : _read(it['new'], LineFields.new),
+    : lines = readAll(it['lines'], ScheduleLine.new),
+      fresh = it['new'] == null ? null : readAnswer(it['new'], LineFields.new),
       units = _texts(it['units']),
-      days = _all(it['days'], (one) => (id: one['id'] as String, said: one['said'] as String));
+      days = readAll(it['days'], (one) => (id: one['id'] as String, said: one['said'] as String));
   final List<ScheduleLine> lines;
 
   /// What a new line starts with; null where none can be set.
@@ -366,22 +341,22 @@ class Meds {
   }
 
   Future<MedList> list([Map<String, String> from = const {}]) async =>
-      _read(await _engine.get('$_at/medications', query: from), MedList.new);
+      readAnswer(await _engine.get('$_at/medications', query: from), MedList.new);
 
   Future<MedPage> page(String key, [Map<String, String> from = const {}]) async =>
-      _read(await _engine.get('$_at/medications/$key', query: from), MedPage.new);
+      readAnswer(await _engine.get('$_at/medications/$key', query: from), MedPage.new);
 
   /// Logs [dose] as [state], at the time [at] ("HH:MM") if the person gave one. The same [once] for the same one sent again.
-  Future<({Today today, int id, String said})> log(Json dose, {required String once}) async => _read(
+  Future<({Today today, int id, String said})> log(Json dose, {required String once}) async => readAnswer(
     await _engine.post('$_at/doses', dose, once: once),
     (it) => (today: Today(it), id: it['logged_id'] as int, said: it['logged_said'] as String),
   );
 
   /// Takes a logged one back.
   Future<({Today today, String said})> undo(int id) async =>
-      _read(await _engine.delete('$_at/doses/$id'), (it) => (today: Today(it), said: it['logged_said'] as String));
+      readAnswer(await _engine.delete('$_at/doses/$id'), (it) => (today: Today(it), said: it['logged_said'] as String));
 
-  Future<Schedule> schedule(String key) async => _read(await _engine.get(_schedule(key)), Schedule.new);
+  Future<Schedule> schedule(String key) async => readAnswer(await _engine.get(_schedule(key)), Schedule.new);
 
   Future<Done> add(String key, Json line, {required String once}) async =>
       _done(await _engine.post(_schedule(key), line, once: once));
@@ -396,5 +371,6 @@ class Meds {
   Future<Done> remove(String key, int id) async => _done(await _engine.delete(_schedule(key, id)));
 
   String _schedule(String key, [int? id]) => '$_at/medications/$key/schedule${id == null ? '' : '/$id'}';
-  static Done _done(Object? answer) => _read(answer, (it) => (said: it['done_said'] as String, day: _day(it['day'])));
+  static Done _done(Object? answer) =>
+      readAnswer(answer, (it) => (said: it['done_said'] as String, day: _day(it['day'])));
 }

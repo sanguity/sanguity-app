@@ -3,7 +3,6 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../days.dart';
 import '../../engine/engine.dart' show brokeSaid;
 import '../../icon.dart';
 import '../../look.dart';
@@ -11,8 +10,9 @@ import '../../lucide.dart';
 import '../../meds.dart';
 import '../../reminders.dart';
 import '../../told.dart';
+import '../../when.dart';
+import '../choose.dart';
 import '../page.dart';
-import 'dose_rows.dart' show hhmm;
 import 'form.dart';
 
 /// A line of a medication's schedule, a new one or one that's there. What may be in it is the engine's to say: it refuses
@@ -189,13 +189,13 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
       TimeOfDay(hour: int.parse(at.substring(0, 2)), minute: int.parse(at.substring(3)));
 
   Future<void> _addTime() async {
-    final at = await askTime(context, TimeOfDay.now());
-    if (at != null && mounted) changed(() => _times.add(_Time(hhmm(at), '', _times.last.unit.text)));
+    final at = await chooseTime(context, TimeOfDay.now());
+    if (at != null && mounted) changed(() => _times.add(_Time(isoTime(at), '', _times.last.unit.text)));
   }
 
   Future<void> _changeTime(_Time time) async {
-    final at = await askTime(context, _time(time.at));
-    if (at != null && mounted) changed(() => time.at = hhmm(at));
+    final at = await chooseTime(context, _time(time.at));
+    if (at != null && mounted) changed(() => time.at = isoTime(at));
   }
 
   void _removeTime(_Time time) {
@@ -209,25 +209,22 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
     var at = now == null ? DateTime.now() : DateTime.parse(now);
     if (at.isBefore(first)) at = first;
     if (at.isAfter(last)) at = last;
-    return askDay(context, at, first: first, last: last);
+    return chooseDay(context, at, first: first, last: last);
   }
 
   Future<void> _chooseFrom() async {
     final day = await _date(_from);
-    if (day != null && mounted) changed(() => _from = _iso(day));
+    if (day != null && mounted) changed(() => _from = isoDay(day));
   }
 
   Future<void> _chooseUntil() async {
     final day = await _date(_until ?? _from);
-    if (day != null && mounted) changed(() => _until = _iso(day));
+    if (day != null && mounted) changed(() => _until = isoDay(day));
   }
-
-  static String _iso(DateTime day) => day.toIso8601String().substring(0, 10);
 
   @override
   Widget build(BuildContext context) {
-    final words = MaterialLocalizations.of(context);
-    String said(String? day, String none) => day == null ? none : words.formatShortDate(dateOf(day));
+    String said(String? day, String none) => day == null ? none : When(day).said(context);
     Widget? wrong(String field) => switch (_wrong[field]) {
       null => null,
       final said => Wrong(said, key: _at[field]),

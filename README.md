@@ -68,8 +68,9 @@ bash scripts/fetch_engine.sh             # once, and when engine.txt changes
 uv run --no-project --python 3.14 --with-requirements python/requirements.txt python -m unittest discover -s python/tests
 ```
 
-The widget tests of Medications go by what the engine itself answered (`testdata/medications.json`). When `engine.txt` changes,
-`scripts/make_med_answers.py` asks it anew; its first lines say how.
+The widget tests of the Timeline and of Medications go by what the engine itself answered (`testdata/timeline.json`,
+`testdata/medications.json`). When `engine.txt` changes, `scripts/make_timeline_answers.py` and `scripts/make_med_answers.py`
+ask it anew; their first lines say how.
 
 To see the screens without a phone: `PICTURES=<folder> flutter test test/pictures.dart` puts a picture of each in the folder.
 
@@ -95,7 +96,8 @@ own that Android runs inside the app (`scripts/reader_check/`), so the app has n
 bundle too, installed in several packages as Google Play does. Both scripts run on another Android with the line above.
 
 On the iPhone nothing can tap the system's own screens, so two parts of the app are replaced there, in the tests' code only:
-the file sheets by a copy to and from the app's folder, and the lock's prompt by a yes. (`medications_test.dart` does the same
+the file sheets by a copy to and from the app's folder, and the lock's prompt by a yes. (`timeline_test.dart` and
+`medications_test.dart` do the same
 on both phones.) The lock itself is in the pictures the
 script takes of the app as it is (`iphone-run`): it asks for the passcode, stays locked after another app, and opens for a
 simulated face. Nothing checks those pictures: look at them.

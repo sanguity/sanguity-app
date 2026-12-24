@@ -1,0 +1,60 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'page.dart';
+
+/// The largest letters that fit Flutter's calendar and clock on a small phone: larger ones cut "24" to "2", and "AM" to "A".
+const _largest = 1.3;
+
+/// Asks for a day; null: none was chosen. With larger letters than fit the calendar it's typed.
+Future<DateTime?> chooseDay(BuildContext context, DateTime from, {required DateTime first, required DateTime last}) =>
+    showDatePicker(
+      context: context,
+      initialDate: from,
+      firstDate: first,
+      lastDate: last,
+      initialEntryMode: MediaQuery.textScalerOf(context).scale(10) > _largest * 10
+          ? DatePickerEntryMode.inputOnly
+          : DatePickerEntryMode.calendar,
+    );
+
+/// Asks for a time; null: none was chosen. (Typed, "AM" would be cut too, so its letters have a limit.)
+Future<TimeOfDay?> chooseTime(BuildContext context, TimeOfDay from) => showTimePicker(
+  context: context,
+  initialTime: from,
+  builder: (_, child) => MediaQuery.withClampedTextScaling(maxScaleFactor: _largest, child: child!),
+);
+
+/// A date or a time, chosen from the phone's own way of asking for one.
+class Chosen extends StatelessWidget {
+  const Chosen({super.key, required this.label, required this.value, required this.choose, this.clear, this.clears});
+  final String label;
+
+  /// As the phone writes it, or what it says of none.
+  final String value;
+  final VoidCallback? choose;
+
+  /// Takes it away again, and what a button for that says.
+  final VoidCallback? clear;
+  final String? clears;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Group(
+        padding: EdgeInsets.zero,
+        child: MergeSemantics(
+          child: Semantics(
+            button: true,
+            child: ListTile(title: Text(label), subtitle: Text(value), onTap: choose),
+          ),
+        ),
+      ),
+      if (clear != null)
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: TextButton(onPressed: clear, child: Text(clears!)),
+        ),
+    ],
+  );
+}

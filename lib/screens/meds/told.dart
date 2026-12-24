@@ -2,16 +2,16 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../days.dart';
 import '../../look.dart';
 import '../../meds.dart';
 import '../../told.dart';
+import '../../when.dart';
 import '../page.dart';
 
 /// The day something was said on, once it's another: it can say "today".
 Widget? saidOn(BuildContext context, ToldList told, Told it) => switch (it.day) {
   final day? when told.day != null && day != told.day => Text(
-    'Said on ${MaterialLocalizations.of(context).formatShortDate(dateOf(day))}',
+    'Said on ${When(day).said(context)}',
     style: Theme.of(context).textTheme.bodySmall,
   ),
   _ => null,

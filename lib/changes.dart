@@ -2,18 +2,19 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-/// Tells its listeners when what they show of a day has to be asked for again: at midnight on the phone's clock, as the app
-/// comes back to the front, and when the engine's days are another time zone's ([changed]).
-class DayWatch extends ChangeNotifier with WidgetsBindingObserver {
+/// Tells its listeners when what they show of the records has to be asked for again: once a record was put right or the
+/// engine's days are another time zone's (each [told]), at midnight on the phone's clock, and as the app comes back to the
+/// front.
+class Changes extends ChangeNotifier with WidgetsBindingObserver {
   /// [_now] is the phone's clock.
-  DayWatch([this._now = DateTime.now]) {
+  Changes([this._now = DateTime.now]) {
     WidgetsBinding.instance.addObserver(this);
     _wait();
   }
   final DateTime Function() _now;
   Timer? _midnight;
 
-  void changed() {
+  void told() {
     _wait(); // the clock may be another's by now
     notifyListeners();
   }
@@ -22,12 +23,12 @@ class DayWatch extends ChangeNotifier with WidgetsBindingObserver {
     _midnight?.cancel();
     final now = _now(), next = DateTime(now.year, now.month, now.day + 1);
     // A second later, so that the engine's clock is past it too
-    _midnight = Timer(next.difference(now) + const Duration(seconds: 1), changed);
+    _midnight = Timer(next.difference(now) + const Duration(seconds: 1), told);
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) changed();
+    if (state == AppLifecycleState.resumed) told();
   }
 
   @override

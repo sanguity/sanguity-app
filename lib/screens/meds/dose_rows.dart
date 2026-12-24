@@ -7,8 +7,9 @@ import '../../icon.dart';
 import '../../look.dart';
 import '../../lucide.dart';
 import '../../meds.dart';
+import '../../when.dart';
+import '../choose.dart';
 import '../page.dart';
-import 'form.dart' show askTime;
 
 /// Today's doses: those with a time, each with a box to tick, and then the medications without one.
 class TodayCard extends StatelessWidget {
@@ -268,13 +269,10 @@ Future<void> _more(BuildContext context, Doses doses, TodaysDose row, String wha
   if (undo != null) return doses.undo(row, undo, meant: true);
   if (chosen != 'at') return doses.log(row, chosen, meant: true);
   if (!pages.mounted) return;
-  final at = await askTime(pages.context, TimeOfDay.now());
+  final at = await chooseTime(pages.context, TimeOfDay.now());
   if (at == null || doses.isGone(row)) return;
-  doses.log(row, 'taken', at: hhmm(at), meant: true);
+  doses.log(row, 'taken', at: isoTime(at), meant: true);
 }
-
-/// As the engine takes a time.
-String hhmm(TimeOfDay at) => '${'${at.hour}'.padLeft(2, '0')}:${'${at.minute}'.padLeft(2, '0')}';
 
 class _Choices extends StatelessWidget {
   const _Choices(this.what, {required this.logged});

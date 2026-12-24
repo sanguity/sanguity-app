@@ -6,11 +6,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
 import 'package:sanguity_app/lock/lock.dart' show Asked;
+import 'package:sanguity_app/corrections.dart' show Sent;
 import 'package:sanguity_app/meds.dart';
 import 'package:sanguity_app/reminders.dart';
 import 'package:sanguity_app/screens/meds/dose_rows.dart' show savingSaid;
+import 'package:sanguity_app/screens/meds/med_page.dart';
 import 'package:sanguity_app/screens/meds/schedule_form.dart';
 import 'package:sanguity_app/screens/meds/told.dart';
+import 'package:sanguity_app/screens/records_around.dart';
 import 'package:sanguity_app/told.dart';
 
 import 'fake_asker.dart';
@@ -72,6 +75,22 @@ void main() {
         expect(saying(said), findsOneWidget, reason: said);
       }
       expect(find.text('Pharmacy fills'), findsNothing); // none, so no empty card
+    });
+
+    testWidgets('what was put right in a record is said on it and on its forms, and has it ask again', (tester) async {
+      final meds = bensMeds();
+      await openPage(tester, meds, 'Metformin 500 mg');
+      final around = RecordsAround.of(tester.element(find.byType(MedPageBody)));
+      around.corrections.tell(const Sent.not('Why not.'));
+      await tester.pumpAndSettle();
+      expect(find.text('Not saved'), findsOneWidget);
+      await tester.tapOn(find.text('Log a dose'));
+      expect(find.text('Not saved'), findsOneWidget);
+      final before = meds.asked.length;
+      around.widget.changes.told();
+      await tester.pumpAndSettle();
+      expect(meds.asked.skip(before).map((ask) => ask.what), contains('GET medications'));
+      expect(meds.asked.skip(before).map((ask) => ask.what), contains('GET medications/c18f8cceb7aa87da'));
     });
 
     testWidgets("one that ended: nothing to log or to schedule", (tester) async {
@@ -762,7 +781,9 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
       }
 
-      testWidgets("Save right as the new day comes, the watch's look answered first: nothing is sent", (tester) async {
+      testWidgets("Save right as the new day comes, the form's own look answered first: nothing is sent", (
+        tester,
+      ) async {
         final meds = await openWithTime(tester);
         isNextDay(meds);
         engine.onZone!();
@@ -1246,7 +1267,7 @@ void main() {
 
   group('with the real letters', () {
     setUpAll(realLetters);
-    for (final choose in ['Time 1', 'Until (optional)']) {
+    for (final (choose, atLeast) in [('Time 1', 5), ('Until (optional)', 3)]) {
       testWidgets('$choose is asked for with nothing cut off, with text twice the size on a small phone', (
         tester,
       ) async {
@@ -1259,7 +1280,7 @@ void main() {
           for (final it in tester.renderObjectList<RenderParagraph>(said))
             if (!it.text.toPlainText().contains(' ')) it, // what can't go on in a line below
         ];
-        expect(words.length, greaterThan(4));
+        expect(words.length, greaterThanOrEqualTo(atLeast));
         for (final it in words) {
           final wide = it.getMaxIntrinsicWidth(double.infinity);
           expect(it.size.width, greaterThanOrEqualTo(wide - .5), reason: it.text.toPlainText());
@@ -1267,6 +1288,17 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+
+    testWidgets('with text that large a day is typed', (tester) async {
+      smallPhone(tester, text: 2);
+      await openPage(tester, planned(), 'Metformin 500 mg');
+      await tester.tapOn(called('Change: '));
+      await tester.tapOn(find.text('Until (optional)'));
+      await tester.enterText(find.descendant(of: find.byType(Dialog), matching: find.byType(TextField)), '1/5/2027');
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(find.text('Jan 5, 2027'), findsOneWidget);
+    });
   });
 }
 

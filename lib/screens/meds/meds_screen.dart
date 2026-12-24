@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../day_watch.dart';
+import '../../changes.dart';
 import '../../doses.dart';
 import '../../engine/engine.dart';
 import '../../icon.dart';
@@ -25,13 +25,13 @@ class MedsScreen extends StatefulWidget {
     super.key,
     required this.engine,
     required this.profile,
-    required this.watch,
+    required this.changes,
     required this.told,
     this.reminders = const Reminders(),
   });
   final Engine engine;
   final Profile profile;
-  final DayWatch watch;
+  final Changes changes;
   final ToldList told;
   final Reminders reminders;
 
@@ -49,7 +49,7 @@ class _MedsScreenState extends State<MedsScreen> {
   @override
   void initState() {
     super.initState();
-    widget.watch.addListener(_ask);
+    widget.changes.addListener(_ask);
     _told
       ..addListener(_ask) // what was changed on a medication's page
       ..over = _tell;
@@ -58,7 +58,7 @@ class _MedsScreenState extends State<MedsScreen> {
 
   @override
   void dispose() {
-    widget.watch.removeListener(_ask);
+    widget.changes.removeListener(_ask);
     _told.removeListener(_ask);
     if (_told.over == _tell) _told.over = null;
     _doses.dispose();
@@ -108,7 +108,7 @@ class _MedsScreenState extends State<MedsScreen> {
         med: med,
         profile: profile,
         told: _told,
-        watch: widget.watch,
+        changes: widget.changes,
         reminders: widget.reminders,
       ),
     );

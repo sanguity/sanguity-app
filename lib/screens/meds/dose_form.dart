@@ -1,12 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../day_watch.dart';
-import '../../days.dart';
+import '../../changes.dart';
 import '../../doses.dart' show Held;
 import '../../meds.dart';
 import '../../told.dart';
+import '../../when.dart';
+import '../choose.dart';
 import '../page.dart';
-import 'dose_rows.dart' show hhmm;
 import 'form.dart';
 
 /// Logs a dose from a medication's page: today's, one of yesterday's that's still open, or another of yesterday's.
@@ -21,13 +21,13 @@ class DoseForm extends StatefulWidget {
     required this.med,
     required this.page,
     required this.told,
-    required this.watch,
+    required this.changes,
   });
   final Meds meds;
   final Med med;
   final MedPage page;
   final ToldList told;
-  final DayWatch watch;
+  final Changes changes;
 
   @override
   State<DoseForm> createState() => _DoseFormState();
@@ -66,12 +66,12 @@ class _DoseFormState extends FormOnPage<DoseForm> {
   @override
   void initState() {
     super.initState();
-    widget.watch.addListener(_look);
+    widget.changes.addListener(_look);
   }
 
   @override
   void dispose() {
-    widget.watch.removeListener(_look);
+    widget.changes.removeListener(_look);
     _held.dispose();
     super.dispose();
   }
@@ -91,7 +91,7 @@ class _DoseFormState extends FormOnPage<DoseForm> {
   }
 
   Future<void> _choose() async {
-    final at = await askTime(context, _at ?? TimeOfDay.now());
+    final at = await chooseTime(context, _at ?? TimeOfDay.now());
     if (at != null && mounted) changed(() => _at = at);
   }
 
@@ -102,8 +102,8 @@ class _DoseFormState extends FormOnPage<DoseForm> {
     setState(() => _wrong = null);
     final meds = widget.meds, told = widget.told, med = widget.med;
     final (dose, day, _) = chosen;
-    final shown = _page.today?.day; // the watch can change it while this waits
-    final body = {'dose': dose.id, 'state': _state, 'seen': dose.seen, 'at': ?(_at == null ? null : hhmm(_at!))};
+    final shown = _page.today?.day; // _look can change it while this waits
+    final body = {'dose': dose.id, 'state': _state, 'seen': dose.seen, 'at': ?(_at == null ? null : isoTime(_at!))};
     final MedPage now;
     try {
       now = await _read();
@@ -170,7 +170,7 @@ class _DoseFormState extends FormOnPage<DoseForm> {
     return there == null || !there.seen.every(seen.contains);
   }
 
-  /// The watch says that the day may be another.
+  /// The day may be another.
   Future<void> _look() async {
     try {
       final now = await _read();
@@ -193,16 +193,15 @@ class _DoseFormState extends FormOnPage<DoseForm> {
         _dose = _first = _wrong = null;
         _newDay = day == null
             ? 'Nothing can be logged for this now.'
-            : "It's ${MaterialLocalizations.of(context).formatShortMonthDay(dateOf(day))} now. Choose which dose it was.";
+            : "It's ${When(day).short(context)} now. Choose which dose it was.";
       });
-    } // else the watch was first
+    } // else _look was first
     showAt(_newDayAt);
     return true;
   }
 
   @override
   Widget build(BuildContext context) {
-    final words = MaterialLocalizations.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 14,
@@ -223,7 +222,7 @@ class _DoseFormState extends FormOnPage<DoseForm> {
             child: Column(
               children: [
                 for (final (dose, day, said) in _doses(context))
-                  RadioListTile(value: dose.id, title: Text(said), subtitle: Text(words.formatShortDate(dateOf(day)))),
+                  RadioListTile(value: dose.id, title: Text(said), subtitle: Text(When(day).said(context))),
               ],
             ),
           ),

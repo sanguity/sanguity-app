@@ -28,13 +28,18 @@ in_the_app() {
 }
 in_the_app phone_test
 in_the_app first_opening_test
-in_the_app medications_test --no-uninstall
-adb shell am force-stop $app
-until_so 30 "the process to stop" gone
-again=yes in_the_app medications_test --no-uninstall --dart-define=OPENED_AGAIN=true
-for said in "$log" $out/medications_test*.txt; do
-  lacks "$said" -i fictionamide || fail "a medication's name was logged: $said"
-done
+stopped_and_again() {   # <test> <what the log may not have>: once, and after the app was stopped
+  local said
+  in_the_app $1 --no-uninstall
+  adb shell am force-stop $app
+  until_so 30 "the process to stop" gone
+  again=yes in_the_app $1 --no-uninstall --dart-define=OPENED_AGAIN=true
+  for said in "$log" $out/$1*.txt; do
+    lacks "$said" -iE "$2" || fail "a name or a search was logged: $said"
+  done
+}
+stopped_and_again timeline_test 'avery|quorvane'
+stopped_and_again medications_test 'fictionamide'
 
 echo "== The release app"
 adb uninstall $app >/dev/null 2>&1 || true   # the test's build is another app to Android: another key

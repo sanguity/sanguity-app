@@ -47,8 +47,8 @@ void main() {
     await tester.tapOnIt(find.widgetWithText(ListTile, med).last);
     await tester.tapOn('Add a schedule');
     await tester.shown(find.text('Time 1'));
-    await tester.enterText(find.byType(TextField).at(0), '1');
-    await tester.enterText(find.byType(TextField).at(1), 'tablet');
+    await tester.typeIn(find.byType(TextField).at(0), '1');
+    await tester.typeIn(find.byType(TextField).at(1), 'tablet');
     await tester.tapOn('Save');
     await tester.shown(find.text('Schedule saved.'));
     await tester.tapOn('OK');

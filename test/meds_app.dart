@@ -2,19 +2,18 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart';
-import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/main.dart';
 import 'package:sanguity_app/phone/phone.dart';
 
 import 'fake_asker.dart';
 import 'fake_meds.dart';
 import 'fake_world.dart';
+import 'timeline_app.dart' show Taps, asker, lock, world;
+
+export 'timeline_app.dart' show Taps, asker, lock, world;
 
 // The whole app on its Medications tab, for the tests of what's there.
 
-late World world;
-late FakeAsker asker;
-late Lock lock;
 late Engine engine;
 
 /// The app opened, with these people's records and [meds], on the Medications tab.
@@ -56,15 +55,7 @@ Finder saying(String said) => find.text(_written(said));
 /// By what a screen reader calls it.
 Finder called(String label) => find.bySemanticsLabel(RegExp('^${RegExp.escape(_written(label))}'));
 
-extension Taps on WidgetTester {
-  Future<void> tapOn(Finder what, {bool settles = true}) async {
-    if (settles) await pumpAndSettle(); // a field just typed in scrolls to itself first
-    await ensureVisible(what);
-    await pumpAndSettle();
-    await tap(what);
-    settles ? await pumpAndSettle() : await pump(const Duration(milliseconds: 50));
-  }
-
+extension MedTaps on WidgetTester {
   /// Types a time into the phone's own way of asking for one.
   Future<void> pickTime(int hour, int minute, String half) async {
     await tapOn(find.byTooltip('Switch to text input mode'));
@@ -75,9 +66,6 @@ extension Taps on WidgetTester {
     await tap(find.text('OK'));
     await pumpAndSettle();
   }
-
-  /// Longer than a second tap may still belong to the first.
-  Future<void> later() => pump(const Duration(seconds: 1, milliseconds: 1));
 }
 
 /// Whether a dose's box is ticked, for a screen reader.
