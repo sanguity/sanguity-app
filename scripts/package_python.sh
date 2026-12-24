@@ -11,3 +11,5 @@ source scripts/env.sh
 # Compiled, and without the .py files: a phone would compile them at every start, since it's told to write no .pyc.
 dart run serious_python:main package python -p "$1" -r -r -r python/requirements.txt --exclude tests \
   --compile-app --compile-packages
+# Stops the build at a part whose licence isn't known to go with the app's
+python3 scripts/licences.py "$1"

@@ -14,6 +14,9 @@ git -C "$tmp" checkout -q FETCH_HEAD -- server www/js lab-aliases.json lab-test-
 mkdir -p python/engine/www/js
 cp -r "$tmp/server" "$tmp"/*.json python/engine/
 cp "$tmp"/www/js/*.json python/engine/www/js/
+# Two files stay out, as their licences don't go with an app store's rules, and nothing in the app uses them: the growth
+# charts' tables (partly GPL-3.0), and the words of the recovery phrase for copies sent elsewhere (CC BY 3.0)
+rm python/engine/www/js/growth-lms.json python/engine/server/wordlist/eff-large.txt
 files=$(find python/engine -type f | wc -l | tr -d ' ')
 echo "$commit" > python/engine/commit.txt
 echo "Engine $commit: $files files"

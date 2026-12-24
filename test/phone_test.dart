@@ -139,4 +139,26 @@ void main() {
     await expectLater(phone.saveFile('/a/b', 'c'), failsSaying(saveSaid));
     await expectLater(phone.pickFile('/a/b'), failsSaying(pickSaid));
   });
+
+  test('what the app and the phone are, or that the phone did not say', () async {
+    answers(() => {'version': '0.1.0', 'phone': 'Google Pixel 7, Android 15'});
+    expect(await phone.about(), (version: '0.1.0', phone: 'Google Pixel 7, Android 15'));
+    for (final odd in [
+      null,
+      {'version': null, 'phone': 'Google Pixel 7, Android 15'},
+    ]) {
+      answers(() => odd);
+      await expectLater(phone.about(), failsSaying(failedSaid));
+    }
+    answers(broken);
+    await expectLater(phone.about(), failsSaying(failedSaid));
+  });
+
+  test('the page for faults is asked for without an address', () async {
+    answers(() => null);
+    await phone.openIssues();
+    expect([asked.single.method, asked.single.arguments], ['openIssues', null]);
+    answers(broken);
+    await expectLater(phone.openIssues(), failsSaying(issuesSaid));
+  });
 }

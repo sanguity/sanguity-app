@@ -42,7 +42,11 @@ So three things guard the records:
 
 Android 9 and up, iOS 15 and up. The Android app people install has no internet permission, only the two for the phone's
 lock, and keeps its data out of Android's backups and its transfers to a new phone; `scripts/check_apk.sh <apk>` checks
-all of that, and that the reader of files is walled off.
+all of that, that the reader of files is walled off, and that the licence of every part is in the app.
+
+More, About Sanguity has the versions, the license, the licenses of the parts, and the way to report a fault: the phone's
+browser opens the one page the app can open, and the app sends nothing. It shows the privacy policy too, once there's an
+`assets/privacy-policy.md`; `scripts/check_privacy_policy.sh` fails without one, for a release.
 
 ## Building it
 
@@ -55,6 +59,15 @@ source scripts/env.sh                    # after packaging, in the shell that bu
 flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64
 flutter build ios --simulator --debug    # on a Mac, after packaging for iOS
 ```
+
+### The licences of the parts
+
+Packaging Python also gathers the licence of everything it puts in the app, each package's from the package itself, in
+`assets/licences.json` (`scripts/licences.py`). It stops, and names the part, if one has no licence or one that isn't known to
+go with an app store's rules: the exception below is only for Sanguity's own work.
+
+- A new Python package needs nothing. If it has Rust in it, `python3 scripts/licences.py --rust` gets the texts of that.
+- Something built in another way, such as a library in C, is one line in `PARTS` there, and its text in `scripts/licences/`.
 
 ## Tests
 

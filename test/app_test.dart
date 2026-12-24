@@ -731,7 +731,9 @@ void main() {
       (tester) async {
         await tap(tester, 'More');
         await tap(tester, 'About Sanguity');
-        await tester.tap(find.text('Licenses'));
+        await tester.ensureVisible(find.text('Licenses of its parts'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Licenses of its parts'));
         await tester.pump();
         for (var i = 0; i < 100 && find.text('Inter (letters)').evaluate().isEmpty; i++) {
           await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50))); // read from files

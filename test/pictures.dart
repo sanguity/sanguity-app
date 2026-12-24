@@ -6,6 +6,7 @@ import 'dart:io';
 import 'dart:ui' show ImageByteFormat;
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/main.dart';
@@ -107,17 +108,33 @@ void main() {
       await tap(tester, 'More');
       await tap(tester, 'About Sanguity');
     },
-    'licenses': (tester) async {
+    'report-a-fault': (tester) async {
       await open(tester, names: ['Ada', 'Ben']);
       await tap(tester, 'More');
       await tap(tester, 'About Sanguity');
-      await tester.ensureVisible(find.text('Licenses'));
-      await tester.tap(find.text('Licenses'));
+      await tap(tester, 'Report a fault');
+    },
+    'license': (tester) async {
+      await open(tester, names: ['Ada', 'Ben']);
+      await tap(tester, 'More');
+      await tap(tester, 'About Sanguity');
+      await tap(tester, "Sanguity's license");
+    },
+    'licenses': (tester) async {
+      rootBundle.clear(); // what an earlier picture's test read never comes in this one
+      await open(tester, names: ['Ada', 'Ben']);
+      await tap(tester, 'More');
+      await tap(tester, 'About Sanguity');
+      await tester.ensureVisible(find.text('Licenses of its parts'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Licenses of its parts'));
       await tester.pump();
-      for (var i = 0; i < 20; i++) {
+      final listed = find.descendant(of: find.byType(LicensePage), matching: find.byType(ListTile));
+      for (var i = 0; i < 100 && listed.evaluate().isEmpty; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
         await tester.pump(const Duration(milliseconds: 50));
       }
+      await tester.pumpAndSettle();
     },
   };
 

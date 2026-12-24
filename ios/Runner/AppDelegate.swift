@@ -49,6 +49,13 @@ import UIKit
     case "sinceStart":
       // Not CLOCK_MONOTONIC, which the iPhone works out from the time of day
       answer(Int(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1_000_000))
+    case "about":
+      let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+      answer(["version": version, "phone": phoneKind()])
+    case "openIssues":  // in the phone's browser. The app can open this one page, and Dart can't name another
+      UIApplication.shared.open(URL(string: "https://github.com/sanguity/sanguity-app/issues")!) { opened in
+        answer(opened ? nil : failed)
+      }
     case "keepOutOfBackups":
       aside(keyQueue, { try keepOutOfBackups() }) { done in
         if case .success = done { answer(nil) } else { answer(failed) }
@@ -70,4 +77,15 @@ private func phoneZone() -> String {
     }
   }
   return TimeZone.current.identifier
+}
+
+/// "iPhone17,1, iOS 26.2": Apple's name for the kind of phone, never the one a person gave theirs.
+private func phoneKind() -> String {
+  var system = utsname()
+  uname(&system)
+  let kind = withUnsafeBytes(of: &system.machine) { name in
+    String(decoding: name.prefix(while: { $0 != 0 }), as: UTF8.self)
+  }
+  let ios = ProcessInfo.processInfo.operatingSystemVersion
+  return "\(kind), iOS \(ios.majorVersion).\(ios.minorVersion)"
 }

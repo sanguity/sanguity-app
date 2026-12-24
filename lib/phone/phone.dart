@@ -1,5 +1,5 @@
-/// What only the phone itself can do: keep the key to the records, open its file sheets, tell a time nobody can set, and its
-/// time zone.
+/// What only the phone itself can do: keep the key to the records, open its file sheets, tell a time nobody can set, its
+/// time zone and what it is, and open its browser at one page.
 /// The other side is PhoneKey and PhoneFiles, in Kotlin and in Swift.
 library;
 
@@ -15,6 +15,7 @@ const pickSaid = "Sanguity couldn't read that file. Try again, or choose another
 const keepSaid =
     "Your phone couldn't keep the key to your records, so nothing was changed. Try again, and if that doesn't help, "
     'restart your phone.';
+const issuesSaid = "Your phone couldn't open the page. You can find it at github.com/sanguity/sanguity-app/issues.";
 
 /// What came of reading the key.
 sealed class KeyRead {}
@@ -52,6 +53,13 @@ abstract interface class Phone {
   /// Makes the records' folder if there's none, and has the phone leave it out of its backups. At every opening, before
   /// Python starts.
   Future<void> keepOutOfBackups();
+
+  /// The app's version, and what kind of phone this is with its system. Never the name a person gave it.
+  Future<({String version, String phone})> about();
+
+  /// Opens the page where faults are reported, in the phone's browser: the app itself has no internet. The address is in the
+  /// phone's own code, so nothing here can have another one opened, or one that tells something.
+  Future<void> openIssues();
 }
 
 /// The phone couldn't.
@@ -117,6 +125,18 @@ class RealPhone implements Phone {
 
   @override
   Future<void> keepOutOfBackups() => _ask<void>('keepOutOfBackups', null, failedSaid, within: _keepOutWithin);
+
+  @override
+  Future<({String version, String phone})> about() async {
+    final about = await _ask<Map<Object?, Object?>>('about', null, failedSaid);
+    if (about case {'version': final String version, 'phone': final String phone}) {
+      return (version: version, phone: phone);
+    }
+    throw PhoneFailed(failedSaid);
+  }
+
+  @override
+  Future<void> openIssues() => _ask<void>('openIssues', null, issuesSaid);
 
   /// The zone the phone is set to, by its name ("America/New_York"), or null if it doesn't say. Not in [Phone], as only the
   /// engine asks (engine/bridge.dart).

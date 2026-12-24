@@ -1,5 +1,7 @@
 package com.sanguity.app
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -46,10 +48,23 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
                 "pickFile" -> files.pick(call.argument("to")!!, result)
                 "timeZone" -> result.success(TimeZone.getDefault().id)
                 "sinceStart" -> result.success(SystemClock.elapsedRealtime())
+                "about" -> {
+                    val version = packageManager.getPackageInfo(packageName, 0).versionName
+                    val phone = "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}"
+                    result.success(mapOf("version" to version, "phone" to phone))
+                }
+                "openIssues" -> openIssues(result)
                 "keepOutOfBackups" -> result.success(null) // the manifest does it: allowBackup and dataExtractionRules
                 else -> result.notImplemented()
             }
         }
+    }
+
+    /** In the phone's browser. The app can open this one page, and Dart can't name another. */
+    private fun openIssues(result: MethodChannel.Result) {
+        val page = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/sanguity/sanguity-app/issues"))
+        val opened = runCatching { startActivity(page) }.isSuccess // it throws where there's no browser
+        if (opened) result.success(null) else result.error("failed", null, null)
     }
 
     /** Runs the work off the main thread, and answers on it. */

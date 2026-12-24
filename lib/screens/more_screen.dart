@@ -1,5 +1,3 @@
-import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../icon.dart';
@@ -12,12 +10,15 @@ import 'page.dart';
 
 /// What the other tabs have no place for: a list, or the page chosen from it.
 class MoreScreen extends StatelessWidget {
-  const MoreScreen({super.key, required this.place, required this.lock, required this.backup});
+  const MoreScreen({super.key, required this.place, required this.lock, required this.backup, required this.about});
   final Place place;
   final Lock lock;
 
   /// The part about backups.
   final Widget backup;
+
+  /// The page about the app.
+  final Widget about;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -34,7 +35,7 @@ class MoreScreen extends StatelessWidget {
             null => [_list()],
             MorePage.backups => [backup],
             MorePage.lock => [if (!lock.phoneHasLock) const Note(noLockSaid), _LockAfter(lock)],
-            MorePage.about => _about(context),
+            MorePage.about => [about],
           },
         ],
       );
@@ -58,20 +59,6 @@ class MoreScreen extends StatelessWidget {
       ],
     ),
   );
-
-  List<Widget> _about(BuildContext context) => [
-    const Text("Sanguity helps you keep track. It doesn't replace your doctor."),
-    const Text('Everything you add stays on this phone.'),
-    const Text(
-      'It is free software, under the GNU Affero General Public License v3.0. Its code is at '
-      'github.com/sanguity/sanguity-app.',
-    ),
-    const Text(
-      "The letters are Inter and the icons Lucide's. Their licenses are in the list, with those of the other "
-      'parts it is built from.',
-    ),
-    OutlinedButton(onPressed: () => showLicenses(context), child: const Text('Licenses')),
-  ];
 }
 
 class _LockAfter extends StatefulWidget {
@@ -123,22 +110,4 @@ class _LockAfterState extends State<_LockAfter> {
       if (_said case final said?) Said(said),
     ],
   );
-}
-
-bool _added = false;
-
-/// Flutter's own page has the licenses of all that's written in Dart; the letters and the icons it doesn't know of.
-void showLicenses(BuildContext context) {
-  if (!_added) {
-    _added = true;
-    LicenseRegistry.addLicense(() async* {
-      for (final (what, file) in [
-        ('Inter (letters)', 'assets/fonts/Inter-OFL.txt'),
-        ('Lucide (icons)', 'assets/icons/Lucide-LICENSE.txt'),
-      ]) {
-        yield LicenseEntryWithLineBreaks([what], await rootBundle.loadString(file));
-      }
-    });
-  }
-  showLicensePage(context: context, applicationName: 'Sanguity');
 }
