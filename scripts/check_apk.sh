@@ -65,8 +65,11 @@ else
   echo "  FAIL: ReaderService must be isolatedProcess, not exported, with a process of its own, but is: ${service:-not there}"; bad=1
 fi
 python3 -I "$(dirname "$0")/pack_reader.py" --check "$apk" || bad=1
-if grep -qE '^ *E: instrumentation' <<<"$manifest" || [[ $manifest =~ :(debuggable|testOnly)\(0x[0-9a-f]+\)=$true_ ]]; then
-  echo "  FAIL: the manifest lets another program run inside the app"; bad=1
+if grep -qE '^ *E: instrumentation' <<<"$manifest" || [[ $manifest =~ :(debuggable|testOnly|shell)\(0x[0-9a-f]+\)=$true_ ]]; then
+  echo "  FAIL: the manifest lets another program run inside the app, or look into it"; bad=1
+fi
+if [[ $manifest =~ :(allowSharedIsolatedProcess|useAppZygote)\(0x[0-9a-f]+\)=$true_ ]]; then
+  echo "  FAIL: the manifest lets a walled-off process share something with another"; bad=1
 fi
 if python3 -I - "$apk" <<'PY'
 import sys, zipfile

@@ -1,12 +1,15 @@
 """Android's reader as the engine asks for it (phone_host/android_reader.py), with a library made up here in the place of the
 app's; and what the reader's process answers to a hello (reader_start.py). The rest needs a phone: scripts/test_android_reader.sh."""
-import errno, json, os, socket, struct, subprocess, sys, tempfile, unittest
+import errno, importlib.util, json, os, socket, struct, subprocess, sys, tempfile, unittest, zipfile
 from unittest import mock
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 
 from phone_host import android_reader   # noqa: E402
+
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "scripts"))
+import pack_reader   # noqa: E402
 
 
 class Library:
@@ -68,6 +71,13 @@ class Starting(unittest.TestCase):
         self.assertTrue(is_open(pipe))   # the caller's own to close
         os.close(pipe)
 
+    def test_a_pipe_that_cant_be_copied_is_a_reader_stopped(self):
+        reading, _ = self.pipe()
+        with mock.patch.object(android_reader.os, "dup", side_effect=OSError(errno.EMFILE, "")), self.assertRaises(OSError):
+            self.start(reading)
+        self.assertEqual(self.library.stopped, [reading])
+        self.assertFalse(is_open(reading))
+
     def test_a_pipe_closed_first_doesnt_stop_another_reader(self):
         reading, _ = self.pipe()
         pipe, stop = self.start(reading)
@@ -76,6 +86,41 @@ class Starting(unittest.TestCase):
         stop()
         self.assertEqual(self.library.stopped, [reading])
         self.assertTrue(all(map(is_open, others)))
+
+
+class Packing(unittest.TestCase):
+    """scripts/pack_reader.py, on made-up zips: what of the app's own Python the reader gets."""
+    ZONE = "tzdata/zoneinfo/Europe/Paris"
+
+    def setUp(self):
+        self.folder = self.enterContext(tempfile.TemporaryDirectory())
+
+    def pack(self, *site):
+        """The files put, with these more in the packages' zip."""
+        needed = {p: [] for p in ("app", "site", "lib")}
+        for name in pack_reader.NEEDED:
+            part, rest = name.split("/", 1)
+            needed[part].append("engine/" + rest if part == "app" and rest != "reader_start.pyc" else rest)
+        paths = []
+        for part, names in needed.items():
+            paths.append(os.path.join(self.folder, part + ".zip"))
+            with zipfile.ZipFile(paths[-1], "w") as z:
+                for name in names + list(site if part == "site" else ()):
+                    z.writestr(name, importlib.util.MAGIC_NUMBER if name.endswith(".pyc") else b"")
+        return set(pack_reader.pack(os.path.join(self.folder, "out"), paths))
+
+    def test_a_package_keeps_its_data(self):
+        put = self.pack(self.ZONE, "tzdata/zones", "a/data.cfg")
+        self.assertLessEqual({"site/" + self.ZONE, "site/tzdata/zones", "site/a/data.cfg"}, put)
+
+    def test_what_nothing_reads_stays_out(self):
+        put = self.pack("a/py.typed", "a/x.pyi", "a/x.h", "a/README.md", "a-1.dist-info/METADATA", "bin/a", "a/tests/x.pyc",
+                        "a/__pycache__/x.pyc")
+        self.assertEqual(put, set(pack_reader.NEEDED))
+
+    def test_time_zones_without_the_zones_are_refused(self):
+        with self.assertRaises(SystemExit):
+            self.pack("tzdata/zones")
 
 
 class Hello(unittest.TestCase):
