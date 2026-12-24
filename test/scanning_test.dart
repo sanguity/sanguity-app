@@ -216,24 +216,120 @@ void main() {
     );
   });
 
-  test('no more than the engine takes', () async {
+  test('no more than the engine takes: it says how many were left out, and those that were there stay', () async {
     final scan = scanning.start(engine, ben);
-    world.scanned.add([for (var n = 0; n < 101; n++) photoOf(n)]);
+    world.scanned.addAll([
+      [for (var n = 0; n < 98; n++) photoOf(n)],
+      [for (var n = 98; n < 103; n++) photoOf(n)],
+      [photoOf(110), photoOf(111)],
+      [photoOf(120)],
+    ]);
     await scan.takeOwn();
-    expect([scan.pages.length, scan.isFull, files('/scanning').length], [100, true, 100]);
+    expect(scan.said, isNull);
+    await scan.takeOwn();
+    expect(numbers(scan), [for (var n = 0; n < 100; n++) n]);
+    expect([scan.isFull, files('/scanning').length], [true, 100]);
+    expect(scan.said, "A scan holds 100 pages. The last 3 weren't added. Save this one, then scan the rest.");
+    await scan.takeOwn(at: scan.pages.first);
+    expect(numbers(scan), [110, for (var n = 1; n < 100; n++) n]);
+    expect(scan.said, "A scan holds 100 pages. The last one wasn't added. Save this one, then scan the rest.");
+    await scan.takeOwn(at: scan.pages.first);
+    expect([numbers(scan).first, scan.pages.length, scan.said], [120, 100, null]);
+  });
+
+  test(
+    "the app ended with the iPhone's scanner open: its pages aren't on the phone yet, and it says they're gone",
+    () async {
+      final up = Completer<List<Uint8List>?>();
+      world.scanned.addAll([up, null]);
+      unawaited(scanning.start(engine, ben).takeOwn());
+      await pumpEventQueue();
+      expect(world.hadFolder, isTrue);
+      final next = starts();
+      expect(next.lost, goneSaid);
+      next.saidLost();
+      // Left without a page there's nothing to tell of
+      await next.start(engine, ben).takeOwn();
+      expect(starts().lost, isNull);
+      up.complete(null);
+    },
+  );
+
+  test('pages that come once the scan is over, or is being saved: they go, and it says so', () async {
+    final up = Completer<List<Uint8List>?>();
+    world.scanned.add(up);
+    final scan = scanning.start(engine, ben), takes = scan.takeOwn();
+    await pumpEventQueue();
+    scan.giveUp();
+    up.complete([photoOf(1), photoOf(2)]);
+    await takes;
+    expect([scanning.lost, files()], [notKeptSaid, isEmpty]);
+    expect(starts().lost, notKeptSaid, reason: 'nobody has read it yet');
+    scanning.saidLost();
+    expect(starts().lost, isNull);
+
+    final other = await scanOf(1);
+    world.scans.saving = Completer();
+    final photo = await cameras().take(), saves = other.save(title: '');
+    await pumpEventQueue();
+    await other.take(photo, seen: seen, frame: frame);
+    expect(scanning.lost, notKeptSaid);
+    world.scans.saving!.complete();
+    await saves;
+    expect(world.scans.found.single, hasLength(1));
+  });
+
+  test("a photo that failed: what the camera left of it goes, but no other's, and no room is told as that", () async {
+    final scan = await scanOf(0);
+    void leaves() {
+      for (final name in ['CAP12.jpg', 'CameraX3f2a.jpg', 'other.jpg']) {
+        File('${cameras.folder}/$name').writeAsBytesSync([1]);
+      }
+    }
+
+    leaves();
+    expect((await scan.noPhoto(PhoneFailed(photoSaid))).said, photoSaid);
+    expect([for (final it in Directory(cameras.folder).listSync()) it.uri.pathSegments.last], ['other.jpg']);
+    world.roomForPage = false;
+    expect((await scan.noPhoto(PhoneFailed(photoSaid))).said, noRoomForPhotoSaid);
+    world.roomForPage = true;
+
+    final photo = await cameras().take(), cuts = world.cutting = Completer();
+    final takes = scan.take(photo, seen: seen, frame: frame);
+    await pumpEventQueue();
+    await scan.noPhoto(PhoneFailed(photoSaid));
+    cuts.complete();
+    await takes;
+    expect(scan.pages, hasLength(1));
   });
 
   test('after the app ended nothing of the pages is left, and it says what became of them', () async {
     expect(scanning.lost, isNull);
     await scanOf(2);
     File('${cameras.folder}/CAP12.jpg').writeAsBytesSync([1]);
+    File('${cameras.folder}/CameraX0b51c2d4-77aa.jpg').writeAsBytesSync([1]);
     File('${cameras.folder}/other.jpg').writeAsBytesSync([1]);
     final next = starts();
     expect([next.lost, files()], [goneSaid, isEmpty]);
     expect([for (final it in Directory(cameras.folder).listSync()) it.uri.pathSegments.last], ['other.jpg']);
+    expect(starts().lost, goneSaid, reason: 'it ended again before anyone could read it');
     next.saidLost();
     expect(next.lost, isNull);
     expect(starts().lost, isNull);
+  });
+
+  test("and where it wasn't taken before that, they're gone, and nothing was being saved", () async {
+    final scan = await scanOf(2);
+    world.scans.comes.add('full');
+    await scan.save(title: '');
+    expect(
+      [files('/scan'), numbers(scan)],
+      [
+        isEmpty,
+        [1, 2],
+      ],
+    );
+    expect(starts().lost, goneSaid);
   });
 
   test('and where it ended as they were being saved, where to look', () async {

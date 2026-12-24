@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +8,7 @@ import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/phone/phone.dart';
 import 'package:sanguity_app/scanning.dart';
 import 'package:sanguity_app/screens/documents/document_page.dart';
+import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/screens/pages_screen.dart';
 import 'package:sanguity_app/screens/scan_screen.dart';
 
@@ -321,6 +323,110 @@ void main() {
     expect(numbers(tester), [9, 2]);
     await tester.addsPage();
     expect(numbers(tester), [9, 2]);
+  });
+
+  group("a reminder tapped while the iPhone's own page is open", () {
+    late Completer<List<Uint8List>?> up;
+    Future<void> tapped(WidgetTester tester) async {
+      up = Completer();
+      await openAdding(
+        tester,
+        as: () => world
+          ..scansItself = true
+          ..scanned.add(up),
+      );
+      await tester.scans();
+      reminderPhone
+        ..tap = (profile: 1)
+        ..tapped();
+      await tester.moves();
+      expect(find.byType(PagesScreen), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
+    }
+
+    testWidgets('waits, and the pages stay', (tester) async {
+      await tapped(tester);
+      up.complete([photoOf(1), photoOf(2)]);
+      await tester.pumpAndSettle();
+      expect(numbers(tester), [1, 2]);
+      expect(find.text('Throw these 2 pages away?'), findsOneWidget);
+      await tester.tapOn(find.text('Keep them'));
+      expect(numbers(tester), [1, 2]);
+      await tester.tapOn(find.text('Save'));
+      expect(world.scans.found.single, [1, 2]);
+    });
+
+    testWidgets('opens its page once that was left without any', (tester) async {
+      await tapped(tester);
+      up.complete(null);
+      await tester.pumpAndSettle();
+      expect(find.byType(PagesScreen), findsNothing);
+      expect(tester.widget<Frame>(find.byType(Frame)).place.tab, FrameTab.meds);
+      expect(find.byType(AlertDialog), findsNothing);
+    });
+
+    testWidgets('opens its page once that broke, and says so', (tester) async {
+      await tapped(tester);
+      up.completeError(PhoneFailed(noRoomForPhotoSaid));
+      await tester.pumpAndSettle();
+      expect(find.byType(PagesScreen), findsNothing);
+      expect(find.text(noRoomForPhotoSaid), findsOneWidget);
+    });
+  });
+
+  testWidgets("its person gone while the iPhone's own page is open: said once, and the pages go", (tester) async {
+    final up = Completer<List<Uint8List>?>();
+    await openAdding(
+      tester,
+      names: ['Ben', 'Ada'],
+      as: () => world
+        ..scansItself = true
+        ..scanned.add(up),
+    );
+    await tester.scans();
+    world.data!.ids = [2];
+    world.data!.names.removeAt(0);
+    world
+      ..openKey = null
+      ..tellAgain();
+    await tester.moves();
+    expect(find.text("The pages you scanned weren't saved"), findsOneWidget);
+    up.complete([photoOf(1)]);
+    await tester.moves();
+    await tester.tapOn(find.text('OK'));
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(kept(), isEmpty);
+  });
+
+  testWidgets('a photo still being made as the person leaves: it says that it was not kept', (tester) async {
+    await openAdding(tester);
+    await tester.scans();
+    world.cutting = Completer();
+    await tester.takes();
+    await tester.back();
+    expect(find.byType(PagesScreen), findsNothing);
+    world.cutting!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text(notKeptSaid), findsOneWidget);
+    expect(kept(), isEmpty);
+  });
+
+  testWidgets("a phone that's full says so where the camera's own photo fails, and the keyboard learns no title", (
+    tester,
+  ) async {
+    await openAdding(tester);
+    await tester.scans();
+    await tester.takes();
+    cameras.noPhoto = true;
+    world.roomForPage = false;
+    File('${cameras.folder}/CameraX1.jpg').writeAsBytesSync([1]);
+    await tester.takes();
+    expect(find.text(noRoomForPhotoSaid), findsOneWidget);
+    expect(File('${cameras.folder}/CameraX1.jpg').existsSync(), isFalse);
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    final title = tester.widget<TextField>(find.byType(TextField));
+    expect([title.enableIMEPersonalizedLearning, title.autofillHints], [false, null]);
   });
 
   testWidgets('for a screen reader the camera says what was taken, and a page says which one it is', (tester) async {

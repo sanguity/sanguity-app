@@ -192,6 +192,7 @@ class _SanguityAppState extends State<SanguityApp> {
       ..onZone = _changes.zoned
       ..begin();
     _reminders.addListener(_openTapped);
+    _scanning.addListener(_openTapped);
     widget.lock.addListener(_openTapped);
   }
 
@@ -259,6 +260,8 @@ class _SanguityAppState extends State<SanguityApp> {
     }
   }
 
+  bool _tapWaited = false; // for the phone's own scanner
+
   /// A reminder was tapped: once the records are open and unlocked, the Medications of whose dose it is, or Backups. The
   /// number counts only if these records have it.
   Future<void> _openTapped() async {
@@ -272,6 +275,13 @@ class _SanguityAppState extends State<SanguityApp> {
       case Home():
         if (widget.lock.state != LockState.open) return;
     }
+    if (_scanning.inScanner) {
+      _tapWaited = true; // it lies over the app, and what's on it is only there once it's closed
+      return;
+    }
+    // Its page is closed now, which would have said this
+    final failed = _tapWaited ? _scanning.scannerFailed : null;
+    _tapWaited = false;
     _reminders.dropTap();
     if (!_has(tap) || !await _pages.closeAll() || !mounted || !_has(tap)) return;
     if (tap.profile case final id?) {
@@ -280,6 +290,7 @@ class _SanguityAppState extends State<SanguityApp> {
     } else {
       _place.open(MorePage.backups);
     }
+    if (failed != null) unawaited(_say(failed));
     _sayDamaged();
   }
 
@@ -319,7 +330,9 @@ class _SanguityAppState extends State<SanguityApp> {
   }
 
   void _sayLost() {
-    final (what, how) = _scanning.hasPages
+    final scanned = _scanning.hasPages;
+    if (scanned) _scanning.saidNotSaved();
+    final (what, how) = scanned
         ? ("The pages you scanned weren't saved", 'Their page had to close. If you still need them, scan them again.')
         : (
             "What you typed wasn't saved",

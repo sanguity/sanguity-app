@@ -182,6 +182,7 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
                 "saveFile" -> files.save(call.argument("path")!!, call.argument("name")!!, result)
                 "pickFile" -> files.pick(call.argument("to")!!, result)
                 "cutPage" -> cutPage(call, result)
+                "hasRoomForPage" -> result.success(PagePhoto.hasRoom(cacheDir)) // where the camera leaves its photos
                 "openSettings" -> openSettings(result)
                 "openPage" -> openPage(call.argument("page")!!, result)
                 "pickToAdd" -> adding.pick(call.argument<Number>("most")!!.toLong(), result)

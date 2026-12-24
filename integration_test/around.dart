@@ -95,6 +95,8 @@ class CopyingPhone implements Phone {
   @override
   Future<void> cutPage(String photo, String to, {required Rect part}) => _real.cutPage(photo, to, part: part);
   @override
+  Future<bool> hasRoomForPage() => _real.hasRoomForPage();
+  @override
   Future<void> openSettings() => _real.openSettings();
   @override
   Future<Duration> sinceStart() => _real.sinceStart();

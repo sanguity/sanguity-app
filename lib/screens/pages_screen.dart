@@ -78,13 +78,14 @@ class _PagesScreenState extends State<PagesScreen> {
 
   void _changed() {
     if (!mounted) return;
-    OpenPages.holdsUnsaved(context, 'pages', _scan.pages.isNotEmpty, asks: _asks);
+    OpenPages.holdsUnsaved(context, 'pages', _scan.pages.isNotEmpty || _scan.inScanner, asks: _asks);
     setState(() {});
   }
 
-  /// Before the pages are thrown away. Not while they're being saved: it's a moment, and what came of it is to be seen.
+  /// Before the pages are thrown away. Not while they're being saved: it's a moment, and what came of it is to be seen. Nor under
+  /// the phone's own scanner, where nobody would see the question.
   Future<bool> _asks() async {
-    if (_scan.step == ScanStep.saving) return false;
+    if (_scan.step == ScanStep.saving || _scan.inScanner) return false;
     final many = _scan.pages.length;
     return await showDialog<bool>(
           context: context,
@@ -239,6 +240,8 @@ class _PagesScreenState extends State<PagesScreen> {
                       controller: _title,
                       textCapitalization: TextCapitalization.sentences,
                       maxLength: 200,
+                      autofillHints: null,
+                      enableIMEPersonalizedLearning: false, // it's of a person's records
                       decoration: const InputDecoration(labelText: 'Title', counterText: ''),
                     ),
                   ),

@@ -23,6 +23,9 @@ late Directory folder;
 late FakeCameras cameras;
 FakeAdding get adding => world.imports!;
 
+/// The phone's side of the reminders.
+late FakeReminderPhone reminderPhone;
+
 /// A new phone with these people's records, and [says] of the engine.
 Future<void> openAdding(
   WidgetTester tester, {
@@ -61,7 +64,7 @@ Future<void> openAgain(WidgetTester tester, {bool restarts = true}) async {
       folder: folder.path,
       cache: cameras.folder,
       newProcess: restarts,
-      reminders: FakeReminderPhone(),
+      reminders: reminderPhone = FakeReminderPhone(),
       camera: cameras.call,
     ),
   );

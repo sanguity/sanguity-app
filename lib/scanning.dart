@@ -1,7 +1,8 @@
 /// A paper on its way into a person's records, from the camera to the saved scan.
 ///
 ///   - The pages are plain files in the engine's temporary folder until they're saved or thrown away, and nowhere else: never in
-///     the phone's gallery. What a run of the app left of them goes as the next one starts, which says so.
+///     the phone's gallery. What a run of the app left of them goes as the next one starts, which says so, and goes on saying
+///     so at each start until somebody has read it.
 ///   - While pages are taken, turned and put in order each has a file of its own in one folder. To save them they're moved to
 ///     another, as the engine wants them: scan/0, 1, … and nothing else. It's told how many the person sees, and takes no
 ///     other number.
@@ -30,6 +31,22 @@ const goneSaid =
     'Sanguity closed before the pages you scanned were saved, so they are gone. If you still need them, scan them again.';
 const maybeSavedSaid =
     "Sanguity closed while it was saving a scan. Look under More, then Documents: if it isn't there, scan the paper again.";
+const notKeptSaid =
+    "What you just scanned wasn't kept, as the scan had closed or was being saved. If you still need it, scan it again.";
+
+/// Under these names it's kept on the phone what's still to be said.
+enum _Lost {
+  gone(goneSaid),
+  maybeSaved(maybeSavedSaid),
+  notKept(notKeptSaid);
+
+  const _Lost(this.said);
+  final String said;
+}
+
+String _overSaid(int over) =>
+    "A scan holds $mostPages pages. ${over == 1 ? "The last one wasn't" : "The last $over weren't"} added. "
+    'Save this one, then scan the rest.';
 const notMovedSaid = "Your phone couldn't get the pages ready, so nothing was saved. Try again.";
 
 /// One page, as it's seen now.
@@ -57,10 +74,14 @@ class Scan extends ChangeNotifier {
   ScanStep _step = ScanStep.pages;
   String? _said, _title, _document;
   bool _left = false, _over = false;
+  bool _inScanner = false, _isTold = false;
 
   List<ScannedPage> get pages => List.unmodifiable(_pages);
   ScanStep get step => _step;
   bool get isFull => _pages.length >= mostPages;
+
+  /// Whether the phone's own page for it is open: what's scanned there comes only once that closes.
+  bool get inScanner => _inScanner;
 
   /// Why the last thing didn't work.
   String? get said => _said;
@@ -73,6 +94,7 @@ class Scan extends ChangeNotifier {
   /// the place of page [at]. [PhoneFailed] when it can't be.
   Future<void> take(String photo, {required Size seen, required Rect frame, ScannedPage? at}) async {
     final to = _in._newFile();
+    _in._cutting.add(photo);
     try {
       final JpegLook look;
       try {
@@ -85,30 +107,67 @@ class Scan extends ChangeNotifier {
       _add([to], at);
     } catch (_) {
       _delete(to);
+      if (_over) return _notKept(); // its folder is gone, so it couldn't be made
       rethrow;
     } finally {
+      _in._cutting.remove(photo);
       _delete(File(photo));
     }
+  }
+
+  /// The camera couldn't take a photo, and said [why]: what to say of it, as a camera doesn't know that the phone is full. What
+  /// it wrote of the photo goes.
+  Future<PhoneFailed> noPhoto(PhoneFailed why) async {
+    final hasRoom = await _in._phone.hasRoomForPage();
+    _in._clearPhotos();
+    return hasRoom ? why : PhoneFailed(noRoomForPhotoSaid);
   }
 
   /// As [take], with the phone's own page for it, which can come back with several. Whether it came back with any.
   Future<bool> takeOwn({ScannedPage? at}) async {
     final folder = Directory(_in._newFile().path);
+    _scannerIs(open: true);
+    PhoneFailed? why;
     try {
+      // Before the first page: what's scanned there is on the phone only once it's closed, and if the app ends first, this is what
+      // the next start tells it by
+      folder.createSync(recursive: true);
       final many = await _in._phone.scanPages(folder.path);
       if (many == null || many == 0) return false;
       final files = [for (var n = 0; n < many; n++) File('${folder.path}/$n').renameSync(_in._newFile().path)];
       _add(files, at);
       return true;
     } on FileSystemException {
-      throw PhoneFailed(photoSaid);
+      why = PhoneFailed(photoSaid);
+    } on PhoneFailed catch (e) {
+      why = e;
     } finally {
       _delete(folder);
+      _scannerIs(open: false, why: why);
     }
+    if (!_over) throw why;
+    if (why is! CameraOff) _notKept();
+    return false;
+  }
+
+  void _scannerIs({required bool open, PhoneFailed? why}) {
+    _inScanner = open;
+    notifyListeners(); // first: whoever hears it from the other one may want to close this scan's page
+    _in
+      .._scannerFailed = why?.said
+      .._tell();
+  }
+
+  /// Something scanned has no scan to go to any more.
+  void _notKept() {
+    if (!_isTold) _in._lose(_Lost.notKept);
   }
 
   void _add(List<File> files, ScannedPage? at) {
-    if (_over || _step != ScanStep.pages) return files.forEach(_delete); // it was given up meanwhile
+    if (_over || _step != ScanStep.pages) {
+      files.forEach(_delete);
+      return _notKept();
+    }
     final List<ScannedPage> its;
     try {
       its = [for (final file in files) ScannedPage._(file, lookOf(file.readAsBytesSync()))];
@@ -118,12 +177,12 @@ class Scan extends ChangeNotifier {
     }
     final index = at == null ? -1 : _pages.indexOf(at);
     if (index >= 0) _delete(_pages.removeAt(index)._file);
-    _pages.insertAll(index < 0 ? _pages.length : index, its);
-    for (final page in _pages.skip(mostPages)) {
+    final room = mostPages - _pages.length;
+    _pages.insertAll(index < 0 ? _pages.length : index, its.take(room));
+    for (final page in its.skip(room)) {
       _delete(page._file);
     }
-    if (_pages.length > mostPages) _pages.length = mostPages;
-    _said = null;
+    _said = its.length > room ? _overSaid(its.length - room) : null;
     notifyListeners();
   }
 
@@ -170,6 +229,7 @@ class Scan extends ChangeNotifier {
     _step = ScanStep.saving;
     _said = null;
     notifyListeners();
+    var refused = false;
     await _in._givingUp; // or the engine would take these away for the ones before
     try {
       _layOut();
@@ -194,9 +254,11 @@ class Scan extends ChangeNotifier {
       } else {
         _said = failure.said;
         _step = ScanStep.pages;
+        refused = failure.refused || failure.status == 507; // the engine's no for a full phone
       }
     }
     if (_in._ended) return; // the screen is gone, and the next one's start says what became of them
+    if (refused) _takeBack();
     if (_step == ScanStep.saved) {
       _over = true;
       _pages.clear();
@@ -222,6 +284,16 @@ class Scan extends ChangeNotifier {
     }
   }
 
+  /// The engine didn't take them, so they aren't being saved any more, also for the next start.
+  void _takeBack() {
+    try {
+      for (final page in _pages) {
+        page._file = page._file.renameSync(_in._newFile().path);
+      }
+      _delete(_in._scan);
+    } catch (_) {} // each is still known, wherever it is
+  }
+
   /// The person left its page. What's being saved is saved, and else the pages are thrown away.
   void giveUp() {
     if (_over) return;
@@ -240,46 +312,91 @@ class Scan extends ChangeNotifier {
   }
 }
 
-/// The app's scans: one at a time.
-class Scanning {
+/// The app's scans: one at a time. It tells when there's something [lost] to say, and when the phone's own scanner opens or closes.
+class Scanning extends ChangeNotifier {
   /// [folder] is the app's own, and [cache] the one the phone may empty, where the camera leaves its photos.
-  Scanning(this._phone, this._changes, {required String folder, required this._cache}) : _tmp = '$folder/sanguity/tmp';
+  Scanning(this._phone, this._changes, {required String folder, required this._cache})
+    : _tmp = '$folder/sanguity/tmp',
+      _note = File('$folder/scan-lost');
   final Phone _phone;
   final Changes _changes;
   final String _tmp, _cache;
+  final File _note; // the name of what's still to be said
 
   late final _files = Directory('$_tmp/scanning'); // each page's own
   late final _scan = Directory('$_tmp/scan'); // the engine's (server/phone_add.py)
   int _made = 0;
   Scan? _now;
-  String? _lost;
+  _Lost? _lost;
+  String? _scannerFailed;
+  final _cutting = <String>{}; // the photos that pages are being made of
   Future<void> _givingUp = Future.value();
 
-  /// What became of the pages that the last run of the app left, for the person to read.
-  String? get lost => _lost;
+  /// What became of pages that the last run of the app left, or that came too late, for the person to read.
+  String? get lost => _lost?.said;
 
-  void saidLost() => _lost = null;
+  /// They've read it.
+  void saidLost() {
+    _lost = null;
+    _delete(_note);
+  }
+
+  void _lose(_Lost what) {
+    if (_ended) return;
+    _lost = what;
+    try {
+      _note.writeAsStringSync(what.name, flush: true);
+    } catch (_) {} // then it's only said in this run
+    notifyListeners();
+  }
+
+  void _tell() {
+    if (!_ended) notifyListeners();
+  }
 
   bool _ended = false;
 
-  void dispose() => _ended = true;
+  @override
+  void dispose() {
+    _ended = true;
+    super.dispose();
+  }
 
-  /// Whether there are pages that aren't saved.
-  bool get hasPages => _now?._pages.isNotEmpty ?? false;
+  /// Whether there are pages that aren't saved, or may be on the phone's own scanner.
+  bool get hasPages => (_now?._pages.isNotEmpty ?? false) || inScanner;
+
+  /// Whether the phone's own scanner is open over the app.
+  bool get inScanner => _now?._inScanner ?? false;
+
+  /// Why nothing came of it the last time.
+  String? get scannerFailed => _scannerFailed;
+
+  /// The person was told that the pages of this scan are lost: then so are those that still come.
+  void saidNotSaved() => _now?._isTold = true;
 
   /// Once, as the app starts, before the engine does.
   void begin() {
     if (_has(_scan)) {
-      _lost = maybeSavedSaid;
+      _lose(_Lost.maybeSaved);
     } else if (_has(_files)) {
-      _lost = goneSaid;
+      _lose(_Lost.gone);
+    } else {
+      try {
+        _lost = _Lost.values.asNameMap()[_note.readAsStringSync()];
+      } catch (_) {} // there's none
     }
     _clear();
+    _clearPhotos();
+  }
+
+  /// The camera's own files, by the names they have in its package (ImageCaptureProxyApi.java) and, until they're whole, in
+  /// AndroidX's library (FileUtil). One is left where the app ended as it was taken, or the phone was full.
+  void _clearPhotos() {
     try {
-      // The camera's own names for them (ImageCaptureProxyApi.java). One is left where the app ended as it was taken
       for (final it in Directory(_cache).listSync(followLinks: false)) {
         final name = it.uri.pathSegments.last;
-        if (it is File && name.startsWith('CAP') && name.endsWith('.jpg')) _delete(it);
+        final its = name.startsWith('CAP') && name.endsWith('.jpg') || name.startsWith('CameraX');
+        if (it is File && its && !_cutting.any((path) => path.endsWith('/$name'))) _delete(it);
       }
     } catch (_) {} // there's no such folder
   }

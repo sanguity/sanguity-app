@@ -100,6 +100,10 @@ abstract interface class Phone {
   /// seen, in a new file [to]. Whole or not at all, and the photo is gone whatever comes of it. [PhoneFailed] when it can't.
   Future<void> cutPage(String photo, String to, {required Rect part});
 
+  /// Whether there's room for another page: asked where the camera couldn't make a photo, as it doesn't say why. Yes where the
+  /// phone doesn't say.
+  Future<bool> hasRoomForPage();
+
   /// Opens the phone's settings where they're about this app.
   Future<void> openSettings();
 
@@ -356,6 +360,15 @@ class RealPhone implements Phone {
       if (why == 'camera') throw CameraOff();
       logBroke(what, e, stack);
       throw PhoneFailed(why == 'room' ? noRoomForPhotoSaid : said);
+    }
+  }
+
+  @override
+  Future<bool> hasRoomForPage() async {
+    try {
+      return await _channel.invokeMethod<bool>('hasRoomForPage') ?? true;
+    } catch (_) {
+      return true;
     }
   }
 

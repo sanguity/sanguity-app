@@ -99,7 +99,13 @@ class _ScanScreenState extends State<ScanScreen> {
     });
     String? said;
     try {
-      await _scan.take(await camera.take(), seen: seen, frame: frame, at: widget.again);
+      final String photo;
+      try {
+        photo = await camera.take();
+      } on PhoneFailed catch (e) {
+        throw await _scan.noPhoto(e);
+      }
+      await _scan.take(photo, seen: seen, frame: frame, at: widget.again);
     } on PhoneFailed catch (e) {
       said = e.said;
     }

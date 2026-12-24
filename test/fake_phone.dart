@@ -138,9 +138,13 @@ class FakePhone implements Phone {
   final scanned = <Object?>[];
   int scansAsked = 0;
 
+  /// Whether the folder for the pages was there as that page opened: if the app ends then, it's what tells of it.
+  bool? hadFolder;
+
   @override
   Future<int?> scanPages(String folder) async {
     scansAsked++;
+    hadFolder = Directory(folder).existsSync();
     final came = scanned.removeAt(0);
     if (came is Completer<List<Uint8List>?>) return _placed(await came.future, folder);
     if (came is PhoneFailed) throw came;
@@ -168,9 +172,18 @@ class FakePhone implements Phone {
   @override
   Future<void> cutPage(String photo, String to, {required Rect part}) async {
     cuts.add(part);
+    await cutting?.future;
+    if (!File(to).parent.existsSync()) throw PhoneFailed(photoSaid);
     if (cutFails case final failure?) throw failure;
     File(photo).copySync(to);
   }
+
+  /// While it's set, making a page takes that long.
+  Completer<void>? cutting;
+
+  bool roomForPage = true;
+  @override
+  Future<bool> hasRoomForPage() async => roomForPage;
 
   int settingsOpened = 0;
   bool settingsFail = false;

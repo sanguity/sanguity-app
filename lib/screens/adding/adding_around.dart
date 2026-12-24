@@ -81,6 +81,7 @@ class AddingAroundState extends State<AddingAround> {
   void initState() {
     super.initState();
     _intake.addListener(_soon);
+    widget.scanning.addListener(_soon);
     widget.pages.top.addListener(_soon);
     widget.pages.typed.addListener(_soon);
     _soon();
@@ -89,6 +90,7 @@ class AddingAroundState extends State<AddingAround> {
   @override
   void dispose() {
     _intake.removeListener(_soon);
+    widget.scanning.removeListener(_soon);
     widget.pages.top.removeListener(_soon);
     widget.pages.typed.removeListener(_soon);
     _later.dispose();

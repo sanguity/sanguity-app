@@ -438,6 +438,16 @@ void main() {
       await expectLater(phone.openSettings(), failsSaying(settingsSaid));
     });
 
+    test('whether there is room for another page: only a plain no is one', () async {
+      answers(() => false);
+      expect(await phone.hasRoomForPage(), isFalse);
+      expect(asked.single.method, 'hasRoomForPage');
+      answers(() => true);
+      expect(await phone.hasRoomForPage(), isTrue);
+      answers(broken);
+      expect(await phone.hasRoomForPage(), isTrue);
+    });
+
     test('hidden, and the settings opened', () async {
       answers(() => null);
       await phone.hideScan(hidden: true);

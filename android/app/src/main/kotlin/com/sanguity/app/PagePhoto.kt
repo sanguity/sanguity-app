@@ -22,6 +22,9 @@ class NoRoom : IOException()
 object PagePhoto {
     private const val ENOUGH = 20L shl 20 // for one more, and what the phone itself needs meanwhile
 
+    /** Whether there's enough of it in this [folder]. */
+    fun hasRoom(folder: File?) = (folder?.usableSpace ?: 0) >= ENOUGH
+
     /** [to] is there whole or not at all, and the [photo] is gone whatever comes of it. */
     fun cut(photo: File, to: File, part: InPhoto, side: Int, quality: Int) {
         val half = File(to.path + ".part")
@@ -34,7 +37,7 @@ object PagePhoto {
                 page.recycle()
             }
         } catch (e: IOException) {
-            throw if ((to.parentFile?.usableSpace ?: 0) < ENOUGH) NoRoom() else e
+            throw if (hasRoom(to.parentFile)) e else NoRoom()
         } finally {
             half.delete()
             photo.delete()
