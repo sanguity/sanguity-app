@@ -13,6 +13,7 @@ import '../../records.dart';
 import '../../shown.dart';
 import '../frame.dart';
 import '../page.dart';
+import '../records_around.dart';
 import 'card.dart';
 import 'correct.dart';
 import 'record_line.dart';
@@ -244,10 +245,12 @@ class _OneRecordPageState extends State<OneRecordPage> {
       ...linesOf(it.lines),
       if (it.docs.isNotEmpty)
         _group('Documents', [
-          for (final title in it.docs)
+          for (final doc in it.docs)
             ListTile(
               leading: LucideIcon(Lucide.fileText, color: Look.of(context).document),
-              title: Text(title),
+              title: Text(doc.title),
+              trailing: const LucideIcon(Lucide.arrowRight),
+              onTap: () => RecordsAround.of(context).openDocument(context, id: doc.id, title: doc.title),
             ),
         ]),
     ];

@@ -7,6 +7,7 @@ import 'package:sanguity_app/phone/phone.dart';
 
 import 'fake_backups.dart';
 import 'fake_channel.dart';
+import 'fake_documents.dart';
 import 'fake_labs.dart';
 import 'fake_meds.dart' hide answered;
 import 'fake_meds.dart' as meds_book show answered;
@@ -84,6 +85,12 @@ class World extends FakePhone with FakeBackups {
 
   /// The engine's Medications.
   FakeMeds? meds;
+
+  /// The engine's Documents.
+  FakeDocuments? documents;
+
+  /// How often the pages kept were to go.
+  int forgets = 0;
 
   int channels = 0;
   String? openKey; // while the engine is open, the first key it was opened with
@@ -175,6 +182,7 @@ class World extends FakePhone with FakeBackups {
     Map<String, Object?> head,
   ) async {
     final post = method == 'POST';
+    if (path == '/host/forget') return (200, {'forgets': ++forgets}); // at any time, beside whatever goes on
     await step('$path${post ? '' : '?'}');
     switch (path) {
       case '/host/open':
@@ -191,6 +199,9 @@ class World extends FakePhone with FakeBackups {
     if (openKey == null) return (500, {'detail': brokeSaid});
     const backup = '/api/phone/backup';
     if (path.startsWith(backup)) return answerBackup('$method ${path.substring(backup.length)}', asked);
+    if (documents case final documents? when documents.has(path, alone: records == null)) {
+      return documents.answer(head, asked);
+    }
     if (labs case final labs? when labs.has(path)) return labs.answer(head, asked);
     if (records case final records? when records.has(path)) return records.answer(head, asked);
     if (meds case final meds? when path.contains('/phone/') || path.endsWith('/news/seen')) {
@@ -304,6 +315,9 @@ class _WorldChannel extends FakeChannel {
     }
     final asked = body.isEmpty ? null : jsonDecode(utf8.decode(body));
     final (status, said) = await world._answer(this, head['method'] as String, head['path'] as String, asked, head);
-    if (!closed) answer(head['id'], status, said);
+    if (closed) return;
+    said is Uint8List
+        ? say({'id': head['id'], 'status': status, 'type': 'image/png'}, said)
+        : answer(head['id'], status, said);
   }
 }

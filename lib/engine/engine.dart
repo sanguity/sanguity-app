@@ -69,6 +69,8 @@ class EngineRefused implements Exception {
   final String said;
 }
 
+typedef _Asked = ({String path, Completer<Object?> answer, bool isPicture});
+
 class Engine {
   /// [phoneZone] asks the phone for its time zone, by its name; null when it doesn't say.
   Engine(this._channel, {Duration openWithin = const Duration(seconds: 60), this._phoneZone}) {
@@ -88,7 +90,7 @@ class Engine {
   Future<void>? _checking; // the phone is asked for it
   var _loaded = Completer<Loaded>();
   var _ready = Completer<void>();
-  final _waiting = <int, (String, Completer<Object?>)>{}; // the path and who waits, by the request's id
+  final _waiting = <int, _Asked>{}; // by the request's id
   late final Timer _tooSlow;
   late final StreamSubscription<Uint8List> _listening;
   int _lastId = 0;
@@ -156,6 +158,16 @@ class Engine {
   Future<Object?> get(String path, {Map<String, String> query = const {}}) =>
       _ask('GET', path, query: Uri(queryParameters: query).query);
 
+  /// As [get], for an answer that's a PNG: its bytes as they came, which nobody has looked at yet.
+  Future<Uint8List> picture(String path, {Map<String, String> query = const {}}) async =>
+      await _ask('GET', path, query: Uri(queryParameters: query).query, isPicture: true) as Uint8List;
+
+  /// Has the engine drop the pages of documents it keeps in memory: the app isn't open to the person any more. It's done
+  /// whether the engine is open or not.
+  Future<void> forget() async {
+    if (_loaded.isCompleted) await _send('POST', '/host/forget');
+  }
+
   /// As [get]. [once] marks what's to be done once, however often it's sent: another one each time, and the same one only
   /// for the very same request sent again.
   Future<Object?> post(String path, Object? json, {String? once}) async =>
@@ -178,9 +190,16 @@ class Engine {
     _channel.close();
   }
 
-  Future<Object?> _ask(String method, String path, {String query = '', List<int> body = const [], String? once}) async {
+  Future<Object?> _ask(
+    String method,
+    String path, {
+    String query = '',
+    List<int> body = const [],
+    String? once,
+    bool isPicture = false,
+  }) async {
     await ready;
-    return _send(method, path, query: query, body: body, once: once);
+    return _send(method, path, query: query, body: body, once: once, isPicture: isPicture);
   }
 
   Future<Object?> _send(
@@ -189,6 +208,7 @@ class Engine {
     String query = '',
     List<int> body = const [],
     String? once,
+    bool isPicture = false,
   }) async {
     while (_checking != null) {
       await _checking;
@@ -198,7 +218,7 @@ class Engine {
     final id = ++_lastId;
     final head = {'id': id, 'method': method, 'path': path, 'query': query, 'type': 'application/json', 'once': ?once};
     final asked = Completer<Object?>();
-    _waiting[id] = (path, asked);
+    _waiting[id] = (path: path, answer: asked, isPicture: isPicture);
     bool sent;
     try {
       sent = _channel.send(pack(head, body));
@@ -217,8 +237,8 @@ class Engine {
   void _fail(String said) {
     _tooSlow.cancel();
     _failed ??= said;
-    for (final (path, asked) in _waiting.values) {
-      asked.completeError(EngineFailed(path.startsWith('/host/') ? said : brokeSaid));
+    for (final (:path, :answer, isPicture: _) in _waiting.values) {
+      answer.completeError(EngineFailed(path.startsWith('/host/') ? said : brokeSaid));
     }
     _waiting.clear();
     if (!_loaded.isCompleted) _loaded.completeError(EngineFailed(said));
@@ -263,8 +283,11 @@ class Engine {
         final said = head['said'];
         _fail(said is String ? said : failedSaid);
       case {'id': final int id}:
-        final asked = _waiting.remove(id)?.$2;
-        if (asked != null) _answer(asked, head['status'], body);
+        final asked = _waiting.remove(id);
+        if (asked == null) return;
+        if (asked.isPicture && head['status'] == 200 && head['type'] == 'image/png') return asked.answer.complete(body);
+        // (what isn't a picture where one was asked for is no answer)
+        _answer(asked.answer, asked.isPicture && head['status'] == 200 ? 500 : head['status'], body);
     }
   }
 

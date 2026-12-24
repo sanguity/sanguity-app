@@ -4,15 +4,19 @@ import 'package:material_ui/material_ui.dart';
 
 import '../changes.dart';
 import '../corrections.dart';
+import '../documents.dart';
 import '../engine/engine.dart';
 import '../lock/lock.dart';
 import '../opening.dart' show Profile;
+import '../phone/phone.dart';
 import '../records.dart';
+import 'documents/document_page.dart';
+import 'documents/documents_page.dart';
 import 'frame.dart';
 import 'record_notes.dart';
 import 'timeline/record_page.dart';
 
-/// Around one person's tabs: any of them, and any page over them, opens a record by [of], and what was put right in one is
+/// Around one person's tabs: any of them, and any page over them, opens a record or a document by [of], and what was put right in one is
 /// said where it was opened from. With one [Corrections] for all of them, one thing at a time is put right, and sent once.
 class RecordsAround extends StatefulWidget {
   const RecordsAround({
@@ -22,6 +26,8 @@ class RecordsAround extends StatefulWidget {
     required this.place,
     required this.lock,
     required this.changes,
+    required this.phone,
+    required this.folder,
     required this.child,
   });
   final Engine engine;
@@ -29,6 +35,10 @@ class RecordsAround extends StatefulWidget {
   final Place place;
   final Lock lock;
   final Changes changes;
+  final Phone phone;
+
+  /// The app's own folder on the phone.
+  final String folder;
 
   /// The tabs.
   final Widget child;
@@ -42,6 +52,7 @@ class RecordsAround extends StatefulWidget {
 
 class RecordsAroundState extends State<RecordsAround> implements RecordsHere {
   late final Records records;
+  late final Documents documents;
   @override
   late final Corrections corrections;
   @override
@@ -52,6 +63,7 @@ class RecordsAroundState extends State<RecordsAround> implements RecordsHere {
   void initState() {
     super.initState();
     records = Records(widget.engine, widget.profile.id);
+    documents = Documents(widget.engine, widget.profile.id);
     corrections = Corrections(records, widget.changes.told);
     widget.place.addListener(_moved);
   }
@@ -83,6 +95,34 @@ class RecordsAroundState extends State<RecordsAround> implements RecordsHere {
         corrections: corrections,
         lock: widget.lock,
         changes: widget.changes,
+      ),
+    ),
+  );
+
+  /// All of the person's documents.
+  void openDocuments(BuildContext context) => unawaited(
+    RecordPage.push(
+      context,
+      profile: widget.profile,
+      page: (profile) =>
+          DocumentsPage(profile: profile, documents: documents, lock: widget.lock, changes: widget.changes),
+    ),
+  );
+
+  /// The page of one. Its [title] shows until the document is there.
+  void openDocument(BuildContext context, {required String id, required String title}) => unawaited(
+    RecordPage.push(
+      context,
+      profile: widget.profile,
+      page: (profile) => DocumentPage(
+        profile: profile,
+        id: id,
+        title: title,
+        documents: documents,
+        lock: widget.lock,
+        changes: widget.changes,
+        phone: widget.phone,
+        folder: widget.folder,
       ),
     ),
   );

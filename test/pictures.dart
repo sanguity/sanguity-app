@@ -1,5 +1,5 @@
 /// Pictures of the app's screens, for people to look at; nothing is compared. In the folder given:
-/// `PICTURES=/some/folder flutter test test/pictures.dart`
+/// `PICTURES=/some/folder flutter test test/pictures.dart`, with ONLY=labs for some of them
 library;
 
 import 'dart:async';
@@ -18,6 +18,7 @@ import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/screens/records_around.dart';
 import 'package:sanguity_app/screens/timeline/timeline_screen.dart';
 
+import 'documents_pictures.dart';
 import 'fake_asker.dart';
 import 'fake_meds.dart' hide answered, recorded;
 import 'fake_meds.dart' as meds_book show answered;
@@ -304,6 +305,7 @@ void main() {
       await tester.pumpAndSettle();
     },
     ...labsPictures,
+    ...documentsPictures,
     'more': (tester) async {
       await open(tester, names: ['Ada', 'Ben']);
       await tap(tester, 'More');
@@ -367,7 +369,8 @@ void main() {
     },
   };
 
-  for (final MapEntry(key: name, value: show) in screens.entries) {
+  final only = Platform.environment['ONLY'] ?? ''; // those whose name begins so
+  for (final MapEntry(key: name, value: show) in screens.entries.where((it) => it.key.startsWith(only))) {
     for (final (size, text) in [
       (const Size(390, 844), 1.0),
       (const Size(360, 640), 1.0),

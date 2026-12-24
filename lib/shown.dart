@@ -175,3 +175,20 @@ abstract class ShownPages<T> extends Shown<T> {
     put(longer ?? from, null);
   }
 }
+
+/// A list with a search: of one [kind] or of all, and with [words] in it.
+abstract class ShownSearch<T, K extends Object> extends ShownPages<T> {
+  ShownSearch(super.lock);
+
+  K? get kind => _kind;
+  K? _kind;
+  String get words => _words;
+  String _words = '';
+
+  /// Another list than before. Without [asks] there's none for now.
+  Future<void> look({K? kind, String words = '', bool asks = true}) async {
+    _kind = kind;
+    _words = words;
+    asks ? await anew() : clear();
+  }
+}

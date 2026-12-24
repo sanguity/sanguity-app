@@ -63,6 +63,25 @@ class OneAtATime(InProcess):
         self.assertEqual(self.answers(2), ({0: no, 1: (200, {})}, [READY]))
         self.assertEqual(engine.app.starts, 1)
 
+    def test_the_pages_kept_go_at_once_whatever_else_goes_on(self):   # at the lock
+        engine = Engine(before_start=self.slow())
+        host = self.loaded(engine)
+        self.opens(host, 0)
+        self.begins()
+        self.ask(host, 1, path="/host/forget")
+        self.assertEqual(self.answers(1), ({1: (200, {})}, []))
+        self.assertEqual(engine.forgot, 1)
+        self.going.set()
+        self.assertEqual(self.answers(1)[0], {0: (200, {})})
+
+    def test_pages_that_cannot_go_are_no_yes(self):
+        def forget():
+            raise OSError(WORDS)
+        host = self.loaded(Engine(forget=forget))
+        self.ask(host, 1, path="/host/forget")
+        self.assertEqual(self.answers(1)[0], {1: (500, {"detail": BROKE_SAID})})
+        self.assertEqual(self.err.getvalue(), "A request failed: OSError\n")
+
     def test_a_restore_while_it_opens_is_refused(self):
         engine = Engine(before_start=self.slow())
         host = self.loaded(engine)
@@ -471,6 +490,31 @@ class Opening(unittest.TestCase):
         phone = self.loaded(home, records=True)
         self.assertEqual(phone.open(*keys), (200, {}))
         self.assertEqual([d["id"] for d in phone.ask("GET", meds)[1]["any_time"][0]["logged"]], [first[1]["logged_id"]])
+
+    def test_a_lock_forgets_the_pages_kept(self):
+        home = self.folder()
+        phone = self.loaded(home, """
+import threading, time, sys
+def later():   # one page kept, and then whether it still is
+    while not hasattr(sys.modules.get("server.phone_documents"), "forget"):
+        time.sleep(0.01)
+    kept = sys.modules["server.phone_documents"]._pictures
+    kept["one"] = b"a page"
+    print("KEPT", file=sys.stderr, flush=True)
+    while kept:
+        time.sleep(0.01)
+    print("GONE", file=sys.stderr, flush=True)
+threading.Thread(target=later, daemon=True).start()
+""")
+        self.assertEqual(self.said_by(phone, "KEPT"), "KEPT\n")
+        self.assertEqual(phone.ask("POST", "/host/forget"), (200, {}))   # not open yet: nothing to refuse
+        self.assertEqual(self.said_by(phone, "GONE"), "KEPT\nGONE\n")
+
+    def said_by(self, phone, last):
+        end = time.monotonic() + WAIT
+        while last not in "".join(phone.err) and time.monotonic() < end:
+            time.sleep(0.01)
+        return "".join(phone.err)
 
     def test_the_next_start_needs_the_same_key(self):   # stopped as a phone does: killed
         home = self.folder()

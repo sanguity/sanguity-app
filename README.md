@@ -42,6 +42,11 @@ The Overview (`lib/overview.dart`, `lib/screens/overview_screen.dart`) is what a
 what's on it, in which order and in which words. A dose ticked there is the same as one ticked on Medications, as both tabs
 share one `lib/doses.dart` (`lib/screens/doses_around.dart`).
 
+Documents (`lib/documents.dart`, `lib/screens/documents/`) are under More. The app never opens a person's file: the engine
+has each page drawn elsewhere, and what comes is looked at before it's decoded (`lib/page_picture.dart`). Only the pages near
+the screen are kept, and none at the lock. `lib/document_copy.dart` saves a copy of a file, and says at its top when the app's
+own goes. The tests go by `testdata/documents.json`, which `scripts/make_document_answers.py` makes.
+
 It opens with the phone's own lock, and locks again after it was away for a while (`lib/lock/`).
 
 So three things guard the records:
@@ -61,7 +66,8 @@ all of that, that the reader of files is walled off, and that the licence of eve
 
 More, About Sanguity has the versions, the license, the licenses of the parts, and the way to report a problem: the
 phone's browser opens one page, which only the phone's own code names, and the app sends nothing. With an engine that has
-no release's tag the app says "Test build" there. It shows the privacy policy too, once there's an `assets/privacy-policy.md`; `scripts/check_privacy_policy.sh` fails without one, for a release.
+no release's tag the app says "Test build" there. It shows the privacy policy too, once there's an
+`assets/privacy-policy.md`; `scripts/check_privacy_policy.sh` fails without one, for a release.
 
 Apple asks each app for a list of what it collects, and why it uses a few things that could tell phones apart, such as the
 age of a file or the free space. Nothing is collected; the reasons are in `ios/Runner/PrivacyInfo.xcprivacy`, and in

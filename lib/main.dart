@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:path_provider/path_provider.dart';
 import 'package:serious_python/bridge.dart';
 
@@ -133,10 +133,21 @@ class _SanguityAppState extends State<SanguityApp> {
     if (widget.newProcess) _deleteCopy();
     _adding.begin();
     _opening.addListener(_closePages);
+    widget.lock.addListener(_locks);
     _changes = Changes(widget.now); // after the opening: as the app comes back, that hands the time zone over first
     _opening
       ..onZone = _changes.zoned
       ..begin();
+  }
+
+  bool _wasOpen = false; // the lock
+
+  /// Once it isn't open the engine drops the pages of documents it keeps in memory; the screens do so with their own.
+  void _locks() {
+    final isOpen = widget.lock.state == LockState.open;
+    // (an engine that failed keeps none)
+    if (_wasOpen && !isOpen) unawaited(_opening.engine?.forget().catchError((_) {}));
+    _wasOpen = isOpen;
   }
 
   List<Profile> _people = const []; // as last told
@@ -173,6 +184,7 @@ class _SanguityAppState extends State<SanguityApp> {
 
   @override
   void dispose() {
+    widget.lock.removeListener(_locks);
     _adding.dispose();
     _opening.dispose();
     _changes.dispose();
@@ -233,6 +245,8 @@ class _SanguityAppState extends State<SanguityApp> {
           place: _place,
           lock: widget.lock,
           changes: _changes,
+          phone: widget.phone,
+          folder: widget.folder,
           child: DosesAround(
             engine: _opening.engine!,
             profile: profile,

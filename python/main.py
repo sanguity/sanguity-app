@@ -86,7 +86,7 @@ def load(home, engine):
     if engine not in sys.path:
         sys.path.insert(0, engine)
     try:
-        from server import crypto, main, phone, phone_backup
+        from server import crypto, main, phone, phone_backup, phone_documents
         say_versions()
     except Exception:
         unpack_again()
@@ -99,7 +99,7 @@ def load(home, engine):
     return types.SimpleNamespace(
         app=main.app, holds_records=phone.holds_records, folder_holds=phone.folder_holds,
         restored_waiting=phone_backup.restored_waiting, before_start=phone_backup.before_start, restore=restore,
-        opened_with=lambda key: crypto.keyring.load()[0] == key)
+        opened_with=lambda key: crypto.keyring.load()[0] == key, forget=phone_documents.forget)
 
 
 def commit(engine):

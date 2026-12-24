@@ -175,6 +175,10 @@ echo "== The Overview, and a dose ticked there"
 xcrun simctl uninstall "$phone" $app
 xcrun simctl keychain "$phone" reset
 in_the_app overview_test
+echo "== A document found and opened, and a copy of it saved"
+xcrun simctl uninstall "$phone" $app
+xcrun simctl keychain "$phone" reset
+in_the_app documents_test
 echo "== A dose logged, and the app stopped and opened again"
 stopped_and_again medications_test
 
@@ -331,10 +335,10 @@ xcrun simctl terminate "$phone" $app
 
 echo "== The password and the names, in what's kept of this run"
 # The phone's log, and what flutter said during each test, where the app's own prints go meanwhile
-for said in "$log" $out/{labs_test,overview_test,first_opening_test,{timeline,medications}_test{,-again},backup_make_test,backup_restore_test,backup_restore_test-records-there}.txt; do
+for said in "$log" $out/{labs_test,overview_test,documents_test,first_opening_test,{timeline,medications}_test{,-again},backup_make_test,backup_restore_test,backup_restore_test-records-there}.txt; do
   grep -q 'sanguity: ready' "$said" || fail "$said doesn't have the app's own lines, so looking in it shows nothing"
 done
-drop "$secret|zoë|ada test|avery|quorvane|fictionamide|hemoglobin|metformin|lisinopril|quorvelin" \
+drop "$secret|zoë|ada test|avery|quorvane|fictionamide|hemoglobin|metformin|lisinopril|iron tablets|quorvelin" \
   || fail "the password, a name, a search or a file's name was logged, or it can't be told"
 
 for said in "$log" $out/*_test*.txt; do

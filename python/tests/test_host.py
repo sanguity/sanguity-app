@@ -72,6 +72,9 @@ class Engine:
         self.restores += 1
         return [OTHER], False
 
+    def forget(self):
+        self.forgot = getattr(self, "forgot", 0) + 1
+
 
 class InProcess(unittest.TestCase):
     def host(self, load, port=1):

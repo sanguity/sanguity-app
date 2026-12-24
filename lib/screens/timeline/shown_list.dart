@@ -3,14 +3,9 @@ import '../../records.dart';
 import '../../shown.dart';
 
 /// The Timeline's list, page by page, of [kind] and with [words] in it.
-class ShownList extends ShownPages<Listed> {
+class ShownList extends ShownSearch<Listed, Kind> {
   ShownList(super.lock, this._records);
   final Records _records;
-
-  Kind? get kind => _kind;
-  Kind? _kind;
-  String get words => _words;
-  String _words = '';
 
   @override
   Future<Listed> first() => _records.list(kind: kind, words: words);
@@ -28,12 +23,5 @@ class ShownList extends ShownPages<Listed> {
   void put(Listed? now, Failure? broken) {
     if (now != null) _kinds = now.kinds;
     super.put(now, broken);
-  }
-
-  /// Another list than before. Without [asks] there's none for now.
-  Future<void> look({Kind? kind, String words = '', bool asks = true}) async {
-    _kind = kind;
-    _words = words;
-    asks ? await anew() : clear();
   }
 }
