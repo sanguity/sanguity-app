@@ -100,12 +100,19 @@ void main() {
     final dose = ((day['today']! as List<Object?>).first! as Map)['id'];
 
     var longest = Duration.zero, doses = 0;
-    Future<void> logDose() async {
-      final waited = Stopwatch()..start();
-      final logged = await ask(engine.post('/api/profiles/$ada/phone/doses', {'dose': dose, 'state': 'skipped'}));
+    Future<T> timed<T>(Future<T> write) async {
+      final waited = Stopwatch()..start(), answer = await write;
       if (waited.elapsed > longest) longest = waited.elapsed;
+      return answer;
+    }
+
+    /// Logged and undone: both are written, so either may have to wait.
+    Future<void> logDose() async {
+      final logged = await timed(
+        ask(engine.post('/api/profiles/$ada/phone/doses', {'dose': dose, 'state': 'skipped'})),
+      );
+      await timed(engine.delete('/api/profiles/$ada/phone/doses/${logged['logged_id']}'));
       doses++;
-      await engine.delete('/api/profiles/$ada/phone/doses/${logged['logged_id']}');
     }
 
     /// Doses logged one after the other for as long as [work] takes.
@@ -125,7 +132,7 @@ void main() {
     }
 
     String held() {
-      final said = '$doses doses logged meanwhile, the slowest in ${longest.inMilliseconds / 1000} s';
+      final said = '$doses doses logged and undone meanwhile, the longest wait ${longest.inMilliseconds / 1000} s';
       longest = Duration.zero;
       doses = 0;
       return said;
