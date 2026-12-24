@@ -111,7 +111,7 @@ extension OnThePhone on WidgetTester {
   }
 
   /// Taps it once it takes a tap and has stayed in its place for a second: a page that scrolls by itself, as it does when the
-  /// keyboard comes, takes none.
+  /// keyboard comes to a field just typed in, takes none, and may put it off the screen again.
   Future<void> tapOn(String text) => tapOnIt(find.text(text));
 
   Future<void> tapOnIt(Finder it) async {
@@ -121,10 +121,12 @@ extension OnThePhone on WidgetTester {
     Offset? was;
     for (var still = 0; still < 10;) {
       if (waited.elapsed.inSeconds >= 60) {
-        fail('${it.describeMatch(Plurality.one)}: it takes no tap, or never stays in its place');
+        final at = it.evaluate().isEmpty ? 'gone' : 'at ${getRect(it)}';
+        fail('${it.describeMatch(Plurality.one)}, $at: it takes no tap, or never stays in its place');
       }
       await pump(const Duration(milliseconds: 100));
       final at = it.hitTestable().evaluate().isEmpty ? null : getCenter(it);
+      if (at == null && it.evaluate().isNotEmpty) await ensureVisible(it);
       still = at != null && at == was ? still + 1 : 0;
       was = at;
     }

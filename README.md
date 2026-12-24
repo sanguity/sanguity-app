@@ -22,6 +22,9 @@ if they add one. It says at its top when a backup counts as saved, and how long 
 `lib/look.dart` has the look: every colour, size of text and corner. `lib/screens/frame.dart` is what's around the records:
 whose they are, and the five tabs. `uv run scripts/make_look.py` makes the icons, the launcher's too, from `assets/icons/`.
 
+`lib/meds.dart` asks the engine for what the Medications tab shows (`lib/screens/meds/`): the app works out nothing about the
+records itself, and every sentence is the engine's. `lib/doses.dart` logs a dose, and says at its top how a tap is one dose.
+
 It opens with the phone's own lock, and locks again after it was away for a while (`lib/lock/`).
 
 So three things guard the records:
