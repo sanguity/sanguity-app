@@ -160,52 +160,70 @@ def stops():
     b.review("review", jid)
 
 
+def says(review, answers):
+    """Answers to it ({question: what the option says}, or a list of those), as the engine takes them: an option is found by its
+    words, or the start of them, as its value is the engine's own affair."""
+    options = {a["id"]: a["options"] for a in review["asks"]}
+
+    def value(ask, said):
+        found = [o["value"] for o in options[ask] if o["said"].startswith(said)]
+        if len(found) != 1:
+            raise ValueError(f"{len(found)} options of {ask} say {said}: {[o['said'] for o in options[ask]]}")
+        return found[0]
+    return {ask: [value(ask, x) for x in said] if isinstance(said, list) else value(ask, said) for ask, said in answers.items()}
+
+
+APART = "Keep them as their own chart"
+
+
 def asks():
     """What has to be asked: each answered, changed, taken back and refused, and what then comes of the file."""
     b = Book("unit")
     b.add(None, *b.read(None, {"a.csv": made.Asks.TWO}))
     jid, r = b.read("review", {"b.csv": made.Asks.OTHER})
-    b.answer("apart", jid, {"unit:0": "apart"})
+    apart = says(r, {"unit:0": APART})
+    b.answer("apart", jid, apart)
     b.answer("back", jid, {"unit:0": None})
     b.answer("refused", jid, {"unit:0": "nothing of the sort"})
     b.ask("open", "POST", f"jobs/{jid}/add", {"mark": b.review(None, jid)["mark"]})
-    b.add("apart", jid, b.answer(None, jid, {"unit:0": "apart"}))
-    b.answer("late", jid, {"unit:0": "apart"})
+    b.add("apart", jid, b.answer(None, jid, apart))
+    b.answer("late", jid, apart)
 
     b = Book("columns")
     odd = made.Asks.ODD
     jid, r = b.read("review", {"odd.csv": odd})
-    b.answer("one", jid, {"column:0:date": "0"})
-    b.answer("twice", jid, {"column:0:test": "1", "column:0:value": "1", "column:0:unit": "none"})
-    b.add(None, jid, b.answer("answered", jid, {"column:0:value": "2"}))
+    b.answer("one", jid, says(r, {"column:0:date": "“When”"}))
+    b.answer("twice", jid, says(r, {"column:0:test": "“What”", "column:0:value": "“What”", "column:0:unit": "None of them"}))
+    b.add(None, jid, b.answer("answered", jid, says(r, {"column:0:value": "“How much”"})))
     r = b.review("read", jid)
     b.add(None, jid, r)
     jid, r = b.read("next", {"odd.csv": odd.replace("2025", "2026")})   # read with the columns picked for the one before
-    r = b.answer("again", jid, {"columns": "yes"})
+    r = b.answer("again", jid, says(r, {"columns": "Yes"}))
     b.add("again", jid, r)
 
     b = Book("payments")
     with open(os.path.join(made.FIXTURES, "payments-choose", "actual-budget.csv"), "rb") as f:
         jid, r = b.read("review", {"actual.csv": f.read()})
-    care = {a["id"]: [o["value"] for o in a["options"] if "Medical" in o["said"]] if a["many"] else "no" for a in r["asks"]}
-    b.add("answered", jid, b.answer("answered", jid, care))
-    b.answer("every", jid, {"flag:0": "yes"})
-    b.answer("every.back", jid, {"flag:0": None})
-    b.answer("sign", jid, {"sign:0": "positive"})
-    b.answer("both", jid, {"flag:0": "yes"})   # each has the file read again: not at once
+    care = {a["id"]: [o["said"] for o in a["options"] if "Medical" in o["said"]] if a["many"] else "No" for a in r["asks"]}
+    b.add("answered", jid, b.answer("answered", jid, says(r, care)))
+    every = says(r, {"flag:0": "Yes"})
+    b.answer("every", jid, every)
+    r = b.answer("every.back", jid, {"flag:0": None})
+    b.answer("sign", jid, says(r, {"sign:0": "Those without one"}))
+    b.answer("both", jid, every)   # each has the file read again: not at once
 
     b.read("none", {"a.qif": "!Type:Bank\nD13/04/2026\nT20.00\nPSome Shop\n^\n"})   # only money that came in: nothing to choose
 
     b = Book("name")
     b.add(None, *b.read(None, {"a.csv": made.HEAD + "2025-03-14,Quixotin Level,12,ng/mL,\n"}))
     jid, r = b.read("review", {"b.csv": made.HEAD + "2025-04-14,Quixotin,13,ng/mL,\n"})
-    b.answer("own", jid, {"name:0": "own"})
+    b.answer("own", jid, says(r, {"name:0": "Keep it"}))
 
     b = Book("many")
     tests = [f"Quix{chr(97 + i // 26)}{chr(97 + i % 26)}" for i in range(50)]
     b.add(None, *b.read(None, {"a.csv": made.HEAD + "".join(f"2025-03-14,{t},12,ng/mL,\n" for t in tests)}))
     jid, r = b.read("review", {"b.csv": made.HEAD + "".join(f"2025-04-14,{t},3,mmol/L,\n" for t in tests)})
-    b.answer("one", jid, {r["asks"][1]["id"]: "apart"})
+    b.answer("one", jid, says(r, {r["asks"][1]["id"]: APART}))
 
 
 def everything():

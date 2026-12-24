@@ -19,6 +19,12 @@ const apart = 'Keep them as their own chart, “Quixotin (mmol/L)”';
 const own = 'Keep it as a test of its own';
 const goOn = 'Pick an answer to go on';
 
+/// What stands for the option that says [said]: the engine's own affair, so it's never written here.
+String valueOf(String review, String ask, String said) {
+  final its = (answered(review)['asks'] as List).cast<Map>().singleWhere((it) => it['id'] == ask);
+  return (its['options'] as List).cast<Map>().singleWhere((it) => it['said'] == said)['value'] as String;
+}
+
 void main() {
   Finder card(String asks) => find.ancestor(of: find.text(asks), matching: find.byType(AskCard));
   Finder option(String asks, String said) => find.descendant(of: card(asks), matching: find.text(said));
@@ -64,16 +70,15 @@ void main() {
   }
 
   /// The name's question, with one more to pick from.
-  (int, Object?) more({String picked = '0'}) => but('name.review', {
+  (int, Object?) more({String picked = '“Quixotin Level”'}) => but('name.review', {
     'mark': 'one more, $picked',
     'asks': [
       {
         ...((answered('name.review')['asks'] as List).single as Map).cast<String, Object?>(),
-        'picked': picked,
+        'picked': valueOf('name.review', 'name:0', picked),
         'options': [
-          {'value': '7', 'said': '“Quixotin Serum”', 'own': false},
-          {'value': '0', 'said': '“Quixotin Level”', 'own': false},
-          {'value': 'own', 'said': own, 'own': true},
+          {'value': 'serum', 'said': '“Quixotin Serum”', 'own': false},
+          ...((answered('name.review')['asks'] as List).single as Map)['options'] as List,
         ],
       },
     ],
@@ -88,7 +93,7 @@ void main() {
       adding.says[post] = 'unit.apart';
       await picks(tester, find.text(apart));
       expect(given(), [
-        {'unit:0': 'apart'},
+        {'unit:0': valueOf('unit.review', 'unit:0', apart)},
       ]);
       expect(find.text('Quixotin (mmol/L)'), findsOneWidget); // what it's saved as then
       expect(find.text(changedSaid), findsNothing);
@@ -160,8 +165,8 @@ void main() {
       late.complete();
       await tester.moves();
       expect(given(), [
-        {'column:0:date': '0'},
-        {'column:0:date': '3'},
+        {'column:0:date': valueOf('columns.review', 'column:0:date', when)},
+        {'column:0:date': valueOf('columns.review', 'column:0:date', of)},
       ]);
       expect([for (final said in [when, what, of]) isPicked(tester, option(day, said))], [false, false, true]);
     });
@@ -174,8 +179,8 @@ void main() {
       late.complete();
       await tester.moves();
       expect(given(), [
-        {'column:0:test': '1'},
-        {'column:0:date': '0'},
+        {'column:0:test': valueOf('columns.review', 'column:0:test', what)},
+        {'column:0:date': valueOf('columns.review', 'column:0:date', when)},
       ]);
       expect([isPicked(tester, option(name, what)), isPicked(tester, option(day, when))], [true, true]);
     });
@@ -194,7 +199,7 @@ void main() {
       await tester.later();
       adding.says['POST jobs/1/add'] = 'name.own';
       await tester.pushes('Add 1 record');
-      expect((adding.all('POST jobs/1/add').single.body as Map)['mark'], 'mark of {"name:0":"own"}');
+      expect((adding.all('POST jobs/1/add').single.body as Map)['mark'], 'mark of {"name:0":"${valueOf('name.review', 'name:0', own)}"}');
     });
   });
 
@@ -269,7 +274,7 @@ void main() {
       await unlocks(tester);
       await tester.later();
       final late = adding.holds[post] = Completer();
-      adding.says[post] = more(picked: 'own');
+      adding.says[post] = more(picked: own);
       await picks(tester, find.text(own));
       expect(find.text(changedSaid), findsOneWidget);
       late.complete();
@@ -397,13 +402,13 @@ void main() {
       late.complete();
       await tester.moves();
       expect(given(), [
-        {'column:0:date': '0'},
+        {'column:0:date': valueOf('columns.review', 'column:0:date', when)},
       ]);
       expect(find.textContaining('“When”'), findsNothing);
       asker.answer = Asked.yes;
       await tester.tap(find.text('Unlock'));
       await tester.moves();
-      expect(given().last, {'column:0:test': '1'});
+      expect(given().last, {'column:0:test': valueOf('columns.review', 'column:0:test', what)});
       expect([isPicked(tester, option(day, when)), isPicked(tester, option(name, what))], [true, true]);
       expect(find.text(changedSaid), findsNothing);
     });
@@ -463,7 +468,7 @@ void main() {
       final late = adding.holds[post] = Completer();
       await picks(tester, find.text(own));
       await locks(tester);
-      adding.says['GET jobs/1/review'] = more(picked: 'own');
+      adding.says['GET jobs/1/review'] = more(picked: own);
       late.complete();
       await tester.moves();
       await unlocks(tester);
@@ -618,7 +623,7 @@ void main() {
         'id': id,
         'said': 'The question $id',
         'must': must,
-        'picked': must ? null : 'own',
+        'picked': must ? null : valueOf('name.review', 'name:0', own),
       };
       await opens(
         tester,
@@ -647,11 +652,14 @@ void main() {
       await picks(tester, option(which, '“Pharmacy” (1)'));
       await picks(tester, option(which, '“Medical” (2)'));
       await picks(tester, option(which, '“Pharmacy” (1)'));
+      final [medical, pharmacy] = [
+        for (final said in ['“Medical” (2)', '“Pharmacy” (1)']) valueOf('payments.review', 'pay:0', said),
+      ];
       expect(given(), [
         for (final value in [
-          ['0'],
-          ['0', '4'],
-          ['4'],
+          [medical],
+          [medical, pharmacy],
+          [pharmacy],
           null,
         ])
           {'pay:0': value},
