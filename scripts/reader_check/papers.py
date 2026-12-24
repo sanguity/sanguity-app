@@ -6,6 +6,7 @@ raise ValueError as phone_host/eyes.py's do, and the folder of the papers. Pytho
 import hashlib, struct, zlib
 
 WIDTH, HEIGHT = 1240, 1754   # the page's
+FINDS_ITS_WAY = False   # whether words that stand on their head are read too: an iPhone does (iphone_check.py), Tesseract doesn't
 
 
 def load(folder, name):
@@ -46,6 +47,12 @@ def whole(picture_of, data, name, page=0, width=1080):
     return picture_of(data, 0, len(data), name, page, width)
 
 
+def in_order(said):
+    """Whether the page was read from its top to its bottom."""
+    places = [said.find(w) for w in ("Laboratory", "Hemoglobin", "appointment")]
+    return -1 not in places and places == sorted(places)
+
+
 def page_words(words, folder):
     for name, kind, sides, turn in (("page.jpg", "jpg", (WIDTH, HEIGHT), 0), ("page.png", "png", (WIDTH, HEIGHT), 0),
                                     ("lying.jpg", "jpg", (HEIGHT, WIDTH), 90), ("held.jpg", "jpg", (HEIGHT, WIDTH), 90),
@@ -53,11 +60,14 @@ def page_words(words, folder):
         data = load(folder, name)
         said = words(kind=kind, data=zlib.decompress(data) if kind == "gray" else data, width=sides[0], height=sides[1], turn=turn)
         has(said, "Hemoglobin", "11.4")
+        assert in_order(said), f"{name} isn't read from top to bottom: {said[:600]!r}"
     said = words(kind="jpg", data=load(folder, "lying.jpg"), width=HEIGHT, height=WIDTH, turn=270)
-    assert "Hemoglobin" not in said, "turned the wrong way it's read all the same, so its turn says nothing"
+    note = "turned the wrong way it's " + ("not read" if "Hemoglobin" not in said else "read in the SAME order" if in_order(said) else "read in another order")
+    assert FINDS_ITS_WAY or "Hemoglobin" not in said, note + ", so its turn says nothing"
     data = blank(600, 800)
     said = words(kind="png", data=data, width=600, height=800, turn=0)
     assert said == "", f"on an empty sheet it read {said!r}"
+    return note
 
 
 def pages(words, picture_of, folder):

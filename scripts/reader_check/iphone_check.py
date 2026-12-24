@@ -16,6 +16,8 @@ def look():
     from phone_host import eyes
     sys.path.append(HERE)
     import papers
+    papers.FINDS_ITS_WAY = True
+    lines.append(f"before the first of them the app had {memory()} MB at most")
 
     def words(**picture):
         return eyes.words(types.SimpleNamespace(**picture))
@@ -29,8 +31,8 @@ def look():
     for name, check in papers.CHECKS:
         at = time.monotonic()
         try:
-            check(words, picture_of, os.path.join(os.environ["REPOSITORY"], "testdata", "papers"))
-            lines.append(f"{name}: {time.monotonic() - at:.1f} s, the app had {memory()} MB at most until then")
+            note = check(words, picture_of, os.path.join(os.environ["REPOSITORY"], "testdata", "papers"))
+            lines.append(f"{name}: {time.monotonic() - at:.1f} s, the app had {memory()} MB at most until then" + (f"; {note}" if note else ""))
         except Exception as e:
             wrong += 1
             lines.append(f"FAIL {name}: {type(e).__name__}: {e} (line {traceback.extract_tb(e.__traceback__)[-1].lineno})".replace("\n", " "))
