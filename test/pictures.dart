@@ -27,12 +27,13 @@ import 'fake_adding.dart' as add_book show recorded;
 import 'documents_pictures.dart';
 import 'fake_asker.dart';
 import 'fake_meds.dart' hide answered, recorded;
-import 'fake_meds.dart' as meds_book show answered;
+import 'fake_meds.dart' as meds_book show answered, recorded;
 import 'fake_records.dart';
 import 'fake_reminder_phone.dart';
 import 'fake_world.dart';
 import 'labs_pictures.dart';
 import 'more_pictures.dart';
+import 'overview_app.dart' show bookOf;
 import 'overview_pictures.dart';
 import 'scan_pictures.dart';
 import 'small_phone.dart';
@@ -111,6 +112,7 @@ void main() {
   Future<void> tap(WidgetTester tester, String text) async {
     await tester.ensureVisible(find.text(text).last);
     await tester.pumpAndSettle();
+    await tester.reads(find.text(text).last);
     await tester.tap(find.text(text).last);
     await tester.pumpAndSettle();
   }
@@ -187,7 +189,7 @@ void main() {
   Future<void> addedFiles(WidgetTester tester, Map<String, Object> says) async {
     await add.openAdding(tester, says: FakeAdding(says));
     await tap(tester, 'More');
-    await tap(tester, 'Added files');
+    await tap(tester, 'What you added');
   }
 
   final office = idOf('clinic.list', 'Office visit');
@@ -216,6 +218,29 @@ void main() {
       await tester.pumpAndSettle();
     },
     'meds-rules': (tester) => meds(tester, FakeMeds({'GET medications': 'rules.list'})),
+    'meds-paused': (tester) async {
+      final list = meds_book.answered('rules.list');
+      meds_book.recorded['paused.list'] = {
+        'status': 200,
+        'answer': {
+          ...list,
+          'now': [
+            for (final med in (list['now'] as List).cast<Map<String, dynamic>>())
+              if (med['name'] == 'Pausatine 5 mg')
+                {
+                  ...med,
+                  'schedule_said': '1 tablet at 8:00\u00a0AM every day',
+                  'paused_said': 'Paused: not on Today, and no reminders, until you resume it.',
+                }
+              else
+                med,
+          ],
+        },
+      };
+      await meds(tester, FakeMeds({'GET medications': 'paused.list'}));
+      await tester.ensureVisible(find.text('Pausatine 5 mg').last);
+      await tester.pumpAndSettle();
+    },
     'meds-long': (tester) => meds(tester, FakeMeds({'GET medications': 'long.list'})),
     'meds-none': (tester) => meds(tester, FakeMeds({'GET medications': 'none.list'})),
     'meds-broken': (tester) => meds(tester, FakeMeds({})),
@@ -223,7 +248,7 @@ void main() {
     'med': (tester) => med(tester, bensMeds(), 'Lisinopril 10 mg'),
     'med-schedule': (tester) async {
       await med(tester, bensMeds(), 'Lisinopril 10 mg');
-      await tester.ensureVisible(find.text('Add another line'));
+      await tester.ensureVisible(find.text('Add another schedule'));
       await tester.pumpAndSettle();
     },
     'med-long': (tester) => med(
@@ -239,6 +264,27 @@ void main() {
       'Metformin 500 mg',
       ['Resume'],
     ),
+    'med-paused': (tester) async {
+      await med(
+        tester,
+        FakeMeds({'GET medications': 'told.list'})..has(page: 'told.page', lines: 'told.lines.paused'),
+        'Metformin 500 mg',
+      );
+      await tester.ensureVisible(find.text('Schedule'));
+      await tester.pumpAndSettle();
+    },
+    'med-blocked': (tester) async {
+      await meds(tester, bensMeds(), allowed: Allowed.no);
+      await tap(tester, 'Lisinopril 10 mg');
+      await tester.ensureVisible(find.text('Schedule'));
+      await tester.pumpAndSettle();
+    },
+    'schedule-new': (tester) => med(tester, bensMeds(), 'Metformin 500 mg', ['Add another schedule']),
+    'schedule-new-lower': (tester) async {
+      await med(tester, bensMeds(), 'Metformin 500 mg', ['Add another schedule']);
+      await tester.ensureVisible(find.text('Days'));
+      await tester.pumpAndSettle();
+    },
     'dose-form': (tester) => med(tester, bensMeds(), 'Metformin 500 mg', ['Log a dose']),
     'dose-newday': (tester) => overnight(tester, logs: false),
     'schedule-form': (tester) => med(tester, bensMeds(), 'Metformin 500 mg', ['Change']),
@@ -407,6 +453,11 @@ void main() {
       await tester.pumpAndSettle();
     },
     'add-review-export': (tester) => adding(tester, 'export.review'),
+    'add-review-allergy': (tester) async {
+      await adding(tester, 'export.review');
+      await tester.ensureVisible(find.text('Allergies'));
+      await tester.pumpAndSettle();
+    },
     'add-review-ahead': (tester) => adding(tester, 'partly.review'),
     'add-review-long': (tester) => adding(tester, 'long.review'),
     'ask-columns': (tester) => adding(tester, 'columns.review'),
@@ -479,7 +530,14 @@ void main() {
       await adding(tester);
       await tap(tester, "Don't add");
     },
-    'add-nothing-new': (tester) => adding(tester, 'mychart.again'),
+    // As the engine is to say it where something was left out
+    'add-nothing-new': (tester) => adding(
+      tester,
+      but('mychart.again', {
+        'said': 'Everything that can be added is here already.',
+        'left': "3 things can't be added. See below.",
+      }),
+    ),
     'add-failed': (tester) => adding(tester, 'failed.unknown'),
     'add-stopped': (tester) async {
       await add.openAdding(tester);
@@ -526,6 +584,7 @@ void main() {
       });
       await tap(tester, 'Epic MyChart export');
       await tap(tester, 'Undo');
+      await tester.pump(const Duration(seconds: 1)); // the question takes a tap only then
       await tap(tester, 'Undo');
     },
     'damaged': (tester) => addedFiles(tester, {
@@ -555,6 +614,14 @@ void main() {
     },
     'reminders-no': (tester) => meds(tester, bensMeds(), allowed: Allowed.no),
     'reminders-not-asked': (tester) => meds(tester, bensMeds(), allowed: Allowed.notAsked),
+    'reminders-overview': (tester) => open(
+      tester,
+      allowed: Allowed.notAsked,
+      names: ['Ben'],
+      as: () => world
+        ..meds = bookOf('fine')
+        ..reminders = (200, answerOf([due('a', '2099-01-01T08:00:00Z')])),
+    ),
     'reminders-question': (tester) async {
       await meds(tester, bensMeds(), allowed: Allowed.notAsked);
       await tap(tester, 'Allow reminders');

@@ -39,8 +39,8 @@ void main() {
     testWidgets("its lines as they come, with days and times the phone's way", (tester) async {
       await openTimeline(tester, clinic());
       await tester.open('Hospital stay · Northfield General');
-      expect(there('Jan 28, 2026, 9:40 PM'), isTrue);
-      expect([there('Admitted'), there('Discharged'), there('Feb 1, 2026, 2:10 PM')], everyElement(isTrue));
+      expect(there('Wed, Jan 28, 2026, 9:40 PM'), isTrue);
+      expect([there('Admitted'), there('Discharged'), there('Sun, Feb 1, 2026, 2:10 PM')], everyElement(isTrue));
       expect(find.textContaining('2026-0'), findsNothing);
       await tester.back();
       await tester.open('After-visit letter');
@@ -56,7 +56,7 @@ void main() {
       });
       await openTimeline(tester, clinic());
       await tester.open('Hospital stay · Northfield General');
-      expect(there('Jan 28, 2026, 21:40'), isTrue);
+      expect(there('Wed, Jan 28, 2026, 21:40'), isTrue);
     });
 
     testWidgets("a lab draw's results by report: value, flag in words, range, and a bar only where there's a place", (
@@ -281,7 +281,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Yearly');
       await tester.back();
       expect(there('Leave without saving?'), isTrue);
-      await tester.tapOn(find.text('Keep writing'));
+      await tester.tapOn(find.text('Cancel').last);
       expect(there('Yearly'), isTrue);
       await tester.tapOn(find.text('Cancel'));
       await tester.tapOn(find.text('Leave'));
@@ -345,6 +345,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Yearly check-up');
       await tester.tapOn(save(), settles: false);
       await tester.back();
+      await tester.reads(find.text('Leave'));
       await tester.tap(find.text('Leave'));
       await tester.pumpAndSettle();
       await tester.back();
@@ -363,6 +364,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Yearly check-up');
       await tester.tapOn(save(), settles: false);
       await tester.back();
+      await tester.reads(find.text('Leave'));
       await tester.tap(find.text('Leave'));
       await tester.pumpAndSettle();
       await tester.back();
@@ -384,6 +386,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Yearly check-up');
       await tester.tapOn(save(), settles: false);
       await tester.back();
+      await tester.reads(find.text('Leave'));
       await tester.tap(find.text('Leave'));
       await tester.pumpAndSettle();
       await tester.back();
@@ -408,12 +411,12 @@ void main() {
       await openTimeline(tester, records);
       await tester.open('Office visit');
       await tester.correct('Change the day or time');
-      expect([there(onlyHere), there('Monday, March 2, 2026'), there('9:00 AM')], everyElement(isTrue));
+      expect([there(onlyHere), there('Mar 2, 2026'), there('9:00 AM')], everyElement(isTrue));
       await pick(tester, '5');
-      expect(there('Thursday, March 5, 2026'), isTrue);
+      expect(there('Mar 5, 2026'), isTrue);
       await tester.tapOn(save());
       expect(records.changes, FakeRecords.just('POST edits', {'event': visit, 'action': 'date', 't': '2026-03-05'}));
-      expect(there('From Mar 2, 2026, 9:00 AM to Jun 5, 2026, 9:00 AM'), isTrue);
+      expect(there('From Mon, Mar 2, 2026, 9:00 AM to Fri, Jun 5, 2026, 9:00 AM'), isTrue);
       await tester.later();
       records.then('clinic.undo.rename', {'records/$visit': 'clinic.record.$visit'});
       await tester.tapOn(undo());
@@ -811,7 +814,7 @@ void main() {
       await tester.tap(find.text('OK'));
       tester.view.viewInsets = FakeViewPadding.zero;
       await tester.pumpAndSettle();
-      expect(there('Thursday, March 5, 2026'), isTrue);
+      expect(there('Mar 5, 2026'), isTrue);
       await tester.tapOn(save());
       expect((records.changes.single.$2 as Map)['t'], '2026-03-05');
     });

@@ -13,10 +13,11 @@ import '../../typing.dart' show savedSaid;
 import '../frame.dart';
 import '../page.dart';
 import '../reminders.dart';
+import '../whole.dart';
 import 'dose_form.dart';
 import 'dose_rows.dart' show savingSaid;
 import 'form.dart' show areTheySure, isHere, showAt;
-import 'meds_screen.dart' show Low, divided;
+import 'meds_screen.dart' show Warned, divided;
 import 'schedule_form.dart';
 import 'told.dart';
 
@@ -99,6 +100,7 @@ class _MedPageBodyState extends State<MedPageBody> {
     super.initState();
     widget.changes.addListener(_ask);
     widget.told.addListener(_heard);
+    widget.reminders.addListener(_redraw);
     unawaited(_load());
   }
 
@@ -106,9 +108,12 @@ class _MedPageBodyState extends State<MedPageBody> {
   void dispose() {
     widget.changes.removeListener(_ask);
     widget.told.removeListener(_heard);
+    widget.reminders.removeListener(_redraw);
     _held.dispose();
     super.dispose();
   }
+
+  void _redraw() => setState(() {});
 
   /// Something was told, or closed.
   void _heard() {
@@ -235,13 +240,7 @@ class _MedPageBodyState extends State<MedPageBody> {
       if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
       if (own == null) return _ask();
       if (own.refused case final said?) return setState(() => _staysSaid = said);
-      final sure = await areTheySure(
-        context,
-        title: 'Remove ${med.name}?',
-        about: own.asks!,
-        yes: 'Remove',
-        no: 'Keep it',
-      );
+      final sure = await areTheySure(context, title: 'Remove ${med.name}?', about: own.asks!, yes: 'Remove');
       if (!sure || !mounted) return;
       setState(() => _isRemoving = true);
       await widget.meds.removeOwn(own.id);
@@ -325,12 +324,15 @@ class _MedPageBodyState extends State<MedPageBody> {
     if (page.today != null) FilledButton(onPressed: _isOnOwn ? null : _log, child: const Text('Log a dose')),
     if (schedule.lines.isNotEmpty || schedule.fresh != null) ...[
       const Heading('Schedule', small: true),
+      // "On" alone would say that they come
+      if (widget.reminders.blocked != null && schedule.lines.any((line) => line.reminds && line.can.contains('remind')))
+        BlockedNote(widget.reminders),
       for (final line in schedule.lines) _lineCard(line),
       if (_refused case (:final line, :final said) when !schedule.lines.any((it) => it.id == line)) Said(said),
       if (schedule.fresh != null)
         OutlinedButton(
           onPressed: _isOnOwn ? null : () => _edit(null),
-          child: Text(schedule.lines.isEmpty ? 'Add a schedule' : 'Add another line'),
+          child: RoomyWords(schedule.lines.isEmpty ? 'Add a schedule' : 'Add another schedule'),
         ),
     ],
     if (page.supply case final supply?) ...[const Heading('Supply', small: true), _SupplyCard(supply)],
@@ -356,7 +358,7 @@ class _MedPageBodyState extends State<MedPageBody> {
     final saves = _saving == line.id, styles = Theme.of(context).textTheme;
     Widget button(String does, VoidCallback then) => TextButton(
       onPressed: _saving != null || _isOnOwn ? null : then,
-      child: Text(does, semanticsLabel: '$does: ${line.said}'),
+      child: Text(does, semanticsLabel: '$does ${widget.med.name}: ${line.said}'),
     );
     return Group(
       key: ValueKey(line.id),
@@ -370,8 +372,11 @@ class _MedPageBodyState extends State<MedPageBody> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(line.said),
-                  if (!line.can.contains('remind')) Text(line.stateSaid, style: styles.bodySmall),
+                  Whole(line.said),
+                  if (line.paused)
+                    Warned(line.stateSaid)
+                  else if (!line.can.contains('remind'))
+                    Text(line.stateSaid, style: styles.bodySmall),
                 ],
               ),
             ),
@@ -379,7 +384,7 @@ class _MedPageBodyState extends State<MedPageBody> {
           if (line.can.contains('remind'))
             SwitchListTile(
               title: const Text('Remind me'),
-              subtitle: Text(line.stateSaid),
+              subtitle: ExcludeSemantics(child: Text(line.reminds ? 'On' : 'Off')), // a switch says that itself
               value: line.reminds,
               onChanged: _saving != null || _isOnOwn
                   ? null
@@ -392,14 +397,22 @@ class _MedPageBodyState extends State<MedPageBody> {
             ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Wrap(
+            // Remove away from the others, and never under one: with large letters those go under each other, beside it
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (line.can.contains('edit')) button('Change', () => _edit(line)),
-                if (line.can.contains('pause'))
-                  button(
-                    line.paused ? 'Resume' : 'Pause',
-                    () => _change(line.id, () => widget.meds.pause(_key, line.id, !line.paused)),
+                Expanded(
+                  child: Wrap(
+                    children: [
+                      if (line.can.contains('edit')) button('Change', () => _edit(line)),
+                      if (line.can.contains('pause'))
+                        button(
+                          line.paused ? 'Resume' : 'Pause',
+                          () => _change(line.id, () => widget.meds.pause(_key, line.id, !line.paused)),
+                        ),
+                    ],
                   ),
+                ),
                 if (line.can.contains('remove')) button('Remove', () => _remove(line)),
               ],
             ),
@@ -415,7 +428,7 @@ class _MedPageBodyState extends State<MedPageBody> {
     if (list.rows.isEmpty) return const [];
     return [
       Heading(heading, small: true),
-      if (about != null) Text(about),
+      if (about != null) Whole(about),
       Group(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Column(
@@ -440,6 +453,11 @@ class _About extends StatelessWidget {
   /// What can be done with one of the person's own.
   final Widget? own;
 
+  /// Whether it's the strength or the dose of one of the person's own, which its first line has already.
+  bool _isAbove(String said) =>
+      [page.own?.fields['strength'], page.own?.fields['dose']].contains(said) &&
+      (page.doseSaid?.contains(said) ?? false);
+
   @override
   Widget build(BuildContext context) {
     final small = Theme.of(context).textTheme.bodySmall;
@@ -449,10 +467,11 @@ class _About extends StatelessWidget {
         spacing: 6,
         children: [
           Text(page.kindSaid, style: small),
-          if (page.doseSaid case final said?) Text(said),
+          if (page.doseSaid case final said?) Whole(said),
           if (page.sinceSaid case final said?) Text(said),
-          Text(page.found, style: small),
-          for (final fact in page.facts) _Fact(fact.label, [fact.said]),
+          if (page.found case final said?) Whole(said, style: small),
+          for (final fact in page.facts)
+            if (!_isAbove(fact.said)) _Fact(fact.label, [fact.said]),
           for (final it in page.change) _Fact(it.label, [it.said, 'In the records: ${it.listed}']),
           if (page.again.isNotEmpty) _Fact('Started again', page.again),
           ?own,
@@ -473,7 +492,7 @@ class _Fact extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(label, style: Theme.of(context).textTheme.bodySmall),
-        for (final it in said) Text(it),
+        for (final it in said) Whole(it),
       ],
     ),
   );
@@ -489,9 +508,9 @@ class _SupplyCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 6,
       children: [
-        if (supply.lowSaid case final said?) Low(said),
-        for (final it in supply.lines) Text(it),
-        for (final it in supply.counts) Text(it, style: Theme.of(context).textTheme.bodySmall),
+        if (supply.lowSaid case final said?) Warned(said),
+        for (final it in supply.lines) Whole(it),
+        for (final it in supply.counts) Whole(it, style: Theme.of(context).textTheme.bodySmall),
       ],
     ),
   );
@@ -512,8 +531,8 @@ class _Row extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(row.said),
-                for (final it in row.more) Text(it, style: Theme.of(context).textTheme.bodySmall),
+                Whole(row.said),
+                for (final it in row.more) Whole(it, style: Theme.of(context).textTheme.bodySmall),
               ],
             ),
           ),

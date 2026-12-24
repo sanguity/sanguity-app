@@ -7,6 +7,7 @@ import '../../meds.dart';
 import '../../told.dart';
 import '../frame.dart';
 import '../page.dart';
+import '../question.dart';
 
 /// What the two forms of Medications share: whether something in them isn't saved, and one save at a time.
 abstract class FormOnPage<T extends StatefulWidget> extends State<T> {
@@ -57,38 +58,24 @@ abstract class FormOnPage<T extends StatefulWidget> extends State<T> {
   }
 
   /// Save and Cancel.
-  Widget buttons(VoidCallback save) => Column(
+  /// [isFirst]: whether saving comes first on the page, as it does unless something wrong there has a way on that does.
+  Widget buttons(VoidCallback save, {bool isFirst = true}) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: 8,
     children: [
       if (saving) const Said('Saving…'),
-      FilledButton(onPressed: saving ? null : save, child: const Text('Save')),
+      if (isFirst)
+        FilledButton(onPressed: saving ? null : save, child: const Text('Save'))
+      else
+        OutlinedButton(onPressed: saving ? null : save, child: const Text('Save')),
       TextButton(onPressed: () => Navigator.maybePop(context), child: const Text('Cancel')),
     ],
   );
 }
 
 /// Asks before something is taken away; [about] is what.
-Future<bool> areTheySure(
-  BuildContext context, {
-  required String title,
-  required String about,
-  required String yes,
-  String no = 'Cancel',
-}) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: Text(title),
-        content: Text(about),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(no)),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: Text(yes)),
-        ],
-      ),
-    ) ??
-    false;
+Future<bool> areTheySure(BuildContext context, {required String title, required String about, required String yes}) =>
+    Question.ask(context, title: title, about: [about], does: yes, loses: true);
 
 /// Whether a page can still say something: not once it's been left, though it may still be going off the screen.
 bool isHere(State state) => state.mounted && (ModalRoute.of(state.context)?.isActive ?? true);

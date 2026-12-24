@@ -41,8 +41,8 @@ void main() {
     );
     expect(
       find.text(
-        "If it still doesn't open after that and you have a backup, you can remove Sanguity from this phone, install it "
-        'again and bring the backup back. Removing it deletes the records on this phone.',
+        "Removing Sanguity deletes the records on this phone. Do it only if it still doesn't open and you have a backup: "
+        'then install Sanguity again and bring the backup back.',
       ),
       findsOneWidget,
     );

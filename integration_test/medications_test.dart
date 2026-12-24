@@ -13,6 +13,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sanguity_app/doses.dart' show justNow;
+import 'package:sanguity_app/reminders.dart' show Allowed, RealReminderPhone;
 
 import 'around.dart';
 import 'medications_backup.dart';
@@ -41,6 +42,12 @@ void main() {
     await tester.shownHome('Ben');
     await file.delete();
 
+    // Android asks from 13 on. An iPhone would too, but nothing answers it on a simulated one: that gives leave without asking
+    const reminders = RealReminderPhone();
+    if (Platform.isIOS) await reminders.ask(quietly: true);
+    final asks = await reminders.allowed() == Allowed.notAsked;
+    if (Platform.isIOS) expect(asks, isFalse);
+
     await tester.tapOn('Meds');
     await tester.shown(find.text(med));
     expect(notTaken, findsNothing); // it has no schedule yet
@@ -51,6 +58,17 @@ void main() {
     await tester.typeIn(find.byType(TextField).at(1), 'tablet');
     await tester.tapOn('Save');
     await tester.shown(find.text('Schedule saved.'));
+    if (asks) {
+      // A new schedule reminds, so the app says what the phone asks next. The script answers that question
+      await tester.shown(find.text('Reminders on this phone'));
+      await tester.tapOn('Continue');
+      debugPrint('Allow: reminders');
+      final waited = Stopwatch()..start();
+      while (await reminders.allowed() != Allowed.yes) {
+        if (waited.elapsed.inSeconds >= 120) fail('The phone was never told that it may show reminders');
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+    }
     await tester.tapOn('OK');
     await tester.tapOnIt(find.byTooltip('Back'));
 
@@ -75,7 +93,7 @@ void main() {
     await tester.tapOnIt(find.widgetWithText(ListTile, med).last);
     await tester.shown(find.text('Doses logged'));
     expect(called('Undo: Taken'), findsOneWidget);
-    expect(called('Change: 1 tablet at 8:00'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Change .*: 1 tablet at 8:00')), findsOneWidget);
     semantics.dispose();
   }, skip: !openedAgain);
 }

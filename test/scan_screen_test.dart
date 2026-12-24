@@ -57,12 +57,12 @@ void main() {
     expect(part.height * 1273 / (part.width * 900), closeTo(1.414, .001));
 
     await tester.enterText(find.byType(TextField), 'Referral letter');
-    expect(find.text('Not chosen: today counts'), findsOneWidget);
+    expect(find.text("Not set. Today's date will be used."), findsOneWidget);
     await tester.tapOn(find.text('The date on the paper'));
     await tester.tapOn(find.text('OK'));
-    expect(find.text('Not chosen: today counts'), findsNothing);
+    expect(find.text("Not set. Today's date will be used."), findsNothing);
     await tester.tapOn(find.text('Clear the date'));
-    expect(find.text('Not chosen: today counts'), findsOneWidget);
+    expect(find.text("Not set. Today's date will be used."), findsOneWidget);
     await tester.tapOn(find.text('Save'));
     expect(world.scans.sent.single, {'title': 'Referral letter', 'day': null, 'pages': 1});
     expect(find.text('Referral letter'), findsOneWidget);
@@ -98,19 +98,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(numbers(tester), [1, 2, 3, 4, 5]);
 
-    await tester.pressed('Take page 2 again');
+    await tester.pressed('Take again, page 2');
     expect(find.bySemanticsLabel('Take photo, page 2'), findsOneWidget);
     await tester.takes(); // and it's back by itself
     expect(find.byType(ScanScreen), findsNothing);
     expect(numbers(tester), [1, 6, 3, 4, 5]);
-    await tester.pressed('Turn page 2');
-    await tester.pressed('Move page 2 up');
+    await tester.pressed('Turn, page 2');
+    await tester.pressed('Move up, page 2');
     expect(numbers(tester), [6, 1, 3, 4, 5]);
-    await tester.pressed('Delete page 3');
-    await tester.tapOn(find.text('Keep it'));
+    await tester.pressed('Delete, page 3');
+    await tester.tapOn(find.text('Cancel'));
     expect(numbers(tester), [6, 1, 3, 4, 5]);
-    await tester.pressed('Delete page 3');
-    await tester.tapOn(find.text('Delete'));
+    await tester.pressed('Delete, page 3');
+    await tester.tapOn(find.text('Delete').last);
     expect(numbers(tester), [6, 1, 4, 5]);
     await tester.tapOn(find.text('Save'));
     expect(world.scans.found.single, [6, 1, 4, 5]);
@@ -128,7 +128,7 @@ void main() {
     expect(find.text('2 pages'), findsWidgets);
     await tester.back();
     expect(find.text('Throw these 2 pages away?'), findsOneWidget);
-    await tester.tapOn(find.text('Keep them'));
+    await tester.tapOn(find.text('Cancel'));
     expect(find.text('2 pages'), findsWidgets);
     expect(kept(), hasLength(2));
     await tester.back();
@@ -149,10 +149,10 @@ void main() {
     await openAdding(tester, as: () => cameras.fails = CameraOff());
     await tester.scans();
     expect(find.text(cameraOffSaid), findsOneWidget);
-    await tester.tapOn(find.text('Open settings'));
+    await tester.tapOn(find.text("Open the phone's settings"));
     expect(world.settingsOpened, 1);
     world.settingsFail = true;
-    await tester.tapOn(find.text('Open settings'));
+    await tester.tapOn(find.text("Open the phone's settings"));
     expect(find.text(settingsSaid), findsOneWidget);
     cameras.fails = null; // allowed there
     await tester.tap(find.text('Try again'));
@@ -174,8 +174,9 @@ void main() {
     await tester.hasPages(1);
     cameras.fails = CameraOff();
     await tester.addsPage();
-    expect(find.text(cameraOffSaid), findsOneWidget);
-    expect(find.text('Open settings'), findsOneWidget);
+    // At the top, which it goes to, and not over the pages: only Save stays at the bottom
+    expect(find.text(cameraOffSaid).hitTestable(), findsOneWidget);
+    expect(find.text("Open the phone's settings"), findsOneWidget);
     await tester.tapOn(find.text('Save'));
     expect(world.scans.found.single, [1]);
   });
@@ -184,7 +185,7 @@ void main() {
     await openAdding(tester, as: () => cameras.fails = PhoneFailed(cameraSaid));
     await tester.scans();
     expect(find.text(cameraSaid), findsOneWidget);
-    expect(find.text('Open settings'), findsNothing);
+    expect(find.text("Open the phone's settings"), findsNothing);
     cameras
       ..fails = null
       ..noPhoto = cameras.noLight = true;
@@ -305,7 +306,7 @@ void main() {
     await tester.tap(find.text('Save'));
     await tester.moves();
     expect(find.text('Saving…'), findsOneWidget);
-    await tester.tap(find.byTooltip('Delete page 1', skipOffstage: false).first, warnIfMissed: false);
+    await tester.tap(saying('Delete, page 1').first, warnIfMissed: false);
     await tester.binding.handlePopRoute();
     await tester.moves();
     expect(find.byType(AlertDialog), findsNothing);
@@ -346,7 +347,7 @@ void main() {
     expect(world.isHidden, isFalse);
     up.complete([photoOf(1), photoOf(2)]);
     await tester.pumpAndSettle();
-    await tester.pressed('Take page 1 again');
+    await tester.pressed('Take again, page 1');
     expect(numbers(tester), [9, 2]);
     await tester.addsPage();
     expect(numbers(tester), [9, 2]);
@@ -377,7 +378,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(numbers(tester), [1, 2]);
       expect(find.text('Throw these 2 pages away?'), findsOneWidget);
-      await tester.tapOn(find.text('Keep them'));
+      await tester.tapOn(find.text('Cancel'));
       expect(numbers(tester), [1, 2]);
       await tester.tapOn(find.text('Save'));
       expect(world.scans.found.single, [1, 2]);
@@ -461,12 +462,23 @@ void main() {
     await openAdding(tester);
     await tester.hasPages(2);
     expect(find.bySemanticsLabel('How page 1 came out'), findsOneWidget);
-    expect(tester.getSemantics(find.byTooltip('Move page 1 up')), isNot(matchesSemantics(hasTapAction: true)));
+    expect(tester.getSemantics(saying('Move up, page 1')), isNot(matchesSemantics(hasTapAction: true)));
     expect(
       tester.takeAnnouncements().map((it) => it.message),
       containsAllInOrder(['Page 1 is there', 'Page 2 is there']),
     );
     semantics.dispose();
+  });
+
+  testWidgets('with large letters a long title is all in sight, and one line', (tester) async {
+    smallPhone(tester, text: 2);
+    await openAdding(tester);
+    await tester.hasPages(1);
+    final title = find.byType(TextField), low = tester.getSize(title).height;
+    await tester.enterText(title, 'Letter of the outpatient clinic\nabout the left knee');
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(title).controller!.text, isNot(contains('\n')));
+    expect(tester.getSize(title).height, greaterThan(low * 1.5));
   });
 
   for (final (name, pages) in [('one page', 1), ('several pages', 3)]) {
@@ -488,7 +500,7 @@ void main() {
   }
   everyoneCanUse(
     'the camera refused',
-    last: 'Open settings',
+    last: "Open the phone's settings",
     show: (tester) async {
       await openAdding(tester, as: () => cameras.fails = CameraOff());
       await tester.scans();

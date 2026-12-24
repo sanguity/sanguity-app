@@ -11,9 +11,11 @@ import '../../look.dart';
 import '../../opening.dart' show Profile;
 import '../../phone/phone.dart';
 import '../../shown.dart';
+import '../adding/add_sheet.dart' show AddRecords;
 import '../frame.dart';
 import '../page.dart';
 import '../timeline/card.dart';
+import '../whole.dart';
 import 'lab_page.dart';
 import 'parts.dart';
 import 'value_row.dart';
@@ -176,9 +178,9 @@ class _LabsScreenState extends State<LabsScreen> with WidgetsBindingObserver {
   static Widget _one(Widget part) => SliverToBoxAdapter(child: part);
 
   List<Widget> _all(LabList now, {required bool isEmpty}) => [
-    if (now.said case final said?) _one(Text(said)),
-    if (now.noneSaid case final said?) _one(isEmpty ? Heading(said, small: true) : Text(said)),
-    if (isEmpty) _one(const Text('Lab results in the records you add show here.')),
+    if (now.said case final said?) _one(Whole(said)),
+    if (now.noneSaid case final said?) _one(isEmpty ? Heading(said, small: true) : Whole(said)),
+    if (isEmpty) ...[_one(const Text('Lab results in the records you add show here.')), _one(const AddRecords())],
     for (final group in now.groups) _GroupOf(group, _open),
     if (now.goesOn) _one(RestOf(_list)),
   ];

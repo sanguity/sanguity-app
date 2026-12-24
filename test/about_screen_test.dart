@@ -70,7 +70,7 @@ void main() {
     for (final text in [
       'Version 1.2.3',
       'The part that reads and keeps your records: version c7ae1fc',
-      'Everything you add stays on this phone, unless you save a backup somewhere else.',
+      'Everything you add stays on this phone, unless you save a backup, an export or a copy of a document somewhere else.',
       "Sanguity isn't a medical device. It shows what your records say and doesn't diagnose, treat, cure or prevent "
           'anything. Ask your doctor before you act on it.',
     ]) {
@@ -215,7 +215,7 @@ void main() {
     expect(find.text(issuesSaid), findsOneWidget);
   });
 
-  for (final again in ['Open the page', 'Not now']) {
+  for (final again in ['Open the page', 'Cancel']) {
     testWidgets('a phone slow to open its browser, and a second tap on "$again": only the dialog closes', (
       tester,
     ) async {
@@ -223,7 +223,7 @@ void main() {
       await show(tester);
       await tap(tester, 'Report a problem');
       await tap(tester, 'Open the page');
-      for (final said in ['Open the page', 'Not now']) {
+      for (final said in ['Open the page', 'Cancel']) {
         expect(tester.widget<TextButton>(find.widgetWithText(TextButton, said)).onPressed, isNull, reason: said);
       }
       await tester.tap(find.text(again));
@@ -260,14 +260,14 @@ void main() {
     phone.browserComes!.complete();
     await tester.pumpAndSettle();
     expect(find.text(issuesSaid), findsOneWidget);
-    await tap(tester, 'Not now');
+    await tap(tester, 'Cancel');
     expect(find.byType(AlertDialog), findsNothing);
   });
 
   testWidgets('a text with every mark it knows: each part on its own, none run together', (tester) async {
     Future<List<String>> shown(String text) async {
       await tester.pumpWidget(alone(Scaffold(body: ListView(children: written(text)))));
-      return [for (final it in tester.widgetList<Text>(find.byType(Text))) it.data!];
+      return [for (final it in tester.widgetList<Text>(find.byWidgetPredicate((it) => it is Text))) it.data!];
     }
 
     expect(await shown('# One\nTwo\nthree\n\n## Four ##\n> five\n> six\n'), ['One', 'Two three', 'Four', 'five six']);

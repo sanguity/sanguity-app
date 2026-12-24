@@ -73,7 +73,7 @@ void main() {
       final waited = Stopwatch()..start();
       while (find.text(text).evaluate().isEmpty) {
         if (waited.elapsed > within) {
-          final has = tester.widgetList<Text>(find.byType(Text)).map((t) => t.data);
+          final has = tester.widgetList<Text>(find.byWidgetPredicate((it) => it is Text)).map((t) => t.data);
           fail('No "$text" after ${within.inSeconds} s. On the screen: ${has.join(' | ')}');
         }
         await tester.pump(const Duration(milliseconds: 100));

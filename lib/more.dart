@@ -160,14 +160,51 @@ class ChangeRows {
       ChangeRows._([...rows, ...more.rows], next: more.next, said: said, unread: unread ?? more.unread);
 }
 
+/// An allergy or a condition, and what's said of its day, if there's one.
+typedef NamedOne = ({String name, String? daySaid});
+
 /// What's kept of the person that the app has no page for.
 class AlsoSaved {
   AlsoSaved(Json it)
     : said = orNone(it, 'said'),
-      kinds = readAll(it['kinds'], (one) => one['said'] as String),
+      _kinds = readAll(it['kinds'], (one) => (kind: one['kind'] as String, said: one['said'] as String)),
+      allergies = _named(it['allergies']),
+      conditions = _named(it['conditions']),
+      allergiesSaid = wordsOrNone(it['allergies_said']),
+      conditionsSaid = wordsOrNone(it['conditions_said']),
       unread = orNone(it, 'unread');
   final String? said, unread;
-  final List<String> kinds;
+
+  /// All of each, by name; null: the engine can't tell.
+  final List<NamedOne>? allergies, conditions;
+
+  /// What the records say of them beside the names, or without any: that none is known, those that are over.
+  final String? allergiesSaid, conditionsSaid;
+  final List<({String kind, String said})> _kinds;
+
+  /// How many allergies and conditions there are, in words: where nothing else tells of them, or only of one of the two.
+  /// An allergy is never left out in silence.
+  String? get countSaid => tells && allergies != null && conditions != null
+      ? null
+      : _kinds.where((one) => one.kind == _both).map((one) => one.said).firstOrNull;
+
+  /// How many there are of each kind, in words, but not of what's told of by name.
+  List<String> get kinds => [
+    ?countSaid,
+    for (final one in _kinds)
+      if (one.kind != _both) one.said,
+  ];
+
+  bool get tellsOfAllergies => (allergies ?? const []).isNotEmpty || allergiesSaid != null;
+  bool get tellsOfConditions => (conditions ?? const []).isNotEmpty || conditionsSaid != null;
+  bool get tells => tellsOfAllergies || tellsOfConditions;
+  bool get isEmpty => _kinds.isEmpty && !tells;
+
+  /// The kind the engine counts the two in.
+  static const _both = 'problems';
+
+  static List<NamedOne>? _named(Object? list) =>
+      list == null ? null : readAll(list, (one) => (name: one['name'] as String, daySaid: orNone(one, 'day_said')));
 }
 
 /// The file an export made, under the app's folder for passing files; and what couldn't be read, so isn't in it.

@@ -204,9 +204,13 @@ class MedNow {
       under = it['under'] as String,
       scheduleSaid = it['schedule_said'] as String?,
       supplySaid = it['supply_said'] as String?,
-      lowSaid = it['low_said'] as String?;
+      lowSaid = it['low_said'] as String?,
+      pausedSaid = wordsOrNone(it['paused_said']);
   final String key, name, under;
   final String? scheduleSaid, supplySaid, lowSaid;
+
+  /// That its schedule, or a line of it, is paused.
+  final String? pausedSaid;
 }
 
 typedef MedEnded = ({String key, String name, String under});
@@ -314,7 +318,7 @@ class MedPage {
       kindSaid = it['kind_said'] as String,
       doseSaid = it['dose_said'] as String?,
       sinceSaid = it['since_said'] as String?,
-      found = it['found'] as String,
+      found = it['found'] as String?,
       facts = readAll(it['facts'], (one) => (label: one['label'] as String, said: one['said'] as String)),
       change = it['change'] == null
           ? const []
@@ -332,8 +336,10 @@ class MedPage {
 
   /// What can be changed and removed: null for one the records brought.
   final OwnMed? own;
-  final String kindSaid, found;
-  final String? doseSaid, sinceSaid, weekSaid;
+  final String kindSaid;
+
+  /// [found] is what the records have of it, where the lines above don't say it already.
+  final String? doseSaid, sinceSaid, found, weekSaid;
   final List<({String label, String said})> facts;
 
   /// What the person changed, beside what the records list.

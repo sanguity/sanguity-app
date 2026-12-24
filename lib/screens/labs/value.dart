@@ -4,6 +4,7 @@ import '../../icon.dart';
 import '../../labs.dart';
 import '../../look.dart';
 import '../../lucide.dart';
+import '../whole.dart';
 
 // The parts a lab's value is shown with, on any screen.
 
@@ -45,6 +46,13 @@ class FlagWord extends StatelessWidget {
   }
 }
 
+/// The unit after a value, which never stands on another line than its number, but for one so long that it would be torn.
+String unitAfter(String unit) => switch (unit.length) {
+  0 => '',
+  <= 14 => '\u00a0${whole('1 $unit').substring(2)}', // "mL/min/1.73 m²"
+  _ => ' $unit',
+};
+
 /// A value and its unit, on as many lines as they need.
 class ValueWords extends StatelessWidget {
   const ValueWords(this.value, {super.key, this.isLarge = false, this.align});
@@ -60,7 +68,7 @@ class ValueWords extends StatelessWidget {
       children: [
         if (value.unit.isNotEmpty)
           TextSpan(
-            text: ' ${value.unit}',
+            text: unitAfter(value.unit),
             style: Theme.of(context).textTheme.bodySmall!.copyWith(color: look.ink2),
           ),
       ],
@@ -68,7 +76,11 @@ class ValueWords extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Text.rich(spanOf(context, value, isLarge: isLarge), textAlign: align);
+  Widget build(BuildContext context) => Text.rich(
+    spanOf(context, value, isLarge: isLarge),
+    textAlign: align,
+    semanticsLabel: value.withUnit,
+  );
 }
 
 /// A strip whose middle half is the range, and a mark where the value lies. For the eye only: the words say it too.
@@ -128,8 +140,9 @@ class NewWord extends StatelessWidget {
   );
 }
 
-/// "↓ 0.1 since Aug 4, 2026"
+/// "Down 0.1 since Aug 4, 2026"
 String? changeOf(BuildContext context, Latest latest) => switch ((latest.changeSaid, latest.changeSince)) {
+  (final said?, final since?) when since.day == latest.value.day.day => '$said from earlier that day',
   (final said?, final since?) => '$said since ${since.said(context)}',
   (final said, _) => said,
 };

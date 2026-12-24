@@ -6,7 +6,11 @@ import '../../intake.dart';
 import '../../look.dart';
 import '../../lucide.dart';
 import '../page.dart';
+import '../whole.dart';
 import 'asks.dart';
+
+/// Said under the allergies a file would bring: what's added is found under Medications, Labs and so on, but these aren't.
+const whereAllergiesAre = "Once added, they're under More, then Also saved. Keep your own note of them too.";
 
 /// What a file would bring, in the engine's words and order. Any of them can come out of the file: they're plain text here.
 class ReviewBody extends StatefulWidget {
@@ -43,7 +47,9 @@ class _ReviewBodyState extends State<ReviewBody> {
 
   @override
   Widget build(BuildContext context) {
-    final it = widget.one.review!, open = _open ?? {?it.groups.firstOrNull?.name}, small = Theme.of(context).textTheme.bodySmall;
+    final it = widget.one.review!,
+        open = _open ?? {?it.groups.firstOrNull?.name},
+        small = Theme.of(context).textTheme.bodySmall;
     final days = switch ((it.from?.said(context), it.to?.said(context))) {
       (final from?, final to?) => from == to ? ', $from' : ', $from to $to',
       (final day?, _) || (_, final day?) => ', $day',
@@ -61,9 +67,10 @@ class _ReviewBodyState extends State<ReviewBody> {
             Heading(it.headline ?? it.title),
             Text(widget.one.title, style: small),
             Text('${it.title}$days'),
-            if (it.already case final already?) Text(already),
+            if (it.already case final already?) Whole(already),
           ],
         ),
+        if (it.left case final left?) Note(left),
         if (it.said case final said? when widget.saysWhy) Note(said, key: widget.why),
         if (it.hasUnknown) const Note(cantAskSaid),
         for (final first in [true, false])
@@ -74,7 +81,7 @@ class _ReviewBodyState extends State<ReviewBody> {
         for (final group in it.groups)
           _GroupCard(group, isOpen: open.contains(group.name), turn: () => _turn(group.name)),
         NotesOf(it, hasCards: false),
-        if (it.later case final later?) Text(later, style: small),
+        if (it.later case final later?) Whole(later, style: small),
       ],
     );
   }
@@ -102,7 +109,7 @@ class NotesOf extends StatelessWidget {
       children: [
         for (final note in it.notes)
           if (!note.read)
-            if (!note.open) Text(note.said) else if (hasCards) Note(note.said),
+            if (!note.open) Whole(note.said) else if (hasCards) Note(note.said),
         if (read.isNotEmpty) ...[
           const Heading('Noticed while reading these files', small: true),
           for (final note in read)
@@ -113,7 +120,7 @@ class NotesOf extends StatelessWidget {
                 spacing: 10,
                 children: [
                   note.open ? LucideIcon(Lucide.triangleAlert, color: warn) : const LucideIcon(Lucide.info),
-                  Expanded(child: Text(note.said)),
+                  Expanded(child: Whole(note.said)),
                 ],
               ),
             ),
@@ -174,6 +181,18 @@ class _GroupCard extends StatelessWidget {
               ),
             ),
           ),
+          if (group.name == 'Allergies')
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Look.edge, 0, Look.edge, 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 10,
+                children: [
+                  LucideIcon(Lucide.triangleAlert, color: Look.of(context).warn),
+                  const Expanded(child: Text(whereAllergiesAre)),
+                ],
+              ),
+            ),
           if (isOpen) ...[
             for (final (index, row) in group.rows.indexed) ...[
               _Row(row),
@@ -200,7 +219,7 @@ class _Row extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final styles = Theme.of(context).textTheme;
-    final value = row.value == null ? null : Text(row.value!, style: styles.titleMedium);
+    final value = row.value == null ? null : Whole(row.value!, style: styles.titleMedium);
     // A long one, or large letters, needs the whole line
     final isBelow = (row.value?.length ?? 0) * MediaQuery.textScalerOf(context).scale(1) > 16;
     return MergeSemantics(
@@ -213,7 +232,7 @@ class _Row extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(row.what),
+                  Whole(row.what),
                   if (isBelow) ?value,
                   if (row.day case final day?) Text(day.said(context), style: styles.bodySmall),
                   if (row.ahead)

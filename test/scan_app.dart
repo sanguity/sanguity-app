@@ -21,6 +21,10 @@ List<String> kept() {
   ];
 }
 
+/// A button of a page, by all that a screen reader has for it.
+Finder saying(String label) =>
+    find.byWidgetPredicate((it) => it is Text && it.semanticsLabel == label, description: label, skipOffstage: false);
+
 extension ScanTaps on WidgetTester {
   /// "+", "Scan a page".
   Future<void> scans() async {
@@ -67,11 +71,11 @@ extension ScanTaps on WidgetTester {
     final view = find.byType(CustomScrollView).last;
     state<ScrollableState>(find.descendant(of: view, matching: find.byType(Scrollable)).first).position.jumpTo(0);
     await pumpAndSettle();
-    for (var n = 0; find.byTooltip(said).evaluate().isEmpty && n < 40; n++) {
+    for (var n = 0; saying(said).evaluate().isEmpty && n < 40; n++) {
       await drag(view, const Offset(0, -200));
       await pumpAndSettle();
     }
-    await tapOn(find.byTooltip(said));
+    await tapOn(saying(said));
     await moves();
   }
 

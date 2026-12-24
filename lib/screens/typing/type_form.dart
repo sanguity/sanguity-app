@@ -1,11 +1,13 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:material_ui/material_ui.dart';
 
 import '../../changes.dart';
 import '../../engine/engine.dart';
 import '../../imports.dart' show Ask;
 import '../../intake.dart';
+import '../../labs.dart' show Flagged;
 import '../../lock/lock.dart';
 import '../../look.dart';
 import '../../meds.dart' show Failure, Med;
@@ -16,8 +18,10 @@ import '../../when.dart';
 import '../adding/asks.dart';
 import '../choose.dart';
 import '../frame.dart';
+import '../labs/value.dart';
 import '../meds/form.dart';
 import '../page.dart';
+import '../whole.dart';
 
 /// What the forms need of the app.
 class TypeKit {
@@ -38,7 +42,7 @@ class TypeKit {
   final Intake intake;
 
   /// To the page of a medication that was just typed in, which says that it's saved.
-  final void Function(Profile profile, Med med) openMed;
+  final void Function(Profile profile, Med med, {required String said}) openMed;
 }
 
 const emptySaid = "What you don't know can stay empty.";
@@ -258,10 +262,13 @@ abstract class ReadBackState<T extends StatefulWidget> extends TypeState<T> {
       ),
     ),
     if (saving) const Said('Saving…'),
-    FilledButton(
-      onPressed: typed.takes && !saving ? () => unawaited(_save()) : null,
-      child: RoomyWords(typed.isOfFields ? typed.now!.button ?? 'Save' : 'Save'),
-    ),
+    if (typed.isAllHere)
+      FilledButton(onPressed: typed.takes && !saving ? leave : null, child: const Text('Done'))
+    else
+      FilledButton(
+        onPressed: typed.takes && !saving ? () => unawaited(_save()) : null,
+        child: RoomyWords(typed.isOfFields ? typed.now!.button ?? 'Save' : 'Save'),
+      ),
     TextButton(onPressed: () => Navigator.maybePop(context), child: const Text('Cancel')),
   ];
 
@@ -285,9 +292,7 @@ abstract class ReadBackState<T extends StatefulWidget> extends TypeState<T> {
       OutlinedButton(onPressed: _change, child: const RoomyWords('Change it and save it again')),
     ] else ...[
       _Lines(saved.said),
-      Text(
-        "In ${profile.name}'s records now. To take $those out again: Undo here, or later in More, then Added files.",
-      ),
+      Text("In ${profile.name}'s records now. To take $those out again: Undo here, or later in $inMoreSaid."),
       if (_notUndone case final said?) Wrong(said),
       FilledButton(onPressed: () => Navigator.maybePop(context), child: const Text('Done')),
       OutlinedButton(onPressed: _undoing ? null : () => unawaited(_undo()), child: const Text('Undo')),
@@ -348,7 +353,7 @@ class _ReadBack extends StatelessWidget {
 /// The day, and what's of that day.
 class _Lines extends StatelessWidget {
   const _Lines(this.said);
-  final List<String> said;
+  final List<({String said, Flagged? flagged})> said;
 
   @override
   Widget build(BuildContext context) => Group(
@@ -356,8 +361,17 @@ class _Lines extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 10,
       children: [
-        for (final (index, line) in said.indexed)
-          Text(line, style: index == 0 ? Theme.of(context).textTheme.titleSmall : null),
+        for (final (index, (:said, :flagged)) in said.indexed)
+          MergeSemantics(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 2,
+              children: [
+                Whole(said, style: index == 0 ? Theme.of(context).textTheme.titleSmall : null),
+                if (flagged case (:final flag, said: final word)?) FlagWord(flag, word),
+              ],
+            ),
+          ),
       ],
     ),
   );
@@ -389,7 +403,7 @@ class TypeField extends StatefulWidget {
   final bool saysAll;
   final TextInputType keyboard;
 
-  /// Whether it takes several lines.
+  /// Whether it takes several lines. One that doesn't is as high as what's in it all the same: nothing of it is out of sight.
   final bool isLong;
   final Widget? end;
 
@@ -420,7 +434,8 @@ class _TypeFieldState extends State<TypeField> {
       textInputAction: widget.isLong ? TextInputAction.newline : TextInputAction.next,
       textCapitalization: widget.isLong ? TextCapitalization.sentences : TextCapitalization.none,
       minLines: widget.isLong ? 3 : null,
-      maxLines: widget.isLong ? null : 1,
+      maxLines: null,
+      inputFormatters: [if (!widget.isLong) FilteringTextInputFormatter.singleLineFormatter],
       decoration: InputDecoration(
         label: Text(widget.label, semanticsLabel: widget.spoken),
         // (as a widget: an iPhone is told of errorText only once the field is come to again)

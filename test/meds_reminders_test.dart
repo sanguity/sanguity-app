@@ -74,17 +74,17 @@ void main() {
       final meds = planned()..next.addAll(['plan.resumed', 'plan.on', 'plan.changed', 'plan.changed']);
       await openMeds(tester, meds, reminders: phone);
       await tester.tapOn(find.text('Metformin 500 mg').last);
-      await tester.tapOn(called('Pause: '));
+      await tester.tapOn(called('Pause '));
       await tester.later();
       expect(question, findsNothing);
       await tester.tapOn(find.byType(Switch));
       expect([question.evaluate().length, phone.asked], [1, 0]);
       await tester.tapAt(const Offset(5, 5)); // beside it, so the phone asks nothing yet
       await tester.later();
-      await tester.tapOn(called('Change: '));
+      await tester.tapOn(called('Change Metformin'));
       await tester.tapOn(find.text('Save')); // with it off
       expect(question, findsNothing);
-      await tester.tapOn(called('Change: '));
+      await tester.tapOn(called('Change Metformin'));
       await tester.tapOn(find.text('Remind me').last);
       await tester.tapOn(find.text('Save'));
       expect(question, findsOneWidget);

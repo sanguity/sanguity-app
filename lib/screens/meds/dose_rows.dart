@@ -10,6 +10,7 @@ import '../../meds.dart';
 import '../../when.dart';
 import '../choose.dart';
 import '../page.dart';
+import '../whole.dart';
 
 /// Today's doses: those with a time, each with a box to tick, and then the medications without one.
 class TodayCard extends StatelessWidget {
@@ -38,7 +39,7 @@ class TodayCard extends StatelessWidget {
         if (today.weekSaid case final said?)
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
-            child: Text(said, style: Theme.of(context).textTheme.bodySmall),
+            child: Whole(said, style: Theme.of(context).textTheme.bodySmall),
           ),
         ...after,
       ],
@@ -129,7 +130,7 @@ class _UntimedRow extends StatelessWidget {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     spacing: 8,
                     children: [
-                      Text(it.said, style: Theme.of(context).textTheme.bodySmall),
+                      Whole(it.said, style: Theme.of(context).textTheme.bodySmall),
                       if (it.id case final id?)
                         TextButton(
                           onPressed: saves ? null : () => doses.undo(row, id),
@@ -171,8 +172,8 @@ class _Words extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(name, style: ListTileTheme.of(context).titleTextStyle),
-              Text(when, style: styles.bodySmall),
+              Whole(name, style: ListTileTheme.of(context).titleTextStyle),
+              Whole(when, style: styles.bodySmall),
             ],
           ),
         ),
@@ -190,7 +191,7 @@ class _Said extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     liveRegion: true,
-    child: Text(text, style: Theme.of(context).textTheme.bodySmall!.copyWith(color: Look.of(context).ink2)),
+    child: Whole(text, style: Theme.of(context).textTheme.bodySmall!.copyWith(color: Look.of(context).ink2)),
   );
 }
 

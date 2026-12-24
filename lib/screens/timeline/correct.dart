@@ -11,6 +11,7 @@ import '../../when.dart';
 import '../choose.dart';
 import '../frame.dart';
 import '../page.dart';
+import '../whole.dart';
 
 /// What this version can put right, by the engine's names for it.
 enum Correction { rename, date, hide }
@@ -31,7 +32,7 @@ Future<Correction?> showCorrections(BuildContext context, RecordWords it) => sho
         if (it.can.contains(what.name))
           ListTile(
             contentPadding: EdgeInsets.zero,
-            title: Text(_named(what, it)),
+            title: Whole(_named(what, it)),
             subtitle: Text(switch (what) {
               Correction.rename => 'Give it a title of your own.',
               Correction.date => 'For one with the wrong date.',
@@ -180,7 +181,7 @@ class _RenameFormState extends _Form<RenameForm> {
 
   @override
   Widget build(BuildContext context) => sheet('Rename', [
-    if (_isCut) Text(widget.title),
+    if (_isCut) Whole(widget.title),
     TextField(
       controller: _field,
       autofocus: true,
@@ -244,11 +245,7 @@ class _DateFormState extends _Form<DateForm> {
 
   @override
   Widget build(BuildContext context) => sheet(_dateSaid(widget.when), [
-    Chosen(
-      label: 'Day',
-      value: MaterialLocalizations.of(context).formatFullDate(_day),
-      choose: _saving ? null : _chooseDay,
-    ),
+    Chosen(label: 'Day', value: When.onDay(_day).said(context), choose: _saving ? null : _chooseDay),
     if (widget.when.hasTime) Chosen(label: 'Time', value: _time.format(context), choose: _saving ? null : _chooseTime),
   ]);
 }

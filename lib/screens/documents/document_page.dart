@@ -5,8 +5,10 @@ import 'package:material_ui/material_ui.dart' hide LockState;
 import '../../changes.dart';
 import '../../document_copy.dart';
 import '../../documents.dart';
+import '../../icon.dart';
 import '../../lock/lock.dart';
 import '../../look.dart';
+import '../../lucide.dart';
 import '../../opening.dart' show Profile;
 import '../../phone/phone.dart';
 import '../../shown.dart';
@@ -17,6 +19,7 @@ import '../page.dart';
 import '../records_around.dart';
 import '../timeline/card.dart';
 import '../timeline/record_line.dart';
+import '../whole.dart';
 import 'document_pages.dart';
 import 'reading_words.dart';
 
@@ -118,7 +121,19 @@ class _DocumentPageState extends State<DocumentPage> {
 
   List<Widget> _parts(DocumentWords it) => [
     ...linesOf(it.lines),
-    if (it.records.isNotEmpty)
+    // Of a page that was scanned, or a file by itself, the record has the same title and day: said once, over this
+    if (it.records case [final record] when record.title == it.title && record.day.day == it.day.day)
+      _one(
+        Group(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: ListTile(
+            title: const Text('Its record on the Timeline'),
+            trailing: const LucideIcon(Lucide.arrowRight),
+            onTap: () => RecordsAround.of(context).open(context, id: record.id, title: record.title),
+          ),
+        ),
+      )
+    else if (it.records.isNotEmpty)
       LongGroup(
         padding: const EdgeInsets.only(top: Look.edge, bottom: 4),
         count: it.records.length + 1,
@@ -173,7 +188,7 @@ class _SaveCopy extends StatelessWidget {
         Text(it.sharedSaid),
         OutlinedButton(
           onPressed: copy.isFree ? () => unawaited(copy.save()) : null,
-          child: Text(it.size == null ? 'Save a copy' : 'Save a copy (${it.size})', textAlign: TextAlign.center),
+          child: Whole(it.size == null ? 'Save a copy' : 'Save a copy (${it.size})', textAlign: TextAlign.center),
         ),
         if (copy.said case final said?) Said(said),
       ],

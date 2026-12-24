@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'page.dart';
+import 'whole.dart';
 
 /// The largest letters that fit Flutter's calendar and clock on a small phone: larger ones cut "24" to "2", and "AM" to
 /// "A".
@@ -52,7 +53,7 @@ class Chosen extends StatelessWidget {
         child: MergeSemantics(
           child: Semantics(
             button: true,
-            child: ListTile(title: Text(label), subtitle: Text(value), onTap: choose),
+            child: ListTile(title: Text(label), subtitle: Whole(value), onTap: choose),
           ),
         ),
       ),

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'page.dart';
+import 'question.dart';
 
 /// Where there are records and the phone's keys don't open them.
 class NoKeyScreen extends StatelessWidget {
@@ -23,20 +24,13 @@ class NoKeyScreen extends StatelessWidget {
 }
 
 /// Whether the person wants the backup in the place of the records on this phone.
-Future<bool> sureToUseBackup(BuildContext context) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: const Text('Use the backup instead?'),
-        content: const Text(
-          "The records on this phone can't be opened. A backup of them opens them again. Any other backup takes their "
-          "place, and they're deleted.",
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Use the backup')),
-        ],
-      ),
-    ) ??
-    false;
+Future<bool> sureToUseBackup(BuildContext context) => Question.ask(
+  context,
+  title: 'Use the backup instead?',
+  about: const [
+    "The records on this phone can't be opened. A backup of them opens them again. Any other backup takes their "
+        "place, and they're deleted.",
+  ],
+  does: 'Use the backup',
+  loses: true,
+);

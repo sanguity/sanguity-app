@@ -22,6 +22,7 @@ import 'doses.dart' show justNow;
 import 'engine/answer.dart';
 import 'engine/engine.dart';
 import 'imports.dart';
+import 'labs.dart' show Flagged, flaggedOf;
 import 'lock/lock.dart';
 import 'meds.dart' show Meds, OwnMed;
 import 'when.dart';
@@ -31,10 +32,11 @@ export 'engine/answer.dart' show Json;
 const unsureSaid =
     "That didn't work, and it may be saved already. Tap Save again to find out: the same is never saved twice.";
 const savedSaid = 'What you typed is saved.';
+const savedMedSaid = 'Saved. To be reminded of it, add a schedule.';
 const unsureLateSaid = "What you typed may be saved. Look whether it's there before you type it again.";
 const unsureMedSaid = "That didn't work. It may be saved. Look in Medications before you save it again.";
 const undoneUnsureSaid =
-    "What you typed may still be in the records: its Undo wasn't answered. Look in More, then Added files.";
+    "What you typed may still be in the records: its Undo wasn't answered. Look in More, then What you added.";
 
 /// The engine's own words for what went wrong inside the app speak of saving, and reading saves nothing.
 const notReadBackSaid = "What you typed couldn't be read back, so it isn't saved. Tap Save to try again.";
@@ -76,7 +78,7 @@ class ReadBack {
         it['problems'],
         (one) => (row: one['row'] as int?, field: one['field'] as String, said: one['said'] as String),
       ),
-      said = [...(it['said'] as List).cast<String>()],
+      said = _linesOf(it),
       asks = [...asks.nonNulls],
       hasUnknown = asks.contains(null),
       already = orNone(it, 'already'),
@@ -85,8 +87,18 @@ class ReadBack {
       saved = orNone(it, 'import');
   final List<Problem> problems;
 
-  /// What would be saved, or was: the day, then what's of that day.
-  final List<String> said;
+  /// What would be saved, or was: the day, then what's of that day. A result outside its range has its flag, from an engine
+  /// that tells of it apart from the words.
+  final List<({String said, Flagged? flagged})> said;
+  static List<({String said, Flagged? flagged})> _linesOf(Json it) {
+    final said = (it['said'] as List).cast<String>(), flags = it['flags'] as List?;
+    if (flags != null && flags.length != said.length) throw const FormatException('Not a flag for each line');
+    return [
+      for (final (index, line) in said.indexed)
+        (said: line, flagged: flags?[index] == null ? null : flaggedOf((flags![index] as Map).cast())),
+    ];
+  }
+
   final List<Ask> asks;
 
   /// Whether something is asked that this version can't show.
@@ -173,6 +185,13 @@ class TypedIn extends ChangeNotifier implements Answering {
   /// Whether [now] is about what's in the fields, with the answers; and without them.
   bool get isCurrent => _now != null && _of == _said(_whole);
   bool get isOfFields => _now != null && _ofFields == _said(_form());
+
+  /// Whether there's nothing to save, as all of it is in the records already and is left out.
+  bool get isAllHere => switch (_now) {
+    ReadBack(already: _?, button: null, hasUnknown: false, :final problems, :final asks) =>
+      isCurrent && problems.isEmpty && !asks.any((ask) => ask.must && ask.picked == null),
+    _ => false,
+  };
 
   /// Whether a tap on Save saves what's shown. One in the moment after new words came was meant for what stood there before.
   bool get takes => !_saving && _hold == null && !(_now?.hasUnknown ?? false);

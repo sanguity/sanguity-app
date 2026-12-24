@@ -16,9 +16,9 @@ import 'fake_backups.dart';
 import 'fake_world.dart';
 import 'small_phone.dart';
 
-const none = 'Backup: none yet', saved = 'Backup: saved on 23 December';
+const none = 'Backup: none yet', saved = 'Backup: saved on Dec 23, 2026';
 const savedSaid =
-    "Saved on 23 December. Sanguity can't see whether the file is still there, so keep it somewhere safe.";
+    "Saved on Dec 23, 2026. Sanguity can't see whether the file is still there, so keep it somewhere safe.";
 const make = 'Make a backup', show = 'Show my password', making = 'Making your backup…', stop = 'Stop waiting';
 const anyone = 'Anyone with this file can read your records. Save it where only you can get to it.';
 const onlyWith = 'New backups open only with your password.';
@@ -43,7 +43,6 @@ void main() {
   late FakeAsker asker;
   late Lock lock;
   late Directory cache;
-  late DateTime today;
 
   setUp(() {
     final key = newKey();
@@ -51,7 +50,6 @@ void main() {
       ..data = Kept(key, ['Zoë'])
       ..keys = KeyThere([key]);
     asker = FakeAsker();
-    today = DateTime(2026, 12, 24);
     cache = Directory.systemTemp.createTempSync('sanguity-app-test-');
     addTearDown(() => cache.deleteSync(recursive: true));
   });
@@ -78,7 +76,6 @@ void main() {
           lock: lock,
           folder: '/app',
           cache: cache.path,
-          now: () => today,
           home: (backup) => Scaffold(body: TabBody('Backups', children: [backup])),
         ),
       ),
@@ -368,9 +365,9 @@ void main() {
   group('turning it off', () {
     setUp(() => world.password = right);
 
-    testWidgets('it asks first, and says what that means; Keep it, or a tap beside it, keeps it', (tester) async {
+    testWidgets('it asks first, and says what that means; Cancel, or a tap beside it, keeps it', (tester) async {
       await open(tester);
-      for (final no in ['Keep it', 'beside', 'Back']) {
+      for (final no in ['Cancel', 'beside', 'Back']) {
         await tapSwitch(tester);
         expect([has('Turn off the password?'), switchIsOn(tester)], [true, true]);
         expect(has(turnsOff), isTrue);
@@ -386,6 +383,7 @@ void main() {
         expect([has('Turn off the password?'), switchIsOn(tester), world.password], [false, true, right]);
       }
       await tapSwitch(tester);
+      await tester.pump(const Duration(seconds: 1)); // until then a tap could be the switch's, once more
       await tester.tap(find.text('Turn it off'));
       await tester.pumpAndSettle();
       expect(world.backupAsked, ['GET ', 'DELETE /password']);
@@ -402,7 +400,7 @@ void main() {
       await tester.tap(find.byType(Switch), warnIfMissed: false);
       await tester.pumpAndSettle();
       expect(find.text('Turn off the password?'), findsOneWidget);
-      await tester.tap(find.text('Keep it'));
+      await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       expect(has('Turn off the password?'), isFalse);
     });
@@ -411,6 +409,7 @@ void main() {
       await open(tester);
       world.refuses['DELETE /password'] = (500, {});
       await tapSwitch(tester);
+      await tester.pump(const Duration(seconds: 1)); // until then a tap could be the switch's, once more
       await tester.tap(find.text('Turn it off'));
       await tester.pumpAndSettle();
       expect([has(brokeSaid), switchIsOn(tester), has(onlyWith)], [true, true, true]);
@@ -420,6 +419,7 @@ void main() {
       await open(tester);
       world.breaks.add('DELETE /password');
       await tapSwitch(tester);
+      await tester.pump(const Duration(seconds: 1)); // until then a tap could be the switch's, once more
       await tester.tap(find.text('Turn it off'));
       await tester.pumpAndSettle();
       expect([has(brokeSaid), has(anyone), has(onlyWith), switchIsOn(tester)], [true, true, false, false]);
@@ -433,6 +433,7 @@ void main() {
         ..breaks.add('DELETE /password')
         ..refuses['GET '] = (500, {});
       await tapSwitch(tester);
+      await tester.pump(const Duration(seconds: 1)); // until then a tap could be the switch's, once more
       await tester.tap(find.text('Turn it off'));
       await tester.pumpAndSettle();
       expect(
@@ -449,6 +450,7 @@ void main() {
       await leave(tester);
       await comeBack(tester);
       await tapSwitch(tester);
+      await tester.pump(const Duration(seconds: 1)); // until then a tap could be the switch's, once more
       await tester.tap(find.text('Turn it off'));
       await tester.pumpAndSettle();
       world.refuses['GET '] = (200, {'password': true, 'saved': null, 'ask': false});
@@ -472,6 +474,7 @@ void main() {
         ..breaks.add('DELETE /password')
         ..refuses['GET '] = (500, {});
       await tapSwitch(tester);
+      await tester.pump(const Duration(seconds: 1)); // until then a tap could be the switch's, once more
       await tester.tap(find.text('Turn it off'));
       await tester.pumpAndSettle();
       expect(find.byType(Switch), findsNothing);
@@ -492,6 +495,7 @@ void main() {
       await tap(tester, show);
       expect([has(unreadableSaid), switchIsOn(tester)], [true, true]);
       await tapSwitch(tester);
+      await tester.pump(const Duration(seconds: 1)); // until then a tap could be the switch's, once more
       await tester.tap(find.text('Turn it off'));
       await tester.pumpAndSettle();
       expect([has(unreadableSaid), switchIsOn(tester)], [false, false]);
@@ -510,6 +514,7 @@ void main() {
     Future<void> turnsItOff(WidgetTester tester) async {
       await tapSwitch(tester);
       expect(has(turnsOff), isTrue);
+      await tester.pump(const Duration(seconds: 1)); // until then a tap could be the switch's, once more
       await tester.tap(find.text('Turn it off'));
       await tester.pumpAndSettle();
     }
@@ -736,7 +741,7 @@ void main() {
       await tap(tester, make);
       expect(world.backupLog.last.$2, {'name': name, 'saved': false});
       expectLive(tester, saveSaid);
-      expect([has(saveSaid), has('Backup: saved on 31 December 2025'), notes()], [true, true, isEmpty]);
+      expect([has(saveSaid), has('Backup: saved on Dec 31, 2025'), notes()], [true, true, isEmpty]);
     });
 
     testWidgets('no room for it: its words, and no sheet', (tester) async {
@@ -757,7 +762,7 @@ void main() {
         world.refuses['POST /done'] = answer;
         await tap(tester, make);
         expect([has(brokeSaid), find.textContaining('Saved on').evaluate()], [true, isEmpty]);
-        expect(find.textContaining('saved on 23'), findsNothing);
+        expect(find.textContaining('saved on Dec 23'), findsNothing);
       });
     }
 
@@ -863,12 +868,12 @@ void main() {
         await tester.pump(const Duration(seconds: 20));
         await tap(tester, stop);
         expectDone(world.backupLog.last, {'name': name, 'saved': false});
-        expect([has('Backup: saved on 1 December'), has(stillSaving), isOn(tester, make)], [true, true, false]);
+        expect([has('Backup: saved on Dec 1, 2026'), has(stillSaving), isOn(tester, make)], [true, true, false]);
         expect(notes(), [name]); // so that it's said if the app ends now
         final asked = world.backupLog.length;
         answer == null ? sheet.completeError(PhoneFailed(saveSaid)) : sheet.complete(answer);
         await tester.pumpAndSettle();
-        expect([world.backupLog.length, has('Backup: saved on 1 December')], [asked, true]);
+        expect([world.backupLog.length, has('Backup: saved on Dec 1, 2026')], [asked, true]);
         expect(find.textContaining('Saved on'), findsNothing);
         expect([has(stillSaving), isOn(tester, make), notes()], [false, true, isEmpty]);
       });
@@ -957,7 +962,7 @@ void main() {
         ]) {
           expect(has(line), line == said);
         }
-        expect(has(day == null ? none : 'Backup: saved on 1 November'), isTrue);
+        expect(has(day == null ? none : 'Backup: saved on Nov 1, 2026'), isTrue);
       });
     }
 
@@ -1133,6 +1138,7 @@ void main() {
       world.password = right;
       await open(tester);
       await tapSwitch(tester);
+      await tester.pump(const Duration(seconds: 1));
     },
   );
   everyoneCanUse(

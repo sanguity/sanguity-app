@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../icon.dart';
 import '../../look.dart';
-import '../../lucide.dart';
 import '../../records.dart';
+import '../labs/value.dart';
 import '../page.dart';
+import '../whole.dart';
 import 'card.dart';
 
 /// A text this long is one part of a page: more in one would be laid out whole before any of it shows.
@@ -53,7 +53,7 @@ Iterable<Widget> _rowsOf(Line line) sync* {
       yield Builder(
         builder: (context) => Padding(
           padding: EdgeInsets.fromLTRB(Look.edge, 0, Look.edge, index == parts.length - 1 ? 8 : 0),
-          child: Text(part),
+          child: Whole(part),
         ),
       );
     }
@@ -105,7 +105,7 @@ class _Words extends StatelessWidget {
           children: [
             if (isFirst && line.label.isNotEmpty) Text(line.label, style: small),
             if (isFirst && at != null) Text(at.said(context), style: small),
-            Text(line.date?.said(context) ?? part),
+            Whole(line.date?.said(context) ?? part),
           ],
         ),
       ),
@@ -132,31 +132,16 @@ class _ResultRow extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 2,
           children: [
-            Text(line.label),
+            Whole(line.label),
             Wrap(
               spacing: 12,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                if (said case final said?) Text(said, style: look.value),
-                if (result.flag case final flag?)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 4,
-                    children: [
-                      IconTheme.merge(
-                        data: const IconThemeData(size: 16),
-                        child: LucideIcon(switch (flag) {
-                          Flag.low => Lucide.arrowDown,
-                          Flag.high => Lucide.arrowUp,
-                          Flag.flagged => Lucide.triangleAlert,
-                        }, color: look.crit),
-                      ),
-                      Text(result.flagSaid!, style: styles.labelLarge!.copyWith(color: look.crit)),
-                    ],
-                  ),
+                if (said case final said?) Whole(said, style: look.value),
+                if (result.flagged case (:final flag, :final said)?) FlagWord(flag, said),
               ],
             ),
-            if (result.rangeSaid case final range?) Text(range, style: styles.bodySmall),
+            if (result.rangeSaid case final range?) Whole(range, style: styles.bodySmall),
             if (result.place case final place?)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
@@ -165,7 +150,7 @@ class _ResultRow extends StatelessWidget {
                   child: CustomPaint(
                     key: ValueKey('bar ${line.label}'),
                     size: const Size(140, 10),
-                    painter: _Bar(place, look, isFlagged: result.flag != null),
+                    painter: _Bar(place, look, isFlagged: result.flagged != null),
                   ),
                 ),
               ),

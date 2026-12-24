@@ -8,7 +8,8 @@ import '../../told.dart';
 import '../../when.dart';
 import '../page.dart';
 
-/// The day something was said on, once it's another: it can say "today".
+/// The day something was said on, once it's another: the engine's words can be about "today", and which of its doses to mark
+/// Skipped. Without this they'd be read as said of the day that's there now.
 Widget? saidOn(BuildContext context, ToldList told, Told it) => switch (it.day) {
   final day? when told.day != null && day != told.day => Text(
     'Said on ${When(day).said(context)}',

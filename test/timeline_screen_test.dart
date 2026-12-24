@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
+import 'package:sanguity_app/labs.dart' show Flag;
 import 'package:sanguity_app/lock/lock.dart';
+import 'package:sanguity_app/screens/labs/value.dart';
 
 import 'fake_asker.dart';
 import 'fake_records.dart';
@@ -61,12 +63,12 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets("the chips are Everything and the engine's kinds; one asks for its own", (tester) async {
+    testWidgets("the chips are All and the engine's kinds; one asks for its own", (tester) async {
       final records = clinic();
       await openTimeline(tester, records);
       final chips = tester.widgetList<ChoiceChip>(find.byType(ChoiceChip)).map((chip) => (chip.label as Text).data);
       final kinds = (answered('clinic.list')['counts'] as Map)['kinds'] as List;
-      expect(chips, ['Everything', for (final kind in kinds) (kind as Map)['label']]);
+      expect(chips, ['All', for (final kind in kinds) (kind as Map)['label']]);
       await tester.tapOn(find.widgetWithText(ChoiceChip, 'Letters & docs'));
       expect([there('After-visit letter'), there('1 lab result')], [true, false]);
       expect(records.asked.last.$1, 'GET timeline?kind=letter');
@@ -81,11 +83,45 @@ void main() {
       expect(there('After-visit letter'), isTrue);
     });
 
+    testWidgets('what is outside its range is said with its sign, over the line under the title', (tester) async {
+      final list = answered('clinic.list');
+      recorded['flagged'] = {
+        'status': 200,
+        'answer': {
+          ...list,
+          'groups': [
+            for (final group in (list['groups'] as List).cast<Map>())
+              {
+                ...group,
+                'rows': [
+                  for (final row in (group['rows'] as List).cast<Map>())
+                    if (row['title'] == '4 lab results')
+                      {...row, 'under': 'CBC w/o diff', 'flag': 'flagged', 'flag_said': '2 outside range'}
+                    else
+                      row,
+                ],
+              },
+          ],
+        },
+      };
+      addTearDown(() => recorded.remove('flagged'));
+      final semantics = tester.ensureSemantics();
+      await openTimeline(tester, clinic()..shows['timeline'] = 'flagged');
+      await tester.scrollUntilVisible(find.text('4 lab results'), 200, scrollable: find.byType(Scrollable).last);
+      expect(tester.widget<FlagWord>(find.byType(FlagWord)).flag, Flag.flagged);
+      expect(
+        tester.getTopLeft(find.text('2 outside range')).dy,
+        lessThan(tester.getTopLeft(find.text('CBC w/o diff')).dy),
+      );
+      expect(find.bySemanticsLabel(RegExp('4 lab results\n2 outside range\nCBC w/o diff\n')), findsOneWidget);
+      semantics.dispose();
+    });
+
     testWidgets('nothing of a kind: said so, with a way back to everything', (tester) async {
       await openTimeline(tester, clinic()..shows['timeline?kind=letter'] = 'clinic.found.nothing');
       await tester.tapOn(find.widgetWithText(ChoiceChip, 'Letters & docs'));
       expect([there('Nothing of this kind'), there('No records yet')], [true, false]);
-      await tester.tapOn(find.text('Show everything'));
+      await tester.tapOn(find.text('Show all'));
       expect(there('1 lab result'), isTrue);
     });
 
@@ -285,7 +321,7 @@ void main() {
       await openTimeline(tester, clinic());
       await tester.search('nothing has this');
       expect([there('Nothing found'), there('No records yet')], [true, false]);
-      await tester.tapOn(find.text('Show everything'));
+      await tester.tapOn(find.text('Show all'));
       expect([there('1 lab result'), there('Nothing found'), there('Search')], [true, false, false]);
       await tester.search('iron');
       expect(there('nothing has this'), isFalse);
@@ -421,7 +457,7 @@ void main() {
     );
     everyoneCanUse(
       'nothing found',
-      last: 'Show everything',
+      last: 'Show all',
       show: (tester) async {
         await openTimeline(tester, clinic());
         await tester.search('nothing has this');

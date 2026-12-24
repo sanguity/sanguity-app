@@ -87,6 +87,7 @@ class Review {
       from = When.of(it['from']),
       to = When.of(it['to']),
       headline = it['headline'] as String?,
+      left = wordsOrNone(it['left']),
       already = it['already'] as String?,
       groups = readAll(
         it['groups'],
@@ -124,6 +125,9 @@ class Review {
   final When? from, to;
   final String? headline, already, later, button, said;
 
+  /// That some of it can't be added, and how much: for the top, as what's said of each is under the records.
+  final String? left;
+
   /// What undoing it leaves, once it's saved.
   final String? stays;
   final List<ReviewGroup> groups;
@@ -140,7 +144,13 @@ class Review {
 
   /// Whether it waits to be checked with nothing in it, to add or to answer.
   bool get isEmpty =>
-      state == ReviewState.review && !canAdd && button == null && asks.isEmpty && !hasUnknown && groups.isEmpty && later == null;
+      state == ReviewState.review &&
+      !canAdd &&
+      button == null &&
+      asks.isEmpty &&
+      !hasUnknown &&
+      groups.isEmpty &&
+      later == null;
 
   /// Stands for all that's said and asked here: only what has this one is added.
   final String mark;
@@ -171,6 +181,7 @@ class Added {
     : id = it['id'] as int,
       at = it['at'] as int,
       label = it['name'] as String? ?? it['label'] as String,
+      file = wordsOrNone(it['file']),
       job = it['job'] as int?,
       canUndo = it['can_undo'] as bool,
       note = it['note'] as String?,
@@ -183,7 +194,13 @@ class Added {
 
   /// In seconds since 1970, as [undoneAt]. With the [id] it says which one is meant.
   final int at;
+
+  /// What kind of thing it was.
   final String label;
+
+  /// The file's own name; null where it was no file, and from an engine that doesn't tell.
+  final String? file;
+  String get title => file ?? label;
   final int? job;
   final bool canUndo;
 

@@ -8,6 +8,7 @@ import 'fake_asker.dart';
 import 'fake_records.dart';
 import 'fake_reminder_phone.dart';
 import 'fake_world.dart';
+import 'small_phone.dart';
 
 // The whole app on its Timeline, for the tests of what's there.
 
@@ -57,6 +58,7 @@ extension Taps on WidgetTester {
     if (settles) await pumpAndSettle(); // a field just typed in scrolls to itself first
     await ensureVisible(what);
     await pumpAndSettle();
+    await reads(what);
     await tap(what);
     settles ? await pumpAndSettle() : await pump(const Duration(milliseconds: 50));
   }

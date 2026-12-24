@@ -14,6 +14,8 @@ import '../meds/form.dart';
 import '../page.dart';
 import 'type_form.dart';
 
+const _neededSaid = 'The name and the day it started are needed. The rest can stay empty.';
+
 /// A medication of the person's own, typed in, or changed. It ends on the medication's page, where its schedule can be set.
 class TypeMedScreen extends StatefulWidget {
   const TypeMedScreen({super.key, required this.profile, required this.kit, this.own, this.saved});
@@ -43,6 +45,9 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
 
   /// Why it wasn't saved, and the field that's about; null: all of it, or one that isn't here.
   ({String? field, String said})? _wrong;
+
+  /// Whether that's as the person's records are damaged. Then nobody knows if it's saved, and no other page can tell.
+  bool _isDamage = false;
   String? _sent;
   String _once = '';
 
@@ -56,7 +61,7 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
   @override
   Profile get profile => widget.profile;
   @override
-  bool get isUnsure => _wrong?.said == unsureMedSaid;
+  bool get isUnsure => _isDamage || _wrong?.said == unsureMedSaid;
   @override
   bool get differs => _now.entries.any((it) => it.value != (_before[it.key] ?? ''));
 
@@ -85,7 +90,10 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
       _sent = as;
       _once = Meds.newOnce();
     }
-    setState(() => _wrong = null);
+    setState(() {
+      _wrong = null;
+      _isDamage = false;
+    });
     final own = widget.own, saved = widget.saved;
     final String page;
     try {
@@ -99,16 +107,22 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
       if (!failure.refused || failure.isFinal) kit.intake.changed();
       if (!isHere(this)) return tellLate(failure.refused ? failure.said : unsureLateSaid);
       final field = failure.refused && _isShown(failure.field) ? failure.field : null;
-      setState(() => _wrong = (field: field, said: failure.refused ? failure.said : unsureMedSaid));
+      setState(() {
+        _isDamage = failure.damaged;
+        _wrong = (field: field, said: failure.refused ? failure.said : unsureMedSaid);
+      });
       keepNote();
       return showAt(_keys[field] ?? _wrongAt);
     }
     kit.intake.changed();
     if (!isHere(this)) return tellLate(savedSaid);
+    // One that's over by today has no schedule to add
+    final today = kit.changes.day.split(' ').first, isOver = (_stop ?? '9999').compareTo(today) <= 0;
+    final said = isOver ? savedSaid : savedMedSaid;
     kit.note.clear();
     leave();
     final med = (key: page, name: form['name']!.trim());
-    own == null ? kit.openMed(who, med) : saved?.call(med);
+    own == null ? kit.openMed(who, med, said: said) : saved?.call(med);
   });
 
   bool _isShown(String? field) => _keys.containsKey(field) && (field != 'reason' || _hasReason);
@@ -154,7 +168,7 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
     child: PageBody(
       children: [
         Heading(title),
-        const Text(emptySaid),
+        const Text(_neededSaid),
         AbsorbPointer(
           absorbing: saving,
           child: Column(
@@ -184,11 +198,12 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
               _field('route', 'Route'),
               _field('prescriber', 'Prescribed by'),
               _field('note', 'Note', isLong: true),
-              if (_wrong case (field: null, :final said)) Wrong(said, key: _wrongAt),
+              if (_wrong case (field: null, :final said))
+                KeyedSubtree(key: _wrongAt, child: _isDamage ? Damaged(said) : Wrong(said)),
             ],
           ),
         ),
-        buttons(() => unawaited(_save())),
+        buttons(() => unawaited(_save()), isFirst: !_isDamage),
       ],
     ),
   );

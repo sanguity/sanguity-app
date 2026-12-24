@@ -60,6 +60,7 @@ void main() {
   Future<void> tap(WidgetTester tester, String text) async {
     await tester.ensureVisible(find.text(text));
     await tester.pumpAndSettle();
+    await tester.reads(find.text(text));
     await tester.tap(find.text(text));
     await tester.pumpAndSettle();
   }
@@ -454,7 +455,7 @@ void main() {
     await tap(tester, 'More');
     await tap(tester, 'Backups');
     await tap(tester, 'Make a backup');
-    expect([find.text('Backups').evaluate().length, find.textContaining('Saved on 23').evaluate().length], [1, 1]);
+    expect([find.text('Backups').evaluate().length, find.textContaining('Saved on Dec 23').evaluate().length], [1, 1]);
     await tap(tester, 'Show my password');
     expect(find.text('three blue spoons'), findsOneWidget);
     await tester.binding.handlePopRoute();
@@ -647,7 +648,7 @@ void main() {
       expect([lab.evaluate(), name.evaluate(), find.text(lost).evaluate().length], [isEmpty, isEmpty, 1]);
     });
 
-    testWidgets('$what with something typed in it: Back asks; Keep writing, Leave, and nothing typed', (tester) async {
+    testWidgets('$what with something typed in it: Back asks; Cancel, Leave, and nothing typed', (tester) async {
       await openAdaAndBen(tester);
       Future<void> back() async {
         await tester.binding.handlePopRoute();
@@ -661,7 +662,7 @@ void main() {
       await tester.enterText(day, '');
       await back();
       expect(find.text(ask), findsOneWidget);
-      await tap(tester, 'Keep writing');
+      await tap(tester, 'Cancel');
       expect([find.text(ask).evaluate(), find.text('iron').evaluate().length], [isEmpty, 1]);
       await back();
       await back(); // from the question: not left
@@ -716,7 +717,7 @@ void main() {
       expect([find.text(ask).evaluate().length, typing.evaluate().length], [1, 1]);
       await swipe(); // the question has none
       expect(find.text(ask), findsOneWidget);
-      await tap(tester, 'Keep writing');
+      await tap(tester, 'Cancel');
       expect(find.text('iron'), findsOneWidget);
       await tester.enterText(typing, '');
       await swipe();
@@ -785,7 +786,7 @@ void main() {
 
   everyoneCanUse(
     'the question before leaving',
-    last: 'Keep writing',
+    last: 'Leave',
     show: (tester) async {
       await openAdaAndBen(tester);
       await openLab(tester, typed: 'iron');
@@ -1070,7 +1071,7 @@ void main() {
     expect(find.text('Backup: none yet'), findsOneWidget);
     await tap(tester, 'Backup: none yet');
     await tap(tester, 'Make a backup');
-    expect(find.textContaining('Saved on 23 December'), findsOneWidget);
+    expect(find.textContaining('Saved on Dec 23, 2026'), findsOneWidget);
     expect(world.savedFrom.single, '/app/sanguity/tmp/backup/Sanguity-backup-2026-12-23.sanguity');
     await tap(tester, 'Overview');
     expect(whose('Ben'), findsOneWidget);
@@ -1517,7 +1518,7 @@ void main() {
 
       await page(unsaved: true);
       await taps(tester, (profile: 2));
-      await tap(tester, 'Keep writing');
+      await tap(tester, 'Cancel');
       expect(find.text('A page of Ada'), findsOneWidget);
       await taps(tester, (profile: 2));
       await tap(tester, 'Leave');

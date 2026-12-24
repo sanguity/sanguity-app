@@ -11,6 +11,7 @@ import '../lucide.dart';
 import '../meds.dart' show Med;
 import '../opening.dart' show Profile;
 import 'page.dart';
+import 'question.dart';
 import 'record_notes.dart';
 
 enum FrameTab {
@@ -26,7 +27,7 @@ enum FrameTab {
 }
 
 enum MorePage {
-  added('Added files', Lucide.fileUp),
+  added('What you added', Lucide.fileUp),
   backups('Backups', Lucide.archive),
   lock('Lock', Lucide.lock),
   about('About Sanguity', Lucide.info);
@@ -35,6 +36,9 @@ enum MorePage {
   final String said;
   final Lucide icon;
 }
+
+/// The way to what takes something out of the records again.
+const inMoreSaid = 'More, then What you added';
 
 /// The pages under More that are one person's, over the tabs, by what they're called.
 abstract final class MoreRow {
@@ -83,17 +87,17 @@ class Place extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// A medication whose page Medications opens once it shows, and whose it is.
-  (int, Med)? _med;
+  /// A medication whose page Medications opens once it shows, whose it is, and what's said of it there.
+  (int, ({Med med, String said}))? _med;
 
-  void openMed(Profile profile, Med med) {
+  void openMed(Profile profile, Med med, {required String said}) {
     _tab = FrameTab.meds;
-    _med = (profile.person, med);
+    _med = (profile.person, (med: med, said: said));
     notifyListeners();
   }
 
   /// That medication, if it's this person's: told once.
-  Med? takeMed(Profile profile) {
+  ({Med med, String said})? takeMed(Profile profile) {
     final med = _med;
     _med = null;
     return med?.$1 == profile.person ? med!.$2 : null;
@@ -465,19 +469,13 @@ class OpenPages extends NavigatorObserver {
     if (leaves && route.isCurrent) navigator!.pop();
   }
 
-  Future<bool> _asksToLeave() async =>
-      await showDialog<bool>(
-        context: navigator!.context,
-        builder: (context) => AlertDialog(
-          scrollable: true,
-          title: const Text('Leave without saving?'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Leave')),
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep writing')),
-          ],
-        ),
-      ) ??
-      false;
+  Future<bool> _asksToLeave() => Question.ask(
+    navigator!.context,
+    title: 'Leave without saving?',
+    about: const ["What you typed here isn't saved."],
+    does: 'Leave',
+    loses: true,
+  );
 
   /// Whether leaving what's on top has to be asked first, where an iPhone's swipe would leave it.
   bool get _swipeAsks => _open.lastOrNull is PageRoute && (_unsaved[_open.last]?.any ?? false);

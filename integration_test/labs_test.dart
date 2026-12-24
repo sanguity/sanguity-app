@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:sanguity_app/screens/whole.dart';
 
 import 'around.dart';
 import 'labs_backup.dart';
@@ -33,7 +34,7 @@ void main() {
 
     await tester.tapOn('Labs');
     await tester.shown(find.text('Hemoglobin'));
-    await tester.shown(find.text('11.4 g/dL', findRichText: true));
+    await tester.shown(find.text(whole('11.4 g/dL'), findRichText: true));
     expect(find.text('New'), findsWidgets);
 
     await tester.tapOn('Hemoglobin');

@@ -230,7 +230,7 @@ until_so 90 "the page to say that new backups open only with the password" says 
 private=
 save_backup
 first_file=$file
-saved_on=$(sed -nE 's/.*"(Backup: saved on [^"]*)".*/\1/p' "$screen" | head -1)
+saved_on="Backup: saved on $(LC_ALL=C date -d "$day" '+%b %-d, %Y')"   # as the new version writes a day: the last one may write it otherwise
 to_tab Meds
 press "\"Mark taken: $dose"
 until_so 60 "the dose to be taken" mentions "\"Undo: $dose"
@@ -257,7 +257,7 @@ picture updated
 all_of_it
 picture updated-meds
 to_backups
-until_so 30 "\"$saved_on\", as before" says "$saved_on" "$only_with"
+until_so 30 "\"$saved_on\", the day of before the update" says "$saved_on" "$only_with"
 until_so 30 "the switch to be on" mentions 'content-desc="Add a password"[^>]* checked="true"'
 private=yes
 press '"Show my password"'

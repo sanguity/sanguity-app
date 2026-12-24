@@ -54,7 +54,8 @@ Android's own decoders and [Tesseract](https://github.com/tesseract-ocr/tesserac
 (`Pictures.kt`, `cpp/words.c`); `scripts/build_tesseract.sh` builds Tesseract from its release, and gets the English data it reads
 by. On an iPhone it's the iPhone's own (`ios/Runner/Eyes.swift`).
 
-`lib/look.dart` has the look: every colour, size of text and corner. `lib/screens/frame.dart` is what's around the records:
+`lib/look.dart` has the look: every colour, size of text and corner. `lib/screens/question.dart` has every question, with "Cancel"
+first; one whose yes loses something takes no tap in its first second. `lib/screens/whole.dart` keeps a value and its unit on one line. `lib/screens/frame.dart` is what's around the records:
 whose they are, and the five tabs. `uv run scripts/make_look.py` makes the icons, the launcher's too, from `assets/icons/`.
 
 `lib/reminders.dart` has the phone remind of a dose that's due, or of a backup, by itself and with the app closed. The engine
@@ -78,8 +79,9 @@ has each page drawn elsewhere, and what comes is looked at before it's decoded (
 the screen are kept, and none at the lock. `lib/document_copy.dart` saves a copy of a file, and says at its top when the app's
 own goes. The tests go by `testdata/documents.json`, which `scripts/make_document_answers.py` makes.
 
-More (`lib/more.dart`, `lib/screens/more/`) has a person's profile, the changes they made with their Undo, and an export of
-everything, which `lib/export.dart` has the engine make, hands to the phone's save sheet, and has deleted whatever came of it.
+More (`lib/more.dart`, `lib/screens/more/`) has a person's profile, the changes they made with their Undo, what else is saved of them
+that has no page of its own, their allergies and conditions first, and an export of everything, which `lib/export.dart` has the
+engine make, hands to the phone's save sheet, and has deleted whatever came of it.
 What a field of the profile is, how it's chosen and why it's refused is the engine's; the app knows the kinds of fields only,
 and leaves out one it doesn't know. Removing somebody can't be undone, so it has a page of its own and asks for their name.
 

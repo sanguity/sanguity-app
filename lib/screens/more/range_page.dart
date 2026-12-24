@@ -9,6 +9,8 @@ import '../adding/add_sheet.dart' show SheetBody;
 import '../frame.dart';
 import '../meds/form.dart';
 import '../page.dart';
+import '../question.dart';
+import '../whole.dart';
 
 /// One of the person's own ranges, or a new one, by the columns the engine says it's made of. The engine judges it, with all
 /// the others beside it, and what was typed stays until it's taken.
@@ -113,21 +115,14 @@ class _RangePageState extends FormOnPage<RangePage> {
 
   Future<void> _remove() async {
     if (saving) return;
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: const Text('Remove this range?'),
-        content: Text(widget.field.rows[widget.at!]),
-        actions: [
-          Late(
-            child: TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Remove')),
-          ),
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep it')),
-        ],
-      ),
+    final sure = await Question.ask(
+      context,
+      title: 'Remove this range?',
+      about: [widget.field.rows[widget.at!]],
+      does: 'Remove',
+      loses: true,
     );
-    if (sure != true || !mounted) return;
+    if (!sure || !mounted) return;
     await _send([
       for (final (index, range) in widget.field.ranges.indexed)
         if (index != widget.at) range,
@@ -168,7 +163,7 @@ class _RangePageState extends FormOnPage<RangePage> {
       child: PageBody(
         children: [
           Heading(title),
-          if (widget.field.under case final under?) Text(under),
+          if (widget.field.under case final under?) Whole(under),
           if (widget.field.labs.isNotEmpty)
             OutlinedButton(
               onPressed: saving ? null : () => unawaited(_chooseLab()),

@@ -25,6 +25,17 @@ class AddButton extends StatelessWidget {
   );
 }
 
+/// The same, in the place of a list with nothing in it yet.
+class AddRecords extends StatelessWidget {
+  const AddRecords({super.key});
+
+  @override
+  Widget build(BuildContext context) => switch (AddingAround.maybeOf(context)) {
+    final around? => FilledButton(onPressed: () => unawaited(around.add()), child: const Text('Add records')),
+    null => const SizedBox.shrink(), // it would lead nowhere
+  };
+}
+
 /// The ways to add something.
 enum AddWay { file, scan, type }
 

@@ -147,9 +147,9 @@ class Look {
   /// Words on [paper].
   static TextStyle onPaperOf(BuildContext context) => Theme.of(context).textTheme.bodyMedium!.copyWith(color: onPaper);
 
-  /// How high a line of a page's plain text is, as large as the person has text.
-  static double lineOf(BuildContext context) {
-    final text = Theme.of(context).textTheme.bodyMedium!;
+  /// How high a line of [style] is, or of a page's plain text, as large as the person has text.
+  static double lineOf(BuildContext context, [TextStyle? style]) {
+    final text = style ?? Theme.of(context).textTheme.bodyMedium!;
     return MediaQuery.textScalerOf(context).scale(text.fontSize!) * text.height!;
   }
 
@@ -164,6 +164,10 @@ class Look {
       systemNavigationBarIconBrightness: icons,
     );
   }
+
+  /// A button's words in its middle, on however many lines.
+  static Widget _centred(BuildContext context, Set<WidgetState> states, Widget? child) =>
+      DefaultTextStyle.merge(textAlign: TextAlign.center, child: child!);
 
   static TextStyle _text(double size, FontWeight weight, Color colour, {double height = 1.45, double spacing = 0}) =>
       TextStyle(
@@ -257,7 +261,12 @@ class Look {
         iconTheme: IconThemeData(color: ink, size: icon),
       ),
       filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(minimumSize: buttonSize, shape: buttonShape, textStyle: button),
+        style: FilledButton.styleFrom(
+          minimumSize: buttonSize,
+          shape: buttonShape,
+          textStyle: button,
+          foregroundBuilder: _centred,
+        ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
@@ -265,11 +274,17 @@ class Look {
           shape: buttonShape,
           textStyle: button,
           foregroundColor: ink,
+          foregroundBuilder: _centred,
           side: BorderSide(color: field),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(shape: buttonShape, textStyle: button, foregroundColor: ink),
+        style: TextButton.styleFrom(
+          shape: buttonShape,
+          textStyle: button,
+          foregroundColor: ink,
+          foregroundBuilder: _centred,
+        ),
       ),
       iconButtonTheme: IconButtonThemeData(style: IconButton.styleFrom(iconSize: icon)),
       inputDecorationTheme: InputDecorationThemeData(
