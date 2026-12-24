@@ -3,7 +3,7 @@
 # two static libraries for each kind of phone (android/app/src/main/cpp/CMakeLists.txt puts them in libwords.so); and gets the
 # English data it reads by. Only what a picture of plain grey pixels takes: no format of picture, archive or network is built in.
 # Usage: bash scripts/build_tesseract.sh Android|host
-#   Android: needs the Android SDK with the NDK below and CMake. host: libwords.so for this computer, to try cpp/words.c
+#   Android: needs the Android SDK with CMake, and gets the NDK below if it isn't there. host: libwords.so for this computer, to try cpp/words.c
 #   with (python/tests/test_eyes.py); needs a C++ compiler and CMake ($CMAKE, or on the PATH).
 # Leaves it all in build/tesseract/. What's there already from this same script stays.
 set -euo pipefail
@@ -68,7 +68,9 @@ build() {
     "-DCMAKE_CXX_FLAGS=-ffile-prefix-map=$work=. -ffunction-sections -fdata-sections -g0")
   if [ "$kind" != host ]; then
     local ndk=${ANDROID_NDK:-${ANDROID_HOME:?the folder of the Android SDK}/ndk/$ndk_version}
-    [ -d "$ndk" ] || { echo "No NDK $ndk_version: run sdkmanager 'ndk;$ndk_version'" >&2; exit 1; }
+    if [ ! -d "$ndk" ]; then   # as Gradle does
+      "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$ndk_version" < <(yes) > /dev/null
+    fi
     both+=("-DCMAKE_TOOLCHAIN_FILE=$ndk/build/cmake/android.toolchain.cmake" "-DANDROID_ABI=$kind" "-DANDROID_PLATFORM=android-$least"
       -DANDROID_STL=c++_static -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=BOTH)
   fi

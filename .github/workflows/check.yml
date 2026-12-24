@@ -39,7 +39,7 @@ jobs:
         with: {version: 0.13.13}
       - run: bash scripts/fetch_engine.sh
       - name: Python tests, with the engine
-        run: uv run --no-project --python 3.14 --with-requirements python/requirements.txt python -m unittest discover -s python/tests -v
+        run: uv run --no-project --python 3.14 --with-requirements python/requirements.txt --with pyyaml==6.0.5 python -m unittest discover -s python/tests -v
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -58,10 +58,7 @@ jobs:
           key: tesseract-${{ hashFiles('scripts/build_tesseract.sh') }}
       - &tesseract
         name: Build Tesseract, which reads the words in a picture
-        run: |
-          ndk=$(sed -nE 's/^ndk_version=([0-9.]+).*/\1/p' scripts/build_tesseract.sh)
-          [ -d "$ANDROID_HOME/ndk/$ndk" ] || "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$ndk" < <(yes) > /dev/null
-          bash scripts/build_tesseract.sh Android
+        run: bash scripts/build_tesseract.sh Android
       # What Gradle downloads is kept from main's last run: Maven Central turns GitHub's machines away now and then (429).
       # Only main fills it, so no pull request leaves anything for another. A release doesn't use it
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

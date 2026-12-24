@@ -10,3 +10,4 @@ build/
 .flet/
 __pycache__/
 out/
+*.p12
