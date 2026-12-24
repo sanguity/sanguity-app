@@ -1,19 +1,22 @@
 """The host: takes the app's frames, asks the engine, and sends the answers and the news back: loaded (the engine is in
-memory, and what's on the phone), ready (it's open) and failed (it couldn't be loaded). It answers what's under /host/
-itself (opening.py).
+memory, and what's on the phone), ready (it's open), zone (the one the days go by now) and failed (it couldn't be
+loaded). It answers what's under /host/ itself (opening.py). The app sends one piece of news too, zone, with the phone's new
+one (zone.py), and hears zone back.
 
 One event loop, in a thread of its own, does all of it, so nothing here needs a lock: what Dart's thread calls only
-hands the work over. An answer goes to the port its request came from, or, once a new screen has a new port, nowhere.
+hands the work over. An answer goes to the port its request came from, or, once a new screen has a new port, nowhere. One
+that can't be sent, or is too big, is answered with an error in its place: the screen would wait for ever.
 """
 import asyncio, contextlib, json, logging, threading
 from collections.abc import Callable
 
-from . import BROKE_SAID, FAILED_SAID, NO_SPACE_SAID
+from . import BROKE_SAID, FAILED_SAID, NO_SPACE_SAID, zone
 from .frames import pack, unpack
 from .inside import STOP_SECONDS
 from .opening import Opening, no_space
 
 SESSION = "engine"   # this host's label among a new Dart session's ports
+BROKE = "application/json", json.dumps({"detail": BROKE_SAID}).encode()   # an answer's type and body
 log = logging.getLogger(__name__)
 
 
@@ -102,6 +105,10 @@ class Host:
             return   # the screen that asked is gone
         try:
             head, body = unpack(data)
+            if head.get("event") == "zone":   # at once, so the next request goes by it; those under way go on
+                name = head.get("name")
+                self._tell(port, {"event": "zone", "zone": name if zone.take(name) else None})
+                return
             if type(head.get("id")) is not int:
                 raise ValueError("no id")
         except (ValueError, RecursionError):   # nobody to answer
@@ -126,13 +133,18 @@ class Host:
             log.error("A request failed: %s", type(e.__cause__ or e).__name__)
             status, kind, said = 500, "", b""
         if status >= 500 and not kind.startswith("application/json"):   # "Internal Server Error" isn't for a person
-            kind, said = "application/json", json.dumps({"detail": BROKE_SAID}).encode()
-        self._tell(port, {"id": head["id"], "status": status, "type": kind}, said)
+            kind, said = BROKE
+        if not self._tell(port, {"id": head["id"], "status": status, "type": kind}, said):
+            # someone waits for it, so a small one goes in its place
+            self._tell(port, {"id": head["id"], "status": 500, "type": BROKE[0]}, BROKE[1])
 
-    def _tell(self, port, head, body=b""):
+    def _tell(self, port, head, body=b"") -> bool:
+        """False if it couldn't be packed or sent."""
         if port != self._port:
-            return   # the screen that asked is gone
+            return True   # the screen that asked is gone
         try:
             self._send(port, pack(head, body))
-        except Exception as e:   # Dart is gone, and no new session yet
+            return True
+        except Exception as e:   # often Dart is gone, and no new session yet
             log.error("Something for the app couldn't be sent: %s", type(e).__name__)
+            return False

@@ -181,7 +181,22 @@ documents() { echo "$(xcrun simctl get_app_container "$phone" $app data)/Documen
 xcrun simctl uninstall "$phone" $app
 xcrun simctl keychain "$phone" reset
 private=yes
-in_the_app backup_make_test
+# A simulated iPhone has the Mac's time zone. GitHub's Macs are given two, between which it's always another day, so one of
+# them is also another than UTC's; the second comes while the app is open, once the test asks for it. A Mac of your own keeps
+# its zone, and nothing changes
+if [ -n "${CI:-}" ]; then
+  macs_zone=$(readlink /etc/localtime)
+  zone() { sudo ln -sf "$1" /etc/localtime; }
+  zone /var/db/timezone/zoneinfo/Pacific/Midway
+  : > $out/backup_make_test.txt
+  (until grep -q 'Now another time zone' $out/backup_make_test.txt; do sleep 1; done
+   zone /var/db/timezone/zoneinfo/Pacific/Kiritimati) & changing=$!
+  in_the_app backup_make_test --dart-define=AHEAD=-660 --dart-define=AHEAD_THEN=840
+  wait $changing
+  zone "$macs_zone"
+else
+  in_the_app backup_make_test --dart-define=AHEAD="$(date +%z | awk '{m = substr($0, 2, 2) * 60 + substr($0, 4, 2); print (/^-/ ? -m : m)}')"
+fi
 from=$(documents)
 cp "$from/open.sanguity" "$from/locked.sanguity" "$carried/"
 for file in open locked; do
@@ -254,6 +269,11 @@ for said in "$log" $out/{first_opening_test,backup_make_test,backup_restore_test
   grep -q 'sanguity: ready' "$said" || fail "$said doesn't have the app's own lines, so looking in it shows nothing"
 done
 drop "$secret|zoë|ada test" || fail "the password or a name was logged, or it can't be told"
+
+for said in "$log" $out/*_test*.txt; do
+  status=0; search 120 -q "time zone isn't known" "$said" || status=$?
+  [ $status = 1 ] || fail "Python doesn't know the phone's time zone, or $said couldn't be searched for that"
+done
 
 versions=$(grep -oE 'Python 3\.[0-9.]+, SQLite .*' "$log" | tail -1) || fail "the engine's versions aren't in the log"
 { echo; echo "$versions"; echo; echo "Nothing checks what the iPhone's pictures show: look at them (iphone-run)."; } | tee -a "$summary"
