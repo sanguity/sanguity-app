@@ -10,7 +10,7 @@ def main(job_fd, files_fd, out_fd):
     import reader_start_app as app
     if asked := hello_asked(job_fd):
         app.ready()
-        return hello(asked, files_fd, out_fd)
+        return hello(asked, files_fd, out_fd, app.seal)
     app.main(job_fd, files_fd, out_fd)
 
 
@@ -33,29 +33,52 @@ def frame(out_fd, kind, value=None):
         raw = raw[os.write(out_fd, raw):]
 
 
-def hello(job, files_fd, out_fd):
+def hello(job, files_fd, out_fd, seal):
     """Answers with what this process is, whether every importer is there, and what it can reach of what "tries" names, after
     importing the engine's modules in "imports", which other jobs need, and with what eyes.py makes of the files as "eyes" asks: with
-    no more memory than the engine leaves a reader. With "processes" it counts how many it can start. With "hang" it says who it is
-    and never ends."""
+    no more memory than the engine leaves a reader. With "processes" it counts how many it can start. Those tries come before it's
+    sealed as every reader is (reader_start.py), so it's the rest of the wall that refuses them; all else comes after. With "doors"
+    it tries what the seal is to refuse, before and after. With "watched" the phone's log has whatever else is refused by it, such as
+    what Android's own threads ask for; "stirred" is for how many seconds those are kept busy first. With "hang" it says who it is
+    and never ends, and with "crash" it breaks as a bad file may have it."""
     frame(out_fd, b"u")
+    tried = {"tries": tries(job.get("tries") or {}, files_fd), "processes": job.get("processes") and processes()}
+    if job.get("doors"):
+        tried["doors"] = sealed_doors(seal)
+    else:
+        seal()
+    if job.get("watched"):   # not on Android 9, whose Linux can't
+        tried["watched"] = ctypes.CDLL("libreader.so").reader_seal(1) == 0
     began = kb("VmSize")
+    if job.get("crash"):
+        ctypes.CDLL(None).prctl(15, b"broken-for-test", 0, 0, 0)   # the thread's name, which Android logs
+        ctypes.string_at(0)
     if job.get("hang"):
         frame(out_fd, b"m", {"pid": os.getpid(), "uid": os.getuid()})
         while True:
             pass
+    if job.get("stirred"):
+        stir(job["stirred"])
     try:
         if job.get("eyes"):
             capped()
         os.lseek(files_fd, 1, os.SEEK_SET)   # its own place in the file, not the app's
         frame(out_fd, b"o", {"python": sys.version.split()[0], "pid": os.getpid(), "uid": os.getuid(), **importers(), **local_time(),
                              "imported": [importlib.import_module(name).__name__ for name in job.get("imports", ())],
-                             "tries": tries(job.get("tries") or {}, files_fd), "processes": job.get("processes") and processes(),
-                             "eyes": [seen(files_fd, **asked) for asked in job.get("eyes", ())],
+                             **tried, "eyes": [seen(files_fd, **asked) for asked in job.get("eyes", ())],
                              "peak_kb": kb("VmHWM"), "taken_kb": kb("VmPeak") - began})
     except Exception as e:
         frame(out_fd, b"c", type(e).__name__)
     os.close(out_fd)
+
+
+def stir(seconds):
+    """Has Android's runtime clean up its memory and write down what its threads do, as Android itself may ask of any app, and gives
+    its threads some time."""
+    import signal, time
+    for asked in (signal.SIGUSR1, signal.SIGQUIT):   # both are for a thread of the runtime's, and blocked in all others
+        os.kill(os.getpid(), asked)
+        time.sleep(seconds / 2)
 
 
 def capped():
@@ -187,3 +210,120 @@ def outcome(do, one, names):
         return "yes"
     except Exception as e:
         return names.get(getattr(e, "errno", None), type(e).__name__)
+
+
+# ---------------------------------------------------------------- what the seal (cpp/seal.c) refuses
+
+# What C has no function for, or not on every phone, by its number
+NEW = {"io_uring_setup": 425, "io_uring_enter": 426, "io_uring_register": 427, "pidfd_open": 434, "clone3": 435, "pidfd_getfd": 438}
+RAW = {"x86_64": {"execveat": 322, **NEW}, "aarch64": {"execveat": 281, **NEW}}
+UNSEEN = {"io_uring_setup", "io_uring_enter", "io_uring_register", "clone3"}   # "there's no such call", it says to these
+
+
+def sealed_doors(seal):
+    """What each door says before the process is sealed and after, also to a thread that was there before and to one that came later."""
+    import threading
+    doors, held, newer = Doors(), {}, {}
+    sealed = threading.Event()
+
+    def older():
+        sealed.wait()
+        held.update(doors.tried(raw=False))
+    thread = threading.Thread(target=older)
+    thread.start()
+    said = {"before": doors.tried()}
+    try:
+        seal()
+        said["after"] = doors.tried()
+    finally:
+        sealed.set()
+        thread.join()
+    thread = threading.Thread(target=lambda: newer.update(doors.tried(raw=False)))
+    thread.start()
+    thread.join()
+    return {**said, "older": held, "newer": newer, "threads": filters()}
+
+
+def filters():
+    """How many filters each thread of this process has, where the phone's Linux says so: one number, if all have the same."""
+    out = set()
+    for task in os.listdir("/proc/self/task"):
+        with open(f"/proc/self/task/{task}/status") as f:
+            out.update(int(line.split()[1]) for line in f if line.startswith("Seccomp_filters:"))
+    return sorted(out)
+
+
+class Doors:
+    """Ways out of a process. Each error is the kernel's own, by its number: one Python came up with, as no_network's in
+    python/main.py, has none, and would show here as its kind. Some need a socket that was open before."""
+
+    def __init__(self):
+        import socket
+        self.c = ctypes.CDLL("libc.so" if hasattr(sys, "getandroidapilevel") else None, use_errno=True)
+        self.pair = socket.socketpair()
+        self.loose = [socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) for _ in range(2)]
+
+    def asked(self, name, *args):
+        ctypes.set_errno(0)
+        if getattr(self.c, name)(*args) < 0:
+            raise OSError(ctypes.get_errno(), name)
+
+    def tried(self, raw=True):
+        """{a door: "yes", or why not}. raw: those Android may answer with a signal too, which only Python's main thread can take."""
+        import errno, socket, subprocess
+        nobody = b"\0nobody-has-this-name"
+        address = struct.pack("=H", socket.AF_UNIX) + nobody
+
+        def forked():
+            if not (pid := os.fork()):
+                os._exit(0)
+            os.waitpid(pid, 0)
+
+        def ran():
+            subprocess.run([next(p for p in ("/system/bin/true", "/bin/true") if os.path.exists(p))], check=True)
+
+        def spawned():
+            path = next(p for p in ("/system/bin/true", "/bin/true") if os.path.exists(p))
+            os.waitpid(os.posix_spawn(path, [path], {}), 0)
+
+        nothing = 2 ** 22 + 1   # no process has this number
+        tries = {
+            "socket: internet": lambda: socket.socket(socket.AF_INET, socket.SOCK_STREAM).close(),
+            "socket: internet, 6": lambda: socket.socket(socket.AF_INET6, socket.SOCK_DGRAM).close(),
+            "socket: local": lambda: socket.socket(socket.AF_UNIX, socket.SOCK_STREAM).close(),
+            "socket: kernel": lambda: socket.socket(socket.AF_NETLINK, socket.SOCK_RAW).close(),
+            "socketpair": lambda: [s.close() for s in socket.socketpair()],
+            "connect": lambda: by_c("connect", self.loose[0], nobody),
+            "sendto": lambda: self.asked("sendto", self.loose[0].fileno(), b"x", 1, 0, address, len(address)),
+            "sendmsg": lambda: self.pair[0].sendmsg([b"x"]),
+            "bind": lambda: self.asked("bind", self.loose[1].fileno(), address, 2),   # to a name Linux makes up; the same again is fine
+            "listen": lambda: self.asked("listen", self.pair[0].fileno(), 1),
+            "accept": lambda: self.asked("accept", self.pair[0].fileno(), None, None),
+            "fork": forked,
+            "a program": ran,
+            "a program, spawned": spawned,
+            "exec": lambda: os.execv("/no/such/program", ["it"]),
+            "ptrace": lambda: self.asked("ptrace", 16, nothing, None, None),   # PTRACE_ATTACH
+            "process_vm_readv": lambda: self.asked("process_vm_readv", nothing, None, 0, None, 0, 0),
+            "process_vm_writev": lambda: self.asked("process_vm_writev", nothing, None, 0, None, 0, 0),
+        }
+        said = {what: outcome(lambda do: do(), do, errno.errorcode) for what, do in tries.items()}
+        return {**said, **(self.raw() if raw else {})}
+
+    def raw(self):
+        """By number. SIGSYS: Android's own filter, which every app has, ends the app for it."""
+        import errno, signal
+        took = []
+        was = signal.signal(signal.SIGSYS, lambda *_: took.append(True))
+        try:
+            out = {}
+            for name, number in RAW[os.uname().machine].items():
+                took.clear()
+                ctypes.set_errno(0)
+                args = (-100, ctypes.c_char_p(b"/no/such/program"), None, None, 0) if name == "execveat" else (0, None, 0, 0, 0)
+                got = self.c.syscall(ctypes.c_long(number), *args)
+                error = ctypes.get_errno()
+                out[name] = "SIGSYS" if took else "yes" if got >= 0 else errno.errorcode.get(error, str(error))
+            return out
+        finally:
+            signal.signal(signal.SIGSYS, was)

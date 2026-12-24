@@ -14,6 +14,7 @@ from phone import Phone   # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "scripts"))
 import pack_reader   # noqa: E402
+import test_seal   # noqa: E402
 
 CHECK = os.path.join(os.path.dirname(HERE), "scripts", "reader_check")
 
@@ -183,7 +184,14 @@ class Packing(unittest.TestCase):
 
 
 class Hello(unittest.TestCase):
-    """The reader's start in a process of its own, as in the copy of the app the check is run on."""
+    """The reader's start in a process of its own, as in the copy of the app the check is run on: sealed too, where that can be built."""
+
+    @classmethod
+    def setUpClass(cls):
+        library = test_seal.built(cls.enterClassContext(tempfile.TemporaryDirectory())) if test_seal.CAN else None
+        seal = f"its({library!r})" if library else "types.SimpleNamespace(reader_seal=lambda watched: 0)"
+        cls.SEAL = f"import ctypes, types; its = ctypes.CDLL; ctypes.CDLL = lambda name, *more, **how: " \
+                   f"{seal} if name == 'libreader.so' else its(name, *more, **how)"
 
     def run_it(self, job, before="", person=b"", **env):
         with tempfile.TemporaryFile() as f, tempfile.TemporaryFile() as files:
@@ -192,7 +200,7 @@ class Hello(unittest.TestCase):
             files.write(person or job)
             files.flush()
             reading, writing = os.pipe()
-            code = f"import sys; sys.path[:0] = [{HERE!r}, {HERE + '/engine'!r}]\n{before}\n" \
+            code = f"import sys; sys.path[:0] = [{HERE!r}, {HERE + '/engine'!r}]\n{self.SEAL}\n{before}\n" \
                    f"import reader_start; sys.modules['reader_start_app'] = reader_start\n" \
                    f"sys.path.append({CHECK!r}); import reader_hello; reader_hello.main({f.fileno()}, {files.fileno()}, {writing})"
             done = subprocess.run([sys.executable, "-B", "-c", code], pass_fds=(f.fileno(), files.fileno(), writing), capture_output=True, timeout=60,

@@ -37,7 +37,9 @@ On Android, a person's files are read in a process of its own that Android walls
 network, a new one for each job (`android/app/src/main/kotlin/com/sanguity/app/Reader.kt`). The engine's Python asks for it
 (`python/phone_host/android_reader.py`), and `python/reader_start.py` is where it starts. Its Python lies loose in the app's
 package, put there by the build (`scripts/pack_reader.py`), and it goes by the phone's time zone as well.
-If it can't start, nothing is read. An iPhone allows no other process, so there it's a thread of the engine's
+Before it looks at a file, the process gives up for good what reading never needs: making a connection, starting another
+process or program, and getting into another process (`android/app/src/main/cpp/seal.c`). If it can't start, or can't give that
+up, nothing is read. An iPhone allows no other process, so there it's a thread of the engine's
 (`python/phone_host/reading.py`).
 
 A paper is scanned with the camera (`lib/scanning.dart`, `lib/screens/scan_screen.dart`, `lib/screens/pages_screen.dart`). On
@@ -219,7 +221,8 @@ How long a phone takes over far bigger files than those, and how much memory, is
 
 `test_android_reader.sh` tries the wall around the reader, from inside it, in the release app: its check is a package of its
 own that Android runs inside the app (`scripts/reader_check/`), and the jobs it asks for are put only in the copy it
-installs. GitHub runs it on the app bundle too, installed in several packages as Google Play does. It has the reader read the
+installs. What the process gives up is tried before and after, and the run's summary says what Android's own code asked for of it.
+GitHub runs it on the app bundle too, installed in several packages as Google Play does. It has the reader read the
 made-up papers in `testdata/papers/` too, and files made to break it (`scripts/reader_check/papers.py`), with no more memory than
 the engine leaves it; on the iPhone `integration_test/phone_test.dart` does. All three scripts run on another Android with the
 line above.
