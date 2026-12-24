@@ -44,6 +44,10 @@ in_the_app labs_test
 for said in "$log" $out/labs_test.txt; do
   lacks "$said" -i hemoglobin || fail "a lab's name was logged: $said"
 done
+in_the_app documents_test
+for said in "$log" $out/documents_test.txt; do
+  lacks "$said" -iE 'quorvane|iron tablets' || fail "a document's name, its words or a search was logged: $said"
+done
 
 echo "== The release app"
 adb uninstall $app >/dev/null 2>&1 || true   # the test's build is another app to Android: another key
