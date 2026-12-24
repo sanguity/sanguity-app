@@ -195,6 +195,10 @@ echo "== A document found and opened, and a copy of it saved"
 xcrun simctl uninstall "$phone" $app
 xcrun simctl keychain "$phone" reset
 in_the_app documents_test
+echo "== A page scanned, and shown under Documents"
+xcrun simctl uninstall "$phone" $app
+xcrun simctl keychain "$phone" reset
+in_the_app scan_test --dart-define=PAGE="$PWD/testdata/page.jpg"   # a simulated iPhone reads the Mac's own files
 echo "== What More has: another unit, an Undo, an export, and somebody added and removed"
 xcrun simctl uninstall "$phone" $app
 xcrun simctl keychain "$phone" reset
@@ -357,7 +361,7 @@ xcrun simctl terminate "$phone" $app
 
 echo "== The password and the names, in what's kept of this run"
 # The phone's log, and what flutter said during each test, where the app's own prints go meanwhile
-for said in "$log" $out/{labs_test,overview_test,documents_test,more_test,first_opening_test,{timeline,medications,adding}_test{,-again},backup_make_test,backup_restore_test,backup_restore_test-records-there}.txt; do
+for said in "$log" $out/{labs_test,overview_test,documents_test,scan_test,more_test,first_opening_test,{timeline,medications,adding}_test{,-again},backup_make_test,backup_restore_test,backup_restore_test-records-there}.txt; do
   grep -q 'sanguity: ready' "$said" || fail "$said doesn't have the app's own lines, so looking in it shows nothing"
 done
 drop "$secret|zoë|ada test|avery|quorvane|fictionamide|hemoglobin|chest x-ray|metformin|lisinopril|iron tablets|quorvelin|biopsy" \
