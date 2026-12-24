@@ -31,7 +31,7 @@ void main() {
     final asker = SaysYes();
     final documents = await startApp(tester, asker);
     await tester.shown(find.text('Who are these records for?'), seconds: 90);
-    await tester.enterText(find.byType(TextField), 'Zoë 🌻');
+    await tester.typeIn(find.byType(TextField), 'Zoë 🌻');
     await tester.tapOn('Start');
     await tester.shownHome('Zoë 🌻');
     expect(find.text('Backup: none yet'), findsOneWidget);
@@ -74,7 +74,12 @@ void main() {
     await tester.tapOn('Add a password');
     await tester.shown(find.text('The same again'));
     for (final label in ['Password', 'The same again']) {
-      await tester.enterText(find.widgetWithText(TextField, label), password);
+      await tester.typeIn(find.widgetWithText(TextField, label), password);
+    }
+    // Both still: the second one's typing may have reached the first
+    for (final label in ['Password', 'The same again']) {
+      final typed = tester.widget<TextField>(find.widgetWithText(TextField, label)).controller!.text;
+      expect(typed == password, isTrue, reason: 'what was typed is in the field still'); // never said here
     }
     await tester.tapOn('Save');
     await makes(lockedFile, says: onlyWithSaid);

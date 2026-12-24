@@ -30,7 +30,7 @@ void main() {
     await tester.tapOnIt(find.byTooltip('Correct this record'));
     await tester.tapOn('Rename');
     await tester.shown(find.text('Save'));
-    await tester.enterText(find.byType(TextField), to);
+    await tester.typeIn(find.byType(TextField), to);
     await tester.tapOn('Save');
     await tester.shown(find.text('Renamed “$record” to “$to”'));
     await tester.pump(const Duration(seconds: 2)); // until then a tap is taken for the first one's second
@@ -51,7 +51,7 @@ void main() {
     await tester.tapOn('Timeline');
     await tester.shown(find.text('Chest X-ray'));
     await tester.tapOnIt(find.byTooltip('Search'));
-    await tester.enterText(find.byType(TextField), searched);
+    await tester.typeIn(find.byType(TextField), searched);
     await tester.shown(find.text(record));
     expect(find.text('Chest X-ray'), findsNothing);
     await tester.tapOn(record);
