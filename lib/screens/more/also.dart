@@ -13,18 +13,13 @@ import '../../shown.dart';
 import '../frame.dart';
 import '../page.dart';
 import '../records_around.dart';
+import '../whole.dart';
 
 /// More's [list], and below it "Also saved", what's kept of the person that the app has no page for: the way to its page, or,
 /// where the engine gives no names, all there's to say of it. Nothing where there's nothing. That the records can't be read at
 /// all comes before the list.
 class AlsoSavedPart extends StatefulWidget {
-  const AlsoSavedPart({
-    super.key,
-    required this.more,
-    required this.lock,
-    required this.changes,
-    required this.list,
-  });
+  const AlsoSavedPart({super.key, required this.more, required this.lock, required this.changes, required this.list});
   final More more;
   final Lock lock;
   final Changes changes;
@@ -67,7 +62,10 @@ class _AlsoSavedPartState extends State<AlsoSavedPart> {
             ...const <Widget>[]
           else if (now.hasNames)
             _row(context, now)
-          else ...[const Heading(alsoSaid, small: true), ..._rest(context, now)],
+          else ...[
+            const Heading(alsoSaid, small: true),
+            ..._rest(context, now),
+          ],
         ],
         (_, final broken?) => [
           if (broken.damaged) Damaged(broken.said),
@@ -108,7 +106,7 @@ List<Widget> _rest(BuildContext context, AlsoSaved now) => [
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 6,
-        children: [for (final said in now.kinds) Text(said)],
+        children: [for (final said in now.kinds) Whole(said)],
       ),
     ),
   if (now.said case final said?) Text(said, style: Theme.of(context).textTheme.bodySmall),
@@ -198,7 +196,10 @@ class _Named extends StatelessWidget {
             MergeSemantics(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: [Text(one.name), if (one.day case final day?) Text(day.said(context), style: small)],
+                children: [
+                  Whole(one.name),
+                  if (one.daySaid case final said?) Whole(said, style: small),
+                ],
               ),
             ),
         ],

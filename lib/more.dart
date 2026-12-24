@@ -160,8 +160,8 @@ class ChangeRows {
       ChangeRows._([...rows, ...more.rows], next: more.next, said: said, unread: unread ?? more.unread);
 }
 
-/// An allergy or a condition, and its day if there's one.
-typedef NamedOne = ({String name, When? day});
+/// An allergy or a condition, and what's said of its day, if there's one.
+typedef NamedOne = ({String name, String? daySaid});
 
 /// What's kept of the person that the app has no page for.
 class AlsoSaved {
@@ -185,7 +185,7 @@ class AlsoSaved {
   bool get isEmpty => kinds.isEmpty && (allergies ?? const []).isEmpty && (conditions ?? const []).isEmpty;
 
   static List<NamedOne>? _named(Object? list) =>
-      list == null ? null : readAll(list, (one) => (name: one['name'] as String, day: When.of(one['day'])));
+      list == null ? null : readAll(list, (one) => (name: one['name'] as String, daySaid: orNone(one, 'day_said')));
 }
 
 /// The file an export made, under the app's folder for passing files; and what couldn't be read, so isn't in it.

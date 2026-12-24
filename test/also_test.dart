@@ -53,7 +53,9 @@ void main() {
   group('with the names of the allergies and conditions', () {
     /// As the engine is to give them: made up here, on what it gives now.
     void names({List<(String, String?)> allergies = const [], List<(String, String?)> conditions = const []}) {
-      List<Object?> are(List<(String, String?)> ones) => [for (final (name, day) in ones) {'name': name, 'day': day}];
+      List<Object?> are(List<(String, String?)> ones) => [
+        for (final (name, day) in ones) {'name': name, 'day': day == null ? null : '2019-05-04', 'day_said': day},
+      ];
       recordedMore['names.also'] = {
         'status': 200,
         'answer': {...all, 'allergies': are(allergies), 'conditions': are(conditions)},
@@ -67,17 +69,24 @@ void main() {
     testWidgets('More has a row that says there is an allergy, with the sign; its page names it first', (tester) async {
       await openMore(
         tester,
-        as: () => names(allergies: [('Penicillin', '2019-05-04')], conditions: [('Fictional rhinitis', null)]),
+        as: () => names(allergies: [('Penicillin', 'Noted May 4, 2019')], conditions: [('Fictional rhinitis', null)]),
       );
       expect([there('1 allergy'), sign.evaluate().length, there('1 claim')], [true, 1, false]);
       await tester.on('Also saved');
       final order = [
-        for (final said in ['Allergies', 'Penicillin', noAllergyPageSaid, 'Conditions', 'Fictional rhinitis', '1 claim'])
+        for (final said in [
+          'Allergies',
+          'Penicillin',
+          noAllergyPageSaid,
+          'Conditions',
+          'Fictional rhinitis',
+          '1 claim',
+        ])
           tester.getTopLeft(onPage(find.text(said))).dy,
       ];
       expect(order, [...order]..sort());
       expect(onPage(sign), findsOneWidget);
-      expect([there('May 4, 2019'), there('1 problem or allergy')], [true, false]); // it was counted by name
+      expect([there('Noted May 4, 2019'), there('1 problem or allergy')], [true, false]); // it was counted by name
       expect(there(all['said'] as String), isTrue);
     });
 
@@ -105,8 +114,8 @@ void main() {
         await openMore(
           tester,
           as: () => names(
-            allergies: [('Penicillin', '2019-05-04'), ('Sulfamethoxazole with trimethoprim, by mouth', null)],
-            conditions: [('Fictional rhinitis', '2020-01-02')],
+            allergies: [('Penicillin', 'Noted May 4, 2019'), ('Sulfamethoxazole with trimethoprim, by mouth', null)],
+            conditions: [('Fictional rhinitis', 'Began Jan 2, 2020')],
           ),
         );
         await tester.on('Also saved');

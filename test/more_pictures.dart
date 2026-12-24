@@ -33,10 +33,10 @@ Future<void> _names(WidgetTester tester) async {
     'answer': {
       ...answeredMore('ben.also'),
       'allergies': [
-        {'name': 'Penicillin', 'day': '2019-05-04'},
+        {'name': 'Penicillin', 'day': '2019-05-04', 'day_said': 'Noted May 4, 2019'},
       ],
       'conditions': [
-        {'name': 'Fictional rhinitis', 'day': null},
+        {'name': 'Fictional rhinitis', 'day': null, 'day_said': null},
       ],
     },
   };
