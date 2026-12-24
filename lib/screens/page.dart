@@ -18,7 +18,10 @@ class Named extends StatelessWidget {
 
 /// A page's parts below each other, scrolled if they don't fit.
 class PageBody extends StatelessWidget {
-  const PageBody({super.key, required this.children});
+  const PageBody({super.key, this.partsKey, required this.children});
+
+  /// Of all the parts together.
+  final Key? partsKey;
   final List<Widget> children;
 
   @override
@@ -27,14 +30,20 @@ class PageBody extends StatelessWidget {
     child: Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: Look.widest),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: Look.gap, children: children),
+        child: Column(
+          key: partsKey,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Look.gap,
+          children: children,
+        ),
       ),
     ),
   );
 }
 
 /// A tab's part of the frame, or a page of More's. How far it was scrolled is kept while something else has the frame's
-/// place.
+/// place. Anything in it that scrolls by itself, such as a sideways row, needs a PageStorageKey of its own for that:
+/// those without one all share one place, which isn't the page's.
 class TabBody extends StatelessWidget {
   const TabBody(this.name, {super.key, required this.children});
   final String name;
@@ -43,7 +52,7 @@ class TabBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Named(
     name,
-    child: PageBody(key: PageStorageKey(name), children: children),
+    child: PageBody(key: PageStorageKey(name), partsKey: const PageStorageKey('parts'), children: children),
   );
 }
 

@@ -8,7 +8,6 @@ import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/main.dart';
-import 'package:sanguity_app/opening.dart' show Profile;
 import 'package:sanguity_app/phone/phone.dart';
 import 'package:sanguity_app/screens/couldnt_open_screen.dart';
 import 'package:sanguity_app/screens/frame.dart';
@@ -347,38 +346,155 @@ void main() {
     expect(whose('Ben'), findsOneWidget);
   });
 
-  /// A page about one of Ada's records.
-  Future<void> openLab(WidgetTester tester) async {
+  /// A page about one of the shown one's records, with a field.
+  Future<void> openLab(WidgetTester tester, {String typed = ''}) async {
     unawaited(
       RecordPage.open(
         tester.element(find.byType(HomeScreen)),
-        profile: const Profile(1, 'Ada'),
+        profile: tester.widget<Frame>(find.byType(Frame)).profiles.first,
         title: 'Ferritin',
-        body: (profile) => Text("${profile.name}'s ferritin"),
+        body: (profile) => Column(
+          children: [
+            Text("${profile.name}'s ferritin"),
+            Builder(
+              builder: (context) => TextField(onChanged: (text) => RecordPage.holdsUnsaved(context, text.isNotEmpty)),
+            ),
+          ],
+        ),
       ),
     );
     await tester.pumpAndSettle();
+    if (typed.isNotEmpty) await tester.enterText(find.byType(TextField), typed);
   }
 
-  for (final (what, names, stays) in [
-    ("the same people's: a record's page stays", ['Ada', 'Ben'], true),
-    ("other people's: a record's page of before is gone", ['Cleo'], false),
+  /// The engine says that it isn't open any more, and has [now].
+  Future<void> openAnew(WidgetTester tester, Kept now) async {
+    world
+      ..data = now
+      ..openKey = null
+      ..tellAgain();
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> openAdaAndBen(WidgetTester tester) async {
+    world
+      ..data = Kept(key, ['Ada', 'Ben'])
+      ..keys = KeyThere([key]);
+    await open(tester);
+  }
+
+  final lab = find.textContaining("'s ferritin", skipOffstage: false);
+  const lost = "What you typed wasn't saved";
+
+  for (final (what, names, ids, fails) in <(String, List<String>, List<int>, void Function()?)>[
+    ('nothing else', ['Ada', 'Ben'], [1, 2], null),
+    ('another one renamed', ['Ada', 'Bob'], [1, 2], null),
+    ('another one added', ['Ada', 'Ben', 'Cleo'], [1, 2, 3], null),
+    ('another one gone', ['Ada'], [1], null),
+    ('they are renamed', ['Zoe', 'Ben'], [1, 2], null),
+    ('the phone did not give the key once', ['Ada', 'Ben'], [1, 2], () => world.readsAs.add(KeyUnreadable())),
+    ('they did not open once', ['Ada', 'Ben'], [1, 2], () => world.opensFail.add('failed')),
+    ('the names did not come once', ['Ada', 'Ben'], [1, 2], () => world.noNamesOnce = true),
   ]) {
-    testWidgets('the records open anew, $what', (tester) async {
-      world
-        ..data = Kept(key, ['Ada', 'Ben'])
-        ..keys = KeyThere([key]);
-      await open(tester);
-      await openLab(tester);
-      world
-        ..data = Kept(key, names)
-        ..openKey = null
-        ..tellAgain();
-      await tester.pumpAndSettle();
-      expect(find.text("Ada's ferritin"), stays ? findsOneWidget : findsNothing);
-      if (!stays) expect(whose('Cleo'), findsOneWidget);
+    testWidgets("the records open anew, $what: someone's page stays, with what was typed", (tester) async {
+      await openAdaAndBen(tester);
+      await openLab(tester, typed: 'iron');
+      fails?.call();
+      await openAnew(tester, Kept(key, names, ids: ids));
+      expect(find.text("${names.first}'s ferritin"), findsOneWidget);
+      expect(find.descendant(of: find.byType(BackBar), matching: find.text(names.first)), findsOneWidget);
+      expect([find.text('iron').evaluate().length, find.text(lost).evaluate()], [1, isEmpty]);
+      expect([world.readsAs, world.opensFail, world.noNamesOnce], [isEmpty, isEmpty, false]);
     });
   }
+
+  for (final typed in ['iron', '']) {
+    final said = typed.isEmpty ? 'nothing typed, nothing said' : 'and that what was typed is lost is said';
+    testWidgets("someone isn't there any more: their page goes; $said", (tester) async {
+      await openAdaAndBen(tester);
+      await openLab(tester, typed: typed);
+      await openAnew(tester, Kept(key, ['Ben'], ids: [2]));
+      expect([lab.evaluate(), whose('Ben').evaluate().length], [isEmpty, 1]);
+      expect(find.text(lost), typed.isEmpty ? findsNothing : findsOneWidget);
+      if (typed.isEmpty) return;
+      await tap(tester, 'OK');
+      expect(find.text(lost), findsNothing);
+    });
+
+    testWidgets('the records close: the page goes; $said', (tester) async {
+      await openAdaAndBen(tester);
+      await openLab(tester, typed: typed);
+      world.opensFail.addAll(['failed', 'failed']);
+      await openAnew(tester, Kept(key, ['Ada', 'Ben']));
+      expect([lab.evaluate(), find.text(failedSaid).evaluate().length], [isEmpty, 1]);
+      expect(find.text(lost), typed.isEmpty ? findsNothing : findsOneWidget);
+      if (typed.isNotEmpty) await tap(tester, 'OK');
+      await tap(tester, 'Try again');
+      expect([lab.evaluate(), whose('Ada').evaluate().length], [isEmpty, 1]);
+    });
+  }
+
+  testWidgets("typed and then saved: nothing is lost, so nothing's said", (tester) async {
+    await openAdaAndBen(tester);
+    await openLab(tester, typed: 'iron');
+    await tester.enterText(find.byType(TextField), '');
+    await openAnew(tester, Kept(key, ['Ben'], ids: [2]));
+    expect([lab.evaluate(), find.text(lost).evaluate()], [isEmpty, isEmpty]);
+  });
+
+  testWidgets("other people's records, with the same numbers: the page goes, and the tabs start afresh", (
+    tester,
+  ) async {
+    final other = newKey();
+    await openAdaAndBen(tester);
+    final overview = tester.element(find.byType(HomeScreen));
+    await openLab(tester);
+    tester.widget<Frame>(find.byType(Frame, skipOffstage: false)).place.show(FrameTab.labs);
+    world.keys = KeyThere([other]);
+    await openAnew(tester, Kept(other, ['Cleo', 'Dora']));
+    expect([lab.evaluate(), whose('Cleo').evaluate().length], [isEmpty, 1]);
+    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 0);
+    expect(tester.element(find.byType(HomeScreen)), isNot(overview));
+    expect(find.textContaining('Ada', skipOffstage: false), findsNothing);
+  });
+
+  testWidgets('a question on a page goes with it; one over the tabs stays while whose tabs they are is there', (
+    tester,
+  ) async {
+    await openAdaAndBen(tester);
+    await openLab(tester);
+    void ask(Finder where) => unawaited(
+      showDialog<void>(
+        context: tester.element(where),
+        builder: (_) => const AlertDialog(title: Text('Sure?')),
+      ),
+    );
+    ask(find.byType(TextField));
+    await tester.pumpAndSettle();
+    await openAnew(tester, Kept(key, ['Ben'], ids: [2]));
+    expect([lab.evaluate(), find.text('Sure?').evaluate()], [isEmpty, isEmpty]);
+    ask(find.byType(HomeScreen));
+    await tester.pumpAndSettle();
+    await openAnew(tester, Kept(key, ['Ben', 'Cleo'], ids: [2, 3]));
+    expect(find.text('Sure?'), findsOneWidget);
+    await openAnew(tester, Kept(key, ['Cleo'], ids: [3]));
+    expect(find.text('Sure?'), findsNothing);
+  });
+
+  testWidgets('a page that goes while the app is locked is not there for a moment after', (tester) async {
+    await openAdaAndBen(tester);
+    await openLab(tester);
+    asker.answer = Asked.no;
+    await away(tester);
+    await openAnew(tester, Kept(key, ['Ben'], ids: [2]));
+    asker.answer = Asked.yes;
+    await tester.tap(find.text('Unlock'));
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(lab, findsNothing);
+    }
+    expect(whose('Ben'), findsOneWidget);
+  });
 
   /// Everything a person can read on the screen.
   List<String> read(WidgetTester tester) => [

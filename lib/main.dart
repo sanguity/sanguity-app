@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:serious_python/bridge.dart';
@@ -102,7 +101,7 @@ class _SanguityAppState extends State<SanguityApp> {
   late final _opening = Opening(widget.open, widget.phone, widget.lock);
   late final _last = LastProfile(File('${widget.folder}/profile.json'));
   final _place = Place();
-  final _navigator = GlobalKey<NavigatorState>();
+  final _pages = OpenPages();
   bool _backupAsked = false;
   bool _copyIsDone = false; // the file to bring back was tried from here, and the engine doesn't read it any more
 
@@ -117,18 +116,35 @@ class _SanguityAppState extends State<SanguityApp> {
       ..begin();
   }
 
-  List<Profile>? _whose; // the last stage's, where that was Home
+  List<Profile> _people = const []; // as last told
+  bool _areOpen = false; // their records
 
-  /// What's open over somebody's records (a page, a list, a question) goes with them, once they close or aren't the same
-  /// people's any more.
+  /// What's open over the tabs goes with the person it's about, or once the records close.
   void _closePages() {
-    final before = _whose;
-    final now = _whose = switch (_opening.stage) {
-      Home(:final profiles) => profiles,
-      _ => null,
-    };
-    if (before != null && !listEquals(before, now)) _navigator.currentState?.popUntil((route) => route.isFirst);
+    final before = _people, wereOpen = _areOpen, stage = _opening.stage;
+    _areOpen = stage is Home;
+    if (stage is Home) _people = stage.profiles;
+    if (before.isEmpty) return;
+    final there = {for (final profile in _people) profile.person};
+    final lost = wereOpen && _pages.keepOnly(_areOpen ? _people : const [], whose: Frame.whose(before, _last));
+    if (!before.any((profile) => there.contains(profile.person))) {
+      _last.forget();
+      _place.startAfresh();
+    }
+    if (lost) _sayLost();
   }
+
+  void _sayLost() => unawaited(
+    showDialog<void>(
+      context: _pages.navigator!.context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: const Text("What you typed wasn't saved"),
+        content: const Text('The page you typed it on had to close. If you still need it, type it again.'),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+      ),
+    ),
+  );
 
   @override
   void dispose() {
@@ -141,7 +157,7 @@ class _SanguityAppState extends State<SanguityApp> {
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Sanguity',
-    navigatorKey: _navigator,
+    navigatorObservers: [_pages],
     theme: _light,
     darkTheme: _dark,
     builder: (context, child) => AnnotatedRegion(
