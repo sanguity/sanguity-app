@@ -229,6 +229,12 @@ type_pin() {
   fi
   until_so 30 "Android's prompt to go" no_prompt
 }
+# Locked, as a screen reader gets it: Android's prompt is cancelled, as only the window in front is read. More than one Back
+# may be due, as the first can go to the keyboard
+cancel() {
+  if asks_pin; then adb shell input keyevent KEYCODE_BACK; sleep 1; return 1; fi
+  grep -q '"Sanguity is locked"' "$screen" && grep -q '"Unlock"' "$screen"
+}
 # An Android that's still starting, whatever it says, brings up its lock screen once there's a PIN, and that covers the app.
 # The PIN is then taken away and set again
 has_pin() {

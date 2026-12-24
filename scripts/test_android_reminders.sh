@@ -98,8 +98,7 @@ step "A tap on it"
 adb shell cmd statusbar expand-notifications
 until_so 60 "the reminder, with the name" tap '"Sanguity: a dose is due for Ben"'
 until_so 90 "Android to ask for the PIN" asks_pin
-adb shell input keyevent KEYCODE_BACK
-until_so 30 "the lock" says "Sanguity is locked" Unlock
+until_so 30 "the lock without Android's prompt" cancel
 lacks "$screen" -wE "Ada|Ben|Medications" || fail "locked, and yet a screen reader gets whose it is"
 press '"Unlock"'
 type_pin
@@ -126,9 +125,15 @@ step "Restarted, and never opened"
 adb shell locksettings clear --old $pin
 clock_is 09:50
 kill "$logging" 2>/dev/null || true
+start_of() { adb shell su 0 cat /proc/sys/kernel/random/boot_id 2>/dev/null | tr -d '\r'; }
+first=$(start_of)
+[ -n "$first" ] || fail "Android doesn't say which start this is"
 adb reboot
-limit=300 adb wait-for-device
-started() { [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; }
+# Not the one before, which still answers for a moment
+started() {
+  local now; now=$(start_of) && [ -n "$now" ] && [ "$now" != "$first" ] \
+    && [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]
+}
 until_so 300 "the phone to start" started
 follow_log
 until_so 120 "the phone to be done starting" settled

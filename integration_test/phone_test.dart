@@ -56,8 +56,8 @@ void main() {
     Reminder after(String id, Duration time) =>
         Reminder(id, DateTime.now().toUtc().add(time), 'Sanguity: a dose is due for Zoë', 1);
     const far = Duration(days: 2);
-    // Android gives no leave without its question, so none shows there
-    await reminders.ask(quietly: Platform.isIOS);
+    // Android gives no leave without its question, which nobody would answer here. So none shows there
+    if (Platform.isIOS) await reminders.ask(quietly: true);
     await reminders.set([after('a', far), after('b', far)], everyones: true);
     expect(await reminders.counts(), (waiting: 2, shown: 0));
     await reminders.set([after('b', far), after('c', Duration(seconds: Platform.isIOS ? 8 : 0))]);

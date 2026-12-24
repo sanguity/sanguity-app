@@ -22,11 +22,6 @@ key=/data/data/$app/no_backup/data-key       # the key to them, wrapped
 
 # ---------------------------------------------------------------- the lock
 
-# Locked, as a screen reader gets it: Android's prompt is cancelled, as only the window in front is read
-cancel() {
-  if asks_pin; then adb shell input keyevent KEYCODE_BACK; sleep 1; return 1; fi
-  grep -q '"Sanguity is locked"' "$screen" && grep -q '"Unlock"' "$screen"
-}
 # locked <what it is>: it asks, and without the PIN it shows nothing; with it, the records
 locked() {
   until_so 90 "Android to ask for the PIN ($1)" asks_pin
