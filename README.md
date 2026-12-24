@@ -53,6 +53,12 @@ phone's browser opens the one page the app can open, and the app sends nothing. 
 app says "Test build" there. It shows the privacy policy too, once there's an
 `assets/privacy-policy.md`; `scripts/check_privacy_policy.sh` fails without one, for a release.
 
+Apple asks each app for a list of what it collects, and why it uses a few things that could tell phones apart, such as the
+age of a file or the free space. Nothing is collected; the reasons are in `ios/Runner/PrivacyInfo.xcprivacy`, and in
+`ios/PrivacyManifests/` for the parts that come without. `scripts/check_iphone.py` looks for such uses in the built app and
+fails for one without a reason. Don't make an archive with Product > Archive in Xcode or a plain `flutter build ipa`: it would lack
+the reasons in `ios/PrivacyManifests/`, so the build stops. `scripts/archive_iphone.sh` puts them in.
+
 ## Building it
 
 You need Flutter 3.50.3, and the Android SDK with its NDK and CMake or, for the iPhone, a Mac with Xcode. From this folder:
@@ -63,6 +69,7 @@ bash scripts/package_python.sh Android   # or iOS
 source scripts/env.sh                    # after packaging, in the shell that builds
 flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64
 flutter build ios --simulator --debug    # on a Mac, after packaging for iOS
+bash scripts/archive_iphone.sh           # the same, for a real iPhone: an archive to sign, looked at
 ```
 
 ### The licences of the parts

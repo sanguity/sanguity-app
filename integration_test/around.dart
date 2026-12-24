@@ -141,6 +141,36 @@ extension OnThePhone on WidgetTester {
     await pump();
   }
 
+  /// Types it into the field, and again if it isn't there or doesn't stay for a second. On a simulated iPhone a field once
+  /// didn't have what was typed; its own keyboard is the likely cause, but nobody has shown that. So each repeat is said, as
+  /// it could also be the app's fault, but never what was typed.
+  Future<void> typeIn(Finder field, String text) async {
+    await shown(field);
+    bool has() =>
+        state<EditableTextState>(find.descendant(of: field, matching: find.byType(EditableText)))
+            .textEditingValue
+            .text ==
+        text;
+    for (var tries = 0; tries < 5; tries++) {
+      if (tries > 0) {
+        debugPrint('typed again, try ${tries + 1}');
+        // The iPhone can take its keyboard away, and then only a tap brings it back: enterText does nothing for a field that
+        // it had last
+        await ensureVisible(field);
+        await tap(field);
+        await pump();
+      }
+      await enterText(field, text);
+      var still = 0;
+      while (still < 10 && has()) {
+        await pump(const Duration(milliseconds: 100));
+        still++;
+      }
+      if (has()) return;
+    }
+    fail('What was typed never landed in the field');
+  }
+
   Future<void> shownHome(String name) async {
     await shown(find.text('Records kept on this phone'), seconds: 120);
     await pump(const Duration(seconds: 1)); // the page over it may still be going
