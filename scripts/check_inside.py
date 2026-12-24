@@ -37,7 +37,10 @@ KNOWN = {
         "https://github.com/flutter/flutter/issues/.", "https://issuetracker.google.com/issues/new?component=618491&template=1257717",
         "com.sanguity.app",   # the app's own name
     },
-    "C": {"https://android.googlesource.com/toolchain/llvm-project"},   # the compiler's, which signs what it makes
+    "C": {
+        "https://android.googlesource.com/toolchain/llvm-project",   # the compiler's, which signs what it makes
+        "www.leptonica.com",   # Leptonica's (libwords.so): who made it, in the head of a PNM picture it writes. Nothing opens it
+    },
     "Python": set(),
 }
 # A whole address, whatever comes right before http or ws; a machine's name alone, with one of the usual endings and in small letters, as
@@ -133,7 +136,7 @@ def part_of(name):
     services a self-hosted Sanguity can use. That the app has no internet permission is what holds there."""
     if re.fullmatch(r"lib/[^/]+/libapp\.so", name):
         return "Dart"
-    if re.fullmatch(r"lib/[^/]+/libreader\.so", name):
+    if re.fullmatch(r"lib/[^/]+/lib(?:reader|words)\.so", name):
         return "C"
     if re.fullmatch(r"classes\d*\.dex|resources\.arsc", name):
         return "Kotlin"

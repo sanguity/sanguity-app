@@ -159,6 +159,7 @@ class Inside(unittest.TestCase):
             for where, data in (("lib/arm64-v8a/libapp.so", library(words=dart(b"a", said, b"b"))), ("classes.dex", dex(b"a", said, b"b")),
                                 ("lib/arm64-v8a/libapp.so", library(words=said.decode().encode("utf-16-le"))),
                                 ("lib/arm64-v8a/libreader.so", library(words=b"\0" + said + b"\0")), ("classes2.dex", dex(said)),
+                                ("lib/arm64-v8a/libwords.so", library(words=b"\0" + said + b"\0")),
                                 ("resources.arsc", words_of_android(b"a", said)), ("resources.arsc", said.decode().encode("utf-16-le"))):
                 with self.subTest(said=said, where=where):
                     self.app = App()
@@ -257,6 +258,14 @@ class Inside(unittest.TestCase):
     def test_an_address_of_one_part_in_another(self):
         self.app.python["main.pyc"] = pyc("a = 'https://medlineplus.gov/'")
         self.finds("main.pyc")
+
+    def test_what_reads_a_pictures_words_says(self):
+        """Leptonica's own name for itself, as compiled C has it, and no other there."""
+        said = b"\0# Raw PPM file written by leptonica (www.leptonica.com)\n\0"
+        self.app.files["lib/arm64-v8a/libwords.so"] = library(words=said)
+        self.assertEqual(self.wrong(), [])
+        self.app.files["lib/arm64-v8a/libwords.so"] = library(words=said + b"www.example.org\0")
+        self.finds("libwords.so", "example.org")
 
     def test_what_is_no_address(self):
         for word in (b"com.sanguity.app", b"android.app.Activity", b"1.2.3", b"io.flutter.plugins", b"Dispatchers.IO", b"kotlin.Int", b"<@.com", b"a://"):
