@@ -5,12 +5,13 @@ import '../reminders.dart';
 import 'page.dart';
 
 const blockedSaid = "This phone doesn't let Sanguity show reminders.";
+const notAskedSaid = "Reminders can't show until you allow them.";
 const _title = 'Reminders on this phone';
 const _whatFor =
     'So that Sanguity can remind you when a dose is due, your phone asks next whether it may show notifications.';
 
-/// For the top of Medications, above Today: what the engine couldn't work out of the reminders, and that the phone doesn't
-/// show them, with the way to change that. Draw it again as [reminders] tell, and only while [Reminders.saysSomething], or
+/// For Medications and the Overview, above Today: what the engine couldn't work out of the reminders, and that the phone
+/// doesn't show them, with the way to change that. Draw it again as [reminders] tell, and only while [Reminders.saysSomething], or
 /// it leaves a gap.
 class ReminderNotes extends StatelessWidget {
   const ReminderNotes(this.reminders, {super.key});
@@ -24,15 +25,31 @@ class ReminderNotes extends StatelessWidget {
       spacing: Look.gap,
       children: [
         for (final notice in reminders.notices) Note(notice),
-        if (reminders.blocked case final blocked?) ...[
-          const Note(blockedSaid),
-          blocked == Allowed.notAsked
-              ? OutlinedButton(onPressed: () => askToRemind(context, reminders), child: const Text('Allow reminders'))
-              : OutlinedButton(onPressed: reminders.openSettings, child: const Text("Open the phone's settings")),
-        ],
+        if (reminders.blocked != null) BlockedNote(reminders),
       ],
     ),
   );
+}
+
+/// That the phone doesn't show them, and the way to change that. Only while [Reminders.blocked] says so.
+class BlockedNote extends StatelessWidget {
+  const BlockedNote(this.reminders, {super.key});
+  final Reminders reminders;
+
+  @override
+  Widget build(BuildContext context) {
+    final isAsked = reminders.blocked != Allowed.notAsked;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: Look.gap,
+      children: [
+        Note(isAsked ? blockedSaid : notAskedSaid),
+        isAsked
+            ? OutlinedButton(onPressed: reminders.openSettings, child: const RoomyWords("Open the phone's settings"))
+            : OutlinedButton(onPressed: () => askToRemind(context, reminders), child: const Text('Allow reminders')),
+      ],
+    );
+  }
 }
 
 final _asking = Expando<bool>();

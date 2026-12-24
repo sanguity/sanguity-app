@@ -150,7 +150,7 @@ class _MedsScreenState extends State<MedsScreen> {
             _MedRow(
               name: med.name,
               said: [med.under, ?med.scheduleSaid, ?med.supplySaid],
-              low: med.lowSaid,
+              warns: [?med.pausedSaid, ?med.lowSaid],
               open: () => _open((key: med.key, name: med.name)),
             ),
         ],
@@ -199,10 +199,12 @@ List<Widget> divided(List<Widget> rows) => [
 ];
 
 class _MedRow extends StatelessWidget {
-  const _MedRow({required this.name, required this.said, this.low, required this.open});
+  const _MedRow({required this.name, required this.said, this.warns = const [], required this.open});
   final String name;
   final List<String> said;
-  final String? low;
+
+  /// What's to be seen at once, each with the sign.
+  final List<String> warns;
   final VoidCallback open;
 
   @override
@@ -211,10 +213,10 @@ class _MedRow extends StatelessWidget {
       button: true,
       hint: 'Opens its page',
       child: ListTile(
-        title: Text(name),
+        title: Whole(name),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [for (final it in said) Text(it), if (low case final low?) Low(low)],
+          children: [for (final it in said) Whole(it), for (final it in warns) Warned(it)],
         ),
         trailing: const LucideIcon(Lucide.arrowRight),
         onTap: open,
@@ -223,24 +225,28 @@ class _MedRow extends StatelessWidget {
   );
 }
 
-/// That a supply runs low.
-class Low extends StatelessWidget {
-  const Low(this.said, {super.key});
+/// That a supply runs low, or that a schedule is paused: with the sign, on its own line.
+class Warned extends StatelessWidget {
+  const Warned(this.said, {super.key});
   final String said;
 
   @override
   Widget build(BuildContext context) {
-    final look = Look.of(context);
+    final look = Look.of(context), style = Theme.of(context).textTheme.bodySmall!.copyWith(color: look.warn);
+    final line = Look.lineOf(context, style);
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 6,
       children: [
-        IconTheme.merge(
-          data: const IconThemeData(size: 16),
-          child: LucideIcon(Lucide.triangleAlert, color: look.warn),
+        // Beside the first line, and as large as its letters
+        SizedBox(
+          height: line,
+          child: IconTheme.merge(
+            data: IconThemeData(size: line * 0.8),
+            child: LucideIcon(Lucide.triangleAlert, color: look.warn),
+          ),
         ),
-        Flexible(
-          child: Text(said, style: Theme.of(context).textTheme.bodySmall!.copyWith(color: look.warn)),
-        ),
+        Flexible(child: Whole(said, style: style)),
       ],
     );
   }

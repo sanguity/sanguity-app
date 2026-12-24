@@ -75,7 +75,7 @@ void main() {
     await tester.tapOnIt(find.widgetWithText(ListTile, med).last);
     await tester.shown(find.text('Doses logged'));
     expect(called('Undo: Taken'), findsOneWidget);
-    expect(called('Change: 1 tablet at 8:00'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Change .*: 1 tablet at 8:00')), findsOneWidget);
     semantics.dispose();
   }, skip: !openedAgain);
 }

@@ -114,13 +114,14 @@ void main() {
   testWidgets('doses to remind of that nobody was asked about, as after a backup: a button asks', (tester) async {
     phone.answer = Allowed.notAsked;
     await show(tester);
-    expect([find.text(blockedSaid).evaluate().length, phone.asked], [1, 0]);
+    expect([find.text(notAskedSaid).evaluate().length, phone.asked], [1, 0]);
+    expect(find.text(blockedSaid), findsNothing); // it was never asked
     final before = channel.sent.length;
     await tap(tester, 'Allow reminders');
     await tap(tester, 'Continue');
     expect(channel.sent.length, before + 1); // set again, as an iPhone without leave takes none
     await says(tester, answerOf([due('a', '2099-12-12T01:00:00Z')]));
-    expect([phone.asked, find.text(blockedSaid).evaluate()], [1, isEmpty]);
+    expect([phone.asked, find.text(notAskedSaid).evaluate()], [1, isEmpty]);
   });
 
   testWidgets('the line goes once it was allowed in the settings', (tester) async {

@@ -155,13 +155,13 @@ class Reminders extends ChangeNotifier with WidgetsBindingObserver {
   Timer? _limit; // of what the phone is asked now
   bool _disposed = false;
 
-  /// What the engine couldn't work out, in its words, to stand on Medications.
+  /// What the engine couldn't work out, in its words, to stand on Medications and the Overview.
   List<String> get notices => _notices;
 
   /// "no" or "notAsked" where there are doses to remind of and the phone doesn't show them; else null.
   Allowed? get blocked => _hasDoses && _allowed != Allowed.yes ? _allowed : null;
 
-  /// Whether there's anything for Medications to say.
+  /// Whether there's anything for those two to say.
   bool get saysSomething => _notices.isNotEmpty || blocked != null;
 
   /// The one that was tapped, until [dropTap].

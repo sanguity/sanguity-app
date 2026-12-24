@@ -147,9 +147,9 @@ class Look {
   /// Words on [paper].
   static TextStyle onPaperOf(BuildContext context) => Theme.of(context).textTheme.bodyMedium!.copyWith(color: onPaper);
 
-  /// How high a line of a page's plain text is, as large as the person has text.
-  static double lineOf(BuildContext context) {
-    final text = Theme.of(context).textTheme.bodyMedium!;
+  /// How high a line of [style] is, or of a page's plain text, as large as the person has text.
+  static double lineOf(BuildContext context, [TextStyle? style]) {
+    final text = style ?? Theme.of(context).textTheme.bodyMedium!;
     return MediaQuery.textScalerOf(context).scale(text.fontSize!) * text.height!;
   }
 

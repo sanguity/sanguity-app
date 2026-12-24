@@ -14,6 +14,7 @@ import '../../typed_number.dart';
 import '../../when.dart';
 import '../choose.dart';
 import '../page.dart';
+import '../whole.dart';
 import 'form.dart';
 
 /// A line of a medication's schedule, a new one or one that's there. What may be in it is the engine's to say: it refuses
@@ -77,7 +78,10 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
   late final _usual = _Amount(_start.usual.amount, _start.usual.unit);
   late final _days = {..._start.days};
   late String? _from = _start.from, _until = _start.until;
-  late bool _asNeeded = _start.asNeeded, _reminds = _start.reminds;
+  late bool _asNeeded = _start.asNeeded;
+
+  /// On for a new one: turned off it's by the person, and never without their knowing.
+  late bool _reminds = widget.line == null || _start.reminds;
   late String? _was = widget.line?.was;
   late final String _atFirst;
 
@@ -247,7 +251,7 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: Look.gap,
         children: [
-          Text(widget.med.name),
+          Whole(widget.med.name),
           _switch('As needed', _asNeeded, (on) => _asNeeded = on),
           if (_asNeeded) ...[
             const Heading('Usual amount (optional)', small: true),
@@ -280,6 +284,7 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
             ?wrong('times'),
             ?wrong('amount'),
             OutlinedButton(onPressed: _addTime, child: const Text('Add another time')),
+            _switch('Remind me', _reminds, (on) => _reminds = on),
           ],
           const Heading('Days', small: true),
           Wrap(
@@ -304,14 +309,13 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
             clears: 'No end date',
           ),
           ?wrong('until'),
-          if (!_asNeeded) _switch('Remind me', _reminds, (on) => _reminds = on),
           ?wrong(''),
           if (_asSaved case final line?)
             Group(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(line.said),
+                  Whole(line.said),
                   Text(line.stateSaid, style: Theme.of(context).textTheme.bodySmall),
                 ],
               ),
