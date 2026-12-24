@@ -122,7 +122,9 @@ class AddingAroundState extends State<AddingAround> {
     if (_intake.cutShort case final it?) {
       next = () => _sayCutShort(it);
     } else if (widget.scanning.lost case final said?) {
-      next = () => _say(said).then((_) => widget.scanning.saidLost());
+      next = () async {
+        if (await _say(said)) widget.scanning.saidLost();
+      };
     } else {
       switch (_intake.adding.offered) {
         case final NotCopied it:
@@ -143,15 +145,23 @@ class AddingAroundState extends State<AddingAround> {
     }
   }
 
-  Future<void> _say(String said) => showDialog<void>(
-    context: context,
-    routeSettings: OpenPages.told,
-    builder: (context) => AlertDialog(
-      scrollable: true,
-      content: Text(said),
-      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
-    ),
-  );
+  /// Whether the person closed it, and not the app, as for a reminder they tapped: then they may not have read it.
+  Future<bool> _say(String said) async {
+    var closed = false;
+    await showDialog<void>(
+      context: context,
+      routeSettings: OpenPages.told,
+      builder: (context) => PopScope<void>(
+        onPopInvokedWithResult: (didPop, _) => closed |= didPop,
+        child: AlertDialog(
+          scrollable: true,
+          content: Text(said),
+          actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+        ),
+      ),
+    );
+    return closed;
+  }
 
   Future<void> _sayCutShort(CutShort it) async {
     final said = it.said, whose = widget.profiles.length > 1 ? ', for ${it.profile.name}' : '';

@@ -19,6 +19,16 @@ import 'fake_scans.dart';
 import 'scan_app.dart';
 import 'small_phone.dart';
 
+/// Opened again after it ended with a page that wasn't saved: the notice of that is up.
+Future<Directory> _left(WidgetTester tester) async {
+  await openAdding(tester);
+  await tester.hasPages(1);
+  await openAgain(tester);
+  await tester.pumpAndSettle();
+  expect(find.text(goneSaid), findsOneWidget);
+  return folder;
+}
+
 void main() {
   testWidgets('nothing asks for the camera before "Scan a page" is tapped', (tester) async {
     await openAdding(tester);
@@ -239,6 +249,23 @@ void main() {
     await openAgain(tester);
     await tester.pumpAndSettle();
     expect(find.text(goneSaid), findsNothing);
+  });
+
+  testWidgets('a reminder tapped over that notice leaves it unread: it comes again, until OK or a tap beside it', (
+    tester,
+  ) async {
+    final note = File('${(await _left(tester)).path}/scan-lost');
+    reminderPhone
+      ..tap = (profile: 1)
+      ..tapped();
+    await tester.pumpAndSettle();
+    expect(tester.widget<Frame>(find.byType(Frame)).place.tab, FrameTab.meds);
+    expect(find.text(goneSaid), findsOneWidget);
+    expect(note.existsSync(), isTrue);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(find.text(goneSaid), findsNothing);
+    expect(note.existsSync(), isFalse);
   });
 
   testWidgets('the person it was for is gone when the records open anew: it says that the pages were not saved', (
