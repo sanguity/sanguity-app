@@ -1,7 +1,7 @@
 """phone_host/eyes.py: what's looked at before any decoder has a file, and what's asked of the phone's own code, here a library
 made up in its place. With `bash scripts/build_tesseract.sh host` the real Tesseract reads the page too. The decoders themselves
 need a phone: scripts/reader_check/papers.py."""
-import ctypes, errno, os, struct, subprocess, sys, tempfile, threading, time, types, unittest, zlib
+import ctypes, errno, gc, itertools, os, struct, subprocess, sys, tempfile, threading, time, types, unittest, weakref, zlib
 from unittest import mock
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -245,6 +245,71 @@ class OnAnIphone(unittest.TestCase):
         time.sleep(0.3)
         self.assertEqual(len(self.calls), 2)   # one that was given up while it waited is never begun
         self.assertFalse(eyes._alone.locked())
+        self.assertEqual(self.stopped, self.calls[:1])   # nor is the phone told of it
+
+    def test_stopped_at_any_point_nothing_stays_locked(self):
+        def stop_at(n):
+            """Raises Ended at the nth step Python takes in this thread, of _one_by_one's or of anything it calls."""
+            left = itertools.count(1)
+
+            def step(frame, event, _):
+                frame.f_trace_opcodes = True
+                if event == "opcode" and next(left) == n:
+                    raise Ended
+                return step
+            return step
+        for n in itertools.count(1):
+            before = sys.gettrace()
+            sys.settrace(stop_at(n))
+            try:
+                came = eyes._one_by_one(lambda: "a page")
+            except Ended:
+                came = None
+            finally:
+                sys.settrace(before)
+            if stuck := threading._active_limbo_lock.locked():   # Python's own, without which no thread starts any more
+                threading._active_limbo_lock.release()
+            self.assertFalse(stuck, f"stopped at step {n}")
+            self.until(lambda: not eyes._alone.locked())
+            if came:
+                break
+        self.assertGreater(n, 30)
+        self.assertEqual(eyes._one_by_one(lambda: "the next"), "the next")
+
+    def test_nothing_of_a_refused_file_stays(self):
+        maps, really = [], eyes.mmap.mmap
+
+        def mapped(*args, **how):
+            maps.append(weakref.ref(it := really(*args, **how)))
+            return it
+        gc.disable()
+        self.addCleanup(gc.enable)
+        with mock.patch.object(eyes.mmap, "mmap", mapped), mock.patch.object(self, "page", None), self.assertRaises(ValueError):
+            with mock.patch.object(eyes, "_eyes", lambda: types.SimpleNamespace(eyes_page=lambda *_: -errno.EINVAL, eyes_free=None)):
+                self.draw("a.pdf", b"%PDF")
+        self.assertEqual([m() for m in maps], [None])
+
+        class Bytes:
+            pass
+
+        def refuses(held):
+            self.go_on.wait(20)
+            raise ValueError
+
+        def given_up():
+            held = Bytes()
+            kept.append(weakref.ref(held))
+            try:
+                eyes._one_by_one(lambda: refuses(held))
+            except Ended:
+                pass
+        kept = []
+        thread = threading.Thread(target=given_up, daemon=True)
+        thread.start()
+        self.until(eyes._alone.locked)
+        self.stop(thread)
+        self.go_on.set()
+        self.until(lambda: kept[0]() is None)   # nobody took what it came to
 
     def test_what_goes_wrong_is_told_and_the_next_one_works(self):
         with mock.patch.object(self, "calls", None), self.assertRaises(AttributeError):

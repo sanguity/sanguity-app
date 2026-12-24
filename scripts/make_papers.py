@@ -77,6 +77,8 @@ def main():
     held[0x0112] = 6
     save("held.jpg", bytes_of(lying, "JPEG", quality=60, exif=held))
 
+    # As many phones save a photo: another picture after the first, and a list of both in it (MPF)
+    save("two.jpg", bytes_of(page, "MPO", quality=60, save_all=True, append_images=[Image.new("L", (310, 438), 128)]))
     # The other kinds the engine takes
     small = page.crop((100, 100, 700, 500)).resize((120, 80))
     for ending, kind in (("gif", "GIF"), ("tif", "TIFF"), ("webp", "WEBP"), ("bmp", "BMP")):

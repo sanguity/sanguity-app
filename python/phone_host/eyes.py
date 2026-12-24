@@ -4,7 +4,7 @@ Vision, in the reader's thread (ios/Runner/Eyes.swift). Either raises ValueError
 
 A file crafted to break a decoder may break this too, so what's given out is only what the engine checks again: a text, or a
 PNG that was made here."""
-import collections, ctypes, errno, functools, importlib.util, itertools, mmap, sys, threading
+import _thread, collections, ctypes, errno, functools, importlib.util, itertools, mmap, sys, threading
 
 MOST_PIXELS = 60_000_000    # a picture of more isn't decoded: an A4 page at 600 dpi has 35 million
 LONGEST = 65_535            # pixels: a side of one
@@ -278,34 +278,46 @@ def _one_by_one(call, stop=None):
     """What call() gives, once every one before it has returned. The engine ends a reader's thread by raising something in it,
     wherever it is, but nothing ends the phone's code from outside: so that's called in a thread of its own, which nothing is raised
     in, and which lets the next one go ahead when it has really returned. This one only waits, in short steps: it can be stopped at
-    any time, and then a call that hasn't begun never does, and for one that has there's stop()."""
-    given_up, came = [], []
+    any time, and then a call that hasn't begun never does, and for one that has there's stop().
+    So this thread takes no lock that anyone else needs. Thread.start() would: threading's own, which stays taken if this one is
+    stopped just then, and no thread could start any more."""
+    given_up, begun, came, over = [], [], [], _thread.allocate_lock()
+    over.acquire()   # until the call has returned. Nobody else knows this one
 
     def work():
-        while not _alone.acquire(timeout=0.1):
-            if given_up:
-                return
         try:
-            if not given_up:
-                came.append((call(), None))
-        except BaseException as e:   # it's raised below
-            came.append((None, e))
+            while not _alone.acquire(timeout=0.1):
+                if given_up:
+                    return
+            try:
+                begun.append(True)
+                if not given_up:
+                    came.append((call(), None))
+            except BaseException as e:   # it's raised below
+                came.append((None, e))
+            finally:
+                _alone.release()
+            if given_up:   # an error holds on to all it went through, the file too, and this list with it
+                came.clear()
         finally:
-            _alone.release()
-    thread = threading.Thread(target=work, name="sanguity-eyes", daemon=True)
+            over.release()
     try:
-        thread.start()
-        while thread.is_alive():
-            thread.join(0.1)
+        _thread.start_new_thread(work, ())
+        while not over.acquire(timeout=0.1):
+            pass
     except BaseException:
         given_up.append(True)
-        if stop:
+        came.clear()
+        if stop and begun:
             stop()
         raise
-    said, error = came[0]
-    if error:
-        raise error
-    return said
+    said, error = came.pop()
+    try:
+        if error:
+            raise error
+        return said
+    finally:
+        error = None
 
 
 def _free():

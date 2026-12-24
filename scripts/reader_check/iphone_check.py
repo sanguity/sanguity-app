@@ -16,6 +16,20 @@ class Ended(BaseException):
     """As the engine's, which it raises in a reader's thread to stop it."""
 
 
+def called(data):
+    """What ImageIO calls this kind of file."""
+    lib, at = ctypes.CDLL(None), ctypes.c_void_p
+    for name, gives, takes in (("CFDataCreate", at, [at, ctypes.c_char_p, ctypes.c_long]), ("CGImageSourceCreateWithData", at, [at, at]),
+                               ("CGImageSourceGetType", at, [at]), ("CGImageSourceGetCount", ctypes.c_size_t, [at]),
+                               ("CFStringGetCString", ctypes.c_bool, [at, ctypes.c_char_p, ctypes.c_long, ctypes.c_uint32])):
+        getattr(lib, name).restype, getattr(lib, name).argtypes = gives, takes
+    source, name = lib.CGImageSourceCreateWithData(lib.CFDataCreate(None, data, len(data)), None), ctypes.create_string_buffer(100)
+    kind = source and lib.CGImageSourceGetType(source)
+    if not kind or not lib.CFStringGetCString(kind, name, len(name), 0x08000100):   # UTF-8
+        return "nothing"
+    return f"{name.value.decode()} ({lib.CGImageSourceGetCount(source)})"
+
+
 def stopped(words, picture_of, folder):
     """The engine stops the thread that waits for words: it ends at once, and the next call works."""
     import papers
@@ -58,11 +72,16 @@ def look():
             f.write(files)
             f.flush()
             return eyes.picture_of(types.SimpleNamespace(fd=f.fileno(), at=at, size=size, name=name), page, width)
+    folder = os.path.join(os.environ["REPOSITORY"], "testdata", "papers")
+    two = papers.load(folder, "two.jpg")
+    kinds = {"a photo with a second picture": two, "one of two lenses": papers.stereo(two),
+             **{name: papers.load(folder, name) for name in ("page.jpg", "page.png", "small.gif", "small.tif", "small.webp", "small.bmp")}}
+    lines.extend(f"ImageIO calls {what}: {called(data)}" for what, data in kinds.items())
     wrong = 0
     for name, check in [*papers.CHECKS, ("one that's stopped", stopped)]:
         at = time.monotonic()
         try:
-            note = check(words, picture_of, os.path.join(os.environ["REPOSITORY"], "testdata", "papers"))
+            note = check(words, picture_of, folder)
             lines.append(f"{name}: {time.monotonic() - at:.1f} s, the app had {memory()} MB at most until then" + (f"; {note}" if note else ""))
         except Exception as e:
             wrong += 1

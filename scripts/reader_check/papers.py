@@ -64,6 +64,15 @@ STRANGE = [("a Photoshop file", b"8BPS\0\1" + bytes(6) + struct.pack(">HIIHH", 1
            ("a PDF for a picture", b"%PDF-1.4\n" + bytes(400)), ("an icon", b"\0\0\1\0\1\0" + bytes(400))]
 
 
+def stereo(two):
+    """two.jpg as a camera with two lenses says it: both pictures are of one kind, and belong together."""
+    mpf = two.index(b"MPF\0") + 4   # where its places are counted from
+    says = two.index(struct.pack("<HHI", 0xB002, 7, 32), mpf) + 8   # the list: 16 bytes for each picture
+    entries = mpf + struct.unpack("<I", two[says:says + 4])[0]
+    assert two[entries:entries + 4] == struct.pack("<L", 0x030000), "two.jpg isn't as it was made"
+    return two[:entries] + struct.pack("<L", 0x20020002) + two[entries + 4:entries + 16] + struct.pack("<L", 0x020002) + two[entries + 20:]
+
+
 def in_order(said):
     """Whether the page was read from its top to its bottom."""
     places = [said.find(w) for w in ("Laboratory", "Hemoglobin", "appointment")]
@@ -73,7 +82,7 @@ def in_order(said):
 def page_words(words, folder):
     for name, kind, sides, turn in (("page.jpg", "jpg", (WIDTH, HEIGHT), 0), ("page.png", "png", (WIDTH, HEIGHT), 0),
                                     ("lying.jpg", "jpg", (HEIGHT, WIDTH), 90), ("held.jpg", "jpg", (HEIGHT, WIDTH), 90),
-                                    ("page.grey", "gray", (WIDTH, HEIGHT), 0)):
+                                    ("page.grey", "gray", (WIDTH, HEIGHT), 0), ("two.jpg", "jpg", (WIDTH, HEIGHT), 0)):
         data = load(folder, name)
         said = words(kind=kind, data=zlib.decompress(data) if kind == "gray" else data, width=sides[0], height=sides[1], turn=turn)
         has(said, "Hemoglobin", "11.4")
@@ -106,6 +115,13 @@ def photos(words, picture_of, folder):
     held = whole(picture_of, load(folder, "held.jpg"), "held.jpg", 0, 1000)
     assert size(held)[0] == 1000 and size(held)[1] in (1414, 1415), f"the photo is {size(held)}"
     has(words(kind="png", data=held, width=1000, height=size(held)[1], turn=0), "Hemoglobin")   # so it stands upright
+    for data in (load(folder, "two.jpg"), stereo(load(folder, "two.jpg"))):   # its first picture, and no other
+        assert size(whole(picture_of, data, "two.jpg", 0, 1000)) == (1000, 1415), "a photo with a second picture in it isn't drawn"
+        try:
+            whole(picture_of, data, "two.jpg", 1)
+        except ValueError:
+            continue
+        raise AssertionError("a photo's second picture was drawn")
     page = load(folder, "page.png")
     some = picture_of(b"before it" + page + b"after it", 9, len(page), "page.png", 0, 2000)
     assert size(some) == (WIDTH, HEIGHT), f"it was made larger than it is: {size(some)}"

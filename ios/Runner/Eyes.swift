@@ -15,9 +15,11 @@ private let mostHeld: Int64 = 200_000_000  // bytes of a picture that's held who
 private let side = 65_535  // of a picture that's opened, as in eyes.py
 
 // The kinds of file, by their number in eyes.py's KINDS, as ImageIO calls them. It knows many more, a camera's raw files among
-// them, and none of those is opened, whatever a file says of itself
+// them, and none of those is opened, whatever a file says of itself. A JPEG with more pictures after its first, as many phones
+// save a photo, may have a name of its own: only the first is opened, which is the one eyes.py looked at
 private let kinds = [
-  "com.adobe.pdf", "public.jpeg", "public.png", "com.compuserve.gif", "public.tiff", "org.webmproject.webp", "com.microsoft.bmp",
+  ["com.adobe.pdf"], ["public.jpeg", "public.mpo-image"], ["public.png"], ["com.compuserve.gif"], ["public.tiff"],
+  ["org.webmproject.webp"], ["com.microsoft.bmp"],
 ]
 private let pdf: Int32 = 0  // and for eyes_words: pixels, with nothing around them
 
@@ -44,7 +46,9 @@ public func eyesWords(
   _ data: UnsafeRawPointer?, _ size: Int64, _ kind: Int32, _ width: Int32, _ height: Int32, _ turn: Int32,
   _ number: Int32, _ out: UnsafeMutablePointer<UnsafeMutableRawPointer?>?
 ) -> Int64 {
-  give(out) {
+  // One that was stopped before this one began has ended, or never will begin (_one_by_one): so there are never many
+  reading.withLock { stopped.formIntersection([number]) }
+  return give(out) {
     let file = try held(data, size)
     let ways: [Int32: CGImagePropertyOrientation] = [0: .up, 90: .right, 180: .down, 270: .left]
     guard let way = ways[turn] else { throw PhoneError() }
@@ -57,7 +61,7 @@ public func eyesWords(
 @_cdecl("eyes_stop")
 public func eyesStop(_ number: Int32) {
   let mine = reading.withLock { () -> VNRequest? in
-    stopped = number
+    stopped.insert(number)
     return asked?.number == number ? asked?.request : nil
   }
   mine?.cancel()
@@ -65,7 +69,7 @@ public func eyesStop(_ number: Int32) {
 
 private let reading = NSLock()  // for these two
 private var asked: (number: Int32, request: VNRequest)?
-private var stopped: Int32 = 0
+private var stopped: Set<Int32> = []
 
 @_cdecl("eyes_free")
 public func eyesFree(_ made: UnsafeMutableRawPointer?) {
@@ -138,7 +142,7 @@ private typealias Opened = (source: CGImageSource, width: Int, height: Int, lies
 private func opened(_ file: Data, _ number: Int, _ kind: Int32, _ wide: Int, _ high: Int, _ room: Int64) throws -> Opened {
   guard kind > 0, kind < kinds.count,
     let source = CGImageSourceCreateWithData(file as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
-    let type = CGImageSourceGetType(source), type as String == kinds[Int(kind)], number >= 0, number < CGImageSourceGetCount(source),
+    let type = CGImageSourceGetType(source), kinds[Int(kind)].contains(type as String), number >= 0, number < CGImageSourceGetCount(source),
     let about = CGImageSourceCopyPropertiesAtIndex(source, number, nil) as? [CFString: Any],
     let width = about[kCGImagePropertyPixelWidth] as? Int, let height = about[kCGImagePropertyPixelHeight] as? Int,
     width > 0, height > 0, width <= side, height <= side, width * height <= most, wide == 0 || (wide == width && high == height)
@@ -207,8 +211,9 @@ private func words(in picture: CGImage, _ way: CGImagePropertyOrientation, _ num
     ask.usesCPUOnly = true  // a simulated iPhone hasn't the rest
   #endif
   let wanted = reading.withLock { () -> Bool in
-    if stopped != number { asked = (number, ask) }
-    return stopped != number
+    if stopped.contains(number) { return false }
+    asked = (number, ask)
+    return true
   }
   guard wanted else { throw PhoneError() }
   defer { reading.withLock { asked = nil } }
