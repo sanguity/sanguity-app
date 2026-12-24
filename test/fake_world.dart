@@ -25,8 +25,15 @@ class Kept {
   final List<String> names;
 
   /// Their numbers; null is 1, 2 and so on.
-  final List<int>? ids;
+  List<int>? ids;
+  List<int> get numbers => ids ?? [for (var n = 1; n <= names.length; n++) n];
   bool unopened;
+
+  /// No number is given twice.
+  void remove(int at) {
+    ids = [...numbers]..removeAt(at);
+    names.removeAt(at);
+  }
 }
 
 /// A phone and the engine on it, with what each keeps, as python/phone_host/opening.py and the engine's phone_backup.py
@@ -49,6 +56,9 @@ class World extends FakePhone with FakeBackups {
 
   /// What bringing a backup back is answered with, each time, instead of the truth.
   (int, Object)? noRestore;
+
+  /// Whether each restore was to replace what's here.
+  final replaces = <bool>[];
 
   /// While it's set the engine is at it.
   Completer<void>? restoring;
@@ -210,7 +220,7 @@ class World extends FakePhone with FakeBackups {
         return answer;
       case '/host/restore':
         await restoring?.future;
-        final answer = noRestore ?? _restore(screen, (asked as Map)['password'] as String?);
+        final answer = noRestore ?? _restore(screen, (asked as Map)['password'] as String?, replace: asked['replace'] as bool);
         await step('restore: ${answer.$1}');
         return answer;
     }
@@ -227,6 +237,7 @@ class World extends FakePhone with FakeBackups {
       return meds.answer(head, asked);
     }
     if (path.endsWith('/phone/overview')) return (200, meds_book.answered('none.overview'));
+    if (method == 'DELETE') return _remove(int.parse(path.split('/').last), (asked as Map)['confirm_name'] as String);
     if (post) {
       if (noProfile case final no?) {
         noProfile = null;
@@ -234,10 +245,13 @@ class World extends FakePhone with FakeBackups {
       }
       final name = (asked as Map)['name'] as String;
       if (name.isEmpty) return (400, {'detail': 'Profile names are 1 to 80 characters.'});
-      data!.names.add(name);
+      final its = data!;
+      if (its.ids case final ids? when ids.length == its.names.length) its.ids = [...ids, (ids.lastOrNull ?? 0) + 1];
+      its.names.add(name);
       await step('profile');
-      return (201, {'id': data!.ids?.last ?? data!.names.length});
+      return (201, {'id': its.numbers.last});
     }
+    if (noMe case final no?) return no;
     if (noNames || noNamesOnce) {
       noNamesOnce = false;
       return (200, {'profiles': 'none'});
@@ -246,17 +260,46 @@ class World extends FakePhone with FakeBackups {
       200,
       {
         'profiles': [
-          for (final (index, name) in data!.names.indexed) {'id': data!.ids?[index] ?? index + 1, 'name': name},
+          for (final (index, name) in data!.names.indexed) {'id': data!.numbers[index], 'name': name},
         ],
+        'damaged': damaged,
       },
     );
+  }
+
+  /// What removing somebody is answered with instead, each once; with [removesAnyway] they're gone all the same.
+  (int, Object)? noRemoving;
+  bool removesAnyway = false;
+
+  /// What it says afterwards.
+  String? removedSaid;
+
+  /// What the engine says of records it can't read.
+  String? damaged;
+
+  /// Why it doesn't say whose records there are, each time.
+  (int, Object)? noMe;
+
+  (int, Object?) _remove(int id, String name) {
+    final no = noRemoving, at = data!.numbers.indexOf(id);
+    noRemoving = null;
+    if (no != null && !removesAnyway) return no;
+    if (at < 0) return (404, {'detail': 'Not found.'});
+    if (data!.names[at] != name) return (400, {'detail': "Type the profile's name exactly to confirm."});
+    data!.remove(at);
+    return no ?? (200, {'ok': true, 'said': removedSaid});
   }
 
   (int, Object?) _open(List<String> keys) {
     (int, Object?) no(String why) => (
       503,
       {
-        'detail': {'space': noSpaceSaid, 'key': noKeySaid, 'newer': newerRecordsSaid}[why] ?? failedSaid,
+        'detail': {
+          'space': noSpaceSaid,
+          'key': noKeySaid,
+          'newer': newerRecordsSaid,
+          'damaged': damagedSaid,
+        }[why] ?? failedSaid,
         'why': why,
         'restored': _restored,
       },
@@ -285,9 +328,10 @@ class World extends FakePhone with FakeBackups {
     return (200, {});
   }
 
-  (int, Object?) _restore(_WorldChannel screen, String? password) {
+  (int, Object?) _restore(_WorldChannel screen, String? password, {required bool replace}) {
+    replaces.add(replace);
     if (openKey != null) {
-      if (data!.names.isNotEmpty) return (409, {'detail': 'This phone already has records.'});
+      if (data!.names.isNotEmpty && !replace) return (409, {'detail': 'This phone already has records.'});
       openKey = null;
       screen.tell();
     }
@@ -300,13 +344,13 @@ class World extends FakePhone with FakeBackups {
     incoming = false;
     // The person's own are the ones moved aside, while what's in the folder was brought back and hasn't opened
     final aside = data == null || data!.unopened || data!.names.isEmpty, own = aside ? replaced : data;
-    final kept = own != null && own.names.isNotEmpty && fileKeys.contains(own.key);
+    final kept = !replace && own != null && own.names.isNotEmpty && fileKeys.contains(own.key);
     if (kept && aside) {
       data = replaced;
       replaced = null;
     }
     waiting = kept ? null : Kept(fileKeys.first, [...fileNames], unopened: true);
-    return (200, {'keys': fileKeys, 'kept': kept});
+    return (200, {'keys': fileKeys, 'kept': kept, 'records': loaded['records']});
   }
 }
 

@@ -259,30 +259,32 @@ void main() {
 
   test("restore gives the backup's keys, and passes on the password as typed", () async {
     channel.loaded();
-    final restoring = engine.restore(' Ten  words ');
+    final restoring = engine.restore(password: ' Ten  words ', replace: true);
     await pumpEventQueue();
     final (head, body) = channel.sent.single;
     expect((head['method'], head['path']), ('POST', '/host/restore'));
-    expect(jsonDecode(utf8.decode(body)), {'password': ' Ten  words '});
+    expect(jsonDecode(utf8.decode(body)), {'password': ' Ten  words ', 'replace': true});
     channel.answer(head['id'], 200, {
       'keys': ['a2V5', 'b2xk'],
       'kept': true,
+      'records': false,
     });
-    final (:keys, :kept) = await restoring;
+    final (:keys, :kept, :records) = await restoring;
     expect(
-      [keys, kept],
+      [keys, kept, records],
       [
         ['a2V5', 'b2xk'],
         true,
+        false,
       ],
     );
   });
 
-  test('restore without a password says that there is none', () async {
+  test('restore without a password says that there is none, and replaces nothing unasked', () async {
     channel.loaded();
     engine.restore().ignore();
     await pumpEventQueue();
-    expect(jsonDecode(utf8.decode(channel.sent.single.$2)), {'password': null});
+    expect(jsonDecode(utf8.decode(channel.sent.single.$2)), {'password': null, 'replace': false});
   });
 
   test('refused to open: whether a restore is there; not if it does not say', () async {
