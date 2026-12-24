@@ -149,6 +149,7 @@ class _AtHome extends StatelessWidget {
               liveRegion: backup.openingIsNews, // else it would be read out each time Home shows
               child: Text(status.password ? onlyWithSaid : anyoneSaid),
             ),
+          const Text('One file with the records of everyone on this phone.'),
           FilledButton(onPressed: free && !backup.stillSaving ? backup.make : null, child: const Text('Make a backup')),
           if (status != null)
             SwitchListTile(

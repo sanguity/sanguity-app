@@ -1020,12 +1020,12 @@ void main() {
       );
     });
 
-    testWidgets('in the app its card opens Added files', (tester) async {
+    testWidgets('in the app its card opens What you added', (tester) async {
       final has = bookOf('ada');
       await openOverview(tester, has, as: () => world.imports = FakeAdding({'GET imports': 'mychart.imports'}));
       await tester.tapOn(find.text('1 lab result'));
       expect(
-        [there('Added files'), there('Epic MyChart export'), has.seen],
+        [there('What you added'), there('Epic MyChart export'), has.seen],
         [
           true,
           true,

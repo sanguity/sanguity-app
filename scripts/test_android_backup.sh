@@ -277,10 +277,10 @@ until_so 30 "the day of the backup it came from, $today" mentions "\"Backup: sav
 step "Everything in a file"
 adb shell input keyevent KEYCODE_BACK   # to More's list
 press '"Export"'
-until_so 60 "the page to say who can read the file" mentions '"Export everything"' 'Anyone with this file can read'
+until_so 60 "the page to say who can read the file" mentions '"Export Ben[^"]*s records"' 'Anyone with this file can read'
 picture export
 before=$(files)
-press '"Export everything"'
+press '"Export Ben[^"]*s records"'
 until_so 120 "Android's save sheet" mentions 'package="[^"]*documentsui"' "$save_button"
 press "$save_button"
 until_so 60 "\"The file is saved.\"" says "The file is saved."

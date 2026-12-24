@@ -15,7 +15,13 @@ void main() {
       smallPhone(tester, text: 2);
       await openAdding(tester);
       await tester.toReview(review);
-      for (final said in [answered(review)['button'] as String, "Don't add"]) {
+      final it = answered(review);
+      final next = it['can_add'] == true
+          ? it['button'] as String
+          : it['said'] == null
+          ? 'Pick an answer to go on'
+          : 'See what to change';
+      for (final said in [next, "Don't add"]) {
         expect(tester.getRect(find.text(said)).bottom, lessThan(640 - 8), reason: said);
       }
     });

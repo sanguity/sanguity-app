@@ -17,6 +17,7 @@ import '../../when.dart';
 import '../frame.dart';
 import '../page.dart';
 import '../question.dart';
+import 'add_sheet.dart' show AddRecords;
 import 'review.dart';
 
 /// On the phone's clock.
@@ -80,7 +81,11 @@ class _AddedFilesState extends State<AddedFiles> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _list,
     builder: (context, _) => switch ((_list.now, _list.broken)) {
-      (final all?, _) when all.isEmpty => const Text('Nothing was added yet. "+" at the top of each tab adds a file.'),
+      (final all?, _) when all.isEmpty => const Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: Look.gap,
+        children: [Text('Nothing added yet.'), AddRecords()],
+      ),
       (final all?, _) => Group(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Column(
@@ -88,9 +93,13 @@ class _AddedFilesState extends State<AddedFiles> {
             for (final (index, it) in all.indexed) ...[
               if (index > 0) const Divider(indent: Look.edge, endIndent: Look.edge),
               ListTile(
-                title: Text(it.label),
+                title: Text(it.undoneAt == null ? it.title : 'Undone: ${it.title}'),
                 subtitle: Text(
-                  [_at(context, it.at), if (it.undoneAt case final at?) 'Undone ${_at(context, at)}'].join('\n'),
+                  [
+                    if (it.file != null) it.label,
+                    'Added ${_at(context, it.at)}',
+                    if (it.undoneAt case final at?) 'Undone ${_at(context, at)}',
+                  ].join('\n'),
                 ),
                 trailing: const LucideIcon(Lucide.arrowRight),
                 onTap: () => unawaited(_open(it)),
@@ -207,10 +216,11 @@ class _AddedPageState extends State<_AddedPage> {
       final brought = _brought.now, broken = _brought.broken, undone = _it.undoneAt;
       return RecordPage(
         profile: widget.profile,
-        title: _it.label,
+        title: _it.title,
         child: PageBody(
           children: [
-            Heading(_it.label),
+            Heading(_it.title),
+            if (_it.file != null) Text(_it.label),
             Text('Added ${_at(context, _it.at)}'),
             if (undone != null) ...[
               _justUndone ? const Said('Undone. What it brought is gone.') : Text('Undone ${_at(context, undone)}'),

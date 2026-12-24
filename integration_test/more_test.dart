@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sanguity_app/export.dart';
 import 'package:sanguity_app/screens/frame.dart';
+import 'package:sanguity_app/screens/whole.dart';
 
 import 'around.dart';
 import 'timeline_backup.dart';
@@ -55,7 +56,7 @@ void main() {
 
       // Labs is there already, and shows the other unit all the same
       await tester.tapOn('Labs');
-      await tester.shown(find.text('11.4 g/dL', findRichText: true));
+      await tester.shown(find.text(whole('11.4 g/dL'), findRichText: true));
       await toMore(tester, row("Ben's profile"));
       await tester.tapOn('Lab tests');
       await tester.tapOn('mmol/L, g/L (SI)');
@@ -64,7 +65,7 @@ void main() {
       await tester.picture('profile');
       await back(tester);
       await tester.tapOn('Labs');
-      await tester.shown(find.text('114 g/L', findRichText: true));
+      await tester.shown(find.text(whole('114 g/L'), findRichText: true));
 
       await tester.tapOn('Timeline');
       await tester.tapOn(record);
@@ -89,7 +90,7 @@ void main() {
       CopyingPhone.savedAs = null;
       final saved = File('${documents.path}/$backupFile');
       await toMore(tester, find.text(MoreRow.export));
-      await tester.tapOn('Export everything');
+      await tester.tapOn("Export Ben's records");
       await tester.shown(find.text(exportSavedSaid), seconds: 120);
       expect(CopyingPhone.savedAs?.endsWith('.zip'), isTrue);
       expect((await saved.readAsBytes()).take(2), utf8.encode('PK'));

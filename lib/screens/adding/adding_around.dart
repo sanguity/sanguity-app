@@ -74,7 +74,10 @@ class AddingAround extends StatefulWidget {
   /// The frame.
   final Widget child;
 
-  static AddingAroundState of(BuildContext context) => context.findAncestorStateOfType<AddingAroundState>()!;
+  static AddingAroundState of(BuildContext context) => maybeOf(context)!;
+
+  /// null: a page by itself, as in a test.
+  static AddingAroundState? maybeOf(BuildContext context) => context.findAncestorStateOfType<AddingAroundState>();
 
   @override
   State<AddingAround> createState() => AddingAroundState();

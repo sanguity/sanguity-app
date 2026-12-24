@@ -131,7 +131,7 @@ void main() {
       await tester.on(MoreRow.export);
       expect([there(said), there(save), there(bring)], [true, false, true]);
       more.next.add('ben.export.unread');
-      await tester.on('Export everything');
+      await tester.on("Export Ben's records");
       await tester.waits();
       await tester.on('Save the file');
       expect(world.saved.length, 1);

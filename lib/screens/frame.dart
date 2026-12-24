@@ -27,7 +27,7 @@ enum FrameTab {
 }
 
 enum MorePage {
-  added('Added files', Lucide.fileUp),
+  added('What you added', Lucide.fileUp),
   backups('Backups', Lucide.archive),
   lock('Lock', Lucide.lock),
   about('About Sanguity', Lucide.info);
@@ -36,6 +36,9 @@ enum MorePage {
   final String said;
   final Lucide icon;
 }
+
+/// The way to what takes something out of the records again.
+const inMoreSaid = 'More, then What you added';
 
 /// The pages under More that are one person's, over the tabs, by what they're called.
 abstract final class MoreRow {

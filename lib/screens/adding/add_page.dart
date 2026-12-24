@@ -108,6 +108,8 @@ class _AddPageState extends State<AddPage> {
     },
   );
 
+  static const _goOnSaid = 'Pick an answer to go on';
+
   /// Each [name] is a page of its own to a screen reader, and scrolled by itself.
   Widget _page(String name, List<Widget> parts, {List<Widget> foot = const [], bool isMiddle = false, ScrollController? place}) => RecordPage(
     key: ValueKey(name),
@@ -151,8 +153,10 @@ class _AddPageState extends State<AddPage> {
     // (with questions, what's in the way stands at the button; else it's no answer of theirs that's missing)
     final hasOpen =
         it != null && it.state == ReviewState.review && !it.canAdd && (it.isReadAgain || it.asks.any((ask) => ask.must));
-    // Large letters leave no room there for a sentence besides both buttons: then it stands over the questions
-    final isShort = it?.said != null && MediaQuery.textScalerOf(context).scale(16) > 24;
+    // With large letters three buttons and a sentence would take the questions' place: then the sentence stands over them, and
+    // the way to what's open is in the place of the button that can't be pressed yet
+    final isLarge = MediaQuery.textScalerOf(context).scale(16) > 24, isShort = it?.said != null && isLarge;
+    void goesOn() => _goToOpen(it!);
     // What's on the screen now is what a tap adds
     if (it != null) WidgetsBinding.instance.addPostFrameCallback((_) => _one.drawn());
     return _page(
@@ -168,16 +172,20 @@ class _AddPageState extends State<AddPage> {
       place: _place,
       foot: [
         if (it != null) ...[
-          if (hasOpen)
-            TextButton(
-              style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
-              onPressed: () => _goToOpen(it),
-              child: Text(isShort ? 'See what to change' : it.said ?? 'Pick an answer to go on', textAlign: TextAlign.center),
+          if (hasOpen && isLarge)
+            FilledButton(onPressed: goesOn, child: Text(isShort ? 'See what to change' : _goOnSaid))
+          else ...[
+            if (hasOpen)
+              TextButton(
+                style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
+                onPressed: goesOn,
+                child: Text(it.said ?? _goOnSaid),
+              ),
+            FilledButton(
+              onPressed: _one.takes ? () => unawaited(_one.save()) : null,
+              child: Text(step == AddStep.saving && !it.isReadAgain ? 'Adding…' : it.button ?? 'Add'),
             ),
-          FilledButton(
-            onPressed: _one.takes ? () => unawaited(_one.save()) : null,
-            child: Text(step == AddStep.saving && !it.isReadAgain ? 'Adding…' : it.button ?? 'Add', textAlign: TextAlign.center),
-          ),
+          ],
           TextButton(
             style: TextButton.styleFrom(minimumSize: const Size(64, 52)),
             onPressed: step == AddStep.review ? () => unawaited(_throwAway()) : null,
@@ -205,7 +213,7 @@ class _AddPageState extends State<AddPage> {
         ),
         Heading(it.headline ?? 'Added'),
         Text(_one.title, style: Theme.of(context).textTheme.bodySmall),
-        Text("In $who's records now. To take them out again: More, then Added files."),
+        Text("In $who's records now. To take them out again: $inMoreSaid."),
         if (it.later case final later?) Text(later, style: Theme.of(context).textTheme.bodySmall),
         if (_one.asksBackup)
           Group(
@@ -246,7 +254,7 @@ class _AddPageState extends State<AddPage> {
         if (it != null) ...[if (it.already case final already?) Text(already), NotesOf(it)],
       ],
       foot: [
-        FilledButton(onPressed: () => _close(widget.pickAnother), child: const Text('Pick another file')),
+        FilledButton(onPressed: () => _close(widget.pickAnother), child: const Text('Choose another file')),
         TextButton(
           style: TextButton.styleFrom(minimumSize: const Size(64, 52)),
           onPressed: _close,

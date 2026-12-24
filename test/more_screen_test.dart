@@ -63,7 +63,7 @@ void main() {
 
   testWidgets('the list: each opens its page', (tester) async {
     for (final (said, has) in [
-      ('Added files', 'What was added'),
+      ('What you added', 'What was added'),
       ('Backups', 'The part about backups'),
       ('Lock', 'Lock again after'),
       ('About Sanguity', 'The page about the app'),
@@ -80,7 +80,7 @@ void main() {
     await show(tester, page: null);
     double top(String said) => tester.getTopLeft(find.text(said)).dy;
     const all = [
-      'Documents', 'Added files', "Ben's profile", 'Changes you made', 'Export', 'Backups', 'Lock', 'About Sanguity',
+      'Documents', 'What you added', "Ben's profile", 'Changes you made', 'Export', 'Backups', 'Lock', 'About Sanguity',
     ];
     expect(find.byType(ListTile), findsNWidgets(all.length));
     expect([...all]..sort((a, b) => top(a).compareTo(top(b))), all);

@@ -80,7 +80,7 @@ class Export extends ChangeNotifier {
   /// What couldn't be read, so isn't in the last file; null: nothing.
   String? get left => _left;
 
-  /// "Export everything".
+  /// "Export Ben's records".
   Future<void> make() async {
     if (!isFree || _disposed) return; // a second tap
     _said = _left = null;

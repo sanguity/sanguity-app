@@ -54,7 +54,7 @@ Future<void> _export(WidgetTester tester, String answer, {bool saves = true}) as
   world.saves = saves;
   more.next.add(answer);
   await tester.on(MoreRow.export);
-  await tester.on('Export everything');
+  await tester.on("Export Ben's records");
 }
 
 final morePictures = <String, Future<void> Function(WidgetTester)>{
@@ -174,7 +174,7 @@ final morePictures = <String, Future<void> Function(WidgetTester)>{
     final more = await openMore(tester);
     await tester.on(MoreRow.export);
     more.holds['POST phone/export'] = Completer();
-    await tester.tapOn(find.text('Export everything'), settles: false);
+    await tester.tapOn(find.text("Export Ben's records"), settles: false);
     await tester.pump(const Duration(seconds: 2));
   },
   'more-export-left': (tester) => _export(tester, 'ben.export.unread'),

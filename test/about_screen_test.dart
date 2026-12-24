@@ -70,7 +70,7 @@ void main() {
     for (final text in [
       'Version 1.2.3',
       'The part that reads and keeps your records: version c7ae1fc',
-      'Everything you add stays on this phone, unless you save a backup somewhere else.',
+      'Everything you add stays on this phone, unless you save a backup, an export or a copy of a document somewhere else.',
       "Sanguity isn't a medical device. It shows what your records say and doesn't diagnose, treat, cure or prevent "
           'anything. Ask your doctor before you act on it.',
     ]) {

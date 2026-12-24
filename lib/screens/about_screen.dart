@@ -121,7 +121,7 @@ class _AboutScreenState extends State<AboutScreen> {
         "Sanguity isn't a medical device. It shows what your records say and doesn't diagnose, treat, cure or prevent "
         'anything. Ask your doctor before you act on it.',
       ),
-      const Text('Everything you add stays on this phone, unless you save a backup somewhere else.'),
+      const Text('Everything you add stays on this phone, unless you save a backup, an export or a copy of a document somewhere else.'),
       const Text(
         "It's free software. Its source, the text its programmers write and the app is made from, is at "
         'github.com/sanguity/sanguity-app. Anyone may read it, change it and pass it on.',

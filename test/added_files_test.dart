@@ -10,11 +10,11 @@ void main() {
   FakeAdding has(String list, {String review = 'mychart.review.saved'}) =>
       FakeAdding({'GET imports': list, recorded[review]!['asked'] as String: review});
 
-  /// More, "Added files", and the one with this name.
+  /// More, "What you added", and the one with this name.
   Future<void> openList(WidgetTester tester, [String? then]) async {
     await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
-    await tester.pushes('Added files');
+    await tester.pushes('What you added');
     await tester.pumpAndSettle();
     if (then == null) return;
     await tester.pushes(then);
@@ -35,7 +35,10 @@ void main() {
   testWidgets('none yet', (tester) async {
     await openAdding(tester);
     await openList(tester);
-    expect(find.textContaining('Nothing was added yet.'), findsOneWidget);
+    expect(find.text('Nothing added yet.'), findsOneWidget);
+    await tester.pushes('Add records');
+    await tester.pumpAndSettle();
+    expect(find.text("Add to Ben's records"), findsOneWidget);
   });
 
   testWidgets('one, whose page says what it brought; undone, it says so and every tab asks again', (tester) async {
@@ -59,6 +62,28 @@ void main() {
     expect(adding.all('GET imports').length, greaterThan(asked + 1)); // this page and the list behind it
     await tester.back();
     expect(find.textContaining('Undone '), findsOneWidget);
+  });
+
+  testWidgets('a file is known by its own name, with its kind below; one that was undone says so first', (tester) async {
+    Map<String, Object?> one(String list) => ((answered(list)['imports'] as List).first as Map).cast<String, Object?>();
+    final says = has('mychart.imports')
+      ..says['GET imports'] = (
+        200,
+        {
+          ...answered('mychart.imports'),
+          'imports': [
+            {...one('mychart.imports'), 'file': 'Riverbend 2026.zip'},
+            {...one('mychart.imports.undone'), 'id': 99, 'file': 'Quest.pdf'},
+          ],
+        },
+      );
+    await openAdding(tester, says: says);
+    await openList(tester);
+    expect([find.text('Undone: Quest.pdf').evaluate().length, find.text(chart).evaluate()], [1, isEmpty]);
+    expect(find.textContaining('$chart\nAdded '), findsNWidgets(2));
+    await tester.pushes('Riverbend 2026.zip');
+    await tester.pumpAndSettle();
+    expect([find.text('Riverbend 2026.zip').evaluate(), find.text(chart).evaluate()], [isNotEmpty, isNotEmpty]);
   });
 
   testWidgets("what stays is said before it's undone, and after", (tester) async {
@@ -148,7 +173,7 @@ void main() {
 
   everyoneCanUse(
     'the list',
-    last: chart,
+    last: 'Undone: $chart',
     show: (tester) async {
       await openAdding(tester, says: has('mychart.imports.undone'));
       await openList(tester);

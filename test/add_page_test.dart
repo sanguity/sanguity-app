@@ -379,7 +379,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(adding.all('POST stop').single.body, {'job': 1});
       expect(find.text(stoppedSaid), findsOneWidget);
-      expect(find.text('Pick another file'), findsOneWidget);
+      expect(find.text('Choose another file'), findsOneWidget);
       await tester.pushes('Close');
       await tester.pumpAndSettle();
       expect(find.textContaining('MyChart.zip'), findsNothing);
@@ -549,11 +549,18 @@ void main() {
     expect(filesAreThere(), isFalse);
     world.toAdd = ['other.csv'];
     adding.says['POST phone/add'] = (202, {'id': 1});
-    await tester.pushes('Pick another file');
+    await tester.pushes('Choose another file');
     expect(find.text('Reading other.csv'), findsOneWidget);
   });
 
   group('the review', () {
+    testWidgets("how much can't be added is said at the top, over the records", (tester) async {
+      const left = "3 things can't be added. See below.";
+      await openAdding(tester);
+      await tester.toReview(but('mychart.review', {'left': left}));
+      expect(tester.getTopLeft(find.text(left)).dy, lessThan(tester.getTopLeft(find.text('Lab results')).dy));
+    });
+
     testWidgets('its groups open and close, with rows, days and what is left out', (tester) async {
       await openAdding(tester);
       await tester.toReview();
@@ -892,7 +899,7 @@ void main() {
         await openAdding(tester, says: FakeAdding({'POST jobs/1/discard': 'mychart.discard'}));
         await tester.toReview(book);
         expect(find.text(said), findsOneWidget);
-        expect(find.text('Pick another file'), findsOneWidget);
+        expect(find.text('Choose another file'), findsOneWidget);
         await tester.pushes('Close');
         await tester.pumpAndSettle();
         expect(find.textContaining('MyChart.zip'), findsNothing);
@@ -908,7 +915,7 @@ void main() {
       Future<void> leaves() async {
         expect([for (final said in [its['headline'], its['said']]) find.text(said as String).evaluate().length], [1, 1]);
         expect([find.text('Add').evaluate(), find.text("Don't add").evaluate()], [isEmpty, isEmpty]);
-        expect([isOn(tester, 'Pick another file'), isOn(tester, 'Close')], [true, true]);
+        expect([isOn(tester, 'Choose another file'), isOn(tester, 'Close')], [true, true]);
         await tester.pushes('Close');
         await tester.pumpAndSettle();
         expect(find.textContaining('MyChart.zip'), findsNothing);

@@ -187,7 +187,7 @@ void main() {
   Future<void> addedFiles(WidgetTester tester, Map<String, Object> says) async {
     await add.openAdding(tester, says: FakeAdding(says));
     await tap(tester, 'More');
-    await tap(tester, 'Added files');
+    await tap(tester, 'What you added');
   }
 
   final office = idOf('clinic.list', 'Office visit');

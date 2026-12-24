@@ -9,6 +9,7 @@ import '../../look.dart';
 import '../../lucide.dart';
 import '../../records.dart';
 import '../dated_row.dart';
+import '../adding/add_sheet.dart' show AddRecords;
 import '../frame.dart';
 import '../page.dart';
 import '../records_around.dart';
@@ -144,6 +145,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
                 ? const [
                     Heading('No records yet'),
                     Text('Visits, lab results, letters and other records you add show here, by month.'),
+                    AddRecords(),
                   ]
                 : [const Heading('Nothing of this kind'), _back()],
             saysLater: _all.kind == null,
@@ -191,7 +193,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
     ],
   );
 
-  Widget _back() => OutlinedButton(onPressed: _everything, child: const Text('Show everything'));
+  Widget _back() => OutlinedButton(onPressed: _everything, child: const Text('Show all'));
 }
 
 /// Everything, or one of the kinds the person has.
@@ -212,7 +214,7 @@ class _Chips extends StatelessWidget {
       child: Row(
         spacing: 8,
         children: [
-          for (final (kind, label) in [(null, 'Everything'), for (final it in kinds) (it.kind, it.label)])
+          for (final (kind, label) in [(null, 'All'), for (final it in kinds) (it.kind, it.label)])
             ChoiceChip(
               label: Text(label),
               selected: kind == list.kind,
@@ -362,6 +364,7 @@ class _Row extends StatelessWidget {
       kind: labelOf(row.kind),
       title: row.title,
       under: row.under,
+      flagged: row.flagged,
       day: row.day,
       hasYear: false,
       open: () => open(row),
