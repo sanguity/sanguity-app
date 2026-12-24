@@ -2,7 +2,9 @@
 # Fails unless the app asks for exactly its five permissions, none of them the internet, doesn't look for apps
 # to hand selected text to, lets other apps reach only its screen and what takes the files they send, keeps its data out of
 # Android's backups, and has the reader for a person's files: walled off, with its Python, and without the check that runs
-# inside the app or its jobs (scripts/reader_check/). And unless its list of licences has all that's in it.
+# inside the app or its jobs (scripts/reader_check/). And unless its list of licences has all that's in it, it's made for
+# Android 16 or later, as Google Play asks, and what's inside is as scripts/check_inside.py says: libraries for memory pages of
+# 16 KB, no address of another machine, no test, no record, and no more megabytes than scripts/app_sizes.txt allows.
 # Usage: bash scripts/check_apk.sh <apk>     (needs python3; aapt2 comes from $AAPT2, the PATH or the newest Android build tools)
 set -euo pipefail
 apk=${1:?Usage: $0 <apk>}
@@ -34,6 +36,9 @@ if [ "$names" != "$allowed" ]; then
   echo "  FAIL: the permissions must be exactly:"; sed 's/^/    /' <<<"$allowed"; bad=1
 fi
 
+target=$("$aapt2" dump badging "$apk" | sed -nE "s/^targetSdkVersion:'(.*)'$/\1/p")
+echo "  Made for Android's API: ${target:-not said}"
+[[ $target =~ ^[0-9]+$ && $target -ge 36 ]] || { echo "  FAIL: targetSdkVersion must be 36 or more, or Google Play takes no new app"; bad=1; }
 manifest=$("$aapt2" dump xmltree --file AndroidManifest.xml "$apk")
 [[ $manifest != *PROCESS_TEXT* ]] || { echo "  FAIL: other apps can offer themselves for selected text (PROCESS_TEXT)"; bad=1; }
 # What other apps can start or call. AndroidX's receiver only answers to who has Android's own DUMP, as adb does
@@ -87,6 +92,7 @@ else
 fi
 python3 -I "$(dirname "$0")/pack_reader.py" --check "$apk" || bad=1
 python3 -I "$(dirname "$0")/licences.py" --check "$apk" || bad=1
+python3 -I "$(dirname "$0")/check_inside.py" "$apk" || bad=1
 if grep -qE '^ *E: instrumentation' <<<"$manifest" || [[ $manifest =~ :(debuggable|testOnly|shell)\(0x[0-9a-f]+\)=$true_ ]]; then
   echo "  FAIL: the manifest lets another program run inside the app, or look into it"; bad=1
 fi
