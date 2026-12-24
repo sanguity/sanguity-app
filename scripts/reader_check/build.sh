@@ -18,7 +18,7 @@ for abi in x86_64 arm64-v8a; do
   "$ndk"/toolchains/llvm/prebuilt/*/bin/clang --target="${abi/arm64-v8a/aarch64}-linux-android28" -std=c11 -Wall -shared -fPIC \
     -Wl,-z,max-page-size=16384 -Wl,-soname,libreadercheck.so -o "$work/apk/lib/$abi/libreadercheck.so" "$here/check.c" -ldl
 done
-cp "$here/reader_check.py" "$work/assets/"
+cp "$here/reader_check.py" "$here/reader_hello.py" "$work/assets/"
 "$tools/aapt2" link --manifest "$here/AndroidManifest.xml" -I "$sdk" -A "$work/assets" -o "$work/check.apk"
 (cd "$work/apk" && zip -qr ../check.apk classes.dex lib)
 "$tools/zipalign" -f -P 16 4 "$work/check.apk" "$out"

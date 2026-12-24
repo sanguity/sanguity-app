@@ -3,7 +3,7 @@
 Phone(home) starts it and speaks Dart's part. Run as a script, this file is that process: a stand-in for dart_bridge
 (each call as serious_python 6.2.0's C code does it), then the file start in __main__, as the bridge runs it.
 """
-import json, os, queue, subprocess, sys, threading
+import json, os, queue, subprocess, sys, threading, time
 from base64 import b64decode, b64encode
 
 PYTHON = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -18,6 +18,7 @@ class Phone:
         env["PYTHONTZPATH"] = ""   # as on a phone: Python finds no time zones on it
         if zone is not None:
             env["TZ"] = zone
+        self.home = home
         self.port, self.next_id, self.news, self.told = port, 0, queue.Queue(), []   # told: the news that came before answers
         self.process = subprocess.Popen(
             [sys.executable, os.path.abspath(__file__), str(theirs), first], pass_fds=[theirs], stdin=subprocess.PIPE,
@@ -77,6 +78,50 @@ class Phone:
 
     def ask(self, method, path, body=None, once=None):
         return self.answer(self.send(method, path, body, once))
+
+    def answers(self, *ids):
+        """The same of several requests at once, however they come: in the order of ids."""
+        came = {}
+        while len(came) < len(ids):
+            port, head, said = self.hear()
+            if "event" in head:
+                self.told.append(head)
+            else:
+                assert port == self.port and head["id"] in ids, head
+                came[head["id"]] = head["status"], json.loads(said)
+        return [came[i] for i in ids]
+
+    def leave(self, *files):
+        """The files the person picked, bytes, left where the engine takes them from: what's sent next takes them all."""
+        folder = os.path.join(self.home, "sanguity", "tmp", "adding")
+        os.makedirs(folder)
+        for n, raw in enumerate(files):
+            with open(os.path.join(folder, str(n)), "wb") as f:
+                f.write(raw)
+
+    def add(self, pid, files):
+        """files ({name: bytes}) added as one import: the way to its job."""
+        self.leave(*files.values())
+        status, said = self.ask("POST", f"/api/profiles/{pid}/phone/add", {"names": list(files)})
+        assert status == 202, (status, said)
+        return f"/api/profiles/{pid}/jobs/{said['id']}"
+
+    def settled(self, job, seconds=WAIT):
+        """The import's review, once it isn't being read or saved."""
+        until = time.monotonic() + seconds
+        while time.monotonic() < until:
+            status, said = self.ask("GET", f"{job}/review")
+            assert status == 200, (status, said)
+            if said["state"] not in ("reading", "saving"):
+                return said
+            time.sleep(0.05)
+        raise AssertionError(f"still {said['state']} after {seconds} s")
+
+    def save(self, job, review):
+        """The import added as this review of it said, once it's saved."""
+        status, said = self.ask("POST", f"{job}/add", {"mark": review.get("mark")})   # an older engine's review has none
+        assert status == 200, (status, said)
+        return self.settled(job)
 
     def open(self, *keys):
         """The app hands these keys, bytes, over: (status, answer)."""

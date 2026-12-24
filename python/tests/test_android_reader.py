@@ -1,5 +1,6 @@
 """Android's reader as the engine asks for it (phone_host/android_reader.py), with a library made up here in the place of the
-app's; and what the reader's process answers to a hello (reader_start.py). The rest needs a phone: scripts/test_android_reader.sh."""
+app's; and what the reader's process does (reader_start.py), with the check's own jobs before it
+(scripts/reader_check/reader_hello.py). The rest needs a phone: scripts/test_android_reader.sh."""
 import errno, importlib.util, json, os, socket, struct, subprocess, sys, tempfile, unittest, zipfile
 from unittest import mock
 
@@ -10,6 +11,8 @@ from phone_host import android_reader   # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "scripts"))
 import pack_reader   # noqa: E402
+
+CHECK = os.path.join(os.path.dirname(HERE), "scripts", "reader_check")
 
 
 class Library:
@@ -124,7 +127,7 @@ class Packing(unittest.TestCase):
 
 
 class Hello(unittest.TestCase):
-    """reader_start.main in a process of its own, as on the phone."""
+    """The reader's start in a process of its own, as in the copy of the app the check is run on."""
 
     def run_it(self, job, before="", **env):
         with tempfile.TemporaryFile() as f:
@@ -132,7 +135,8 @@ class Hello(unittest.TestCase):
             f.flush()
             reading, writing = os.pipe()
             code = f"import sys; sys.path[:0] = [{HERE!r}, {HERE + '/engine'!r}]\n{before}\n" \
-                   f"import reader_start; reader_start.main({f.fileno()}, {f.fileno()}, {writing})"
+                   f"import reader_start; sys.modules['reader_start_app'] = reader_start\n" \
+                   f"sys.path.append({CHECK!r}); import reader_hello; reader_hello.main({f.fileno()}, {f.fileno()}, {writing})"
             done = subprocess.run([sys.executable, "-B", "-c", code], pass_fds=(f.fileno(), writing), capture_output=True, timeout=60,
                                   env=os.environ | env)
             os.close(writing)

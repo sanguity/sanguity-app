@@ -27,10 +27,12 @@ and once. Another app may say anything of what it sends, so on both phones only 
 which rules, such as that only what was on the screen is added. `lib/imports.dart` asks the engine, whose words the screens
 (`lib/screens/adding/`) show.
 
-On Android, a person's files are to be read in a process of its own that Android walls off from the records, the key and the
+On Android, a person's files are read in a process of its own that Android walls off from the records, the key and the
 network, a new one for each job (`android/app/src/main/kotlin/com/sanguity/app/Reader.kt`). The engine's Python asks for it
 (`python/phone_host/android_reader.py`), and `python/reader_start.py` is where it starts. Its Python lies loose in the app's
 package, put there by the build (`scripts/pack_reader.py`), and it goes by the phone's time zone as well.
+If it can't start, nothing is read. An iPhone allows no other process, so there it's a thread of the engine's
+(`python/phone_host/reading.py`).
 
 `lib/look.dart` has the look: every colour, size of text and corner. `lib/screens/frame.dart` is what's around the records:
 whose they are, and the five tabs. `uv run scripts/make_look.py` makes the icons, the launcher's too, from `assets/icons/`.
@@ -148,6 +150,8 @@ Every pull request also builds both apps on GitHub and runs them on a simulated 
 (`.github/workflows/check.yml`). With an emulator of your own, after the steps under "Building it":
 
 ```bash
+# The files they add, and what your computer makes of each, into build/samples/
+uv run --no-project --python 3.14 --with-requirements python/requirements.txt python scripts/samples.py
 # Not on your own phone: they remove the app and its records
 bash scripts/test_android.sh build/app/outputs/flutter-apk/app-x86_64-release.apk
 bash scripts/test_android_backup.sh build/app/outputs/flutter-apk/app-x86_64-release.apk   # sets a PIN, moves the clock
@@ -163,9 +167,13 @@ the app files from another one (`scripts/sender/`). Both need an emulator withou
 example:
 `gh workflow run check.yml --ref <branch> -f api-level=28`.
 
+Both phones add the engine's own made-up samples and ten years of made-up records (`integration_test/add_test.dart`): each
+review has to be the one a computer gave in the same run. What it took is in the run's summary.
+
 `test_android_reader.sh` tries the wall around the reader, from inside it, in the release app: its check is a package of its
-own that Android runs inside the app (`scripts/reader_check/`), so the app has no way in for it. GitHub runs it on the app
-bundle too, installed in several packages as Google Play does. All three run on another Android with the line above.
+own that Android runs inside the app (`scripts/reader_check/`), and the jobs it asks for are put only in the copy it
+installs. GitHub runs it on the app bundle too, installed in several packages as Google Play does. All three run on another
+Android with the line above.
 
 `test_android_reminders.sh` waits for a real reminder with the app closed, looks at the locked phone, taps the reminder, also
 with Android's save sheet open, takes the phone to another time zone, puts the clock back, and restarts the phone and updates

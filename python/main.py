@@ -86,7 +86,10 @@ def load(home, engine):
     if engine not in sys.path:
         sys.path.insert(0, engine)
     try:
-        from server import crypto, main, phone, phone_backup, phone_documents
+        from server import crypto, main, phone, phone_backup, phone_documents, sandbox
+        if hasattr(sandbox, "reader"):   # an engine from before it had one reads no file on a phone
+            from phone_host.reading import reader_for_this_phone
+            sandbox.reader = reader_for_this_phone()
         say_versions()
     except Exception:
         unpack_again()
