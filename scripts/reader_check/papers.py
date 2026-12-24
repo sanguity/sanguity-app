@@ -1,0 +1,128 @@
+"""What the phone's own code has to make of the papers in testdata/papers/ (scripts/make_papers.py), and of files made to break
+it: tried through walled-off readers on Android (reader_check.py), and in the app on an iPhone (integration_test/phone_test.dart).
+
+Each of CHECKS is called with words(kind=, data=, width=, height=, turn=) and picture_of(files, at, size, name, page, width), which
+raise ValueError as phone_host/eyes.py's do, and the folder of the papers. Python's own library is all there is."""
+import hashlib, struct, zlib
+
+WIDTH, HEIGHT = 1240, 1754   # the page's
+
+
+def load(folder, name):
+    with open(f"{folder}/{name}", "rb") as f:
+        return f.read()
+
+
+def has(said, *wanted):
+    lacks = [w for w in wanted if w not in said]
+    assert not lacks, f"{lacks} isn't in: {said[:300]!r}"
+
+
+def size(png):
+    assert png[:16] == b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR", "not a PNG"
+    return struct.unpack(">II", png[16:24])
+
+
+def blank(width, height, laced=False, kind=0, depth=8):
+    """A PNG of one colour: kind 0 is grey, 6 has red, green, blue and how much shines through. Laced: in seven goes."""
+    def chunk(name, body):
+        return struct.pack(">I", len(body)) + name + body + struct.pack(">I", zlib.crc32(name + body))
+    bits = depth * {0: 1, 6: 4}[kind]
+    goes = [(0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4), (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2)] if laced else [(0, 0, 1, 1)]
+    pack, body = zlib.compressobj(1), []
+    for x, y, across, down in goes:
+        wide, high = -(-(width - x) // across), -(-(height - y) // down)
+        row = b"\0" + b"\xff" * ((wide * bits + 7) // 8)
+        while high > 0:
+            some = min(high, max(1, (1 << 20) // len(row)))
+            body.append(pack.compress(row * some))
+            high -= some
+    body.append(pack.flush())
+    head = struct.pack(">IIBBBBB", width, height, depth, kind, 0, 0, laced)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", head) + chunk(b"IDAT", b"".join(body)) + chunk(b"IEND", b"")
+
+
+def whole(picture_of, data, name, page=0, width=1080):
+    return picture_of(data, 0, len(data), name, page, width)
+
+
+def page_words(words, folder):
+    for name, kind, sides, turn in (("page.jpg", "jpg", (WIDTH, HEIGHT), 0), ("page.png", "png", (WIDTH, HEIGHT), 0),
+                                    ("lying.jpg", "jpg", (HEIGHT, WIDTH), 90), ("held.jpg", "jpg", (HEIGHT, WIDTH), 90),
+                                    ("page.grey", "gray", (WIDTH, HEIGHT), 0)):
+        data = load(folder, name)
+        said = words(kind=kind, data=zlib.decompress(data) if kind == "gray" else data, width=sides[0], height=sides[1], turn=turn)
+        has(said, "Hemoglobin", "11.4")
+    said = words(kind="jpg", data=load(folder, "lying.jpg"), width=HEIGHT, height=WIDTH, turn=270)
+    assert "Hemoglobin" not in said, "turned the wrong way it's read all the same, so its turn says nothing"
+    data = blank(600, 800)
+    said = words(kind="png", data=data, width=600, height=800, turn=0)
+    assert said == "", f"on an empty sheet it read {said!r}"
+
+
+def pages(words, picture_of, folder):
+    pdf = load(folder, "papers.pdf")
+
+    def read(png):
+        return words(kind="png", data=png, width=size(png)[0], height=size(png)[1], turn=0)
+    scan = whole(picture_of, pdf, "papers.pdf", 0, 1240)
+    has(read(scan), "Hemoglobin", "11.4")
+    third = whole(picture_of, pdf, "papers.pdf", 2, 1080)
+    assert size(third) == (1080, 1512), f"the third page is {size(third)}"   # of 500 x 700, what's to be seen of it
+    has(read(third), "The third page")
+    second = picture_of(b"before it" + pdf + b"after it", 9, len(pdf), "papers.pdf", 1, 800)   # one of several in the open file
+    assert size(second)[0] == 800, f"the second page is {size(second)}"
+    has(read(second), "The second page")
+
+
+def photos(words, picture_of, folder):
+    held = whole(picture_of, load(folder, "held.jpg"), "held.jpg", 0, 1000)
+    assert size(held)[0] == 1000 and size(held)[1] in (1414, 1415), f"the photo is {size(held)}"
+    has(words(kind="png", data=held, width=1000, height=size(held)[1], turn=0), "Hemoglobin")   # so it stands upright
+    page = load(folder, "page.png")
+    some = picture_of(b"before it" + page + b"after it", 9, len(page), "page.png", 0, 2000)
+    assert size(some) == (WIDTH, HEIGHT), f"it was made larger than it is: {size(some)}"
+    long = whole(picture_of, blank(300, 9000), "a.png", 0, 300)
+    assert size(long)[1] <= 4096, f"a long page is {size(long)}"
+
+
+def refused(words, picture_of, folder):
+    jpg, png, pdf = (load(folder, name) for name in ("page.jpg", "page.png", "papers.pdf"))
+    noise = b"".join(hashlib.sha256(bytes([i])).digest() for i in range(256))
+    bomb = blank(40_000, 40_000, depth=1)
+    bad = [("a PNG of 40,000 x 40,000", bomb, "a.png", 0), ("half a JPEG", jpg[:len(jpg) // 2], "a.jpg", 0), ("half a PNG", png[:len(png) // 2], "a.png", 0),
+           ("a PDF with a password", load(folder, "locked.pdf"), "a.pdf", 0), ("random bytes for a PDF", noise, "a.pdf", 0),
+           ("random bytes for a JPEG", noise, "a.jpg", 0), ("a JPEG's first bytes and random ones", jpg[:300] + noise, "a.jpg", 0),
+           ("a page that isn't there", pdf, "a.pdf", 3), ("nothing at all", b"", "a.pdf", 0),
+           ("too much to hold whole", blank(6000, 9000, laced=True, kind=6), "a.png", 0)]
+    for what, data, name, page in bad:
+        try:
+            whole(picture_of, data, name, page)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"{what} gave a page")
+        kind = name[2:]
+        if kind == "pdf" or page:
+            continue
+        try:
+            said = words(kind=kind, data=data, width=1000, height=1000, turn=0)
+        except ValueError:
+            continue
+        raise AssertionError(f"{what} gave words: {said[:100]!r}")
+    assert size(whole(picture_of, jpg, "page.jpg", 0, 600))[0] == 600, "after all those the next one didn't work"
+    has(words(kind="jpg", data=jpg, width=WIDTH, height=HEIGHT, turn=0), "Hemoglobin")
+
+
+def biggest(words, picture_of, folder):
+    """The most that's allowed, of the kinds that take the most memory."""
+    big = load(folder, "big.jpg")
+    has(words(kind="jpg", data=big, width=7000, height=8571, turn=0), "Hemoglobin")
+    assert size(whole(picture_of, big, "big.jpg", 0, 2000))[0] == 2000
+    laced = blank(6000, 8300, laced=True, kind=6)   # 200 MB of pixels
+    assert size(whole(picture_of, laced, "a.png", 0, 2000))[0] == 2000
+    assert words(kind="png", data=laced, width=6000, height=8300, turn=0) == ""
+
+
+CHECKS = [("words", lambda words, picture_of, folder: page_words(words, folder)), ("pages of a PDF", pages), ("photos", photos),
+          ("what can't be read", refused), ("the biggest", biggest)]

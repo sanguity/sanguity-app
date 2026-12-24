@@ -16,7 +16,7 @@ NOT_SITE_KINDS = (".pyi", ".typed", ".h", ".md")
 TOOLS = {"_pyrepl", "bdb", "cProfile", "code", "compileall", "doctest", "ensurepip", "idlelib", "modulefinder", "pdb",
          "profile", "pstats", "py_compile", "pyclbr", "pydoc", "pydoc_data", "test", "timeit", "tkinter", "trace", "turtle",
          "turtledemo", "unittest", "venv", "webbrowser", "wsgiref", "zipapp"}
-APP = ("reader_start", "phone_host/__init__", "phone_host/zone")   # of the app's own, beside the engine
+APP = ("reader_start", "phone_host/__init__", "phone_host/eyes", "phone_host/zone")   # of the app's own, beside the engine
 KINDS = (".pyc", ".py", ".soref", ".json")   # of the engine and the library. .soref: where serious_python's finder looks for a native module
 # Without one of these a reader wouldn't start, or not read everything
 NEEDED = [*(f"app/{name}.pyc" for name in APP), "app/lab-aliases.json", "app/server/importers/__init__.pyc", "site/pypdf/__init__.pyc",
@@ -92,7 +92,8 @@ def check(apks):
                     with zipfile.ZipFile(io.BytesIO(z.read(f"assets/{name}.zip"))) as made_of:
                         goes = [wanted(part, i.filename) for i in made_of.infolist() if not i.is_dir()]
                     all_of_it |= {f"{part}/{g}c" if g.endswith(".py") else f"{part}/{g}" for g in goes if g}
-            wrong += [f"no libreader.so for {abi}" for abi in sorted(native) if f"lib/{abi}/libreader.so" not in z.namelist()]
+            wrong += [f"no {lib} for {abi}" for abi in sorted(native) for lib in ("libreader.so", "libwords.so")
+                      if f"lib/{abi}/{lib}" not in z.namelist()]
     wrong += [f"{name} isn't there" for name in lacking(there)]
     if not all_of_it:
         wrong.append("the app's own Python isn't there to compare with")

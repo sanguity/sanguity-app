@@ -24,6 +24,11 @@ network, a new one for each job (`android/app/src/main/kotlin/com/sanguity/app/R
 (`python/phone_host/android_reader.py`), and `python/reader_start.py` is where it starts. Its Python lies loose in the app's
 package, put there by the build (`scripts/pack_reader.py`), and it goes by the phone's time zone as well.
 
+The words in a photo or a scan are read on the phone, and its pages drawn there, by `python/phone_host/eyes.py`. On Android that's
+Android's own decoders and [Tesseract](https://github.com/tesseract-ocr/tesseract), all of it in the walled-off process
+(`Pictures.kt`, `cpp/words.c`); `scripts/build_tesseract.sh` builds Tesseract from its release, and gets the English data it reads
+by. On an iPhone it's the iPhone's own (`ios/Runner/Eyes.swift`).
+
 `lib/look.dart` has the look: every colour, size of text and corner. `lib/screens/frame.dart` is what's around the records:
 whose they are, and the five tabs. `uv run scripts/make_look.py` makes the icons, the launcher's too, from `assets/icons/`.
 
@@ -51,6 +56,7 @@ You need Flutter 3.50.3, and the Android SDK with its NDK and CMake or, for the 
 ```bash
 bash scripts/fetch_engine.sh             # the engine, into python/engine/
 bash scripts/package_python.sh Android   # or iOS
+bash scripts/build_tesseract.sh Android  # not for the iPhone; once, and when the script changes
 source scripts/env.sh                    # after packaging, in the shell that builds
 flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64
 flutter build ios --simulator --debug    # on a Mac, after packaging for iOS
@@ -62,6 +68,7 @@ flutter build ios --simulator --debug    # on a Mac, after packaging for iOS
 flutter analyze
 flutter test
 bash scripts/fetch_engine.sh             # once, and when engine.txt changes
+bash scripts/build_tesseract.sh host     # if you like: Tesseract for this computer, for a few more of the tests below
 uv run --no-project --python 3.14 --with-requirements python/requirements.txt python -m unittest discover -s python/tests
 ```
 
@@ -86,7 +93,9 @@ without Google Play. For another Android, 9 for example:
 
 `test_android_reader.sh` tries the wall around the reader, from inside it, in the release app: its check is a package of its
 own that Android runs inside the app (`scripts/reader_check/`), so the app has no way in for it. GitHub runs it on the app
-bundle too, installed in several packages as Google Play does. Both scripts run on another Android with the line above.
+bundle too, installed in several packages as Google Play does. It has the reader read the made-up papers in `testdata/papers/`
+too, and files made to break it (`scripts/reader_check/papers.py`); on the iPhone `integration_test/phone_test.dart`
+does. Both scripts run on another Android with the line above.
 
 On the iPhone nothing can tap the system's own screens, so two parts of the app are replaced there, in the tests' code only:
 the file sheets by a copy to and from the app's folder, and the lock's prompt by a yes. The lock itself is in the pictures the

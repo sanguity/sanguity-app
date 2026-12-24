@@ -59,13 +59,19 @@ kill_when_asked() {
 kill_when_asked & killing=$!
 limit=600 adb shell am instrument -w $app.check/.ReaderCheck | tr -d '\r' | tee "$said" || fail "the check didn't end"
 kill "$killing" 2>/dev/null || true
-for test in hello time_zone more_of_the_engine wall own_place few_processes a_new_one_each_time overlapping stopped killed second_job_refused ends_by_itself; do
+for test in hello time_zone more_of_the_engine wall own_place few_processes a_new_one_each_time overlapping stopped killed eyes second_job_refused ends_by_itself; do
   grep -q "^ok test_$test" "$said" || fail "test_$test"
 done
 ! grep -q '^FAIL' "$said" || fail "see the lines above"
 { echo; echo "The reader, Android $(adb shell getprop ro.build.version.release | tr -d '\r'), .$kind:"; echo
   sed -n 's/^ok test_/- /p' "$said"; } >> "$summary"
 adb shell ps -A | grep -F "$app:reader" && fail "a reader is still there"
+# Each picture that was opened, by whose process it was: the phone's log has its number
+opened=$(grep 'sanguity *: A picture is opened' "$log" | awk '{print $2}' | sort | uniq -c) || fail "no picture was opened, by the phone's log"
+mine=$(sed -n "s/.*the app's own process: //p" "$said")
+[ -n "$mine" ] || fail "the check didn't say which process the app's own was"
+! awk '{print $2}' <<<"$opened" | grep -qx "$mine" || fail "the app itself opened a picture"
+echo "Pictures were opened in $(wc -l <<<"$opened") processes, none of them the app's own" | tee -a "$summary"
 no_crash
 adb uninstall $app.check >/dev/null
 rm -rf "$work"

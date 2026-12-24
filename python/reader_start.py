@@ -1,6 +1,6 @@
 """Where Python starts in the process that reads a person's files, walled off from the app (android/.../Reader.kt). It's
 handed three open files by number: the job, the person's files, and the pipe to answer on. The engine does the reading."""
-import importlib, json, os, struct, sys
+import base64, importlib, json, os, struct, sys, types
 
 HELLO_BYTES = 1 << 16   # a hello is small: a job longer than this is a real one
 
@@ -20,6 +20,8 @@ def main(job_fd, files_fd, out_fd):
         from server import reader
     except ImportError:   # an engine from before it had one: the pipe's end says that nothing was read
         return os.close(out_fd)
+    from phone_host import eyes
+    sys.meta_path.insert(0, eyes.once_imported)
     reader.serve(job_fd, files_fd, out_fd, alone=True)
 
 
@@ -46,8 +48,8 @@ def frame(out_fd, kind, value=None):
 
 def hello(job, files_fd, out_fd):
     """Answers with what this process is, whether every importer is there, and what it can reach of what "tries" names, after
-    importing the engine's modules in "imports", which other jobs need. With "processes" it counts how many it can start. With "hang" it says who it is and
-    never ends."""
+    importing the engine's modules in "imports", which other jobs need, and with what eyes.py makes of the files as "eyes" asks.
+    With "processes" it counts how many it can start. With "hang" it says who it is and never ends."""
     frame(out_fd, b"u")
     if job.get("hang"):
         frame(out_fd, b"m", {"pid": os.getpid(), "uid": os.getuid()})
@@ -57,10 +59,23 @@ def hello(job, files_fd, out_fd):
         os.lseek(files_fd, 1, os.SEEK_SET)   # its own place in the file, not the app's
         frame(out_fd, b"o", {"python": sys.version.split()[0], "pid": os.getpid(), "uid": os.getuid(), **importers(), **local_time(),
                              "imported": [importlib.import_module(name).__name__ for name in job.get("imports", ())],
-                             "tries": tries(job.get("tries") or {}, files_fd), "processes": job.get("processes") and processes(), "peak_kb": peak_kb()})
+                             "tries": tries(job.get("tries") or {}, files_fd), "processes": job.get("processes") and processes(),
+                             "eyes": [seen(files_fd, **asked) for asked in job.get("eyes", ())], "peak_kb": peak_kb()})
     except Exception as e:
         frame(out_fd, b"c", type(e).__name__)
     os.close(out_fd)
+
+
+def seen(files_fd, at, size, name=None, page=0, width=0, **picture):
+    """A page's PNG, for a file with a name, or else the words in a picture; or the kind of error it came to."""
+    from phone_host import eyes
+    try:
+        if name:
+            png = eyes.picture_of(types.SimpleNamespace(fd=files_fd, at=at, size=size, name=name), page, width)
+            return {"png": base64.b64encode(png).decode("ascii")}
+        return {"words": eyes.words(types.SimpleNamespace(data=os.pread(files_fd, size, at), width=width, **picture))}
+    except Exception as e:
+        return {"no": type(e).__name__}
 
 
 def importers():

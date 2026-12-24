@@ -1,0 +1,97 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["pillow==12.0.0", "pypdf==6.4.0", "cryptography"]
+# ///
+"""Makes the papers in testdata/papers/ that the phones' readers are tried on: a laboratory's page about nobody, as a photo, a
+scan and a PDF. Usage: uv run scripts/make_papers.py. They're kept in the repository, so a run without changes isn't needed."""
+import io, os, zlib
+
+from PIL import Image, ImageDraw, ImageFont
+from pypdf import PdfReader, PdfWriter
+from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject, RectangleObject
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TO = os.path.join(ROOT, "testdata", "papers")
+ROWS = [("Test", "Result", "Unit", "Range"), ("Hemoglobin", "11.4", "g/dL", "12.0 - 15.5"), ("Hematocrit", "35.1", "%", "36.0 - 46.0"),
+        ("White cells", "6.2", "10^9/L", "4.0 - 11.0"), ("Platelets", "251", "10^9/L", "150 - 400"), ("Ferritin", "9", "ug/L", "15 - 150")]
+
+
+def sheet():
+    """The page, 150 dots to the inch."""
+    page = Image.new("L", (1240, 1754), 250)
+    draw = ImageDraw.Draw(page)
+
+    def font(size):
+        f = ImageFont.truetype(os.path.join(ROOT, "assets/fonts/Inter.ttf"), size)
+        return f
+    draw.text((110, 120), "Example Laboratory", fill=20, font=font(46))
+    draw.text((110, 200), "A made-up report. It is about nobody.", fill=40, font=font(28))
+    draw.line((110, 270, 1130, 270), fill=90, width=3)
+    for i, row in enumerate(ROWS):
+        for x, text in zip((110, 480, 700, 890), row):
+            draw.text((x, 330 + 70 * i), text, fill=20, font=font(30))
+    draw.text((110, 820), "The sample was taken in the morning, before breakfast.", fill=30, font=font(28))
+    draw.text((110, 870), "Please bring this letter to your next appointment.", fill=30, font=font(28))
+    return page
+
+
+def save(name, data):
+    with open(os.path.join(TO, name), "wb") as f:
+        f.write(data)
+    print(f"{name}: {len(data):,} bytes")
+
+
+def bytes_of(picture, kind, **how):
+    out = io.BytesIO()
+    picture.save(out, kind, **how)
+    return out.getvalue()
+
+
+def typed(writer, words, box, turn=0):
+    """A page with words of its own, at 72, 90 from the corner of `box`."""
+    page = writer.add_blank_page(width=box[2] + 100, height=box[3] + 100)
+    font = DictionaryObject({NameObject("/Type"): NameObject("/Font"), NameObject("/Subtype"): NameObject("/Type1"),
+                             NameObject("/BaseFont"): NameObject("/Helvetica")})
+    page[NameObject("/Resources")] = DictionaryObject({NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})})
+    drawn = DecodedStreamObject()
+    drawn.set_data(f"BT /F1 28 Tf {box[0] + 60} {box[1] + 300} Td ({words}) Tj ET".encode())
+    page[NameObject("/Contents")] = writer._add_object(drawn)
+    page.cropbox = RectangleObject(box)
+    if turn:
+        page.rotate(turn)
+
+
+def main():
+    os.makedirs(TO, exist_ok=True)
+    page = sheet()
+    save("page.grey", zlib.compress(page.quantize(8).convert("L").tobytes(), 9))   # its pixels, 1240 x 1754
+    save("page.jpg", bytes_of(page, "JPEG", quality=60))
+    save("page.png", bytes_of(page.quantize(8), "PNG", optimize=True))
+    # Lying on its side: turned clockwise by 90 it stands upright
+    lying = page.transpose(Image.Transpose.ROTATE_90)
+    save("lying.jpg", bytes_of(lying, "JPEG", quality=60))
+    # The same from a camera that noted how it was held (6: to be turned clockwise by 90)
+    held = Image.Exif()
+    held[0x0112] = 6
+    save("held.jpg", bytes_of(lying, "JPEG", quality=60, exif=held))
+
+    # 60 million pixels, the most that's read, in the kind of JPEG that has to be held whole: the page in a corner of a white sheet
+    big = Image.new("RGB", (7000, 8571), "white")
+    big.paste(page.resize((2480, 3508)).convert("RGB"), (200, 200))
+    save("big.jpg", bytes_of(big, "JPEG", quality=30, progressive=True, subsampling="4:2:0"))
+
+    writer = PdfWriter()
+    writer.append(PdfReader(io.BytesIO(bytes_of(page, "PDF", resolution=150, quality=60))))
+    typed(writer, "The second page", (0, 0, 595, 842))
+    # Its words run upwards on a page that's turned, and only a part of it, off the corner, is to be seen
+    typed(writer, "The third page is turned", (50, 70, 550, 770), turn=180)
+    out = io.BytesIO()
+    writer.write(out)
+    save("papers.pdf", out.getvalue())
+    writer.encrypt("a password", algorithm="AES-128")
+    out = io.BytesIO()
+    writer.write(out)
+    save("locked.pdf", out.getvalue())
+
+
+main()

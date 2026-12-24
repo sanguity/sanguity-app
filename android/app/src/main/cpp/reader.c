@@ -1,6 +1,6 @@
 // Both ends of the walled-off reader (Reader.kt). In the app: reader_start and reader_stop, which the engine's Python calls
 // with ctypes (python/phone_host/android_reader.py), passed on to Kotlin. In the reader's own process: Python, started
-// through serious_python's library.
+// through serious_python's library, and the pictures and pages its Python asks Android for (python/phone_host/eyes.py).
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <errno.h>
@@ -11,6 +11,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/resource.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 
 #define EXPORT __attribute__((visibility("default")))
@@ -18,6 +20,9 @@
 static JavaVM *vm;
 static jclass reader;   // com.sanguity.app.Reader: a thread that isn't Java's can't look it up
 static jmethodID start, stop;
+static jclass pictures; // com.sanguity.app.Pictures, and out_of_memory: Java's error
+static jclass out_of_memory;
+static jmethodID english, grey, picture, page;
 
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *from, void *reserved) {
     JNIEnv *env;
@@ -30,6 +35,14 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *from, void *reserved) {
     if (!stop) return JNI_ERR;
     reader = (*env)->NewGlobalRef(env, found);
     if (!reader) return JNI_ERR;
+    if (!(found = (*env)->FindClass(env, "com/sanguity/app/Pictures"))) return JNI_ERR;
+    if (!(english = (*env)->GetStaticMethodID(env, found, "english", "()[B"))) return JNI_ERR;
+    if (!(grey = (*env)->GetStaticMethodID(env, found, "grey", "(Ljava/nio/ByteBuffer;[I)[B"))) return JNI_ERR;
+    if (!(picture = (*env)->GetStaticMethodID(env, found, "picture", "(Ljava/nio/ByteBuffer;I)[B"))) return JNI_ERR;
+    if (!(page = (*env)->GetStaticMethodID(env, found, "page", "(III)[B"))) return JNI_ERR;
+    if (!(pictures = (*env)->NewGlobalRef(env, found))) return JNI_ERR;
+    if (!(found = (*env)->FindClass(env, "java/lang/OutOfMemoryError"))) return JNI_ERR;
+    if (!(out_of_memory = (*env)->NewGlobalRef(env, found))) return JNI_ERR;
     vm = from;
     return JNI_VERSION_1_6;
 }
@@ -144,4 +157,101 @@ JNIEXPORT void JNICALL Java_com_sanguity_app_ReaderService_run(JNIEnv *env, jobj
     sp_run_config_t config = {.mode = 1, .script_source = source, .module_paths = strings(env, paths),
                               .env_keys = strings(env, keys), .env_values = strings(env, values), .sync = 1};
     run(&config);
+}
+
+// What Kotlin made, in *out for reader_free, and its length; or -errno: -ENOMEM, or -EINVAL for whatever else it threw. Lets go
+// of this thread, and of what was made for it
+static int64_t given(JNIEnv *env, int attached, jbyteArray made, void **out) {
+    jthrowable thrown = (*env)->ExceptionOccurred(env);
+    int64_t length = -EINVAL;
+    *out = NULL;
+    if (thrown) {
+        (*env)->ExceptionClear(env);   // its words are never logged
+        if ((*env)->IsInstanceOf(env, thrown, out_of_memory)) length = -ENOMEM;
+    } else if (made) {
+        jsize size = (*env)->GetArrayLength(env, made);
+        length = -ENOMEM;
+        if ((*out = malloc((size_t)size + 1))) {
+            (*env)->GetByteArrayRegion(env, made, 0, size, *out);
+            length = size;
+        }
+    }
+    (*env)->PopLocalFrame(env, NULL);
+    if (attached) (*vm)->DetachCurrentThread(vm);
+    return length;
+}
+
+// This thread's way into Java, with room for what's made there; or NULL
+static JNIEnv *java_with_room(int *attached) {
+    JNIEnv *env = java(attached);
+    if (!env || (*env)->PushLocalFrame(env, 8) == 0) return env;
+    went_well(env, *attached);
+    return NULL;
+}
+
+EXPORT void reader_free(void *made) {
+    free(made);
+}
+
+EXPORT int64_t reader_english(void **out) {
+    int attached;
+    JNIEnv *env = java_with_room(&attached);
+    if (!env) return -ENOMEM;
+    return given(env, attached, (*env)->CallStaticObjectMethod(env, pictures, english), out);
+}
+
+// A picture's pixels, a byte for each
+EXPORT int64_t reader_grey(const void *data, int64_t size, int *width, int *height, void **out) {
+    int attached;
+    jint sides[2] = {0, 0};
+    jbyteArray made = NULL;
+    JNIEnv *env = java_with_room(&attached);
+    if (!env) return -ENOMEM;
+    jobject held = (*env)->NewDirectByteBuffer(env, (void *)data, size);
+    jintArray wide_high = held ? (*env)->NewIntArray(env, 2) : NULL;
+    if (wide_high) made = (*env)->CallStaticObjectMethod(env, pictures, grey, held, wide_high);
+    if (made && !(*env)->ExceptionCheck(env)) (*env)->GetIntArrayRegion(env, wide_high, 0, 2, sides);
+    *width = sides[0];
+    *height = sides[1];
+    return given(env, attached, made, out);
+}
+
+// An open file that's only `size` bytes from `at` of this one: PdfRenderer reads from a file's start to its end. This one
+// itself if that's all of it, else a copy in this process's memory. Or -errno
+static int only(int fd, int64_t at, int64_t size) {
+    struct stat is;
+    static char piece[1 << 16];   // one job, one thread
+    if (fstat(fd, &is) < 0) return -errno;
+    int own = at == 0 && size == is.st_size ? fcntl(fd, F_DUPFD_CLOEXEC, 3) : (int)syscall(__NR_memfd_create, "page", 1u /* MFD_CLOEXEC */);
+    if (own < 0) return -errno;
+    if (at == 0 && size == is.st_size) return own;
+    while (size > 0) {
+        ssize_t n = pread(fd, piece, size < (int64_t)sizeof piece ? (size_t)size : sizeof piece, at);
+        if (n <= 0 || write(own, piece, (size_t)n) != n) {
+            close(own);
+            return -EIO;
+        }
+        at += n;
+        size -= n;
+    }
+    return own;
+}
+
+// A page as a PNG: of the PDF that's `size` bytes from `at` of the open file `pdf`, or, where that's -1, of the picture `data`
+EXPORT int64_t reader_page(const void *data, int64_t size, int pdf, int64_t at, int number, int width, void **out) {
+    int attached, file = -1;
+    jbyteArray made = NULL;
+    if (pdf >= 0 && (file = only(pdf, at, size)) < 0) return file;
+    JNIEnv *env = java_with_room(&attached);
+    if (!env) {
+        if (file >= 0) close(file);
+        return -ENOMEM;
+    }
+    if (pdf >= 0) {
+        made = (*env)->CallStaticObjectMethod(env, pictures, page, file, number, width);   // which closes it
+    } else {
+        jobject held = (*env)->NewDirectByteBuffer(env, (void *)data, size);
+        if (held) made = (*env)->CallStaticObjectMethod(env, pictures, picture, held, width);
+    }
+    return given(env, attached, made, out);
 }

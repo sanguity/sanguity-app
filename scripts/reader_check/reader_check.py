@@ -1,12 +1,14 @@
 """Run inside the app, in the engine's own Python (ReaderCheck.java): asks for walled-off readers as the engine does, and leaves
 in `said` a line for each check. The records are there: scripts/test_android_reader.sh made a profile first."""
-import json, os, platform, select, socket, struct, sys, tempfile, time
+import base64, json, os, platform, select, shutil, socket, struct, sys, tempfile, time, types
 
 import reader_start
-from phone_host import android_reader
+from phone_host import android_reader, eyes
 
 HOME = os.path.join(os.environ["SANGUITY_APP_HOME"], "sanguity")
 PACKAGE = "com.sanguity.app"
+PAPERS = f"/data/data/{PACKAGE}/cache/reader-check-papers"   # ReaderCheck.java puts them there
+MOST_MB = 500   # of memory, for the biggest picture that's read
 ANDROID_10 = 29
 ISOLATED = range(90_000, 100_000)   # the user numbers Android gives walled-off processes, in each hundred thousand
 lines = []
@@ -15,11 +17,11 @@ lines = []
 class Reading:
     """A reader asked for a job. Its files are open for writing here, as the engine's may be."""
 
-    def __init__(self, **job):
+    def __init__(self, person=b"a person's file", **job):
         with tempfile.TemporaryFile() as f, tempfile.TemporaryFile() as files:
             f.write(json.dumps({"hello": True, **job}).encode())
             f.flush()
-            files.write(b"a person's file")
+            files.write(person)
             files.flush()
             self.asked = time.monotonic()
             self.pipe, self.stop = android_reader.start(f.fileno(), files.fileno())
@@ -224,6 +226,49 @@ def test_killed():
     return "the pipe ended, and the next one started"
 
 
+took_mb = []   # of memory, each reader that seen asked for
+
+
+def seen(files, asked):
+    """What a new reader's eyes.py makes of the files."""
+    said = hello(person=files, eyes=[asked])[0]
+    took_mb.append(said["peak_kb"] // 1024)
+    answer = said["eyes"][0]
+    if "no" in answer:
+        raise (ValueError if answer["no"] == "ValueError" else AssertionError)(answer["no"])
+    return answer["words"] if "words" in answer else base64.b64decode(answer["png"])
+
+
+def test_eyes():
+    """The papers, each in a reader of its own. And nothing of it in the app itself, which has the same code."""
+    papers = types.ModuleType("papers")
+    with open(f"{PAPERS}/papers.py", encoding="utf-8") as f:
+        exec(f.read(), papers.__dict__)
+
+    def words(**picture):
+        data = picture.pop("data")
+        return seen(data, {"at": 0, "size": len(data), **picture})
+
+    def picture_of(files, at, size, name, page, width):
+        return seen(files, {"at": at, "size": size, "name": name, "page": page, "width": width})
+    for name, check in papers.CHECKS:
+        at, readers = time.monotonic(), len(took_mb)
+        check(words, picture_of, PAPERS)
+        most = max(took_mb[readers:])
+        lines.append(f"     {name}: {time.monotonic() - at:.1f} s, {most} MB at most")
+        assert most < MOST_MB, f"{name}: {most} MB of memory is too much"
+    for name in ("papers.pdf", "page.png"):   # both were read above
+        with open(f"{PAPERS}/{name}", "rb") as f:
+            file = types.SimpleNamespace(fd=f.fileno(), at=0, size=os.fstat(f.fileno()).st_size, name=name)
+            try:
+                eyes.picture_of(file, 0, 500)
+            except ValueError:
+                continue
+            raise AssertionError(f"the app itself opened {name}")
+    lines.append(f"     the app's own process: {os.getpid()}")   # scripts/test_android_reader.sh looks for it in the phone's log
+    return f"{len(papers.CHECKS)} checks, in {len(took_mb)} readers"
+
+
 def wait_for_the_engine():
     until = time.monotonic() + 90
     while not os.path.exists(os.path.join(HOME, "data", "sanguity.db")) or "server.main" not in sys.modules:
@@ -233,9 +278,10 @@ def wait_for_the_engine():
 
 wait_for_the_engine()
 for test in (test_hello, test_time_zone, test_more_of_the_engine, test_wall, test_own_place, test_few_processes, test_a_new_one_each_time,
-             test_overlapping, test_stopped, test_killed):
+             test_overlapping, test_stopped, test_killed, test_eyes):
     try:
         lines.append(f"ok {test.__name__}: {test()}")
     except Exception as e:
         lines.append(f"FAIL {test.__name__}: {type(e).__name__}: {e}")
+shutil.rmtree(PAPERS)
 said = "\n".join(lines)
