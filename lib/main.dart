@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:serious_python/bridge.dart';
 
+import 'day_watch.dart';
 import 'engine/bridge.dart';
 import 'engine/engine.dart';
 import 'last_profile.dart';
@@ -17,6 +18,7 @@ import 'screens/backup_screen.dart';
 import 'screens/couldnt_open_screen.dart';
 import 'screens/frame.dart';
 import 'screens/home_screen.dart';
+import 'screens/meds/meds_screen.dart';
 import 'screens/more_screen.dart';
 import 'screens/no_key_screen.dart';
 import 'screens/page.dart';
@@ -73,6 +75,7 @@ class SanguityApp extends StatefulWidget {
     required this.folder,
     required this.cache,
     this.newProcess = false,
+    this.now = DateTime.now,
   });
 
   /// Called once, and again for each new try; the engine is closed first, and with the app's screen.
@@ -93,6 +96,9 @@ class SanguityApp extends StatefulWidget {
   /// the screen and keep the process.
   final bool newProcess;
 
+  /// The phone's clock.
+  final DateTime Function() now;
+
   @override
   State<SanguityApp> createState() => _SanguityAppState();
 }
@@ -100,6 +106,7 @@ class SanguityApp extends StatefulWidget {
 class _SanguityAppState extends State<SanguityApp> {
   late final _opening = Opening(widget.open, widget.phone, widget.lock);
   late final _last = LastProfile(File('${widget.folder}/profile.json'));
+  late final DayWatch _watch;
   final _place = Place();
   final _pages = OpenPages();
   bool _backupAsked = false;
@@ -111,8 +118,10 @@ class _SanguityAppState extends State<SanguityApp> {
     // Left by a run that ended. Here, as some screens come without the engine's start, which deletes it too, and as a file
     // can only be picked once Python runs
     if (widget.newProcess) _deleteCopy();
+    _opening.addListener(_closePages);
+    _watch = DayWatch(widget.now); // after the opening: as the app comes back, that hands the time zone over first
     _opening
-      ..addListener(_closePages)
+      ..onZone = _watch.changed
       ..begin();
   }
 
@@ -150,6 +159,7 @@ class _SanguityAppState extends State<SanguityApp> {
   @override
   void dispose() {
     _opening.dispose();
+    _watch.dispose();
     _place.dispose();
     _last.dispose();
     super.dispose();
@@ -202,7 +212,7 @@ class _SanguityAppState extends State<SanguityApp> {
         profiles: profiles,
         screen: (tab, profile) => switch (tab) {
           FrameTab.overview => HomeScreen(name: profile.name, lock: widget.lock, kept: kept, backup: backup),
-          FrameTab.meds => const NothingYet('Medications'),
+          FrameTab.meds => MedsScreen(engine: _opening.engine!, profile: profile, watch: _watch),
           FrameTab.labs || FrameTab.timeline => NothingYet(tab.said),
           FrameTab.more => MoreScreen(place: _place, lock: widget.lock, backup: backup),
         },

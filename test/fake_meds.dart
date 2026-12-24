@@ -1,0 +1,73 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
+
+/// What the engine answered, by name (scripts/make_med_answers.py).
+final recorded = (jsonDecode(File('testdata/medications.json').readAsStringSync()) as Map).cast<String, Map>();
+
+/// One of those, whole.
+Map<String, Object?> answered(String name) => (recorded[name]!['answer'] as Map).cast<String, Object?>();
+
+/// What's asked of the engine's Medications.
+typedef Ask = ({String profile, String what, Object? body, Object? once});
+
+/// The engine's Medications, played with what it answered once. What's read is as [shows] has it; what's changed is answered
+/// by [next], in turn.
+class FakeMeds {
+  FakeMeds(Map<String, String> shows) : shows = {...shows};
+
+  /// The name of the answer, by what's asked: "GET medications". With "2 " before it only for
+  /// the profile 2.
+  final Map<String, String> shows;
+
+  /// Each the name of an answer, [lost], or what to do first and then answer with.
+  final next = <Object>[];
+
+  /// The answer never came: whether it was done, nobody knows.
+  static const lost = 'lost';
+
+  /// While it's set nothing is answered.
+  Completer<void>? holds;
+  final asked = <Ask>[];
+
+  /// What was asked to be changed.
+  List<Ask> get changes => [
+    for (final ask in asked)
+      if (!ask.what.startsWith('GET ')) ask,
+  ];
+
+  /// The medication, its page and its schedule, by the names of a book of answers.
+  void has({required String page, required String lines}) {
+    final key = (recorded[page]!['asked'] as String).split('/')[1].split('?').first;
+    shows['GET medications/$key'] = page;
+    shows['GET medications/$key/schedule'] = lines;
+  }
+
+  Future<(int, Object?)> answer(Map<String, Object?> head, Object? body) async {
+    final [_, _, _, profile, _, ...rest] = (head['path'] as String).split('/');
+    final query = head['query'] as String;
+    final what = '${head['method']} ${rest.join('/')}${query.isEmpty ? '' : '?${Uri.decodeQueryComponent(query)}'}';
+    asked.add((profile: profile, what: what, body: body, once: head['once']));
+    Object name;
+    if (what.startsWith('GET ')) {
+      name = shows['$profile $what'] ?? shows[what] ?? lost; // as it is when it's asked, however late it comes
+      await holds?.future;
+    } else {
+      await holds?.future;
+      final then = next.isEmpty ? throw StateError('Nobody said what comes of $what') : next.removeAt(0);
+      name = then is String Function() ? then() : then;
+    }
+    if (name == lost) return (500, {'detail': brokeSaid});
+    final it = recorded[name] ?? (throw StateError('No answer $name'));
+    return (it['status'] as int, it['answer']);
+  }
+}
+
+/// A profile's medications, all pages of a book of answers, as the design's pictures have them.
+FakeMeds bensMeds() => FakeMeds({'GET medications': 'ben.list'})
+  ..has(page: 'ben.metformin', lines: 'ben.metformin.schedule')
+  ..has(page: 'ben.lisinopril', lines: 'ben.lisinopril.schedule')
+  ..has(page: 'ben.albuterol', lines: 'ben.albuterol.schedule')
+  ..has(page: 'ben.ended', lines: 'ben.ended.schedule');

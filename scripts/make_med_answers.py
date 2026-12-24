@@ -7,7 +7,8 @@ engine answered. Fictional data only.
   python3 -I scripts/make_med_answers.py <a checkout of sanguity/sanguity at the commit in engine.txt>
 
 with a Python that has the packages in python/requirements.txt and that checkout's requirements for tests. The backup is
-another one each time, as its keys are new, so it's only made with --backup.
+another one each time, as its keys are new, so it's only made with --backup. In the
+answers each line's "was" is another one each time too.
 """
 import base64, json, os, subprocess, sys, textwrap
 

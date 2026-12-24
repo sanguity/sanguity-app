@@ -2,6 +2,7 @@
 /// `PICTURES=/some/folder flutter test test/pictures.dart`
 library;
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show ImageByteFormat;
 
@@ -12,6 +13,7 @@ import 'package:sanguity_app/main.dart';
 import 'package:sanguity_app/phone/phone.dart';
 
 import 'fake_asker.dart';
+import 'fake_meds.dart';
 import 'fake_world.dart';
 import 'small_phone.dart';
 
@@ -52,7 +54,81 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// The Medications tab, with these answers of the engine.
+  Future<void> meds(WidgetTester tester, FakeMeds has) async {
+    await open(tester, names: ['Ben'], as: () => world.meds = has);
+    await tester.tap(find.text('Meds'));
+    await tester.pumpAndSettle();
+  }
+
+  /// The page of one, and what's tapped there.
+  Future<void> med(WidgetTester tester, FakeMeds has, String name, [List<String> then = const []]) async {
+    await meds(tester, has);
+    for (final what in [name, ...then]) {
+      await tap(tester, what);
+    }
+  }
+
+  Future<void> tapLabel(WidgetTester tester, String label) async {
+    await tester.ensureVisible(find.bySemanticsLabel(RegExp(label)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel(RegExp(label)));
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+
   final screens = <String, Future<void> Function(WidgetTester)>{
+    'meds': (tester) => meds(tester, bensMeds()),
+    'meds-lower': (tester) async {
+      await meds(tester, bensMeds());
+      await tap(tester, 'Ended');
+      await tester.ensureVisible(find.text('Cetirizine 10 mg'));
+      await tester.pumpAndSettle();
+    },
+    'meds-saving': (tester) async {
+      final has = bensMeds();
+      await meds(tester, has);
+      has.holds = Completer();
+      await tapLabel(tester, '^Mark taken: Metformin.*8:00');
+    },
+    'meds-refused': (tester) async {
+      await meds(tester, bensMeds()..next.add('ben.evening.unseen'));
+      await tapLabel(tester, '^Mark taken: Metformin.*6:00');
+      await tester.pumpAndSettle();
+    },
+    'meds-more': (tester) async {
+      await meds(tester, bensMeds());
+      await tapLabel(tester, '^More for Metformin.*8:00');
+      await tester.pumpAndSettle();
+    },
+    'meds-rules': (tester) => meds(tester, FakeMeds({'GET medications': 'rules.list'})),
+    'meds-long': (tester) => meds(tester, FakeMeds({'GET medications': 'long.list'})),
+    'meds-none': (tester) => meds(tester, FakeMeds({'GET medications': 'none.list'})),
+    'meds-broken': (tester) => meds(tester, FakeMeds({})),
+    'med': (tester) => med(tester, bensMeds(), 'Lisinopril 10 mg'),
+    'med-schedule': (tester) async {
+      await med(tester, bensMeds(), 'Lisinopril 10 mg');
+      await tester.ensureVisible(find.text('Add another line'));
+      await tester.pumpAndSettle();
+    },
+    'med-long': (tester) => med(
+      tester,
+      FakeMeds({'GET medications': 'long.list'})..has(page: 'long.page', lines: 'long.lines'),
+      answered('long.page')['name'] as String,
+    ),
+    'med-told': (tester) => med(
+      tester,
+      FakeMeds({'GET medications': 'told.list'})
+        ..has(page: 'told.page', lines: 'told.lines.paused')
+        ..next.add('told.resumed'),
+      'Metformin 500 mg',
+      ['Resume'],
+    ),
+    'dose-form': (tester) => med(tester, bensMeds(), 'Metformin 500 mg', ['Log a dose']),
+    'schedule-form': (tester) => med(tester, bensMeds(), 'Metformin 500 mg', ['Change']),
+    'schedule-time': (tester) => med(tester, bensMeds(), 'Metformin 500 mg', ['Change', 'Time 1']),
+    'schedule-day': (tester) => med(tester, bensMeds(), 'Metformin 500 mg', ['Change', 'Until (optional)']),
+    'schedule-refused': (tester) =>
+        med(tester, bensMeds()..next.add('plan.no.amount'), 'Metformin 500 mg', ['Change', 'Save']),
     'welcome': open,
     'welcome-refused': (tester) async {
       await open(tester);

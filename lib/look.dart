@@ -133,6 +133,7 @@ class Look {
   static const icon = 22.0, avatar = 32.0;
 
   static const corner = BorderRadius.all(Radius.circular(12)), cardCorner = BorderRadius.all(Radius.circular(18));
+  static const boxCorner = BorderRadius.all(Radius.circular(8));
   static const _sheetCorner = Radius.circular(24);
 
   /// For the phone's own bars, which lie over the app's page: their icons in the other tone.

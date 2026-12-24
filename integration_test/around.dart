@@ -1,5 +1,5 @@
-/// What the backup's tests share: the app as main.dart starts it, with the real engine and the phone's real key storage. Only
-/// the two file sheets, which no test can tap, are copies to and from the app's Documents folder.
+/// What the tests with a backup share: the app as main.dart starts it, with the real engine and the phone's real key
+/// storage. Only the two file sheets, which no test can tap, are copies to and from the app's Documents folder.
 library;
 
 import 'dart:io';
@@ -112,13 +112,17 @@ extension OnThePhone on WidgetTester {
 
   /// Taps it once it takes a tap and has stayed in its place for a second: a page that scrolls by itself, as it does when the
   /// keyboard comes, takes none.
-  Future<void> tapOn(String text) async {
-    final it = find.text(text), waited = Stopwatch()..start();
+  Future<void> tapOn(String text) => tapOnIt(find.text(text));
+
+  Future<void> tapOnIt(Finder it) async {
+    final waited = Stopwatch()..start();
     await shown(it);
     await ensureVisible(it);
     Offset? was;
     for (var still = 0; still < 10;) {
-      if (waited.elapsed.inSeconds >= 60) fail('"$text" takes no tap, or never stays in its place');
+      if (waited.elapsed.inSeconds >= 60) {
+        fail('${it.describeMatch(Plurality.one)}: it takes no tap, or never stays in its place');
+      }
       await pump(const Duration(milliseconds: 100));
       final at = it.hitTestable().evaluate().isEmpty ? null : getCenter(it);
       still = at != null && at == was ? still + 1 : 0;
