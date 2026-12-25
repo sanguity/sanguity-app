@@ -325,9 +325,13 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
       _ => throw EngineRefused(200, brokeSaid),
     };
     _untold = (name, false);
+    // At once, also with the app away: if its screen ends there, the next one has the file deleted
+    try {
+      _note.writeAsStringSync(name, flush: true);
+    } catch (_) {} // a full phone needs its backup all the same
     await _sheet.untilOpen();
     if (_disposed) return;
-    final (saved, said) = await _save(name);
+    final (saved, said) = await _sheet.save('$_files/$name', name);
     if (_disposed) return;
     _untold = (name, saved);
     try {
@@ -346,13 +350,6 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
       _status = _readStatus(await _engine.post('$_path/done', {'name': name, 'saved': saved}));
       _untold = null;
     }
-  }
-
-  Future<(bool, String?)> _save(String name) async {
-    try {
-      _note.writeAsStringSync(name, flush: true);
-    } catch (_) {} // a full phone needs its backup all the same
-    return _sheet.save('$_files/$name', name);
   }
 
   void _dropNote() {

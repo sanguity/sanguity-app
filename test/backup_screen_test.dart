@@ -909,7 +909,14 @@ void main() {
       expect(world.savedFrom, isEmpty); // Android would show none, and never answer
       asker.answer = Asked.no;
       await comeBack(tester, after: const Duration(hours: 1));
-      expect([lock.state, world.savedFrom, notes()], [LockState.locked, isEmpty, isEmpty]);
+      expect(
+        [lock.state, world.savedFrom, notes()],
+        [
+          LockState.locked,
+          isEmpty,
+          [name],
+        ],
+      );
       asker.answer = Asked.yes;
       await tap(tester, 'Unlock');
       expect(has(savedSaid), isTrue);
@@ -1006,6 +1013,33 @@ void main() {
       await tap(tester, make);
       expectDone(world.backupLog.first, {'name': name, 'saved': false});
       expect([world.backupAsked.length, has(savedSaid)], [4, true]);
+    });
+
+    testWidgets('made while the app is away, and its screen ends there: the next one has the file go', (tester) async {
+      await open(tester);
+      final hold = world.holds['POST '] = Completer();
+      await tester.ensureVisible(find.text(make));
+      await tester.tap(find.text(make));
+      await tester.pump();
+      await leave(tester);
+      hold.complete();
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+      expect(
+        [world.offered, notes(), world.savedFrom],
+        [
+          name,
+          [name],
+          isEmpty,
+        ],
+      );
+      world.backupLog.clear();
+      await appIs(AppLifecycleState.inactive); // nothing is drawn before, so nothing could end
+      await tester.pumpWidget(const SizedBox());
+      await open(tester);
+      expectDone(world.backupLog.first, {'name': name, 'saved': false});
+      expect([world.offered, notes()], [null, isEmpty]);
     });
 
     testWidgets('the app ends meanwhile: said once at the next opening, once it is unlocked', (tester) async {
