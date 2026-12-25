@@ -388,8 +388,8 @@ void main() {
 
     test('a refused name: its words, and it can be tried again with the same key', () async {
       await opens();
-      world.noProfile = (400, {'detail': 'Profile names are 1 to 80 characters.'});
-      expect(await starts(''), 'Profile names are 1 to 80 characters.');
+      world.noProfile = (400, {'detail': 'Type a name.'});
+      expect(await starts(''), 'Type a name.');
       expect(opening.stage, isA<Welcome>());
       expect(await starts(), isNull);
       expect(

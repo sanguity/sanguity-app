@@ -148,7 +148,7 @@ void main() {
       await tester.sends(['MyChart.zip']);
       await tester.pushes('Someone new');
       await tester.pushes('Add');
-      expect(find.text('Profile names are 1 to 80 characters.'), findsOneWidget);
+      expect(find.text('Type a name.'), findsOneWidget);
       expect(sent(), isEmpty);
       await tester.enterText(find.byType(TextField), 'Z');
       await tester.pushes('Cancel');

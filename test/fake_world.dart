@@ -267,7 +267,7 @@ class World extends FakePhone with FakeBackups {
         return no;
       }
       final name = (asked as Map)['name'] as String;
-      if (name.isEmpty) return (400, {'detail': 'Profile names are 1 to 80 characters.'});
+      if (name.isEmpty) return (400, {'detail': 'Type a name.'});
       final its = data!;
       if (its.ids case final ids? when ids.length == its.names.length) its.ids = [...ids, (ids.lastOrNull ?? 0) + 1];
       its.names.add(name);

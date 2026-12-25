@@ -986,9 +986,8 @@ threading.Thread(target=later, daemon=True).start()
 
     def test_a_blank_or_200_letter_name_is_refused_in_the_engines_words(self):
         phone = self.ready(self.folder())
-        for name in ("", "  ", "B" * 200):
-            self.assertEqual(phone.ask("POST", "/api/profiles", {"name": name}),
-                             (400, {"detail": "Profile names are 1 to 80 characters."}))
+        for name, said in (("", "Type a name."), ("  ", "Type a name."), ("B" * 200, "That name is too long. 80 characters at most.")):
+            self.assertEqual(phone.ask("POST", "/api/profiles", {"name": name}), (400, {"detail": said}))
         self.assertEqual(self.names(phone), [])
 
     def test_killed_during_the_first_start_the_next_one_opens(self):
