@@ -17,7 +17,8 @@ enum _Next {
   anotherFile,
 }
 
-/// Said wherever a backup can be brought back, before the person agrees: a dose stopped since is reminded of again.
+/// Said before the person agrees to bring a backup back, as a dose stopped since is reminded of again. The welcome screen has
+/// words of its own, for someone who may have no backup.
 const schedulesComeBackSaid = 'Schedules and their reminders come back as they were when the backup was made.';
 
 /// Brings a backup back: it has the file picked at once, and brings it back as soon as it's there. Only a backup with a

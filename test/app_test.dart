@@ -146,9 +146,12 @@ void main() {
 
   testWidgets('a new phone says what comes back with a backup, over its button', (tester) async {
     await open(tester);
-    final said = find.text('Schedules and their reminders come back as they were when the backup was made.');
-    expect(tester.getTopLeft(said).dy, greaterThan(tester.getBottomLeft(find.text('Start')).dy));
-    expect(tester.getBottomLeft(said).dy, lessThan(tester.getTopLeft(find.text('I have a backup')).dy));
+    final said = tester.getRect(find.text('With a backup, schedules and reminders come back as they were when it was made.'));
+    // Nearer to its button than to Start. By what's drawn: a tap reaches a little further
+    Rect button(Type its) =>
+        tester.getRect(find.descendant(of: find.byType(its), matching: find.byType(Material)).first);
+    expect(said.top - button(FilledButton).bottom, 24);
+    expect(button(OutlinedButton).top - said.bottom, 8);
   });
 
   testWidgets('a new phone: I have a backup, and the file: that is all', (tester) async {
