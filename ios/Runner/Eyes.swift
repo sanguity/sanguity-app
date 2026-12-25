@@ -22,6 +22,27 @@ private let kinds = [
   ["org.webmproject.webp"], ["com.microsoft.bmp"],
 ]
 private let pdf: Int32 = 0  // and for eyes_words: pixels, with nothing around them
+private let photos = ["public.heic", "public.heif"]  // Apple's own format, which only applesPhoto opens
+private let inPages = ["public.jpeg-2000"]  // a scan in a PDF can be of this kind, and PDFKit may have ImageIO decode it
+
+/// From iOS 17.2 ImageIO can be told, once and for the whole app, to decode no other kinds, whoever asks and whatever a file says of
+/// itself. Before anything opens a picture.
+func openOnlyThese() {
+  guard #available(iOS 17.2, *) else { return }
+  let status = CGImageSourceSetAllowableTypes((kinds.flatMap { $0 } + photos + inPages) as CFArray)
+  if status != noErr { NSLog("sanguity: the kinds of pictures couldn't be set: %d", status) }
+}
+
+/// The photo in Apple's own format in a file; nil for a file that's anything else inside, whatever its name, or that has too many
+/// pixels. Nothing of it is decoded yet.
+func applesPhoto(in file: URL) -> CGImageSource? {
+  // By its bytes alone, as a file's ending could count for ImageIO too
+  guard let data = try? Data(contentsOf: file, options: .mappedIfSafe),
+    let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+    looked(at: source, 0, photos) != nil
+  else { return nil }
+  return source
+}
 
 /// Page `number`, from 0, of the PDF or picture in `data` as a PNG `width` pixels wide: less where the picture itself has less,
 /// or its page is very long. kind: which of `kinds` it has to be. wide, high: what eyes.py found a picture to be, which it has to
@@ -138,14 +159,22 @@ private func page(of file: Data, _ number: Int, _ width: Int) throws -> CGImage 
 /// A picture in a file: its width and height as it's stored, and whether it lies on its side.
 private typealias Opened = (source: CGImageSource, width: Int, height: Int, lies: Bool)
 
+/// What's said of the picture at `number`, with its sides, if the file is of one of these kinds and it isn't too large to decode. The
+/// one place that decides that, before any decoder has its pixels.
+private func looked(at source: CGImageSource, _ number: Int, _ kinds: [String]) -> (width: Int, height: Int, about: [CFString: Any])? {
+  guard let type = CGImageSourceGetType(source), kinds.contains(type as String), number >= 0, number < CGImageSourceGetCount(source),
+    let about = CGImageSourceCopyPropertiesAtIndex(source, number, nil) as? [CFString: Any],
+    let width = about[kCGImagePropertyPixelWidth] as? Int, let height = about[kCGImagePropertyPixelHeight] as? Int,
+    width > 0, height > 0, width <= side, height <= side, width * height <= most
+  else { return nil }
+  return (width, height, about)
+}
+
 /// The picture at `number` of a file, if it's of that kind and has those sides (0: they aren't known), and may be held whole.
 private func opened(_ file: Data, _ number: Int, _ kind: Int32, _ wide: Int, _ high: Int, _ room: Int64) throws -> Opened {
   guard kind > 0, kind < kinds.count,
     let source = CGImageSourceCreateWithData(file as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
-    let type = CGImageSourceGetType(source), kinds[Int(kind)].contains(type as String), number >= 0, number < CGImageSourceGetCount(source),
-    let about = CGImageSourceCopyPropertiesAtIndex(source, number, nil) as? [CFString: Any],
-    let width = about[kCGImagePropertyPixelWidth] as? Int, let height = about[kCGImagePropertyPixelHeight] as? Int,
-    width > 0, height > 0, width <= side, height <= side, width * height <= most, wide == 0 || (wide == width && high == height)
+    let (width, height, about) = looked(at: source, number, kinds[Int(kind)]), wide == 0 || (wide == width && high == height)
   else { throw PhoneError() }
   if wide == 0 {  // else eyes.py knows what it takes
     let depth = min(max(about[kCGImagePropertyDepth] as? Int ?? 8, 8), 64)

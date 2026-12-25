@@ -1,7 +1,7 @@
 """Run in the app on a simulated iPhone, in its own Python (integration_test/phone_test.dart): what papers.py asks, of the
 iPhone's own code by way of phone_host/eyes.py, in a thread, as the engine's reader has one there. Leaves a line for each check at
 $SAID, and at last "all of it" if nothing was wrong."""
-import ctypes, os, sys, tempfile, threading, time, traceback, types
+import ctypes, os, struct, sys, tempfile, threading, time, traceback, types
 
 HERE = os.path.join(os.environ["REPOSITORY"], "scripts", "reader_check")
 lines = []
@@ -28,6 +28,31 @@ def called(data):
     if not kind or not lib.CFStringGetCString(kind, name, len(name), 0x08000100):   # UTF-8
         return "nothing"
     return f"{name.value.decode()} ({lib.CGImageSourceGetCount(source)})"
+
+
+def opens(data):
+    """Whether ImageIO decodes it, when it's asked straight and not by way of Eyes.swift."""
+    lib, at = ctypes.CDLL(None), ctypes.c_void_p
+    for name, gives, takes in (("CFDataCreate", at, [at, ctypes.c_char_p, ctypes.c_long]), ("CGImageSourceCreateWithData", at, [at, at]),
+                               ("CGImageSourceCreateImageAtIndex", at, [at, ctypes.c_size_t, at]), ("CGImageGetWidth", ctypes.c_size_t, [at])):
+        getattr(lib, name).restype, getattr(lib, name).argtypes = gives, takes
+    source = lib.CGImageSourceCreateWithData(lib.CFDataCreate(None, data, len(data)), None)
+    picture = source and lib.CGImageSourceCreateImageAtIndex(source, 0, None)
+    return bool(picture) and lib.CGImageGetWidth(picture) > 0
+
+
+def allowed(words, picture_of, folder):
+    """What the app told the whole process as it started (openOnlyThese in Eyes.swift): the kinds it needs are decoded, and no other."""
+    import papers
+    for name in ("page.jpg", "two.jpg", "page.png", "small.gif", "small.tif", "small.webp", "small.bmp", "small.heic"):
+        assert opens(papers.load(folder, name)), f"{name} isn't decoded any more"
+    inside = papers.blank(32, 32)   # an icon of Windows', with that PNG in it: whole, and of no kind that's needed
+    icon = struct.pack("<3H4B2H2I", 0, 1, 1, 32, 32, 0, 0, 1, 32, len(inside), 22) + inside
+    assert opens(inside), "the PNG in the icon isn't decoded"
+    assert not opens(icon), "a kind that wasn't allowed is decoded"
+    scan = papers.load(folder, "scan2000.pdf")
+    page = papers.whole(picture_of, scan, "scan2000.pdf", 0, 1240)
+    papers.has(words(kind="png", data=page, width=papers.size(page)[0], height=papers.size(page)[1], turn=0), "Hemoglobin", "11.4")
 
 
 def stopped(words, picture_of, folder):
@@ -75,10 +100,10 @@ def look():
     folder = os.path.join(os.environ["REPOSITORY"], "testdata", "papers")
     two = papers.load(folder, "two.jpg")
     kinds = {"a photo with a second picture": two, "one of two lenses": papers.stereo(two),
-             **{name: papers.load(folder, name) for name in ("page.jpg", "page.png", "small.gif", "small.tif", "small.webp", "small.bmp")}}
+             **{name: papers.load(folder, name) for name in ("page.jpg", "page.png", "small.gif", "small.tif", "small.webp", "small.bmp", "small.heic")}}
     lines.extend(f"ImageIO calls {what}: {called(data)}" for what, data in kinds.items())
     wrong = 0
-    for name, check in [*papers.CHECKS, ("one that's stopped", stopped)]:
+    for name, check in [*papers.CHECKS, ("the kinds that are decoded", allowed), ("one that's stopped", stopped)]:
         at = time.monotonic()
         try:
             note = check(words, picture_of, folder)

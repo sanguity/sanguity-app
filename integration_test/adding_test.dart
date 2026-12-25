@@ -1,6 +1,6 @@
 /// On a phone, with the real engine: scripts/test_android.sh and scripts/test_iphone.sh run it on simulated ones, twice.
 ///   - on a phone without the app, a made-up MyChart export (files_to_add.dart) is picked, read, checked and added; then a
-///     spreadsheet whose columns have to be picked, and that's read again with them
+///     spreadsheet whose columns have to be picked, and that's read again with them; then a file that can't be read
 ///   - the app is stopped, and with --dart-define=OPENED_AGAIN=true the records have to be there; both files are undone, and
 ///     they have to be gone
 /// Only the picker is a stand-in, as nothing can tap the phone's own on an iPhone.
@@ -26,6 +26,9 @@ const name = 'Zoë';
 /// The engine's own made-up one with columns it can't tell.
 const sheetFile = 'Quorvelin sheet.csv';
 const sheet = 'When,What,How much,Of\n2025-04-01,Ferritin,41,ng/mL\n2025-05-02,Ferritin,43,ng/mL\n';
+
+/// Not what its name says.
+const photoFile = 'Quorvelin photo.heic';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -84,6 +87,14 @@ void main() {
     await tester.tapOn('Add 2 records');
     await tester.shown(find.text('2 records added'));
     await tester.tapOn('Done');
+
+    // A TIFF that's only named as a photo of Apple's: an iPhone hands it over as it came, and it's said that it can't be read
+    CopyingPhone.toAdd = (photoFile, [0x49, 0x49, 0x2A, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    await tester.tapOnIt(find.byTooltip('Add records'));
+    await tester.tapOn('A file');
+    await tester.shown(find.textContaining("Sanguity couldn't tell what"), seconds: 180);
+    await tester.tapOn('Close');
+    await gone(tester, find.text('Close'));
   }, skip: openedAgain);
 
   testWidgets('opened again after it was stopped, the records are there, and gone once undone', (tester) async {

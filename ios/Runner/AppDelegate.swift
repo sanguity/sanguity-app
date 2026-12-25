@@ -10,6 +10,7 @@ import UIKit
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    openOnlyThese()  // first, as it's for every picture the app opens
     reminders.begin()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
