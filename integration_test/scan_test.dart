@@ -85,16 +85,6 @@ void main() {
 }
 
 extension on WidgetTester {
-  /// The one page that was scanned, saved.
-  Future<void> savesAs(String title, {String? picture}) async {
-    await shown(find.text('1 page'), seconds: 120);
-    await typeIn(find.byType(TextField), title);
-    if (picture != null) await this.picture(picture);
-    await tapOn('Save');
-    await shown(find.text('Saved'), seconds: 120);
-    await tapOn('Done');
-  }
-
   /// A document's page, from the list. The engine's reader opens it and draws its page.
   Future<void> opens(String title) async {
     await tapOn(title);

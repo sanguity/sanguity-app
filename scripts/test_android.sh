@@ -43,12 +43,12 @@ pictures_of() {
 in_the_app phone_test
 in_the_app first_opening_test
 in_the_app reminders_test
-stopped_and_again() {   # <test> <what the log may not have>: once, and after the app was stopped
+stopped_and_again() {   # <test> <what the log may not have> <flutter's options...>: once, and after the app was stopped
   local said
-  in_the_app $1 --no-uninstall
+  in_the_app $1 --no-uninstall "${@:3}"
   adb shell am force-stop $app
   until_so 30 "the process to stop" gone
-  again=yes in_the_app $1 --no-uninstall --dart-define=OPENED_AGAIN=true
+  again=yes in_the_app $1 --no-uninstall --dart-define=OPENED_AGAIN=true "${@:3}"
   for said in "$log" $out/$1*.txt; do
     lacks "$said" -iE "$2" || fail "a name or a search was logged: $said"
   done
@@ -93,6 +93,8 @@ most=$(awk '$3 > most {most = $3} END {print int(most / 1024)}' $out/reader-memo
 { echo; echo "Files added, Android:"; echo; grep -oE 'Added: .*' $out/add_test.txt | sed 's/^Added: /- /' | tr -d '\r'
   echo "- The most memory a reader's process had: $most MB"; echo; } | tee -a "$summary"
 lacks "$log" -iE 'ada test|hemoglobin' || fail "the phone's log has something of a person's file"
+stopped_and_again together_test 'quorvelin|zoë|hemoglobin|colleague|biopsy|requisition|abdomen|avery' \
+  --dart-define=SAMPLES=/data/local/tmp/samples --dart-define=PAGE=/data/local/tmp/page.jpg
 
 echo "== The release app"
 adb uninstall $app >/dev/null 2>&1 || true   # the test's build is another app to Android: another key
