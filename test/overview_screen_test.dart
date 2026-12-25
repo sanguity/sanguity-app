@@ -1226,6 +1226,19 @@ void main() {
     }
   });
 
+  testWidgets('another time zone: what comes of the doses is a second sentence of the same notice', (tester) async {
+    await openOverview(tester, bookOf('flight'));
+    final notice = (answered('flight.overview')['notices'] as List).single as Map;
+    expect(find.text('${notice['said']}\n\n${notice['doses_said']}'), findsOneWidget);
+    expect(find.textContaining('You logged one at 6:00\u00a0PM (8:00\u00a0AM Tokyo time).'), findsOneWidget);
+  });
+
+  everyoneCanUse(
+    'The Overview, after a flight',
+    last: (answered('flight.overview')['backup'] as Map)['said'] as String,
+    show: (tester) => openOverview(tester, bookOf('flight')),
+  );
+
   for (final book in ['bens', 'all', 'many', 'none', 'notyet']) {
     everyoneCanUse(
       'The Overview ($book)',

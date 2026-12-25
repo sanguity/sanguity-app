@@ -91,7 +91,7 @@ class _TimedRow extends StatelessWidget {
               child: _Words(
                 name: row.name,
                 when: _dots([row.atSaid, row.amountSaid]),
-                said: [if (saves) savingSaid else ?row.said, ?doses.saidAt(row.id)],
+                said: [if (saves) savingSaid else ?row.said, ?row.beforeSaid, ?doses.saidAt(row.id)],
               ),
             ),
           ),

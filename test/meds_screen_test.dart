@@ -151,6 +151,18 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets(
+      'after a flight: the row of a dose logged there has its time there, and one still open says it was logged',
+      (tester) async {
+        await openMeds(tester, shows('flight.list'));
+        final open = tester.getTopLeft(called('Mark taken: $morning')).dy,
+            taken = tester.getTopLeft(called('Undo: $evening')).dy;
+        double top(String said) => tester.getTopLeft(saying(said)).dy;
+        expect(top('You logged one at 6:00 PM (8:00 AM Tokyo time).'), allOf(greaterThan(open), lessThan(taken)));
+        expect(top('Taken · 6:00 PM (8:00 AM Tokyo time) · 1 tablet'), greaterThan(taken));
+      },
+    );
+
     testWidgets('how many ended is the number of all of them, not of those that are here', (tester) async {
       final meds = shows('many.list');
       await openMeds(tester, meds);
@@ -748,6 +760,11 @@ void main() {
     },
   );
   everyoneCanUse('very long names', last: 'Ended', show: (tester) => openMeds(tester, shows('long.list')));
+  everyoneCanUse(
+    'after a flight from a zone with a long name',
+    last: 'Ended',
+    show: (tester) => openMeds(tester, shows('far.list')),
+  );
   everyoneCanUse('no medications', last: 'No medications yet', show: (tester) => openMeds(tester, shows('none.list')));
   everyoneCanUse('it fails', last: 'Try again', show: (tester) => openMeds(tester, FakeMeds({})));
   everyoneCanUse(

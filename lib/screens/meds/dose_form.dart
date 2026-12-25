@@ -80,14 +80,14 @@ class _DoseFormState extends FormOnPage<DoseForm> {
   @override
   bool get differs => _state != 'taken' || _at != null || _dose != _first;
 
-  /// Each with the day it's of.
-  Iterable<(Dose, String, String)> _doses(BuildContext context) sync* {
-    if (_page.today case final today?) yield (today, today.day, 'Today');
+  /// Each with the day it's of, and what's said of one that was logged in another time zone.
+  Iterable<(Dose, String, String, String?)> _doses(BuildContext context) sync* {
+    if (_page.today case final today?) yield (today, today.day, 'Today', null);
     if (_page.yesterday case final yesterday?) {
       for (final open in yesterday.open) {
-        yield (open, yesterday.day, ['Yesterday', open.atSaid, ?open.amountSaid].join(' · '));
+        yield (open, yesterday.day, ['Yesterday', open.atSaid, ?open.amountSaid].join(' · '), open.beforeSaid);
       }
-      yield (yesterday, yesterday.day, yesterday.open.isEmpty ? 'Yesterday' : 'Yesterday, another dose');
+      yield (yesterday, yesterday.day, yesterday.open.isEmpty ? 'Yesterday' : 'Yesterday, another dose', null);
     }
   }
 
@@ -102,7 +102,7 @@ class _DoseFormState extends FormOnPage<DoseForm> {
     if (chosen == null) return _newDay == null ? _say('Choose which dose it was.') : showAt(_newDayAt);
     setState(() => _wrong = null);
     final meds = widget.meds, told = widget.told, med = widget.med;
-    final (dose, day, _) = chosen;
+    final (dose, day, _, _) = chosen;
     final shown = _page.today?.day; // _look can change it while this waits
     final body = {'dose': dose.id, 'state': _state, 'seen': dose.seen, 'at': ?(_at == null ? null : isoTime(_at!))};
     final MedPage now;
@@ -222,8 +222,12 @@ class _DoseFormState extends FormOnPage<DoseForm> {
                   }),
             child: Column(
               children: [
-                for (final (dose, day, said) in _doses(context))
-                  RadioListTile(value: dose.id, title: Whole(said), subtitle: Text(When(day).said(context))),
+                for (final (dose, day, said, before) in _doses(context))
+                  RadioListTile(
+                    value: dose.id,
+                    title: Whole(said),
+                    subtitle: Whole([When(day).said(context), ?before].join('\n')),
+                  ),
               ],
             ),
           ),

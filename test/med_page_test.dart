@@ -499,17 +499,17 @@ void main() {
         if (answer == 'comma.usual') await tester.tapOn(find.text('As needed'));
         await tester.enterText(field(typedIn), '1,250');
         await tester.tapOn(find.text('Save'));
-        expect(find.text('“1,500” can be read two ways. Type 1500, or 1.5.').hitTestable(), findsOneWidget);
-        expect([meds.changes, find.widgetWithText(TextField, '1,500').evaluate().length], [isEmpty, 1]);
-        await tester.enterText(field(0), '1.5');
+        expect(jsonEncode(sent(meds)), contains('"1,250"'));
+        final said = find.text(refused(answer));
+        expect(said.hitTestable(), findsOneWidget);
+        double top(String text) => tester.getTopLeft(find.text(text).last).dy;
+        expect(tester.getTopLeft(said).dy, allOf(greaterThan(top(below)), lessThan(top(above))));
+        await tester.enterText(field(typedIn), '1.250');
         await tester.tapOn(find.text('Save'));
-        expect([meds.changes.length, find.byType(ScheduleForm).evaluate()], [1, isEmpty]);
+        expect([meds.changes.length, find.byType(ScheduleForm).evaluate()], [2, isEmpty]);
       });
     }
 
-    testWidgets('the usual amount refused is said there', (tester) async {
-      final meds = planned()..next.add('plan.no.usual');
-      await openForm(tester, meds);
     testWidgets('a line without a start says so, and goes back without one', (tester) async {
       final meds = planned()
         ..has(page: 'nostart.page', lines: 'nostart.lines')
@@ -522,6 +522,9 @@ void main() {
       expect(find.text(done('nostart.saved')), findsOneWidget);
     });
 
+    testWidgets('the usual amount refused is said there', (tester) async {
+      final meds = planned()..next.add('plan.no.usual');
+      await openForm(tester, meds);
       await tester.tapOn(find.text('As needed'));
       await tester.tapOn(find.text('Save'));
       expect(find.text(refused('plan.no.usual')).hitTestable(), findsOneWidget);
@@ -744,6 +747,11 @@ void main() {
 
     Map<String, Object?> sent(FakeMeds meds) => (meds.changes.last.body as Map).cast<String, Object?>();
     Map<String, Object?> log(String page) => (answered(page)['log'] as Map).cast<String, Object?>();
+
+    testWidgets("one of yesterday's that's open says that one was logged in another time zone", (tester) async {
+      await openForm(tester, bensMeds()..has(page: 'flight.page.next', lines: 'flight.lines'));
+      expect(saying('Dec 11, 2026\nYou logged one yesterday at 6:00 PM (8:00 AM Tokyo time).'), findsOneWidget);
+    });
 
     testWidgets("today's: one tap on Save; its words stay, with a way to take it back", (tester) async {
       final meds = bensMeds()..next.addAll(['ben.page.today', 'ben.undone']);
@@ -1353,14 +1361,6 @@ void main() {
     show: (tester) => openPage(tester, bensMeds(), 'Lisinopril 10 mg'),
   );
   everyoneCanUse(
-    'one with a very long name',
-    last: 'In the records',
-    show: (tester) => openPage(tester, long(), longName),
-  );
-  everyoneCanUse(
-    'what was told',
-    last: 'OK',
-  everyoneCanUse(
     "a schedule's form, with an amount refused",
     last: 'Save',
     show: (tester) async {
@@ -1370,6 +1370,14 @@ void main() {
       expect(find.text(refused('comma.second')), findsOneWidget);
     },
   );
+  everyoneCanUse(
+    'one with a very long name',
+    last: 'In the records',
+    show: (tester) => openPage(tester, long(), longName),
+  );
+  everyoneCanUse(
+    'what was told',
+    last: 'OK',
     show: (tester) async {
       await openPage(tester, planned()..next.add('plan.changed'), 'Metformin 500 mg');
       await tester.tapOn(called('Remove Metformin 500 mg: '));

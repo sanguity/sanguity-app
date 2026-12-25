@@ -80,6 +80,7 @@ class TimedDose extends TodaysDose {
       amountSaid = it['amount_said'] as String?,
       state = it['state'] as String?,
       said = it['said'] as String?,
+      beforeSaid = orNone(it, 'before_said'),
       loggedId = it['logged_id'] as int?,
       what = it['what'] as String;
   final String atSaid, what;
@@ -87,6 +88,9 @@ class TimedDose extends TodaysDose {
 
   /// "taken", "late" or "skipped"; null while nothing is logged. [said] has it in words.
   final String? state, said;
+
+  /// Of one that's open: that one was logged in another time zone since the dose before it, or after it.
+  final String? beforeSaid;
 
   /// What takes it back; null also for one that came from another app.
   final int? loggedId;
@@ -276,9 +280,14 @@ enum MedRows {
 
 /// A dose of yesterday's schedule with nothing logged for it yet.
 class OpenDose extends Dose {
-  OpenDose(super.it) : atSaid = it['at_said'] as String, amountSaid = it['amount_said'] as String?;
+  OpenDose(super.it)
+    : atSaid = it['at_said'] as String,
+      amountSaid = it['amount_said'] as String?,
+      beforeSaid = orNone(it, 'before_said');
   final String atSaid;
-  final String? amountSaid;
+
+  /// [beforeSaid]: as [TimedDose.beforeSaid].
+  final String? amountSaid, beforeSaid;
 }
 
 /// What can be logged from a medication's page on one day.

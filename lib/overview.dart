@@ -32,7 +32,10 @@ typedef News = ({String said, String under, int import});
 
 class Overview {
   Overview(Json it)
-    : notices = readAll(it['notices'], (one) => (id: one['id'] as String, said: one['said'] as String)),
+    : notices = readAll(
+        it['notices'],
+        (one) => (id: one['id'] as String, said: one['said'] as String, doses: one['doses_said'] as String?),
+      ),
       headline = it['headline'] as String,
       under = orNone(it, 'under'),
       isEmpty = it['empty'] as bool,
@@ -51,7 +54,8 @@ class Overview {
       _besideDoses = jsonEncode({...it}..remove('doses'));
 
   /// What the app has to tell, over the rest. One with the id [damagedNotice] is about records that can't be read.
-  final List<({String id, String said})> notices;
+  /// doses: a second sentence, after a flight, on what comes of the doses logged before it.
+  final List<({String id, String said, String? doses})> notices;
   static const damagedNotice = 'damaged';
   final String headline;
   final String? under;
