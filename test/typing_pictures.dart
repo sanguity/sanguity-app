@@ -166,7 +166,7 @@ final typingPictures = <String, Future<void> Function(WidgetTester)>{
     await tester.chooseDay('Day', 18);
     await tester.result('Neutrophils', '3.4');
     await tester.readBack();
-    await tester.on('Save');
+    await _to(tester, find.text('What will be saved'), at: 0);
   },
   // No day was chosen: Save leads up to it
   'typing-labs-no-day': (tester) async {
