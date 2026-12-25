@@ -442,6 +442,25 @@ if part app; then
   xcrun simctl terminate "$phone" $app
 fi
 
+# Two photos as an app sent them in an earlier run, both named .heic (SentFiles in ios/Runner/PhoneAdding.swift): one is what its
+# name says, and is a JPEG by the time anybody is asked about it; the other is a TIFF, which stays as it came
+mkdir -p "$tmp/sent/000000000000001-photos"
+cp testdata/papers/small.heic "$tmp/sent/000000000000001-photos/0"
+cp testdata/papers/small.tif "$tmp/sent/000000000000001-photos/1"
+echo '["Quorvelin.heic", "Quorvelin-scan.heic"]' > "$tmp/sent/000000000000001-photos/names.json"
+xcrun simctl launch "$phone" $app
+still_locked
+face
+until_so 60 "the photos to be copied" copied
+photo=$(lots)
+sips -g format -g pixelWidth -g pixelHeight "$photo" | tee $out/photo.txt
+for one in 'format: jpeg' 'pixelWidth: 120' 'pixelHeight: 80'; do
+  grep -q "$one" $out/photo.txt || fail "the HEIC photo didn't become a JPEG of its size"
+done
+cmp testdata/papers/small.tif "$(dirname "$photo")/1" || fail "a TIFF named .heic was opened as a photo"
+xcrun simctl io "$phone" screenshot $out/iphone-sent-photos.png
+xcrun simctl terminate "$phone" $app
+
 echo "== The password and the names, in what's kept of this run"
 # What flutter said during each test has the app's own prints; the phone's log has them where the app ran by itself, and what
 # Python says always: its versions, as it starts

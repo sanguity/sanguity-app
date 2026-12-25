@@ -8,7 +8,7 @@ import io, os, zlib
 
 from PIL import Image, ImageDraw, ImageFont
 from pypdf import PdfReader, PdfWriter
-from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject, RectangleObject
+from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject, NumberObject, RectangleObject
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TO = os.path.join(ROOT, "testdata", "papers")
@@ -44,6 +44,25 @@ def save(name, data):
 def bytes_of(picture, kind, **how):
     out = io.BytesIO()
     picture.save(out, kind, **how)
+    return out.getvalue()
+
+
+def pdf_with(jpeg2000, width, height):
+    """A page that's one picture of a single grey, which says its own size and colours."""
+    writer = PdfWriter()
+    sheet = writer.add_blank_page(595, 842)
+    picture = DecodedStreamObject()
+    picture.set_data(jpeg2000)
+    picture.update({NameObject("/Type"): NameObject("/XObject"), NameObject("/Subtype"): NameObject("/Image"),
+                    NameObject("/Width"): NumberObject(width), NameObject("/Height"): NumberObject(height),
+                    NameObject("/Filter"): NameObject("/JPXDecode")})
+    draws = DecodedStreamObject()
+    draws.set_data(b"q 595 0 0 842 0 0 cm /Scan Do Q")
+    sheet[NameObject("/Resources")] = DictionaryObject({NameObject("/XObject"): DictionaryObject({
+        NameObject("/Scan"): writer._add_object(picture)})})
+    sheet[NameObject("/Contents")] = writer._add_object(draws)
+    out = io.BytesIO()
+    writer.write(out)
     return out.getvalue()
 
 
@@ -83,6 +102,12 @@ def main():
     small = page.crop((100, 100, 700, 500)).resize((120, 80))
     for ending, kind in (("gif", "GIF"), ("tif", "TIFF"), ("webp", "WEBP"), ("bmp", "BMP")):
         save(f"small.{ending}", bytes_of(small, kind))
+
+    # small.heic isn't made here, as Pillow can't: it's small.tif, saved with pillow-heif 1.9.0
+
+    # A scan in a PDF, in the kind of JPEG that ImageIO has another decoder for
+    scan = page.resize((827, 1170))
+    save("scan2000.pdf", pdf_with(bytes_of(scan, "JPEG2000", quality_mode="rates", quality_layers=[20]), *scan.size))
 
     # 60 million pixels, the most that's read, in the kind of JPEG that has to be held whole: the page in a corner of a white sheet
     big = Image.new("RGB", (7000, 8571), "white")
