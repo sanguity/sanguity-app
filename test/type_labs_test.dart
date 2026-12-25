@@ -176,7 +176,7 @@ void main() {
     await tester.result('Hemoglobin', '', unit: 'g/dL', low: '11.7', high: '15.5');
     await tester.type('Result', '1,250');
     await tester.readBack();
-    const said = 'Write it without the comma: 1250, or 1.250 with a point.';
+    const said = 'It can be read two ways. Type 1250, or 1.25.';
     expect((last('read')['rows'] as List).single['value'], '1,250');
     expect(wrongAt(tester, 'Result'), isNull); // still being typed
     await tester.tap(field('Low end'));

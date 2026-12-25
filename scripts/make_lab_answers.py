@@ -192,6 +192,7 @@ def main():
     made.setUpModule()
     try:
         made.seen_as()
+        made.put(dates__format="mdy")   # as a phone has it: seen_as writes days as the engine's own runs of the web page do
         for book in (usual, others, odd, charts, mixed, long, pages, ten_years):
             book()
         with open(os.path.join(HERE, "testdata", "labs.json"), "w", encoding="utf-8") as f:

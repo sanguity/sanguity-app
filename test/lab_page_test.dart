@@ -180,7 +180,7 @@ void main() {
       await openPage(tester, 'odd', 'Virus antibody (fictional)');
       expect(
         await tester.allSaid(),
-        containsAllInOrder(['Non-reactive', 'given in words, not judged here', 'All results']),
+        containsAllInOrder(['Non-reactive', 'Given in words, not judged here', 'All results']),
       );
       expect(find.byType(ChoiceChip), findsNothing);
     });

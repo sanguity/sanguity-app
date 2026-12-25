@@ -1078,7 +1078,7 @@ void main() {
       ..data = Kept(key, ['Ben'])
       ..keys = KeyThere([key]);
     await open(tester);
-    const none = 'No backup yet. If you lose this phone, these records are gone.';
+    const none = 'No backup yet. If you lose this phone, the records on it are gone.';
     expect(find.text(none), findsOneWidget);
     await tap(tester, none);
     await tap(tester, 'Make a backup');
@@ -1090,7 +1090,7 @@ void main() {
 
   everyoneCanUse(
     'opened, with the lock over it',
-    last: 'No backup yet. If you lose this phone, these records are gone.',
+    last: 'No backup yet. If you lose this phone, the records on it are gone.',
     show: (tester) async {
       world
         ..data = Kept(key, ['Ben'])

@@ -134,7 +134,7 @@ void main() {
         expect(
           heard,
           containsAll([
-            'No range (fictional)\n<6 mg/L\nJun 1, 2026\nno reference range\nchange not worked out since May 1, 2026',
+            'No range (fictional)\n<6 mg/L\nJun 1, 2026\nNo reference range\nChange not worked out since May 1, 2026',
             'Tie (fictional)\n12 ng/mL\nLow\n30.25 ng/mL\nMay 1, 2026\nRange 20–200',
             'Ahead (fictional)\n130 µg/dL\nHigh\nMar 1, 2027\nRange 60–120\nDated after today',
             'At least (fictional)\n75 mL/min\nFeb 10, 2026\nRange ≥ 60',
@@ -144,7 +144,7 @@ void main() {
             'At one time (fictional)\nDetected 8\nFlagged\nMay 10, 2026\nRange: Not detected',
             // one row, with the number before its words
             'Flagged words, number (fictional)\nDetected that day\nFlagged\nMay 10, 2026\nRange: Not detected\n${beforeOf('Flagged words, number')}',
-            'Virus antibody (fictional)\nNon-reactive\nJan 10, 2026\ngiven in words, not judged here',
+            'Virus antibody (fictional)\nNon-reactive\nJan 10, 2026\nGiven in words, not judged here',
           ]),
         );
         expect(heard, contains('Results given in words'));
@@ -580,7 +580,7 @@ void main() {
 
   for (final (book, has) in [
     ('ben', '11.4 g/dL'),
-    ('odd', 'given in words, not judged here'),
+    ('odd', 'Given in words, not judged here'),
     ('long', '1234567.89 nanomol/min/mg protein'),
     ('none', 'No lab results yet'),
   ]) {
