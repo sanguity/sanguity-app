@@ -21,7 +21,8 @@ def missing(folder, requirements=REQUIREMENTS):
     with is in the list pip keeps of what it installed."""
     wrong = []
     with open(requirements, encoding="utf-8") as f:
-        wanted = [line.split("==") for line in f.read().split()]
+        # Not the comments, nor the sums below a package
+        wanted = [line.split()[0].split("==") for line in f if not line.startswith((" ", "#", "\n"))]
     for name, version in wanted:
         kept = os.path.join(folder, f"{re.sub('[-_.]+', '_', name)}-{version}.dist-info", "RECORD")
         if not os.path.isfile(kept):

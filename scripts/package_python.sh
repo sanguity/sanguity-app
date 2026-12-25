@@ -9,6 +9,14 @@ rm -f assets/licences.json build/licences-looked.txt
 cmp -s python/engine/commit.txt engine.txt || {
   echo "python/engine/ isn't the engine engine.txt names: run bash scripts/fetch_engine.sh first" >&2; exit 1; }
 source scripts/env.sh
+bash scripts/fetch_python.sh "$1"
+# What was unpacked of them before may be another version's, or not what came: it's unpacked anew
+rm -rf build/build_python_*
+if [ "$1" = iOS ]; then
+  darwin=$(python3 -c 'import json, urllib.request as r
+print(*(r.url2pathname(p["rootUri"].removeprefix("file://")) for p in json.load(open(".dart_tool/package_config.json"))["packages"] if p["name"] == "serious_python_darwin"))')
+  rm -rf "${darwin:?serious_python_darwin: run flutter pub get first}/darwin/dist_ios"
+fi
 
 # -r three times: the packager hands pip "-r python/requirements.txt" word by word.
 # The packages go without what no phone needs: their commands, what's written for a compiler, one package's test cases.
@@ -23,3 +31,4 @@ python3 scripts/licences.py --sources
 # Stops the build at a part whose licence isn't known to go with the app's
 python3 scripts/licences.py "$1"
 python3 scripts/check_packages.py build/python-parts/*/
+bash scripts/fetch_python.sh "$1" --after
