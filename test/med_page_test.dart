@@ -419,7 +419,7 @@ void main() {
       expect(find.text(done('plan.added')), findsOneWidget);
     });
 
-    testWidgets('a new one reminds unless that is turned off, right under its times; one that is there keeps its own', (
+    testWidgets("a new one reminds as the engine starts it, right under its times; one that's there keeps its own", (
       tester,
     ) async {
       final meds = planned()..next.add('plan.added');
@@ -486,13 +486,18 @@ void main() {
       expect(sent(meds)['times'], contains(containsPair('amount', '0,5')));
     });
 
-    for (final asNeeded in [false, true]) {
-      testWidgets("an amount that may be two isn't guessed (${asNeeded ? 'as needed' : 'at a time'}): "
-          'what to type instead, and nothing is sent', (tester) async {
-        final meds = planned()..next.add('plan.changed');
+    for (final (answer, typedIn, below, above) in [
+      ('comma.first', 0, 'Time 1', 'Time 2'),
+      ('comma.second', 2, 'Time 2', 'Add another time'),
+      ('comma.usual', 0, 'Usual amount (optional)', 'Days'),
+    ]) {
+      testWidgets("an amount that may be two isn't guessed ($answer): the engine says how to write it, at its field", (
+        tester,
+      ) async {
+        final meds = planned()..next.addAll([answer, 'plan.changed']);
         await openForm(tester, meds);
-        if (asNeeded) await tester.tapOn(find.text('As needed'));
-        await tester.enterText(field(0), '1,500');
+        if (answer == 'comma.usual') await tester.tapOn(find.text('As needed'));
+        await tester.enterText(field(typedIn), '1,250');
         await tester.tapOn(find.text('Save'));
         expect(find.text('“1,500” can be read two ways. Type 1500, or 1.5.').hitTestable(), findsOneWidget);
         expect([meds.changes, find.widgetWithText(TextField, '1,500').evaluate().length], [isEmpty, 1]);
@@ -505,6 +510,18 @@ void main() {
     testWidgets('the usual amount refused is said there', (tester) async {
       final meds = planned()..next.add('plan.no.usual');
       await openForm(tester, meds);
+    testWidgets('a line without a start says so, and goes back without one', (tester) async {
+      final meds = planned()
+        ..has(page: 'nostart.page', lines: 'nostart.lines')
+        ..next.add('nostart.saved');
+      await openForm(tester, meds);
+      expect([find.text('No start date').evaluate().length, find.text('No end date').evaluate().length], [1, 1]);
+      await tester.tapOn(find.text('Remind me').last);
+      await tester.tapOn(find.text('Save'));
+      expect(sent(meds), allOf(containsPair('from', null), containsPair('until', null), containsPair('on', true)));
+      expect(find.text(done('nostart.saved')), findsOneWidget);
+    });
+
       await tester.tapOn(find.text('As needed'));
       await tester.tapOn(find.text('Save'));
       expect(find.text(refused('plan.no.usual')).hitTestable(), findsOneWidget);
@@ -1343,6 +1360,16 @@ void main() {
   everyoneCanUse(
     'what was told',
     last: 'OK',
+  everyoneCanUse(
+    "a schedule's form, with an amount refused",
+    last: 'Save',
+    show: (tester) async {
+      await openPage(tester, planned()..next.add('comma.second'), 'Metformin 500 mg');
+      await tester.tapOn(called('Change Metformin 500 mg: '));
+      await tester.tapOn(find.text('Save'));
+      expect(find.text(refused('comma.second')), findsOneWidget);
+    },
+  );
     show: (tester) async {
       await openPage(tester, planned()..next.add('plan.changed'), 'Metformin 500 mg');
       await tester.tapOn(called('Remove Metformin 500 mg: '));

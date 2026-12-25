@@ -10,7 +10,7 @@ import '../../lucide.dart';
 import '../../meds.dart';
 import '../../reminders.dart';
 import '../../told.dart';
-import '../../typed_number.dart';
+import '../../typed_number.dart' show numberKeyboard;
 import '../../when.dart';
 import '../choose.dart';
 import '../page.dart';
@@ -80,8 +80,7 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
   late String? _from = _start.from, _until = _start.until;
   late bool _asNeeded = _start.asNeeded;
 
-  /// On for a new one: turned off it's by the person, and never without their knowing.
-  late bool _reminds = widget.line == null || _start.reminds;
+  late bool _reminds = _start.reminds;
   late String? _was = widget.line?.was;
   late final String _atFirst;
 
@@ -126,12 +125,6 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
 
   Future<void> _save() async {
     setState(_wrong.clear);
-    // The engine reads a comma for the decimals, but only says that this is no number
-    final amounts = _asNeeded ? [_usual] : _times;
-    if (amounts.map((it) => twoWaysSaid(it.amount.text)).nonNulls.firstOrNull case final said?) {
-      setState(() => _wrong['amount'] = said);
-      return showAt(_at['amount']!);
-    }
     final meds = widget.meds,
         med = widget.med.key,
         line = widget.line,
@@ -245,6 +238,10 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
       null => null,
       final said => Wrong(said, key: _at[field]),
     };
+    // An amount that's refused is said at its time, where the words name one as this page does
+    final refused = _wrong['amount'];
+    bool isOf(int index) => refused != null && RegExp('\\btime ${index + 1}\\b').hasMatch(refused);
+    final hasPlace = [for (final (index, _) in _times.indexed) index].any(isOf);
     return AbsorbPointer(
       absorbing: saving,
       child: Column(
@@ -271,6 +268,7 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
                     choose: () => _changeTime(time),
                   ),
                   _AmountFields(time, widget.schedule.units, of: 'at time ${index + 1}', changed: () => changed(() {})),
+                  if (isOf(index)) ?wrong('amount'),
                   if (_times.length > 1)
                     Align(
                       alignment: AlignmentDirectional.centerEnd,
@@ -282,7 +280,7 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
                 ],
               ),
             ?wrong('times'),
-            ?wrong('amount'),
+            if (!hasPlace) ?wrong('amount'),
             OutlinedButton(onPressed: _addTime, child: const Text('Add another time')),
             _switch('Remind me', _reminds, (on) => _reminds = on),
           ],
@@ -299,7 +297,7 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
             ],
           ),
           ?wrong('days'),
-          Chosen(label: 'From', value: said(_from, 'Choose a date'), choose: _chooseFrom),
+          Chosen(label: 'From', value: said(_from, 'No start date'), choose: _chooseFrom),
           ?wrong('from'),
           Chosen(
             label: 'Until (optional)',
