@@ -141,6 +141,7 @@ class NotesOf extends StatelessWidget {
   'Letters and notes' => (Lucide.fileText, look.document),
   'Messages' => (Lucide.messageSquare, look.message),
   'Family history' => (Lucide.user, look.document),
+  _ when group.startsWith('About ') => (Lucide.user, look.document), // the person's name follows
   _ => (Lucide.clipboard, look.document),
 };
 
