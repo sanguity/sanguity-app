@@ -1,16 +1,19 @@
 import 'dart:async';
 
 import 'package:flutter/rendering.dart';
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../doses.dart' show justNow;
 
 /// Around a list whose rows can move by themselves: words come and go, at a row or above the list, and so do whole cards. A tap
-/// just after that was meant for what the finger was over before. So a [Placed] button takes none within [justNow] of another
+/// just after that was meant for what the finger was over before. So a [Placed] button takes none within [_soon] of another
 /// one having been in that place, whatever moved them. Where it was there itself all the time, it takes it.
 ///
 /// What a person scrolls moves nothing under their finger that they don't know of. A screen reader's tap is of a button, not of a
 /// place, and always counts.
+/// Not longer: whoever ticks one dose after another aims anew at each, and would lose taps they meant.
+final _soon = justNow ~/ 2;
+
 class Steady extends StatefulWidget {
   const Steady({super.key, required this.child});
   final Widget child;
@@ -29,6 +32,9 @@ class _SteadyState extends State<Steady> {
   double _pixels = 0, _scrolled = 0;
   ({double least, double most})? _ends;
 
+  /// Places are those on the page: lines can come above the whole list. The page itself comes in without moving anything on it.
+  RenderBox get _page => (Scaffold.maybeOf(context)?.context ?? context).findRenderObject()! as RenderBox;
+
   void _add(_PlacedState one) {
     _all.add(one);
     if (_now != null) return;
@@ -46,7 +52,7 @@ class _SteadyState extends State<Steady> {
     final was = _now!, now = _look();
     if (!_same(was, now)) {
       _now = now;
-      _before[was] = Timer(justNow, () => _before.remove(was));
+      _before[was] = Timer(_soon, () => _before.remove(was));
     }
     _watch();
   });
@@ -61,7 +67,7 @@ class _SteadyState extends State<Steady> {
       });
 
   _Places _look() {
-    final around = context.findRenderObject()! as RenderBox;
+    final around = _page;
     _follow(_all.isEmpty ? null : Scrollable.maybeOf(_all.first.context)?.position);
     return {
       for (final one in _all)
@@ -83,7 +89,7 @@ class _SteadyState extends State<Steady> {
   }
 
   bool _takes(Object id, Offset global) {
-    final at = (context.findRenderObject()! as RenderBox).globalToLocal(global).translate(0, _scrolled);
+    final at = _page.globalToLocal(global).translate(0, _scrolled);
     final top = _now?[Placed.list]?.top;
     return _before.keys.every((were) {
       final its = were[id];

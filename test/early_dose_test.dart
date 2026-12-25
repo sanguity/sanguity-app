@@ -396,6 +396,31 @@ void main() {
     });
   }
 
+  testWidgets('a line above the whole tab comes, so all of it moves: no tap for what came under the finger', (
+    tester,
+  ) async {
+    final meds = bensMeds()..next.add('ben.taken');
+    await openMeds(tester, meds);
+    await tester.later();
+    final was = tester.getCenter(called('Mark taken: $morning'));
+    world.copying.value = true;
+    while (tester.getCenter(called('Mark taken: $morning')) == was) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(tester.getCenter(called('Mark taken: $morning')).dy - was.dy, greaterThan(40));
+    await tester.tapAt(tester.getCenter(called('Mark taken: $morning')));
+    await tester.pump();
+    expect(meds.changes, isEmpty);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tapAt(tester.getCenter(called('Mark taken: $morning')));
+    await tester.pump();
+    expect(meds.changes, hasLength(1));
+    world.copying.value = false;
+    await tester.pumpAndSettle();
+    await tester.later();
+  });
+
   testWidgets('the row a reminder led to stays the one it was as it is ticked, and as another one is sought', (
     tester,
   ) async {
