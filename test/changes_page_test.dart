@@ -15,8 +15,8 @@ void main() {
   final its = (answeredMore('ben.changes')['rows'] as List).cast<Map>();
   final same = its.first, renamed = its[1];
 
-  Future<FakeMore> open(WidgetTester tester, {String book = 'ben'}) async {
-    final more = await openMore(tester, book: book)
+  Future<FakeMore> open(WidgetTester tester, {String book = 'ben', List<String> names = const ['Ben']}) async {
+    final more = await openMore(tester, book: book, names: names)
       ..playsUndo = true;
     await tester.on(MoreRow.changes);
     return more;
@@ -107,8 +107,9 @@ void main() {
     );
 
     /// The undo of the renamed one, whose page is left before the answer comes.
-    Future<void> leaves(WidgetTester tester, Object answer) async {
-      final more = await open(tester);
+    /// [names]: as the second of them is on the screen.
+    Future<void> leaves(WidgetTester tester, Object answer, {List<String> names = const ['Ben']}) async {
+      final more = await open(tester, names: names);
       final what = 'DELETE edits/${renamed['undo']['id']}', slow = more.holds[what] = Completer();
       more.next.add(answer);
       final semantics = tester.ensureSemantics();
@@ -121,20 +122,44 @@ void main() {
       await tester.tap(find.byTooltip('Back').last);
       await tester.pumpAndSettle();
       expect(there('Changed'), isFalse);
+      if (names case [final his, final hers]) {
+        await tester.tapOn(find.text(his).first);
+        await tester.on(hers);
+      }
       slow.complete();
       await tester.pumpAndSettle();
     }
 
     testWidgets('is said over the tabs where the page was left', (tester) async {
       await leaves(tester, done);
-      expect(find.text(said).hitTestable(), findsOneWidget);
+      expect([find.text(said).hitTestable(), find.text('Undone')], everyElement(findsOneWidget));
     });
+
+    for (final (answer, word) in [
+      (done, 'Undone: $said'),
+      ((409, {'detail': 'It was changed since.'}), 'Not undone: It was changed since.'),
+      (FakeMore.lost, 'Is it undone? $brokeSaid'),
+    ]) {
+      testWidgets("waits for that person where another one's records are there by then: $word", (tester) async {
+        await leaves(tester, answer, names: ['Ben', 'Ada']);
+        expect(there(word), isFalse);
+        await tester.tapOn(find.text('Ada').first);
+        await tester.on('Ben');
+        expect(find.text(word), findsOneWidget);
+        await tester.on('OK');
+        await tester.tapOn(find.text('Ben').first);
+        await tester.on('Ada');
+        await tester.tapOn(find.text('Ada').first);
+        await tester.on('Ben');
+        expect(there(word), isFalse);
+      });
+    }
 
     testWidgets('also that it was refused, or that nobody knows', (tester) async {
       await leaves(tester, (409, {'detail': 'It was changed since.'}));
-      expect([there('Not saved'), there('It was changed since.')], [true, true]);
+      expect([there('Not undone'), there('It was changed since.')], [true, true]);
       await leaves(tester, FakeMore.lost);
-      expect([there('Is it saved?'), there(brokeSaid)], [true, true]);
+      expect([there('Is it undone?'), there(brokeSaid)], [true, true]);
     });
 
     testWidgets('is in sight from far down the list', (tester) async {

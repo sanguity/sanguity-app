@@ -85,6 +85,20 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets('and where an undo comes after the page was left, that it is undone', (tester) async {
+      final records = meds()
+        ..shows['records/$its'] = 'meds.renamed'
+        ..then('meds.undo.rename', {'records/$its': 'meds.undone'});
+      await openTimeline(tester, records);
+      await tester.open('Fictionamide 5 mg');
+      final slow = records.holds[recorded['meds.undo.rename']!['asked'] as String] = Completer();
+      await tester.tapOn(undo(), settles: false);
+      await tester.back();
+      slow.complete();
+      await tester.pumpAndSettle();
+      expect([there('Undone'), there(told('meds.undo.rename'))], [true, true]);
+    });
+
     testWidgets('and where the page was left meanwhile, it is said over the tab', (tester) async {
       final records = meds()..then('meds.rename', {'timeline': 'meds.list.renamed', 'records/$its': 'meds.renamed'});
       await openTimeline(tester, records);

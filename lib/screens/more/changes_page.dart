@@ -103,7 +103,9 @@ class _ChangesPageState extends State<ChangesPage> {
     // Gone, or nobody knows, or it was already: all that shows records asks again, this list too
     if (broken == null || !broken.refused || broken.isGone) changes.told();
     if (!isHere(this)) {
-      return broken == null ? corrections.tell(Sent.done(notes: notes)) : corrections.notSet(broken);
+      return broken == null
+          ? corrections.tell(Sent.done(notes: notes), undoes: true)
+          : corrections.notDone(broken, undoes: true);
     }
     setState(() {
       _undoing = null;

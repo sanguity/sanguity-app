@@ -246,8 +246,7 @@ class _SanguityAppState extends State<SanguityApp> {
         showDialog<void>(
           context: _pages.navigator!.context,
           routeSettings: OpenPages.told,
-          builder: (context) =>
-              Notice(about: Text(damaged), does: saveWhatCanSaid, then: () => _saveWhatCan(context)),
+          builder: (context) => Notice(about: Text(damaged), does: saveWhatCanSaid, then: () => _saveWhatCan(context)),
         ),
       );
     }
@@ -448,6 +447,7 @@ class _SanguityAppState extends State<SanguityApp> {
               place: _place,
               lock: widget.lock,
               changes: _changes,
+              tellLate: (said) => _intake.tell(profile, said),
               phone: widget.phone,
               folder: widget.folder,
               ways: ProfileWays(

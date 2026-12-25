@@ -32,6 +32,7 @@ class RecordsAround extends StatefulWidget {
     required this.place,
     required this.lock,
     required this.changes,
+    required this.tellLate,
     required this.phone,
     required this.folder,
     this.ways,
@@ -42,6 +43,9 @@ class RecordsAround extends StatefulWidget {
   final Place place;
   final Lock lock;
   final Changes changes;
+
+  /// Keeps something to be said to this person until their tabs are there again.
+  final void Function(String said) tellLate;
   final Phone phone;
 
   /// The app's own folder on the phone.
@@ -76,7 +80,7 @@ class RecordsAroundState extends State<RecordsAround> implements RecordsHere {
     records = Records(widget.engine, widget.profile.id);
     documents = Documents(widget.engine, widget.profile.id);
     more = More(widget.engine, widget.profile.id);
-    corrections = Corrections(records, widget.changes.told);
+    corrections = Corrections(records, widget.changes.told, widget.tellLate);
     widget.place.addListener(_moved);
   }
 

@@ -92,7 +92,7 @@ class _OneRecordPageState extends State<OneRecordPage> {
   bool get _isHere => mounted && (ModalRoute.of(context)?.isActive ?? false);
 
   /// Sends one, and shows what came of it here, or over the tab if this page is closed by then.
-  Future<Sent?> _send(Future<Sent?> Function() what, {bool Function()? saysItself}) async {
+  Future<Sent?> _send(Future<Sent?> Function() what, {bool Function()? saysItself, bool undoes = false}) async {
     if (_wrong != null || _notes.isNotEmpty) {
       setState(() {
         _wrong = null;
@@ -110,7 +110,7 @@ class _OneRecordPageState extends State<OneRecordPage> {
       // The top has what was done, with its Undo, and what went wrong
       if (_scroll.hasClients) _scroll.jumpTo(0);
     } else if (!_closes) {
-      _corrections.tell(sent); // (what's hidden has its own note)
+      _corrections.tell(sent, undoes: undoes); // (what's hidden has its own note)
     }
     return sent;
   }
@@ -158,7 +158,8 @@ class _OneRecordPageState extends State<OneRecordPage> {
       ..pop();
   }
 
-  void _undo(RecordWords it, Edit edit) => unawaited(_send(() => _corrections.undoEdit(it, edit, _shows)));
+  void _undo(RecordWords it, Edit edit) =>
+      unawaited(_send(() => _corrections.undoEdit(it, edit, _shows), undoes: true));
 
   Future<void> _say(RecordWords it, Match match, bool same) async {
     final sent = await _send(() => _corrections.say(it, match, same: same, shows: _shows));
@@ -166,7 +167,7 @@ class _OneRecordPageState extends State<OneRecordPage> {
   }
 
   Future<void> _undoSame(RecordWords it, int link, [({int link, Match match})? apart]) async {
-    final sent = await _send(() => _corrections.undoSame(it, link, _shows, ref: apart?.match.ref));
+    final sent = await _send(() => _corrections.undoSame(it, link, _shows, ref: apart?.match.ref), undoes: true);
     if (apart != null && (sent?.done ?? false) && _isHere) setState(() => _apart.remove(apart));
   }
 

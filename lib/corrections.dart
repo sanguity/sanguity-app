@@ -50,8 +50,13 @@ class ListNote {
   ListNote.done(this.word, Sent sent) : more = sent.notes.join('\n'), event = null, undo = null;
 
   /// A correction that isn't [Sent.done].
-  ListNote.not(Sent sent)
-    : word = sent.isKnown ? 'Not saved' : 'Is it saved?',
+  ListNote.not(Sent sent, {bool undoes = false})
+    : word = switch ((undoes, sent.isKnown)) {
+        (false, true) => 'Not saved',
+        (false, false) => 'Is it saved?',
+        (true, true) => 'Not undone',
+        (true, false) => 'Is it undone?',
+      },
       more = sent.said!,
       event = null,
       undo = null;
@@ -63,7 +68,7 @@ class ListNote {
   final String more;
 
   /// All of it, for a screen reader.
-  String get said => ['$word: $more', ?wrong].join('\n');
+  String get said => [word.endsWith('?') ? '$word $more' : '$word: $more', ?wrong].join('\n');
 
   /// The record that was hidden, and what brings it back; null where that isn't known.
   final int? event, undo;
@@ -81,9 +86,11 @@ typedef _IsDone = bool Function(RecordWords? now, Set<int> before);
 
 class Corrections extends ChangeNotifier {
   /// [_changed] has everything that shows records ask for them again.
-  Corrections(this._records, this._changed);
+  /// [_tellLate] is told what came of something once the person's tabs are gone, for when they're there again.
+  Corrections(this._records, this._changed, this._tellLate);
   final Records _records;
   final void Function() _changed;
+  final void Function(String said) _tellLate;
 
   /// Until the person leaves the tab.
   final notes = <ListNote>[];
@@ -169,14 +176,15 @@ class Corrections extends ChangeNotifier {
     _tell();
   }
 
-  /// What came of something whose page is closed already.
-  void tell(Sent sent) {
-    if (!sent.done) return _note(ListNote.not(sent));
-    if (sent.notes.isNotEmpty) _note(ListNote.done('Saved', sent));
+  /// What came of something whose page is closed already. [undoes]: it was to take something back.
+  void tell(Sent sent, {bool undoes = false}) {
+    if (!sent.done) return _note(ListNote.not(sent, undoes: undoes));
+    if (sent.notes.isNotEmpty) _note(ListNote.done(undoes ? 'Undone' : 'Saved', sent));
   }
 
   /// Why something wasn't done whose page is closed already.
-  void notSet(Failure failure) => tell(Sent.not(failure.said, isKnown: failure.notDone));
+  void notDone(Failure failure, {bool undoes = false}) =>
+      tell(Sent.not(failure.said, isKnown: failure.notDone), undoes: undoes);
 
   void close(ListNote note) {
     if (!takes) return;
@@ -282,6 +290,7 @@ class Corrections extends ChangeNotifier {
   }
 
   void _note(ListNote note) {
+    if (_disposed) return _tellLate(note.said); // another person's tabs are there, or none
     notes.add(note);
     _tell();
   }

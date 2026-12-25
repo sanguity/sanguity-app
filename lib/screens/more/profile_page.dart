@@ -102,7 +102,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
     final failure = await _form.set(field.key, value);
     _sending.remove(field.key);
     if (!isHere(this)) {
-      if (failure != null) corrections.notSet(failure);
+      if (failure != null) corrections.notDone(failure);
       return failure == null;
     }
     setState(() {
@@ -160,7 +160,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
         field: field,
         at: at,
         set: (ranges) => _form.set(field.key, ranges),
-        notSet: widget.corrections.notSet,
+        notSet: widget.corrections.notDone,
       ),
     ),
   );

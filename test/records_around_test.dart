@@ -112,7 +112,7 @@ void main() {
   });
 
   test('a note nobody saw stays when the tab is left', () {
-    final corrections = Corrections(_Answers(), () {})..tell(const Sent.not('No.'));
+    final corrections = Corrections(_Answers(), () {}, (_) {})..tell(const Sent.not('No.'));
     addTearDown(corrections.dispose);
     corrections.left();
     expect(corrections.notes, hasLength(1));
@@ -123,7 +123,7 @@ void main() {
   });
 
   test("a page that can't show what came of one doesn't stop the next", () async {
-    final answers = _Answers(), corrections = Corrections(answers, () {});
+    final answers = _Answers(), corrections = Corrections(answers, () {}, (_) {});
     addTearDown(corrections.dispose);
     final it = readAnswer(answered('clinic.record.$visit'), RecordWords.new);
     await expectLater(corrections.rename(it, 'One', () => throw StateError('no page')), throwsStateError);
