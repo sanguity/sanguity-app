@@ -256,6 +256,8 @@ class _PagesScreenState extends State<PagesScreen> {
                       keyboardType: TextInputType.text,
                       textInputAction: TextInputAction.done,
                       inputFormatters: [FilteringTextInputFormatter.singleLineFormatter],
+                      autocorrect: false,
+                      enableSuggestions: false,
                       autofillHints: null,
                       enableIMEPersonalizedLearning: false, // it's of a person's records
                       decoration: const InputDecoration(labelText: 'Title', counterText: ''),

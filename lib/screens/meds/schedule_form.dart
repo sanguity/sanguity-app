@@ -357,6 +357,10 @@ class _AmountFields extends StatelessWidget {
       TextField(
         controller: amount.amount,
         onChanged: (_) => changed(),
+        autocorrect: false,
+        enableSuggestions: false,
+        enableIMEPersonalizedLearning: false,
+        autofillHints: null,
         keyboardType: numberKeyboard,
         decoration: InputDecoration(label: Text('Amount', semanticsLabel: 'Amount, $of')),
       ),
@@ -364,6 +368,9 @@ class _AmountFields extends StatelessWidget {
         controller: amount.unit,
         onChanged: (_) => changed(),
         autocorrect: false,
+        enableSuggestions: false,
+        enableIMEPersonalizedLearning: false,
+        autofillHints: null,
         decoration: InputDecoration(
           label: Text('Unit', semanticsLabel: 'Unit, $of'),
           suffixIcon: PopupMenuButton<String>(

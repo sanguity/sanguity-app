@@ -199,6 +199,8 @@ class _RenameFormState extends _Form<RenameForm> {
       keyboardType: TextInputType.text,
       textInputAction: TextInputAction.done,
       textCapitalization: TextCapitalization.sentences,
+      autocorrect: false,
+      enableSuggestions: false,
       autofillHints: null,
       enableIMEPersonalizedLearning: false, // it's of a person's records
       onChanged: (_) => changed(),
