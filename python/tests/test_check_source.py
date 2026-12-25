@@ -121,8 +121,8 @@ class App(unittest.TestCase):
                             (self.files, "lib/arm64-v8a/libmore.so"), (self.files, "lib/x86/libone-_fast.so"), (self.zips["app"], "main.py")):
             self.sees(files, name, pyc(b"more = 1\n"), "no source explains it")
 
-    def test_a_module_that_isnt_there(self):
-        for files, name in ((self.zips["app"], "main.pyc"), (self.zips["sitepackages"], "one/deep/late.pyc"), (self.zips["stdlib"], "_sum.soref"),
+    def test_a_file_that_isnt_there(self):
+        for files, name in ((self.zips["app"], "main.pyc"), (self.zips["app"], "engine/lab-aliases.json"), (self.files, "assets/reader/site/one/words.txt"), (self.zips["sitepackages"], "one/deep/late.pyc"), (self.zips["stdlib"], "_sum.soref"),
                             (self.files, "lib/arm64-v8a/lib_sum.so")):
             self.sees(files, name, None, "isn't there")
 

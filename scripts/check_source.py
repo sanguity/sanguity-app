@@ -163,8 +163,9 @@ def compare(there, whole, what):
         # The build puts an empty one in each folder of modules that has none
         elif data or not name.endswith("/__init__.py") or name + "c" in whole:
             wrong.append(f"{what}{name}: no source explains it")
+    # Of the packages, what isn't a module may be left out: package_python.sh has that done
     return wrong + [f"{what}{name} isn't there" for name in sorted(whole)
-                    if name not in there and name.endswith((".pyc", ".py", ".so", ".soref"))]
+                    if name not in there and (what != "sitepackages.zip: " or name.endswith((".pyc", ".soref")))]
 
 
 def check(apk, zips, libraries):
