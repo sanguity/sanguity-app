@@ -47,6 +47,12 @@ final overviewPictures = <String, Future<void> Function(WidgetTester)>{
     answers('bens.noticed', 'bens.overview', _notices);
     return openOverview(tester, bookOf('bens')..shows['GET overview'] = 'bens.noticed');
   },
+  'overview-flight': (tester) => openOverview(tester, bookOf('flight')),
+  'overview-flight-doses': (tester) async {
+    await openOverview(tester, bookOf('flight'));
+    await tester.ensureVisible(find.text('Today'));
+    await tester.pumpAndSettle();
+  },
   'overview-kept': (tester) async {
     await openOverview(tester, bookOf('bens'));
     await alongside(tester, kept: true);

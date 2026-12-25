@@ -27,7 +27,7 @@ import 'fake_adding.dart' as add_book show recorded;
 import 'documents_pictures.dart';
 import 'fake_asker.dart';
 import 'fake_meds.dart' hide answered, recorded;
-import 'fake_meds.dart' as meds_book show answered, recorded;
+import 'fake_meds.dart' as meds_book show answered;
 import 'fake_records.dart';
 import 'fake_reminder_phone.dart';
 import 'fake_world.dart';
@@ -180,6 +180,24 @@ void main() {
     await tester.later();
   }
 
+  /// A medication with a schedule, given the name of another one it's joined with then; and that taken back.
+  Future<void> renamed(WidgetTester tester, {bool undone = false}) async {
+    final its = idOf('meds.list', 'Fictionamide 5 mg');
+    final records = FakeRecords({'timeline': 'meds.list', 'records/$its': 'meds.record'})
+      ..then('meds.rename', {'records/$its': 'meds.renamed', 'timeline': 'meds.list.renamed'})
+      ..then('meds.undo.rename', {'records/$its': 'meds.undone', 'timeline': 'meds.list'});
+    await openTimeline(tester, records);
+    await tester.open('Fictionamide 5 mg');
+    await tester.correct('Rename');
+    await tester.enterText(find.byType(TextField), 'Fictinol 5 mg');
+    await tap(tester, 'Save');
+    await tester.later();
+    if (!undone) return;
+    final undo = find.widgetWithText(TextButton, 'Undo');
+    await tester.scrollUntilVisible(undo, 200, scrollable: find.byType(Scrollable).last);
+    await tester.tapOn(undo);
+  }
+
   /// The app with a file picked, and what the engine says of it.
   Future<void> adding(WidgetTester tester, [Object says = 'mychart.review']) async {
     await add.openAdding(tester);
@@ -192,6 +210,7 @@ void main() {
     await tap(tester, 'What you added');
   }
 
+  final unread = add_book.recorded['unread.review']!['asked'] as String;
   final office = idOf('clinic.list', 'Office visit');
   final screens = <String, Future<void> Function(WidgetTester)>{
     'meds': (tester) => meds(tester, bensMeds()),
@@ -219,28 +238,12 @@ void main() {
     },
     'meds-rules': (tester) => meds(tester, FakeMeds({'GET medications': 'rules.list'})),
     'meds-paused': (tester) async {
-      final list = meds_book.answered('rules.list');
-      meds_book.recorded['paused.list'] = {
-        'status': 200,
-        'answer': {
-          ...list,
-          'now': [
-            for (final med in (list['now'] as List).cast<Map<String, dynamic>>())
-              if (med['name'] == 'Pausatine 5 mg')
-                {
-                  ...med,
-                  'schedule_said': '1 tablet at 8:00\u00a0AM every day',
-                  'paused_said': 'Paused: not on Today, and no reminders, until you resume it.',
-                }
-              else
-                med,
-          ],
-        },
-      };
-      await meds(tester, FakeMeds({'GET medications': 'paused.list'}));
+      await meds(tester, FakeMeds({'GET medications': 'rules.list'}));
       await tester.ensureVisible(find.text('Pausatine 5 mg').last);
       await tester.pumpAndSettle();
     },
+    'meds-flight': (tester) => meds(tester, FakeMeds({'GET medications': 'flight.list'})),
+    'meds-flight-far': (tester) => meds(tester, FakeMeds({'GET medications': 'far.list'})),
     'meds-long': (tester) => meds(tester, FakeMeds({'GET medications': 'long.list'})),
     'meds-none': (tester) => meds(tester, FakeMeds({'GET medications': 'none.list'})),
     'meds-broken': (tester) => meds(tester, FakeMeds({})),
@@ -286,13 +289,31 @@ void main() {
       await tester.pumpAndSettle();
     },
     'dose-form': (tester) => med(tester, bensMeds(), 'Metformin 500 mg', ['Log a dose']),
+    'dose-flight': (tester) => med(
+      tester,
+      FakeMeds({'GET medications': 'far.list'})..has(page: 'far.page.next', lines: 'far.lines'),
+      'Metformin 500 mg',
+      ['Log a dose'],
+    ),
     'dose-newday': (tester) => overnight(tester, logs: false),
     'schedule-form': (tester) => med(tester, bensMeds(), 'Metformin 500 mg', ['Change']),
     'schedule-time': (tester) => med(tester, bensMeds(), 'Metformin 500 mg', ['Change', 'Time 1']),
     'schedule-day': (tester) => med(tester, bensMeds(), 'Metformin 500 mg', ['Change', 'Until (optional)']),
     'schedule-refused': (tester) =>
         med(tester, bensMeds()..next.add('plan.no.amount'), 'Metformin 500 mg', ['Change', 'Save']),
+    'schedule-comma': (tester) =>
+        med(tester, bensMeds()..next.add('comma.second'), 'Metformin 500 mg', ['Change', 'Save']),
+    'schedule-comma-usual': (tester) =>
+        med(tester, bensMeds()..next.add('comma.usual'), 'Metformin 500 mg', ['Change', 'As needed', 'Save']),
+    'schedule-no-start': (tester) async {
+      final has = FakeMeds({'GET medications': 'plan.list'})..has(page: 'nostart.page', lines: 'nostart.lines');
+      await med(tester, has, 'Metformin 500 mg', ['Change']);
+      await tester.ensureVisible(find.text('No end date'));
+      await tester.pumpAndSettle();
+    },
     'timeline': (tester) => openTimeline(tester, bens()),
+    'record-rename-notes': (tester) => renamed(tester),
+    'record-undo-notes': (tester) => renamed(tester, undone: true),
     'timeline-kinds': (tester) async {
       await openTimeline(tester, clinic());
       await tester.tapOn(find.byType(ChoiceChip).at(3));
@@ -572,6 +593,13 @@ void main() {
       });
       await tap(tester, 'Sanguity-export.zip');
       await tap(tester, 'Undo');
+    },
+    'added-no-undo': (tester) async {
+      await add.openAdding(tester, says: FakeAdding({'GET imports': 'unread.imports', unread: 'unread.review'}));
+      await tap(tester, 'More');
+      await tap(tester, 'What you added');
+      await tester.tap(find.text('Sanguity-export.zip').first);
+      await tester.pumpAndSettle();
     },
     'added-undone': (tester) async {
       await addedFiles(tester, {
