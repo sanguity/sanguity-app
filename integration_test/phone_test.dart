@@ -26,15 +26,25 @@ void main() {
   // The same in both runs, and nobody's
   final one = base64.encode(List.filled(32, 1)), two = base64.encode(List.filled(32, 2));
 
+  /// An app's first question to the store of keys can take a slow Mac longer than the app waits. The app then says that the
+  /// key can't be read and offers to try again, so it's tried again here too: three times.
+  Future<KeyRead> readsKeys() async {
+    var read = await phone.readKeys();
+    for (var more = 3; read is KeyUnreadable && more > 0; more--) {
+      read = await phone.readKeys();
+    }
+    return read;
+  }
+
   Future<void> holds(List<String> keys) async =>
-      expect(await phone.readKeys(), isA<KeyThere>().having((read) => read.keys, 'keys', keys));
+      expect(await readsKeys(), isA<KeyThere>().having((read) => read.keys, 'keys', keys));
 
   testWidgets('the key is still there after the app was removed and installed again', (tester) async {
     await holds([two]);
   }, skip: !installedAgain);
 
   testWidgets('no key at first, then the ones kept last', (tester) async {
-    expect(await phone.readKeys(), isA<KeyNone>());
+    expect(await readsKeys(), isA<KeyNone>());
     await phone.keepKeys([one]);
     await holds([one]);
     await phone.keepKeys([one, two]);
