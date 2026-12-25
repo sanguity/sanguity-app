@@ -208,26 +208,30 @@ class Frame extends StatelessWidget {
           if (!popped) place.back();
         },
         child: Scaffold(
-          body: SafeArea(
-            bottom: false,
-            child: Column(
-              children: [
-                if (tab == FrameTab.more && place.page != null)
-                  BackBar(place.back, profile: place.page == MorePage.added ? shown : null) // whose they are
-                else
-                  _Top(profiles: profiles, shown: shown, choose: _choose, addPerson: addPerson, actions: actions),
-                Expanded(
-                  child: PageStorage(
-                    bucket: place.scrolled,
-                    // The key is the person's, for what's kept of a tab as for how far it was scrolled: whatever one
-                    // person's tabs hold, or still wait for, is gone once another's show
-                    child: KeyedSubtree(
-                      key: PageStorageKey(shown.person),
-                      child: _around(shown, _Tabs(tab: tab, screen: (tab) => screen(tab, shown))),
+          body: EdgeSwipe(
+            isOn: () => place.tab == FrameTab.more && place.page != null, // More's own pages are no routes
+            swiped: place.back,
+            child: SafeArea(
+              bottom: false,
+              child: Column(
+                children: [
+                  if (tab == FrameTab.more && place.page != null)
+                    BackBar(place.back, profile: place.page == MorePage.added ? shown : null) // whose they are
+                  else
+                    _Top(profiles: profiles, shown: shown, choose: _choose, addPerson: addPerson, actions: actions),
+                  Expanded(
+                    child: PageStorage(
+                      bucket: place.scrolled,
+                      // The key is the person's, for what's kept of a tab as for how far it was scrolled: whatever one
+                      // person's tabs hold, or still wait for, is gone once another's show
+                      child: KeyedSubtree(
+                        key: PageStorageKey(shown.person),
+                        child: _around(shown, _Tabs(tab: tab, screen: (tab) => screen(tab, shown))),
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
           bottomNavigationBar: DecoratedBox(
@@ -621,23 +625,37 @@ class _Unsaved implements PopEntry<Object?> {
 
 /// Asks where an iPhone's swipe from the edge would leave a page with something unsaved: Flutter lets such a page be
 /// swiped away without a question, or not at all. Around the app's Navigator.
-class SwipeAsks extends StatefulWidget {
+class SwipeAsks extends StatelessWidget {
   const SwipeAsks({super.key, required this.pages, required this.child});
   final OpenPages pages;
   final Widget child;
 
   @override
-  State<SwipeAsks> createState() => _SwipeAsksState();
+  Widget build(BuildContext context) =>
+      EdgeSwipe(isOn: () => pages._swipeAsks, swiped: () => pages.navigator!.maybePop(), child: child);
 }
 
-class _SwipeAsksState extends State<SwipeAsks> {
+/// An iPhone's swipe from the edge, for what isn't a route that Flutter would let it leave.
+class EdgeSwipe extends StatefulWidget {
+  const EdgeSwipe({super.key, required this.isOn, required this.swiped, required this.child});
+
+  /// Whether there's something to leave now.
+  final bool Function() isOn;
+  final VoidCallback swiped;
+  final Widget child;
+
+  @override
+  State<EdgeSwipe> createState() => _EdgeSwipeState();
+}
+
+class _EdgeSwipeState extends State<EdgeSwipe> {
   static const _edge = 20.0, _far = 40.0; // the edge is as wide as Flutter's own
   double _moved = 0;
   late final _drag = HorizontalDragGestureRecognizer(debugOwner: this)
     ..onStart = ((_) => _moved = 0)
     ..onUpdate = ((drag) => _moved += drag.primaryDelta ?? 0)
     ..onEnd = (_) {
-      if (_moved > _far && widget.pages._swipeAsks) widget.pages.navigator!.maybePop();
+      if (_moved > _far && widget.isOn()) widget.swiped();
     };
 
   @override
@@ -649,7 +667,7 @@ class _SwipeAsksState extends State<SwipeAsks> {
   @override
   Widget build(BuildContext context) => Listener(
     onPointerDown: (finger) {
-      if (Theme.of(context).platform != TargetPlatform.iOS || !widget.pages._swipeAsks) return;
+      if (Theme.of(context).platform != TargetPlatform.iOS || !widget.isOn()) return;
       final edge = math.max(_edge, MediaQuery.paddingOf(context).left);
       if (finger.localPosition.dx < edge) _drag.addPointer(finger);
     },
