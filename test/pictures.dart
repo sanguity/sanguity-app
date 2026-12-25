@@ -22,6 +22,7 @@ import 'package:sanguity_app/screens/timeline/timeline_screen.dart';
 
 import 'adding_app.dart' as add;
 import 'adding_app.dart' show AddTaps;
+import 'adding_pictures.dart';
 import 'fake_adding.dart' show FakeAdding, but;
 import 'fake_adding.dart' as add_book show recorded;
 import 'documents_pictures.dart';
@@ -694,6 +695,7 @@ void main() {
     ...labsPictures,
     ...documentsPictures,
     ...morePictures,
+    ...addingPictures,
     ...scanPictures,
     ...typingPictures,
     'more': (tester) async {
