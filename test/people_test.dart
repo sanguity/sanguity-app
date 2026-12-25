@@ -82,6 +82,68 @@ void main() {
     });
   });
 
+  group('made, and the list with them fails', () {
+    /// Tapped twice, and it failed both times.
+    Future<void> fails(WidgetTester tester) async {
+      await openMore(tester);
+      await tester.tapOn(find.text('Ben').first);
+      await tester.on(addPersonSaid);
+      await tester.enterText(field.last, 'Ada');
+      await tester.pumpAndSettle();
+      world.made = () => world.noNames = true;
+      await tester.on('Add');
+      expect([made(), there(brokeSaid)], [1, true]);
+      await tester.on('Add');
+      expect([made(), there(brokeSaid)], [1, true]);
+      world
+        ..made = null
+        ..noNames = false;
+    }
+
+    testWidgets('another tap only reads it, until they are shown; the same name after that is another one', (
+      tester,
+    ) async {
+      await fails(tester);
+      await tester.on('Add');
+      expect(
+        [made(), world.data!.names],
+        [
+          1,
+          ['Ben', 'Ada'],
+        ],
+      );
+      expect([there('Ada'), there('Add records'), field.evaluate()], [true, true, isEmpty]);
+      await tester.tapOn(find.text('Ada').first);
+      await tester.on(addPersonSaid);
+      await tester.enterText(field.last, 'Ada');
+      await tester.pumpAndSettle();
+      await tester.on('Add');
+      expect(
+        [made(), world.data!.names],
+        [
+          2,
+          ['Ben', 'Ada', 'Ada'],
+        ],
+      );
+    });
+
+    testWidgets('gone by then: the tap after that makes them anew', (tester) async {
+      await fails(tester);
+      world.data!.names.removeLast();
+      await tester.on('Add');
+      expect([made(), field.evaluate().length], [1, 1]);
+      await tester.on('Add');
+      expect(
+        [made(), world.data!.names],
+        [
+          2,
+          ['Ben', 'Ada'],
+        ],
+      );
+      expect([there('Ada'), field.evaluate()], [true, isEmpty]);
+    });
+  });
+
   group('removing', () {
     Future<void> asks(WidgetTester tester, {String name = 'Ben'}) async {
       await tester.openProfile(name);
