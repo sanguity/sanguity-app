@@ -75,6 +75,18 @@ class _BackupScreenState extends State<BackupScreen> {
     if (sure && mounted) await _backup.dropPassword();
   }
 
+  Future<void> _make() => _backup.make(
+    saveAnyway: (said) async =>
+        mounted &&
+        await Question.ask(
+          context,
+          title: "This backup doesn't have everything",
+          about: [said],
+          does: 'Save it anyway',
+          isLate: true, // it comes by itself, after a wait
+        ),
+  );
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _backup,
@@ -86,7 +98,7 @@ class _BackupScreenState extends State<BackupScreen> {
           if (!popped && step is! AtHome) _backup.back(); // at Home the frame has its own Back
         },
         child: switch (step) {
-          AtHome() => widget.home(_AtHome(_backup, turnOff: _turnOff)),
+          AtHome() => widget.home(_AtHome(_backup, make: _make, turnOff: _turnOff)),
           ShowsPassword(:final password) => StepPage(
             key: ObjectKey(step),
             title: 'Your password',
@@ -110,8 +122,9 @@ class _BackupScreenState extends State<BackupScreen> {
 }
 
 class _AtHome extends StatelessWidget {
-  const _AtHome(this.backup, {required this.turnOff});
+  const _AtHome(this.backup, {required this.make, required this.turnOff});
   final Backup backup;
+  final VoidCallback make;
 
   /// The password, once they're sure.
   final VoidCallback turnOff;
@@ -129,6 +142,7 @@ class _AtHome extends StatelessWidget {
               null => 'Backup: none yet',
               final day => 'Backup: saved on ${When.onDay(day).said(context)}',
             }, style: Theme.of(context).textTheme.titleMedium),
+            if (status.lacks case final lacks?) Note(lacks),
             if (status.asks)
               Text(
                 status.saved == null
@@ -150,7 +164,7 @@ class _AtHome extends StatelessWidget {
               child: Text(status.password ? onlyWithSaid : anyoneSaid),
             ),
           const Text('One file with the records of everyone on this phone.'),
-          FilledButton(onPressed: free && !backup.stillSaving ? backup.make : null, child: const Text('Make a backup')),
+          FilledButton(onPressed: free && !backup.stillSaving ? make : null, child: const Text('Make a backup')),
           if (status != null)
             SwitchListTile(
               value: status.password,

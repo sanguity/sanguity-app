@@ -57,7 +57,24 @@ Future<void> _export(WidgetTester tester, String answer, {bool saves = true}) as
   await tester.on("Export Ben's records");
 }
 
+const _lacks = 'Missing on this phone, so not in this backup: 1 uploaded file.';
+
 final morePictures = <String, Future<void> Function(WidgetTester)>{
+  'more-backup-lacks': (tester) async {
+    await openMore(tester);
+    world.lacks = _lacks;
+    await tester.on('Backups');
+    await tester.on('Make a backup');
+  },
+  'more-backup-lacked': (tester) async {
+    await openMore(
+      tester,
+      as: () => world
+        ..savedDay = '2026-12-20'
+        ..savedLacks = _lacks,
+    );
+    await tester.on('Backups');
+  },
   'more-also': (tester) async {
     await openMore(tester, as: () => world.more.shows['GET phone/also'] = 'ben.also.unread');
     await _down(tester, 2000);

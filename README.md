@@ -17,7 +17,8 @@ time zone too, for the engine's days: as Python starts, and, if it has changed, 
 their key isn't there. It alone makes a key, keeps one, or has a backup brought back, and says at its top by which rules.
 
 `lib/backup.dart` makes a backup: one file, saved where the person wants it, that opens on its own, or only with a password
-if they add one. It says at its top when a backup counts as saved, and how long the password is on the screen's side.
+if they add one. What a file lacks is said before it's saved. It says at its top when a backup counts as saved, and how long
+the password is on the screen's side.
 
 `lib/adding.dart` holds the files a person picks, or sends from another app, until a screen takes them: with the lock open,
 and once. Another app may say anything of what it sends, so on both phones only the bytes are copied, up to a limit.

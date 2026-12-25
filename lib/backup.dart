@@ -4,6 +4,7 @@
 ///   - "Saved" is said only if the phone says that the copy was saved, and then the engine that it noted the day.
 ///   - The engine is told what came of one file before it's asked for the next: two of one day have the same name.
 ///   - Whether new backups have a password is said before one is made. Where that isn't known, nothing is said of it.
+///   - What a file that was made lacks is said before the save sheet opens, and it's saved only if the person says so.
 ///   - The save sheet opens only in front and unlocked, one at a time. Until its answer is in, a note is kept that a save
 ///     was begun, for the next opening to say if the app ends meanwhile.
 ///   - The password is here only while it shows. Once the app is left it's gone. One that's being typed stays in its fields,
@@ -31,7 +32,7 @@ const differSaid = "Those two aren't the same.";
 
 /// What the engine knows of backups.
 class BackupStatus {
-  const BackupStatus({required this.password, required this.saved, required this.asks});
+  const BackupStatus({required this.password, required this.saved, required this.asks, this.lacks});
 
   /// Whether a password is kept, so that each new backup opens only with it. It may be one that can't be read.
   final bool password;
@@ -41,6 +42,9 @@ class BackupStatus {
 
   /// Whether there are records that call for one.
   final bool asks;
+
+  /// What the last saved one lacks, in the engine's words. null: nothing, or an engine that doesn't say.
+  final String? lacks;
 }
 
 /// What's to be shown.
@@ -161,8 +165,8 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
     });
   }
 
-  /// "Make a backup".
-  Future<void> make() => _alone(() async {
+  /// "Make a backup". [saveAnyway] asks whether to save one that lacks something, which it's told in the engine's words.
+  Future<void> make({required Future<bool> Function(String said) saveAnyway}) => _alone(() async {
     if (_sheet.isUp) return; // the phone has one sheet at a time
     if (_status == null) {
       final now = _status = _readStatus(await _engine.get(_path));
@@ -172,7 +176,7 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
       }
     }
     _unfinished = false;
-    await _makeFile();
+    await _makeFile(saveAnyway);
   });
 
   /// The switch turned on: nothing is set until it's typed. As for turning it off, the phone is asked first: it may be in
@@ -317,11 +321,11 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
     } catch (_) {}
   }
 
-  Future<void> _makeFile() async {
+  Future<void> _makeFile(Future<bool> Function(String said) saveAnyway) async {
     _show(Making());
     await _tellDone();
-    final name = switch (await _engine.post(_path, const <String, Object?>{})) {
-      {'name': final String name} when !name.contains('/') => name,
+    final (name, lacks) = switch (await _engine.post(_path, const <String, Object?>{})) {
+      {'name': final String name} && final Map<Object?, Object?> made when !name.contains('/') => (name, made['said']),
       _ => throw EngineRefused(200, brokeSaid),
     };
     _untold = (name, false);
@@ -331,6 +335,19 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
     } catch (_) {} // a full phone needs its backup all the same
     await _sheet.untilOpen();
     if (_disposed) return;
+    if (lacks != null) {
+      final saves = lacks is String && await saveAnyway(lacks);
+      if (_disposed) return;
+      if (!saves) {
+        _step = AtHome();
+        await _tellDone(); // the engine deletes the file
+        _dropNote();
+        if (lacks is! String) throw EngineRefused(200, brokeSaid);
+        return;
+      }
+      await _sheet.untilOpen(); // it may have been left, or locked, meanwhile
+      if (_disposed) return;
+    }
     final (saved, said) = await _sheet.save('$_files/$name', name);
     if (_disposed) return;
     _untold = (name, saved);
@@ -399,9 +416,12 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
 const _path = '/api/phone/backup', _passwordPath = '$_path/password';
 
 BackupStatus _readStatus(Object? answer) {
-  if (answer case {'password': final bool password, 'saved': final String? saved, 'ask': final bool asks}) {
+  if (answer case {'password': final bool password, 'saved': final String? saved, 'ask': final bool asks}
+      when answer['lacks_said'] is String?) {
     final day = saved == null ? null : DateTime.tryParse('${saved}T00:00Z'); // as When has it
-    if ((saved == null) == (day == null)) return BackupStatus(password: password, saved: day, asks: asks);
+    if ((saved == null) == (day == null)) {
+      return BackupStatus(password: password, saved: day, asks: asks, lacks: answer['lacks_said'] as String?);
+    }
   }
   throw EngineRefused(200, brokeSaid);
 }

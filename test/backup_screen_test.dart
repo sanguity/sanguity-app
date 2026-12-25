@@ -808,6 +808,91 @@ void main() {
     });
   });
 
+  group('one that lacks something', () {
+    const lacksSaid = 'Missing on this phone, so not in this backup: 1 uploaded file.', anyway = 'Save it anyway';
+    setUp(() => world.lacks = lacksSaid);
+
+    testWidgets('it says so before the sheet; saved anyway, it says so beside the day, until a whole one is saved', (
+      tester,
+    ) async {
+      await open(tester);
+      await tap(tester, make);
+      expect([has(lacksSaid), has(anyway), world.savedFrom], [true, true, isEmpty]);
+      await tester.tap(find.text(anyway)); // a second tap on what was there before
+      await tester.pumpAndSettle();
+      expect([has(anyway), world.savedFrom], [true, isEmpty]);
+      await tester.pump(const Duration(seconds: 1));
+      await tap(tester, anyway);
+      expect(world.backupAsked, ['GET ', 'POST ', 'sheet', 'POST /done']);
+      expect([has(anyway), has(saved), has(savedSaid), has(lacksSaid), notes()], [false, true, true, true, isEmpty]);
+      await open(tester);
+      expect([has(saved), has(lacksSaid)], [true, true]);
+      world.lacks = null;
+      await tap(tester, make);
+      expect([has(savedSaid), has(lacksSaid)], [true, false]);
+    });
+
+    for (final (how, no) in [
+      ('Cancel', (WidgetTester tester) => tester.tap(find.text('Cancel'))),
+      ('a tap beside it', (WidgetTester tester) => tester.tapAt(const Offset(2, 2))),
+      ('Back', (WidgetTester tester) => tester.binding.handlePopRoute()),
+    ]) {
+      testWidgets('$how: no sheet, the engine is told, and all is as it was', (tester) async {
+        world.savedDay = '2025-12-31';
+        await open(tester);
+        await tap(tester, make);
+        await no(tester);
+        await tester.pumpAndSettle();
+        expect(world.backupAsked, ['GET ', 'POST ', 'POST /done']);
+        expectDone(world.backupLog.last, {'name': name, 'saved': false});
+        expect([world.savedFrom, world.offered, notes()], [isEmpty, null, isEmpty]);
+        expect([has('Backup: saved on Dec 31, 2025'), has(lacksSaid), isOn(tester, make)], [true, false, true]);
+      });
+    }
+
+    testWidgets('cancelled, and the engine cannot be told: it is, before it makes the next', (tester) async {
+      await open(tester);
+      await tap(tester, make);
+      world.refuses['POST /done'] = (500, {'detail': 'Not now.'});
+      await tap(tester, 'Cancel');
+      expect([has('Not now.'), isOn(tester, make)], [true, true]);
+      world
+        ..lacks = null
+        ..backupLog.clear();
+      await tap(tester, make);
+      expect(world.backupAsked, ['POST /done', 'POST ', 'sheet', 'POST /done']);
+    });
+
+    testWidgets('locked while it is asked: nothing of it shows, and it is asked still once unlocked', (tester) async {
+      await open(tester);
+      await tap(tester, make);
+      await leave(tester);
+      asker.answer = Asked.no;
+      await comeBack(tester, after: const Duration(hours: 1));
+      expect([lock.state, find.text(lacksSaid).hitTestable().evaluate()], [LockState.locked, isEmpty]);
+      expect(world.savedFrom, isEmpty);
+      asker.answer = Asked.yes;
+      await tap(tester, 'Unlock');
+      await tester.pump(const Duration(seconds: 1));
+      await tap(tester, anyway);
+      expect([world.savedFrom.length, has(savedSaid)], [1, true]);
+    });
+
+    testWidgets('an older engine, which says nothing of it: straight to the sheet', (tester) async {
+      world.older = true;
+      await open(tester);
+      await tap(tester, make);
+      expect([has(anyway), has(savedSaid)], [false, true]);
+    });
+
+    testWidgets('something it does not know in its place: never saved as if it were whole', (tester) async {
+      world.lacks = 5;
+      await open(tester);
+      await tap(tester, make);
+      expect([has(brokeSaid), has(anyway), world.savedFrom, world.offered], [true, false, isEmpty, null]);
+    });
+  });
+
   group('making one', () {
     testWidgets('straight to the sheet; two quick taps make one', (tester) async {
       await open(tester);
@@ -1258,6 +1343,26 @@ void main() {
       world.password = 'Bartholomew-${'Featherstonehaugh' * 10}';
       await open(tester);
       await tap(tester, show);
+    },
+  );
+  everyoneCanUse(
+    'a backup that lacks something',
+    last: 'Save it anyway',
+    show: (tester) async {
+      world.lacks = 'Missing on this phone, so not in this backup: 12 uploaded files, 3 photos of your journal.';
+      await open(tester);
+      await tap(tester, make);
+      await tester.pump(const Duration(seconds: 1));
+    },
+  );
+  everyoneCanUse(
+    'what the last backup lacks',
+    last: addIt,
+    show: (tester) async {
+      world
+        ..savedDay = '2026-12-20'
+        ..savedLacks = 'Missing on this phone, so not in this backup: 12 uploaded files, 3 photos of your journal.';
+      await open(tester);
     },
   );
   everyoneCanUse(
