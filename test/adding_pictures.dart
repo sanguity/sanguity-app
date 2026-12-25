@@ -51,6 +51,18 @@ final addingPictures = <String, Future<void> Function(WidgetTester)>{
   'people-keep-pages': (tester) => _keeps(tester, 'pages'),
   'people-keep-locked': (tester) => _keeps(tester, 'locked'),
   'people-keep-refused': (tester) => _keeps(tester, 'letter', answer: 'keeps.letter.here'),
+  'people-keep-cut': (tester) async {
+    await openAdding(tester);
+    adding.says['GET jobs/1/review'] = 'keeps.cut.beside';
+    await tester.pickFile(['IMG_4026.jpg', 'IMG_4025.jpg']);
+    await tester.later();
+  },
+  'people-report-photo': (tester) async {
+    await openAdding(tester);
+    adding.says['GET jobs/1/review'] = 'report.review';
+    await tester.pickFile(['quest.pdf', 'letter.jpg']);
+    await tester.later();
+  },
   'people-keep-saved': (tester) => _keeps(tester, 'letter', answer: 'keeps.letter.kept'),
   'people-keep-saved-each': (tester) => _keeps(tester, 'each', answer: 'keeps.each.kept'),
   'people-backup-picked': (tester) async {

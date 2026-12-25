@@ -91,6 +91,44 @@ void main() {
     expect(find.textContaining('Add a photo or a PDF again by itself to keep it as a document.'), findsOneWidget);
   });
 
+  for (final (name, files) in [
+    ('cut', ['IMG_4025.jpg']),
+    ('cut.beside', ['IMG_4026.jpg', 'IMG_4025.jpg']),
+    ('wide', ['wide.jpg']),
+  ]) {
+    testWidgets('what cannot be kept is not offered: why, and how to go on ($name)', (tester) async {
+      await openAdding(tester);
+      adding.says[review] = 'keeps.$name';
+      await tester.pickFile(files);
+      await tester.later();
+      expect([find.text(page).evaluate(), find.text('Save').evaluate()], [isEmpty, isEmpty]);
+      for (final it in [
+        "This couldn't be added",
+        answered('keeps.$name')['said']! as String,
+        'Choose another file',
+        'Close',
+      ]) {
+        expect(find.text(it), findsOneWidget, reason: it);
+      }
+    });
+  }
+
+  testWidgets('a photo beside a lab report: the report is read, and the photo named, before adding and after', (
+    tester,
+  ) async {
+    await openAdding(tester);
+    adding.says[review] = 'report.review';
+    adding.says['POST jobs/1/add'] = 'report.review.saved';
+    await tester.pickFile(['quest.pdf', 'letter.jpg']);
+    await tester.later();
+    final photo = find.textContaining('“letter.jpg”. Add it again by itself to keep it as a document.');
+    expect([find.text('28 new records').evaluate().length, photo.evaluate().length], [1, 1]);
+    expect(find.text(page), findsNothing);
+    await tester.pushes('Add 28 records');
+    await tester.pumpAndSettle();
+    expect([find.text('28 records added').evaluate().length, photo.evaluate().length], [1, 1]);
+  });
+
   testWidgets('an engine that offers none: as before', (tester) async {
     await openAdding(tester);
     adding.says[review] = 'payments.none';

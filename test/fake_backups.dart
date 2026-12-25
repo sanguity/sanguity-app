@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/phone/phone.dart';
@@ -8,6 +10,13 @@ import 'fake_phone.dart';
 const shortSaid = 'Use at least 12 characters. A few unrelated words are easy to remember.';
 const unreadableSaid =
     "The password kept on this phone can't be read, and backups need it. Turn it off, then add one again.";
+
+/// What the engine answered about backups that lack something, by name (scripts/make_backup_answers.py).
+final recordedBackups = (jsonDecode(File('testdata/backup.json').readAsStringSync()) as Map)
+    .cast<String, Map<String, dynamic>>();
+
+/// What it says that one lacks: "gone" has a file missing, "both" also some that are damaged.
+String lacksOf(String name) => (recordedBackups['$name.made']!['answer'] as Map)['said'] as String;
 
 /// The engine's backups, as its routes_phone.py and phone_backup.py treat them, and the phone's save sheet.
 mixin FakeBackups on FakePhone {
@@ -93,7 +102,7 @@ mixin FakeBackups on FakePhone {
         return (200, _backupStatus);
       case 'POST ':
         if (passwordUnreadable) return unreadable;
-        return (200, {'name': offered = 'Sanguity-backup-$today.sanguity', if (!older) 'said': lacks});
+        return (200, {'name': offered = 'Sanguity-backup-$today.sanguity', 'said': ?older ? null : lacks});
       case 'POST /done':
         final done = asked as Map;
         if (offered != null && done['name'] == offered) {

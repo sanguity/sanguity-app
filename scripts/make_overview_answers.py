@@ -229,6 +229,9 @@ def allergic():
     said = lambda *names: {**VISIT, "problems": [{"type": "Allergy", "name": n, "substance": n, "status": "Active"} for n in names]}   # noqa: E731
     Book("allergic", made.profile("Ben", said("Penicillin G"))).overview()
     Book("manyallergies", made.profile("Ben", said("Peanut", "Zinc", "Bee venom", "Latex", "Penicillin G"))).overview()
+    also = said("Latex")
+    also["problems"].append({"type": "Problem", "name": "Allergy to penicillin", "status": "Active"})
+    Book("problemallergy", made.profile("Ben", also)).overview()
 
 
 def saved():

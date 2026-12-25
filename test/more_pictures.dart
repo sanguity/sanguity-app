@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sanguity_app/screens/frame.dart';
 
 import 'more_app.dart';
+import 'fake_backups.dart' show lacksOf;
 import 'fake_more.dart';
 
 // What pictures.dart shows of More's pages, of the damaged page, and of a backup in the place of what's here.
@@ -45,7 +46,7 @@ Future<void> _export(WidgetTester tester, String answer, {bool saves = true}) as
   await tester.on("Export Ben's records");
 }
 
-const _lacks = 'Missing on this phone, so not in this backup: 1 uploaded file.';
+final _lacks = lacksOf('both');
 
 final morePictures = <String, Future<void> Function(WidgetTester)>{
   'more-backup-lacks': (tester) async {

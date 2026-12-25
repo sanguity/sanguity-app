@@ -411,6 +411,23 @@ def stopping():
     b.list()
     b.page("page", key)
     b.lines("lines", key)
+    r = made.inside("PUT", f"{own}/{number}", {**fields, "stop": "2026-12-11", "was": b.page(None, key)["own"]["was"]})   # today
+    if r.status_code != 200:
+        raise ValueError(r.json())
+    b.lines("lines.today", key)
+
+
+def small():
+    """Amounts with six decimals, which are kept as they're typed, and with seven."""
+    pid = made.profile("Ben")
+    made.bring(pid, made.listed(made.med("Fictionamide", "2026-01-01", "0.000025 mg a day")))
+    b = Book("small", pid)
+    new = b.lines("lines", "fictionamide")["new"]
+    b.line("refused", "POST", "fictionamide", {**new, "times": times(("08:00", "0.0000025", "mg"))})
+    b.line("saved", "POST", "fictionamide", {**new, "times": times(("08:00", "0.000025", "mg"))})
+    b.lines("lines.saved", "fictionamide")
+    b.tap("taken", b.list()["today"][0])
+    b.list("list.taken")
 
 
 def empty():
@@ -425,7 +442,7 @@ def main():
     made.setUpModule()
     try:
         made.settle()
-        for book in (tapped, scheduled, commas, no_start, flown, flown_far, said_at_length, rules, long, many, empty, idle, shown_since, six_at_eight, two_ahead, stopping):
+        for book in (tapped, scheduled, commas, no_start, flown, flown_far, said_at_length, rules, long, many, empty, idle, shown_since, six_at_eight, two_ahead, stopping, small):
             book()
         with open(os.path.join(HERE, "testdata", "medications.json"), "w", encoding="utf-8") as f:
             f.write("{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in kept.items()) + "\n}\n")

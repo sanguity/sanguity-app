@@ -169,6 +169,13 @@ void main() {
         expect(find.text('Allergies').hitTestable(), findsOneWidget); // scrolled to
       });
 
+      testWidgets('one from the problem list, in its own words', (tester) async {
+        final from = answered('problemallergy.overview')['allergies'];
+        answers('allergies', 'bens.overview', {'allergies': from});
+        await openOverview(tester, bookOf('bens')..shows['GET overview'] = 'allergies');
+        expect(there('Allergies: Latex, “Allergy to penicillin”'), isTrue);
+      });
+
       testWidgets("none recorded, or an engine that doesn't tell: nothing is said, not that there are none", (
         tester,
       ) async {

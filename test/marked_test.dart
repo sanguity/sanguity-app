@@ -157,7 +157,7 @@ void main() {
       });
     }
 
-    testWidgets('of a test in two units: which one, each to be picked, and what that then asks', (tester) async {
+    testWidgets('of a test in two units: which one, and nothing more is asked', (tester) async {
       await openTyping(tester, book: 'units');
       await tester.toType('Lab results');
       await tester.chooseDay('Day', 18);
@@ -167,14 +167,52 @@ void main() {
       expect([for (final said in all) there(said)], everyElement(isTrue));
       expect(picked(tester), [null]);
       await tester.on('In K/µL');
-      expect(there('Neutrophils 3.4 K/µL, no reference range'), isTrue);
-      expect(find.byType(AskCard), findsNWidgets(2)); // that unit is of another chart than the test's
+      await tester.readBack();
+      expect(there('Neutrophils (K/uL) 3.4 K/µL, no reference range'), isTrue);
+      expect([find.byType(AskCard).evaluate().length, tester.takes('Save 1 result')], [1, true]);
       await tester.on('In %');
       await tester.readBack();
       expect([find.byType(AskCard).evaluate().length, tester.takes('Save 1 result')], [1, true]);
     });
 
     everyoneCanUse('the question', last: 'Cancel', show: asked);
+
+    group('of two tests by one name:', () {
+      String saidOf(String name) => ((recordedTyping[name]!['answer'] as Map)['said'] as List)[1] as String;
+      String wrongOf(String name) =>
+          (((recordedTyping[name]!['answer'] as Map)['problems'] as List).single as Map)['said'] as String;
+      Future<void> types(WidgetTester tester, {bool twice = false}) async {
+        await openTyping(tester, book: 'which');
+        await tester.toType('Lab results');
+        await tester.chooseDay('Day', 18);
+        await tester.result('Creatinine', '1.1', unit: 'g/L');
+        if (twice) {
+          await tester.on('Add another result');
+          await tester.result('Creatinine', '1.1', unit: 'g/L', n: 2);
+        }
+        await tester.readBack();
+      }
+
+      testWidgets('which one it is, and it is read back as that', (tester) async {
+        await types(tester);
+        expect(there('You have more than one lab called “Creatinine”. Which one is it?'), isTrue);
+        for (final (n, said) in ['Creatinine: 1.0 mg/dL, Feb 1, 2026', 'Creatinine: 1.4 g/L, Mar 2, 2026'].indexed) {
+          await tester.on(said);
+          await tester.readBack();
+          expect([there(saidOf('which.one.$n')), tester.takes('Save 1 result')], [true, true]);
+        }
+      });
+
+      testWidgets('two alike: the way out is said at the second, also once one is picked', (tester) async {
+        await types(tester, twice: true);
+        expect(there(wrongOf('which.alike')), isTrue);
+        await tester.on('Creatinine: 1.4 g/L, Mar 2, 2026');
+        await tester.readBack();
+        expect([there(wrongOf('which.alike.picked')), there(wrongOf('which.alike'))], [true, false]);
+      });
+
+      everyoneCanUse('two alike', last: 'Cancel', show: (tester) => types(tester, twice: true));
+    });
   });
 
   testWidgets('the hint is the engine\'s, and says that it is the range', (tester) async {

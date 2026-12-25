@@ -92,6 +92,12 @@ void main() {
       },
     );
 
+    testWidgets('on the day it stops, its schedule says that it ends today', (tester) async {
+      final meds = FakeMeds({'GET medications': 'stops.list'})..has(page: 'stops.page', lines: 'stops.lines.today');
+      await openPage(tester, meds, 'Metformin 500 mg');
+      expect(find.text('Ends today: this medication stops today'), findsOneWidget);
+    });
+
     testWidgets("the engine's words of all there is about it", (tester) async {
       final meds = bensMeds();
       await openPage(tester, meds, 'Metformin 500 mg');
@@ -584,6 +590,27 @@ void main() {
         expect([find.byType(ScheduleForm).evaluate(), meds.changes.length], [isEmpty, 2]);
       });
     }
+
+    testWidgets('a very small amount is in the form as it was typed, never as 2.5e-5', (tester) async {
+      final small = LineFields(((answered('small.lines.saved')['lines'] as List).single as Map).cast());
+      expect(small.times.single.amount, '0.000025');
+      final least = LineFields({
+        ...((answered('small.lines.saved')['lines'] as List).single as Map).cast<String, Object?>(),
+        'times': [
+          {'at': '08:00', 'amount': 0.000001, 'unit': 'mg'},
+        ],
+      });
+      expect(least.times.single.amount, '0.000001'); // the least the engine keeps
+    });
+
+    testWidgets('with more decimals than are kept: the engine says so at its field', (tester) async {
+      final meds = planned()..next.add('small.refused');
+      await openForm(tester, meds);
+      await tester.enterText(field(0), '0.0000025');
+      await tester.tapOn(find.text('Save'));
+      expect(find.text(refused('small.refused')).hitTestable(), findsOneWidget);
+      expect(find.widgetWithText(TextField, '0.0000025'), findsOneWidget);
+    });
 
     testWidgets('a comma for the decimals goes as typed: the engine reads it', (tester) async {
       final meds = planned()..next.add('plan.changed');

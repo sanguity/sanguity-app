@@ -168,6 +168,16 @@ final typingPictures = <String, Future<void> Function(WidgetTester)>{
     await tester.readBack();
     await _to(tester, find.text('What will be saved'), at: 0);
   },
+  // Two results alike by a name that two tests have
+  'typing-labs-alike': (tester) async {
+    await _labs(tester, book: 'which');
+    await tester.chooseDay('Day', 18);
+    await tester.result('Creatinine', '1.1', unit: 'g/L');
+    await tester.on('Add another result');
+    await tester.result('Creatinine', '1.1', unit: 'g/L', n: 2);
+    await tester.readBack();
+    await _to(tester, find.text('What will be saved'), at: 0);
+  },
   // No day was chosen: Save leads up to it
   'typing-labs-no-day': (tester) async {
     await _labs(tester, book: 'unitless');

@@ -30,6 +30,7 @@ import test_phone_add as add   # noqa: E402  (first: it sets phone mode's enviro
 import test_phone_review as made   # noqa: E402
 import pypdf   # noqa: E402
 import test_phone_words as words   # noqa: E402  (a letter as a photo)
+import test_phone_keep as keep   # noqa: E402  (lab reports, and pictures too large)
 from server import clock, db as dbm, jobs, phone_backup, reader, sandbox, settings   # noqa: E402
 
 LONG = "Comprehensive metabolic panel with estimated glomerular filtration rate and a reflex to a direct measurement, "
@@ -302,6 +303,11 @@ def keeps():
     b.keep("each.kept", jid, one=False)
     jid, _ = b.read("locked", {"locked.pdf": with_password(words.layered("Dear Ben"))})
     b.keep("locked.refused", jid)
+    # what no Keep is offered for
+    cut = words.page(312)[:400]
+    b.read("cut", {"IMG_4025.jpg": cut})
+    b.read("cut.beside", {"IMG_4026.jpg": words.page(313), "IMG_4025.jpg": cut})
+    b.read("wide", {"wide.jpg": keep.high(12000, 9000)})
     b.read("beside", {"notes.txt": "nothing of note", "letter.jpg": words.page(306)})
     # one of each kind that's listed
     words.leave(words.page(307))
@@ -334,6 +340,10 @@ def unread():
     b = Book("mixed")
     jid, r = b.read("review", {"My labs.csv": made.HEAD + "2026-10-02,Hemoglobin,11.4,g/dL,11.7-15.5\n", "A summary.xml": fixture("ccda", "maple-grove-ccd", "maple-grove-ccd.xml"),
                                "notes.txt": "a note", "letter.jpg": words.page(310)})
+    b.add("review", jid, r)
+    b = Book("report")   # a lab report picked with a photo
+    with open(os.path.join(made.FIXTURES, "importers", "pdf-labs", "quest", "quest-report.pdf"), "rb") as f:
+        jid, r = b.read("review", {"quest.pdf": f.read(), "letter.jpg": words.page(311)})
     b.add("review", jid, r)
     b = Book("damaged")
     whole = fixture("fhir", "bundle", "patient-everything.json")

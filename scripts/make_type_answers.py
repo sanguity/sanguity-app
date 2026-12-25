@@ -134,6 +134,20 @@ def without_unit():
     b.labs("one.saved", count, answers={q["id"]: q["options"][0]["value"]}, save=True)
 
 
+def two_of_a_name():
+    """Two tests of one name, told apart by the chart that's picked; and two results alike, of which one may be the other's."""
+    def one(name, value, unit, day, **code):
+        return made.lab(name, unit, [[f"{day}T08:00:00", float(value), None, None, "", value]], **code)
+    b = Book("which", one("Creatinine", "1.0", "mg/dL", "2026-02-01"), one("Creatinine (LOINC 2161-8)", "1.4", "g/L", "2026-03-02", loinc="2161-8", key="loinc:2161-8"))
+    b.form()
+    typed = row("Creatinine", "1.1", "g/L")
+    q = b.labs("one", typed)["asks"][0]
+    for n, option in enumerate(q["options"]):
+        b.labs(f"one.{n}", typed, answers={q["id"]: option["value"]})
+    b.labs("alike", typed, typed)
+    b.labs("alike.picked", typed, typed, answers={q["id"]: q["options"][1]["value"]})
+
+
 def turned():
     """Another file brings a result of the same day between the look and the save."""
     b = Book("turned", made.hb(11.2, 12.4))
@@ -209,7 +223,7 @@ def meds():
 def main():
     made.setUpModule()
     try:
-        for book in (ben, without_unit, turned, new, long, meds):
+        for book in (ben, without_unit, two_of_a_name, turned, new, long, meds):
             book()
         with open(os.path.join(HERE, "testdata", "typing.json"), "w", encoding="utf-8") as f:
             f.write("{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in kept.items()) + "\n}\n")

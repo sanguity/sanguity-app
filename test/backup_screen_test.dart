@@ -860,7 +860,8 @@ void main() {
   });
 
   group('one that lacks something', () {
-    const lacksSaid = 'Missing on this phone, so not in this backup: 1 uploaded file.', anyway = 'Save it anyway';
+    final lacksSaid = lacksOf('gone');
+    const anyway = 'Save it anyway';
     setUp(() => world.lacks = lacksSaid);
 
     testWidgets('it says so before the sheet; saved anyway, it says so beside the day, until a whole one is saved', (
@@ -900,6 +901,30 @@ void main() {
         expect([has('Backup: saved on Dec 31, 2025'), has(lacksSaid), isOn(tester, make)], [true, false, true]);
       });
     }
+
+    testWidgets('the engine\'s own answers: a whole one, one with a file gone, one with damaged ones too', (
+      tester,
+    ) async {
+      Object body(String name) => recordedBackups[name]!['answer'] as Map;
+      await open(tester);
+      for (final (name, asks) in [('whole', false), ('gone', true), ('both', true)]) {
+        world.lacks = null;
+        world.backupLog.clear();
+        world.refuses['POST '] = (200, body('$name.made'));
+        world.refuses['POST /done'] = (200, body('$name.done'));
+        world.refuses['GET '] = (200, body('$name.status'));
+        await tap(tester, make);
+        expect(has(anyway), asks, reason: name);
+        if (asks) {
+          expect(has(lacksOf(name)), isTrue);
+          await tester.pump(const Duration(seconds: 1));
+          await tap(tester, anyway);
+        }
+        expect([has('Backup: saved on Dec 25, 2026'), asks && has(lacksOf(name))], [true, asks], reason: name);
+        world.refuses.clear();
+      }
+      expect(has(lacksOf('gone')), isFalse); // only the last one's
+    });
 
     testWidgets('cancelled, and the engine cannot be told: it is, before it makes the next', (tester) async {
       await open(tester);
