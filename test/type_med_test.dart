@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/rendering.dart' show RenderEditable;
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +9,7 @@ import 'package:sanguity_app/screens/meds/med_page.dart' show MedPageBody, remov
 import 'package:sanguity_app/screens/more/export_page.dart';
 import 'package:sanguity_app/typing.dart';
 
+import 'fake_asker.dart' show appIs;
 import 'fake_meds.dart';
 import 'fake_typing.dart';
 import 'small_phone.dart';
@@ -314,6 +316,26 @@ void main() {
       expect(there('$savedSaid\n$stopped'), isTrue); // over the tab too, until it's closed
     });
 
+    testWidgets('and has its day once another day came, as it can say "today"', (tester) async {
+      await its(tester);
+      await change(tester);
+      typing
+        ..saved = (() => has('stopped'))
+        ..next['change'] = ['meds.stopped'];
+      await tester.on('Save');
+      expect(find.textContaining('Said on').evaluate(), isEmpty);
+      final list = recorded['meds.list.stopped']!['answer'] as Map, day = list['day'];
+      addTearDown(() => list['day'] = day);
+      list['day'] = '2031-01-02';
+      await appIs(AppLifecycleState.paused);
+      world
+        ..zone = 'Asia/Tokyo'
+        ..now += const Duration(hours: 1);
+      await appIs(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect([there('$savedSaid\n$stopped'), find.textContaining('Said on').evaluate().length], [true, 1]);
+    });
+
     testWidgets('and is said over the tabs where the form was left', (tester) async {
       await its(tester);
       await change(tester);
@@ -473,6 +495,22 @@ void main() {
       expect(tester.widget<DatePickerDialog>(find.byType(DatePickerDialog)).initialDate, DateTime(1900));
       await tester.on('Cancel');
       expect(find.textContaining('1890'), findsOneWidget);
+    });
+
+    testWidgets("a strength that's only a part of the one in its name is shown", (tester) async {
+      final page = recorded['meds.page.1']!, was = page['answer'];
+      addTearDown(() => page['answer'] = was);
+      final it = jsonDecode(jsonEncode(was)) as Map<String, Object?>;
+      ((it['own'] as Map)['fields'] as Map)['strength'] = '50 mcg';
+      (it['facts'] as List).first['said'] = '50 mcg';
+      for (final (name, isShown) in [('Fictionamide 250 mcg', true), ('Fictionamide 50 mcg', false)]) {
+        page['answer'] = {...it, 'name': name};
+        await openTyping(tester, book: 'meds');
+        has(1);
+        await tester.on('Meds');
+        await tester.on((was as Map)['name'] as String);
+        expect([there('Strength'), there('50 mcg')], [isShown, isShown], reason: name);
+      }
     });
 
     testWidgets('two taps on Remove ask once', (tester) async {

@@ -229,7 +229,8 @@ class _MedPageBodyState extends State<MedPageBody> {
   }
 
   Future<void> _changeOwn(OwnMed own) => widget.change(widget.profile, own, (med, notes) {
-    widget.told.add([savedSaid, ...notes].join('\n'), med, day: null);
+    // What it made of a schedule can say "today", which another day isn't
+    widget.told.add([savedSaid, ...notes].join('\n'), med, day: notes.isEmpty ? null : widget.told.day);
   });
 
   Future<void> _removeOwn(OwnMed shown) async {
@@ -470,9 +471,10 @@ class _About extends StatelessWidget {
   final Widget? own;
 
   /// Whether it's the strength or the dose of one of the person's own, which its name or its first line has already.
+  /// (50 mcg isn't said by 250 mcg.)
   bool _isAbove(String said) =>
       [page.own?.fields['strength'], page.own?.fields['dose']].contains(said) &&
-      ('${page.doseSaid}\n${page.name}'.contains(said));
+      RegExp('(?<![\\d.,])${RegExp.escape(said)}(?!\\w)').hasMatch('${page.doseSaid}\n${page.name}');
 
   @override
   Widget build(BuildContext context) {
