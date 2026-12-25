@@ -448,6 +448,27 @@ class Signing(unittest.TestCase):
             f.write("not a bundle")
         self.assertIn("one part", self.built(walls=True)[0])
 
+    def test_built_a_bundle_with_other_files_for_some_phones(self):
+        """The app made of it for every phone at once has none of those."""
+        app = f"{self.unsigned}/sanguity-0.2.0-arm64-v8a.apk"
+        with zipfile.ZipFile(app, "a") as z:
+            z.writestr("assets/reader/one.pyc", "one")
+            z.writestr("classes.dex", "Kotlin")
+        same = {"base/assets/reader/one.pyc": "one", "base/dex/classes.dex": "Kotlin", "base/resources.pb": "the app has it in another form"}
+        for more, seen in (({}, None), ({"base/assets/reader#tcf_astc/one.pyc": "two"}, "reader#tcf_astc/one.pyc"),
+                           ({"base/assets/reader/one.pyc": "two"}, "reader/one.pyc"), ({"base/lib/arm64-v8a/libmore.so": "more"}, "libmore.so"),
+                           ({"base/dex/classes2.dex": "more"}, "classes2.dex"), ({"base/root/more": "more"}, "root/more"), ({"base/else/more": "more"}, "else/more")):
+            self.bundle()
+            with zipfile.ZipFile(f"{self.unsigned}/sanguity-0.2.0.aab", "a") as z:
+                for name, said in (same | more).items():
+                    z.writestr(name, said)
+            with self.subTest(seen):
+                wrong = self.built(walls=True)
+                self.assertEqual(len(wrong), 1 if seen else 0, wrong)
+                if seen:
+                    self.assertIn("some phones", wrong[0])
+                    self.assertIn(seen, self.out.getvalue())
+
     def test_built_a_file_too_many(self):
         self.bundle()
         with open(f"{self.unsigned}/more.apk", "w"):
