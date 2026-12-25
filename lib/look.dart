@@ -196,12 +196,13 @@ class Look {
   /// letters on a narrow phone. It's never smaller than the headings below it.
   static TextStyle headlineOf(BuildContext context, String said) {
     final styles = Theme.of(context).textTheme, style = styles.headlineSmall!;
-    final most = [for (final word in said.split(_space)) _more(context, word, style, 2)].reduce(math.max);
+    final most = [for (final word in said.split(_breaks)) _more(context, word, style, 2)].reduce(math.max);
     final less = (style.fontSize! / math.max(1, most)).floorToDouble();
     return most <= 1 ? style : style.copyWith(fontSize: math.max(styles.titleMedium!.fontSize!, less));
   }
 
-  static final _space = RegExp(r'\s+');
+  /// Where a line can end: at a space, or after a hyphen or a slash.
+  static final _breaks = RegExp(r'\s+|(?<=[-–/])(?=\p{L})', unicode: true);
 
   /// For the phone's own bars, which lie over the app's page: their icons in the other tone.
   SystemUiOverlayStyle get bars {

@@ -5,7 +5,8 @@ import 'page.dart';
 import 'whole.dart';
 
 /// Every question of the app: what changes nothing comes first and is "Cancel", or "No" to what's asked with "Did you …?", and
-/// last what's asked about, named by what it does. In one order everywhere, as a hand learns where the safe one is. test/question_test.dart finds one made otherwise.
+/// last what's asked about, named by what it does. In one order everywhere, as a hand learns where the safe one is.
+/// test/question_test.dart finds one made otherwise.
 class Question extends StatelessWidget {
   const Question({
     super.key,

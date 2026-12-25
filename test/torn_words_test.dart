@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
+import 'package:sanguity_app/look.dart';
 
 import 'adding_app.dart' show AddTaps, openAdding;
 import 'fake_adding.dart' show but;
@@ -56,4 +57,26 @@ void main() {
       expect(torn(tester), isEmpty);
     });
   }
+
+  testWidgets(
+    'a heading keeps its size where a line can end after a hyphen; a word too wide for the page makes it smaller',
+    (tester) async {
+      smallPhone(tester);
+      late double hyphen, short, long;
+      double size(BuildContext context, String said) => Look.headlineOf(context, said).fontSize!;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) {
+              short = size(context, 'Hemoglobin');
+              hyphen = size(context, 'Fictional-Hemoglobin antibodies');
+              long = size(context, 'Fictionalhemoglobin antibodies');
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      expect([hyphen, long < short], [short, true]);
+    },
+  );
 }
