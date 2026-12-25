@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/doses.dart' show forLaterSaid;
+import 'package:sanguity_app/lock/lock.dart' show Asked;
 import 'package:sanguity_app/screens/meds/dose_rows.dart';
 import 'package:sanguity_app/screens/meds/told.dart';
 import 'package:sanguity_app/screens/question.dart';
@@ -135,6 +136,12 @@ void main() {
       await openMeds(tester, meds);
       await tester.tap(find.text('Overview'));
       await tester.pumpAndSettle();
+      final doses = answered('bens.overview')['doses'] as Map;
+      recorded['early']!['answer'] = {
+        ...recorded['early']!['answer'] as Map,
+        'today': doses['today'],
+        'day': doses['day'],
+      };
       await tester.tapOn(called('Mark taken: ').first);
       expect(find.text(asksSaid), findsOneWidget);
     });
@@ -199,6 +206,195 @@ void main() {
       expect(meds.changes, hasLength(4));
     });
   });
+
+  group('two doses for later are ticked one right after the other:', () {
+    const late = 'Metformin 500 mg, 1 tablet at 9:00 PM', asksLate = 'This dose is for 9:00 PM. Did you take it now?';
+    setUp(() {
+      final today = answered('ben.list.taken')['today'] as List, one = today.last as Map;
+      recorded['two.list'] = {
+        ...recorded['ben.list.taken']!,
+        'answer': {
+          ...answered('ben.list.taken'),
+          'today': [
+            ...today,
+            {
+              ...one,
+              'id': '${one['id']}.late',
+              'at': '21:00',
+              'at_said': '9:00\u00a0PM',
+              'what': late.replaceAll(' PM', '\u00a0PM'),
+            },
+          ],
+        },
+      };
+      asksOf('two.list');
+      final evenings = answered('ben.evening.taken');
+      recorded['two.taken'] = {
+        ...recorded['ben.evening.taken']!,
+        'answer': {
+          ...evenings,
+          'today': [...evenings['today']! as List, (answered('two.list')['today']! as List).last],
+        },
+      };
+      final its = recorded['early']!;
+      recorded['two.late'] = {
+        ...its,
+        'answer': {...its['answer'] as Map, 'detail': asksLate},
+      };
+    });
+    tearDown(() => recorded.removeWhere((name, _) => name.startsWith('two.')));
+
+    Future<FakeMeds> tickBoth(WidgetTester tester) async {
+      smallPhone(tester);
+      tester.view.physicalSize = const Size(390, 1600);
+      final meds = bensMeds()
+        ..shows['GET medications'] = 'two.list'
+        ..next.addAll(['early', 'two.late']);
+      await openMeds(tester, meds);
+      final hold = meds.holdsChanges = Completer<void>();
+      await tester.tap(called('Mark taken: $evening'));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(called('Mark taken: $late'));
+      hold.complete();
+      await tester.pumpAndSettle();
+      return meds;
+    }
+
+    testWidgets('they are asked about one after the other, and a double tap on yes answers only the one that shows', (
+      tester,
+    ) async {
+      final meds = await tickBoth(tester);
+      expect([find.byType(Question).evaluate().length, find.text(asksSaid).evaluate().length], [1, 1]);
+      await tester.later();
+      meds.next.addAll(['two.taken', 'two.taken']);
+      final at = tester.getCenter(find.text(yes));
+      await tester.tapAt(at);
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.tapAt(at);
+      await tester.pumpAndSettle();
+      expect([find.byType(Question).evaluate().length, find.text(asksLate).evaluate().length], [1, 1]);
+      expect(meds.changes.where((it) => (it.body as Map)['early'] == true), hasLength(1));
+      await tester.later();
+      await tester.tapOn(find.text(yes));
+      final sure = [
+        for (final it in meds.changes)
+          if ((it.body as Map)['early'] == true) (it.body as Map)['dose'],
+      ];
+      expect([sure.length, '${sure.last}'.endsWith('.late')], [2, true]);
+    });
+
+    final meanwhile = <String, Map<String, Object?> Function(Map<String, Object?>)>{
+      'its dose was logged': (all) => {
+        ...all,
+        'today': [
+          for (final (index, row) in (all['today']! as List).indexed)
+            index == 3
+                ? {
+                    ...row as Map,
+                    'state': 'taken',
+                    'said': 'Taken',
+                    'logged_id': 77,
+                    'seen': [77],
+                  }
+                : row,
+        ],
+      },
+      'another day came': (all) => {
+        ...all,
+        'day': '2026-12-12',
+        'today': [
+          for (final row in (all['today']! as List).cast<Map<dynamic, dynamic>>())
+            {...row, 'id': (row['id'] as String).replaceFirst('2026-12-11', '2026-12-12')},
+        ],
+      },
+    };
+    for (final MapEntry(key: what, value: change) in meanwhile.entries) {
+      testWidgets("the second isn't asked where $what meanwhile", (tester) async {
+        final meds = await tickBoth(tester);
+        recorded['two.now'] = {...recorded['two.list']!, 'answer': change(answered('two.list'))};
+        meds.shows['GET medications'] = 'two.now';
+        await appIs(AppLifecycleState.paused);
+        await appIs(AppLifecycleState.resumed);
+        await tester.pumpAndSettle();
+        await tester.tapOn(find.text('No'));
+        expect([find.byType(Question).evaluate(), find.text(asksLate).evaluate()], [isEmpty, isEmpty]);
+        expect(find.textContaining('Nothing was logged.'), findsWidgets);
+        expect(meds.changes, hasLength(2));
+      });
+    }
+
+    testWidgets('neither shows over the lock', (tester) async {
+      final meds = await tickBoth(tester);
+      expect(find.text(asksSaid), findsOneWidget);
+      asker.answer = Asked.no;
+      await appIs(AppLifecycleState.paused);
+      world.now += const Duration(hours: 1);
+      await appIs(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text(asksSaid).hitTestable(), findsNothing);
+      expect(find.text(asksLate).hitTestable(), findsNothing);
+      expect(meds.changes, hasLength(2));
+    });
+  });
+
+  for (final text in [1.0, 2.0]) {
+    testWidgets("what's said at a row goes at the tap, and the rows below move up: a second tap logs no other dose, "
+        'text at ${text * 100}%', (tester) async {
+      smallPhone(tester, text: text);
+      tester.view.physicalSize = const Size(360, 4000);
+      const said =
+          'Something went wrong, and nobody can say whether this dose was logged. Look at the list before you try again. ';
+      final rows = answered('ben.list')['today'] as List;
+      recorded['rows.list'] = {
+        ...recorded['ben.list']!,
+        'answer': {
+          ...answered('ben.list'),
+          'today': [
+            ...rows,
+            for (var n = 1; n < 9; n++)
+              {...rows.last as Map, 'id': 'more.$n', 'name': 'Quixotin $n', 'what': 'Quixotin $n'},
+          ],
+        },
+      };
+      recorded['rows.fails'] = {
+        'status': 409,
+        'answer': {'detail': said * 2},
+      };
+      addTearDown(() => recorded.removeWhere((name, _) => name.startsWith('rows.')));
+      final meds = bensMeds()
+        ..shows['GET medications'] = 'rows.list'
+        ..next.addAll(['rows.fails', 'rows.fails', 'rows.fails']);
+      await openMeds(tester, meds);
+      await tester.tapOn(called('Mark taken: $morning'));
+      await tester.later();
+      Map<int, Rect> places() => {for (var n = 1; n < 9; n++) n: tester.getRect(called('Mark taken: Quixotin $n'))};
+      final before = places();
+      final hold = meds.holdsChanges = Completer<void>();
+      await tester.tap(called('Mark taken: $morning'));
+      await tester.pump(const Duration(milliseconds: 300));
+      final now = places();
+      // Where a finger was over one row's box, and is over another's
+      final at = [
+        for (final MapEntry(key: n, value: was) in before.entries)
+          for (final MapEntry(key: m, value: its) in now.entries)
+            if (n != m && was.overlaps(its)) was.intersect(its).center,
+      ];
+      expect(at, isNotEmpty);
+      for (final it in at) {
+        await tester.tapAt(it);
+      }
+      expect(meds.changes, hasLength(2));
+      expect(find.text('Saving…'), findsOneWidget);
+      // A moment later it's meant for what is there
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tapAt(at.first);
+      await tester.pump();
+      expect(find.text('Saving…'), findsNWidgets(2));
+      hold.complete();
+      await tester.pumpAndSettle();
+      await tester.later();
+    });
+  }
 
   testWidgets('the row a reminder led to stays the one it was as it is ticked, and as another one is sought', (
     tester,

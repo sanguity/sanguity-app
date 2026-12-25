@@ -3,8 +3,10 @@
 ///
 ///   - Nothing looks logged before the engine says that it is: until then the row says "Saving…".
 ///   - One tap logs one dose. It has a mark of its own, which goes with it if it has to be sent again, and says which doses the
-///     person was shown. A second tap right after the first is let go of, as is one just as the rows have changed.
+///     person was shown. A second tap right after the first is let go of, as is one just as the rows have changed. One where
+///     another row was just now never gets here (screens/steady.dart).
 ///   - One whose time is some way ahead is asked about first: the engine logs it only once the person says that they took it.
+///     Two such questions come one after the other.
 ///   - They're sent one at a time, so that each tells the engine of the ones before it.
 ///   - What's said at a row goes once the row isn't as it was when that was said, or the row is tapped again. That something
 ///     was done goes with another dose of the medication too; that it wasn't done stays, as it still wasn't, and is a note
@@ -73,9 +75,8 @@ class NotNeeded implements Exception {
 
 class Doses extends ChangeNotifier {
   /// [_told] is where that's said which has no row to be said at.
-  Doses(this._meds, this._told, this._around) : _notes = [..._told.all] {
+  Doses(this._meds, this._told, this._around) {
     _told.addListener(_heard);
-    _told.addListener(_look);
     _around.addListener(_heard);
   }
   final Meds _meds;
@@ -116,8 +117,7 @@ class Doses extends ChangeNotifier {
   final _lost = <String, _Tap>{}; // whose answer never came, by row
   final _logged = <String, Set<int>>{}; // by medication, what was logged from here
   final _held = Held();
-  List<Told> _notes; // that were above the rows, as last looked
-  Future<void> _last = Future.value();
+  Future<void> _last = Future.value(), _questions = Future.value();
   int _heardOf = 0;
 
   /// Another number after any change of the doses or of what they go by, so that an answer from before one isn't shown after
@@ -266,7 +266,6 @@ class Doses extends ChangeNotifier {
         _told
           ..done()
           ..forget(id);
-        _look();
         _take(done.today);
         _say(row, done.said);
       } catch (error) {
@@ -303,14 +302,17 @@ class Doses extends ChangeNotifier {
         if (failure.refused) _lost.remove(row);
         asked = failure.asksEarly ? failure.said : null;
         if (failure.today case final today?) {
+          final list = _list?.today, short = _short?.today;
           _take(today);
-          if (!_disposed) _held.hold(_all); // the rows aren't where they were
+          // The rows say something else than the person saw
+          final isSame = (list?.same(_list!.today) ?? true) && (short?.same(_short!.today) ?? true);
+          if (!_disposed && !isSame) _held.hold(_all);
         }
         if (asked == null) _say(dose, failure.said, failed: true, alone: !failure.isForOthers);
       }
       _onTheirWay--;
       _saving.remove(row);
-      if (asked case final said?) unawaited(_ask(dose, said));
+      if (asked case final said?) _questions = _questions.then((_) => _ask(dose, said));
       if (_disposed) {
         if (_onTheirWay == 0) _told.changed(); // the person's list may be on the screen again, read before this
         return;
@@ -324,9 +326,11 @@ class Doses extends ChangeNotifier {
     });
   }
 
-  /// Whether [dose] was taken now, though it's for later. A yes sends it anew; a no leaves the row as it is.
+  /// Whether [dose] was taken now, though it's for later. A yes sends it anew; a no leaves the row as it is. It can have waited for
+  /// the question before: what's out of date by then isn't asked.
   Future<void> _ask(TodaysDose dose, String said) async {
     if (_disposed || asks == null) return _told.failed(forLaterSaid, dose.med);
+    if (isGone(dose) || _saving.contains(dose.id)) return;
     if (!await asks!(dose, said) || isGone(dose) || _saving.contains(dose.id)) return;
     _send(dose, () => _log(_Tap(dose, 'taken', null, isSure: true)));
   }
@@ -345,22 +349,13 @@ class Doses extends ChangeNotifier {
     _lost.remove(row);
     (_logged[key] ??= {}).add(done.id);
     _told.done();
-    _look();
     _take(done.today);
     if (tap.at != null) _say(tap.dose, done.said); // else the row itself says all of it
-  }
-
-  /// The notes stand above the rows: where one has come or gone, a tap can be meant for the row that was there before.
-  void _look() {
-    if (_disposed || listEquals(_notes, _told.all)) return;
-    _notes = [..._told.all];
-    _held.hold(_all);
   }
 
   void _take(Today today) {
     if (_disposed) return;
     _told.day = today.day;
-    _look();
     _list = _list?.copyWith(today: today);
     _short = _short?.asOf(today);
     _unsay(today);
@@ -403,7 +398,6 @@ class Doses extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _told.removeListener(_heard);
-    _told.removeListener(_look);
     _around.removeListener(_heard);
     _held.dispose();
     super.dispose();

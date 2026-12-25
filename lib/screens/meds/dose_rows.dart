@@ -10,6 +10,7 @@ import '../../meds.dart';
 import '../../when.dart';
 import '../choose.dart';
 import '../page.dart';
+import '../steady.dart';
 import '../whole.dart';
 
 /// Today's doses: those with a time, each with a box to tick, and then the medications without one.
@@ -25,29 +26,32 @@ class TodayCard extends StatelessWidget {
   final (String, GlobalKey)? sought;
 
   @override
-  Widget build(BuildContext context) => Group(
-    padding: const EdgeInsets.fromLTRB(6, Look.edge, 4, 8),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Padding(padding: EdgeInsets.fromLTRB(10, 0, 12, 4), child: Heading('Today', small: true)),
-        for (final (index, row) in today.timed.indexed) ...[
-          if (index > 0) const _Line(),
-          // Not around the row: it would be made anew as another one is sought
-          if (sought case (final id, final key) when id == row.id) SizedBox.shrink(key: key),
-          _TimedRow(doses, row, key: ValueKey(row.id)),
+  Widget build(BuildContext context) => Placed(
+    Placed.list,
+    child: Group(
+      padding: const EdgeInsets.fromLTRB(6, Look.edge, 4, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Padding(padding: EdgeInsets.fromLTRB(10, 0, 12, 4), child: Heading('Today', small: true)),
+          for (final (index, row) in today.timed.indexed) ...[
+            if (index > 0) const _Line(),
+            // Not around the row: it would be made anew as another one is sought
+            if (sought case (final id, final key) when id == row.id) SizedBox.shrink(key: key),
+            _TimedRow(doses, row, key: ValueKey(row.id)),
+          ],
+          for (final (index, row) in today.untimed.indexed) ...[
+            if (index > 0 || today.timed.isNotEmpty) const _Line(),
+            _UntimedRow(doses, row, key: ValueKey(row.id)),
+          ],
+          if (today.weekSaid case final said?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
+              child: Whole(said, style: Theme.of(context).textTheme.bodySmall),
+            ),
+          ...after,
         ],
-        for (final (index, row) in today.untimed.indexed) ...[
-          if (index > 0 || today.timed.isNotEmpty) const _Line(),
-          _UntimedRow(doses, row, key: ValueKey(row.id)),
-        ],
-        if (today.weekSaid case final said?)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
-            child: Whole(said, style: Theme.of(context).textTheme.bodySmall),
-          ),
-        ...after,
-      ],
+      ),
     ),
   );
 }
@@ -72,22 +76,25 @@ class _TimedRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _Box(
-            state: row.state,
-            saves: saves,
-            // What a tap does comes first; the row's words follow in the text beside it
-            label: !logged
-                ? 'Mark taken: ${row.what}'
-                : id != null
-                ? 'Undo: ${row.what}'
-                : row.what,
-            onTap: saves
-                ? null
-                : !logged
-                ? () => doses.log(row, 'taken')
-                : id != null
-                ? () => doses.undo(row, id)
-                : null,
+          Placed(
+            row.id,
+            child: _Box(
+              state: row.state,
+              saves: saves,
+              // What a tap does comes first; the row's words follow in the text beside it
+              label: !logged
+                  ? 'Mark taken: ${row.what}'
+                  : id != null
+                  ? 'Undo: ${row.what}'
+                  : row.what,
+              onTap: saves
+                  ? null
+                  : !logged
+                  ? () => doses.log(row, 'taken')
+                  : id != null
+                  ? () => doses.undo(row, id)
+                  : null,
+            ),
           ),
           const SizedBox(width: 4),
           Expanded(
@@ -137,9 +144,12 @@ class _UntimedRow extends StatelessWidget {
                     children: [
                       Whole(it.said, style: Theme.of(context).textTheme.bodySmall),
                       if (it.id case final id?)
-                        TextButton(
-                          onPressed: saves ? null : () => doses.undo(row, id),
-                          child: Text('Undo', semanticsLabel: 'Undo: ${row.name}, ${it.said}'),
+                        Placed(
+                          (row.id, id),
+                          child: TextButton(
+                            onPressed: saves ? null : () => doses.undo(row, id),
+                            child: Text('Undo', semanticsLabel: 'Undo: ${row.name}, ${it.said}'),
+                          ),
                         ),
                     ],
                   ),
@@ -148,9 +158,12 @@ class _UntimedRow extends StatelessWidget {
                 if (row.doSaid case final does?)
                   Padding(
                     padding: const EdgeInsets.only(top: 6),
-                    child: OutlinedButton(
-                      onPressed: saves ? null : () => doses.log(row, 'taken'),
-                      child: Text(does, semanticsLabel: '$does: $what'),
+                    child: Placed(
+                      row.id,
+                      child: OutlinedButton(
+                        onPressed: saves ? null : () => doses.log(row, 'taken'),
+                        child: Text(does, semanticsLabel: '$does: $what'),
+                      ),
                     ),
                   ),
               ],

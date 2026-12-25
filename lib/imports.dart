@@ -21,11 +21,11 @@ typedef ReviewGroup = ({String name, int n, List<ReviewRow> rows, int more});
 /// [open]: to be looked at first. [read]: noticed while the files were read, in the reader's words; else the app's own.
 typedef ReviewNote = ({bool open, String said, bool read});
 
-/// [own]: the app's words; else a name out of the file or the records, in quotes.
 /// Files that nothing can be read out of, but that can be documents: [n] of them, [pictures] of which can be pages of one,
 /// and what one would be called.
 typedef Keep = ({int n, int pictures, String title});
 
+/// [own]: the app's words; else a name out of the file or the records, in quotes.
 typedef AskOption = ({String value, String said, bool own});
 
 /// What has to be said about a file, or can be.

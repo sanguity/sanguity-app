@@ -134,12 +134,13 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
     kit.intake.changed();
     if (!isHere(this)) return tellLate([savedSaid, ...done.notes].join('\n'));
     // One that's over by today has no schedule to add
-    final today = kit.changes.day.split(' ').first, isOver = (_stop ?? '9999').compareTo(today) <= 0;
-    final said = isOver ? savedSaid : savedMedSaid;
+    final today = kit.changes.day.split(' ').first, ends = (_stop ?? '9999').compareTo(today);
+    final said = ends <= 0 ? savedSaid : savedMedSaid;
     kit.note.clear();
     leave();
     final med = (key: done.page, name: asWritten(form['name']!).trim());
-    own == null ? kit.openMed(who, med, said: said) : saved?.call(med, done.notes, isOver: isOver);
+    // (one that stops today still has today's doses on the list)
+    own == null ? kit.openMed(who, med, said: said) : saved?.call(med, done.notes, isOver: ends < 0);
   });
 
   bool _isShown(String? field) => _keys.containsKey(field) && (field != 'reason' || _hasReason);

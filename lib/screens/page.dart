@@ -7,6 +7,7 @@ import '../engine/answer.dart';
 import '../icon.dart';
 import '../look.dart';
 import '../lucide.dart';
+import 'steady.dart';
 import 'whole.dart';
 
 /// Names what it holds as a page's route is named, so a screen reader says it when it comes. It has to be another part of
@@ -69,11 +70,13 @@ class TabBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Named(
     name,
-    child: PageBody(
-      key: PageStorageKey(name),
-      partsKey: const PageStorageKey('parts'),
-      refresh: refresh,
-      children: children,
+    child: Steady(
+      child: PageBody(
+        key: PageStorageKey(name),
+        partsKey: const PageStorageKey('parts'),
+        refresh: refresh,
+        children: children,
+      ),
     ),
   );
 }
