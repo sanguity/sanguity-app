@@ -44,8 +44,7 @@ void main() {
     await tester.shown(find.text('Hemoglobin').hitTestable());
 
     const what = 'Metformin 500 mg, 1 tablet at 8:00';
-    await tester.tapOnIt(called('Mark taken: $what'));
-    await tester.shown(called('Undo: $what'));
+    await tester.ticks(called('Mark taken: $what'), done: called('Undo: $what'));
     await tester.tapOn('Meds');
     await tester.shown(find.text('Taking now'));
     await tester.shown(called('Undo: $what'));

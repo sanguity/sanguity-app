@@ -1,7 +1,7 @@
 /// On a phone, with the real engine: scripts/test_android.sh and scripts/test_iphone.sh run it on simulated ones, twice.
 ///   - on a phone without the app, a made-up person's backup is brought back (medications_backup.dart, which
 ///     scripts/make_med_answers.py made: one medication, no schedule). A schedule is set, and its dose of today ticked,
-///     undone, and ticked again
+///     undone, and ticked again. Tonight's is ticked hours ahead: it's asked about, and only a yes logs it
 ///   - the app is stopped, and with --dart-define=OPENED_AGAIN=true it has to show what was logged: once
 library;
 
@@ -25,6 +25,7 @@ const med = 'Fictionamide 10 mg';
 /// By what a screen reader calls it. The day's doses are the first with these words.
 Finder called(String label) => find.bySemanticsLabel(RegExp('^$label'));
 final notTaken = called('Mark taken: $med, 1 tablet at 8:00'), taken = called('Undo: $med, 1 tablet at 8:00');
+final notYet = called('Mark taken: $med, 1 tablet at 11:00'), early = called('Undo: $med, 1 tablet at 11:00');
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -56,6 +57,15 @@ void main() {
     await tester.shown(find.text('Time 1'));
     await tester.typeIn(find.byType(TextField).at(0), '1');
     await tester.typeIn(find.byType(TextField).at(1), 'tablet');
+    await tester.tapOn('Add another time');
+    await tester.tapOnIt(find.byTooltip('Switch to text input mode'));
+    final fields = find.descendant(of: find.byType(Dialog), matching: find.byType(TextField));
+    await tester.typeIn(fields.at(0), '11');
+    await tester.typeIn(fields.at(1), '00');
+    await tester.tapOnIt(find.descendant(of: find.byType(Dialog), matching: find.text('PM')));
+    await tester.tapOnIt(find.descendant(of: find.byType(Dialog), matching: find.text('OK')));
+    await tester.shown(find.text('Time 2'));
+    await tester.typeIn(find.byType(TextField).at(2), '1'); // its unit is the first one's
     await tester.tapOn('Save');
     await tester.shown(find.text('Schedule saved.'));
     if (asks) {
@@ -72,14 +82,29 @@ void main() {
     await tester.tapOn('OK');
     await tester.tapOnIt(find.byTooltip('Back'));
 
-    await tester.tapOnIt(notTaken);
-    await tester.shown(taken);
+    await tester.ticks(notTaken, done: taken);
     await tester.pump(justNow * 2); // until then a tap is taken for the first one's second
     await tester.tapOnIt(taken);
     await tester.shown(notTaken);
     await tester.pump(justNow * 2);
-    await tester.tapOnIt(notTaken);
-    await tester.shown(taken);
+    await tester.ticks(notTaken, done: taken);
+    await tester.pump(justNow * 2);
+
+    // From 9 in the evening on, tonight's isn't hours ahead
+    if (DateTime.now().hour < 20) {
+      await tester.tapOnIt(notYet);
+      await tester.shown(find.textContaining('This dose is for 11:00'));
+      await tester.tapOn('No');
+      await tester.pump(justNow * 2);
+      await tester.shown(notYet);
+      expect(early, findsNothing);
+      await tester.tapOnIt(notYet);
+      await tester.tapOn('Yes, I took it');
+      await tester.shown(early);
+      await tester.pump(justNow * 2);
+      await tester.tapOnIt(early);
+      await tester.shown(notYet);
+    }
     semantics.dispose();
   }, skip: openedAgain);
 

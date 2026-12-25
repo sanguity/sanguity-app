@@ -100,6 +100,32 @@ Future<void> _own(WidgetTester tester, {int n = 1, List<String> names = const ['
   await tester.on((recordedTyping['meds.page.$n']!['answer'] as Map)['name'] as String);
 }
 
+/// What the engine says under this [name] of a result read back, with a question or without a day; and with ".save" of saving it.
+void _says(String name, [List<Object?> asks = const []]) {
+  final its = {
+    'problems': [
+      if (asks.isEmpty) {'row': null, 'field': 'day', 'said': 'Choose the day.'},
+    ],
+    'said': [
+      if (asks.isNotEmpty) ...['Nov 18, 2026, 2 days ago', 'Hemoglobin A1c 6.5, no reference range'],
+    ],
+    'flags': [
+      if (asks.isNotEmpty) ...[null, null],
+    ],
+    'asks': asks,
+    'already': null,
+    'button': asks.isEmpty ? null : 'Save 1 result',
+    'can_save': false,
+    'mark': name,
+    'import': null,
+  };
+  recordedTyping[name] = {'status': 200, 'answer': its};
+  recordedTyping['$name.save'] = {
+    'status': 409,
+    'answer': {...its, 'detail': "Look at what's marked first. Nothing was saved."},
+  };
+}
+
 final typingPictures = <String, Future<void> Function(WidgetTester)>{
   'typing-add': (tester) async {
     await openTyping(tester, names: [_long]);
@@ -151,6 +177,40 @@ final typingPictures = <String, Future<void> Function(WidgetTester)>{
     await tester.readBack();
     await tester.on('Save 1 result');
     await _to(tester, find.text('What will be saved'), at: 0);
+  },
+  // A number without its unit; Save leads to the question
+  'typing-labs-no-unit': (tester) async {
+    _says('unasked', [
+      {
+        'id': 'no-unit:1',
+        'said': 'Last time Hemoglobin A1c was in %. Is this one too?',
+        'why': null,
+        'must': true,
+        'many': false,
+        'options': [
+          {'value': 'yes', 'said': 'Yes, in %', 'own': true},
+          {'value': 'no', 'said': 'No unit', 'own': true},
+        ],
+        'picked': null,
+      },
+    ]);
+    await _labs(tester);
+    await tester.chooseDay('Day', 18);
+    typing.next['read'] = List.filled(9, 'unasked', growable: true);
+    await tester.result('Hemoglobin A1c', '6.5');
+    await tester.readBack();
+    typing.next['save'] = ['unasked.save'];
+    await tester.on('Save 1 result');
+  },
+  // No day was chosen: Save leads up to it
+  'typing-labs-no-day': (tester) async {
+    _says('undated');
+    await _labs(tester);
+    typing.next['read'] = List.filled(9, 'undated', growable: true);
+    await tester.result('Zinc', '80', unit: 'µg/dL', low: '60', high: '120');
+    await tester.readBack();
+    typing.next['save'] = ['undated.save'];
+    await tester.on('Save');
   },
   'typing-labs-here': (tester) async {
     await _labs(tester);

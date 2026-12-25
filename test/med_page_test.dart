@@ -65,8 +65,54 @@ extension on CommonFinders {
   Finder medRow(String name) => find.descendant(of: find.byType(ListTile), matching: find.text(name));
 }
 
+/// The page of one's own medication that stops, as [saysAll] of its schedule, with nothing of a pharmacy.
+FakeMeds stopping() {
+  Map<String, Object?> said(Object? line) => {...line! as Map<String, Object?>, 'said': saysAll};
+  final page = answered('plan.page'), lines = answered('plan.lines');
+  recorded['made.page'] = {
+    ...recorded['plan.page']!,
+    'answer': {
+      ...page,
+      'supply': null,
+      'schedule': [...(page['schedule']! as List).map(said)],
+    },
+  };
+  recorded['made.lines'] = {
+    ...recorded['plan.lines']!,
+    'answer': {
+      ...lines,
+      'lines': [...(lines['lines']! as List).map(said)],
+    },
+  };
+  return FakeMeds({'GET medications': 'plan.list'})..has(page: 'made.page', lines: 'made.lines');
+}
+
+const saysAll =
+    '1 tablet at 8:00 AM, and 8:00 PM without an amount, every day, from Dec 11, 2026 until Dec 20, 2026, when the '
+    'medicine stops';
+
 void main() {
+  tearDownAll(() => recorded.removeWhere((name, _) => name.startsWith('made.')));
+
   group('its page', () {
+    testWidgets('a time without an amount and the day the medicine stops are said; without a supply it says none', (
+      tester,
+    ) async {
+      await openPage(tester, stopping(), 'Metformin 500 mg');
+      expect(find.text(saysAll), findsOneWidget);
+      expect([find.text('Supply').evaluate(), find.textContaining('pharmacy fill').evaluate().length], [isEmpty, 1]);
+      expect(find.textContaining('no end date'), findsNothing);
+    });
+
+    everyoneCanUse(
+      'a schedule with all of that',
+      last: 'Remove',
+      show: (tester) async {
+        await openPage(tester, stopping(), 'Metformin 500 mg');
+        expect(find.text(saysAll), findsOneWidget);
+      },
+    );
+
     testWidgets("the engine's words of all there is about it", (tester) async {
       final meds = bensMeds();
       await openPage(tester, meds, 'Metformin 500 mg');

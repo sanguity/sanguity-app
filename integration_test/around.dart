@@ -236,6 +236,18 @@ extension OnThePhone on WidgetTester {
     fail('What was typed never landed in the field');
   }
 
+  /// Ticks a dose, by the button that does it, until [done] is there. Whether it's more than two hours ahead depends on when this
+  /// runs; it's asked about then, and was taken.
+  Future<void> ticks(Finder it, {required Finder done}) async {
+    await tapOnIt(it);
+    final yes = find.text('Yes, I took it'), waited = Stopwatch()..start();
+    while (done.evaluate().isEmpty && yes.evaluate().isEmpty && waited.elapsed.inSeconds < 60) {
+      await pump(const Duration(milliseconds: 100));
+    }
+    if (yes.evaluate().isNotEmpty) await tapOnIt(yes);
+    await shown(done);
+  }
+
   /// The script that runs the test takes a picture of the screen now, as it reads this. Never of a real person's records.
   Future<void> picture(String name) async {
     debugPrint('Picture: $name');
