@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:path_provider/path_provider.dart';
 import 'package:serious_python/bridge.dart';
@@ -15,6 +16,7 @@ import 'intake.dart';
 import 'last_profile.dart';
 import 'lock/lock.dart';
 import 'lock/lock_screen.dart';
+import 'log.dart';
 import 'look.dart';
 import 'more.dart';
 import 'opening.dart';
@@ -53,6 +55,7 @@ import 'told.dart';
 import 'typing.dart' show TypingNote;
 
 void main() async {
+  if (kReleaseMode) logAllThatBreaks(); // else Flutter's own words help who builds it
   WidgetsFlutterBinding.ensureInitialized();
   const phone = RealPhone();
   final folder = await _path(getApplicationSupportDirectory), cache = await _path(getTemporaryDirectory);

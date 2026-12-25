@@ -11,6 +11,16 @@ void logBroke(String what, Object error, StackTrace stack) =>
 /// As [logBroke], where nothing was thrown: from where it was called.
 void logHere(String what) => debugPrint('sanguity: $what${_through(StackTrace.current)}');
 
+/// From here on what nobody caught, in Flutter's drawing or anywhere else, is logged as [logBroke] does. Without this all of the
+/// error's words are.
+void logAllThatBreaks() {
+  FlutterError.onError = (broken) => logBroke('a screen broke', broken.exception, broken.stack ?? StackTrace.empty);
+  PlatformDispatcher.instance.onError = (error, stack) {
+    logBroke('something broke', error, stack);
+    return true;
+  };
+}
+
 /// The innermost first. Only a package's lines: a test's own, for one, come with the path of its file.
 String _through(StackTrace stack) {
   final lines = RegExp(r'\((package:[\w./]+:\d+)(?::\d+)?\)')
