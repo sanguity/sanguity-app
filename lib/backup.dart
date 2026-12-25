@@ -175,20 +175,19 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
     await _makeFile();
   });
 
-  /// The switch turned on: nothing is set until it's typed.
-  void addPassword() => _setPassword(another: false);
+  /// The switch turned on: nothing is set until it's typed. As for turning it off, the phone is asked first: it may be in
+  /// someone else's hands. A no changes nothing.
+  Future<void> addPassword() => _alone(() async {
+    if (await _lock.askAgainAndReturn() && !_disposed) _step = SetsPassword(another: false);
+  });
 
-  /// "Change it", from the password shown.
+  /// "Change it", from the password shown: the phone was asked for that.
   void changePassword() {
-    if (_step is ShowsPassword) _setPassword(another: true);
-  }
-
-  void _setPassword({required bool another}) {
-    if (_busy) return;
+    if (_busy || _step is! ShowsPassword) return;
     _said = null;
     _justSaved = null;
     _openingIsNews = false;
-    _show(SetsPassword(another: another));
+    _show(SetsPassword(another: true));
   }
 
   /// "Save", with what was typed in the two fields. [taken] is called once the engine has it, before the page goes.
@@ -207,7 +206,10 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
   static String _trimmed(String typed) => typed.replaceAll(RegExp('^ +| +\$'), '');
 
   /// "Turn it off".
-  Future<void> dropPassword() => _alone(() => _changePassword(() => _engine.delete(_passwordPath)));
+  Future<void> dropPassword() => _alone(() async {
+    if (!await _lock.askAgainAndReturn() || _disposed) return;
+    await _changePassword(() => _engine.delete(_passwordPath));
+  });
 
   /// The engine makes the change first and its answer after, so an error may follow a change that was made. Only a 400 says
   /// that there was none; after any other the status is asked for, and isn't known if that fails too.

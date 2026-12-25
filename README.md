@@ -103,8 +103,9 @@ So three things guard the records:
   Android deletes it with the app. An iPhone keeps it when the app is removed, though not the records.
 - **A backup** is one file with the records and their key. On its own it's all that's needed to bring them back, on Android
   or an iPhone, so whoever has the file can read them: it belongs where only its owner can get to it. With a password, which
-  is off by default, it opens only with that. The app keeps the password and shows it after the phone's lock; nobody can
-  reset it. Without the file nothing brings the records back from a lost phone.
+  is off by default, it opens only with that. The app keeps the password. It asks for the phone's lock before it shows it,
+  and before one is added, changed or turned off; nobody can reset it. Without the file nothing brings the records back
+  from a lost phone.
 
 Android 9 and up, iOS 15 and up. The Android app people install has no internet permission, only the two for the phone's
 lock, one to show reminders, which Android 13 and up asks about once the first is turned on, one to hear of a restart and

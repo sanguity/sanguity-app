@@ -86,6 +86,6 @@ void main() {
     await makes(lockedFile, says: onlyWithSaid);
     await tester.tapOn('Show my password');
     await tester.shown(find.text(password));
-    expect(asker.asked, 1);
+    expect(asker.asked, 2); // to add one, and to show it
   });
 }

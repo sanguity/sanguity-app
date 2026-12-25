@@ -550,6 +550,101 @@ void main() {
     });
   });
 
+  group("the password's changes ask the phone's lock first", () {
+    Future<void> sureToTurnOff(WidgetTester tester) async {
+      await tapSwitch(tester);
+      await tester.pump(const Duration(seconds: 1)); // until then a tap could be the switch's, once more
+      await tester.tap(find.text('Turn it off'));
+      await tester.pumpAndSettle();
+    }
+
+    for (final (what, no) in [('refused', Asked.no), ('tried too often', Asked.tooMany), ('broken off', null)]) {
+      testWidgets('adding one, $what: Home, and the switch is off still; yes: its page, and Save asks no more', (
+        tester,
+      ) async {
+        await open(tester);
+        asker.answer = no;
+        await tapSwitch(tester);
+        expect([asker.asked, has(about), switchIsOn(tester), has(anyone)], [1, false, false, true]);
+        expect(
+          [has(brokeSaid), world.backupAsked],
+          [
+            false,
+            ['GET '],
+          ],
+        );
+        asker.answer = Asked.yes;
+        await tapSwitch(tester);
+        await type(tester, right);
+        await tap(tester, 'Save');
+        expect([asker.asked, world.password, switchIsOn(tester)], [2, right, true]);
+      });
+
+      testWidgets('turning it off, $what: it is on still, and new backups open only with it', (tester) async {
+        world.password = right;
+        await open(tester);
+        asker.answer = no;
+        await sureToTurnOff(tester);
+        expect([asker.asked, switchIsOn(tester), has(onlyWith), has(show)], [1, true, true, true]);
+        expect(
+          [world.password, world.backupAsked, isOn(tester, make)],
+          [
+            right,
+            ['GET '],
+            true,
+          ],
+        );
+        asker.answer = Asked.yes;
+        await sureToTurnOff(tester);
+        expect([asker.asked, switchIsOn(tester), world.password], [2, false, null]);
+      });
+    }
+
+    testWidgets('a phone without a lock has nothing to ask with: each is done', (tester) async {
+      asker.hasLock = false;
+      await open(tester);
+      await tapSwitch(tester);
+      await type(tester, right);
+      await tap(tester, 'Save');
+      expect(world.password, right);
+      await sureToTurnOff(tester);
+      expect([world.password, switchIsOn(tester)], [null, false]);
+    });
+
+    testWidgets('while the phone asks nothing else goes on, and nothing is done yet', (tester) async {
+      world.password = right;
+      await open(tester);
+      final up = asker.up = Completer();
+      await sureToTurnOff(tester);
+      expect([asker.asked, isOn(tester, show), isOn(tester, make), world.password], [1, false, false, right]);
+      expect(tester.widget<Switch>(find.byType(Switch)).onChanged, isNull);
+      up.complete(Asked.yes);
+      await tester.pumpAndSettle();
+      expect([world.password, isOn(tester, make)], [null, true]);
+    });
+
+    testWidgets("the phone's prompt is a screen of its own, and too long ago as the app is back: nothing is done", (
+      tester,
+    ) async {
+      world.password = right;
+      await open(tester);
+      final up = asker.up = Completer();
+      await sureToTurnOff(tester);
+      await leave(tester);
+      up.complete(Asked.yes);
+      await tester.pumpAndSettle();
+      expect(world.password, right);
+      asker
+        ..up = null
+        ..answer = Asked.no;
+      await comeBack(tester, after: const Duration(hours: 1));
+      expect([lock.state, world.password], [LockState.locked, right]);
+      asker.answer = Asked.yes;
+      await tap(tester, 'Unlock');
+      expect([switchIsOn(tester), world.password], [true, right]);
+    });
+  });
+
   group('showing the password', () {
     setUp(() => world.password = right);
     void expectPassword() => expect(find.text(right), findsOneWidget);
