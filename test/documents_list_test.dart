@@ -83,6 +83,12 @@ void main() {
     await openDocuments(tester, ['none']);
     expect(there('No documents yet. Letters, scans and reports that come with your records show here.'), isTrue);
     expect([find.byType(TextField), find.byType(ChoiceChip), find.text('Show all')], everyElement(findsNothing));
+    await tester.tap(find.text('Add records'));
+    await tester.pumpAndSettle();
+    expect(there("Add to Ben's records"), isTrue);
+    await tester.tap(find.text('Type it in'));
+    await tester.pumpAndSettle();
+    expect(there('A medication'), isTrue);
   });
 
   testWidgets('a list that went wrong is tried again', (tester) async {

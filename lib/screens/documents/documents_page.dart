@@ -26,11 +26,15 @@ class DocumentsPage extends StatefulWidget {
     required this.documents,
     required this.lock,
     required this.changes,
+    this.add,
   });
   final Profile profile;
   final Documents documents;
   final Lock lock;
   final Changes changes;
+
+  /// Asks what to add, where there's nothing yet; null: there's no way to.
+  final VoidCallback? add;
 
   @override
   State<DocumentsPage> createState() => _DocumentsPageState();
@@ -132,6 +136,8 @@ class _DocumentsPageState extends State<DocumentsPage> {
               ...switch ((now, _list.broken)) {
                 (final now?, _) => [
                   if (now.noneSaid case final said?) _one(Said(said)),
+                  if (widget.add case final add? when hasNone)
+                    _one(FilledButton(onPressed: add, child: const Text('Add records'))),
                   if (now.rows.isEmpty && !isWhole)
                     _one(OutlinedButton(onPressed: _look, child: const Text('Show all'))),
                   if (now.rows.isNotEmpty)

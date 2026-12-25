@@ -301,8 +301,8 @@ class AddingAroundState extends State<AddingAround> {
     _ => null,
   };
 
-  /// "+"
-  Future<void> add() async {
+  /// "+". [fromPage]: asked for on a page over the tabs.
+  Future<void> add({bool fromPage = false}) async {
     final profile = _shown;
     final what = await showModalBottomSheet<AddWay>(
       context: context,
@@ -314,7 +314,7 @@ class AddingAroundState extends State<AddingAround> {
     if (!mounted) return;
     switch (what) {
       case AddWay.file:
-        pick(profile);
+        pick(profile, fromPage: fromPage);
       case AddWay.scan:
         _scan(profile);
       case AddWay.type:
