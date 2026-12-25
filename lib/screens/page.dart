@@ -85,8 +85,8 @@ class Heading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final styles = Theme.of(context).textTheme;
-    return Semantics(header: true, child: Whole(text, style: small ? styles.titleMedium : styles.headlineSmall));
+    final style = small ? Theme.of(context).textTheme.titleMedium : Look.headlineOf(context, text);
+    return Semantics(header: true, child: Whole(text, style: style));
   }
 }
 

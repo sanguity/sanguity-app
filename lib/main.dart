@@ -20,6 +20,7 @@ import 'log.dart';
 import 'look.dart';
 import 'more.dart';
 import 'opening.dart';
+import 'person_colours.dart';
 import 'phone/page_camera.dart';
 import 'phone/phone.dart';
 import 'reminders.dart';
@@ -157,6 +158,7 @@ class _SanguityAppState extends State<SanguityApp> {
   );
   late final _adding = Adding(widget.phone, widget.lock, _opening, folder: widget.folder, most: widget.mostToAdd);
   late final _last = LastProfile(File('${widget.folder}/profile.json'));
+  late final _colours = PersonColours(File('${widget.folder}/colours.json'));
   late final Reminders _reminders;
   late final Changes _changes;
   late final Intake _intake;
@@ -304,7 +306,10 @@ class _SanguityAppState extends State<SanguityApp> {
   void _closePages() {
     final before = _people, wereOpen = _areOpen, stage = _opening.stage;
     _areOpen = stage is Home;
-    if (stage is Home) _people = stage.profiles;
+    if (stage is Home) {
+      _people = stage.profiles;
+      _colours.keep([for (final profile in _people) profile.id]);
+    }
     if (stage is Welcome) _people = const [];
     if (before.isEmpty) return;
     final there = {for (final profile in _people) profile.person}, shown = Frame.whose(before, _last);
@@ -370,6 +375,7 @@ class _SanguityAppState extends State<SanguityApp> {
     _changes.dispose();
     _place.dispose();
     _last.dispose();
+    _colours.dispose();
     super.dispose();
   }
 
@@ -386,7 +392,10 @@ class _SanguityAppState extends State<SanguityApp> {
         child: WaysOn(
           save: _saveWhatCan,
           bringBack: () => unawaited(_replace()),
-          child: SwipeAsks(pages: _pages, child: child!),
+          child: PersonColoursScope(
+            _colours,
+            child: SwipeAsks(pages: _pages, child: child!),
+          ),
         ),
       ),
     ),

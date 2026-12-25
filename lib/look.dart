@@ -37,6 +37,7 @@ class Look {
     required this.document,
     required this.imaging,
     required this.brand,
+    required this.people,
     required this.scrim,
   });
 
@@ -64,6 +65,9 @@ class Look {
   /// The logo's, and what's on it. Not on [selected].
   final Color brand;
   static const onBrand = Color(0xFFFFFFFF);
+
+  /// One for each person on the phone, the logo's first, with [onBrand] on it. None says anything of their records.
+  final List<Color> people;
 
   /// A document's page, light in the dark too, and what's written in its place until it's there.
   static const paper = Color(0xFFFFFFFF), onPaper = Color(0xFF423C3E);
@@ -97,6 +101,14 @@ class Look {
     document: Color(0xFF68686F),
     imaging: Color(0xFFEB6834),
     brand: Color(0xFF8A2438),
+    people: [
+      Color(0xFF8A2438),
+      Color(0xFF1F5FA8),
+      Color(0xFF1E6B34),
+      Color(0xFF5B47B8),
+      Color(0xFF9A4A0B),
+      Color(0xFF0F6B73),
+    ],
     scrim: Color(0x73000000),
   );
 
@@ -126,6 +138,14 @@ class Look {
     document: Color(0xFF8B8B93),
     imaging: Color(0xFFD95926),
     brand: Color(0xFFB4485E),
+    people: [
+      Color(0xFFB4485E),
+      Color(0xFF3B74BF),
+      Color(0xFF2E7D46),
+      Color(0xFF7664CC),
+      Color(0xFFB0601F),
+      Color(0xFF1F7F89),
+    ],
     scrim: Color(0x99000000),
   );
 
@@ -152,6 +172,36 @@ class Look {
     final text = style ?? Theme.of(context).textTheme.bodyMedium!;
     return MediaQuery.textScalerOf(context).scale(text.fontSize!) * text.height!;
   }
+
+  /// Whether [said] has room on one line, on a page that has [edges] beside it: two at the least, four within a card.
+  static bool fits(BuildContext context, String said, TextStyle style, {required int edges}) =>
+      _more(context, said, style, edges) <= 1;
+
+  /// How many times as wide as that room it is; 0 where it's shorter by far.
+  static double _more(BuildContext context, String said, TextStyle style, int edges) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final room = math.min(MediaQuery.sizeOf(context).width, widest) - edges * edge;
+    if (said.length * scaler.scale(style.fontSize!) < room) return 0; // no letter is wider than it's high
+    final line = TextPainter(
+      text: TextSpan(text: said, style: style),
+      textDirection: Directionality.of(context),
+      textScaler: scaler,
+    )..layout();
+    final its = line.width;
+    line.dispose();
+    return its / room;
+  }
+
+  /// A page's heading: smaller where a word of [said] is wider than the page, and would be torn, as "medications" is with large
+  /// letters on a narrow phone. It's never smaller than the headings below it.
+  static TextStyle headlineOf(BuildContext context, String said) {
+    final styles = Theme.of(context).textTheme, style = styles.headlineSmall!;
+    final most = [for (final word in said.split(_space)) _more(context, word, style, 2)].reduce(math.max);
+    final less = (style.fontSize! / math.max(1, most)).floorToDouble();
+    return most <= 1 ? style : style.copyWith(fontSize: math.max(styles.titleMedium!.fontSize!, less));
+  }
+
+  static final _space = RegExp(r'\s+');
 
   /// For the phone's own bars, which lie over the app's page: their icons in the other tone.
   SystemUiOverlayStyle get bars {
