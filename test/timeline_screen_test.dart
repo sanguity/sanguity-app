@@ -376,6 +376,37 @@ void main() {
       expect([there("Ada's own visit"), there('After-visit letter')], [true, false]);
     });
 
+    testWidgets('what was searched for goes with the lock; a short way away it stays', (tester) async {
+      final records = clinic();
+      await openTimeline(tester, records);
+      await tester.search('iron');
+      await tester.awayFor(const Duration(seconds: 5));
+      expect([there('iron'), there('Iron 65 mg')], [true, true]);
+      asker.answer = Asked.no;
+      await tester.awayFor(const Duration(hours: 1));
+      expect(lock.state, LockState.locked);
+      expect(find.text('iron', skipOffstage: false), findsNothing);
+      final before = records.asked.length;
+      asker.answer = Asked.yes;
+      await tester.tap(find.text('Unlock'));
+      await tester.pumpAndSettle();
+      expect([lock.state, find.byType(TextField).evaluate(), there('1 lab result')], [LockState.open, isEmpty, true]);
+      expect(records.asked.skip(before).map((ask) => ask.$1), isNot(contains('GET timeline?q=iron')));
+    });
+
+    testWidgets('locked before the search was sent: it never is', (tester) async {
+      final records = clinic();
+      await openTimeline(tester, records);
+      await tester.search('iron', waits: false);
+      asker.answer = Asked.no;
+      await tester.awayFor(const Duration(hours: 1));
+      asker.answer = Asked.yes;
+      await tester.tap(find.text('Unlock'));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(records.times('GET timeline?q=iron'), 0);
+    });
+
     testWidgets('a search ends with a switch', (tester) async {
       final records = clinic()..shows['2 timeline'] = 'ada.list';
       await openTimeline(tester, records, names: ['Ben', 'Ada']);

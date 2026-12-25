@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide LockState;
 
 import '../../changes.dart';
 import '../../icon.dart';
@@ -67,6 +67,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
     _found = ShownList(widget.lock, _around.records);
     widget.changes.addListener(_again);
     widget.place.addListener(_moved);
+    widget.lock.addListener(_locks);
     unawaited(_all.again());
   }
 
@@ -74,6 +75,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
   void dispose() {
     widget.changes.removeListener(_again);
     widget.place.removeListener(_moved);
+    widget.lock.removeListener(_locks);
     _soon?.cancel();
     _all.dispose();
     _found.dispose();
@@ -85,6 +87,11 @@ class _TimelineScreenState extends State<TimelineScreen> {
   void _again() {
     unawaited(_all.again());
     if (_found.words.isNotEmpty) unawaited(_found.again());
+  }
+
+  /// What was searched for isn't there for whoever unlocks it next.
+  void _locks() {
+    if (widget.lock.state == LockState.locked && _searches) widget.place.endSearch();
   }
 
   void _moved() {
