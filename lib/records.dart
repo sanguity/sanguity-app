@@ -39,14 +39,33 @@ class Month {
   final List<RecordRow> rows;
 }
 
+/// A test that a search found: what opens its page, and its latest value.
+typedef FoundTest = ({String key, String name, String? under});
+
+/// The import a list is of.
+typedef AddedAs = ({String title, When? day, String? said});
+
 /// The list as far as it was asked for.
 class Listed {
   Listed(Json it)
     : months = readAll(it['groups'], Month.new),
       next = it['next'] as String?,
       kinds = readAll((it['counts'] as Map)['kinds'], (one) => (kind: _kind(one), label: one['label'] as String)),
-      hasLater = (it['counts'] as Map)['later'] as int != 0;
-  Listed._(this.months, this.next, this.kinds, this.hasLater);
+      hasLater = (it['counts'] as Map)['later'] as int != 0,
+      tests = it['tests'] == null
+          ? const []
+          : readAll(
+              it['tests'],
+              (one) => (key: one['key'] as String, name: one['name'] as String, under: wordsOrNone(one['under'])),
+            ),
+      none = wordsOrNone(it['none']),
+      added = it['added'] == null
+          ? null
+          : readAnswer(
+              it['added'],
+              (one) => (title: one['title'] as String, day: When.of(one['day']), said: wordsOrNone(one['said'])),
+            );
+  Listed._(this.months, this.next, this.kinds, this.hasLater, {required this.tests, this.none, this.added});
   final List<Month> months;
 
   /// Where the engine goes on; null: that was all.
@@ -57,6 +76,14 @@ class Listed {
 
   /// Whether there are records this version has no screen for.
   final bool hasLater;
+
+  /// Of a search: the tests with these words, which stand over the records; and where nothing is found, that and where it
+  /// looked. Only the first page has them.
+  final List<FoundTest> tests;
+  final String? none;
+
+  /// Whose records and documents these are, where they're one import's.
+  final AddedAs? added;
 
   String labelOf(Kind kind) => kinds.where((it) => it.kind == kind).firstOrNull?.label ?? '';
 
@@ -74,6 +101,9 @@ class Listed {
       more.next,
       more.kinds,
       more.hasLater,
+      tests: tests,
+      none: none,
+      added: more.added,
     );
   }
 }
@@ -182,11 +212,12 @@ class Records {
   final Engine _engine;
   final String _at;
 
-  /// A page of the list: of one kind or of all, with [words] in it or in its documents, [after] the page before.
-  Future<Listed> list({Kind? kind, String words = '', String? after}) async => readAnswer(
+  /// A page of the list: of one kind or of all, with [words] in it or in its documents, [after] the page before, and only what
+  /// the import [added] brought.
+  Future<Listed> list({Kind? kind, String words = '', String? after, int? added}) async => readAnswer(
     await _engine.get(
       '$_at/phone/timeline',
-      query: {'kind': ?kind?.name, if (words.isNotEmpty) 'q': words, 'after': ?after},
+      query: {'kind': ?kind?.name, if (words.isNotEmpty) 'q': words, 'after': ?after, 'added': ?added?.toString()},
     ),
     Listed.new,
   );

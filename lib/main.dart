@@ -385,7 +385,7 @@ class _SanguityAppState extends State<SanguityApp> {
         lock: widget.lock,
         child: WaysOn(
           save: _saveWhatCan,
-          bringBack: () => unawaited(_replace()),
+          bringBack: () => unawaited(_replace(isDamaged: true)),
           child: SwipeAsks(pages: _pages, child: child!),
         ),
       ),
@@ -419,6 +419,7 @@ class _SanguityAppState extends State<SanguityApp> {
       folder: widget.folder,
       cache: widget.cache,
       changed: _intake.brought,
+      bringBack: () => unawaited(_replace()),
       home: (backup) => AddingAround(
         intake: _intake,
         pages: _pages,
@@ -436,10 +437,8 @@ class _SanguityAppState extends State<SanguityApp> {
         ),
         scanning: _scanning,
         startScan: (profile) => _scanning.start(_opening.engine!, profile),
-        openDocument: (profile, id, title) {
-          final its = _around[profile.person], at = its?.currentContext;
-          if (at != null) its!.currentState!.openDocument(at, id: id, title: title);
-        },
+        recordsOf: (profile) => _around[profile.person]?.currentState,
+        bringBack: () => unawaited(_replace()),
         phone: widget.phone,
         camera: widget.camera,
         lock: widget.lock,
@@ -491,7 +490,7 @@ class _SanguityAppState extends State<SanguityApp> {
                   told: _toldOf(profile),
                   reminders: _reminders,
                   kept: kept,
-                  openAdded: () => _place.open(MorePage.added),
+                  openAdded: (news) => RecordsAround.of(context).openAdded(context, import: news.import),
                   add: () => unawaited(AddingAround.of(context).add()),
                 ),
               ),
@@ -588,9 +587,9 @@ class _SanguityAppState extends State<SanguityApp> {
 
   bool _asksToReplace = false;
 
-  /// "Bring back a backup", from damaged records: the page that says that all that's here is replaced, and only after its
+  /// "Bring back a backup": the page that says that all that's here is replaced, and only after its
   /// button and the phone's lock the file. Nothing else in the app replaces records that are there.
-  Future<void> _replace() async {
+  Future<void> _replace({bool isDamaged = false}) async {
     if (_asksToReplace || _backupAsked) return; // a second tap
     _asksToReplace = true;
     try {
@@ -603,6 +602,12 @@ class _SanguityAppState extends State<SanguityApp> {
           builder: (_) => ReplacePage(
             lock: widget.lock,
             people: people,
+            isDamaged:
+                isDamaged ||
+                switch (_opening.stage) {
+                  Home(:final damaged) => damaged != null,
+                  _ => true,
+                },
             save: (context, profile) => _saveWhatCan(context, of: profile),
           ),
         ),

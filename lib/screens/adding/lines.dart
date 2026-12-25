@@ -69,6 +69,7 @@ class _AddingLinesState extends State<AddingLines> {
   static (String, bool, Lucide) _of(OneImport one, String title) => switch (one.step) {
     AddStep.reading => ('Reading $title', false, Lucide.fileText),
     AddStep.review => ('Ready to check: $title', true, Lucide.fileText),
+    AddStep.keep => ('Keep as a document? $title', true, Lucide.fileText),
     AddStep.saving => ('Adding $title', false, Lucide.fileText),
     AddStep.saved => ('Added: $title', true, Lucide.check),
     AddStep.nothing => ('Nothing to add: $title', true, Lucide.info),

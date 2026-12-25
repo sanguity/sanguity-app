@@ -37,6 +37,7 @@ const stoppedSaid = 'You stopped it. Nothing was saved.';
 const cantStopSaid = "It's being saved, so it can't be stopped now.";
 const notStoppedSaid = "That didn't work, so it's still being read. Try again.";
 const notAddedSaid = "That didn't work, and nothing was added. Try again.";
+const notKeptSaid = "That didn't work, and nothing was saved. Try again.";
 const notAnsweredSaid = "That didn't work, so this isn't answered. Try again.";
 const otherPickSaid = "This isn't what was picked before. Check it.";
 const notReadSaid = 'Something went wrong inside the app, so nothing was read and nothing was saved. Try again.';
@@ -56,9 +57,6 @@ const _tries = 3;
 /// So many questions the engine shows at once: of more, one that's answered leaves, and another one comes.
 const _atOnce = 40;
 
-/// What the engine calls the group with lab results.
-const _labs = 'Lab results';
-
 /// As the engine calls files that are added together.
 String titleOf(List<String> names) => names.first + (names.length > 1 ? ' and ${names.length - 1} more' : '');
 
@@ -67,6 +65,9 @@ enum AddStep {
 
   /// Read, and to be checked.
   review,
+
+  /// Nothing can be read out of it, and it can be kept as a document.
+  keep,
   saving,
   saved,
 
@@ -77,8 +78,16 @@ enum AddStep {
 
 /// One lot of files.
 class OneImport extends ChangeNotifier implements Answering {
-  OneImport._(this._in, this._imports, this.profile, this.title, {this._job, this._isRead = false, DateTime? since})
-    : _since = since ?? DateTime.now() {
+  OneImport._(
+    this._in,
+    this._imports,
+    this.profile,
+    this._picked, {
+    this._several = false,
+    this._job,
+    this._isRead = false,
+    DateTime? since,
+  }) : _since = since ?? DateTime.now() {
     if (!_isRead) _startSlow(DateTime.now().difference(_since));
   }
 
@@ -97,8 +106,13 @@ class OneImport extends ChangeNotifier implements Answering {
   /// Whose records it's for.
   final Profile profile;
 
-  /// The file's name.
-  final String title;
+  /// The file's name. Once it's known what several of them were, only what was read is named, as the engine has it.
+  String get title => switch (_review) {
+    final it? when _several && it.keep == null && step != AddStep.reading => it.title,
+    _ => _picked,
+  };
+  final String _picked;
+  final bool _several;
   final DateTime _since;
   final _once = Meds.newOnce();
   int? _job;
@@ -109,7 +123,10 @@ class OneImport extends ChangeNotifier implements Answering {
   int _failed = 0; // looks in a row
   String? _sent, _sentSaid; // the mark of what was to be added, and why that didn't work, until it's known what came of it
   String? _ended, _line;
-  bool _isSlow = false, _hasLabs = false, _asksBackup = false;
+  bool _isBackup = false;
+  KeptAs? _kept;
+  String? _keepSaid; // why they weren't kept, until it's known whether they were
+  bool _isSlow = false, _asksBackup = false;
   bool _stopping = false, _wasStopped = false, _discarding = false;
   bool _sending = false; // to be added
   bool _unsure = false; // whether it was added
@@ -136,6 +153,12 @@ class OneImport extends ChangeNotifier implements Answering {
   /// Why it ended, where that's not in the [review].
   String? get ended => _ended;
 
+  /// Whether it's no file to add but a backup, which would take the place of all that's here.
+  bool get isBackup => _isBackup;
+
+  /// The documents it became; null: none, or nobody here has heard of them.
+  KeptAs? get kept => _kept;
+
   /// Something to say over it.
   String? get line => _line;
   bool get isSlow => _isSlow;
@@ -144,14 +167,15 @@ class OneImport extends ChangeNotifier implements Answering {
   /// Whether it ended because the person stopped it.
   bool get wasStopped => _wasStopped && step != AddStep.saved;
 
-  /// Whether lab results were among what was added.
-  bool get hasLabs => _hasLabs;
-
   /// Whether the engine asks for a backup, now that these records are here.
   bool get asksBackup => _asksBackup;
 
   AddStep get step {
     if (_ended != null) return AddStep.failed;
+    if (_kept != null) return AddStep.saved;
+    if (_review case Review(keep: _?, canAdd: false, state: != ReviewState.saved && != ReviewState.reading)) {
+      return AddStep.keep;
+    }
     if (_unsure) return AddStep.saving;
     return switch (_review?.state) {
       null => _isRead ? AddStep.review : AddStep.reading,
@@ -175,8 +199,14 @@ class OneImport extends ChangeNotifier implements Answering {
   @override
   bool get canAnswer => _canSend && !_waits;
 
-  bool get _canSend =>
-      step == AddStep.review && _review != null && _broken == null && !_sending && !_discarding && !_stopping && _in._isOpen;
+  bool get _canSend => step == AddStep.review && _review != null && _isFree;
+
+  /// Whether it can be kept or thrown away now.
+  bool get takesKeep => step == AddStep.keep && !_unsure && _isFree;
+  bool get _isFree => _broken == null && !_sending && !_discarding && !_stopping && _in._isOpen;
+
+  /// Whether it's on its way to be a document, or nobody knows yet whether it is one.
+  bool get isKeeping => step == AddStep.keep && _unsure;
 
   @override
   Ask? askOf(String id) => step == AddStep.review ? _review?.asks.where((it) => it.id == id).firstOrNull : null;
@@ -205,6 +235,7 @@ class OneImport extends ChangeNotifier implements Answering {
       if (_stopping && failure.refused) {
         _end(stoppedSaid);
       } else if (failure.refused) {
+        _isBackup = failure.answer['backup'] == true;
         _end(failure.said);
       } else {
         await _find(failure.said == brokeSaid ? notReadSaid : failure.said); // nobody knows whether it has the files
@@ -227,7 +258,7 @@ class OneImport extends ChangeNotifier implements Answering {
   /// Asks how far it is.
   Future<void> again() async {
     final job = _job;
-    if (job == null || _ended != null || _sending || _answering || _disposed || !_in._isOpen) return;
+    if (job == null || _ended != null || _kept != null || _sending || _answering || _disposed || !_in._isOpen) return;
     // (what waited behind the lock goes to a review that's from after it)
     if (!_canSend || _given.isEmpty || _openedAt != _in._opened) {
       if (!await _look(job)) return;
@@ -286,7 +317,6 @@ class OneImport extends ChangeNotifier implements Answering {
     final sent = _sent, sentSaid = _sentSaid;
     if (now.state != ReviewState.saving) _sent = _sentSaid = null;
     if (now.state == ReviewState.review) {
-      _hasLabs = now.groups.any((group) => group.name == _labs);
       if (sent != null) line ??= now.mark == sent ? sentSaid ?? notAddedSaid : isOurs ? null : changedSaid; // it wasn't added
       if (now.mark != before?.mark) {
         final wasRead = !_waits; // else what it said stays
@@ -312,6 +342,10 @@ class OneImport extends ChangeNotifier implements Answering {
     _review = now;
     if (step != AddStep.reading) _slow?.cancel();
     _next?.cancel();
+    if (_keepSaid case final said? when now.state != ReviewState.saving) {
+      _keepSaid = null;
+      if (step == AddStep.keep) _line = said;
+    }
     if (step == AddStep.reading || step == AddStep.saving) {
       _next = Timer(_isSlow ? _later : _soon, () => unawaited(again()));
     }
@@ -390,7 +424,7 @@ class OneImport extends ChangeNotifier implements Answering {
         line = cantStopSaid;
         break;
       }
-      if (step == AddStep.review) {
+      if (step == AddStep.review || step == AddStep.keep) {
         await discard(because: stoppedSaid); // it was just read
         break;
       }
@@ -506,9 +540,35 @@ class OneImport extends ChangeNotifier implements Answering {
     await again(); // was it added?
   }
 
+  /// Keeps the files as documents: called [title], where it's one, of the paper's [day], and with the pictures as pages of
+  /// [one].
+  Future<void> keep({required String? title, required String? day, required bool one}) async {
+    if (!takesKeep) return;
+    _sending = _unsure = true;
+    _line = null;
+    _next?.cancel();
+    _tell();
+    final mine = ++_asked, opened = _in._opened;
+    KeptAs? kept;
+    try {
+      kept = await _imports.keep(_job!, title: title, day: day, one: one);
+    } catch (error) {
+      final failure = Failure(error);
+      _keepSaid = failure.said == brokeSaid ? notKeptSaid : failure.said;
+      if (failure.notDone) _unsure = false;
+    }
+    _sending = false;
+    if (_disposed) return;
+    if (kept == null || !_isStill(mine, opened)) return again(); // is it there still?
+    _unsure = false;
+    _kept = kept;
+    _tell();
+    _in._saved(this);
+  }
+
   /// Throws it away: whether it's gone. [because]: what's then said of it; else it goes without a word.
   Future<bool> discard({String? because}) async {
-    if (_discarding || _job == null || step != AddStep.review) return false;
+    if (_discarding || _sending || _job == null || step != AddStep.review && step != AddStep.keep) return false;
     _discarding = true;
     _tell();
     Failure? failure;
@@ -521,7 +581,7 @@ class OneImport extends ChangeNotifier implements Answering {
     if (_disposed) return false;
     if (failure != null) {
       await again(); // is it there?
-      if (step == AddStep.review && _broken == null) _line = failure.said;
+      if ((step == AddStep.review || step == AddStep.keep) && _broken == null) _line = failure.said;
       _tell();
       return !_disposed && (step == AddStep.nothing || step == AddStep.failed);
     }
@@ -673,7 +733,13 @@ class Intake extends ChangeNotifier {
       if (it is NotCopied) tell(profile, it.said);
       return null;
     }
-    final one = OneImport._(this, Imports(engine, profile.id), profile, titleOf(it.names));
+    final one = OneImport._(
+      this,
+      Imports(engine, profile.id),
+      profile,
+      titleOf(it.names),
+      several: it.names.length > 1,
+    );
     _all.add(one);
     _told(); // with its note, before the engine has it
     unawaited(one._send(it.names));

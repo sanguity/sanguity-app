@@ -165,7 +165,7 @@ void main() {
     cameras.fails = CameraOff();
     await tester.scans();
     world.toAdd = ['MyChart.zip'];
-    await tester.tap(find.text('Add a file'));
+    await tester.tap(find.text('Add a photo or a file'));
     await tester.moves();
     expect(find.text('Reading MyChart.zip'), findsOneWidget);
     expect(find.byType(PagesScreen), findsNothing);

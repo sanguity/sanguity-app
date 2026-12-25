@@ -4,7 +4,7 @@ import 'package:flutter/semantics.dart' show FocusSemanticEvent;
 import 'package:material_ui/material_ui.dart';
 
 import '../../icon.dart';
-import '../../imports.dart' show Review, ReviewState;
+import '../../imports.dart' show KeptAs, Review, ReviewState;
 import '../../intake.dart';
 import '../../look.dart';
 import '../../lucide.dart';
@@ -14,6 +14,8 @@ import '../page.dart';
 import '../question.dart';
 import '../whole.dart';
 import 'adding_around.dart';
+import 'keep_form.dart';
+import 'paper_fields.dart';
 import 'review.dart';
 import 'same_place.dart';
 
@@ -24,15 +26,25 @@ class AddPage extends StatefulWidget {
     this.one, {
     super.key,
     required this.profile,
+    required this.now,
     required this.pickAnother,
-    required this.seeLabs,
+    required this.seeNew,
+    required this.openDocument,
+    required this.bringBack,
     required this.makeBackup,
   });
   final OneImport one;
   final Profile profile;
 
-  /// Each once this page is closed.
-  final VoidCallback pickAnother, seeLabs, makeBackup;
+  /// The phone's clock.
+  final DateTime Function() now;
+
+  /// Each once this page is closed: [bringBack] leads to the page about a backup in the place of what's here.
+  final VoidCallback pickAnother, bringBack, makeBackup;
+
+  /// To what this one brought, by the number it has once it's saved.
+  final void Function(int import) seeNew;
+  final void Function(String id, String title) openDocument;
 
   @override
   State<AddPage> createState() => _AddPageState();
@@ -82,11 +94,26 @@ class _AddPageState extends State<AddPage> {
   }
 
   Future<void> _throwAway() async {
+    final isPaper = _one.step == AddStep.keep, isMore = (_one.review?.keep?.n ?? 1) > 1;
     final sure = await Question.ask(
       context,
-      title: 'Stop adding this?',
-      about: const ['None of it has been added.'],
-      does: 'Stop adding',
+      title: !isPaper
+          ? 'Stop adding this?'
+          : isMore
+          ? "Don't keep them?"
+          : "Don't keep it?",
+      about: [
+        !isPaper
+            ? 'None of it has been added.'
+            : isMore
+            ? "They aren't saved. Your own copies stay where they are."
+            : "It isn't saved. Your own copy stays where it is.",
+      ],
+      does: !isPaper
+          ? 'Stop adding'
+          : isMore
+          ? "Don't keep them"
+          : "Don't keep it",
       loses: true,
     );
     if (sure && await _one.discard() && mounted) _close();
@@ -103,10 +130,37 @@ class _AddPageState extends State<AddPage> {
       return switch (step) {
         AddStep.reading => _reading(),
         AddStep.review || AddStep.saving => _review(step),
+        AddStep.keep => _paper(
+          'keep',
+          'Keep as a document',
+          KeepForm(_one, now: widget.now, throwAway: _throwAwaySoon),
+        ),
+        AddStep.saved when _one.kept != null => _kept(_one.kept!),
         AddStep.saved => _saved(),
         AddStep.nothing || AddStep.failed => _over(step),
       };
     },
+  );
+
+  void _throwAwaySoon() => unawaited(_throwAway());
+
+  Widget _paper(String key, String name, Widget child) =>
+      RecordPage(key: ValueKey(key), profile: widget.profile, title: name, hasNotes: false, child: child);
+
+  /// As a scan's end.
+  Widget _kept(KeptAs it) => _paper(
+    'kept',
+    'Saved',
+    PapersSaved(
+      [for (final doc in it.docs) doc.title],
+      said: it.said,
+      who: widget.profile.name,
+      see: switch (it.docs) {
+        [final doc] => () => _close(() => widget.openDocument(doc.id, doc.title)),
+        _ => null,
+      },
+      done: _close,
+    ),
   );
 
   static const _goOnSaid = 'Pick an answer to go on';
@@ -245,12 +299,15 @@ class _AddPageState extends State<AddPage> {
               ],
             ),
           ),
+        ?FirstNote.of(it),
+        ...FirstNote.others(it),
         Text("In $who's records now. To take them out again: $inMoreSaid."),
-        NotesOf(it),
+        NotesOf(it, hasCards: false),
       ],
       foot: [
-        if (_one.hasLabs) FilledButton(onPressed: () => _close(widget.seeLabs), child: const Text("See what's new")),
-        _one.hasLabs
+        if (it.import case final import?)
+          FilledButton(onPressed: () => _close(() => widget.seeNew(import)), child: const Text("See what's new")),
+        it.import != null
             ? OutlinedButton(onPressed: _close, child: const Text('Done'))
             : FilledButton(onPressed: _close, child: const Text('Done')),
       ],
@@ -263,6 +320,8 @@ class _AddPageState extends State<AddPage> {
     final said = _one.ended ?? it?.said;
     final heading = _one.wasStopped
         ? 'Stopped'
+        : _one.isBackup
+        ? 'Nothing was added'
         : it?.headline ?? (step == AddStep.nothing ? 'Nothing was added' : "This couldn't be added");
     return _page(
       heading,
@@ -270,6 +329,8 @@ class _AddPageState extends State<AddPage> {
         Heading(heading),
         Text(_one.title, style: Theme.of(context).textTheme.bodySmall),
         if (said != null) Whole(said),
+        if (_one.isBackup)
+          const Text("You'll choose the file once more there. If another app sent it, save it on this phone first."),
         if (it != null) ...[
           if (it.already case final already?) Whole(already),
           if (it.left case final left?) Note(left),
@@ -277,7 +338,10 @@ class _AddPageState extends State<AddPage> {
         ],
       ],
       foot: [
-        FilledButton(onPressed: () => _close(widget.pickAnother), child: const Text('Choose another file')),
+        if (_one.isBackup)
+          FilledButton(onPressed: () => _close(widget.bringBack), child: const RoomyWords(bringBackSaid))
+        else
+          FilledButton(onPressed: () => _close(widget.pickAnother), child: const Text('Choose another file')),
         TextButton(
           style: TextButton.styleFrom(minimumSize: const Size(64, 52)),
           onPressed: _close,

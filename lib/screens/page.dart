@@ -238,7 +238,7 @@ class WaysOn extends InheritedWidget {
   bool updateShouldNotify(WaysOn old) => false; // both are the app's, as long as it's there
 }
 
-const saveWhatCanSaid = 'Save what can be read';
+const saveWhatCanSaid = 'Save what can be read', bringBackSaid = 'Bring back a backup';
 
 /// In the place of a person's records that can't be put together any more, on every tab and page.
 class Damaged extends StatelessWidget {
@@ -260,7 +260,7 @@ class Damaged extends StatelessWidget {
         Semantics(liveRegion: true, child: Note(said)),
         if (ways != null) ...[
           if (saves) FilledButton(onPressed: () => ways.save(context), child: const Text(saveWhatCanSaid)),
-          OutlinedButton(onPressed: ways.bringBack, child: const Text('Bring back a backup')),
+          OutlinedButton(onPressed: ways.bringBack, child: const Text(bringBackSaid)),
         ],
       ],
     );

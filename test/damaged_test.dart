@@ -32,7 +32,7 @@ const no = {
 const save = 'Save what can be read', bring = 'Bring back a backup', replace = "Replace what's on this phone";
 
 /// Records that can't be put together any more, whatever is asked of them: every tab and page says so the same way, with the
-/// two ways on. And the way a backup takes the place of what's on the phone, which starts nowhere else.
+/// two ways on. And the way a backup takes the place of what's on the phone.
 void main() {
   setUpAll(
     () => meds.recorded['damaged'] = records.recorded['damaged'] = recordedDocuments['damaged'] =
@@ -367,10 +367,29 @@ void main() {
       expect([there('Ben'), world.replaces], [true, isEmpty]);
     });
 
-    testWidgets("from nowhere else: Backups, a key that's gone or not given, any other failure", (tester) async {
+    testWidgets('from Backups, where nothing is damaged: a backup of what is here first, not what can still be read', (
+      tester,
+    ) async {
       await openMore(tester);
+      picks();
       await tester.on('Backups');
-      expect(there(bring), isFalse);
+      await tester.on(bring);
+      expect([there(save), saidIn('make a backup of it first')], [false, true]);
+      await tester.back();
+      expect([there('Make a backup'), world.replaces, world.pickedTo], [true, isEmpty, null]);
+      await tester.on(bring);
+      await tester.waits();
+      await tester.on(replace);
+      expect(
+        [there('Zoë'), world.replaces],
+        [
+          true,
+          [true],
+        ],
+      );
+    });
+
+    testWidgets("from nowhere else: a key that's gone or not given, any other failure", (tester) async {
       for (final other in <void Function()>[
         () => world.keys = KeyUnreadable(),
         () => world.keys = KeyThere([newKey()]),

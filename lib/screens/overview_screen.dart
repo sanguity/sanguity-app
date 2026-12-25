@@ -66,8 +66,8 @@ class OverviewScreen extends StatefulWidget {
   /// Whether to say that a backup was not put in these records' place.
   final bool kept;
 
-  /// To the files that were added. null: there's no such page, and the card of what's new isn't a button.
-  final VoidCallback? openAdded;
+  /// To what came with an import. null: there's no such page, and the card of what's new isn't a button.
+  final void Function(News news)? openAdded;
 
   /// The way to add records. null: there's none, and no button for it.
   final VoidCallback? add;
@@ -198,7 +198,7 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
   void _openAdded(News news) {
     _seen = news.import;
     _leave();
-    widget.openAdded!();
+    widget.openAdded!(news);
   }
 
   void _open(OutsideRow row) => unawaited(

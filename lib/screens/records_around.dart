@@ -6,6 +6,7 @@ import '../changes.dart';
 import '../corrections.dart';
 import '../documents.dart';
 import '../engine/engine.dart';
+import '../labs.dart' show Labs;
 import '../lock/lock.dart';
 import '../more.dart';
 import '../opening.dart' show Profile;
@@ -15,11 +16,13 @@ import 'adding/adding_around.dart';
 import 'documents/document_page.dart';
 import 'documents/documents_page.dart';
 import 'frame.dart';
+import 'labs/lab_page.dart';
 import 'more/also.dart';
 import 'more/changes_page.dart';
 import 'more/export_page.dart';
 import 'more/profile_page.dart';
 import 'record_notes.dart';
+import 'timeline/added_page.dart';
 import 'timeline/record_page.dart';
 
 /// Around one person's tabs: any of them, and any page over them, opens a record or a document by [of], and what was put right in one is
@@ -112,6 +115,31 @@ class RecordsAroundState extends State<RecordsAround> implements RecordsHere {
         lock: widget.lock,
         changes: widget.changes,
       ),
+    ),
+  );
+
+  /// What one import brought, of what the Timeline has.
+  void openAdded(BuildContext context, {required int import}) => unawaited(
+    RecordPage.push(
+      context,
+      profile: widget.profile,
+      around: this,
+      page: (profile) =>
+          AddedRecordsPage(profile: profile, import: import, around: this, lock: widget.lock, changes: widget.changes),
+    ),
+  );
+
+  /// The page of a test.
+  void openLab(BuildContext context, {required String labKey, required String name}) => unawaited(
+    LabPage.open(
+      context,
+      profile: widget.profile,
+      name: name,
+      labKey: labKey,
+      labs: Labs(widget.engine, widget.profile.id),
+      lock: widget.lock,
+      changes: widget.changes,
+      phone: widget.phone,
     ),
   );
 

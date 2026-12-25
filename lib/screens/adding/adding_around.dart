@@ -17,6 +17,7 @@ import '../../typing.dart' show LostTyping, savedSaid;
 import '../frame.dart';
 import '../pages_screen.dart';
 import '../question.dart';
+import '../records_around.dart' show RecordsAroundState;
 import '../typing/type_form.dart' show TypeKit;
 import '../typing/type_labs_screen.dart';
 import '../typing/type_med_screen.dart';
@@ -40,7 +41,8 @@ class AddingAround extends StatefulWidget {
     required this.typing,
     required this.scanning,
     required this.startScan,
-    required this.openDocument,
+    required this.recordsOf,
+    required this.bringBack,
     required this.phone,
     required this.camera,
     required this.lock,
@@ -62,8 +64,11 @@ class AddingAround extends StatefulWidget {
   final Scanning scanning;
   final Scan Function(Profile profile) startScan;
 
-  /// Opens a document over the tabs, if they're that person's.
-  final void Function(Profile profile, String id, String title) openDocument;
+  /// What opens a record or a document over the tabs; null: they aren't that person's.
+  final RecordsAroundState? Function(Profile profile) recordsOf;
+
+  /// To the page about a backup in the place of what's here.
+  final VoidCallback bringBack;
   final Phone phone;
   final PageCamera Function() camera;
   final Lock lock;
@@ -345,16 +350,25 @@ class AddingAroundState extends State<AddingAround> {
           lock: widget.lock,
           now: widget.now,
           addFile: () => pick(profile),
-          open: (id, title) {
-            _show(profile);
-            // (another person's tabs are there with the next frame)
-            WidgetsBinding.instance
-              ..addPostFrameCallback((_) => widget.openDocument(profile, id, title))
-              ..ensureVisualUpdate();
-          },
+          open: (id, title) => _openDocument(profile, id, title),
         ),
       ).whenComplete(scan.giveUp),
     );
+  }
+
+  void _openDocument(Profile profile, String id, String title) =>
+      _inRecords(profile, (around, context) => around.openDocument(context, id: id, title: title));
+
+  /// Over that person's tabs.
+  void _inRecords(Profile profile, void Function(RecordsAroundState around, BuildContext context) opens) {
+    _show(profile);
+    // (another person's tabs are there with the next frame)
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        final around = widget.recordsOf(profile), at = around?.context;
+        if (at != null && at.mounted) opens(around!, at);
+      })
+      ..ensureVisualUpdate();
   }
 
   TypeKit get _kit => widget.typing(_openMed);
@@ -405,8 +419,11 @@ class AddingAroundState extends State<AddingAround> {
         page: (profile) => AddPage(
           one,
           profile: profile,
+          now: widget.now,
           pickAnother: () => pick(profile, fromPage: true),
-          seeLabs: () => _go(profile, () => widget.place.show(FrameTab.labs)),
+          seeNew: (import) => _inRecords(profile, (around, context) => around.openAdded(context, import: import)),
+          openDocument: (id, title) => _openDocument(profile, id, title),
+          bringBack: widget.bringBack,
           makeBackup: () => _go(profile, () => widget.place.open(MorePage.backups)),
         ),
       ).whenComplete(() {

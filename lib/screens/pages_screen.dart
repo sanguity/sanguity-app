@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:material_ui/material_ui.dart' hide LockState;
 
 import '../icon.dart';
@@ -11,10 +10,9 @@ import '../opening.dart' show Profile;
 import '../phone/page_camera.dart';
 import '../phone/phone.dart';
 import '../scanning.dart';
-import '../when.dart';
 import 'adding/add_page.dart' show Foot, WithFoot;
 import 'adding/page_photo.dart';
-import 'choose.dart';
+import 'adding/paper_fields.dart';
 import 'frame.dart';
 import 'meds/form.dart' show asksToSaveAgain;
 import 'page.dart';
@@ -164,12 +162,6 @@ class _PagesScreenState extends State<PagesScreen> {
     }
   }
 
-  Future<void> _chooseDay() async {
-    final now = widget.now(), today = DateTime(now.year, now.month, now.day);
-    final day = await chooseDay(context, _day ?? today, first: DateTime(1900), last: today);
-    if (day != null && mounted) setState(() => _day = day);
-  }
-
   Future<void> _save() async {
     if (_scan.isAnother && !await asksToSaveAgain(context, 'under More, then Documents,')) return;
     if (mounted) await _scan.save(title: _title.text, day: _day);
@@ -206,7 +198,7 @@ class _PagesScreenState extends State<PagesScreen> {
     foot: [
       if (!_scans) ...[
         FilledButton(onPressed: _takes, child: Text(_why == null ? 'Take a photo' : 'Try again')),
-        OutlinedButton(onPressed: () => _close(widget.addFile), child: const Text('Add a file')),
+        OutlinedButton(onPressed: () => _close(widget.addFile), child: const Text('Add a photo or a file')),
       ],
     ],
     children: [
@@ -215,19 +207,14 @@ class _PagesScreenState extends State<PagesScreen> {
     ],
   );
 
-  Widget _saved() => WithFoot(
-    foot: [
-      if (_scan.document case final id?)
-        FilledButton(onPressed: () => _close(() => widget.open(id, _scan.title!)), child: const Text('See it')),
-      _scan.document == null
-          ? FilledButton(onPressed: _close, child: const Text('Done'))
-          : OutlinedButton(onPressed: _close, child: const Text('Done')),
-    ],
-    children: [
-      const Heading('Saved'),
-      if (_scan.title case final title?) Text(title),
-      Text("In ${widget.profile.name}'s documents now. To take it out again: $inMoreSaid."),
-    ],
+  Widget _saved() => PapersSaved(
+    [?_scan.title],
+    who: widget.profile.name,
+    see: switch (_scan.document) {
+      final id? => () => _close(() => widget.open(id, _scan.title!)),
+      null => null,
+    },
+    done: _close,
   );
 
   Widget _pages(int many) {
@@ -246,32 +233,8 @@ class _PagesScreenState extends State<PagesScreen> {
                   _one(Heading(many == 1 ? '1 page' : '$many pages')),
                   if (_why case final why?) ...[for (final part in _whyNot(why)) _one(part)],
                   if (_saidAll case final all when all.isNotEmpty) _one(Wrongs(all)),
-                  _one(
-                    TextField(
-                      controller: _title,
-                      textCapitalization: TextCapitalization.sentences,
-                      maxLength: 200,
-                      // As high as a long one needs, and still one line
-                      maxLines: null,
-                      keyboardType: TextInputType.text,
-                      textInputAction: TextInputAction.done,
-                      inputFormatters: [FilteringTextInputFormatter.singleLineFormatter],
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      autofillHints: null,
-                      enableIMEPersonalizedLearning: false, // it's of a person's records
-                      decoration: const InputDecoration(labelText: 'Title', counterText: ''),
-                    ),
-                  ),
-                  _one(
-                    Chosen(
-                      label: 'The date on the paper',
-                      value: _day == null ? "Not set. Today's date will be used." : When(isoDay(_day!)).said(context),
-                      choose: () => unawaited(_chooseDay()),
-                      clear: _day == null ? null : () => setState(() => _day = null),
-                      clears: 'Clear the date',
-                    ),
-                  ),
+                  _one(PaperTitle(_title)),
+                  _one(PaperDay(_day, now: widget.now, choose: (day) => setState(() => _day = day))),
                   SliverList.separated(
                     itemCount: many,
                     separatorBuilder: (_, _) => const SizedBox(height: Look.gap),

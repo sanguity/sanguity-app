@@ -23,6 +23,7 @@ class BackupScreen extends StatefulWidget {
     required this.lock,
     required this.folder,
     required this.cache,
+    required this.bringBack,
     required this.home,
     this.changed,
   });
@@ -37,6 +38,9 @@ class BackupScreen extends StatefulWidget {
 
   /// Tells when there may be records that are in no backup.
   final Listenable? changed;
+
+  /// To the page about a backup in the place of what's here.
+  final VoidCallback bringBack;
 
   /// Home, with the part about backups in its place.
   final Widget Function(Widget backup) home;
@@ -98,7 +102,7 @@ class _BackupScreenState extends State<BackupScreen> {
           if (!popped && step is! AtHome) _backup.back(); // at Home the frame has its own Back
         },
         child: switch (step) {
-          AtHome() => widget.home(_AtHome(_backup, make: _make, turnOff: _turnOff)),
+          AtHome() => widget.home(_AtHome(_backup, make: _make, turnOff: _turnOff, bringBack: widget.bringBack)),
           ShowsPassword(:final password) => StepPage(
             key: ObjectKey(step),
             title: 'Your password',
@@ -122,15 +126,33 @@ class _BackupScreenState extends State<BackupScreen> {
 }
 
 class _AtHome extends StatelessWidget {
-  const _AtHome(this.backup, {required this.make, required this.turnOff});
+  const _AtHome(this.backup, {required this.make, required this.turnOff, required this.bringBack});
   final Backup backup;
   final VoidCallback make;
 
   /// The password, once they're sure.
-  final VoidCallback turnOff;
+  final VoidCallback turnOff, bringBack;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: Look.gap,
+    children: [
+      _makes(context),
+      Group(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Look.gap,
+          children: [
+            const Text("If you have a backup already: bringing it back replaces everything on this phone."),
+            OutlinedButton(onPressed: backup.isFree ? bringBack : null, child: const RoomyWords(bringBackSaid)),
+          ],
+        ),
+      ),
+    ],
+  );
+
+  Widget _makes(BuildContext context) {
     final status = backup.status, free = backup.isFree;
     return Group(
       child: Column(
