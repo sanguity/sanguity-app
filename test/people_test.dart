@@ -63,6 +63,23 @@ void main() {
       expect([there('There is one of that name.'), world.data!.names.length], [true, 1]);
       expect(tester.widget<TextField>(field.last).controller!.text, 'Ben');
     });
+
+    testWidgets("where nobody knows if they were saved: that's said, and whoever is there now is shown", (
+      tester,
+    ) async {
+      const said = 'They may be saved. Look before you save them again.';
+      await openMore(tester);
+      await tester.tapOn(find.text('Ben').first);
+      await asks(tester, 'Ada');
+      world.noProfile = (500, {'detail': said});
+      world.data!.names.add('Ada'); // it was done
+      await tester.on('Add');
+      expect([there(said), tester.widget<TextField>(field.last).controller!.text], [true, 'Ada']);
+      await tester.on('Cancel');
+      if (there('Leave')) await tester.on('Leave');
+      await tester.tapOn(find.text('Ben').first);
+      expect(find.text('Ada'), findsOneWidget);
+    });
   });
 
   group('removing', () {

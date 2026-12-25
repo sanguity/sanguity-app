@@ -168,7 +168,13 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
   /// where something else goes on. The same [once] for the same name sent again.
   Future<Profile?> addProfile(String name, {required String once}) => _alone<Profile?>(() async {
     if (_stage is! Home) return null;
-    final id = readAnswer(await _engine!.post('/api/profiles', {'name': name}, once: once), (it) => it['id'] as int);
+    final int id;
+    try {
+      id = readAnswer(await _engine!.post('/api/profiles', {'name': name}, once: once), (it) => it['id'] as int);
+    } catch (error) {
+      if (!Failure(error).notDone) _asksAgain = true; // they may be there all the same, and are shown then
+      rethrow;
+    }
     final profiles = await _profiles();
     if (_disposed || _stage is! Home) return null;
     await _showProfiles(profiles);
