@@ -107,11 +107,11 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
       final failure = Failure(error);
       // It can be there, or was changed since: what's behind this page is asked for anew
       if (!failure.refused || failure.isFinal) kit.intake.changed();
-      if (!isHere(this)) return tellLate(failure.refused ? failure.said : unsureLateSaid);
+      if (!isHere(this)) return tellLate(failure.notDone ? failure.said : unsureLateSaid);
       final field = failure.refused && _isShown(failure.field) ? failure.field : null;
       setState(() {
         _isDamage = failure.damaged;
-        _wrong = (field: field, said: failure.refused ? failure.said : unsureMedSaid);
+        _wrong = (field: field, said: failure.notDone ? failure.said : unsureMedSaid);
       });
       keepNote();
       return showAt(_keys[field] ?? _wrongAt);

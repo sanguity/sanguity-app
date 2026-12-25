@@ -371,6 +371,19 @@ void main() {
     expect(there('Saved'), isTrue);
   });
 
+  testWidgets("a phone that's full: the engine's words, and not that it may be saved", (tester) async {
+    await openTyping(tester);
+    await tester.toType('Lab results');
+    await tester.hemoglobin();
+    await tester.readBack();
+    typing.next['save'] = [FakeTyping.full];
+    await tester.on('Save 1 result');
+    expect([there(FakeTyping.fullSaid), there(unsureSaid)], [true, false]);
+    expect(jsonDecode(note().readAsStringSync()), {'profile': 1, 'saving': false});
+    await tester.on('Save 1 result');
+    expect(there('Saved'), isTrue);
+  });
+
   testWidgets('an older answer that comes late is not shown', (tester) async {
     await openTyping(tester);
     await tester.toType('Lab results');
@@ -536,6 +549,7 @@ void main() {
 
   for (final (then, said) in [
     (FakeTyping.lost, undoneUnsureSaid),
+    (FakeTyping.full, FakeTyping.fullSaid),
     ('ben.nothing.refused', recordedTyping['ben.nothing.refused']!['answer']['detail'] as String),
   ]) {
     testWidgets("an undo that didn't work after its page was left is said on the tabs: $then", (tester) async {

@@ -308,7 +308,7 @@ class TypedIn extends ChangeNotifier implements Answering {
         }
       }
       if (now != null) _put(now, form, rows);
-      _wrong = failure.refused ? failure.said : unsureSaid;
+      _wrong = failure.notDone ? failure.said : unsureSaid;
       return null;
     } finally {
       _saving = false;

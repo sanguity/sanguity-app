@@ -402,6 +402,28 @@ void main() {
       expect(there('Renamed “Office visit” to “Yearly check-up”'), isTrue);
     });
 
+    testWidgets("a phone that's full: it isn't saved, and that's certain though nothing can be read", (tester) async {
+      const full = "There isn't enough space on this phone. Free some space and try again.";
+      recorded['full'] = {
+        'status': 507,
+        'answer': {'detail': full},
+      };
+      addTearDown(() => recorded.remove('full'));
+      final records = clinic()
+        ..then('full', {'records/$visit': 'full'})
+        ..then('clinic.rename', {'records/$visit': 'clinic.renamed'});
+      await openTimeline(tester, records);
+      await tester.open('Office visit');
+      await tester.correct('Rename');
+      await tester.enterText(find.byType(TextField), 'Yearly check-up');
+      await tester.tapOn(save());
+      expect(there(full), isTrue);
+      await tester.later();
+      await tester.tapOn(save());
+      expect(records.changes, hasLength(2)); // sent again, not looked for first
+      expect(there('Renamed “Office visit” to “Yearly check-up”'), isTrue);
+    });
+
     testWidgets('left while it is on its way: it is done all the same, and the list shows it', (tester) async {
       final records = clinic()
         ..then('clinic.rename', {'records/$visit': 'clinic.renamed', 'timeline': 'clinic.list.renamed'})

@@ -61,6 +61,10 @@ class Failure {
   /// Whether the engine said no, so that nothing was done. Otherwise nobody knows: it may have been done.
   final bool refused;
 
+  /// Whether it's certain that nothing was done: also where the phone has no room, which the engine says before it does anything
+  /// or once all of it is taken back.
+  bool get notDone => refused || status == 507;
+
   /// What was asked for isn't there, or not any more.
   final bool isGone;
 

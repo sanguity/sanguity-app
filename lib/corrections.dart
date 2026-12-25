@@ -259,7 +259,7 @@ class Corrections extends ChangeNotifier {
       return Sent.done(undo: undo, notes: notes);
     } catch (error) {
       final failure = Failure(error);
-      if (failure.refused) return Sent.not(failure.said);
+      if (failure.notDone) return Sent.not(failure.said);
       final (failed, now) = await _look(event);
       if (failed == null && isDone(now, before)) return const Sent.done();
       if (failed != null) _lost[event] = (what: what, isDone: isDone, before: before);

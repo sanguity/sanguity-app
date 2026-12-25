@@ -179,6 +179,16 @@ void main() {
     expect(there('Your own entry'), isTrue);
   });
 
+  testWidgets("a phone that's full: the engine's words, and not that it may be saved", (tester) async {
+    await open(tester);
+    await tester.toType('A medication');
+    await fill(tester);
+    await chooseStart(tester);
+    typing.next['med'] = [FakeTyping.full];
+    await tester.on('Save');
+    expect([there(FakeTyping.fullSaid), there(unsureMedSaid)], [true, false]);
+  });
+
   testWidgets("it stays the one's it was typed for, and goes to no page once it was left", (tester) async {
     await open(tester, names: ['Ben', 'Ada']);
     await tester.toType('A medication');
@@ -286,16 +296,6 @@ void main() {
       expect(there(savedSaid), isTrue);
     });
 
-    testWidgets('a change saved after its form was left is said, and its page shows it', (tester) async {
-      await its(tester);
-      await change(tester);
-      typing.saved = () => has(3);
-      final slow = typing.holds['change'] = Completer();
-      await tester.tapOn(find.text('Save'), settles: false);
-      await tester.leaveWhileSaving();
-      slow.complete();
-      await tester.pumpAndSettle();
-      expect(find.text('Fictionamide XR 5 mg'), findsWidgets);
     final stopped = ((recordedTyping['meds.stopped']!['answer'] as Map)['notes'] as List).single['said'] as String;
 
     testWidgets("what a change made of its schedule is said on its page, and the reminders are asked for", (
@@ -327,6 +327,16 @@ void main() {
       expect(find.textContaining(stopped), findsOneWidget);
     });
 
+    testWidgets('a change saved after its form was left is said, and its page shows it', (tester) async {
+      await its(tester);
+      await change(tester);
+      typing.saved = () => has(3);
+      final slow = typing.holds['change'] = Completer();
+      await tester.tapOn(find.text('Save'), settles: false);
+      await tester.leaveWhileSaving();
+      slow.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Fictionamide XR 5 mg'), findsWidgets);
       await tester.tapOn(find.byTooltip('Back'));
       expect(there(savedSaid), isTrue);
     });

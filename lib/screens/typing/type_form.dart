@@ -186,7 +186,7 @@ abstract class ReadBackState<T extends StatefulWidget> extends TypeState<T> {
       if (isHere(this)) {
         setState(() => _notUndone = failure.said);
       } else {
-        tellLate(failure.refused ? failure.said : undoneUnsureSaid);
+        tellLate(failure.notDone ? failure.said : undoneUnsureSaid);
       }
     }
     kit.intake.changed(); // it can be undone though the answer got lost

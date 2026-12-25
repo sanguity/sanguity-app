@@ -254,7 +254,7 @@ class Scan extends ChangeNotifier {
       } else {
         _said = failure.said;
         _step = ScanStep.pages;
-        refused = failure.refused || failure.status == 507; // the engine's no for a full phone
+        refused = failure.notDone;
       }
     }
     if (_in._ended) return; // the screen is gone, and the next one's start says what became of them
