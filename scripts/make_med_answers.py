@@ -28,7 +28,7 @@ elif found != wanted:
 sys.path.insert(0, os.path.join(ENGINE, "tests"))
 
 import test_phone_meds as made   # noqa: E402  (first: it sets phone mode's environment)
-from server import db as dbm, med_log, medications, phone, phone_backup, phone_meds   # noqa: E402
+from server import db as dbm, med_log, med_reminders, medications, phone, phone_backup, phone_meds   # noqa: E402
 
 TABLET, TWO = {"amount": 1, "unit": "tablet"}, {"amount": 2, "unit": "tablets"}
 LONG = "Bartholomewazine-Featherstonehaughide hydrochloride extended-release 12.5 mg/100 mg film-coated tablet"
@@ -182,6 +182,52 @@ def scheduled():
     b.lines("albuterol.none", "albuterol")
 
 
+def commas():
+    """Amounts that can be read two ways, or one: at the second time, at the only one, and as needed."""
+    b = Book("comma", usual())
+    line = b.lines("lines", "metformin")["lines"][0]
+    form = {k: line[k] for k in ("times", "days", "from", "until", "asneeded", "usual", "on", "was")}
+    for what, more in (("first", {"times": times(("08:00", "1,250", "mg"), ("18:00", "1", "tablet"))}), ("second", {"times": times(("08:00", "1", "tablet"), ("18:00", "1,250", "mg"))}),
+                       ("point", {"times": times(("08:00", "2,5 ml", ""), ("18:00", "1", "tablet"))}), ("usual", {"asneeded": True, "usual": {"amount": "1,250", "unit": "mg"}}),
+                       ("saved", {"times": times(("08:00", "0,250", "mg"), ("18:00", "2,5", "ml"))})):
+        b.line(what, "PUT", "metformin", {**form, **more}, line["id"])
+
+
+def no_start():
+    """A line that a file gave a start in the year 1 and an end in 9999, which mean none."""
+    b = Book("nostart", usual())
+    rid = b.lines(None, "metformin")["lines"][0]["id"]
+    with made.database() as db, dbm.transaction(db):
+        s = phone.session(db)
+        med_reminders.change(db, b.pid, rid, s, {**med_reminders.body(db, b.pid, rid), "from": "0001-01-01", "until": "9999-12-31"})
+    b.page("page", "metformin")
+    line = b.lines("lines", "metformin")["lines"][0]
+    form = {k: line[k] for k in ("times", "days", "from", "until", "asneeded", "usual", "on", "was")}
+    b.line("saved", "PUT", "metformin", {**form, "on": True}, rid)
+
+
+def flown(name="flight", zone="Asia/Tokyo", there="2026-12-12T08:00", at="08:00"):
+    """A dose taken in Tokyo in the morning, and New York again, where that was the evening before: the evening's is taken, and the
+    morning's, still open, says so. The day after, it's one of yesterday's."""
+    b = Book(name, usual())
+    b.wall, b.zone = there, zone
+    made.settle(zone)
+    b.tap("there", next(r for r in b.list("list.there")["today"] if r["name"].startswith("Metformin") and r["at"] == at))
+    made.settle()
+    b.wall, b.zone = "2026-12-11T19:00", made.NY
+    b.list()
+    b.page("page", "metformin")
+    b.lines("lines", "metformin")
+    b.wall = "2026-12-12T09:00"
+    b.list("list.next")
+    b.page("page.next", "metformin")
+
+
+def flown_far():
+    """The same from the zone with the longest name."""
+    flown("far", "America/Argentina/ComodRivadavia", "2026-12-11T20:00", "18:00")
+
+
 def said_at_length():
     """The longest a change usually says."""
     b = Book("told", usual())
@@ -333,7 +379,7 @@ def main():
     made.setUpModule()
     try:
         made.settle()
-        for book in (tapped, scheduled, said_at_length, rules, long, many, empty, idle, shown_since):
+        for book in (tapped, scheduled, commas, no_start, flown, flown_far, said_at_length, rules, long, many, empty, idle, shown_since):
             book()
         with open(os.path.join(HERE, "testdata", "medications.json"), "w", encoding="utf-8") as f:
             f.write("{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in kept.items()) + "\n}\n")

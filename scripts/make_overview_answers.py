@@ -10,7 +10,7 @@ with a Python that has the packages in python/requirements.txt and that checkout
 for one that engine.txt is to name next. The backup is another one each time, as its keys are new, so it's only made with
 --backup.
 """
-import atexit, base64, io, json, os, shutil, subprocess, sys, tarfile, tempfile, textwrap
+import atexit, base64, io, json, os, shutil, subprocess, sys, tarfile, tempfile, textwrap, time
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 with open(os.path.join(HERE, "engine.txt"), encoding="ascii") as f:
@@ -23,7 +23,7 @@ sys.path.insert(0, os.path.join(ENGINE, "tests"))
 
 import test_phone_overview as made   # noqa: E402  (first: it sets phone mode's environment)
 import test_phone_meds as meds   # noqa: E402
-from server import phone_backup   # noqa: E402
+from server import phone_backup, phone_more   # noqa: E402
 
 lab, one_tablet = made.lab, {"amount": 1, "unit": "tablet"}
 NOON = "2026-12-11T17:00:00+00:00"   # a Friday, in New York
@@ -177,7 +177,7 @@ def many():
     for m in served(pid):
         meds.line(pid, m["key"], ["08:00", "20:00"], [one_tablet, one_tablet])
     b = Book("many", pid)
-    with made.mock.patch.object(made.phone_overview, "ROOM", 2000):
+    with made.mock.patch.object(made.phone_overview, "ROOM", 2150):
         first = b.both()
         assert first["doses"]["today"] and first["doses"]["more"], "all of them fit, or none"
         b.tap("taken", first["doses"]["today"][0])
@@ -198,6 +198,29 @@ def damaged():
     alone = made.profile("Damaged alone")
     spoil(meds.line(pid, "metformin", ["08:00"], [one_tablet]), alone)   # of a medication that isn't theirs
     Book("unreadable", alone).both()
+
+
+def flown():
+    """The phone back from Tokyo, where a dose was logged: what's said of the other time zone, and the row of the dose before."""
+    def opened(zone, at):
+        os.environ["TZ"] = zone
+        time.tzset()
+        phone_more.begins()
+        meds.settle(zone)
+        made.clock.start(at)
+    b, was = Book("flight", ben()), os.environ.get("TZ")
+    try:
+        opened("Asia/Tokyo", "2026-12-11T23:00:00+00:00")   # 8:00 there, on the 12th
+        b.tap(None, next(r for r in b.ask(None, "GET", "phone/medications")["today"] if r["name"].startswith("Metformin")))
+        b.overview(None)
+        opened("America/New_York", "2026-12-12T00:00:00+00:00")   # 19:00 on the 11th
+        first = b.both()
+        if [n.get("doses_said") is None for n in first["notices"]] != [False]:
+            raise ValueError("it doesn't say what comes of the doses")
+    finally:
+        os.environ.pop("TZ") if was is None else os.environ.__setitem__("TZ", was)
+        time.tzset()
+        made.clock.start(NOON)
 
 
 def saved():
@@ -235,7 +258,7 @@ def main():
     try:
         made.clock.start(NOON)
         made.seen_as()
-        for book in (usual, others, many, everything, damaged, saved):
+        for book in (usual, others, many, everything, damaged, saved, flown):
             book()
         with open(os.path.join(HERE, "testdata", "overview.json"), "w", encoding="utf-8") as f:
             f.write("{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in kept.items()) + "\n}\n")

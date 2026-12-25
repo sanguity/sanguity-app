@@ -129,7 +129,7 @@ void main() {
   });
 
   /// The list with one more of what the undo of its import says.
-  FakeAdding saying(List<String> notes, {bool canUndo = true}) {
+  FakeAdding saying(List<String> notes) {
     final all = answered('stays.imports');
     return has('stays.imports', review: 'stays.review')
       ..says['GET imports'] = (
@@ -140,7 +140,6 @@ void main() {
             for (final one in all['imports'] as List)
               {
                 ...one as Map,
-                'can_undo': canUndo,
                 'note': notes.join(' '),
                 'notes': [
                   for (final said in notes) {'open': true, 'said': said, 'read': false},
@@ -161,8 +160,18 @@ void main() {
   });
 
   testWidgets("one that can't be undone says why, and has no Undo", (tester) async {
-    const said = "What this import changed can't be read any more, so it can't be undone.";
-    await openAdding(tester, says: saying([said], canUndo: false));
+    final last = (answered('unread.imports')['imports'] as List).first as Map, said = last['note'] as String;
+    await openAdding(
+      tester,
+      says: has('unread.imports', review: 'unread.review')
+        ..says['GET imports'] = (
+          200,
+          {
+            'can_undo': true,
+            'imports': [last],
+          },
+        ),
+    );
     await openList(tester, export);
     expect([find.text(said).evaluate().length, find.text('Undo').evaluate()], [1, isEmpty]);
   });

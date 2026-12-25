@@ -28,7 +28,7 @@ sys.path.insert(0, os.path.join(ENGINE, "tests"))
 
 import test_phone_add as add   # noqa: E402  (first: it sets phone mode's environment and a temporary folder)
 import test_phone_review as made   # noqa: E402
-from server import clock, jobs, reader, sandbox, settings   # noqa: E402
+from server import clock, db as dbm, jobs, reader, sandbox, settings   # noqa: E402
 
 LONG = "Comprehensive metabolic panel with estimated glomerular filtration rate and a reflex to a direct measurement, "
 kept = {}
@@ -260,6 +260,20 @@ def stay():
     b.undo("undo", imports[0]["id"], imports[0]["at"])
 
 
+def cant_be_undone():
+    """Of two imports of one export, what the later one changed can't be read any more: the engine says so, and that it has no undo."""
+    b = Book("unread")
+    for title in ("Office visit", "Office visit, amended"):
+        files = made.an_export([made.visit(1, title, "2026-01-05"), made.visit(2, "Eye exam", "2026-01-06")])
+        b.add(None, *b.read(None, {"Sanguity-export.zip": add.zipped({k: x.encode() for k, x in files.items()})}))
+    with made.database() as db, dbm.transaction(db):
+        if db.execute("UPDATE sync_changes SET previous='enc:made up' WHERE import_id IN (SELECT id FROM imports WHERE profile_id=?)", (b.pid,)).rowcount != 1:
+            raise ValueError("another number of records was changed")
+    imports = b.ask("imports", "GET", "imports")["imports"]
+    b.review("review", imports[0]["job"])
+    b.undo("undo", imports[0]["id"], imports[0]["at"])
+
+
 def born():
     """An export for somebody born on another day than this profile says: whose it is comes first, and the review follows each answer."""
     b = Book("born")
@@ -284,7 +298,7 @@ def main():
         clock.start(made.NOW)
         with made.database() as db:
             settings.put(db, "dates.timeZone", "America/Chicago", uid=made.mode.person_id())
-        for book in (mychart, partly, one, fails, stops, asks, everything, stay, born, long):
+        for book in (mychart, partly, one, fails, stops, asks, everything, stay, cant_be_undone, born, long):
             book()
         with open(os.path.join(HERE, "testdata", "adding.json"), "w", encoding="utf-8") as f:
             f.write("{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in kept.items()) + "\n}\n")

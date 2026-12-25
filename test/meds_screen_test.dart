@@ -120,10 +120,11 @@ void main() {
     });
 
     testWidgets("what the records don't settle is said on the list, and on its page", (tester) async {
-      final said = answered('idle.unsure')['unsure_said'] as String;
+      final said = answered('idle.unsure')['unsure_said'] as String,
+          named = (answered('idle.list')['unsure_said'] as List).single as String;
       final meds = shows('idle.list')..has(page: 'idle.unsure', lines: 'idle.unsure.schedule');
       await openMeds(tester, meds);
-      expect(find.widgetWithText(Note, said), findsOneWidget);
+      expect(find.widgetWithText(Note, named), findsOneWidget);
       await tester.tapOn(find.widgetWithText(ListTile, 'Fictinsulin 100 units/mL'));
       expect(find.widgetWithText(Warned, said), findsOneWidget);
     });

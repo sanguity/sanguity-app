@@ -693,7 +693,7 @@ void main() {
         final records = clinic()..then('clinic.$name', {'records/$draw': 'clinic.$name.after'});
         await openTimeline(tester, records);
         await tester.open('4 lab results');
-        expect(find.textContaining('possibly the same result as'), findsOneWidget);
+        expect(find.textContaining('Possibly the same result as'), findsOneWidget);
         await tester.tapOn(find.widgetWithText(OutlinedButton, button));
         expect(records.changes, FakeRecords.just('POST same', {'ref': ref, 'same': same}));
         expect(find.widgetWithText(OutlinedButton, 'Same'), findsNothing);
