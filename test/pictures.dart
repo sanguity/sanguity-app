@@ -620,6 +620,24 @@ void main() {
       await tester.tap(find.text('Sanguity-export.zip').first);
       await tester.pumpAndSettle();
     },
+    // Its page was left before the answer came
+    'added-undone-late': (tester) async {
+      final undo = add_book.recorded['stays.undo']!['asked'] as String;
+      await addedFiles(tester, {
+        'GET imports': 'stays.imports',
+        add_book.recorded['stays.review']!['asked'] as String: 'stays.review',
+        undo: 'stays.undo',
+      });
+      await tap(tester, 'Sanguity-export.zip');
+      await tap(tester, 'Undo');
+      await tester.pump(const Duration(seconds: 1)); // the question takes a tap only then
+      final late = add.adding.holds[undo] = Completer();
+      await tap(tester, 'Undo');
+      await tester.tap(find.byTooltip('Back').last);
+      await tester.pumpAndSettle();
+      late.complete();
+      await tester.pumpAndSettle();
+    },
     'added-undone': (tester) async {
       await addedFiles(tester, {
         'GET imports': 'mychart.imports',

@@ -206,7 +206,8 @@ class _AddedPageState extends State<_AddedPage> {
     } else if (!done) {
       widget.intake.tell(who, failure?.said ?? brokeSaid);
     } else if (now!.notes.isNotEmpty) {
-      widget.intake.tell(who, ['Undone: ${now.title}', ...now.notes].join('\n')); // what it did to a schedule
+      // What it did to a schedule, first: there may be room for little
+      widget.intake.tell(who, [...now.notes, 'Undone: ${now.title}'].join('\n'));
     }
     if (done || !(failure?.refused ?? false)) widget.intake.changed(); // it's gone, or nobody knows
   }

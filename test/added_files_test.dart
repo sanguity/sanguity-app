@@ -222,7 +222,10 @@ void main() {
     await tester.back();
     late.complete();
     await tester.pumpAndSettle();
-    expect(find.text('Undone: $export\n${answered('stays.undo')['note']}'), findsOneWidget);
+    expect(
+      find.text('${answered('stays.undo')['note']}\nUndone: $export'),
+      findsOneWidget,
+    ); // there may be room for little
   });
 
   testWidgets('the list is of the person whose name is over it', (tester) async {

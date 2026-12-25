@@ -1,10 +1,26 @@
+import 'dart:async';
+
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'adding_app.dart' as app;
+import 'fake_adding.dart' as adding;
 import 'fake_records.dart';
 import 'small_phone.dart';
 import 'timeline_app.dart';
+
+/// [said], the first there is of what's told, is in sight to its last line.
+void expectWhole(WidgetTester tester, String said) {
+  final text = tester.renderObject<RenderParagraph>(
+    find.descendant(of: find.textContaining(said), matching: find.byType(RichText)),
+  );
+  final of = text.getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: said.length));
+  final room = tester.getRect(
+    find.ancestor(of: find.textContaining(said), matching: find.byType(SingleChildScrollView)).first,
+  );
+  expect(text.localToGlobal(Offset(0, of.last.bottom)).dy, lessThanOrEqualTo(room.bottom));
+}
 
 /// With the letters a phone has, as it's about what has room.
 void main() {
@@ -75,14 +91,29 @@ void main() {
     await tester.open('Fictionamide 5 mg');
     await tester.correct('Hide');
     await tester.later();
-    final said = ((answered('meds.hide')['notes'] as List).single as Map)['said'] as String;
-    final text = tester.renderObject<RenderParagraph>(
-      find.descendant(of: find.textContaining(said), matching: find.byType(RichText)),
-    );
-    final of = text.getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: said.length));
-    final room = tester.getRect(
-      find.ancestor(of: find.textContaining(said), matching: find.byType(SingleChildScrollView)).first,
-    );
-    expect(text.localToGlobal(Offset(0, of.last.bottom)).dy, lessThanOrEqualTo(room.bottom));
+    expectWhole(tester, ((answered('meds.hide')['notes'] as List).single as Map)['said'] as String);
+  });
+
+  testWidgets('and what undoing an import did to one, once its page is left', (tester) async {
+    final undo = adding.recorded['stays.undo']!['asked'] as String;
+    final says = adding.FakeAdding({
+      'GET imports': 'stays.imports',
+      adding.recorded['stays.review']!['asked'] as String: 'stays.review',
+      undo: 'stays.undo',
+    });
+    smallPhone(tester, text: 2);
+    await app.openAdding(tester, says: says);
+    await tester.tapOn(find.text('More'));
+    await tester.tapOn(find.text('What you added'));
+    await tester.tapOn(find.text('Sanguity-export.zip'));
+    await tester.tapOn(find.text('Undo'));
+    await tester.pump(const Duration(seconds: 1));
+    final late = says.holds[undo] = Completer();
+    await tester.tapOn(find.text('Undo').last);
+    await tester.back();
+    late.complete();
+    await tester.pumpAndSettle();
+    final said = adding.answered('stays.undo')['note'] as String;
+    expectWhole(tester, said.substring(0, said.indexOf('. ') + 1));
   });
 }

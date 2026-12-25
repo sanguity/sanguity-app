@@ -120,7 +120,10 @@ class _AddingLinesState extends State<AddingLines> {
         ListenableBuilder(
           listenable: Listenable.merge([widget.intake, AddingAround.of(context).later]),
           builder: (context, _) => ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: space.maxHeight * .35), // the tab is there still
+            // The tab is there still; more of it for large letters, as in RecordNotes
+            constraints: BoxConstraints(
+              maxHeight: space.maxHeight * (MediaQuery.textScalerOf(context).scale(1) > 1.3 ? .5 : .35),
+            ),
             child: SingleChildScrollView(
               primary: false,
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _lines(AddingAround.of(context))),
