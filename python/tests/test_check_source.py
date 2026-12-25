@@ -1,6 +1,6 @@
 """scripts/check_source.py, on a small app made here of small sources, as the build makes the real one: it sees each kind of file
 that isn't what its source makes. One file is changed at a time, in a copy."""
-import contextlib, importlib.util, io, marshal, os, struct, sys, tarfile, tempfile, unittest, zipfile
+import contextlib, dis, importlib.util, io, marshal, os, struct, sys, tarfile, tempfile, unittest, zipfile, zipimport
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -132,6 +132,83 @@ class App(unittest.TestCase):
             z.writestr("lib/arm64-v8a/lib_sum.so", library(b"sum"))
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertIn("more than once", " ".join(check_source.check(self.apk, *check_source.sources(self.python, self.fetched))))
+
+    def one_zip(self, name, data):
+        """The app with one of its zips as given, to the last byte: what's said."""
+        with open(self.apk, "wb") as f:
+            f.write(zipped(self.files | {f"assets/{n}.zip": zipped(files) for n, files in self.zips.items()} | {f"assets/{name}.zip": data}))
+        with contextlib.redirect_stdout(io.StringIO()):
+            return check_source.check(self.apk, *check_source.sources(self.python, self.fetched))
+
+    def test_a_file_that_a_zips_list_doesnt_name(self):
+        """A phone unpacks two of the zips by the head before each file, and not by the list."""
+        other = {"main.pyc": pyc(b"other = 1\n")}
+        for name in ("app", "extract"):
+            good, bad = zipped(self.zips[name]), zipped(other)
+            files, listed = (data[:data.index(b"PK\1\2")] if b"PK\1\2" in data else b"" for data in (good, bad))
+            rest = good[len(files):]
+            # The file is put after those that are listed, and the list says where it begins now
+            rest = rest[:-6] + struct.pack("<IH", len(files + listed), 0)
+            self.assertIn(b"other", listed)
+            with zipfile.ZipFile(io.BytesIO(files + listed + rest)) as z:   # Python's own reading sees nothing of it
+                self.assertEqual({n: z.read(n) for n in z.namelist()}, self.zips[name])
+            with self.subTest(name):
+                self.assertIn(f"{name}.zip has more", " ".join(self.one_zip(name, files + listed + rest)))
+        self.assertEqual(self.one_zip("app", zipped(self.zips["app"])), [])
+
+    def second_list(self, good, other):
+        """A zip whose list for Python's zipfile is the one of good, and for its zipimport the one of other: that takes a second list,
+        of the kind for large files, which stands right before the end, here in the words beside the last file."""
+        with zipfile.ZipFile(io.BytesIO(good)) as z:
+            start = z.start_dir
+        inner = other[other.index(b"PK\1\2"):-22]
+        large = struct.pack("<4sQHHIIQQQQ", b"PK\6\6", 44, 45, 45, 0, 0, 1, 1, len(inner), start + other.index(b"PK\1\2"))
+        listed = good[start:-22]
+        words = inner + large + bytes(20)
+        last = listed.rindex(b"PK\1\2")
+        listed = listed[:last + 32] + struct.pack("<H", len(words)) + listed[last + 34:] + words
+        count = struct.unpack_from("<H", good, len(good) - 12)[0]
+        return good[:start] + other + listed + struct.pack("<4sHHHHIIH", b"PK\5\6", 0, 0, count, count, len(listed), start + len(other), 0)
+
+    def test_a_zip_with_two_lists(self):
+        good, other = zipped(self.zips["sitepackages"]), zipped({"two.pyc": pyc(b"two = 1\n")})
+        both = self.second_list(good, other)
+        with zipfile.ZipFile(io.BytesIO(both)) as z:
+            self.assertEqual({n: z.read(n) for n in z.namelist()}, self.zips["sitepackages"])
+        self.write(self.fetched, "both.zip", both)
+        self.assertTrue(zipimport.zipimporter(os.path.join(self.fetched, "both.zip")).find_spec("two"))   # as a phone's Python would
+        self.assertIn("sitepackages.zip has more", " ".join(self.one_zip("sitepackages", both)))
+        # And the app's own file, out of which the reader takes its Python
+        self.assertEqual(self.wrong(), [])
+        with open(self.apk, "rb") as f:
+            whole = f.read()
+        for made in (self.second_list(whole, other), whole[:-2] + struct.pack("<H", 4) + b"more", b"more" + whole, b"no zip"):
+            with open(self.apk, "wb") as f:
+                f.write(made)
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertIn("one list", " ".join(check_source.check(self.apk, *check_source.sources(self.python, self.fetched))))
+
+    def test_an_instruction_that_equals_another(self):
+        """== takes one of Python's quick instructions for the plain one it stands for, though it does something else."""
+        source = b"def pounds(kg):\n    return kg * 2.2\n"
+        self.write(self.python, "main.py", source)
+        code = compile(source, "x.py", "exec")
+        inner = next(c for c in code.co_consts if hasattr(c, "co_code"))
+        raw = inner.co_code
+        plain, quick = (dis._all_opmap[name] for name in ("BINARY_OP", "BINARY_OP_ADD_FLOAT"))
+        at = next(n for n in range(0, len(raw), 2) if raw[n] == plain)
+        data = pyc(source)
+        self.assertEqual(data.count(raw), 1)
+        changed = data.replace(raw, raw[:at] + bytes([quick]) + raw[at + 1:])
+        self.assertEqual(marshal.loads(changed[16:]), code)
+        self.zips["app"]["main.pyc"] = data
+        self.assertEqual(self.wrong(), [])
+        self.sees(self.zips["app"], "main.pyc", changed, "isn't what its source makes")
+
+    def test_an_empty_folder_in_place_of_a_module(self):
+        for files, name in ((self.zips["stdlib"], "abc/__init__.py"), (self.zips["sitepackages"], "one/deep/late/__init__.py"),
+                            (self.zips["app"], "main/__init__.py"), (self.files, "assets/reader/lib/abc/__init__.pyc")):
+            self.sees(files, name, b"", "no source explains it")
 
 
 if __name__ == "__main__":

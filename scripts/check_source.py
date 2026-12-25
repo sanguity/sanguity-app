@@ -1,12 +1,12 @@
 """Whether the Python inside a built Android app is what its sources make: the app's own and the engine's files, the packages', and
 Python's own library, each compared to the last byte, or, where it was compiled, with its source compiled again; of a library, all
-that a phone loads. And that nothing is among them that no source explains. scripts/check_source.sh fetches the sources anew and runs it, with the Python that compiled
-what's in the app:
+that a phone loads. And that nothing is among them that no source explains, nor anything in the zips that their lists don't name.
+scripts/check_source.sh fetches the sources anew and runs it, with the Python that compiled what's in the app:
     python3 -I scripts/check_source.py <folder with android/, wheels/ and _sp_bootstrap.py> <apk>...
 
 What it doesn't compare is the code that isn't Python's: Dart's and Kotlin's, Flutter's own, Android's, and what reads pictures. Of
 the libraries those come as, only the names are looked at (OTHERS)."""
-import glob, io, marshal, os, re, struct, sys, tarfile, types, zipfile
+import glob, io, marshal, os, re, struct, sys, tarfile, types, zipfile, zlib
 from collections import Counter
 from importlib.util import MAGIC_NUMBER
 
@@ -29,11 +29,13 @@ class Source(bytes):
 
 
 def same_code(one, other):
-    """== passes over what a function is called in a traceback, how much room it needs, and where a file was."""
+    """== takes Python's quick instructions for the plain ones they stand for, though a changed one does something else: so the
+    instructions are compared as they are, first and from the inside out, as == can crash on made-up ones. It also passes over what a
+    function is called in a traceback, how much room it needs, and which of its names are of what kind."""
     inner, others = ([c for c in code.co_consts if isinstance(c, types.CodeType)] for code in (one, other))
-    return (one == other and one.co_qualname == other.co_qualname and one.co_stacksize == other.co_stacksize
-            and one.co_cellvars == other.co_cellvars and one.co_freevars == other.co_freevars
-            and len(inner) == len(others) and all(map(same_code, inner, others)))
+    return (len(inner) == len(others) and all(map(same_code, inner, others)) and one._co_code_adaptive == other._co_code_adaptive
+            and one == other and all(getattr(one, name) == getattr(other, name) for name in (
+                "co_qualname", "co_stacksize", "co_varnames", "co_cellvars", "co_freevars")))
 
 
 def loaded(library):
@@ -151,17 +153,52 @@ def once(z, what):
     return [f"{what}{name} is in it more than once" for name, times in Counter(z.namelist()).items() if times > 1]
 
 
+def plain(data):
+    """Whether a zip is, to the last byte, its files one after the other, uncompressed, and one list of them. A phone unpacks some by
+    the head before each file, and reads others by the list as Python's import finds it, so nothing may be there that only one of them sees."""
+    files, listed = [], []
+    at = 0
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            for i in z.infolist():
+                name, (year, month, day, hour, minute, second) = i.orig_filename.encode(), i.date_time
+                head = struct.pack("<HHHHHIIIH", i.extract_version, i.flag_bits, zipfile.ZIP_STORED, hour << 11 | minute << 5 | second // 2,
+                                   (year - 1980) << 9 | month << 5 | day, i.CRC, i.file_size, i.file_size, len(name))
+                files.append(b"PK\3\4" + head + bytes(2) + name + z.read(i))
+                listed.append(b"PK\1\2" + struct.pack("<BB", i.create_version, i.create_system) + head
+                              + struct.pack("<HHHHII", 0, 0, 0, i.internal_attr, i.external_attr, at) + name)
+                at += len(files[-1])
+    except (zipfile.BadZipFile, struct.error, ValueError, RuntimeError, NotImplementedError, EOFError, OSError, zlib.error):
+        return False
+    size = sum(map(len, listed))
+    return data == b"".join([*files, *listed, struct.pack("<4sHHHHIIH", b"PK\5\6", 0, 0, len(listed), len(listed), size, at, 0)])
+
+
+def one_list(apk):
+    """Whether an app's file ends with its list of files and nothing else, and has no second one, of the kind for large files, which
+    Python's import would go by. Between the files and the list there's room for a signature."""
+    try:
+        with zipfile.ZipFile(apk) as z:
+            z.fp.seek(z.start_dir)
+            start, end = z.start_dir, z.fp.read()
+    except zipfile.BadZipFile:
+        return False
+    return end[-22:-18] == b"PK\5\6" and struct.unpack("<IIH", end[-10:]) == (len(end) - 22, start, 0) and b"PK\6\6" not in end
+
+
 def compare(there, whole, what):
     """there: {name: data} of what's in the app. whole: {name: what it's made of}."""
     wrong = []
+    modules = [name for name in whole if name.endswith((".pyc", ".soref"))]
+    folders = {name.rsplit("/", up)[0] for name in modules for up in range(1, name.count("/") + 1)}
     for name, data in sorted(there.items()):
         if by_pip(name, data, whole):
             continue
         if name in whole:
             if not made_of(name, data, whole[name]):
                 wrong.append(f"{what}{name} isn't what its source makes")
-        # The build puts an empty one in each folder of modules that has none
-        elif data or not name.endswith("/__init__.py") or name + "c" in whole:
+        # The build puts an empty one in each folder of modules that has none. Elsewhere it could hide a module of the folder's name
+        elif data or not name.endswith("/__init__.py") or name + "c" in whole or name.removesuffix("/__init__.py") not in folders:
             wrong.append(f"{what}{name}: no source explains it")
     # Of the packages, what isn't a module may be left out: package_python.sh has that done
     return wrong + [f"{what}{name} isn't there" for name in sorted(whole)
@@ -170,12 +207,17 @@ def compare(there, whole, what):
 
 def check(apk, zips, libraries):
     """What in an app isn't as its sources make it, as sentences."""
+    if not one_list(apk):
+        return ["it doesn't end with one list of its files, and nothing else"]
     with zipfile.ZipFile(apk) as z:
         wrong, reader, native, seen = once(z, ""), {}, {}, 0
         inside = {name: z.read(name) for name in z.namelist() if name.startswith(("assets/", "lib/"))}
     for name, whole in zips.items():
         if f"assets/{name}.zip" not in inside:
             wrong.append(f"{name}.zip isn't there")
+            continue
+        if not plain(inside[f"assets/{name}.zip"]):
+            wrong.append(f"{name}.zip has more in it than its files and one list of them, or isn't a zip")
             continue
         with zipfile.ZipFile(io.BytesIO(inside[f"assets/{name}.zip"])) as z:
             wrong += once(z, f"{name}.zip: ")
