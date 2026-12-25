@@ -5,15 +5,15 @@ import 'package:material_ui/material_ui.dart';
 
 import '../doses.dart' show justNow;
 
+/// How long a place is remembered. Not longer: whoever ticks one dose after another aims anew at each, and would lose taps they meant.
+final _soon = justNow ~/ 2;
+
 /// Around a list whose rows can move by themselves: words come and go, at a row or above the list, and so do whole cards. A tap
 /// just after that was meant for what the finger was over before. So a [Placed] button takes none within [_soon] of another
 /// one having been in that place, whatever moved them. Where it was there itself all the time, it takes it.
 ///
 /// What a person scrolls moves nothing under their finger that they don't know of. A screen reader's tap is of a button, not of a
 /// place, and always counts.
-/// Not longer: whoever ticks one dose after another aims anew at each, and would lose taps they meant.
-final _soon = justNow ~/ 2;
-
 class Steady extends StatefulWidget {
   const Steady({super.key, required this.child});
   final Widget child;

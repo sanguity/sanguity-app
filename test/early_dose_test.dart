@@ -358,7 +358,7 @@ void main() {
       };
       recorded['rows.fails'] = {
         'status': 409,
-        'answer': {'detail': said * 2},
+        'answer': {'detail': said * (text == 1 ? 4 : 3)},
       };
       addTearDown(() => recorded.removeWhere((name, _) => name.startsWith('rows.')));
       final meds = bensMeds()

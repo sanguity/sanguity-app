@@ -253,6 +253,19 @@ void main() {
       await tester.pumpAndSettle();
     },
     'meds-rules': (tester) => meds(tester, FakeMeds({'GET medications': 'rules.list'})),
+    'meds-one-open': (tester) async {
+      final its = meds_book.answered('ben.list');
+      meds_book.recorded['one.list'] = {
+        ...meds_book.recorded['ben.list']!,
+        'answer': {
+          ...its,
+          'today': [(its['today'] as List).last],
+          'any_time': <Object>[],
+        },
+      };
+      addTearDown(() => meds_book.recorded.remove('one.list'));
+      await meds(tester, FakeMeds({'GET medications': 'one.list'}));
+    },
     'meds-paused': (tester) async {
       await meds(tester, FakeMeds({'GET medications': 'rules.list'}));
       await tester.ensureVisible(find.text('Pausatine 5 mg').last);

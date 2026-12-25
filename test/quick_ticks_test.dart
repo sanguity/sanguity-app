@@ -70,12 +70,11 @@ void main() {
 
   for (final text in [1.0, 1.3, 2.0]) {
     for (final pace in [300, 400, 500, 600, 900]) {
-      for (final isSlow in [false, true]) {
-        testWidgets('one every $pace ms, text at ${text * 100}%, answers ${isSlow ? 'late' : 'at once'}: each counts', (
-          tester,
-        ) async {
+      for (final (said, takes) in [('at once', 0), ('after 150 ms', 150), ('after 400 ms', 400), ('late', null)]) {
+        testWidgets('one every $pace ms, text at ${text * 100}%, answers $said: each counts', (tester) async {
           final meds = await open(tester, text), hold = Completer<void>();
-          if (isSlow) meds.holdsChanges = hold;
+          if (takes == null) meds.holdsChanges = hold;
+          if (takes != null && takes > 0) meds.takes = Duration(milliseconds: takes);
           for (var n = 0; n < many; n++) {
             await tester.tapAt(tester.getCenter(box(n)));
             for (var ms = 0; ms < pace; ms += 50) {
@@ -89,7 +88,9 @@ void main() {
       }
     }
 
-    testWidgets('a tick moves nothing until its answer is there, text at ${text * 100}%', (tester) async {
+    testWidgets('neither a tick nor its answer moves a row, nor does the tap that undoes it, text at ${text * 100}%', (
+      tester,
+    ) async {
       final meds = await open(tester, text), hold = meds.holdsChanges = Completer<void>();
       List<Offset> places() => [for (var n = 1; n < many; n++) tester.getCenter(box(n))];
       final before = places();
@@ -97,15 +98,16 @@ void main() {
       await tester.pump();
       expect(find.text('Saving…'), findsOneWidget);
       expect(places(), before);
+      expect(find.text('8:00\u00a0AM · 1 tablet').hitTestable(), findsNWidgets(many)); // in sight all the while
       hold.complete();
       await tester.pumpAndSettle();
       await tester.later();
-      final taken = places(), again = meds.holdsChanges = Completer<void>();
-      meds.next.insert(0, 'six.done.1');
+      expect(places(), before);
+      final again = meds.holdsChanges = Completer<void>();
       await tester.tap(called('Undo: Fictionamide 0'));
       await tester.pump();
       expect(find.text('Saving…'), findsOneWidget);
-      expect(places(), taken);
+      expect(places(), before);
       again.complete();
       await tester.pumpAndSettle();
       await tester.later();

@@ -105,7 +105,9 @@ class _TimedRow extends StatelessWidget {
                 when: _dots([row.atSaid, row.amountSaid]),
                 saves: saves,
                 state: row.said,
-                said: [?row.beforeSaid, ?doses.saidAt(row.id)],
+                room: logged ? null : _dots(['Taken', row.atSaid, row.amountSaid]),
+                before: row.beforeSaid,
+                news: doses.saidAt(row.id),
               ),
             ),
           ),
@@ -178,28 +180,42 @@ class _UntimedRow extends StatelessWidget {
 }
 
 class _Words extends StatelessWidget {
-  const _Words({required this.name, required this.when, this.saves = false, this.state, this.said = const []});
+  const _Words({
+    required this.name,
+    required this.when,
+    this.saves = false,
+    this.state,
+    this.room,
+    this.before,
+    this.news,
+  });
   final String name, when;
 
-  /// Whether it's being saved. That's said in the place of [state], or else of [when], as high as those are: so a tap moves
-  /// no row.
+  /// Whether it's being saved. That's said in the place of [state] or [room], or else of [when], as high as those are: so a
+  /// tap moves no row.
   final bool saves;
 
   /// What the row's dose was logged as.
   final String? state;
-  final List<String> said;
+
+  /// Words as long as those that come once it's logged. Not seen: they keep the room for them, so that no row moves then.
+  /// [news] stand there too.
+  final String? room;
+
+  /// What's said of it before it's logged, and what came of the last tap.
+  final String? before, news;
 
   @override
   Widget build(BuildContext context) {
     final styles = Theme.of(context).textTheme;
-    Widget saving(Widget line) => saves
-        ? Stack(
-            children: [
-              Visibility(visible: false, maintainSize: true, maintainAnimation: true, maintainState: true, child: line),
-              const _Said(savingSaid),
-            ],
-          )
-        : line;
+    Widget over(Widget line, String? said) => Stack(
+      children: [
+        Visibility(visible: false, maintainSize: true, maintainAnimation: true, maintainState: true, child: line),
+        if (said != null) _Said(said),
+      ],
+    );
+    Widget saving(Widget line) => saves ? over(line, savingSaid) : line;
+    final words = Whole(when, style: styles.bodySmall);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -208,12 +224,16 @@ class _Words extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Whole(name, style: ListTileTheme.of(context).titleTextStyle),
-              if (state == null) saving(Whole(when, style: styles.bodySmall)) else Whole(when, style: styles.bodySmall),
+              if (state == null && room == null) saving(words) else words,
             ],
           ),
         ),
         if (state case final state?) saving(_Said(state)),
-        for (final it in said) _Said(it),
+        if (before case final before?) _Said(before),
+        if (room case final room?)
+          over(Whole(room, style: styles.bodySmall), saves ? savingSaid : news)
+        else if (news case final news?)
+          _Said(news),
       ],
     );
   }

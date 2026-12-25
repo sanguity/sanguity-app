@@ -45,6 +45,9 @@ class FakeMeds {
 
   /// The same, of what's to be changed.
   Completer<void>? holdsChanges;
+
+  /// How long each change takes besides.
+  Duration? takes;
   final asked = <Ask>[];
   int times(String what) => asked.where((ask) => ask.what == what).length;
 
@@ -92,6 +95,7 @@ class FakeMeds {
     } else {
       await holds?.future;
       await holdsChanges?.future;
+      if (takes case final takes?) await Future<void>.delayed(takes);
       final then = next.isEmpty ? throw StateError('Nobody said what comes of $what') : next.removeAt(0);
       name = then is String Function() ? then() : then;
     }
