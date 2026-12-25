@@ -98,10 +98,11 @@ void main() {
     await reminders.set([after('a', far), after('b', far)]);
     expect(await reminders.counts(), (waiting: 2, shown: 0));
     await reminders.set([after('b', far), after('c', Duration(seconds: Platform.isIOS ? 8 : 0))]);
-    for (var wait = 60; Platform.isIOS && (await reminders.counts()).waiting > 1 && wait > 0; wait--) {
+    final come = shows ? (waiting: 1, shown: 1) : (waiting: 2, shown: 0);
+    // An iPhone's has stopped waiting a moment before it's shown
+    for (var wait = 60; Platform.isIOS && await reminders.counts() != come && wait > 0; wait--) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
     }
-    final come = shows ? (waiting: 1, shown: 1) : (waiting: 2, shown: 0);
     expect(await reminders.counts(), come);
     expect(await reminders.takeTap(), isNull);
     // It stays while the engine says that it stands, or can't tell; until its dose is logged

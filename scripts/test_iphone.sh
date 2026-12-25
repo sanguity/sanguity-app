@@ -207,8 +207,9 @@ bad_moments() {
     rm "$disk/filler-room"
     sync
     taken more 1048576 $((want + 2)) || fail "more than $want MB of room are left"
-    went=$(($(wc -c < "$disk/filler-more") / 1024))
-    rm "$disk/filler-more"
+    went=0   # (with no room at all not even that file is there)
+    if [ -e "$disk/filler-more" ]; then went=$(($(wc -c < "$disk/filler-more") / 1024)); fi
+    rm -f "$disk/filler-more"
     sync
     echo "Room left: $went KB could be written, of $(df -k "$disk" | awk 'END {print $4}') KB by the disk's word"
   }
