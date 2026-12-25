@@ -156,5 +156,23 @@ Map<String, Object?> words(Object? review) {
   return said;
 }
 
+/// The [words] of a review that scripts/samples.py had for "Ada Test", as [person]'s: theirs where it says whose profile it is,
+/// in the group about the person ([hasGroup]) and in the note that the file names somebody else, and nowhere else. One that
+/// isn't there once any more is an error, or these would be the same words for whomever.
+Map<String, Object?> wordsFor(String person, Object? review, {required bool hasGroup}) {
+  final said = words(review);
+  void put(String list, String key, String Function(String person) its) {
+    final all = (said[list]! as List<Object?>).cast<Map<String, Object?>>();
+    final found = all.where((it) => (it[key]! as String).endsWith(its('Ada Test'))).toList();
+    if (found.length != 1) throw StateError('"${its('Ada Test')}" is there ${found.length} times, not once');
+    final before = found.single[key]! as String;
+    found.single[key] = before.substring(0, before.length - its('Ada Test').length) + its(person);
+  }
+
+  if (hasGroup) put('groups', 'name', (person) => 'About $person');
+  put('notes', 'said', (person) => 'This profile has another name: “$person”.');
+  return said;
+}
+
 String seconds(Duration time) => (time.inMilliseconds / 1000).toStringAsFixed(1);
 String megabytes(int bytes) => '${bytes ~/ (1 << 20)} MB';

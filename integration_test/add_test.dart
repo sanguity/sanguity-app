@@ -67,7 +67,7 @@ void main() {
     final added = seconds(adding.elapsed), addingHeld = held();
     final reading = Stopwatch()..start();
     final review = await doses.during(adds.settled(job)), read = seconds(reading.elapsed), readingHeld = held();
-    expect(words(review), words(expected[name]));
+    expect(words(review), wordsFor('Ben Test', expected[name], hasGroup: true));
     final saving = Stopwatch()..start();
     await doses.during(adds.save(job, review));
     final saved = seconds(saving.elapsed), savingHeld = held();
@@ -85,6 +85,9 @@ void main() {
         await adds.add(await adds.profile(person), name),
     ];
     final reviews = await Future.wait(jobs.map(adds.settled));
-    expect(reviews.map(words), [words(expected['MyChart.zip']), words(expected['Quest.pdf'])]);
+    expect(reviews.map(words), [
+      words(expected['MyChart.zip']),
+      wordsFor('Ben Test', expected['Quest.pdf'], hasGroup: false),
+    ]);
   });
 }
