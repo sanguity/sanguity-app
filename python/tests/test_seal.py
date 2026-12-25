@@ -145,7 +145,7 @@ reading.reader_for_this_phone = lambda: start
         for name, said in expected.items():
             with self.subTest(name), open(os.path.join(samples, name), "rb") as f:
                 readers = phone.err.count("a sealed reader\n")
-                job = phone.add(phone.ask("POST", "/api/profiles", {"name": "Ada Test"})[1]["id"], {name: f.read()})
+                job = phone.add(phone.person("Ada Test"), {name: f.read()})
                 review = phone.settled(job, 600)
                 self.assertEqual(words(review), words(said))
                 self.assertGreater(phone.err.count("a sealed reader\n"), readers)

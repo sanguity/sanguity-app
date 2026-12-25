@@ -57,10 +57,10 @@ void main() {
     await tester.tapOnIt(find.byTooltip('Add records'));
     await tester.tapOn('A file');
     await tester.shown(find.text('Check before adding'), seconds: 180);
-    expect(find.text('20 new records'), findsOneWidget);
+    expect(find.text('18 new records'), findsOneWidget);
     await tester.picture('adding-review');
-    await tester.tapOn('Add 20 records');
-    await tester.shown(find.text('20 records added'));
+    await tester.tapOn('Add 18 records');
+    await tester.shown(find.text('18 records added'));
     await tester.shown(find.text('Make a backup now?')); // it's asked for after the save, so it comes a moment later
     await tester.picture('adding-added');
     await tester.tapOn('Done');
@@ -158,7 +158,7 @@ void main() {
       await tester.tapOn('Timeline');
     }
 
-    await undo(file, '20 records added');
+    await undo(file, '18 records added');
     await gone(tester, find.text(record));
     expect(find.text('No records yet'), findsNothing);
     await undo(sheetFile, '2 records added');

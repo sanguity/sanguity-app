@@ -16,7 +16,19 @@ class Adds {
   final Engine engine;
   final String tmp;
 
-  Future<int> profile(String name) async => (await ask(engine.post('/api/profiles', {'name': name})))['id']! as int;
+  final _people = <String, int>{};
+
+  /// A new profile of that name. The engine has one of a name only, so an earlier one gets another.
+  Future<int> profile(String name) async {
+    if (_people[name] case final before?) {
+      await engine.put('/api/profiles/$before/phone/profile', {'key': 'name', 'value': '$name $before'});
+    }
+    return _people[name] = (await ask(engine.post('/api/profiles', {'name': name})))['id']! as int;
+  }
+
+  /// The newest profile of that name, deleted with all in it.
+  Future<void> gone(String name) async =>
+      engine.delete('/api/profiles/${_people.remove(name)}', {'confirm_name': name});
 
   /// A plain copy of the file, where the app leaves what was picked. A copy, as a big one doesn't fit in memory.
   Future<Directory> laid(String path) async {
