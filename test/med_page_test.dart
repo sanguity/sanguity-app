@@ -224,7 +224,7 @@ void main() {
       // Back on the tab it's there still, until it's closed
       await tester.tapOn(find.byTooltip('Back'));
       expect(find.text(done('plan.resumed')).hitTestable(), findsOneWidget);
-      await tester.tapOn(find.text('OK').last);
+      expect(find.text(done('plan.on')), findsNothing); // that was over with the next change
       await tester.tapOn(find.text('OK'));
       expect(find.byType(ToldNotes), findsNothing);
       semantics.dispose();
@@ -1218,7 +1218,7 @@ void main() {
         expect(meds.changes, hasLength(1));
       });
 
-      testWidgets('the phone goes to $zone: a note of that day is of no other', (tester) async {
+      testWidgets('the phone goes to $zone: a note of that day stays, until another comes', (tester) async {
         setZone('America/New_York');
         final meds = since()..next.add('since.form');
         await openForm(tester, meds);
@@ -1231,7 +1231,7 @@ void main() {
         isAsAfter(meds, 'newday.logged');
         engine.onZone!();
         await tester.pumpAndSettle();
-        expect(find.text('Said on Dec 11, 2026'), findsOneWidget);
+        expect(find.byType(ToldNotes), findsNothing);
       });
     }
 
@@ -1347,18 +1347,17 @@ void main() {
       expect(find.text('Undone: the dose is gone from the log.'), findsOneWidget);
     });
 
-    testWidgets('on another day than it was said has its day', (tester) async {
+    testWidgets('that only says what was done goes as another day comes', (tester) async {
       final meds = since()..next.add('since.form');
       await openPage(tester, meds, med);
       await tester.tapOn(find.text('Log a dose'));
       isAsAfter(meds, 'form');
       await tester.tapOn(find.text('Save'));
-      const day = 'Said on Dec 11, 2026';
-      expect(find.text(day), findsNothing);
+      expect(find.text(logged), findsOneWidget);
       isAsAfter(meds, 'newday.logged');
       engine.onZone!();
       await tester.pumpAndSettle();
-      expect([find.text(day).evaluate().length, find.text(logged).evaluate().length], [1, 1]);
+      expect(find.byType(ToldNotes), findsNothing);
     });
 
     testWidgets('a dose refused after the person left its form: said over where they are now', (tester) async {
@@ -1521,12 +1520,11 @@ void main() {
     'what was told, on the tab of another day',
     last: 'OK',
     show: (tester) async {
-      final meds = since()..next.add('since.form');
+      final meds = planned()..next.add('plan.changed');
       await openPage(tester, meds, 'Metformin 500 mg');
-      await tester.tapOn(find.text('Log a dose'));
-      isAsAfter(meds, 'form');
+      await tester.tapOn(called('Change Metformin 500 mg: '));
       await tester.tapOn(find.text('Save'));
-      isAsAfter(meds, 'newday.logged');
+      isAsAfter(meds, 'newday');
       await tester.tapOn(find.byTooltip('Back'));
       expect(find.text('Said on Dec 11, 2026'), findsOneWidget);
     },
@@ -1641,16 +1639,6 @@ Future<void Function()> savesAndLeaves(WidgetTester tester, FakeMeds meds) async
     meds.holdsChanges = null;
     change.complete();
   };
-}
-
-/// From one person to another, while something is still on its way.
-Future<void> showPerson(WidgetTester tester, String from, String to) async {
-  await tester.tap(find.bySemanticsLabel(RegExp('^$from')).first);
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 400));
-  await tester.tap(find.widgetWithText(ListTile, to));
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 400));
 }
 
 FakeMeds shownMany() => FakeMeds({'GET medications': 'many.list'})..has(page: 'many.page', lines: 'many.lines');

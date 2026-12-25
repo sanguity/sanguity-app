@@ -278,7 +278,10 @@ class _SanguityAppState extends State<SanguityApp> {
     if (!_has(tap) || !await _pages.closeAll() || !mounted || !_has(tap)) return;
     if (tap.profile case final id?) {
       _last.choose(id);
-      _place.show(FrameTab.meds);
+      if (_opening.stage case Home(:final profiles)) {
+        final dose = (at: tap.at ?? widget.now(), isExact: tap.at != null);
+        _place.showDose(profiles.firstWhere((profile) => profile.id == id), dose);
+      }
     } else {
       _place.open(MorePage.backups);
     }

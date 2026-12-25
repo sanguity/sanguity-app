@@ -76,7 +76,8 @@ sealed class TodaysDose extends Dose {
 /// One of today's with a time.
 class TimedDose extends TodaysDose {
   TimedDose(super.it)
-    : atSaid = it['at_said'] as String,
+    : at = it['at'] as String,
+      atSaid = it['at_said'] as String,
       amountSaid = it['amount_said'] as String?,
       state = it['state'] as String?,
       said = it['said'] as String?,
@@ -84,6 +85,9 @@ class TimedDose extends TodaysDose {
       loggedId = it['logged_id'] as int?,
       what = it['what'] as String;
   final String atSaid, what;
+
+  /// "08:00", by the phone's clock.
+  final String at;
   final String? amountSaid;
 
   /// "taken", "late" or "skipped"; null while nothing is logged. [said] has it in words.
@@ -135,6 +139,16 @@ class Today {
   bool same(Today other) =>
       day == other.day &&
       listEquals([for (final row in _rows) row._asTold], [for (final row in other._rows) row._asTold]);
+
+  /// The dose a reminder of this [moment] was of, by the phone's clock: the first of that time that's still open. Not
+  /// [isExact], it's only when that was tapped: then the last open one whose time has come. null: there's none on this day.
+  TimedDose? reminded(DateTime moment, {required bool isExact}) {
+    final local = moment.toLocal(), time = isoTime(.fromDateTime(local));
+    if (isoDay(local) != day) return null;
+    if (!isExact) return timed.where((row) => row.state == null && row.at.compareTo(time) <= 0).lastOrNull;
+    final its = timed.where((row) => row.at == time);
+    return its.where((row) => row.state == null).firstOrNull ?? its.firstOrNull;
+  }
 
   /// The row a dose was tapped on, as it is now.
   TodaysDose? row(String id) => _rows.where((row) => row.id == id).firstOrNull;

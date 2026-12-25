@@ -143,6 +143,20 @@ void main() {
     expect({for (final chip in chips()) (chip.label as Text).data}, {...form['units'] as List});
   });
 
+  testWidgets('the keyboard stays closed as a date was chosen, until a field is tapped', (tester) async {
+    await openTyping(tester);
+    await tester.toType('Lab results');
+    await tester.type('Laboratory (optional)', 'Quest');
+    final keys = tester.testTextInput;
+    expect(keys.isVisible, isTrue);
+    keys.hide();
+    await tester.on('Day');
+    await tester.on('OK');
+    expect(keys.isVisible, isFalse);
+    await tester.tapOn(field('Laboratory (optional)'));
+    expect(keys.isVisible, isTrue);
+  });
+
   testWidgets('numbers have the keyboard with both decimal signs, and a result can be letters', (tester) async {
     await openTyping(tester);
     await tester.toType('Lab results');
@@ -574,7 +588,7 @@ void main() {
     final said = find.textContaining('Sanguity closed while you were typing something in.');
     expect(said, findsOneWidget);
     reminderPhone
-      ..tap = (profile: 1)
+      ..tap = (profile: 1, at: null)
       ..tapped();
     await tester.pumpAndSettle();
     expect(tester.widget<Frame>(find.byType(Frame)).place.tab, FrameTab.meds);

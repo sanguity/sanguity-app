@@ -1309,7 +1309,7 @@ void main() {
       world.keys = KeyNone();
       world.fileNames = ['Zoe', 'Maya'];
       await open(tester);
-      await taps(tester, (profile: 2)); // Ben's then
+      await taps(tester, (profile: 2, at: null)); // Ben's then
       await tap(tester, 'I have a backup');
       await tap(tester, 'Use the backup');
       expect(whose('Zoe'), findsOneWidget);
@@ -1327,7 +1327,7 @@ void main() {
       world.restoring = Completer();
       await tester.tap(find.text('Open the backup'));
       await tester.pump();
-      reminders.tap = (profile: 2);
+      reminders.tap = (profile: 2, at: null);
       reminders.tapped();
       await tester.pump();
       world.restoring!.complete();
@@ -1338,7 +1338,7 @@ void main() {
     testWidgets('a tap where the app failed to open: it counts no more', (tester) async {
       world.opensFail.add('failed');
       await open(tester);
-      await taps(tester, (profile: 2));
+      await taps(tester, (profile: 2, at: null));
       await tap(tester, 'Try again');
       expect(whose('Ada'), findsOneWidget);
     });
@@ -1346,7 +1346,7 @@ void main() {
     testWidgets('a tap while an iPhone gives no key yet: kept until the records open', (tester) async {
       world.unreadable = true;
       await open(tester);
-      await taps(tester, (profile: 2));
+      await taps(tester, (profile: 2, at: null));
       expect(find.text('Today'), findsNothing);
       world.unreadable = false;
       await appIs(AppLifecycleState.paused); // for a moment, so the lock stays open
@@ -1359,7 +1359,7 @@ void main() {
       world.data = null;
       world.keys = KeyNone();
       await open(tester);
-      await taps(tester, (profile: 1));
+      await taps(tester, (profile: 1, at: null));
       await tester.enterText(find.byType(TextField), 'Zoe');
       await tap(tester, 'Start');
       expect(whose('Zoe'), findsOneWidget);
@@ -1429,7 +1429,7 @@ void main() {
     });
 
     testWidgets("the tap that opened the app: that person's Medications, with the records", (tester) async {
-      reminders.tap = (profile: 2);
+      reminders.tap = (profile: 2, at: null);
       await open(tester);
       shows('Ben', 'Today');
       expect(find.text('Ada'), findsNothing);
@@ -1437,7 +1437,7 @@ void main() {
 
     testWidgets('a tap waits until the app is unlocked', (tester) async {
       asker.answer = Asked.no;
-      reminders.tap = (profile: 2);
+      reminders.tap = (profile: 2, at: null);
       await open(tester);
       expect(find.text('Unlock'), findsOneWidget);
       expect(find.text('Today').hitTestable(), findsNothing);
@@ -1452,7 +1452,7 @@ void main() {
       await appIs(AppLifecycleState.paused);
       now += const Duration(hours: 1);
       asker.answer = Asked.no;
-      await taps(tester, (profile: 2));
+      await taps(tester, (profile: 2, at: null));
       await appIs(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
       expect(find.text('Today', skipOffstage: false), findsNothing);
@@ -1465,7 +1465,7 @@ void main() {
       await open(tester);
       await tester.tap(find.text('Ada').first); // the list of profiles
       await tester.pumpAndSettle();
-      await taps(tester, (profile: 3));
+      await taps(tester, (profile: 3, at: null));
       await tap(tester, 'Whose records?'); // open still
       await tester.tapAt(const Offset(5, 5));
       await tester.pumpAndSettle();
@@ -1490,7 +1490,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tap(tester, 'Type');
-      await taps(tester, (profile: 2));
+      await taps(tester, (profile: 2, at: null));
       expect(find.text('Leave'), findsOneWidget);
       world.data!.names.removeLast();
       world.openKey = null;
@@ -1502,7 +1502,7 @@ void main() {
 
     testWidgets("a backup's: Backups", (tester) async {
       await open(tester);
-      await taps(tester, (profile: null));
+      await taps(tester, (profile: null, at: null));
       expect(find.text('Backups').hitTestable(), findsOneWidget);
       expect(find.text('Make a backup').hitTestable(), findsOneWidget);
     });
@@ -1528,10 +1528,10 @@ void main() {
       }
 
       await page(unsaved: true);
-      await taps(tester, (profile: 2));
+      await taps(tester, (profile: 2, at: null));
       await tap(tester, 'Cancel');
       expect(find.text('A page of Ada'), findsOneWidget);
-      await taps(tester, (profile: 2));
+      await taps(tester, (profile: 2, at: null));
       await tap(tester, 'Leave');
       expect(find.text('A page of Ada'), findsNothing);
       shows('Ben', 'Today');
@@ -1542,7 +1542,7 @@ void main() {
       await tester.tap(find.text('Ada').first); // the list of profiles
       await tester.pumpAndSettle();
       expect(find.text('Whose records?'), findsOneWidget);
-      await taps(tester, (profile: 2));
+      await taps(tester, (profile: 2, at: null));
       expect(find.text('Whose records?'), findsNothing);
       shows('Ben', 'Today');
     });

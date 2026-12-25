@@ -290,6 +290,19 @@ void main() {
       expect([there('Iron 65 mg'), there('1 lab result')], [true, false]);
     });
 
+    testWidgets('the keyboard that was closed stays closed as a result was looked at, until the field is tapped', (
+      tester,
+    ) async {
+      await openTimeline(tester, clinic());
+      await tester.search('iron');
+      final keys = tester.testTextInput..hide();
+      await tester.open('Iron 65 mg');
+      await tester.tapOn(find.byTooltip('Back'));
+      expect([there('Iron 65 mg'), keys.isVisible], [true, false]);
+      await tester.tapOn(find.byType(TextField));
+      expect(keys.isVisible, isTrue);
+    });
+
     testWidgets("an older search's answer that comes after a newer one is dropped", (tester) async {
       final records = clinic()
         ..shows['timeline?q=ir'] = 'clinic.list'

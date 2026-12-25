@@ -12,11 +12,14 @@ const _whatFor =
     'So that Sanguity can remind you when a dose is due, your phone asks next whether it may show notifications.';
 
 /// For Medications and the Overview, above Today: what the engine couldn't work out of the reminders, and that the phone
-/// doesn't show them, with the way to change that. Draw it again as [reminders] tell, and only while [Reminders.saysSomething], or
-/// it leaves a gap.
+/// doesn't show them, with the way to change that. Draw it again as [reminders] tell, and only while
+/// [Reminders.saysSomethingFor], or it leaves a gap.
 class ReminderNotes extends StatelessWidget {
-  const ReminderNotes(this.reminders, {super.key});
+  const ReminderNotes(this.reminders, {super.key, required this.profile});
   final Reminders reminders;
+
+  /// The number of whose records show.
+  final int profile;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -26,20 +29,21 @@ class ReminderNotes extends StatelessWidget {
       spacing: Look.gap,
       children: [
         for (final notice in reminders.notices) Note(notice),
-        if (reminders.blocked != null) BlockedNote(reminders),
+        if (reminders.blockedFor(profile) != null) BlockedNote(reminders, profile: profile),
       ],
     ),
   );
 }
 
-/// That the phone doesn't show them, and the way to change that. Only while [Reminders.blocked] says so.
+/// That the phone doesn't show them, and the way to change that. Only while [Reminders.blockedFor] says so.
 class BlockedNote extends StatelessWidget {
-  const BlockedNote(this.reminders, {super.key});
+  const BlockedNote(this.reminders, {super.key, required this.profile});
   final Reminders reminders;
+  final int profile;
 
   @override
   Widget build(BuildContext context) {
-    final isAsked = reminders.blocked != Allowed.notAsked;
+    final isAsked = reminders.blockedFor(profile) != Allowed.notAsked;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Look.gap,
@@ -65,8 +69,7 @@ Future<void> askToRemind(BuildContext context, Reminders reminders) async {
     var goesOn = false; // (one way on, as the phone's own question has the choice)
     await showDialog<void>(
       context: context,
-      builder: (_) =>
-          Notice(title: _title, about: const Text(_whatFor), ok: 'Continue', closed: () => goesOn = true),
+      builder: (_) => Notice(title: _title, about: const Text(_whatFor), ok: 'Continue', closed: () => goesOn = true),
     );
     if (goesOn) await reminders.ask();
   } finally {

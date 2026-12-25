@@ -259,7 +259,7 @@ void main() {
   ) async {
     final note = File('${(await _left(tester)).path}/scan-lost');
     reminderPhone
-      ..tap = (profile: 1)
+      ..tap = (profile: 1, at: null)
       ..tapped();
     await tester.pumpAndSettle();
     expect(tester.widget<Frame>(find.byType(Frame)).place.tab, FrameTab.meds);
@@ -423,7 +423,7 @@ void main() {
       );
       await tester.scans();
       reminderPhone
-        ..tap = (profile: 1)
+        ..tap = (profile: 1, at: null)
         ..tapped();
       await tester.moves();
       expect(find.byType(PagesScreen), findsOneWidget);

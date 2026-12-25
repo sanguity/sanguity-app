@@ -57,6 +57,16 @@ Future<void> openMeds(
   settles ? await tester.pumpAndSettle() : await tester.pump(const Duration(milliseconds: 300));
 }
 
+/// From one person to another, while something is still on its way.
+Future<void> showPerson(WidgetTester tester, String from, String to) async {
+  await tester.tap(find.bySemanticsLabel(RegExp('^$from')).first);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
+  await tester.tap(find.widgetWithText(ListTile, to));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
+}
+
 /// As the engine writes it, with nothing broken off a time.
 String _written(String said) => said.replaceAllMapped(RegExp(r'(\d) (?=[AP]M)'), (it) => '${it[1]}\u00a0');
 

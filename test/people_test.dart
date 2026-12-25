@@ -108,6 +108,19 @@ void main() {
     expect([there(mayBeTyped), there(notTyped)], [true, false]);
   });
 
+  testWidgets('a question with a field has the keyboard for it, also over a page where one was typed in', (
+    tester,
+  ) async {
+    await openMore(tester);
+    await tester.openProfile();
+    await tester.tapOn(field.first);
+    tester.testTextInput.hide();
+    await tester.on(addPersonSaid);
+    expect(tester.testTextInput.isVisible, isTrue);
+    await tester.on('Cancel');
+    expect(tester.testTextInput.isVisible, isFalse);
+  });
+
   testWidgets('one on the way: leaving says that they may be saved', (tester) async {
     await openMore(tester);
     await tester.tapOn(find.text('Ben').first);
@@ -324,7 +337,7 @@ void main() {
       await types(tester, 'Ben');
       await tester.tapOn(find.text('Remove'), settles: false);
       reminders
-        ..tap = (profile: 2)
+        ..tap = (profile: 2, at: null)
         ..tapped();
       await tester.pumpAndSettle();
       expect(find.byType(RemovePage), findsNothing);

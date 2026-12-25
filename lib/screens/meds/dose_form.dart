@@ -124,7 +124,8 @@ class _DoseFormState extends FormOnPage<DoseForm> {
     mayBe.sends();
     try {
       final done = await meds.log(body, once: _once);
-      told.add(done.said, med, day: done.today.day, undo: done.id); // also where the person has left the page meanwhile
+      // Also where the person has left the page meanwhile
+      told.add(done.said, med, day: done.today.day, did: Did.dose, till: Till.next, undo: done.id);
       leave();
     } catch (error) {
       final failure = Failure(error);

@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
 import 'package:sanguity_app/screens/meds/med_page.dart' show MedPageBody, removedSaid;
 import 'package:sanguity_app/screens/more/export_page.dart';
+import 'package:sanguity_app/told.dart' show scheduleSavedSaid;
 import 'package:sanguity_app/typing.dart';
 
 import 'fake_asker.dart' show appIs;
@@ -112,6 +113,25 @@ void main() {
     await tester.chooseDay('Stopped', 20);
     await tester.on('Save');
     expect([there(savedSaid), there(savedMedSaid), there('Add a schedule')], [true, false, false]);
+  });
+
+  testWidgets('that nothing reminds of it goes once a schedule is added', (tester) async {
+    await open(tester);
+    await tester.toType('A medication');
+    await fill(tester);
+    await chooseStart(tester);
+    await tester.on('Save');
+    final day = answered('meds.list.1')['day'];
+    recorded['added'] = {
+      'status': 201,
+      'answer': {...answered('plan.added'), 'day': day},
+    };
+    meds.next.add('added');
+    await tester.on('Add a schedule');
+    await tester.on('Save');
+    expect([there(savedMedSaid), there(scheduleSavedSaid)], [false, true]);
+    await tester.tapOn(find.byTooltip('Back'));
+    expect([there(savedMedSaid), there(scheduleSavedSaid)], [false, true]);
   });
 
   testWidgets("records that can't be read: whether it's saved isn't known, and the two ways on are there", (

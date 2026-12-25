@@ -114,6 +114,7 @@ class Doses extends ChangeNotifier {
   void _heard() => _heardOf++;
   int _onTheirWay = 0;
   bool _asking = false, _again = false, _disposed = false;
+  var _asked = Completer<void>();
 
   /// Whether the row's dose is on its way.
   bool saves(String row) => _saving.contains(row);
@@ -121,13 +122,14 @@ class Doses extends ChangeNotifier {
   /// What there's to say at the row.
   String? saidAt(String row) => _said[row]?.said;
 
-  /// Asks for it all again.
+  /// Asks for it all again. It's done once the answer is there that comes after this.
   Future<void> ask() async {
     if (_asking) {
       _again = true;
-      return;
+      return _asked.future;
     }
     _asking = true;
+    _asked = Completer();
     try {
       do {
         _again = false;
@@ -163,6 +165,7 @@ class Doses extends ChangeNotifier {
       } while (_again);
     } finally {
       _asking = false;
+      _asked.complete();
     }
   }
 
@@ -248,7 +251,9 @@ class Doses extends ChangeNotifier {
     _send(row, () async {
       try {
         final done = await _meds.undo(id);
-        _told.forget(id);
+        _told
+          ..done()
+          ..forget(id);
         _take(done.today);
         _say(row, done.said);
       } catch (error) {
@@ -315,6 +320,7 @@ class Doses extends ChangeNotifier {
     final done = await _meds.log(jsonDecode(jsonEncode(body)) as Map<String, Object?>, once: tap.once);
     _lost.remove(row);
     (_logged[key] ??= {}).add(done.id);
+    _told.done();
     _take(done.today);
     if (tap.at != null) _say(tap.dose, done.said); // else the row itself says all of it
   }

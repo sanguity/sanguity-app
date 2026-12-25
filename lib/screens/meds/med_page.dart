@@ -179,8 +179,15 @@ class _MedPageBodyState extends State<MedPageBody> {
     if (mounted && identical(_rows[kind], from)) setState(() => _rows[kind] = from.and(more));
   }
 
-  /// One change of the line [id]; what's here shows it only once the engine has it.
-  Future<void> _change(int id, Future<Done> Function() what, {bool reminds = false}) async {
+  /// One change of the line [id]; what's here shows it only once the engine has it. [isOff]: it gives no doses then.
+  /// [resumes]: only then the engine can have more to say than what was done.
+  Future<void> _change(
+    int id,
+    Future<Done> Function() what, {
+    bool reminds = false,
+    bool isOff = false,
+    bool resumes = false,
+  }) async {
     if (_saving != null || _isOnOwn || _held.holds('schedule')) return;
     setState(() {
       _saving = id;
@@ -190,7 +197,15 @@ class _MedPageBodyState extends State<MedPageBody> {
     try {
       final done = await what();
       widget.reminders.changed();
-      widget.told.add(done.said, widget.med, day: done.day);
+      widget.told.add(
+        done.said,
+        widget.med,
+        day: done.day,
+        did: Did.schedule,
+        till: resumes ? Till.closed : Till.next,
+        line: id,
+        isOff: isOff,
+      );
       if (reminds) _askToRemind();
     } catch (error) {
       final failure = Failure(error);
@@ -215,7 +230,7 @@ class _MedPageBodyState extends State<MedPageBody> {
 
   Future<void> _remove(ScheduleLine line) async {
     final sure = await areTheySure(context, title: 'Remove this from the schedule?', about: line.said, yes: 'Remove');
-    if (sure && mounted) await _change(line.id, () => widget.meds.remove(_key, line.id));
+    if (sure && mounted) await _change(line.id, () => widget.meds.remove(_key, line.id), isOff: true);
   }
 
   Future<void> _undo(MedRow row) async {
@@ -230,7 +245,8 @@ class _MedPageBodyState extends State<MedPageBody> {
 
   Future<void> _changeOwn(OwnMed own) => widget.change(widget.profile, own, (med, notes) {
     // What it made of a schedule can say "today", which another day isn't
-    widget.told.add([savedSaid, ...notes].join('\n'), med, day: notes.isEmpty ? null : widget.told.day);
+    final day = notes.isEmpty ? null : widget.told.day, till = notes.isEmpty ? Till.next : Till.closed;
+    widget.told.add([savedSaid, ...notes].join('\n'), med, day: day, did: Did.itself, till: till);
   });
 
   Future<void> _removeOwn(OwnMed shown) async {
@@ -330,8 +346,9 @@ class _MedPageBodyState extends State<MedPageBody> {
     if (schedule.lines.isNotEmpty || schedule.fresh != null) ...[
       const Heading('Schedule', small: true),
       // "On" alone would say that they come
-      if (widget.reminders.blocked != null && schedule.lines.any((line) => line.reminds && line.can.contains('remind')))
-        BlockedNote(widget.reminders),
+      if (widget.reminders.blockedFor(widget.profile.id) != null &&
+          schedule.lines.any((line) => line.reminds && line.can.contains('remind')))
+        BlockedNote(widget.reminders, profile: widget.profile.id),
       for (final line in schedule.lines) _lineCard(line),
       if (_refused case (:final line, :final said) when !schedule.lines.any((it) => it.id == line)) Said(said),
       if (schedule.fresh != null)
@@ -415,7 +432,12 @@ class _MedPageBodyState extends State<MedPageBody> {
         if (line.can.contains('pause'))
           button(
             line.paused ? 'Resume' : 'Pause',
-            () => _change(line.id, () => widget.meds.pause(_key, line.id, !line.paused)),
+            () => _change(
+              line.id,
+              () => widget.meds.pause(_key, line.id, !line.paused),
+              isOff: !line.paused,
+              resumes: line.paused,
+            ),
           ),
       ],
     );

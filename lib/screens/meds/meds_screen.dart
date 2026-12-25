@@ -10,6 +10,7 @@ import '../../meds.dart';
 import '../../opening.dart' show Profile;
 import '../../reminders.dart';
 import '../../told.dart';
+import '../../typing.dart' show savedMedSaid;
 import '../doses_around.dart';
 import '../frame.dart';
 import '../page.dart';
@@ -52,7 +53,8 @@ class _MedsScreenState extends State<MedsScreen> {
   late final _doses = DosesAround.of(context);
   late final _meds = _doses.meds;
   late final _told = widget.told;
-  final _notes = GlobalKey();
+  final _notes = GlobalKey(), _today = GlobalKey(), _dose = GlobalKey();
+  Reminded? _sought; // the dose a reminder was of
   bool _showsEnded = false;
 
   @override
@@ -84,8 +86,28 @@ class _MedsScreenState extends State<MedsScreen> {
     ..addPostFrameCallback((_) {
       if (!mounted) return;
       if (widget.place.takeMed(widget.profile) case final med?) {
-        _told.add(med.said, med.med, day: null); // also where its page can't be shown
+        // Also where its page can't be shown
+        final till = med.said == savedMedSaid ? Till.schedule : Till.next;
+        _told.add(med.said, med.med, day: null, did: Did.itself, till: till);
         unawaited(_open(med.med));
+      }
+      if (widget.place.takeDose(widget.profile) case final dose?) unawaited(_find(dose));
+    })
+    ..ensureVisualUpdate();
+
+  /// Brings the dose a reminder was of into sight, below whatever is said above the list: as the list is, and as it comes anew.
+  Future<void> _find(Reminded dose) async {
+    setState(() => _sought = dose);
+    final asked = _doses.ask();
+    _showSought();
+    await asked;
+    if (mounted && _sought == dose) _showSought();
+  }
+
+  void _showSought() => WidgetsBinding.instance
+    ..addPostFrameCallback((_) {
+      if ((_dose.currentContext ?? _today.currentContext) case final at?) {
+        unawaited(Scrollable.ensureVisible(at, duration: const Duration(milliseconds: 200)));
       }
     })
     ..ensureVisualUpdate();
@@ -121,7 +143,8 @@ class _MedsScreenState extends State<MedsScreen> {
       'Medications',
       children: [
         if (_told.all.isNotEmpty) ToldNotes(_told, _meds, key: _notes),
-        if (widget.reminders.saysSomething) ReminderNotes(widget.reminders),
+        if (widget.reminders.saysSomethingFor(widget.profile.id))
+          ReminderNotes(widget.reminders, profile: widget.profile.id),
         ...switch ((_doses.list, _doses.broken)) {
           (final list?, _) when list.isEmpty => [
             const Heading('No medications yet'),
@@ -140,7 +163,19 @@ class _MedsScreenState extends State<MedsScreen> {
 
   List<Widget> _all(MedList list) => [
     for (final said in [?list.damagedSaid, ...list.unsureSaid]) Note(said),
-    if (list.today.timed.isNotEmpty || list.today.untimed.isNotEmpty) TodayCard(_doses, list.today),
+    if (list.today.timed.isNotEmpty || list.today.untimed.isNotEmpty)
+      TodayCard(
+        _doses,
+        list.today,
+        key: _today,
+        sought: switch (_sought) {
+          (:final at, :final isExact)? => switch (list.today.reminded(at, isExact: isExact)) {
+            final row? => (row.id, _dose),
+            _ => null,
+          },
+          _ => null,
+        },
+      ),
     if (list.now.rows.isNotEmpty)
       _Card(
         heading: 'Taking now',

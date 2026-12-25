@@ -179,13 +179,13 @@ void main() {
           world
             ..damaged = told
             ..meds = meds.bensMeds();
-          reminders.tap = (profile: 1);
+          reminders.tap = (profile: 1, at: null);
         },
       );
       expect(find.text(told), findsOneWidget);
       await tester.on('OK');
       reminders
-        ..tap = (profile: 1)
+        ..tap = (profile: 1, at: null)
         ..tapped();
       await tester.pumpAndSettle();
       expect(there(told), isFalse);

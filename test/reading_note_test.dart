@@ -74,7 +74,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(told(), findsOneWidget);
     reminderPhone
-      ..tap = (profile: 1)
+      ..tap = (profile: 1, at: null)
       ..tapped();
     await tester.pumpAndSettle();
     expect(tester.widget<Frame>(find.byType(Frame)).place.tab, FrameTab.meds);

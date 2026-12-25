@@ -267,28 +267,28 @@ void main() {
   });
 
   test('other records: a tap on one of the old ones counts no more, whenever it is heard of', () async {
-    phone.tap = (profile: 1);
+    phone.tap = (profile: 1, at: null);
     phone.tapped();
     await pumpEventQueue();
-    expect(reminders.tap, (profile: 1));
+    expect(reminders.tap, (profile: 1, at: null));
     phone.takes = Completer();
     final cleared = reminders.clear();
     expect(reminders.tap, isNull);
     await pumpEventQueue();
-    phone.tap = (profile: 1); // before the phone has taken them away
+    phone.tap = (profile: 1, at: null); // before the phone has taken them away
     phone.tapped();
     await pumpEventQueue();
-    phone.tap = (profile: 1); // and the app hasn't heard of this one yet
+    phone.tap = (profile: 1, at: null); // and the app hasn't heard of this one yet
     phone.takes!.complete();
     phone.takes = null;
     await cleared;
     phone.tapped();
     await pumpEventQueue();
     expect(reminders.tap, isNull);
-    phone.tap = (profile: 2); // one of the new ones
+    phone.tap = (profile: 2, at: null); // one of the new ones
     phone.tapped();
     await pumpEventQueue();
-    expect(reminders.tap, (profile: 2));
+    expect(reminders.tap, (profile: 2, at: null));
   });
 
   testWidgets('a phone that never says it has set them: after 20 seconds the next occasion tries again', (
@@ -341,16 +341,17 @@ void main() {
   test('leave: said to be missing only where there are doses to remind of; given, they are set again', () async {
     phone.answer = Allowed.no;
     await opens(answerOf([due('backup', one, profile: null)]));
-    expect([reminders.blocked, reminders.saysSomething], [null, false]);
+    expect([reminders.blockedFor(1), reminders.saysSomethingFor(1)], [null, false]);
     reminders.changed();
     await answers(answerOf([due('a', one)]));
-    expect([reminders.blocked, reminders.saysSomething], [Allowed.no, true]);
+    expect([reminders.blockedFor(1), reminders.saysSomethingFor(1)], [Allowed.no, true]);
+    expect([reminders.blockedFor(2), reminders.saysSomethingFor(2)], [null, false], reason: "another person's");
     final before = phone.told.length;
     await appIs(AppLifecycleState.paused);
     phone.answer = Allowed.yes; // in the phone's settings
     await appIs(AppLifecycleState.resumed);
     await answers(answerOf([due('a', one)]));
-    expect([reminders.blocked, phone.told.length > before], [null, true]);
+    expect([reminders.blockedFor(1), phone.told.length > before], [null, true]);
   });
 
   group('the real phone', () {
@@ -395,9 +396,11 @@ void main() {
 
     test('a tap, none, and what the phone says of the leave', () async {
       says((_) => {'profile': 3});
-      expect(await real.takeTap(), (profile: 3));
+      expect(await real.takeTap(), (profile: 3, at: null));
+      says((_) => {'profile': 3, 'at': 1797033600000});
+      expect(await real.takeTap(), (profile: 3, at: DateTime.fromMillisecondsSinceEpoch(1797033600000, isUtc: true)));
       says((_) => {'profile': null});
-      expect(await real.takeTap(), (profile: null));
+      expect(await real.takeTap(), (profile: null, at: null));
       says((_) => null);
       expect(await real.takeTap(), isNull);
       for (final allowed in Allowed.values) {
@@ -416,7 +419,7 @@ void main() {
         await answers(answerOf([due('a', one)]));
         await theirs.ask();
         await theirs.openSettings();
-        expect([theirs.tap, theirs.blocked], [null, null]);
+        expect([theirs.tap, theirs.blockedFor(1)], [null, null]);
         theirs.dispose();
         engine.close();
       }

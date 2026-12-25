@@ -42,7 +42,8 @@ void main() {
             children: [
               ListenableBuilder(
                 listenable: reminders,
-                builder: (_, _) => reminders.saysSomething ? ReminderNotes(reminders) : const Text('Nothing to say'),
+                builder: (_, _) =>
+                    reminders.saysSomethingFor(1) ? ReminderNotes(reminders, profile: 1) : const Text('Nothing to say'),
               ),
               Builder(
                 builder: (context) =>

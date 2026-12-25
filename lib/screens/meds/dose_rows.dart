@@ -14,12 +14,15 @@ import '../whole.dart';
 
 /// Today's doses: those with a time, each with a box to tick, and then the medications without one.
 class TodayCard extends StatelessWidget {
-  const TodayCard(this.doses, this.today, {super.key, this.after = const []});
+  const TodayCard(this.doses, this.today, {super.key, this.after = const [], this.sought});
   final Doses doses;
   final Today today;
 
   /// Under them all.
   final List<Widget> after;
+
+  /// The row to be found by this key.
+  final (String, GlobalKey)? sought;
 
   @override
   Widget build(BuildContext context) => Group(
@@ -30,7 +33,13 @@ class TodayCard extends StatelessWidget {
         const Padding(padding: EdgeInsets.fromLTRB(10, 0, 12, 4), child: Heading('Today', small: true)),
         for (final (index, row) in today.timed.indexed) ...[
           if (index > 0) const _Line(),
-          _TimedRow(doses, row, key: ValueKey(row.id)),
+          if (sought case (final id, final key) when id == row.id)
+            KeyedSubtree(
+              key: key,
+              child: _TimedRow(doses, row, key: ValueKey(row.id)),
+            )
+          else
+            _TimedRow(doses, row, key: ValueKey(row.id)),
         ],
         for (final (index, row) in today.untimed.indexed) ...[
           if (index > 0 || today.timed.isNotEmpty) const _Line(),

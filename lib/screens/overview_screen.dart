@@ -275,7 +275,8 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
       if (now.outside.isNotEmpty || now.outsideNotes.isNotEmpty)
         _Outside(now, open: _open, all: () => widget.place.show(FrameTab.labs)),
       // Before the backup: a dose can be missed today
-      if (widget.reminders.saysSomething) ReminderNotes(widget.reminders),
+      if (widget.reminders.saysSomethingFor(widget.profile.id))
+        ReminderNotes(widget.reminders, profile: widget.profile.id),
       if (_warnsOfBackup(now))
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -45,6 +45,9 @@ abstract final class MoreRow {
   static const changes = 'Changes you made', export = 'Export';
 }
 
+/// The moment a tapped reminder was of; not [isExact], when it was tapped, as the phone didn't say.
+typedef Reminded = ({DateTime at, bool isExact});
+
 /// Where in the frame a person is. Kept outside it, as the way to a backup takes the frame's place and then gives it back.
 class Place extends ChangeNotifier {
   FrameTab _tab = FrameTab.overview;
@@ -72,6 +75,7 @@ class Place extends ChangeNotifier {
     _tab = FrameTab.overview;
     _page = null;
     _med = null;
+    _dose = null;
     _searches = false;
     _scrolled = PageStorageBucket();
     notifyListeners();
@@ -101,6 +105,22 @@ class Place extends ChangeNotifier {
     final med = _med;
     _med = null;
     return med?.$1 == profile.person ? med!.$2 : null;
+  }
+
+  /// The dose a reminder was of, for Medications to bring into sight once it shows, and whose it is.
+  (int, Reminded)? _dose;
+
+  void showDose(Profile profile, Reminded dose) {
+    _tab = FrameTab.meds;
+    _dose = (profile.person, dose);
+    notifyListeners();
+  }
+
+  /// That one, if it's this person's: told once.
+  Reminded? takeDose(Profile profile) {
+    final dose = _dose;
+    _dose = null;
+    return dose?.$1 == profile.person ? dose!.$2 : null;
   }
 
   /// Under More; null: its list.
@@ -512,7 +532,15 @@ class OpenPages extends NavigatorObserver {
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
     if (previousRoute != null) _open.add(route);
+    _closeKeyboard();
     _top.value = _open.lastOrNull;
+  }
+
+  /// A field under a page or a question gives up the keys: with them it would have the keyboard back as that goes, also one
+  /// that the person had closed.
+  static void _closeKeyboard() {
+    final field = FocusManager.instance.primaryFocus;
+    if (field?.context?.findAncestorStateOfType<EditableTextState>() != null) field!.unfocus();
   }
 
   @override

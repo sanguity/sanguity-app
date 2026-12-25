@@ -58,7 +58,7 @@ abstract class FormOnPage<T extends StatefulWidget> extends State<T> {
   void leaveUnsure(ToldList told, Med med) {
     final said = mayBe.said!;
     if (!isHere(this)) return told.failed(said, med);
-    told.add(said, med, day: told.day);
+    told.unsure(said, med);
     leave();
   }
 

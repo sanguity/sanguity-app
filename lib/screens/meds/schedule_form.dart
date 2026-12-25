@@ -142,7 +142,14 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
           : await meds.change(med, line.id, {...body, 'was': _was});
       // Also where the person has left the page meanwhile
       reminders.changed();
-      told.add(done.said, widget.med, day: done.day);
+      told.add(
+        done.said,
+        widget.med,
+        day: done.day,
+        did: Did.schedule,
+        till: done.said == scheduleSavedSaid ? Till.next : Till.closed,
+        line: line?.id,
+      );
       if (body case {'on': true, 'asneeded': false}) widget.willRemind?.call();
       leave();
     } catch (error) {
