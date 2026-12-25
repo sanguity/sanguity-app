@@ -148,7 +148,7 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
       leave();
     } catch (error) {
       final failure = Failure(error);
-      if (!failure.refused) {
+      if (!failure.notDone) {
         reminders.changed(); // it may have been saved
         if (line == null) {
           _lost = true;
@@ -208,7 +208,10 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
   }
 
   void _removeTime(_Time time) {
-    changed(() => _times.remove(time));
+    changed(() {
+      _times.remove(time);
+      _wrong.remove('amount'); // "time 2" in it would be another one by now
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) => time.dispose()); // its fields are gone by then
   }
 
@@ -249,7 +252,10 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
         spacing: Look.gap,
         children: [
           Whole(widget.med.name),
-          _switch('As needed', _asNeeded, (on) => _asNeeded = on),
+          _switch('As needed', _asNeeded, (on) {
+            _asNeeded = on;
+            _wrong.remove('amount'); // the other kind's
+          }),
           if (_asNeeded) ...[
             const Heading('Usual amount (optional)', small: true),
             _AmountFields(_usual, widget.schedule.units, of: 'usual', changed: () => changed(() {})),

@@ -510,6 +510,40 @@ void main() {
       });
     }
 
+    testWidgets('a refused amount is said of no other dose: not once a time is removed, nor as needed', (tester) async {
+      final said = find.text(refused('comma.second'));
+      final meds = planned()..next.addAll(['comma.second', 'comma.second']);
+      await openForm(tester, meds);
+      await tester.enterText(field(2), '1,250');
+      await tester.tapOn(find.text('Save'));
+      expect(said, findsOneWidget);
+      await tester.tapOn(find.text('As needed'));
+      expect(said, findsNothing);
+      await tester.tapOn(find.text('As needed'));
+      await tester.tapOn(find.text('Save'));
+      expect(said, findsOneWidget);
+      await tester.tapOn(find.text('Remove').first);
+      expect([said.evaluate(), find.text('1,250').evaluate().length], [isEmpty, 1]);
+    });
+
+    testWidgets("a full phone's no to a new line is said as it is, though the schedule can't be read either", (
+      tester,
+    ) async {
+      const full = "There isn't enough space on this phone. Free some space and try again.";
+      recorded['full'] = {
+        'status': 507,
+        'answer': {'detail': full},
+      };
+      final meds = planned();
+      await openForm(tester, meds, isNew: true);
+      meds.next.add(() {
+        meds.shows['GET medications/c18f8cceb7aa87da/schedule'] = FakeMeds.lost;
+        return 'full';
+      });
+      await tester.tapOn(find.text('Save'));
+      expect([find.text(full).evaluate().length, find.text(brokeSaid).evaluate()], [1, isEmpty]);
+    });
+
     testWidgets('a line without a start says so, and goes back without one', (tester) async {
       final meds = planned()
         ..has(page: 'nostart.page', lines: 'nostart.lines')
