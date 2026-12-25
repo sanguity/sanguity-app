@@ -347,8 +347,11 @@ class _MedPageBodyState extends State<MedPageBody> {
     if (schedule.lines.isNotEmpty || schedule.fresh != null) ...[
       const Heading('Schedule', small: true),
       // "On" alone would say that they come
-      if (widget.reminders.blocked != null && schedule.lines.any((line) => line.reminds && line.can.contains('remind')))
-        BlockedNote(widget.reminders),
+      if (schedule.lines.any((line) => line.reminds && line.can.contains('remind')))
+        if (widget.reminders.blocked != null)
+          BlockedNote(widget.reminders)
+        else if (Theme.of(context).platform == TargetPlatform.iOS)
+          Text(zoneSaid, style: Theme.of(context).textTheme.bodySmall),
       for (final line in schedule.lines) _lineCard(line),
       if (_refused case (:final line, :final said) when !schedule.lines.any((it) => it.id == line)) Said(said),
       if (schedule.fresh != null)

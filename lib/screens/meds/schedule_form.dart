@@ -208,7 +208,7 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
       TimeOfDay(hour: int.parse(at.substring(0, 2)), minute: int.parse(at.substring(3)));
 
   Future<void> _addTime() async {
-    final at = await chooseTime(context, TimeOfDay.now());
+    final at = await chooseTime(context, nextHour(DateTime.now()));
     if (at != null && mounted) changed(() => _times.add(_Time(isoTime(at), '', _times.last.unit.sends)));
   }
 

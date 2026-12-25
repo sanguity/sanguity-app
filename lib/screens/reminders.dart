@@ -7,6 +7,9 @@ import 'question.dart';
 
 const blockedSaid = "This phone doesn't let Sanguity show reminders.";
 const notAskedSaid = "Reminders can't show until you allow them.";
+
+/// For an iPhone, which wakes no closed app as its time zone changes (reminders.dart).
+const zoneSaid = 'After you change time zones, open Sanguity once so reminders come at the right time.';
 const _title = 'Reminders on this phone';
 const _whatFor =
     'So that Sanguity can remind you when a dose is due, your phone asks next whether it may show notifications.';

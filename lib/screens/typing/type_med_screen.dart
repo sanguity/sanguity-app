@@ -19,6 +19,8 @@ import 'type_form.dart';
 
 const _neededSaid = 'The name and the day it started are needed. The rest can stay empty.';
 
+const routeHelp = 'How it\'s taken, like “by mouth”';
+
 /// A medication of the person's own, typed in, or changed. It ends on the medication's page, where its schedule can be set.
 class TypeMedScreen extends StatefulWidget {
   const TypeMedScreen({super.key, required this.profile, required this.kit, this.own, this.saved});
@@ -167,9 +169,10 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
     if (day != null && mounted) _typed('stop', () => _stop = isoDay(day));
   }
 
-  Widget _field(String field, String label, {bool isLong = false}) => TypeField(
+  Widget _field(String field, String label, {bool isLong = false, String? help}) => TypeField(
     key: _keys[field],
     label: label,
+    help: help,
     text: _texts[field]!,
     changed: () => _typed(field),
     wrong: _wrongWith(field),
@@ -193,24 +196,28 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
               _field('name', 'Name'),
               _field('strength', 'Strength'),
               _field('dose', 'Dose and instructions'),
-              Chosen(
+              WithWrong(
                 key: _keys['start'],
-                label: 'Started',
-                value: _start == null ? 'Choose a date' : When(_start!).said(context),
-                choose: () => unawaited(_chooseStart()),
+                wrong: _wrongWith('start'),
+                child: Chosen(
+                  label: 'Started',
+                  value: _start == null ? 'Choose a date' : When(_start!).said(context),
+                  choose: () => unawaited(_chooseStart()),
+                ),
               ),
-              if (_wrongWith('start') case final said?) Wrong(said),
-              Chosen(
+              WithWrong(
                 key: _keys['stop'],
-                label: 'Stopped',
-                value: _stop == null ? 'No end date' : When(_stop!).said(context),
-                choose: () => unawaited(_chooseStop()),
-                clear: _stop == null ? null : () => _typed('stop', () => _stop = null),
-                clears: 'No end date',
+                wrong: _wrongWith('stop'),
+                child: Chosen(
+                  label: 'Stopped',
+                  value: _stop == null ? 'No end date' : When(_stop!).said(context),
+                  choose: () => unawaited(_chooseStop()),
+                  clear: _stop == null ? null : () => _typed('stop', () => _stop = null),
+                  clears: 'No end date',
+                ),
               ),
-              if (_wrongWith('stop') case final said?) Wrong(said),
               if (_hasReason) _field('reason', 'Why it stopped'),
-              _field('route', 'Route'),
+              _field('route', 'Route', help: routeHelp),
               _field('prescriber', 'Prescribed by'),
               _field('note', 'Note', isLong: true),
               if (mayBe.and(_wrong?.field == null ? _wrong?.said : null) case final all when all.isNotEmpty)

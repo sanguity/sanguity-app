@@ -10,13 +10,15 @@ import 'package:sanguity_app/corrections.dart' show Sent;
 import 'package:sanguity_app/icon.dart';
 import 'package:sanguity_app/meds.dart';
 import 'package:sanguity_app/reminders.dart';
+import 'package:sanguity_app/screens/choose.dart' show nextHour;
 import 'package:sanguity_app/screens/meds/dose_rows.dart' show savingSaid;
 import 'package:sanguity_app/screens/meds/med_page.dart';
 import 'package:sanguity_app/screens/meds/meds_screen.dart' show Warned;
 import 'package:sanguity_app/screens/meds/schedule_form.dart';
 import 'package:sanguity_app/screens/meds/told.dart';
 import 'package:sanguity_app/screens/records_around.dart';
-import 'package:sanguity_app/screens/reminders.dart' show BlockedNote, ReminderNotes, blockedSaid, notAskedSaid;
+import 'package:sanguity_app/screens/reminders.dart'
+    show BlockedNote, ReminderNotes, blockedSaid, notAskedSaid, zoneSaid;
 import 'package:sanguity_app/told.dart';
 
 import 'fake_asker.dart';
@@ -300,6 +302,27 @@ void main() {
       expect(find.byType(BlockedNote), findsNothing);
     });
 
+    for (final iphone in [true, false]) {
+      testWidgets(
+        'that reminders wait for the app in another time zone is said on ${iphone ? 'an iPhone' : 'no other phone'}',
+        (tester) async {
+          final phone = FakeReminderPhone();
+          await openMeds(tester, bensMeds(), reminders: phone);
+          await openIts(tester, 'Metformin 500 mg'); // its own is off
+          expect(find.text(zoneSaid), findsNothing);
+          await tester.tapOn(find.byTooltip('Back'));
+          await openIts(tester, 'Lisinopril 10 mg');
+          expect(find.text(zoneSaid), iphone ? findsOneWidget : findsNothing);
+          phone.answer = Allowed.no; // then none come at all
+          await appIs(AppLifecycleState.paused);
+          await appIs(AppLifecycleState.resumed);
+          await tester.pumpAndSettle();
+          expect(find.text(zoneSaid), findsNothing);
+        },
+        variant: TargetPlatformVariant.only(iphone ? TargetPlatform.iOS : TargetPlatform.android),
+      );
+    }
+
     testWidgets('and also where none of its reminders is among those last set, which are only so many', (tester) async {
       await openMeds(tester, bensMeds(), reminders: FakeReminderPhone()..answer = Allowed.notAsked);
       expect(find.byType(ReminderNotes), findsNothing);
@@ -466,6 +489,17 @@ void main() {
         expect(find.text(asks), findsNothing);
       });
     }
+
+    testWidgets('another time starts at the next full hour', (tester) async {
+      await openForm(tester, planned(), isNew: true);
+      final before = DateTime.now();
+      await tester.tapOn(find.text('Add another time'));
+      final asks = tester.widget<TimePickerDialog>(find.byType(TimePickerDialog)).initialTime;
+      expect([nextHour(before), nextHour(DateTime.now())], contains(asks));
+      expect(asks.minute, 0);
+      expect(nextHour(DateTime(2026, 12, 11, 18, 37)), const TimeOfDay(hour: 19, minute: 0));
+      expect(nextHour(DateTime(2026, 12, 11, 23, 5)), const TimeOfDay(hour: 0, minute: 0));
+    });
 
     testWidgets("a new one reminds as the engine starts it, right under its times; one that's there keeps its own", (
       tester,

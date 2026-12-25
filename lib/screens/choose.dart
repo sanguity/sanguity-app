@@ -24,6 +24,9 @@ Future<DateTime?> chooseDay(BuildContext context, DateTime from, {required DateT
           : DatePickerEntryMode.calendar,
     );
 
+/// The next full hour, for a time that's to come: its minutes are seldom to be put right.
+TimeOfDay nextHour(DateTime now) => TimeOfDay(hour: (now.hour + 1) % 24, minute: 0);
+
 /// Asks for a time; null: none was chosen. (Typed, "AM" would be cut too, so its letters have a limit.)
 Future<TimeOfDay?> chooseTime(BuildContext context, TimeOfDay from) => showTimePicker(
   context: context,
