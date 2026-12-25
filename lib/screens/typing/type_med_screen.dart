@@ -3,12 +3,14 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../engine/as_written.dart';
 import '../../engine/engine.dart' show brokeSaid;
 import '../../look.dart';
 import '../../meds.dart';
 import '../../opening.dart' show Profile;
 import '../../typing.dart';
 import '../../when.dart';
+import '../came_field.dart';
 import '../choose.dart';
 import '../frame.dart';
 import '../meds/form.dart';
@@ -38,7 +40,7 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
   late final title = widget.own == null ? 'Add a medication' : 'Change this medication';
   late final _texts = {
     for (final field in ['name', 'strength', 'dose', 'route', 'prescriber', 'note', 'reason'])
-      field: TextEditingController(text: _before[field]),
+      field: CameField(_before[field] ?? ''),
   };
   late String? _start = _dayOf('start'), _stop = _dayOf('stop');
   final _keys = {for (final field in OwnMed.names) field: GlobalKey()};
@@ -77,7 +79,7 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
   Map<String, String> get _now => {
     for (final MapEntry(:key, :value) in _texts.entries)
       // (a reason that was typed before the end was taken away again is none)
-      key: key == 'reason' && !_hasReason ? '' : value.text,
+      key: key == 'reason' && !_hasReason ? '' : value.sends,
     'start': _start ?? '',
     'stop': _stop ?? '',
   };
@@ -133,7 +135,7 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
     final said = isOver ? savedSaid : savedMedSaid;
     kit.note.clear();
     leave();
-    final med = (key: done.page, name: form['name']!.trim());
+    final med = (key: done.page, name: asWritten(form['name']!).trim());
     own == null ? kit.openMed(who, med, said: said) : saved?.call(med, done.notes);
   });
 

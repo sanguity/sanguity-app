@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import '../log.dart';
+import 'as_written.dart';
 import 'frames.dart';
 
 const tooSlowSaid = "Sanguity is taking a long time to open. Try again, and if that doesn't help, restart your phone.";
@@ -337,7 +338,7 @@ class Engine {
     Object? json;
     var readable = true;
     try {
-      json = body.isEmpty ? null : jsonDecode(utf8.decode(body));
+      json = body.isEmpty ? null : answerAsWritten(jsonDecode(utf8.decode(body)));
     } on FormatException {
       readable = false;
     }

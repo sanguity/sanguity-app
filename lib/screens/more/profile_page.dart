@@ -13,6 +13,7 @@ import '../../more.dart';
 import '../../opening.dart' show Profile;
 import '../../when.dart';
 import '../adding/add_sheet.dart' show SheetBody;
+import '../came_field.dart';
 import '../choose.dart';
 import '../frame.dart';
 import '../meds/form.dart' show isHere;
@@ -393,17 +394,17 @@ class _Words extends StatefulWidget {
 }
 
 class _WordsState extends State<_Words> {
-  late final _words = TextEditingController(text: widget.field.value);
+  late final _words = CameField(widget.field.value);
   bool _differs = false;
 
   @override
   void didUpdateWidget(_Words old) {
     super.didUpdateWidget(old);
     // What's typed isn't taken away by an answer; what isn't being typed is as the engine has it
-    if (!_differs && !widget.isSending && _words.text != widget.field.value) _words.text = widget.field.value;
-    if (_differs && old.settled != widget.settled && _words.text.trim() == widget.field.value) {
+    if (!_differs && !widget.isSending && _words.sends != widget.field.value) _words.put(widget.field.value);
+    if (_differs && old.settled != widget.settled && _words.sends.trim() == widget.field.value) {
       _differs = false;
-      _words.text = widget.field.value;
+      _words.put(widget.field.value);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) OpenPages.holdsUnsaved(context, widget.field.key, _differs, mayBeSaved: _mayBe);
       });
@@ -417,7 +418,7 @@ class _WordsState extends State<_Words> {
   }
 
   void _typed() {
-    final differs = _words.text != widget.field.value;
+    final differs = _words.sends != widget.field.value;
     if (differs != _differs) setState(() => _differs = differs);
     OpenPages.holdsUnsaved(context, widget.field.key, differs, mayBeSaved: _mayBe);
   }
@@ -427,10 +428,10 @@ class _WordsState extends State<_Words> {
   Future<void> _save() async {
     if (widget.isSending || !_differs) return;
     FocusScope.of(context).unfocus();
-    final done = await widget.set(_words.text);
+    final done = await widget.set(_words.sends);
     if (!done || !mounted) return;
     setState(() => _differs = false);
-    _words.text = widget.field.value;
+    _words.put(widget.field.value);
     OpenPages.holdsUnsaved(context, widget.field.key, false);
   }
 

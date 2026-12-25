@@ -3,11 +3,13 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../engine/as_written.dart';
 import '../../may_save.dart';
 import '../../more.dart';
 import '../../opening.dart' show Profile;
 import '../../typed_number.dart';
 import '../adding/add_sheet.dart' show SheetBody;
+import '../came_field.dart';
 import '../frame.dart';
 import '../meds/form.dart';
 import '../page.dart';
@@ -52,8 +54,7 @@ class _RangePageState extends FormOnPage<RangePage> {
   };
   late final _typed = {
     for (final column in widget.field.columns)
-      if (column.options == null && _isKnown(column.key))
-        column.key: TextEditingController(text: _textOf(_was[column.key])),
+      if (column.options == null && _isKnown(column.key)) column.key: CameField(_textOf(_was[column.key])),
   };
   late final _chosen = {
     for (final column in widget.field.columns)
@@ -86,7 +87,7 @@ class _RangePageState extends FormOnPage<RangePage> {
 
   @override
   bool get differs =>
-      _typed.entries.any((it) => it.value.text != _textOf(_was[it.key])) ||
+      _typed.entries.any((it) => it.value.sends != _textOf(_was[it.key])) ||
       _chosen.entries.any((it) => it.value != _was[it.key]);
 
   /// As the engine takes them: a number as one, nothing as none, and what isn't one as it was typed, for the engine to say so.
@@ -94,8 +95,8 @@ class _RangePageState extends FormOnPage<RangePage> {
     ..._was, // with what this version doesn't know of
     for (final MapEntry(:key, value: field) in _typed.entries)
       key: !_numbers.contains(key)
-          ? field.text
-          : field.text == _textOf(_was[key])
+          ? field.sends
+          : field.sends == _textOf(_was[key])
           ? _was[key] // it may be one that nobody types, as 5e-7
           : field.text.trim().isEmpty
           ? null
@@ -156,8 +157,8 @@ class _RangePageState extends FormOnPage<RangePage> {
         children: [
           for (final it in widget.field.labs)
             ListTile(
-              title: Text(it.name),
-              subtitle: it.unit.isEmpty ? null : Text(it.unit),
+              title: Text(asWritten(it.name)),
+              subtitle: it.unit.isEmpty ? null : Text(asWritten(it.unit)),
               onTap: () => Navigator.pop(context, it),
             ),
         ],
@@ -165,8 +166,8 @@ class _RangePageState extends FormOnPage<RangePage> {
     );
     if (lab == null || !mounted) return;
     changed(() {
-      _typed['lab']?.text = lab.name;
-      _typed['unit']?.text = lab.unit;
+      _typed['lab']?.put(lab.name);
+      _typed['unit']?.put(lab.unit);
     });
   }
 

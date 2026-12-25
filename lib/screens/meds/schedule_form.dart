@@ -11,6 +11,7 @@ import '../../reminders.dart';
 import '../../told.dart';
 import '../../typed_number.dart' show numberKeyboard;
 import '../../when.dart';
+import '../came_field.dart';
 import '../choose.dart';
 import '../page.dart';
 import '../whole.dart';
@@ -50,12 +51,11 @@ class ScheduleForm extends StatefulWidget {
 
 /// The amount and the unit at one time, or as needed.
 class _Amount {
-  _Amount(String amount, String unit)
-    : amount = TextEditingController(text: amount),
-      unit = TextEditingController(text: unit);
-  final TextEditingController amount, unit;
+  _Amount(String amount, String unit) : amount = TextEditingController(text: amount), unit = CameField(unit);
+  final TextEditingController amount;
+  final CameField unit;
 
-  Json get now => {'amount': amount.text, 'unit': unit.text};
+  Json get now => {'amount': amount.text, 'unit': unit.sends};
 
   void dispose() {
     amount.dispose();
@@ -203,7 +203,7 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
 
   Future<void> _addTime() async {
     final at = await chooseTime(context, TimeOfDay.now());
-    if (at != null && mounted) changed(() => _times.add(_Time(isoTime(at), '', _times.last.unit.text)));
+    if (at != null && mounted) changed(() => _times.add(_Time(isoTime(at), '', _times.last.unit.sends)));
   }
 
   Future<void> _changeTime(_Time time) async {
@@ -377,7 +377,7 @@ class _AmountFields extends StatelessWidget {
             tooltip: 'Choose a unit, $of',
             icon: const LucideIcon(Lucide.chevronDown),
             onSelected: (unit) {
-              amount.unit.text = unit;
+              amount.unit.put(unit);
               changed();
             },
             itemBuilder: (_) => [for (final unit in units) PopupMenuItem(value: unit, child: Text(unit))],

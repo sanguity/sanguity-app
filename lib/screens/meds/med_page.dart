@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../changes.dart';
 import '../../doses.dart' show Held;
+import '../../engine/as_written.dart';
 import '../../look.dart';
 import '../../meds.dart';
 import '../../opening.dart' show Profile;
@@ -495,7 +496,7 @@ class _About extends StatelessWidget {
   /// Whether it's the strength or the dose of one of the person's own, which its name or its first line has already.
   /// (50 mcg isn't said by 250 mcg.)
   bool _isAbove(String said) =>
-      [page.own?.fields['strength'], page.own?.fields['dose']].contains(said) &&
+      [page.own?.fields['strength'], page.own?.fields['dose']].nonNulls.map(asWritten).contains(said) &&
       RegExp('(?<![\\d.,])${RegExp.escape(said)}(?!\\w)').hasMatch('${page.doseSaid}\n${page.name}');
 
   @override
