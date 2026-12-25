@@ -61,7 +61,7 @@ void main() {
         'Low',
         'Nov 12, 2026 · csv-labs',
         'Range 11.7–15.5',
-        '↓ 0.1 since Aug 4, 2026',
+        'Down 0.1 since Aug 4, 2026',
         '1 year',
         '2 years',
         'All',

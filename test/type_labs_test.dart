@@ -309,11 +309,11 @@ void main() {
     await tester.toType('Lab results');
     await tester.hemoglobin();
     await tester.readBack();
-    expect(find.textContaining("is here already, so it won't be saved again"), findsOneWidget);
+    expect(find.textContaining('is already here.'), findsOneWidget);
     // Nothing would be saved, so nothing says "Save"
     expect([there('Save'), tester.takes('Done')], [false, true]);
     typing.next['read'] = [];
-    await tester.on('Yes, save it again');
+    await tester.on('Yes, keep both');
     expect(last('read'), recordedTyping['ben.here.again']!['body']);
     await tester.readBack();
     await tester.on('Save 1 result');

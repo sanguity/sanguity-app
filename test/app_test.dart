@@ -1078,8 +1078,9 @@ void main() {
       ..data = Kept(key, ['Ben'])
       ..keys = KeyThere([key]);
     await open(tester);
-    expect(find.text('Backup: none yet'), findsOneWidget);
-    await tap(tester, 'Backup: none yet');
+    const none = 'No backup yet. If you lose this phone, these records are gone.';
+    expect(find.text(none), findsOneWidget);
+    await tap(tester, none);
     await tap(tester, 'Make a backup');
     expect(find.textContaining('Saved on Dec 23, 2026'), findsOneWidget);
     expect(world.savedFrom.single, '/app/sanguity/tmp/backup/Sanguity-backup-2026-12-23.sanguity');
@@ -1089,7 +1090,7 @@ void main() {
 
   everyoneCanUse(
     'opened, with the lock over it',
-    last: 'Backup: none yet',
+    last: 'No backup yet. If you lose this phone, these records are gone.',
     show: (tester) async {
       world
         ..data = Kept(key, ['Ben'])

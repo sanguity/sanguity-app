@@ -164,7 +164,7 @@ def scheduled():
     b.list("list.changed")
     b.page("lisinopril", "lisinopril")   # another one, meanwhile
     b.lines("lisinopril.lines", "lisinopril")
-    b.tap("tap.changed", morning)
+    b.tap("tap.logged", morning)
     for what, body in (("on", {"on": True}), ("off", {"on": False}), ("paused", {"paused": True}), ("resumed", {"paused": False})):
         b.line(what, "PATCH", "metformin", body, line["id"])
         if what == "paused":
@@ -251,6 +251,30 @@ def many():
     b.page("changes.listings", "changeol", f"?listings={other['listings']['next']}")
 
 
+def idle():
+    """Those whose schedule gives no dose today: no button, also with one logged from its page; and what the records don't settle."""
+    pid = made.profile("Ben")
+    here = {"src": "Maple Grove Clinic"}
+    made.bring(pid, made.listed(made.med("Pausol 5 mg", "2026-01-01", "One"), made.med("Weeklol 5 mg", "2026-01-01", "One"), made.med("Anytol 5 mg", "2026-01-01", "One"),
+                                made.med("Fictinsulin 100 units/mL", "2026-06-01", "10 units every morning", **here),
+                                made.med("Fictinsulin 100 units/mL", "2026-06-01", "22 units at bedtime", **here)))
+    b = Book("idle", pid)
+    before = next(r for r in b.list("list.before")["any_time"] if r["name"].startswith("Weeklol"))
+    made.line(pid, "pausol", ["08:00"], [TABLET], paused=True)
+    made.line(pid, "weeklol", ["08:00"], [TABLET], ["mo"])
+    now = b.list()
+    b.tap("tap", before)
+    b.tap("tap.again", next(r for r in now["any_time"] if r["name"].startswith("Weeklol")))
+    b.page("page", "weeklol")
+    unsure = "medications/" + next(m["key"] for m in now["now"] if m["name"].startswith("Fictinsulin"))
+    b.ask("unsure", "GET", unsure)
+    b.ask("unsure.schedule", "GET", f"{unsure}/schedule")
+    dose = b.page(None, "weeklol")["log"]["dose"]
+    out = b.ask("logged", "POST", "doses", {"dose": dose["id"], "state": "taken", "seen": dose["seen"]})
+    b.list("list.logged")
+    b.undo("undone", out["logged_id"])
+
+
 def shown_since():
     """What's on the screen while the same thing is changed elsewhere in the app, or the day ends."""
     b = Book("since", usual())
@@ -309,7 +333,7 @@ def main():
     made.setUpModule()
     try:
         made.settle()
-        for book in (tapped, scheduled, said_at_length, rules, long, many, empty, shown_since):
+        for book in (tapped, scheduled, said_at_length, rules, long, many, empty, idle, shown_since):
             book()
         with open(os.path.join(HERE, "testdata", "medications.json"), "w", encoding="utf-8") as f:
             f.write("{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in kept.items()) + "\n}\n")

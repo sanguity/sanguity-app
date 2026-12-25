@@ -196,7 +196,7 @@ void main() {
     expect([shapes(look.crit, PaintingStyle.stroke).length, shapes(look.crit, PaintingStyle.fill).length], [1, 0]);
     await tester.tapAt(at(tester, chart, 0));
     await tester.pump();
-    expect(shown(tester), containsAllInOrder(['130 mg/L', 'High', 'Mar 1, 2027', 'Dated ahead']));
+    expect(shown(tester), containsAllInOrder(['130 mg/L', 'High', 'Mar 1, 2027', 'Dated after today']));
   });
 
   testWidgets('a tap shows the nearest value, its flag and its day over the chart, read out, and nothing moves', (

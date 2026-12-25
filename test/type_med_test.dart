@@ -46,7 +46,7 @@ void main() {
     expect(typing.all('med').single.body, start);
     expect(there('Your own entry'), isTrue);
     // Its first line has the strength and the dose
-    expect([there('Fictionamide 10 mg · 1 tablet in the morning'), there('Dr. Ada Quorvane')], [true, true]);
+    expect([there('1 tablet in the morning'), there('Dr. Ada Quorvane')], [true, true]);
     expect([there('Strength'), there('Dose and instructions')], [false, false]);
     expect(there('Add a schedule'), isTrue);
     await tester.tapOn(find.byTooltip('Back'));
@@ -242,10 +242,10 @@ void main() {
       expect(typing.all('change').single.body, changed);
       expect(there('Change this medication'), isFalse);
       expect(there(savedSaid), isTrue);
-      expect(find.text('Fictionamide XR'), findsWidgets);
-      expect(there('Fictionamide'), isFalse);
+      expect(find.text('Fictionamide XR 5 mg'), findsWidgets);
+      expect(there('Fictionamide 10 mg'), isFalse);
       await tester.tapOn(find.byTooltip('Back'));
-      expect(there('Fictionamide XR'), isTrue);
+      expect(there('Fictionamide XR 5 mg'), isTrue);
     });
 
     testWidgets('a problem of the change stands at its field, and one changed since is told below the form', (
@@ -295,7 +295,7 @@ void main() {
       await tester.leaveWhileSaving();
       slow.complete();
       await tester.pumpAndSettle();
-      expect(find.text('Fictionamide XR'), findsWidgets);
+      expect(find.text('Fictionamide XR 5 mg'), findsWidgets);
       await tester.tapOn(find.byTooltip('Back'));
       expect(there(savedSaid), isTrue);
     });
@@ -306,7 +306,7 @@ void main() {
       final asks = (recorded['meds.page.4']!['answer'] as Map)['own']['remove']['asks'] as String;
       expect(asks, contains('Its schedule goes too'));
       await tester.on('Remove');
-      expect(there('Remove Fictionamide XR?'), isTrue);
+      expect(there('Remove Fictionamide XR 5 mg?'), isTrue);
       expect(there(asks), isTrue);
       await tester.on('Cancel');
       expect(typing.all('remove'), isEmpty);

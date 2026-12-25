@@ -139,7 +139,7 @@ class _MedsScreenState extends State<MedsScreen> {
   Widget get _add => OutlinedButton(onPressed: widget.add, child: const Text('Add a medication'));
 
   List<Widget> _all(MedList list) => [
-    if (list.damagedSaid case final said?) Note(said),
+    for (final said in [?list.damagedSaid, ...list.unsureSaid]) Note(said),
     if (list.today.timed.isNotEmpty || list.today.untimed.isNotEmpty) TodayCard(_doses, list.today),
     if (list.now.rows.isNotEmpty)
       _Card(

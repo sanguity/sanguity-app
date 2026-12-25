@@ -99,7 +99,8 @@ class LabRow {
       key = it['key'] as String,
       name = it['name'] as String,
       isNew = it['new'] as bool,
-      latest = Latest(it);
+      latest = Latest(it),
+      beforeSaid = orNone(it, 'before_said');
 
   /// This row's alone.
   final String id;
@@ -109,6 +110,9 @@ class LabRow {
   final String name;
   final bool isNew;
   final Latest latest;
+
+  /// The number before a latest result that's in words.
+  final String? beforeSaid;
 }
 
 class LabGroup {

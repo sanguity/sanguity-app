@@ -45,7 +45,7 @@ class ValueRow extends StatelessWidget {
       title: row.name,
       isNew: row.isNew,
       first: [latest.value.day.said(context), if (latest.isOld) latest.ageSaid],
-      lines: [...linesOf(latest.value), ?changeOf(context, latest)],
+      lines: [...linesOf(latest.value), ?changeOf(context, latest), ?row.beforeSaid],
       value: latest.value,
       also: latest.also,
       onTap: onTap,

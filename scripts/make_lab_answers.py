@@ -115,7 +115,8 @@ def others():
 def odd():
     """Words, no range, ties, dated ahead, and two results of one day beside each other."""
     one_day = {"Flagged words, number (fictional)": "high 08, flagged", "Number, words (fictional)": "in 18, flagged 08", "Two numbers (fictional)": "high 08, in 10",
-               "Two later (fictional)": "low 10, high 08, unjudged 18", "Later words (fictional)": "in -1, unjudged 12"}
+               "Two later (fictional)": "low 10, high 08, unjudged 18", "Later words (fictional)": "in -1, unjudged 12",
+               "At one time (fictional)": "high 08, flagged 08"}
     pid = made.days("Odd", one_day)
     made.bring(pid, [
         lab("Virus antibody (fictional)", "", [], txt=[["2026-01-10T08:00:00", "Non-reactive"], ["2025-02-10T08:00:00", "Not detected"]]),

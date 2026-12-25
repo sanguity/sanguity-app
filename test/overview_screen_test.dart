@@ -128,9 +128,10 @@ void main() {
     });
 
     testWidgets('nothing outside: no card of labs', (tester) async {
-      for (final book in ['fine', 'unranged', 'held']) {
+      for (final (book, notes) in [('fine', false), ('unranged', true), ('held', false)]) {
         await openOverview(tester, bookOf(book));
-        expect([there(said(book, 'headline')), there('All labs'), there('Today')], [true, false, false], reason: book);
+        // ("All labs" is where a note says why there is none)
+        expect([there(said(book, 'headline')), there('All labs'), there('Today')], [true, notes, false], reason: book);
         expect(find.byType(ValueRow), findsNothing);
       }
     });
@@ -1064,7 +1065,7 @@ void main() {
       await openOverview(tester, has, as: () => world.imports = FakeAdding({'GET imports': 'mychart.imports'}));
       await tester.tapOn(find.text('1 lab result'));
       expect(
-        [there('What you added'), there('Epic MyChart export'), has.seen],
+        [there('What you added'), there('MyChart.zip'), has.seen],
         [
           true,
           true,

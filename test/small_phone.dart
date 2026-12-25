@@ -32,7 +32,9 @@ Future<List<String>> tooSmall(WidgetTester tester) async {
     bool look(SemanticsNode node) {
       final its = node.getSemanticsData();
       final taps = its.hasAction(SemanticsAction.tap) || its.hasAction(SemanticsAction.longPress);
-      if (taps && !node.isMergedIntoParent && !its.flagsCollection.isLink) all.add(node);
+      // (What a sheet leaves of the page isn't there to be tapped: each has its own Cancel or Close)
+      final isTarget = !its.flagsCollection.isLink && its.label != 'Scrim';
+      if (taps && !node.isMergedIntoParent && isTarget) all.add(node);
       node.visitChildren(look);
       return true;
     }

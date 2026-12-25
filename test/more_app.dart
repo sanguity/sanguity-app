@@ -37,9 +37,7 @@ void alsoSays({
   final now = answeredMore('ben.also');
   final kinds = [
     for (final said in counts) {'kind': 'allergies', 'n': 1, 'said': said},
-    if (others)
-      for (final one in now['kinds'] as List)
-        if ((one as Map)['kind'] != 'problems') one,
+    if (others) ...now['kinds'] as List,
   ];
   recordedMore['names.also'] = {
     'status': 200,

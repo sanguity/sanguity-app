@@ -100,9 +100,12 @@ class UntimedDose extends TodaysDose {
   UntimedDose(super.it)
     : atSaid = it['at_said'] as String,
       amountSaid = it['amount_said'] as String?,
-      doSaid = it['do_said'] as String,
+      doSaid = orNone(it, 'do_said'),
       logged = readAll(it['logged'], (one) => (id: one['id'] as int?, said: one['said'] as String));
-  final String atSaid, doSaid;
+  final String atSaid;
+
+  /// What logs one now; null where its schedule gives none today, and none can be logged from here.
+  final String? doSaid;
   final String? amountSaid;
   final List<({int? id, String said})> logged;
 
@@ -229,8 +232,9 @@ class MedList {
         ),
         it['ended_n'] as int,
         _damaged(it),
+        _texts(it['unsure_said']),
       );
-  const MedList._(this.today, this.now, this.ended, this.allEnded, this.damagedSaid);
+  const MedList._(this.today, this.now, this.ended, this.allEnded, this.damagedSaid, this.unsureSaid);
   final Today today;
   final Part<MedNow> now;
   final Part<MedEnded> ended;
@@ -241,8 +245,11 @@ class MedList {
   /// As [TodayInShort.damagedSaid].
   final String? damagedSaid;
 
+  /// What the records don't settle of what's taken now, each said once.
+  final List<String> unsureSaid;
+
   MedList copyWith({Today? today, Part<MedNow>? now, Part<MedEnded>? ended}) =>
-      MedList._(today ?? this.today, now ?? this.now, ended ?? this.ended, allEnded, damagedSaid);
+      MedList._(today ?? this.today, now ?? this.now, ended ?? this.ended, allEnded, damagedSaid, unsureSaid);
 
   bool get isEmpty =>
       today.timed.isEmpty &&
@@ -317,6 +324,7 @@ class MedPage {
       own = it['own'] == null ? null : readAnswer(it['own'], OwnMed.new),
       kindSaid = it['kind_said'] as String,
       doseSaid = it['dose_said'] as String?,
+      unsureSaid = orNone(it, 'unsure_said'),
       sinceSaid = it['since_said'] as String?,
       found = it['found'] as String?,
       facts = readAll(it['facts'], (one) => (label: one['label'] as String, said: one['said'] as String)),
@@ -340,6 +348,9 @@ class MedPage {
 
   /// [found] is what the records have of it, where the lines above don't say it already.
   final String? doseSaid, sinceSaid, found, weekSaid;
+
+  /// What the records don't settle of its dose.
+  final String? unsureSaid;
   final List<({String label, String said})> facts;
 
   /// What the person changed, beside what the records list.

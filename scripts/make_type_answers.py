@@ -163,6 +163,11 @@ def meds():
     b.ask("line", "POST", f"/phone/medications/{first}/schedule", {"times": [{"at": "20:00", "amount": 1, "unit": "tablets"}],
           "days": ["mo", "tu", "we", "th", "fr", "sa", "su"], "from": "2026-11-20", "on": True})
     look(4, first)   # what removing it asks has the schedule in it now
+    was = b.ask(None, "GET", f"/phone/medications/{first}")["own"]["was"]
+    b.ask("stopped", "PUT", one, {**changed, "stop": "2026-11-18", "was": was})   # its schedule and its reminders stop too
+    b.ask("list.stopped", "GET", "/phone/medications")
+    b.ask("page.stopped", "GET", f"/phone/medications/{first}")
+    b.ask("schedule.stopped", "GET", f"/phone/medications/{first}/schedule")
     b.ask("removed", "DELETE", one)
     b.ask("removed.again", "DELETE", one)
     look(5, first)

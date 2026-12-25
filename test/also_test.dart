@@ -16,7 +16,8 @@ void main() {
 
   testWidgets('each kind and how many, and that a backup has them', (tester) async {
     await openMore(tester);
-    expect([there('Also saved'), for (final one in kinds) there(one)], everyElement(isTrue));
+    await tester.on('Also saved');
+    expect([there('Riverbend Anemia'), for (final one in kinds) there(one)], everyElement(isTrue));
     expect(there(all['said'] as String), isTrue);
   });
 
@@ -201,5 +202,9 @@ void main() {
     expect(tester.getTopLeft(find.byType(Damaged)).dy, lessThan(tester.getTopLeft(find.text('Documents')).dy));
   });
 
-  everyoneCanUse('Also saved', last: all['said'] as String, show: openMore);
+  everyoneCanUse(
+    'Also saved',
+    last: all['said'] as String,
+    show: (tester) => openMore(tester, as: alsoSays),
+  );
 }

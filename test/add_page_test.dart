@@ -604,7 +604,7 @@ void main() {
       await tester.pushes('Lab results');
       expect([find.text('160.1 lb').evaluate().length, find.text('Cellularity').evaluate()], [1, isEmpty]);
       expect(find.text('Noticed while reading these files'), findsOneWidget);
-      expect(find.text('1 letter had no date and was left out.'), findsOneWidget);
+      expect(find.text("1 letter has no date, so it can't be added."), findsOneWidget);
     });
 
     testWidgets("what it changes in the person's records stands over the groups", (tester) async {
@@ -942,7 +942,7 @@ void main() {
 
     testWidgets('nothing new, and what could not be read: the sentence, another file, and Close', (tester) async {
       for (final (book, said) in [
-        ('mychart.again', 'All of this is here already.'),
+        ('mychart.again', 'Everything that can be added is here already.'),
         ('failed.unknown', answered('failed.unknown')['said'] as String),
       ]) {
         await openAdding(tester, says: FakeAdding({'POST jobs/1/discard': 'mychart.discard'}));
@@ -1070,7 +1070,12 @@ void main() {
         }),
         'Add 20 records',
       ),
-      ('nothing new', 'mychart.again', 'Close'),
+      // (with one note: of more, a line lies half under the buttons, which its contrast can't be told of)
+      (
+        'nothing new',
+        but('mychart.again', {'notes': (answered('mychart.again')['notes'] as List).take(1).toList()}),
+        'Close',
+      ),
       ('one that failed', 'failed.unknown', 'Close'),
     ]) {
       everyoneCanUse(

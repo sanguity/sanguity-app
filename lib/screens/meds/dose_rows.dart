@@ -140,17 +140,18 @@ class _UntimedRow extends StatelessWidget {
                   ),
                 if (saves) const _Said(savingSaid),
                 if (doses.saidAt(row.id) case final said?) _Said(said),
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: OutlinedButton(
-                    onPressed: saves ? null : () => doses.log(row, 'taken'),
-                    child: Text(row.doSaid, semanticsLabel: '${row.doSaid}: $what'),
+                if (row.doSaid case final does?)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: OutlinedButton(
+                      onPressed: saves ? null : () => doses.log(row, 'taken'),
+                      child: Text(does, semanticsLabel: '$does: $what'),
+                    ),
                   ),
-                ),
               ],
             ),
           ),
-          _More(what, saves ? null : () => _more(context, doses, row, what, null)),
+          if (row.doSaid != null) _More(what, saves ? null : () => _more(context, doses, row, what, null)),
         ],
       ),
     );

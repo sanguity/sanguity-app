@@ -254,7 +254,7 @@ void main() {
       await tester.correct('Rename');
       await tester.enterText(find.byType(TextField), ' ');
       await tester.tapOn(save());
-      expect([there('Give a title of 1 to 300 characters.'), find.byType(TextField).evaluate().length], [true, 1]);
+      expect([there('Type a title.'), find.byType(TextField).evaluate().length], [true, 1]);
       expect(onPage(find.text('Office visit')), findsOneWidget);
     });
 

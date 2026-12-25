@@ -260,6 +260,18 @@ def stay():
     b.undo("undo", imports[0]["id"], imports[0]["at"])
 
 
+def born():
+    """An export for somebody born on another day than this profile says: whose it is comes first, and the review follows each answer."""
+    b = Book("born")
+    b.ask(None, "PUT", "phone/profile", {"key": "birthDate", "value": "2015-05-02"})
+    about = {"_format": settings.FORMAT, "person": {"birthDate": "1986-03-14", "sex": "male", "heights": [{"date": "2010-05-01", "cm": 181, "unit": "cm"}]},
+             "milestones": [{"date": "2024-01-02", "label": "Began (fictional)", "primary": True}]}
+    files = {**made.an_export([made.visit(1, "Eye exam", "2026-01-06")]), "settings.json": json.dumps(about)}
+    jid, r = b.read("review", {"Sanguity-export.zip": add.zipped({k: x.encode() for k, x in files.items()})})
+    for what, option in zip(("here", "theirs", "other"), r["asks"][0]["options"]):
+        b.answer(what, jid, {"born": option["value"]})
+
+
 def long():
     b = Book("long")
     rows = "".join(f"2026-10-{d:02},{LONG}{d},{d},ng/mL,\n".replace(LONG, f'"{LONG}').replace(f",{d},ng", f'",{d},ng', 1) for d in range(1, 6))
@@ -272,7 +284,7 @@ def main():
         clock.start(made.NOW)
         with made.database() as db:
             settings.put(db, "dates.timeZone", "America/Chicago", uid=made.mode.person_id())
-        for book in (mychart, partly, one, fails, stops, asks, everything, stay, long):
+        for book in (mychart, partly, one, fails, stops, asks, everything, stay, born, long):
             book()
         with open(os.path.join(HERE, "testdata", "adding.json"), "w", encoding="utf-8") as f:
             f.write("{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in kept.items()) + "\n}\n")

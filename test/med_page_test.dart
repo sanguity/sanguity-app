@@ -68,7 +68,7 @@ void main() {
       final meds = bensMeds();
       await openPage(tester, meds, 'Metformin 500 mg');
       for (final said in [
-        'Since Mar 4, 2024',
+        'Listed since Mar 4, 2024 with no end in the records; no pharmacy fill in the records.',
         '1 tablet at 8:00 AM and 1 tablet at 6:00 PM every day, from Dec 1, 2026, no end date',
         'Off',
         'Taken · Dec 10, 2026, 8:02 AM · 1 tablet',
@@ -100,7 +100,7 @@ void main() {
     testWidgets('what the records have of it is left out where the engine says nothing new of it', (tester) async {
       recorded['unfound'] = {
         'status': 200,
-        'answer': {...answered('ben.metformin'), 'found': null},
+        'answer': {...answered('ben.metformin'), 'since_said': 'Since Mar 4, 2024', 'found': null},
       };
       final meds = bensMeds()..shows['GET medications/c18f8cceb7aa87da'] = 'unfound';
       await openPage(tester, meds, 'Metformin 500 mg');
@@ -178,11 +178,11 @@ void main() {
       final semantics = tester.ensureSemantics();
       final meds = planned()..next.add('plan.on');
       await openPage(tester, meds, 'Metformin 500 mg');
-      bool on() => tester.widget<Switch>(find.byType(Switch)).value;
+      bool on() => tester.widget<Switch>(find.byType(Switch).first).value;
       final hold = meds.holds = Completer<void>();
-      await tester.tapOn(find.byType(Switch), settles: false);
+      await tester.tapOn(find.byType(Switch).first, settles: false);
       expect([on(), find.text(savingSaid).evaluate().length], [false, 1]);
-      await tester.tap(find.byType(Switch), warnIfMissed: false);
+      await tester.tap(find.byType(Switch).first, warnIfMissed: false);
       recorded['on'] = {'status': 200, 'answer': answered('plan.on')};
       meds.has(page: 'plan.page.changed', lines: 'plan.lines.changed');
       meds.shows['GET medications/c18f8cceb7aa87da/schedule'] = 'on';
@@ -204,7 +204,7 @@ void main() {
       meds.next.add('plan.resumed');
       recorded['paused'] = {'status': 200, 'answer': answered('plan.paused')};
       meds.shows['GET medications/c18f8cceb7aa87da/schedule'] = 'paused';
-      await tester.tapOn(called('Pause Metformin 500 mg: 1 tablet at '));
+      await tester.tapOn(called('Pause Metformin 500 mg: $changedSaid'));
       expect(meds.changes.last.body, {'paused': true});
       expect(called('Resume Metformin 500 mg: '), findsOneWidget);
       await tester.pump(const Duration(minutes: 10));
@@ -1134,13 +1134,13 @@ void main() {
     final logged = answered('since.form')['logged_said'] as String;
     Finder over(String said) => find.descendant(of: find.byType(AlertDialog), matching: find.text(said));
 
-    // Without its day, "today" and "mark 9:30 AM Skipped" would be read as said of the day that's there now
-    testWidgets('one that says "today" and what to mark has its day once another day came', (tester) async {
+    // Without its day, "today" and "tomorrow" would be read as said of the day that's there now
+    testWidgets('one that says "today" has its day once another day came', (tester) async {
       final meds = planned()..next.add('plan.changed');
       await openPage(tester, meds, med);
       await tester.tapOn(called('Change Metformin 500 mg: '));
       await tester.tapOn(find.text('Save'));
-      expect(done('plan.changed'), allOf(contains('dose today'), contains('mark 9:30\u00a0AM Skipped')));
+      expect(done('plan.changed'), allOf(contains('tomorrow'), contains("today's dose")));
       expect(
         [find.text(done('plan.changed')).evaluate().length, find.textContaining('Said on').evaluate()],
         [1, isEmpty],

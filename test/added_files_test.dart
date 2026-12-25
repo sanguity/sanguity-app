@@ -28,7 +28,7 @@ void main() {
     await tester.pushes('Undo');
   }
 
-  const chart = 'Epic MyChart export', export = 'Sanguity data or export';
+  const chart = 'MyChart.zip', chartKind = 'MyChart export', export = 'Sanguity-export.zip';
   final undoChart = recorded['mychart.undo']!['asked'] as String,
       undoExport = recorded['stays.undo']!['asked'] as String;
 
@@ -81,11 +81,11 @@ void main() {
       );
     await openAdding(tester, says: says);
     await openList(tester);
-    expect([find.text('Undone: Quest.pdf').evaluate().length, find.text(chart).evaluate()], [1, isEmpty]);
-    expect(find.textContaining('$chart\nAdded '), findsNWidgets(2));
+    expect([find.text('Undone: Quest.pdf').evaluate().length, find.text(chartKind).evaluate()], [1, isEmpty]);
+    expect(find.textContaining('$chartKind\nAdded '), findsNWidgets(2));
     await tester.pushes('Riverbend 2026.zip');
     await tester.pumpAndSettle();
-    expect([find.text('Riverbend 2026.zip').evaluate(), find.text(chart).evaluate()], [isNotEmpty, isNotEmpty]);
+    expect([find.text('Riverbend 2026.zip').evaluate(), find.text(chartKind).evaluate()], [isNotEmpty, isNotEmpty]);
   });
 
   testWidgets('a file whose name is empty is known by its kind', (tester) async {
@@ -101,7 +101,7 @@ void main() {
     );
     await openAdding(tester, says: says);
     await openList(tester);
-    expect(find.text(chart), findsOneWidget);
+    expect(find.text(chartKind), findsOneWidget);
     expect(find.text(' '), findsNothing);
   });
 
@@ -109,7 +109,7 @@ void main() {
     await openAdding(tester, says: has('stays.imports', review: 'stays.review'));
     await openList(tester, export);
     await tester.pushes('Undo');
-    expect(find.text('“Fictipril 5 mg” goes with this import. Its schedule stays.'), findsOneWidget);
+    expect(find.text('“Fictipril 5 mg” goes too. The schedule you made for it stays.'), findsOneWidget);
     await tester.pushes('Cancel');
     adding.says[undoExport] = () {
       adding.says['GET imports'] = (
@@ -122,7 +122,49 @@ void main() {
       return 'stays.undo';
     };
     await undo(tester);
-    expect(find.textContaining("isn't among your medications any more. Its schedule stays."), findsOneWidget);
+    expect(
+      find.textContaining("isn't among your medications any more. The schedule you made for it stays."),
+      findsOneWidget,
+    );
+  });
+
+  /// The list with one more of what the undo of its import says.
+  FakeAdding saying(List<String> notes, {bool canUndo = true}) {
+    final all = answered('stays.imports');
+    return has('stays.imports', review: 'stays.review')
+      ..says['GET imports'] = (
+        200,
+        {
+          ...all,
+          'imports': [
+            for (final one in all['imports'] as List)
+              {
+                ...one as Map,
+                'can_undo': canUndo,
+                'note': notes.join(' '),
+                'notes': [
+                  for (final said in notes) {'open': true, 'said': said, 'read': false},
+                ],
+              },
+          ],
+        },
+      );
+  }
+
+  testWidgets('more than one sentence of what its undo does: each on its own', (tester) async {
+    const paused = 'The schedule of “Fictinol 5 mg” will stay paused: 1 tablet at 8:00 AM every day.';
+    const stays = '“Fictipril 5 mg” goes too. Its schedule stays.';
+    await openAdding(tester, says: saying([paused, stays]));
+    await openList(tester, export);
+    await tester.pushes('Undo');
+    expect([find.text(paused).evaluate().length, find.text(stays).evaluate().length], [1, 1]);
+  });
+
+  testWidgets("one that can't be undone says why, and has no Undo", (tester) async {
+    const said = "What this import changed can't be read any more, so it can't be undone.";
+    await openAdding(tester, says: saying([said], canUndo: false));
+    await openList(tester, export);
+    expect([find.text(said).evaluate().length, find.text('Undo').evaluate()], [1, isEmpty]);
   });
 
   testWidgets("one that isn't undone: the engine's sentence, and it can be asked again", (tester) async {

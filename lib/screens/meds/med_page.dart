@@ -465,10 +465,10 @@ class _About extends StatelessWidget {
   /// What can be done with one of the person's own.
   final Widget? own;
 
-  /// Whether it's the strength or the dose of one of the person's own, which its first line has already.
+  /// Whether it's the strength or the dose of one of the person's own, which its name or its first line has already.
   bool _isAbove(String said) =>
       [page.own?.fields['strength'], page.own?.fields['dose']].contains(said) &&
-      (page.doseSaid?.contains(said) ?? false);
+      ('${page.doseSaid}\n${page.name}'.contains(said));
 
   @override
   Widget build(BuildContext context) {
@@ -484,6 +484,7 @@ class _About extends StatelessWidget {
           if (page.found case final said?) Whole(said, style: small),
           for (final fact in page.facts)
             if (!_isAbove(fact.said)) _Fact(fact.label, [fact.said]),
+          if (page.unsureSaid case final said?) Warned(said),
           for (final it in page.change) _Fact(it.label, [it.said, 'In the records: ${it.listed}']),
           if (page.again.isNotEmpty) _Fact('Started again', page.again),
           ?own,

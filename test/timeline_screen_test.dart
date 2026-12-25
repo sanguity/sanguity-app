@@ -45,7 +45,7 @@ void main() {
       for (final said in ['December 2026', 'October 2026', 'Dec 9', 'Dr. Avery Lin · Internal medicine', 'Dec 2']) {
         expect(there(said), isTrue, reason: said);
       }
-      expect(find.textContaining('2 out of range'), findsOneWidget);
+      expect(find.text('2 outside range'), findsOneWidget);
       expect(find.textContaining('not shown in this version'), findsNothing);
       await openTimeline(tester, clinic());
       final later = find.textContaining('not shown in this version');
@@ -84,6 +84,7 @@ void main() {
     });
 
     testWidgets('what is outside its range is said with its sign, over the line under the title', (tester) async {
+      const under = 'CBC w/o diff, Vitamin D, 25-hydroxy';
       final list = answered('clinic.list');
       recorded['flagged'] = {
         'status': 200,
@@ -95,10 +96,7 @@ void main() {
                 ...group,
                 'rows': [
                   for (final row in (group['rows'] as List).cast<Map>())
-                    if (row['title'] == '4 lab results')
-                      {...row, 'under': 'CBC w/o diff', 'flag': 'flagged', 'flag_said': '2 outside range'}
-                    else
-                      row,
+                    if (row['title'] == '4 lab results') row else {...row, 'flag': null, 'flag_said': null},
                 ],
               },
           ],
@@ -110,10 +108,10 @@ void main() {
       await tester.scrollUntilVisible(find.text('4 lab results'), 200, scrollable: find.byType(Scrollable).last);
       expect(tester.widget<FlagWord>(find.byType(FlagWord)).flag, Flag.flagged);
       expect(
-        tester.getTopLeft(find.text('2 outside range')).dy,
-        lessThan(tester.getTopLeft(find.text('CBC w/o diff')).dy),
+        tester.getTopLeft(find.text('2 outside range or flagged')).dy,
+        lessThan(tester.getTopLeft(find.text(under)).dy),
       );
-      expect(find.bySemanticsLabel(RegExp('4 lab results\n2 outside range\nCBC w/o diff\n')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('4 lab results\n2 outside range or flagged\n$under\n')), findsOneWidget);
       semantics.dispose();
     });
 
