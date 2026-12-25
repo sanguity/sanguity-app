@@ -13,6 +13,9 @@
 #   moments_go_on       deletes moments/hold
 # One phone at a time can be full, and only here: nothing else on it is asked to work meanwhile.
 moment_lines() { moments_said | grep -aoE '(Moment|Fill): .*|Reader *.?$' || true; }
+# How often the engine's log had an import end for an error of the disk's or the database's own: only its kind is logged
+disk_errors() { LC_ALL=C grep -acE 'ERROR sanguity\.jobs: .*: (OSError|OperationalError)' "$log" || true; }
+more_disk_errors_than() { [ "$(disk_errors)" -gt "$1" ]; }
 more_lines_than() { [ "$(moment_lines | wc -l)" -gt "$1" ]; }
 # moment <step>: the app is opened for it, and ends itself. It can ask for the phone to be filled meanwhile
 moment() {
@@ -37,7 +40,7 @@ moment() {
 }
 # all_moments: each finds what the one before it left
 all_moments() {
-  local step n=100 began=$SECONDS
+  local step errors n=100 began=$SECONDS
   moments_folder
   for step in begin unpacking reading review saving-early saving saving-late saved undone undoing-early undoing scanning words words-again \
       full-unpacking full-reading; do
@@ -45,7 +48,10 @@ all_moments() {
   done
   # Opened while the phone is as full as it was: so the names of both are written before
   moments_next 201 full-saving; moments_next 202 full-opening
-  moment full-saving; moment full-opening; moments_room all
+  errors=$(disk_errors)
+  moment full-saving
+  until_so 30 "the disk's own error in the phone's log, which ended the save" more_disk_errors_than "$errors"
+  moment full-opening; moments_room all
   for step in room-again full-undoing full-scanning last; do
     n=$((n + 1)); moments_next 3$n $step; moment $step; moments_room all
   done

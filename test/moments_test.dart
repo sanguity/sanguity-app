@@ -13,6 +13,8 @@ import '../integration_test/adds.dart' show samples;
 import '../integration_test/moments.dart';
 
 const _full = "There isn't enough space on this phone. Free some space and try again.";
+const _met =
+    "There isn't enough space on this phone to add this. Nothing was saved. Free some space, then add it again.";
 EngineRefused _noRoom() => EngineRefused(507, _full);
 
 /// Records that are there or not, one import after another, and what the phone does while it's full: each try takes the next of
@@ -26,7 +28,7 @@ class _Engine implements Engine {
   final readings = <String>[];
 
   /// Where a save that met the full phone is then: the engine marks it as failed, and says why.
-  var afterFull = 'failed';
+  var afterFull = 'failed', failedSaid = _met;
   var full = false, leavesOut = false, records = 'none', job = 'none', imports = <String>[];
 
   Future<void> _change(String to) async {
@@ -45,7 +47,7 @@ class _Engine implements Engine {
     if (path.endsWith('/review')) {
       final state = full && readings.isNotEmpty ? readings.removeAt(0) : job;
       if (state == '507') throw _noRoom();
-      return {'state': state, 'mark': 'm', if (state == 'failed') 'said': _full};
+      return {'state': state, 'mark': 'm', if (state == 'failed') 'said': failedSaid};
     }
     if (path.endsWith('/imports')) {
       return {
@@ -97,12 +99,13 @@ final class _Samples extends IOOverrides {
 }
 
 void main() {
-  /// What the step says at its end.
+  /// What the step says at its end. [fills]: what it asked of the phone's room.
   Future<String> says(
     String step,
     List<Future<void> Function(_Engine)> tries, {
     bool saved = false,
     void Function(_Engine)? as,
+    List<String>? fills,
   }) async {
     final home = Directory.systemTemp.createTempSync('moments');
     addTearDown(() => home.deleteSync(recursive: true));
@@ -143,6 +146,7 @@ void main() {
         print: (_, _, _, line) {
           if (line.startsWith('Moment: ')) said = line;
           if (!line.startsWith('Fill: ')) return;
+          fills?.add(line);
           engine.full = line != 'Fill: all'; // the script's part
           File('${home.path}/moments/hold').deleteSync();
         },
@@ -181,7 +185,13 @@ void main() {
     }
 
     final said = await says('full-saving', [madeRoom, meetsIt]);
-    expect(said, allOf(startsWith('Moment: full-saving | ok'), endsWith('not saved, after 3000 KB')));
+    expect(
+      said,
+      allOf(
+        startsWith('Moment: full-saving | ok'),
+        endsWith('failed, not saved, as it met the full phone, with 3000 KB ahead of the database'),
+      ),
+    );
   });
 
   test('a save that got through and left some of it out is a fault', () async {
@@ -218,7 +228,44 @@ void main() {
     expect(await says('full-opening', []), endsWith('NOTHING WAS REFUSED: no proof of a full phone'));
   });
 
-  test('a save refused before it wrote anything is no proof', () async {
-    expect(await says('full-saving', [noRoom]), contains('so it never met the full disk'));
+  test('a save that met the full disk before the database had any of it is one that met it', () async {
+    expect(
+      await says('full-saving', [noRoom]),
+      endsWith('failed, not saved, as it met the full phone, with 0 KB ahead of the database'),
+    );
   });
+
+  test('one that was only reckoned not to fit, or failed of something else, never met it', () async {
+    for (final said in [
+      "There isn't enough space on this phone to read this: it needs about 9 MB free, and there's 3 MB. Nothing was saved.",
+      _full,
+    ]) {
+      expect(
+        await says('full-saving', [noRoom], as: (engine) => engine.failedSaid = said),
+        contains('FAIL: Bad state: nothing says that it met the full disk: $said'),
+      );
+    }
+    expect(
+      await says('full-saving', [noRoom], as: (engine) => engine.failedSaid = "They couldn't be saved."),
+      contains("FAIL: Bad state: it failed, and doesn't say that there's no room"),
+    );
+  });
+
+  test(
+    'a phone too full to keep that the save failed: it says so with room again, and is full for the next step',
+    () async {
+      final was = Moments.patience;
+      Moments.patience = const Duration(milliseconds: 100);
+      addTearDown(() => Moments.patience = was);
+      final said = <String>[];
+      final how = await says(
+        'full-saving',
+        [noRoom],
+        as: (engine) => engine.readings.addAll(['review', 'saving', ...List.filled(100, '507')]),
+        fills: said,
+      );
+      expect(how, contains('ok: 507, failed, not saved, as it met the full phone'));
+      expect(said, ['Fill: 3', 'Fill: all', 'Fill: 0']);
+    },
+  );
 }

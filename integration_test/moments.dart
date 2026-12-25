@@ -344,7 +344,10 @@ class Moments {
     _ends('while it was read');
   }
 
-  /// There's room for the save to begin, and not for all it writes: it fails in the middle.
+  /// There's room for the save to begin, and not for all it writes: it fails in the middle. The sign of that is what's said of the
+  /// save ([_metIt]), and not how much the database had by then: the engine first tries it all in a copy, a file without a name,
+  /// and writes photos and others of its own, so the disk can be full before the database has much. scripts/moments.sh looks for
+  /// the disk's own error in the phone's log.
   Future<void> fullSaving() async {
     _is(await _looked(), 'none');
     await _reviewed();
@@ -361,8 +364,7 @@ class Moments {
         await _reviewed();
       },
     );
-    _expect(most > 1024, 'it had written $most KB, so it never met the full disk');
-    _ends('not saved, after $most KB');
+    _ends('not saved, as it met the full phone, with $most KB ahead of the database');
   }
 
   /// A save with 3 MB of room: how many KB it wrote at most.
@@ -386,23 +388,38 @@ class Moments {
         continue;
       }
       var most = 0;
+      Object? said;
       final waited = Stopwatch()..start();
       await _asks(() async {
         while (true) {
           most = max(most, _written() - before);
           try {
             final its = await ask(engine.get('$job/review'));
-            if (its['state'] != 'saving') return its;
+            if (its['state'] != 'saving') {
+              said = its['said'];
+              return its;
+            }
           } on EngineRefused catch (e) {
             _why(e);
-            if (waited.elapsed.inSeconds > 60) rethrow; // until then the save may still be under way
+            if (waited.elapsed > patience) rethrow; // until then the save may still be under way
           }
           await Future<void>.delayed(const Duration(milliseconds: 20));
         }
       });
+      most = max(most, _written() - before);
+      if (_saw.last == '507') {
+        // Too full to keep even that it failed, and of what: it says so once there's room
+        await _fill();
+        final its = await adds.settled(job);
+        said = its['said'];
+        _saw.add('${its['state']}');
+        await _fill(0); // for the next step
+      }
+      if (_saw.last == 'saved') return most;
       // Back at its review it would say nothing of why
-      _expect(_saw.last == 'saved' || _isNo(_saw.last), "it's at ${_saw.last}, and doesn't say that it failed");
-      return max(most, _written() - before);
+      _expect(_saw.last == 'failed', "it's at ${_saw.last}, and doesn't say that it failed");
+      _expect('$said'.startsWith(_metIt), 'nothing says that it met the full disk: $said');
+      return most;
     }
   }
 
@@ -482,6 +499,13 @@ class Moments {
   // ---------------------------------------------------------------- what they share
 
   static const _room = "There isn't enough space on this phone";
+
+  /// What the engine says of a save only once a write of it failed for want of room (_explain in its jobs.py). Where it has only
+  /// reckoned that there won't be enough, it says how much it needs.
+  static const _metIt = '$_room to add this. Nothing was saved.';
+
+  /// How long a full phone may say nothing of a save but that it's full.
+  static var patience = const Duration(minutes: 1);
 
   Never _ends(String how) {
     debugPrintSynchronously('Moment: $step | ok: ${[..._saw, how].join(', ')}');
