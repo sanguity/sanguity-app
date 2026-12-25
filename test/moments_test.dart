@@ -21,6 +21,12 @@ class _Engine implements Engine {
   _Engine(this.home, this.tries);
   final String home;
   final List<Future<void> Function(_Engine)> tries;
+
+  /// What comes of each reading on a full phone, in turn; without any it's read.
+  final readings = <String>[];
+
+  /// Where a save that met the full phone is then: the engine marks it as failed, and says why.
+  var afterFull = 'failed';
   var full = false, leavesOut = false, records = 'none', job = 'none', imports = <String>[];
 
   Future<void> _change(String to) async {
@@ -36,7 +42,11 @@ class _Engine implements Engine {
 
   @override
   Future<Object?> get(String path, {Map<String, String> query = const {}}) async {
-    if (path.endsWith('/review')) return {'state': job, 'mark': 'm'};
+    if (path.endsWith('/review')) {
+      final state = full && readings.isNotEmpty ? readings.removeAt(0) : job;
+      if (state == '507') throw _noRoom();
+      return {'state': state, 'mark': 'm', if (state == 'failed') 'said': _full};
+    }
     if (path.endsWith('/imports')) {
       return {
         'imports': [
@@ -69,7 +79,7 @@ class _Engine implements Engine {
           imports.add('active');
           job = 'saved';
         } on EngineRefused {
-          job = 'review';
+          job = afterFull;
         }
       }),
     );
@@ -88,13 +98,19 @@ final class _Samples extends IOOverrides {
 
 void main() {
   /// What the step says at its end.
-  Future<String> says(String step, List<Future<void> Function(_Engine)> tries, {bool saved = false}) async {
+  Future<String> says(
+    String step,
+    List<Future<void> Function(_Engine)> tries, {
+    bool saved = false,
+    void Function(_Engine)? as,
+  }) async {
     final home = Directory.systemTemp.createTempSync('moments');
     addTearDown(() => home.deleteSync(recursive: true));
     for (final folder in ['moments/next', 'sanguity/data', 'sanguity/tmp']) {
       Directory('${home.path}/$folder').createSync(recursive: true);
     }
     final engine = _Engine(home.path, tries);
+    as?.call(engine);
     if (saved) {
       engine
         ..records = 'all'
@@ -173,6 +189,33 @@ void main() {
       await says('full-saving', [(engine) async => engine.leavesOut = true]),
       contains('FAIL: Bad state: it is neither, not whole'),
     );
+  });
+
+  test("a save that's back at its review, and says nothing of the full phone, is a fault", () async {
+    expect(
+      await says('full-saving', [
+        (engine) async {
+          engine.writes(3000);
+          throw _noRoom();
+        },
+      ], as: (engine) => engine.afterFull = 'review'),
+      contains("FAIL: Bad state: it's at review, and doesn't say that it failed"),
+    );
+  });
+
+  test('a reading has to meet the full phone: one that got through is tried again, three times at most', () async {
+    Future<String> reads(List<String> readings) =>
+        says('full-reading', [], as: (engine) => engine.readings.addAll(readings));
+    expect(await reads(['failed']), 'Moment: full-reading | ok: failed, done, while it was read');
+    expect(await reads(['review', '507']), endsWith('ok: review, done, 507, done, while it was read'));
+    expect(
+      await reads(['review', 'review', 'review']),
+      contains('FAIL: Bad state: nothing was refused, on a full phone, 3 times'),
+    );
+  });
+
+  test('an opening that was refused nothing says so', () async {
+    expect(await says('full-opening', []), endsWith('NOTHING WAS REFUSED: no proof of a full phone'));
   });
 
   test('a save refused before it wrote anything is no proof', () async {

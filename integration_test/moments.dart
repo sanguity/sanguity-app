@@ -330,10 +330,17 @@ class Moments {
 
   Future<void> fullReading() async {
     _is(await _looked(), 'none');
-    await _added();
-    await _fill(0);
-    await _asks(() async => adds.settled(job));
-    await _asks(() async => _expect(await _state() == 'none', 'something was added'));
+    for (var n = 1; ; n++) {
+      final before = _saw.length;
+      await _added();
+      await _fill(0);
+      await _asks(() async => adds.settled(job));
+      await _asks(() async => _expect(await _state() == 'none', 'something was added'));
+      if (_saw.skip(before).any(_isNo)) break;
+      // The phone had made room in between, or it was never full
+      _expect(n < 3, 'nothing was refused, on a full phone, $n times');
+      await _fill();
+    }
     _ends('while it was read');
   }
 
@@ -393,6 +400,8 @@ class Moments {
           await Future<void>.delayed(const Duration(milliseconds: 20));
         }
       });
+      // Back at its review it would say nothing of why
+      _expect(_saw.last == 'saved' || _isNo(_saw.last), "it's at ${_saw.last}, and doesn't say that it failed");
       return max(most, _written() - before);
     }
   }
@@ -407,7 +416,7 @@ class Moments {
       _ends("not opened, and it says that there's no room");
     }
     await _asks(() async => _expect(await _state() == 'none', 'some of it was added'));
-    _ends('opened with no room');
+    _ends(_isNo(_saw.last) ? 'opened with no room' : 'opened, but NOTHING WAS REFUSED: no proof of a full phone');
   }
 
   Future<void> roomAgain() async {
@@ -704,6 +713,9 @@ class Moments {
       _saw.add(_why(e));
     }
   }
+
+  /// Whether what [_asks] saw is that there was no room.
+  static bool _isNo(String saw) => saw == 'failed' || saw == '507';
 
   /// On a full phone the engine refuses with one status and says why, whatever it was asked: anything else is a fault.
   static String _why(EngineRefused e) {
