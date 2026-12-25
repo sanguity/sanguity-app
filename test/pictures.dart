@@ -563,14 +563,14 @@ void main() {
     'added-files-none': (tester) => addedFiles(tester, const {}),
     'added-file': (tester) async {
       await addedFiles(tester, {'GET imports': 'mychart.imports', 'GET jobs/1/review': 'mychart.review.saved'});
-      await tap(tester, 'Epic MyChart export');
+      await tap(tester, 'MyChart.zip');
     },
     'added-undo': (tester) async {
       await addedFiles(tester, {
         'GET imports': 'stays.imports',
         add_book.recorded['stays.review']!['asked'] as String: 'stays.review',
       });
-      await tap(tester, 'Sanguity data or export');
+      await tap(tester, 'Sanguity-export.zip');
       await tap(tester, 'Undo');
     },
     'added-undone': (tester) async {
@@ -582,7 +582,7 @@ void main() {
           return 'mychart.undo';
         },
       });
-      await tap(tester, 'Epic MyChart export');
+      await tap(tester, 'MyChart.zip');
       await tap(tester, 'Undo');
       await tester.pump(const Duration(seconds: 1)); // the question takes a tap only then
       await tap(tester, 'Undo');

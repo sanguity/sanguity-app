@@ -24,6 +24,7 @@ const file = 'Quorvelin chart.zip', record = 'Bone marrow biopsy';
 const name = 'Zoë';
 
 /// The engine's own made-up one with columns it can't tell.
+const sheetFile = 'Quorvelin sheet.csv';
 const sheet = 'When,What,How much,Of\n2025-04-01,Ferritin,41,ng/mL\n2025-05-02,Ferritin,43,ng/mL\n';
 
 void main() {
@@ -59,7 +60,7 @@ void main() {
     await tester.shown(find.text(record));
     await tester.picture('adding-timeline');
 
-    CopyingPhone.toAdd = ('Quorvelin sheet.csv', utf8.encode(sheet));
+    CopyingPhone.toAdd = (sheetFile, utf8.encode(sheet));
     await tester.tapOnIt(find.byTooltip('Add records'));
     await tester.tapOn('A file');
     await tester.shown(find.text('4 questions first'), seconds: 180);
@@ -92,10 +93,10 @@ void main() {
     await tester.tapOn('Timeline');
     await tester.shown(find.text(record));
 
-    Future<void> undo(String file, String added) async {
+    Future<void> undo(String name, String added) async {
       await tester.tapOn('More');
       await tester.tapOn('What you added');
-      await tester.tapOn(file);
+      await tester.tapOn(name);
       await tester.shown(find.text(added));
       await tester.picture('adding-undo');
       await tester.tapOn('Undo');
@@ -105,10 +106,10 @@ void main() {
       await tester.tapOn('Timeline');
     }
 
-    await undo('Epic MyChart export', '20 records added');
+    await undo(file, '20 records added');
     await gone(tester, find.text(record));
     expect(find.text('No records yet'), findsNothing);
-    await undo('Lab results spreadsheet (CSV)', '2 records added');
+    await undo(sheetFile, '2 records added');
     await tester.shown(find.text('No records yet'));
   }, skip: !openedAgain);
 }
