@@ -29,21 +29,20 @@ class ReminderNotes extends StatelessWidget {
       spacing: Look.gap,
       children: [
         for (final notice in reminders.notices) Note(notice),
-        if (reminders.blockedFor(profile) != null) BlockedNote(reminders, profile: profile),
+        if (reminders.blockedFor(profile) != null) BlockedNote(reminders),
       ],
     ),
   );
 }
 
-/// That the phone doesn't show them, and the way to change that. Only while [Reminders.blockedFor] says so.
+/// That the phone doesn't show them, and the way to change that. Only while [Reminders.blocked] says so.
 class BlockedNote extends StatelessWidget {
-  const BlockedNote(this.reminders, {super.key, required this.profile});
+  const BlockedNote(this.reminders, {super.key});
   final Reminders reminders;
-  final int profile;
 
   @override
   Widget build(BuildContext context) {
-    final isAsked = reminders.blockedFor(profile) != Allowed.notAsked;
+    final isAsked = reminders.blocked != Allowed.notAsked;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Look.gap,

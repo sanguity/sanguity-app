@@ -47,7 +47,7 @@ class ToldList extends ChangeNotifier {
   void Function(Told told)? over;
 
   /// Something was done. [day] is the one it was said on, if it has to say so; [undo] is the dose it says was logged; [line] is
-  /// the one of the schedule, and [isOff] whether that gives no doses any more.
+  /// the one of the schedule, and [isOff] whether that gives no doses any more: without a [line] none of the medication's does.
   void add(
     String said,
     Med med, {
@@ -62,7 +62,7 @@ class ToldList extends ChangeNotifier {
     all.removeWhere((it) {
       if (it.med.key != med.key) return false;
       return it.till == Till.schedule && did != Did.dose ||
-          isOff && line != null && it.line == line ||
+          isOff && it.did == Did.schedule && (line == null || it.line == line) ||
           // What became of its schedule, said anew
           did == Did.itself && it.did == Did.itself && till == Till.closed;
     });

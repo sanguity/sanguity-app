@@ -28,8 +28,9 @@ class TypeMedScreen extends StatefulWidget {
   /// The one to change, whose page this was opened from; null: a new one.
   final OwnMed? own;
 
-  /// Told what a changed one is now, and what that made of its schedule ([notesIn]).
-  final void Function(Med med, List<String> notes)? saved;
+  /// Told what a changed one is now, and what that made of its schedule ([notesIn]), and whether it's
+  /// over by today.
+  final void Function(Med med, List<String> notes, {required bool isOver})? saved;
 
   @override
   State<TypeMedScreen> createState() => _TypeMedScreenState();
@@ -136,7 +137,7 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
     kit.note.clear();
     leave();
     final med = (key: done.page, name: asWritten(form['name']!).trim());
-    own == null ? kit.openMed(who, med, said: said) : saved?.call(med, done.notes);
+    own == null ? kit.openMed(who, med, said: said) : saved?.call(med, done.notes, isOver: isOver);
   });
 
   bool _isShown(String? field) => _keys.containsKey(field) && (field != 'reason' || _hasReason);

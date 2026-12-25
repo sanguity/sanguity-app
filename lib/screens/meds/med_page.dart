@@ -28,7 +28,7 @@ const removedSaid = 'This medication is removed.';
 typedef ChangeMed = Future<void> Function(
   Profile profile,
   OwnMed own,
-  void Function(Med med, List<String> notes) saved,
+  void Function(Med med, List<String> notes, {required bool isOver}) saved,
 );
 
 /// The page of one medication. Its name can be changed there.
@@ -244,10 +244,10 @@ class _MedPageBodyState extends State<MedPageBody> {
     if (sure && mounted) await widget.told.undo(widget.meds, row.id!, widget.med);
   }
 
-  Future<void> _changeOwn(OwnMed own) => widget.change(widget.profile, own, (med, notes) {
+  Future<void> _changeOwn(OwnMed own) => widget.change(widget.profile, own, (med, notes, {required isOver}) {
     // What it made of a schedule can say "today", which another day isn't
     final day = notes.isEmpty ? null : widget.told.day, till = notes.isEmpty ? Till.next : Till.closed;
-    widget.told.add([savedSaid, ...notes].join('\n'), med, day: day, did: Did.itself, till: till);
+    widget.told.add([savedSaid, ...notes].join('\n'), med, day: day, did: Did.itself, till: till, isOff: isOver);
   });
 
   Future<void> _removeOwn(OwnMed shown) async {
@@ -347,9 +347,8 @@ class _MedPageBodyState extends State<MedPageBody> {
     if (schedule.lines.isNotEmpty || schedule.fresh != null) ...[
       const Heading('Schedule', small: true),
       // "On" alone would say that they come
-      if (widget.reminders.blockedFor(widget.profile.id) != null &&
-          schedule.lines.any((line) => line.reminds && line.can.contains('remind')))
-        BlockedNote(widget.reminders, profile: widget.profile.id),
+      if (widget.reminders.blocked != null && schedule.lines.any((line) => line.reminds && line.can.contains('remind')))
+        BlockedNote(widget.reminders),
       for (final line in schedule.lines) _lineCard(line),
       if (_refused case (:final line, :final said) when !schedule.lines.any((it) => it.id == line)) Said(said),
       if (schedule.fresh != null)

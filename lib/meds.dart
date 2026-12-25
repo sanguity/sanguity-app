@@ -29,6 +29,9 @@ extension OfMeds on Failure {
   /// Whether it was refused for doses logged in between, which it then names.
   bool get isForOthers => answer.containsKey('doses');
 
+  /// Whether nothing was logged as the dose's time is some way ahead, and [said] asks if it was taken all the same.
+  bool get asksEarly => status == 409 && answer['early'] == true;
+
   /// Today as it is now, where the engine told.
   Today? get today => _there('any_time', Today.new);
 
@@ -471,8 +474,8 @@ class Schedule {
   final List<({String id, String said})> days;
 }
 
-/// What the engine said of a change of a schedule, and its day then.
-typedef Done = ({String said, String day});
+/// What the engine said of a change of a schedule, its day then, and the lines there are now.
+typedef Done = ({String said, String day, Set<int> lines});
 
 /// Asks the engine. Each throws what [Engine.get] does; [Failure] reads it.
 class Meds {
@@ -564,6 +567,12 @@ class Meds {
   Future<Done> remove(String key, int id) async => _done(await _change((engine) => engine.delete(_schedule(key, id))));
 
   String _schedule(String key, [int? id]) => '$_at/medications/$key/schedule${id == null ? '' : '/$id'}';
-  static Done _done(Object? answer) =>
-      readAnswer(answer, (it) => (said: it['done_said'] as String, day: _day(it['day'])));
+  static Done _done(Object? answer) => readAnswer(
+    answer,
+    (it) => (
+      said: it['done_said'] as String,
+      day: _day(it['day']),
+      lines: {...readAll(it['lines'], (one) => one['id'] as int)},
+    ),
+  );
 }

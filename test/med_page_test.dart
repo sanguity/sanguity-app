@@ -16,7 +16,7 @@ import 'package:sanguity_app/screens/meds/meds_screen.dart' show Warned;
 import 'package:sanguity_app/screens/meds/schedule_form.dart';
 import 'package:sanguity_app/screens/meds/told.dart';
 import 'package:sanguity_app/screens/records_around.dart';
-import 'package:sanguity_app/screens/reminders.dart' show BlockedNote, blockedSaid;
+import 'package:sanguity_app/screens/reminders.dart' show BlockedNote, ReminderNotes, blockedSaid, notAskedSaid;
 import 'package:sanguity_app/told.dart';
 
 import 'fake_asker.dart';
@@ -300,6 +300,16 @@ void main() {
       expect(find.byType(BlockedNote), findsNothing);
     });
 
+    testWidgets('and also where none of its reminders is among those last set, which are only so many', (tester) async {
+      await openMeds(tester, bensMeds(), reminders: FakeReminderPhone()..answer = Allowed.notAsked);
+      expect(find.byType(ReminderNotes), findsNothing);
+      await openIts(tester, 'Metformin 500 mg'); // its own is off
+      expect(find.byType(BlockedNote), findsNothing);
+      await tester.tapOn(find.byTooltip('Back'));
+      await openIts(tester, 'Lisinopril 10 mg');
+      expect(find.descendant(of: find.byType(BlockedNote), matching: find.text(notAskedSaid)), findsOneWidget);
+    });
+
     testWidgets("it isn't saved: said at the line, which is as it was", (tester) async {
       final meds = planned()..next.add(FakeMeds.lost);
       await openPage(tester, meds, 'Metformin 500 mg');
@@ -430,6 +440,32 @@ void main() {
       });
       expect(find.text(done('plan.added')), findsOneWidget);
     });
+
+    for (final (does, answer) in [('Pause', 'plan.paused'), ('Remove', 'plan.removed')]) {
+      testWidgets('what a new one asks for goes once that line gives none any more: $does', (tester) async {
+        const asks = 'Schedule saved. If you took the one for 9:00 PM today, mark that one Skipped.';
+        recorded['asks'] = {
+          'status': 201,
+          'answer': {...answered('plan.added'), 'done_said': asks},
+        };
+        addTearDown(() => recorded.remove('asks'));
+        final meds = planned()
+          ..has(page: 'plan.page.changed', lines: 'plan.lines.changed')
+          ..next.addAll(['asks', 'plan.paused', answer]);
+        await openForm(tester, meds, isNew: true);
+        await tester.enterText(field(0), '2');
+        meds.shows['GET medications/c18f8cceb7aa87da/schedule'] = 'plan.lines.added';
+        await tester.tapOn(find.text('Save'));
+        expect(find.text(asks), findsOneWidget);
+        await tester.tapOn(called('Pause Metformin 500 mg: 1 tablet at 9:30')); // another line
+        expect(find.text(asks), findsOneWidget);
+        await tester.later();
+        await tester.tapOn(called('$does Metformin 500 mg: 2 tablets at 9:00'));
+        if (does == 'Remove') await tester.tapOn(find.text('Remove').last);
+        expect(meds.changes.last.what, endsWith('/schedule/8'));
+        expect(find.text(asks), findsNothing);
+      });
+    }
 
     testWidgets("a new one reminds as the engine starts it, right under its times; one that's there keeps its own", (
       tester,

@@ -467,6 +467,34 @@ void main() {
       expect(there('$savedSaid\n$stopped'), isTrue); // over the tab too, until it's closed
     });
 
+    for (final over in [true, false]) {
+      testWidgets('what its schedule asked for ${over ? 'goes once it is over' : 'stays while it is not'}', (
+        tester,
+      ) async {
+        const asks = 'Schedule saved. If you took the one for 8:00 AM today, mark that one Skipped.';
+        recorded['asks'] = {
+          'status': 201,
+          'answer': {...answered('meds.line'), 'done_said': asks},
+        };
+        addTearDown(() => recorded.remove('asks'));
+        await its(tester);
+        meds.next.add('asks');
+        await tester.on('Add a schedule');
+        await tester.on('Save');
+        expect(there(asks), isTrue);
+        await tester.on('Change');
+        if (over) {
+          await tester.on('Stopped');
+          await tester.on('OK'); // today
+        } else {
+          await tester.type('Note', 'With food');
+        }
+        typing.next['change'] = ['meds.stopped'];
+        await tester.on('Save');
+        expect(there(asks), !over);
+      });
+    }
+
     testWidgets('and has its day once another day came, as it can say "today"', (tester) async {
       await its(tester);
       await change(tester);

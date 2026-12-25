@@ -167,9 +167,12 @@ class Reminders extends ChangeNotifier with WidgetsBindingObserver {
   /// What the engine couldn't work out, in its words, to stand on Medications and the Overview.
   List<String> get notices => _notices;
 
-  /// "no" or "notAsked" where [profile] has doses to be reminded of and the phone doesn't show them; else null. Another
-  /// person's are nothing to say there.
-  Allowed? blockedFor(int profile) => _withDoses.contains(profile) && _allowed != Allowed.yes ? _allowed : null;
+  /// "no" or "notAsked" where the phone doesn't show them; else null.
+  Allowed? get blocked => _allowed == Allowed.yes ? null : _allowed;
+
+  /// The same where [profile] has doses to be reminded of, among those that are set. Another person's are nothing to say
+  /// there.
+  Allowed? blockedFor(int profile) => _withDoses.contains(profile) ? blocked : null;
 
   /// Whether there's anything for those two to say. (A notice names whose it is.)
   bool saysSomethingFor(int profile) => _notices.isNotEmpty || blockedFor(profile) != null;
