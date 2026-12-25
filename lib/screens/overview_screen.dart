@@ -27,6 +27,7 @@ import 'labs/value_row.dart';
 import 'meds/dose_rows.dart';
 import 'meds/told.dart';
 import 'page.dart';
+import 'records_around.dart';
 import 'reminders.dart';
 import 'whole.dart';
 
@@ -274,6 +275,12 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
       if (widget.add case final add? when now.isEmpty) FilledButton(onPressed: add, child: const Text('Add records')),
       if (now.outside.isNotEmpty || now.outsideNotes.isNotEmpty)
         _Outside(now, open: _open, all: () => widget.place.show(FrameTab.labs)),
+      if (now.allergiesSaid case final said?)
+        _Card(
+          warns: true,
+          onTap: () => RecordsAround.of(context).openAlso(context, toAllergies: true),
+          children: [Whole(said)],
+        ),
       // Before the backup: a dose can be missed today
       if (widget.reminders.saysSomethingFor(widget.profile.id))
         ReminderNotes(widget.reminders, profile: widget.profile.id),
@@ -397,10 +404,11 @@ class _To extends StatelessWidget {
   );
 }
 
-/// A card of a few words; one with [onTap] is a button.
+/// A card of a few words; one with [onTap] is a button, and one that [warns] has the sign.
 class _Card extends StatelessWidget {
-  const _Card({super.key, this.onTap, required this.children});
+  const _Card({super.key, this.onTap, this.warns = false, required this.children});
   final VoidCallback? onTap;
+  final bool warns;
   final List<Widget> children;
 
   @override
@@ -410,6 +418,7 @@ class _Card extends StatelessWidget {
       child: Row(
         spacing: 10,
         children: [
+          if (warns) LucideIcon(Lucide.triangleAlert, color: Look.of(context).warn),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: children),
           ),

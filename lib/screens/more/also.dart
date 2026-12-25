@@ -11,6 +11,7 @@ import '../../more.dart';
 import '../../opening.dart' show Profile;
 import '../../shown.dart';
 import '../frame.dart';
+import '../meds/form.dart' show showAt;
 import '../page.dart';
 import '../records_around.dart';
 import '../whole.dart';
@@ -100,8 +101,8 @@ class _AlsoSavedPartState extends State<AlsoSavedPart> {
 
 const alsoSaid = 'Also saved';
 
-/// Said under the allergies: no other page of the app has them.
-const noteOfAllergies = 'Allergies are shown only here. Keep your own note of them too.';
+/// Said under the allergies: no other page of the app has all of them.
+const noteOfAllergies = 'Allergies are shown only here and on the Overview. Keep your own note of them too.';
 
 /// The other kinds, and what's said of those.
 List<Widget> _rest(BuildContext context, AlsoSaved now) => [
@@ -119,11 +120,21 @@ List<Widget> _rest(BuildContext context, AlsoSaved now) => [
 
 /// The page of all that: the allergies first, by name.
 class AlsoPage extends StatefulWidget {
-  const AlsoPage({super.key, required this.profile, required this.more, required this.lock, required this.changes});
+  const AlsoPage({
+    super.key,
+    required this.profile,
+    required this.more,
+    required this.lock,
+    required this.changes,
+    this.toAllergies = false,
+  });
   final Profile profile;
   final More more;
   final Lock lock;
   final Changes changes;
+
+  /// Whether it's opened for those: they're brought into sight, whatever is said above them.
+  final bool toAllergies;
 
   @override
   State<AlsoPage> createState() => _AlsoPageState();
@@ -131,10 +142,13 @@ class AlsoPage extends StatefulWidget {
 
 class _AlsoPageState extends State<AlsoPage> {
   late final _also = Shown<AlsoSaved>(widget.lock, widget.more.also);
+  late bool _seeks = widget.toAllergies;
+  final _allergies = GlobalKey();
 
   @override
   void initState() {
     super.initState();
+    _also.addListener(_seek);
     widget.changes.addListener(_again);
     _again();
   }
@@ -147,6 +161,13 @@ class _AlsoPageState extends State<AlsoPage> {
   }
 
   void _again() => unawaited(_also.again());
+
+  /// Once they're there; not again as they're read anew, wherever the person has scrolled by then.
+  void _seek() {
+    if (!_seeks || _also.now == null) return;
+    _seeks = false;
+    showAt(_allergies);
+  }
 
   @override
   Widget build(BuildContext context) => RecordPage(
@@ -161,7 +182,13 @@ class _AlsoPageState extends State<AlsoPage> {
             (final now?, _) => [
               if (now.unread case final said?) Note(said),
               if (now.tellsOfAllergies) ...[
-                _Named('Allergies', now.allergies, said: now.allergiesSaid, warns: now.warnsOfAllergies),
+                _Named(
+                  'Allergies',
+                  now.allergies,
+                  key: _allergies,
+                  said: now.allergiesSaid,
+                  warns: now.warnsOfAllergies,
+                ),
                 if (now.warnsOfAllergies) const Text(noteOfAllergies),
               ],
               if (now.tellsOfConditions) _Named('Conditions', now.conditions, said: now.conditionsSaid),
@@ -178,7 +205,7 @@ class _AlsoPageState extends State<AlsoPage> {
 }
 
 class _Named extends StatelessWidget {
-  const _Named(this.what, this.all, {required this.said, this.warns = false});
+  const _Named(this.what, this.all, {super.key, required this.said, this.warns = false});
   final String what;
   final List<NamedOne>? all;
 
@@ -207,7 +234,7 @@ class _Named extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Whole(one.name),
-                  if (one.daySaid case final said?) Whole(said, style: small),
+                  for (final said in one.under) Whole(said, style: small),
                 ],
               ),
             ),

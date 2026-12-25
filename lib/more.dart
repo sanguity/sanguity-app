@@ -160,8 +160,8 @@ class ChangeRows {
       ChangeRows._([...rows, ...more.rows], next: more.next, said: said, unread: unread ?? more.unread);
 }
 
-/// An allergy or a condition, and what's said of its day, if there's one.
-typedef NamedOne = ({String name, String? daySaid});
+/// An allergy or a condition, and what's said of it, as far as the records do: the reaction to it, how bad it is, its day.
+typedef NamedOne = ({String name, List<String> under});
 
 /// What's kept of the person that the app has no page for. The names of the engine's fields are only here.
 class AlsoSaved {
@@ -197,7 +197,19 @@ class AlsoSaved {
   bool get isEmpty => kinds.isEmpty && !tells;
 
   static List<NamedOne>? _named(Object? list) =>
-      list == null ? null : readAll(list, (one) => (name: one['name'] as String, daySaid: orNone(one, 'day_said')));
+      list == null
+      ? null
+      : readAll(
+          list,
+          (one) => (
+            name: one['name'] as String,
+            under: [
+              ?wordsOrNone(one['reactions_said']),
+              ?wordsOrNone(one['severity_said']),
+              ?orNone<String>(one, 'day_said'),
+            ],
+          ),
+        );
 }
 
 /// The file an export made, under the app's folder for passing files; and what couldn't be read, so isn't in it.

@@ -4,7 +4,9 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart' show Engine, brokeSaid;
+import 'package:sanguity_app/icon.dart';
 import 'package:sanguity_app/lock/lock.dart';
+import 'package:sanguity_app/lucide.dart';
 import 'package:sanguity_app/meds.dart' show Meds, TodayInShort;
 import 'package:sanguity_app/overview.dart';
 import 'package:sanguity_app/reminders.dart' show Allowed;
@@ -12,17 +14,20 @@ import 'package:sanguity_app/screens/backup_screen.dart';
 import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/screens/labs/lab_page.dart';
 import 'package:sanguity_app/screens/labs/value_row.dart';
+import 'package:sanguity_app/screens/more/also.dart' show AlsoPage;
 import 'package:sanguity_app/screens/overview_screen.dart';
-import 'package:sanguity_app/screens/page.dart' show Note;
+import 'package:sanguity_app/screens/page.dart' show Group, Note;
 import 'package:sanguity_app/screens/reminders.dart' show blockedSaid, notAskedSaid;
 
 import 'fake_adding.dart' show FakeAdding;
 import 'fake_asker.dart';
 import 'fake_channel.dart';
 import 'fake_meds.dart';
+import 'fake_more.dart' show FakeMore, recordedMore;
 import 'fake_records.dart' show clinic, idOf;
 import 'fake_reminder_phone.dart';
 import 'meds_app.dart' show isTicked;
+import 'more_app.dart' show alsoSays;
 import 'overview_app.dart';
 import 'small_phone.dart';
 
@@ -125,6 +130,49 @@ void main() {
       expect(there("Ada's own marker"), isTrue);
       expect([there('Today'), some('Next up')], [false, false]);
       expect(there('1 lab result'), isTrue);
+    });
+
+    group('the allergies', () {
+      const allergies = 'Allergies: Latex, Penicillin, Zinc and 2 more';
+      final sign = find.byWidgetPredicate((it) => it is LucideIcon && it.icon == Lucide.triangleAlert);
+      Future<void> opens(WidgetTester tester, {Object? its = const {'said': allergies}}) {
+        answers('allergic', 'bens.overview', {'allergies': its});
+        return openOverview(
+          tester,
+          bookOf('bens')..shows['GET overview'] = 'allergic',
+          as: () {
+            world.more = FakeMore('ben');
+            alsoSays(allergies: [('Latex', null), ('Penicillin', 'Noted 2010'), ('Zinc', null)]);
+            final also = recordedMore['names.also']!['answer'] as Map;
+            also['unread'] = List.filled(12, 'Some of what is saved could not be read.').join(' ');
+          },
+        );
+      }
+
+      testWidgets('by name, right below what is outside, with the sign; a tap leads to all there is of them', (
+        tester,
+      ) async {
+        smallPhone(tester, text: 2);
+        await opens(tester);
+        final said = find.text(allergies);
+        double top(Finder what) => tester.getTopLeft(what).dy;
+        expect([top(find.text('All labs')) < top(said), top(said) < top(find.text('Today'))], [true, true]);
+        expect(find.descendant(of: find.ancestor(of: said, matching: find.byType(Group)), matching: sign), findsOne);
+        await tester.tapOn(said);
+        expect(find.byType(AlsoPage), findsOneWidget);
+        expect(find.text('Allergies').hitTestable(), findsOneWidget); // scrolled to
+      });
+
+      testWidgets("none recorded, or an engine that doesn't tell: nothing is said, not that there are none", (
+        tester,
+      ) async {
+        await opens(tester, its: null);
+        expect(find.textContaining(RegExp('allerg', caseSensitive: false)), findsNothing);
+        await openOverview(tester, bookOf('bens'));
+        expect(find.textContaining(RegExp('allerg', caseSensitive: false)), findsNothing);
+      });
+
+      everyoneCanUse('the line', last: allergies, show: opens);
     });
 
     testWidgets('nothing outside: no card of labs', (tester) async {

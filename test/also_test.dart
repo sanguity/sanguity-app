@@ -55,6 +55,12 @@ void main() {
   group('with the names of the allergies and conditions', () {
     final sign = find.byWidgetPredicate((it) => it is LucideIcon && it.icon == Lucide.triangleAlert);
     Finder onPage(Finder what) => find.descendant(of: find.byType(AlsoPage), matching: what);
+    Finder within(String heading, Finder what, {bool all = false}) => all
+        ? onPage(what)
+        : find.descendant(
+            of: find.ancestor(of: onPage(find.text(heading)), matching: find.byType(Group)),
+            matching: what,
+          );
 
     testWidgets('More has a row that says there is an allergy, with the sign; its page names it first', (tester) async {
       await openMore(
@@ -74,6 +80,33 @@ void main() {
       expect(there(all['said'] as String), isTrue);
     });
 
+    testWidgets('with an allergy its reaction, how bad it is and since when, as far as the records say', (
+      tester,
+    ) async {
+      await openMore(
+        tester,
+        as: () => alsoSays(
+          allergies: [('Penicillin', 'Noted 2010'), ('Latex', null), ('Peanuts', null)],
+          reactions: {'Penicillin': ('Hives, Swelling', 'Severe · Criticality: High'), 'Latex': (null, 'Mild')},
+        ),
+      );
+      await tester.on('Also saved');
+      final order = [
+        for (final said in [
+          'Penicillin',
+          'Hives, Swelling',
+          'Severe · Criticality: High',
+          'Noted 2010',
+          'Latex',
+          'Mild',
+          'Peanuts',
+          noteOfAllergies,
+        ])
+          tester.getTopLeft(within('Allergies', find.text(said), all: said == noteOfAllergies)).dy,
+      ];
+      expect(order, [...order]..sort());
+    });
+
     testWidgets('two are two; without one the row has no sign, and the page no such part', (tester) async {
       await openMore(tester, as: () => alsoSays(allergies: [('Penicillin', null), ('Peanuts', null)]));
       expect(there('2 allergies'), isTrue);
@@ -84,10 +117,6 @@ void main() {
     });
 
     const except = 'In the record\'s own words: “No known drug allergies except penicillin”.';
-    Finder within(String heading, Finder what) => find.descendant(
-      of: find.ancestor(of: onPage(find.text(heading)), matching: find.byType(Group)),
-      matching: what,
-    );
 
     testWidgets('neither has a name or a sentence: More shows the kinds, and there is no row', (tester) async {
       await openMore(tester, as: alsoSays);
@@ -189,6 +218,7 @@ void main() {
           tester,
           as: () => alsoSays(
             allergies: [('Penicillin', 'Noted May 4, 2019'), ('Sulfamethoxazole with trimethoprim, by mouth', null)],
+            reactions: {'Penicillin': ('Hives, Swelling, Shortness of breath', 'Severe · Criticality: High')},
             conditions: [('Fictional rhinitis', 'Began Jan 2, 2020')],
           ),
         );
