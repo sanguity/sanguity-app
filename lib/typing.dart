@@ -271,7 +271,8 @@ class TypedIn extends ChangeNotifier implements Answering {
   }
 
   /// Whether nobody knows if the last save was done.
-  bool get isUnsure => _wrong == unsureSaid;
+  bool get isUnsure => _wrong != null && _wrong == _unsure;
+  String? _unsure; // what was said of that
 
   /// Saves what's shown. null: nothing was saved, and what's shown says why, or is new and has to be read first.
   Future<ReadBack?> save() async {
@@ -308,7 +309,9 @@ class TypedIn extends ChangeNotifier implements Answering {
         }
       }
       if (now != null) _put(now, form, rows);
-      _wrong = failure.notDone ? failure.said : unsureSaid;
+      // The engine's own words of one that may be saved say to look: it answers the same once more with those
+      _wrong = !failure.notDone && failure.said == brokeSaid ? unsureSaid : failure.said;
+      _unsure = failure.notDone ? null : _wrong;
       return null;
     } finally {
       _saving = false;

@@ -66,10 +66,14 @@ class FakeTyping {
     return then == lost ? (500, {'detail': brokeSaid}) : said;
   }
 
+  /// What it says where something was saved, or may be, and it can't answer.
+  static const maybe = 'maybe', maybeSaid = 'It may be saved. Look before you save it again.';
+
   /// What the engine says on a phone that's full: nothing was saved.
   static const full = 'full', fullSaid = "There isn't enough space on this phone. Free some space and try again.";
 
   (int, Object?) _of(String name) {
+    if (name == maybe) return (500, {'detail': maybeSaid});
     if (name == full) return (507, {'detail': fullSaid});
     final it = recordedTyping[name] ?? (throw StateError('No answer $name'));
     return (it['status'] as int, it['answer']);

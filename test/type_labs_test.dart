@@ -371,6 +371,21 @@ void main() {
     expect(there('Saved'), isTrue);
   });
 
+  testWidgets("one that may be saved, by the engine's own words: those are said, and not that Save finds it out", (
+    tester,
+  ) async {
+    await openTyping(tester);
+    await tester.toType('Lab results');
+    await tester.hemoglobin();
+    await tester.readBack();
+    typing.next['save'] = [FakeTyping.maybe];
+    final asked = meds.times('GET overview');
+    await tester.on('Save 1 result');
+    expect([there(FakeTyping.maybeSaid), there(unsureSaid)], [true, false]);
+    expect(meds.times('GET overview'), greaterThan(asked));
+    expect(jsonDecode(note().readAsStringSync()), {'profile': 1, 'saving': true});
+  });
+
   testWidgets("a phone that's full: the engine's words, and not that it may be saved", (tester) async {
     await openTyping(tester);
     await tester.toType('Lab results');
