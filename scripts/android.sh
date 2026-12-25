@@ -51,11 +51,32 @@ gone() { local now; now=$(process) && [ -z "$now" ]; }
 # (No grep -q at the end of a pipe: it stops reading early, and pipefail then calls that a failure.)
 in_front() { adb shell dumpsys activity activities | grep "ResumedActivity.* $app/" >/dev/null; }
 behind() { local now; now=$(adb shell dumpsys activity activities) && ! grep -q "ResumedActivity.* $app/" <<<"$now"; }
-# What the screen says, as a screen reader gets it, on one line per part. The last one goes first: uiautomator says it's
-# done when it isn't, and that one would be read again
-look() {
+# The screen, as a screen reader gets it, on one line per part. The last one goes first: uiautomator says it's done when it
+# isn't, and that one would be read again
+read_screen() {
   adb shell "rm -f /sdcard/screen.xml; uiautomator dump /sdcard/screen.xml >/dev/null 2>&1 && cat /sdcard/screen.xml" 2>/dev/null \
     | tr '\n' ' ' | sed 's/></>\n</g' > "$screen" || true
+}
+# Whether another app's box, that it "isn't responding" or "keeps stopping", lay over the screen: it's closed. One about our app
+# fails the run
+others_box() {
+  grep -q 'id/aerr_close"' "$screen" || return 1
+  if grep -F 'package="android"' "$screen" | grep -i sanguity >/dev/null; then
+    [ -z "${ours_failed:-}" ] || return 1   # said once: fail looks at the screen again
+    ours_failed=yes
+    fail "Android says that the app isn't responding, or has stopped"
+  fi
+  echo "Closed: $(sed -nE 's/.* text="([^"]*)".*id\/alertTitle".*/\1/p' "$screen")" >&2
+  ! place 'id/aerr_close"' || adb shell input tap "$x" "$y" || true
+}
+# What the screen says, without what lies over it and isn't ours
+look() {
+  read_screen
+  local box; for box in 1 2 3 4 5; do
+    others_box || break
+    sleep 1
+    read_screen
+  done
   # The app never needs any. Said once: fail looks at the screen again
   if [ -z "${asked:-}" ] && grep -qE 'package="[^"]*(permissioncontroller|packageinstaller)"' "$screen"; then
     asked=yes
@@ -84,10 +105,6 @@ on_the_screen() {
 # (whose records they are stands in the bar, as a button that says what a tap on it does)
 says() {
   look
-  if grep -q 'id/aerr_close' "$screen"; then   # a box from before they were hidden (below), so not about our app
-    tap 'id/aerr_close' || true
-    return 1
-  fi
   local text; for text in "$@"; do
     grep -qF -e "\"$text\"" -e "\"$text, Choose whose records to see\"" "$screen" || return 1
   done
@@ -200,8 +217,10 @@ begin() {
     adb shell su 0 am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true >/dev/null
     until_so 30 "flight mode" offline
   fi
-  # A busy emulator's other apps get "isn't responding" boxes, which would cover ours. Our own faults are in the log
+  # A busy emulator's other apps get "isn't responding" boxes, which would cover ours. None comes from here on, and one that's
+  # there already is closed by look. Our own faults are in the log all the same, for no_crash
   adb shell settings put global hide_error_dialogs 1
+  look
   adb uninstall $app >/dev/null 2>&1 || true
   adb logcat -c
   : > "$log"

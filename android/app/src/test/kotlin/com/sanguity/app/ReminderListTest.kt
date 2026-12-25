@@ -127,15 +127,20 @@ class ReminderListTest {
     }
 
     @Test
-    fun `a flight west - what came by the clock of before does not come twice`() {
+    fun `a flight west - one of the same clock time that came at another moment makes no second sound`() {
         val londons = Kept(listOf(one("eight in London", twelfth + 8 * hour)), london)
         val (first, shown) = shows(londons, twelfth + 8 * hour)
         assertEquals(listOf("eight in London"), first)
         val now = twelfth + 22 * hour // 17:00 in New York
         val eight = one("eight in York", twelfth + 13 * hour)
-        // Swiped away, or tapped
+        // Swiped away, or tapped: the dose taken then may count for another time here, and the engine says that this one is due.
+        // So it shows, without a sound
         val gone = ReminderList.next(shown.without("eight in London"), answer(york, eight), now)
-        assertEquals(listOf("later"), gone.all.map { it.id })
+        assertEquals(listOf(eight.copy(shown = now), "later"), listOf(gone.all[0], gone.all[1].id))
+        assertEquals(listOf("eight in York"), ReminderList.lost(gone.all, emptySet(), now).map { it.id })
+        assertEquals(emptyList<String>(), shows(gone, now).first)
+        // Swiped away too, it has come at its moment here, also in a time zone of another name
+        assertEquals(listOf("later"), ReminderList.next(gone.without("eight in York"), answer("America/Toronto", eight), now).all.map { it.id })
         // It shows still: the new one takes its place without a sound, as one that was brought
         val stays = ReminderList.next(shown, answer(york, eight), now)
         assertEquals(listOf(eight.copy(shown = twelfth + 8 * hour), "later"), listOf(stays.all[0], stays.all[1].id))
@@ -143,6 +148,54 @@ class ReminderListTest {
         // Another person's at the same time, and another time of the same person's, never came
         val others = arrayOf(one("hers", twelfth + 13 * hour, maya), one("nine", twelfth + 14 * hour), one("backup", twelfth + 13 * hour, null))
         assertEquals(listOf("hers", "nine", "backup"), shows(ReminderList.next(shown, answer(york, eight, *others), now), now).first)
+    }
+
+    @Test
+    fun `there and back with nothing logged - home's take the places of those that show, and one still ahead there goes`() {
+        val hours = listOf(8, 10, 12)
+        fun yorks(which: List<Int>) = which.map { one("$it in York", twelfth + (it + 5) * hour) }
+        fun londons(which: List<Int>) = which.map { one("$it in London", twelfth + it * hour) }
+        // 8:00 and 10:00 came in New York, and were tapped
+        val came = shows(Kept(yorks(hours), york), twelfth + 15 * hour).second.without("8 in York").without("10 in York")
+        val now = twelfth + 15 * hour + 10 * 60_000
+        val (first, there) = shows(ReminderList.next(came, answer(london, *londons(hours).toTypedArray()), now), now)
+        assertEquals(listOf("12 in London"), first)
+        assertEquals(listOf("8 in London", "10 in London", "12 in London"), there.all.filter { it.shown != 0L }.map { it.id })
+        val home = Answer(yorks(listOf(12)), yorks(listOf(8, 10)), emptySet(), york)
+        val back = ReminderList.next(there, home, now)
+        assertEquals(listOf("8 in York", "10 in York"), back.all.filter { it.shown != 0L }.map { it.id })
+        assertEquals(emptyList<String>(), shows(back, now).first) // no sound
+        assertEquals(listOf("12 in York"), shows(back, twelfth + 17 * hour).first)
+        // Cleared away there first, none comes back at home: they came at these very moments
+        val cleared = there.without("8 in London").without("10 in London").without("12 in London")
+        assertEquals(listOf("12 in York"), ReminderList.next(cleared, home, now).all.map { it.id })
+    }
+
+    @Test
+    fun `one that came at the very moment of what is due here does not come again, whatever the clock said`() {
+        // London's 13:00, swiped away in New York, where it's 8:00 and the app was closed
+        val moment = twelfth + 13 * hour
+        val came = shows(Kept(listOf(one("a", moment)), london), moment).second.without("a")
+        val now = moment + 5 * 60_000
+        assertEquals(listOf("later"), ReminderList.next(came, answer(york, one("a", moment)), now).all.map { it.id })
+        assertEquals(listOf("hers"), shows(ReminderList.next(came, answer(york, one("hers", moment, maya)), now), now).first)
+    }
+
+    @Test
+    fun `the notice - only where a dose's reminder still ahead comes at another time by the clock here`() {
+        val kept = Kept(listOf(one("a", twelfth + 13 * hour)), york)
+        fun says(kept: Kept, here: String, now: Long = twelfth) = ReminderList.isElsewhere(kept, here, now)
+        assertEquals(listOf(true, false, false), listOf(london, york, "America/Toronto").map { says(kept, it) })
+        assertEquals(false, says(kept.copy(all = kept.all.map { it.copy(profile = null) }), london)) // a backup's
+        assertEquals(false, says(kept, london, twelfth + 13 * hour)) // none ahead
+        assertEquals(false, says(kept.copy(zone = null), london)) // nobody knows
+        // The app has asked the engine for this zone. An answer that still goes by the one before leaves it
+        fun asked(zone: String) = ReminderList.next(kept.copy(here = london), answer(zone), twelfth)
+        assertEquals(listOf(false, true), listOf(london, york).map { says(asked(it), london) })
+        assertEquals(london, asked(london).here) // so that one swiped away stays away
+        // Android didn't say that the zone changed, as after a forced stop: the way home is news all the same
+        assertEquals(london, ReminderList.next(kept.copy(here = york), answer(london), twelfth).here)
+        assertEquals(london, ReminderList.next(kept.copy(here = london), answer(york), twelfth).here)
     }
 
     @Test

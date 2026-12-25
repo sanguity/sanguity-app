@@ -14,6 +14,7 @@ import java.io.FileOutputStream
 import java.time.DateTimeException
 import java.time.Instant
 import java.time.ZoneId
+import java.util.TimeZone
 import java.util.concurrent.Executors
 import org.json.JSONArray
 import org.json.JSONException
@@ -45,8 +46,14 @@ class Answer(val ahead: List<Reminder>, val due: List<Reminder>, val unsure: Set
  */
 data class Brought(val profile: Long?, val clock: String, val at: Long)
 
-/** What's kept: the reminders, the time zone they're for, and what was brought of late, also where that's gone since. */
-data class Kept(val all: List<Reminder> = emptyList(), val zone: String? = null, val brought: List<Brought> = emptyList()) {
+/**
+ * What's kept: the reminders, the time zone they're for, and what was brought of late, also where that's gone since. [here]:
+ * the time zone the phone was in when Android last woke this, or the engine answered for another; null before.
+ */
+data class Kept(
+    val all: List<Reminder> = emptyList(), val zone: String? = null, val brought: List<Brought> = emptyList(),
+    val here: String? = null,
+) {
     /** With these brought at [now]. */
     fun bringing(ids: Set<String>, now: Long) = copy(
         all = all.map { if (it.id in ids) it.copy(shown = now) else it },
@@ -76,6 +83,7 @@ object ReminderList {
             },
         ))
         .putOpt("zone", kept.zone)
+        .putOpt("here", kept.here)
         .put("brought", JSONArray(
             kept.brought.map { JSONObject().putOpt("profile", it.profile).put("clock", it.clock).put("at", it.at) },
         ))
@@ -99,6 +107,7 @@ object ReminderList {
                 if (clock == null || at == null || !isProfile(it.opt("profile"))) null
                 else Brought((it.opt("profile") as? Number)?.toLong(), clock, at.toLong())
             },
+            kept.opt("here") as? String,
         )
     }
 
@@ -138,24 +147,26 @@ object ReminderList {
         val stay = old.all.filter { it.id !in ids && it.at <= now && !tooLate(it, now) && answer.stillHas(it) }
         val brought = old.brought.filter { it.at <= now && now - it.at <= KNOWN } // one that's ahead again is to come again
         val isElsewhere = old.zone != null && answer.zone != null && answer.zone != old.zone
-        return Kept(
-            (if (isElsewhere) newHere(old, brought, answer, ids + stay.map { it.id }) else emptyList()) + stay + fresh,
-            answer.zone ?: old.zone,
-            brought,
-        )
+        val new = if (isElsewhere) newHere(old, brought, answer, ids + stay.map { it.id }, now) else emptyList()
+        // Those that count as brought from the start: known by their moment here from now on
+        val marks = new.filter { it.shown != 0L }.mapNotNull { one -> clock(one.at, answer.zone)?.let { Brought(one.profile, it, one.at) } }
+        return Kept(new + stay + fresh, answer.zone ?: old.zone, (brought + marks).distinct(), if (isElsewhere) answer.zone else old.here)
     }
 
     /**
      * What's due in the time zone the phone is in now, and isn't among [ids]. A dose whose reminder shows has this one in its
-     * place, brought already. One that came and is gone, swiped away or tapped, doesn't come back. Any other is to come.
+     * place, brought already. One that came at this very moment and is gone, swiped away or tapped, doesn't come back. Where
+     * one of the same clock time came at another moment, a dose taken then may count for another time here, so the engine's
+     * word holds: this one shows, as brought already, so without a sound. Any other is to come.
      */
-    private fun newHere(old: Kept, brought: List<Brought>, answer: Answer, ids: Set<String>) =
+    private fun newHere(old: Kept, brought: List<Brought>, answer: Answer, ids: Set<String>, now: Long) =
         answer.due.filter { it.id !in ids }.take(MOST).mapNotNull { one ->
             val clock = clock(one.at, answer.zone)
             val shown = old.all.find { it.shown != 0L && it.profile == one.profile && clock != null && clock(it.at, old.zone) == clock }
             when {
                 shown != null -> one.copy(shown = shown.shown)
-                brought.any { it.profile == one.profile && it.clock == clock } -> null
+                brought.any { it.profile == one.profile && it.at == one.at } -> null
+                brought.any { it.profile == one.profile && it.clock == clock } -> one.copy(shown = now)
                 else -> one
             }
         }
@@ -166,6 +177,12 @@ object ReminderList {
     /** What was brought and stands, but isn't among those that [show]: Android takes them away at an update and a restart. */
     fun lost(all: List<Reminder>, show: Set<String>, now: Long) =
         all.filter { it.shown != 0L && it.at <= now && !tooLate(it, now) && it.id !in show }
+
+    /** Whether a dose's reminder still ahead comes at another time by the clock [here] than by the one it was set for. */
+    fun isElsewhere(kept: Kept, here: String, now: Long) = kept.all.any {
+        val (set, said) = clock(it.at, kept.zone) to clock(it.at, here)
+        it.profile != null && it.at > now && set != null && said != null && set != said
+    }
 
     fun isDue(one: Reminder, now: Long) = one.shown == 0L && one.at <= now && !tooLate(one, now)
 
@@ -198,8 +215,9 @@ class PhoneReminders(private val context: Context) {
         tidy(new.all)
         arm(new.all)
         val before = old.all.map { it.id }.toSet()
-        showAgain(new.all.filter { it.id !in before }) // the same dose's as one that showed, in another time zone
+        showAgain(new.all.filter { it.id !in before }) // of the same clock time as one that came, in another time zone
         showDue()
+        noteZone(new, isNews = false)
     }
 
     /**
@@ -209,14 +227,42 @@ class PhoneReminders(private val context: Context) {
     fun woken(forgotten: Boolean, emptied: Boolean) {
         val old = read()
         val all = ReminderList.byClock(old.all, System.currentTimeMillis())
-        if (all != old.all) {
-            keep(old.copy(all = all))
-            tidy(all)
-        }
+        val new = old.copy(all = all, here = TimeZone.getDefault().id)
+        noteZone(new, isNews = new.here != old.here || emptied)
+        if (new != old) keep(new)
+        if (all != old.all) tidy(all)
         if (forgotten) arm(all)
         if (emptied) showAgain(all)
         showDue()
     }
+
+    /**
+     * The notice that the phone is in another time zone: the reminders go by the clock there only once the app has asked the
+     * engine. It goes when that's done, or the phone is back. Put up only as [isNews], so one swiped away stays away.
+     */
+    private fun noteZone(kept: Kept, isNews: Boolean) {
+        if (!ReminderList.isElsewhere(kept, TimeZone.getDefault().id, System.currentTimeMillis())) return notifications.cancel(ELSEWHERE)
+        if (!isNews || !mayShow()) return
+        val open = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        notifications.notify(
+            ELSEWHERE,
+            silent(notification(context.getString(R.string.elsewhere)))
+                .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE))
+                .setAutoCancel(true)
+                .setVisibility(Notification.VISIBILITY_PUBLIC) // it names nobody
+                .build(),
+        )
+    }
+
+    private fun notification(said: String) = Notification.Builder(context, CHANNEL)
+        .setSmallIcon(R.drawable.reminder)
+        .setColor(context.getColor(R.color.launcher_ground))
+        .setCategory(Notification.CATEGORY_REMINDER)
+        .setContentText(said).setStyle(Notification.BigTextStyle().bigText(said))
+
+    /** Only a group's first makes a sound then, and this one has none. */
+    private fun silent(one: Notification.Builder) = one.setGroup("again").setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
 
     /** Those of [all] that were brought already and don't show, without a sound. */
     private fun showAgain(all: List<Reminder>) {
@@ -300,12 +346,7 @@ class PhoneReminders(private val context: Context) {
         val open = Intent(context, MainActivity::class.java).setAction(OPEN + one.id)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val swiped = Intent(context, ReminderReceiver::class.java).setAction(SWIPED + one.id)
-        fun notification(said: String) = Notification.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.reminder)
-            .setColor(context.getColor(R.color.launcher_ground))
-            .setCategory(Notification.CATEGORY_REMINDER)
-            .setWhen(one.at).setShowWhen(true)
-            .setContentText(said).setStyle(Notification.BigTextStyle().bigText(said))
+        fun notification(said: String) = this.notification(said).setWhen(one.at).setShowWhen(true)
         val public = context.getString(if (one.profile == null) R.string.reminder_backup else R.string.reminder_dose)
         notifications.notify(
             one.id, NUMBER,
@@ -315,8 +356,7 @@ class PhoneReminders(private val context: Context) {
                 .setAutoCancel(true)
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setPublicVersion(notification(public).build())
-                // Only a group's first makes a sound then, and this one has none
-                .apply { if (quietly) setGroup("again").setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY) }
+                .apply { if (quietly) silent(this) }
                 .build(),
         )
     }
@@ -363,6 +403,9 @@ class PhoneReminders(private val context: Context) {
         const val SWIPED = "com.sanguity.app.SWIPED."
         private const val CHANNEL = "reminders"
         private const val NUMBER = 1
+
+        /** The one notice that the phone is in another time zone. */
+        private const val ELSEWHERE = 2
 
         /** The shortest Android 12 and up take. */
         private const val WINDOW = 10 * 60_000L

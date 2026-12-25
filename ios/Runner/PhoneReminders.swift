@@ -167,14 +167,16 @@ final class PhoneReminders: NSObject, UNUserNotificationCenterDelegate {
           for one in perhaps {
             let its = self.mark(one, zone)
             if let its = its, now.timeIntervalSince(its.at) > Self.latest { continue }
-            // The one of the same dose that shows has just gone, so this takes its place. One that came and is gone since,
-            // swiped away or tapped, doesn't come back
-            var shows = false
+            // The one of the same dose that shows has just gone, so this takes its place. One that came at this very moment and
+            // is gone since, swiped away or tapped, doesn't come back. Where one of the same clock time came at another moment,
+            // a dose taken then may count for another time here, so the engine's word holds: it's shown, without a sound
+            var quietly = false
             if let its = its {
-              shows = shown.contains { self.mark(of: $0.request)?.isSame(its) ?? false }
-              if !shows && next.came.contains(where: { $0.isSame(its) }) { continue }
+              quietly = shown.contains { self.mark(of: $0.request)?.isSame(its) ?? false }
+              if !quietly && next.came.contains(where: { $0.profile == its.profile && $0.at == its.at }) { continue }
+              quietly = quietly || next.came.contains { $0.isSame(its) }
             }
-            if let request = self.request(one, zone, now: true, quietly: shows) { here.append(request) }
+            if let request = self.request(one, zone, now: true, quietly: quietly) { here.append(request) }
           }
           // One that has the id of another takes its place. Without leave to show any the iPhone may take none: the app sets
           // them again once it's given
