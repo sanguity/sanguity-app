@@ -48,7 +48,7 @@ has=$(sed -n '/^  serious_python:$/,/^    version: /s/^    version: "\(.*\)"$/\1
 mkdir -p "$to"
 while IFS= read -r file; do
   name=${file#"$to"/}
-  if ! cut -d' ' -f3 <<<"$files" | grep -qxF -- "$name"; then
+  if [[ $files != *" $name "* ]]; then
     [ "${2:-}" != --after ] || stop "serious_python fetched $name itself, and nobody looked at it"
     rm "$file"
   fi

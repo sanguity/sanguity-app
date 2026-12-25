@@ -2,8 +2,9 @@
 tells it as a person needs it. It never sees the key.
 
     python3 -I scripts/release_check.py before <tag>             before anything is built: is there a reason to stop?
-    python3 -I scripts/release_check.py built <tag> <folder>     are the files the app and version meant, with its walls? Then it
-                                                                 writes their checksums for the jobs after it
+    python3 -I scripts/release_check.py built <tag> <folder>     are the files the app and version meant, with its walls, and is
+                                                                 their Python what its source makes? Then it writes their checksums
+                                                                 for the jobs after it
     python3 -I scripts/release_check.py same <tag> <folder>      are they still those, by the checksums in $SUMS?
     python3 -I scripts/release_check.py signatures <tag> <folder>   are they signed with the key? Only that, for the job that had it:
                                                                  GitHub's program there still knows the key, so nothing else opens them
@@ -194,6 +195,7 @@ def built(folder, tag, code):
     """What's wrong with the files before they're signed: the job that built them ran other people's code, so its word isn't enough."""
     if wrong := right_files(folder, tag):
         return wrong
+    here, apps = os.path.dirname(os.path.abspath(__file__)), []
     with tempfile.TemporaryDirectory() as place:
         for name in names(tag):
             path = os.path.join(folder, name)
@@ -202,13 +204,20 @@ def built(folder, tag, code):
             if not path:
                 wrong.append(f"{name} isn't an app bundle with one part, \"base\". Look at what the job \"build\" did before you tag again.")
                 continue
+            apps.append(path)
             if other := other_app(path, name, tag, code):
                 wrong.append(other)
-            good, said, _ = ask_tool("bash", os.path.join(os.path.dirname(os.path.abspath(__file__)), "check_apk.sh"), path)
+            good, said, _ = ask_tool("bash", os.path.join(here, "check_apk.sh"), path)
             print(f"{name}:\n{no_orders(said)}")
             if not good:
                 wrong.append(f"{name} hasn't the walls or the list of licences the app must have: the lines above that begin with FAIL say which. Mend that, "
                              "then tag the commit that has it.")
+        good, said, _ = ask_tool("bash", os.path.join(here, "check_source.sh"), *apps) if apps else (True, "", 0)
+        print(f"The Python in them (universal.apk is made of the bundle):\n{no_orders(said)}")
+        if not good:
+            wrong.append("The Python in the app files isn't what the source makes, or it couldn't be compared: the lines above that begin with FAIL say "
+                         "what. If they only say that something couldn't be fetched, run this job again. Otherwise look at what the job \"build\" did, and "
+                         "don't release these files.")
     return wrong
 
 
