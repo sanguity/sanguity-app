@@ -198,6 +198,9 @@ bad_moments() {
   taken() { ! dd if=/dev/zero of="$disk/filler-$1" bs="$2" ${3:+count="$3"} 2>/dev/null; }   # whether it ended for want of room
   moments_room() {
     local want=$1 went
+    if [ "$want" = all ] && ls "$disk"/filler* >/dev/null 2>&1; then
+      echo "Room left until now: $(df -k "$disk" | awk 'END {print $4}') KB by the disk's word"
+    fi
     rm -f "$disk"/filler*
     if [ "$want" = all ]; then return; fi
     dd if=/dev/zero of="$disk/filler-room" bs=1048576 count="$want" 2>/dev/null || fail "there aren't even $want MB of room"

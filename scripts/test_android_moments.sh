@@ -59,6 +59,8 @@ left() { adb shell df -k /data | tr -d '\r' | awk 'END {print $4}'; }
 moments_room() {
   local want=$1 now n=0 try
   if [ "$want" = all ]; then
+    # (the phone may have made some of its own since it was filled)
+    if adb shell "su 0 sh -c 'ls $filler*'" >/dev/null 2>&1; then echo "Room left until now: $(left) KB"; fi
     adb shell "su 0 sh -c 'rm -f $filler*'"
     return
   fi

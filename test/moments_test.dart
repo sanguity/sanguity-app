@@ -1,0 +1,181 @@
+/// The steps of integration_test/moments.dart on a full phone, with a stand-in for the engine: what they make of a phone that
+/// makes room for itself, and of an engine that does half of it, or says something else than that there's no room.
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sanguity_app/engine/engine.dart';
+
+import '../integration_test/adds.dart' show samples;
+import '../integration_test/moments.dart';
+
+const _full = "There isn't enough space on this phone. Free some space and try again.";
+EngineRefused _noRoom() => EngineRefused(507, _full);
+
+/// Records that are there or not, one import after another, and what the phone does while it's full: each try takes the next of
+/// [tries].
+class _Engine implements Engine {
+  _Engine(this.home, this.tries);
+  final String home;
+  final List<Future<void> Function(_Engine)> tries;
+  var full = false, leavesOut = false, records = 'none', job = 'none', imports = <String>[];
+
+  Future<void> _change(String to) async {
+    if (full) await tries.removeAt(0)(this);
+    records = leavesOut ? 'some' : to;
+  }
+
+  /// What a save has written before it's kept.
+  void writes(int kb) => File('$home/sanguity/data/sanguity.db-wal').writeAsBytesSync(List.filled(kb * 1024, 0));
+
+  @override
+  Future<void> open(List<String> keys) async {}
+
+  @override
+  Future<Object?> get(String path, {Map<String, String> query = const {}}) async {
+    if (path.endsWith('/review')) return {'state': job, 'mark': 'm'};
+    if (path.endsWith('/imports')) {
+      return {
+        'imports': [
+          for (final (n, state) in imports.indexed) {'id': n, 'state': state},
+        ],
+      };
+    }
+    return path.contains('/1/')
+        ? {'rows': records, 'next': null, 'now_next': null, 'ended_next': null, 'now': records}
+        : {'rows': 'his', 'next': null, 'now_next': null, 'ended_next': null, 'now': 'his'};
+  }
+
+  @override
+  Future<Object?> post(String path, Object? json, {String? once, Map<String, String> query = const {}}) async {
+    if (path.endsWith('/phone/add')) {
+      Directory('$home/sanguity/tmp/adding').deleteSync(recursive: true);
+      job = 'review';
+      return {'id': 1};
+    }
+    if (path.endsWith('/undo')) {
+      await _change('none');
+      imports.last = 'undone';
+      return null;
+    }
+    job = 'saving';
+    unawaited(
+      Future(() async {
+        try {
+          await _change('all');
+          imports.add('active');
+          job = 'saved';
+        } on EngineRefused {
+          job = 'review';
+        }
+      }),
+    );
+    return null;
+  }
+
+  @override
+  Object? noSuchMethod(Invocation it) => super.noSuchMethod(it);
+}
+
+/// No sample is made for this: a file of the tests' own is there in its place.
+final class _Samples extends IOOverrides {
+  @override
+  File createFile(String path) => super.createFile(path == '$samples/Ten years.zip' ? 'testdata/page.jpg' : path);
+}
+
+void main() {
+  /// What the step says at its end.
+  Future<String> says(String step, List<Future<void> Function(_Engine)> tries, {bool saved = false}) async {
+    final home = Directory.systemTemp.createTempSync('moments');
+    addTearDown(() => home.deleteSync(recursive: true));
+    for (final folder in ['moments/next', 'sanguity/data', 'sanguity/tmp']) {
+      Directory('${home.path}/$folder').createSync(recursive: true);
+    }
+    final engine = _Engine(home.path, tries);
+    if (saved) {
+      engine
+        ..records = 'all'
+        ..imports = ['active'];
+    }
+
+    /// As the step puts together what the lists show.
+    String all(String rows) {
+      final list = {'rows': rows, 'now_next': null, 'ended_next': null, 'now': rows}, medications = [rows, null, null];
+      return jsonEncode([list, list, list, medications, medications]);
+    }
+
+    File('${home.path}/moments/kept.json').writeAsStringSync(
+      jsonEncode({
+        'key': 'k',
+        'ada': 1,
+        'ben': 2,
+        'job': '/api/profiles/1/jobs/1',
+        'none': all('none'),
+        'bens': all('his'),
+        'whole': all('all'),
+        'review': '',
+      }),
+    );
+    File('${home.path}/moments/next/1').writeAsStringSync(step);
+    var said = '';
+    await runZoned(
+      () => IOOverrides.runWithIOOverrides(() => run(home.path, () => engine, () {}), _Samples()),
+      zoneSpecification: ZoneSpecification(
+        print: (_, _, _, line) {
+          if (line.startsWith('Moment: ')) said = line;
+          if (!line.startsWith('Fill: ')) return;
+          engine.full = line != 'Fill: all'; // the script's part
+          File('${home.path}/moments/hold').deleteSync();
+        },
+      ),
+    );
+    return said;
+  }
+
+  Future<void> madeRoom(_Engine _) async {}
+  Future<void> noRoom(_Engine _) async => throw _noRoom();
+
+  test('an undo that got through, as the phone made room, is taken back and tried again', () async {
+    expect(await says('full-undoing', [madeRoom, noRoom], saved: true), startsWith('Moment: full-undoing | ok'));
+  });
+
+  test('one that gets through each time says that the phone was never full', () async {
+    expect(
+      await says('full-undoing', [madeRoom, madeRoom, madeRoom], saved: true),
+      contains('FAIL: Bad state: it was done, on a full phone, 3 times'),
+    );
+  });
+
+  test('a refusal has to say that there is no room, and by its status', () async {
+    for (final refused in [EngineRefused(409, _full), EngineRefused(500, brokeSaid), EngineRefused(507, brokeSaid)]) {
+      expect(
+        await says('full-undoing', [(_) async => throw refused], saved: true),
+        contains('FAIL: Bad state: it says something else: ${refused.status}'),
+      );
+    }
+  });
+
+  test('a save that got through is undone and tried again, until it meets the full disk', () async {
+    Future<void> meetsIt(_Engine engine) async {
+      engine.writes(3000);
+      throw _noRoom();
+    }
+
+    final said = await says('full-saving', [madeRoom, meetsIt]);
+    expect(said, allOf(startsWith('Moment: full-saving | ok'), endsWith('not saved, after 3000 KB')));
+  });
+
+  test('a save that got through and left some of it out is a fault', () async {
+    expect(
+      await says('full-saving', [(engine) async => engine.leavesOut = true]),
+      contains('FAIL: Bad state: it is neither, not whole'),
+    );
+  });
+
+  test('a save refused before it wrote anything is no proof', () async {
+    expect(await says('full-saving', [noRoom]), contains('so it never met the full disk'));
+  });
+}
