@@ -76,6 +76,17 @@ void main() {
     expect(all(), ['Schedule saved. Another one.', 'Not saved.', 'Paused.']);
   });
 
+  test('and all of it goes once the medication is over', () {
+    changed('Schedule saved. Mark that one Skipped.');
+    changed('Schedule saved. Another one.', line: 2);
+    told
+      ..add('Schedule saved. More to say.', one, day: today, did: Did.schedule)
+      ..add('Of another.', other, day: today, did: Did.schedule)
+      ..failed('Not saved.', one)
+      ..add(savedSaid, one, day: today, did: Did.itself, isOff: true);
+    expect(all(), ['Of another.', 'Not saved.', savedSaid]);
+  });
+
   test('that a schedule stopped is said until the medication is changed so that there is more to say', () {
     void its(String said, Till till) => told.add(said, one, day: today, did: Did.itself, till: till);
     its('Saved. Its schedule has stopped.', Till.closed);

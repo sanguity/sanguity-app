@@ -193,11 +193,17 @@ class RecordsAroundState extends State<RecordsAround> implements RecordsHere {
   );
 
   /// What's kept of them that has no page of its own.
-  void openAlso(BuildContext context) => unawaited(
+  void openAlso(BuildContext context, {bool toAllergies = false}) => unawaited(
     RecordPage.push(
       context,
       profile: widget.profile,
-      page: (profile) => AlsoPage(profile: profile, more: more, lock: widget.lock, changes: widget.changes),
+      page: (profile) => AlsoPage(
+        profile: profile,
+        more: more,
+        lock: widget.lock,
+        changes: widget.changes,
+        toAllergies: toAllergies,
+      ),
     ),
   );
 

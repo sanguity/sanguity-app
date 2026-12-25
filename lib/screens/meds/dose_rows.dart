@@ -33,13 +33,9 @@ class TodayCard extends StatelessWidget {
         const Padding(padding: EdgeInsets.fromLTRB(10, 0, 12, 4), child: Heading('Today', small: true)),
         for (final (index, row) in today.timed.indexed) ...[
           if (index > 0) const _Line(),
-          if (sought case (final id, final key) when id == row.id)
-            KeyedSubtree(
-              key: key,
-              child: _TimedRow(doses, row, key: ValueKey(row.id)),
-            )
-          else
-            _TimedRow(doses, row, key: ValueKey(row.id)),
+          // Not around the row: it would be made anew as another one is sought
+          if (sought case (final id, final key) when id == row.id) SizedBox.shrink(key: key),
+          _TimedRow(doses, row, key: ValueKey(row.id)),
         ],
         for (final (index, row) in today.untimed.indexed) ...[
           if (index > 0 || today.timed.isNotEmpty) const _Line(),

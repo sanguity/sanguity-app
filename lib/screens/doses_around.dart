@@ -54,7 +54,19 @@ class _DosesAroundState extends State<DosesAround> {
   void initState() {
     super.initState();
     _told.over = _tell;
+    _doses.asks = _askWhether;
   }
+
+  /// Over whatever is open, as [_tell]: the answer can come once another page is.
+  Future<bool> _askWhether(TodaysDose row, String said) => Question.ask(
+    context,
+    title: said,
+    about: [row.name],
+    does: 'Yes, I took it',
+    not: 'No',
+    isLate: true, // a second tap on the box isn't a yes
+    isAsked: true,
+  );
 
   @override
   void dispose() {

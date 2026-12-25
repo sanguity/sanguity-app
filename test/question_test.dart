@@ -56,6 +56,7 @@ const _losesNothing = {
   'changes_page.dart: Undo', // what was changed is put back, and the change can be made again
   'lab_page.dart: Open',
   'form.dart: Save again', // another one is saved, late all the same
+  'doses_around.dart: Yes', // a dose, which one tap takes back; late all the same
   'whose.dart: Add',
   'whose.dart: Add another',
 };

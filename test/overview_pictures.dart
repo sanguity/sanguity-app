@@ -20,6 +20,14 @@ Future<void> _down(WidgetTester tester, double by) async {
 
 final overviewPictures = <String, Future<void> Function(WidgetTester)>{
   'overview': (tester) => openOverview(tester, bookOf('bens'), names: ['Ben', 'Ada']),
+  'overview-allergies': (tester) async {
+    answers('allergic', 'bens.overview', {
+      'allergies': {'said': 'Allergies: Latex, Penicillin, Zinc and 2 more'},
+    });
+    await openOverview(tester, bookOf('bens')..shows['GET overview'] = 'allergic', names: ['Ben', 'Ada', 'Zoë']);
+    await tester.ensureVisible(find.textContaining('Allergies: '));
+    await tester.pumpAndSettle();
+  },
   'overview-doses': (tester) async {
     await openOverview(tester, bookOf('bens'));
     await _down(tester, 420);

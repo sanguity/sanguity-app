@@ -33,6 +33,7 @@ Future<void> _names(WidgetTester tester, {bool named = true}) async {
     as: () => named
         ? alsoSays(
             allergies: [('Penicillin', 'Noted May 4, 2019')],
+            reactions: {'Penicillin': ('Hives, Swelling', 'Severe · Criticality: High')},
             allergiesSaid: 'Recorded as resolved or inactive: Latex.',
             conditions: [('Fictional rhinitis', null)],
           )

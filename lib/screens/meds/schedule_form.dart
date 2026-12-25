@@ -148,7 +148,7 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
         day: done.day,
         did: Did.schedule,
         till: done.said == scheduleSavedSaid ? Till.next : Till.closed,
-        line: line?.id,
+        line: line?.id ?? _newOf(done.lines),
       );
       if (body case {'on': true, 'asneeded': false}) widget.willRemind?.call();
       leave();
@@ -171,6 +171,12 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
       });
       showAt(_at[field]!);
     }
+  }
+
+  /// The one line of [now] that wasn't there before; null: there are more of them.
+  int? _newOf(Set<int> now) {
+    final more = now.difference({for (final line in widget.schedule.lines) line.id});
+    return more.length == 1 ? more.single : null;
   }
 
   /// After an answer to a new line that got lost: false once it's known that it isn't there, so that it may be sent again.
@@ -202,7 +208,7 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
       TimeOfDay(hour: int.parse(at.substring(0, 2)), minute: int.parse(at.substring(3)));
 
   Future<void> _addTime() async {
-    final at = await chooseTime(context, TimeOfDay.now());
+    final at = await chooseTime(context, nextHour(DateTime.now()));
     if (at != null && mounted) changed(() => _times.add(_Time(isoTime(at), '', _times.last.unit.sends)));
   }
 

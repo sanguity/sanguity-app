@@ -4,8 +4,9 @@ import '../look.dart';
 import 'page.dart';
 import 'whole.dart';
 
-/// Every question of the app: what changes nothing comes first and is "Cancel", and last what's asked about, named by what it
-/// does. In one order everywhere, as a hand learns where the safe one is. test/question_test.dart finds one made otherwise.
+/// Every question of the app: what changes nothing comes first and is "Cancel", or "No" to what's asked with "Did you …?", and
+/// last what's asked about, named by what it does. In one order everywhere, as a hand learns where the safe one is.
+/// test/question_test.dart finds one made otherwise.
 class Question extends StatelessWidget {
   const Question({
     super.key,
@@ -16,6 +17,7 @@ class Question extends StatelessWidget {
     required this.no,
     this.loses = false,
     this.isLate = false,
+    this.not = 'Cancel',
   });
   final String title;
 
@@ -35,7 +37,11 @@ class Question extends StatelessWidget {
   /// Whether it's as late where nothing goes with it.
   final bool isLate;
 
-  /// Whether to do it. Back and a tap beside it are a no. [about] is said in as many parts.
+  /// The words of the button that changes nothing.
+  final String not;
+
+  /// Whether to do it. Back and a tap beside it are a no: but not the tap where [isAsked] by the app, some time after what the
+  /// person did, as that can be meant for what was there before. [about] is said in as many parts.
   static Future<bool> ask(
     BuildContext context, {
     required String title,
@@ -43,9 +49,12 @@ class Question extends StatelessWidget {
     required String does,
     bool loses = false,
     bool isLate = false,
+    bool isAsked = false,
+    String not = 'Cancel',
   }) async =>
       await showDialog<bool>(
         context: context,
+        barrierDismissible: !isAsked,
         builder: (context) => Question(
           title: title,
           about: about.isEmpty ? null : _parts(about),
@@ -54,6 +63,7 @@ class Question extends StatelessWidget {
           no: () => Navigator.pop(context, false),
           loses: loses,
           isLate: isLate,
+          not: not,
         ),
       ) ??
       false;
@@ -72,7 +82,7 @@ class Question extends StatelessWidget {
       content: about,
       actionsOverflowButtonSpacing: _apart,
       actions: [
-        TextButton(onPressed: no, child: const Text('Cancel')),
+        TextButton(onPressed: no, child: Text(not)),
         loses || isLate ? Late(child: button) : button,
       ],
     );

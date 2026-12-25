@@ -10,6 +10,7 @@ import '../look.dart';
 import '../lucide.dart';
 import '../meds.dart' show Med;
 import '../opening.dart' show Profile;
+import '../person_colours.dart';
 import 'page.dart';
 import 'question.dart';
 import 'record_notes.dart';
@@ -295,7 +296,7 @@ class _Whose extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: 10,
       children: [
-        Avatar(profile.name),
+        Avatar(profile),
         Flexible(
           child: Text(
             profile.name,
@@ -757,7 +758,7 @@ class _Profiles extends StatelessWidget {
             ),
             for (final profile in profiles)
               ListTile(
-                leading: Avatar(profile.name),
+                leading: Avatar(profile),
                 title: Text(profile.name),
                 selected: profile == shown,
                 trailing: profile == shown ? const LucideIcon(Lucide.check) : null,
@@ -779,10 +780,10 @@ class _Profiles extends StatelessWidget {
   );
 }
 
-/// The first letter of a name, for the eye only.
+/// The first letter of a name in the person's colour, for the eye only.
 class Avatar extends StatelessWidget {
-  const Avatar(this.name, {super.key});
-  final String name;
+  const Avatar(this.profile, {super.key});
+  final Profile profile;
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
@@ -790,9 +791,12 @@ class Avatar extends StatelessWidget {
       width: Look.avatar,
       height: Look.avatar,
       alignment: Alignment.center,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: Look.of(context).brand),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: Look.of(context).people[PersonColoursScope.of(context, profile.id)],
+      ),
       child: Text(
-        name.characters.take(1).toUpperCase().string,
+        profile.name.characters.take(1).toUpperCase().string,
         textScaler: TextScaler.noScaling, // it's a picture
         style: Theme.of(context).textTheme.labelLarge!.copyWith(color: Look.onBrand),
       ),

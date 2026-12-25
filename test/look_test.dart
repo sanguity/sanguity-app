@@ -67,7 +67,7 @@ void main() {
       for (final (what, colour, under) in [
         ('onFill on fill', look.onFill, look.fill),
         ('onFill on crit', look.onFill, look.crit),
-        ('onBrand on brand', Look.onBrand, look.brand),
+        for (final (index, one) in look.people.indexed) ('onBrand on the colour $index', Look.onBrand, one),
       ]) {
         expect(contrast(colour, under), greaterThanOrEqualTo(4.5), reason: what);
       }

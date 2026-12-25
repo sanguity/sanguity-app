@@ -89,7 +89,7 @@ class _WhoseSheetState extends State<WhoseSheet> {
           const SizedBox(height: 8),
         ] else
           for (final profile in profiles)
-            ListTile(leading: Avatar(profile.name), title: Text(profile.name), onTap: () => say(Someone(profile))),
+            ListTile(leading: Avatar(profile), title: Text(profile.name), onTap: () => say(Someone(profile))),
         ListTile(
           leading: const SizedBox(
             width: Look.avatar,

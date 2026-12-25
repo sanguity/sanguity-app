@@ -126,3 +126,17 @@ Future<void> realLetters() async {
     await (FontLoader(name)..addFont(rootBundle.load('assets/fonts/$name.ttf'))).load();
   }
 }
+
+/// The words on the screen that go on on the next line in their middle, as one wider than the line does. (A word can break after
+/// its hyphen or its slash.)
+List<String> torn(WidgetTester tester) => [
+  for (final text in tester.renderObjectList<RenderParagraph>(find.byType(RichText)))
+    for (final word in RegExp(r'[^\s\u00a0\u200b\u2060/–-]+').allMatches(text.text.toPlainText()))
+      if (text
+              .getBoxesForSelection(TextSelection(baseOffset: word.start, extentOffset: word.end))
+              .map((it) => it.top.round())
+              .toSet()
+              .length >
+          1)
+        '${word[0]} in ${text.text.toPlainText()}',
+];

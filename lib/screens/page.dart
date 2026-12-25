@@ -85,8 +85,8 @@ class Heading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final styles = Theme.of(context).textTheme;
-    return Semantics(header: true, child: Whole(text, style: small ? styles.titleMedium : styles.headlineSmall));
+    final style = small ? Theme.of(context).textTheme.titleMedium : Look.headlineOf(context, text);
+    return Semantics(header: true, child: Whole(text, style: style));
   }
 }
 
@@ -345,6 +345,7 @@ class Wrong extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
+    container: true, // so that a screen reader can be led to it (showAt)
     liveRegion: true,
     child: Whole(said, style: Theme.of(context).textTheme.bodyMedium!.copyWith(color: Look.of(context).crit)),
   );

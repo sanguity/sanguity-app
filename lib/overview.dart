@@ -42,6 +42,7 @@ class Overview {
       outside = readAll(it['outside'], OutsideRow.new),
       outsideSaid = orNone(it, 'outside_said'),
       outsideNotes = [...(it['outside_notes'] as List).cast<String>()],
+      allergiesSaid = wordsOrNone((it['allergies'] as Map?)?['said']),
       doses = readAnswer(it['doses'], TodayInShort.new),
       news = orNone(it, 'new') == null
           ? null
@@ -69,6 +70,9 @@ class Overview {
 
   /// What [outside] leaves out, or what can't be judged.
   final List<String> outsideNotes;
+
+  /// The first of the allergies by name. null: none is recorded, which doesn't mean that they have none.
+  final String? allergiesSaid;
 
   /// Today's doses as they were at this answer. Doses has them as they are.
   final TodayInShort doses;

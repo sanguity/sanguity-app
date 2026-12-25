@@ -1,10 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/semantics.dart' show FocusSemanticEvent;
 import 'package:material_ui/material_ui.dart';
 
 import '../../may_save.dart';
 import '../../meds.dart';
 import '../../told.dart';
+import '../adding/asks.dart' show AskCard;
 import '../frame.dart';
 import '../page.dart';
 import '../question.dart';
@@ -99,9 +101,35 @@ Future<bool> areTheySure(BuildContext context, {required String title, required 
 /// Whether a page can still say something: not once it's been left, though it may still be going off the screen.
 bool isHere(State state) => state.mounted && (ModalRoute.of(state.context)?.isActive ?? true);
 
-/// Scrolls to what's said, once it's drawn.
-void showAt(GlobalKey what) => WidgetsBinding.instance.addPostFrameCallback((_) {
-  if (what.currentContext case final at?) {
-    unawaited(Scrollable.ensureVisible(at, alignment: .3, duration: const Duration(milliseconds: 200)));
+/// Scrolls to what's said, once it's drawn; to something that's wrong or asked there, a screen reader goes too.
+void showAt(GlobalKey what) => showFirst(() => [what]);
+
+/// The same, of whichever of these is the first on the page by then.
+void showFirst(Iterable<GlobalKey> Function() all) => WidgetsBinding.instance
+  ..addPostFrameCallback((_) async {
+    double top(BuildContext at) => (at.findRenderObject()! as RenderBox).localToGlobal(Offset.zero).dy;
+    final there = [for (final key in all()) ?key.currentContext];
+    if (there.isEmpty) return;
+    final at = there.reduce((one, other) => top(other) < top(one) ? other : one);
+    await Scrollable.ensureVisible(at, alignment: .3, duration: const Duration(milliseconds: 200));
+    if (at.mounted) _readAt(at);
+  })
+  ..ensureVisualUpdate();
+
+/// Puts a screen reader's focus on the first thing in [at] that's wrong, or else on the question there. The keyboard stays as it
+/// is.
+void _readAt(BuildContext at) {
+  Element? find(bool Function(Widget it) isIt) {
+    Element? found;
+    void look(Element one) {
+      if (found != null) return;
+      isIt(one.widget) ? found = one : one.visitChildren(look);
+    }
+
+    look(at as Element);
+    return found;
   }
-});
+
+  final it = find((it) => it is Wrong) ?? (at.widget is AskCard ? find((it) => it is Heading) : null);
+  it?.findRenderObject()?.sendSemanticsEvent(const FocusSemanticEvent());
+}

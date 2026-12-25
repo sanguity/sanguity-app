@@ -286,6 +286,16 @@ void main() {
   });
 
   group('the search', () {
+    for (final tab in ['Overview', 'Labs', 'Meds', 'More']) {
+      testWidgets('its button stands on $tab too, and leads to the field', (tester) async {
+        await openTimeline(tester, clinic());
+        await tester.tapOn(find.descendant(of: find.byType(NavigationBar), matching: find.text(tab)));
+        expect(find.byTooltip('Search').hitTestable(), findsOneWidget);
+        await tester.tapOn(find.byTooltip('Search'));
+        expect(tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus, isTrue);
+      });
+    }
+
     testWidgets('opens the Timeline with a field, asks after a pause and not at each letter', (tester) async {
       final records = clinic();
       await openTimeline(tester, records);

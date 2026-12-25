@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show ImageByteFormat;
 
+import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,7 +29,7 @@ import 'fake_adding.dart' as add_book show recorded;
 import 'documents_pictures.dart';
 import 'fake_asker.dart';
 import 'fake_meds.dart' hide answered, recorded;
-import 'fake_meds.dart' as meds_book show answered;
+import 'fake_meds.dart' as meds_book show answered, recorded;
 import 'fake_records.dart';
 import 'fake_reminder_phone.dart';
 import 'fake_world.dart';
@@ -232,6 +233,20 @@ void main() {
       await tapLabel(tester, '^Mark taken: Metformin.*6:00');
       await tester.pumpAndSettle();
     },
+    // The evening's dose ticked in the morning
+    'meds-early': (tester) async {
+      meds_book.recorded['early'] = {
+        'status': 409,
+        'answer': {
+          for (final what in ['day', 'today', 'any_time', 'week_said']) what: meds_book.answered('ben.list')[what],
+          'detail': 'This dose is for 6:00 PM. Did you take it now?',
+          'early': true,
+        },
+      };
+      await meds(tester, bensMeds()..next.add('early'));
+      await tapLabel(tester, '^Mark taken: Metformin.*6:00');
+      await tester.pumpAndSettle();
+    },
     'meds-more': (tester) async {
       await meds(tester, bensMeds());
       await tapLabel(tester, '^More for Metformin.*8:00');
@@ -282,6 +297,17 @@ void main() {
       await tap(tester, 'Lisinopril 10 mg');
       await tester.ensureVisible(find.text('Schedule'));
       await tester.pumpAndSettle();
+    },
+    // With a reminder that's on, on an iPhone
+    'med-iphone': (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      try {
+        await med(tester, bensMeds(), 'Lisinopril 10 mg');
+        await tester.ensureVisible(find.text('Schedule'));
+        await tester.pumpAndSettle();
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
     },
     'schedule-new': (tester) => med(tester, bensMeds(), 'Metformin 500 mg', ['Add another schedule']),
     'schedule-new-lower': (tester) async {
