@@ -150,7 +150,8 @@ GitHub never shows a secret again, not even to you: it isn't one of the two copi
    - **The commit** beside the tag's name: the one you tagged (`git rev-parse v1.2.3` prints it) and on `main`. A tag that was deleted and
      pushed again has the same name with another commit.
    - `check`, `build` and `look` have green ticks. `look` got the engine, the packages and Python once more, on a machine of its own, and
-     compared all the Python in the files with them (`scripts/check_source.py` says what that covers, and what not).
+     compared the Python in the files with them: the app's own, the engine's, the packages' and Python's. It doesn't compare the code that
+     isn't Python's, such as the screens, nor pictures and texts: for those the job `build` is taken at its word.
 
    Then **Review deployments**, tick `release`, **Approve and deploy**.
 6. A few minutes later the draft is under **Releases**. While the run is on, anyone with a GitHub account could get the built files from
@@ -175,6 +176,9 @@ The run's page says why, in a sentence that says what to do. All it checks befor
 
 - If the reason was outside the commit (checks still running, the environment or its secrets), mend it and choose **Re-run failed jobs**.
 - If the sentence says that the files couldn't be fetched, choose **Re-run all jobs**: they have to be built again.
+- If it says that **a file isn't the one it was**, or its sum (SHA-256, checksum, hash) doesn't fit, and you didn't mean to change that part:
+  stop. **Never put the sum from the message in place of the one that's written down**: that would let in whatever came. Try again later, and
+  from another network. If it stays so, find out why: look whether the makers say that they changed the file, or ask them.
 - If it's in the commit (a version, the engine, the policy, the key's fingerprint), first end the old run if it's still waiting for your
   yes: open it and **Cancel workflow**. The new one would wait behind it. Then delete the tag, merge what mends it, wait for its green
   tick and tag again:
@@ -239,24 +243,37 @@ been tried.
 ## Taking a newer version of a part
 
 What's fetched while the app is built has its SHA-256 written down here, and a file with another one stops the build. So a newer version
-means a new sum too. Take it from where the makers publish it, not from the file you just downloaded, and put nothing in that you didn't
-mean to change.
+means a new sum too. Take it from where the makers publish it, not from the file you just downloaded or from the message that stopped the
+build, and put nothing in that you didn't mean to change.
 
 **A Python package**, in `python/requirements.txt`: the new version, and the sums of its `.whl` files.
 
 - From PyPI: the package's page, **Download files**, **view details** beside the file that ends in `none-any.whl`.
-- The four with six sums for phones come from Flet's index: `https://pypi.flet.dev/<package>/` has a link for each file, with its sum after
-  `#sha256=`. Take the ones with `cp314-cp314`, of the highest number after the version, in the order the head of the file says.
-  After them, from PyPI, the files for Macs and Linux.
+- The four with six sums for phones come from Flet's index: `https://pypi.flet.dev/<package>/` has a link for each file. The page
+  doesn't show the sum: copy the link's address, which has it after `#sha256=`. Take the ones with `cp314-cp314`, of the highest number
+  after the version, in the order the head of the file says. After them, from PyPI, the files for Macs and Linux.
 - If the new version needs a package that isn't in the list, pip stops and names it: add it in the same way.
 
-**serious_python, and with it Python, SQLite and OpenSSL:** the new version in `pubspec.yaml`, then `flutter pub get`. Its
-`python_versions.properties` (in the folder `android` of `serious_python_android`, in Flutter's cache of packages) says which releases it wants.
-Put those in `scripts/fetch_python.sh`, with the sums that GitHub shows beside each file on the releases' pages.
+**serious_python, and with it Python, SQLite and OpenSSL:** the new version in `pubspec.yaml`, then `flutter pub get`. In Flutter's
+cache of packages it says which releases it wants. `scripts/fetch_python.sh` has five values for them, and a sum for each file, which GitHub
+shows beside it on the release's page:
+
+- `packager`: serious_python's own version.
+- `version`, `made`, `bridge`: Python's full version, `python_build_release_date` and `dart_bridge_version` in
+  `android/python_versions.properties` of `serious_python_android`.
+- `desktop`: `standaloneReleaseDate` of that Python in `lib/src/python_versions.dart` of `serious_python`.
+
+If Python itself goes from 3.14 to another, change that too in `scripts/env.sh`, `scripts/check_source.sh` (there `cp314` as well),
+`scripts/licences.py` (`python3.14`) and the files' names in `scripts/fetch_python.sh`, and take the packages' files for it (`cp314`).
+
+**Flutter:** its version is in both workflows (`FLUTTER_VERSION`, and its commit in `FLUTTER_COMMIT`), in `pubspec.yaml` and in the README. Then
+go on as for Gradle.
 
 **Something Gradle fetches**, or a newer Flutter or Flutter plugin that brings some: change the version, get the app ready to build as the
 [README](../README.md#building-it) says, and run `bash scripts/write_gradle_sums.sh`. Then read the change in
-`android/gradle/verification-metadata.xml`: it may only have what you meant. Take out what no version uses any more. The file of `aapt2`,
+`android/gradle/verification-metadata.xml`: it may only have what you meant. These sums are of the files your computer just got, as Gradle
+writes them down itself: GitHub's checks then fetch the same files from another network, and stop if they differ. Take out what no
+version uses any more. The file of `aapt2`,
 Android's own tool, is one for Linux and another for Macs (`osx.jar`): Gradle only writes down your computer's, so add the other's sum by hand.
 **Gradle itself** is in `android/gradle/wrapper/gradle-wrapper.properties`, with the sum from [gradle.org](https://gradle.org/release-checksums/).
 
@@ -268,8 +285,10 @@ Last, package and build it all, and run `bash scripts/check_source.sh <apk>`.
   who build Python and its packages for phones (Flet) are trusted for that.
 - **Google's and Apple's tools:** the Android SDK with its NDK and CMake, and Xcode. Google's own program installs the first, and looks at its
   own sums.
-- **What Flutter's program fetches for itself:** the Dart compiler, and the engine that goes in the app. It asks Google for them by the
-  number of its own version, which is fixed here (`FLUTTER_COMMIT`), but looks at no sum. For Android, Gradle fetches the engine, by its sum.
+- **What Flutter's own program fetches:** by its version, which is fixed here (`FLUTTER_COMMIT`), but without a sum of ours. That's the Dart
+  compiler and the engine's parts that build the app, the engine in the iPhone's app (Android's comes through Gradle, by its sum), the
+  icon font in the app, Gradle's starter (`gradlew`, which looks at Gradle's own sum), and the packages from pub.dev that the program
+  itself is made of.
 - **The machines GitHub lends**, with what's on them: Java, Python, git, curl.
 
 ## Google Play

@@ -205,6 +205,10 @@ def built(folder, tag, code):
                 wrong.append(f"{name} isn't an app bundle with one part, \"base\". Look at what the job \"build\" did before you tag again.")
                 continue
             apps.append(path)
+            if name.endswith(".aab") and (other := other_in_bundle(os.path.join(folder, name), path)):
+                print("".join(f"  FAIL: {no_orders(repr(file))} is in the bundle, but not in the app made of it, or not the same\n" for file in other[:40]))
+                wrong.append(f"{name} has files that only some phones would get, or get another way, so nobody looked at them: the lines above that "
+                             "begin with FAIL say which. Look at what the job \"build\" did before you tag again.")
             if other := other_app(path, name, tag, code):
                 wrong.append(other)
             good, said, _ = ask_tool("bash", os.path.join(here, "check_apk.sh"), path)
@@ -236,6 +240,26 @@ def app_of_bundle(path, place):
             return z.extract("universal.apk", place)
     except zipfile.BadZipFile:
         return None
+
+
+def other_in_bundle(bundle, app):
+    """The names of a bundle's files that the app made of it for every phone at once doesn't have as they are. A bundle can keep some for
+    phones of one kind, in folders with a # in their names, and that app has one kind only."""
+    # What the app has in another form: the manifest, the screens' pictures and words, and what says how to divide it all
+    changed = {"manifest", "res", "resources.pb", "assets.pb", "native.pb"}
+    places = {"assets": "assets/", "lib": "lib/", "dex": "", "root": ""}
+    other = []
+    with zipfile.ZipFile(bundle) as whole, zipfile.ZipFile(app) as made:
+        there = set(made.namelist())
+        for info in whole.infolist():
+            part, _, path = info.filename.partition("/")
+            kind, _, name = path.partition("/")
+            if part != "base" or info.is_dir() or kind in changed:
+                continue
+            name = places.get(kind, path) + name
+            if kind not in places or name not in there or whole.read(info) != made.read(name):
+                other.append(info.filename)
+    return other
 
 
 def sums(folder, tag):
