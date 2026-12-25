@@ -116,6 +116,7 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
 
   late bool _away; // hidden, and not back in front since
   int _leaves = 0;
+  int _leavesAtYes = 0; // as the phone last said yes to a new password
   int _outOfFront = 0; // how often it was no longer in front, hidden or not
   Future<Duration?>? _leftAt; // the first time since the phone was asked for the password
 
@@ -182,7 +183,9 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
   /// The switch turned on: nothing is set until it's typed. As for turning it off, the phone is asked first: it may be in
   /// someone else's hands. A no changes nothing.
   Future<void> addPassword() => _alone(() async {
-    if (await _lock.askAgainAndReturn() && !_disposed) _step = SetsPassword(another: false);
+    if (!await _lock.askAgainAndReturn() || _disposed) return;
+    _leavesAtYes = _leaves;
+    _step = SetsPassword(another: false);
   });
 
   /// "Change it", from the password shown: the phone was asked for that.
@@ -191,15 +194,21 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
     _said = null;
     _justSaved = null;
     _openingIsNews = false;
+    _leavesAtYes = _leaves;
     _show(SetsPassword(another: true));
   }
 
-  /// "Save", with what was typed in the two fields. [taken] is called once the engine has it, before the page goes.
+  /// "Save", with what was typed in the two fields. If the app was left since the phone said yes, it may be in other hands, so
+  /// it's asked again. A no leaves the page as it is. [taken] is called once the engine has it, before the page goes.
   Future<void> savePassword(String one, String two, {required void Function() taken}) => _alone(() async {
     if (_step is! SetsPassword) return;
     if (_trimmed(one) != _trimmed(two)) {
       _said = differSaid;
       return;
+    }
+    if (_leaves != _leavesAtYes) {
+      if (!await _lock.askAgainAndReturn() || _disposed) return;
+      _leavesAtYes = _leaves;
     }
     await _changePassword(() => _engine.post(_passwordPath, {'password': one}));
     taken();

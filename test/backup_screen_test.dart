@@ -88,7 +88,6 @@ void main() {
       ..asked = 0;
   }
 
-
   bool has(String text) => find.text(text).evaluate().isNotEmpty;
   bool isOn(WidgetTester tester, String button) => tester
       .widget<ButtonStyleButton>(find.ancestor(of: find.text(button), matching: find.bySubtype<ButtonStyleButton>()))
@@ -363,6 +362,55 @@ void main() {
         expect(has(onlyWith), isTrue);
       });
     }
+  });
+
+  group('Save, where the app was left since the page opened', () {
+    const mine = 'four green spoons';
+    for (final (what, had) in [('adding one', null), ('Change it', right)]) {
+      Future<void> toFields(WidgetTester tester) async {
+        world.password = had;
+        await open(tester);
+        if (had == null) return tapSwitch(tester);
+        await tap(tester, show);
+        await tap(tester, 'Change it');
+      }
+
+      testWidgets('$what: the phone is asked again; a no leaves the page and what was typed', (tester) async {
+        await toFields(tester);
+        await leave(tester);
+        await comeBack(tester, after: const Duration(seconds: 5));
+        expect([lock.state, asker.asked], [LockState.open, 1]);
+        await type(tester, mine);
+        asker.answer = Asked.no;
+        await tap(tester, 'Save');
+        expect([asker.asked, world.password, has(about)], [2, had, true]);
+        expect([typedIn(tester, 'Password'), typedIn(tester, 'The same again')], [mine, mine]);
+        expect([world.backupAsked.contains('POST /password'), isOn(tester, 'Save')], [false, true]);
+        asker.answer = Asked.yes;
+        await tap(tester, 'Save');
+        expect([asker.asked, world.password, has(onlyWith)], [3, mine, true]);
+      });
+
+      testWidgets('$what, and not left: it is not asked again', (tester) async {
+        await toFields(tester);
+        await type(tester, mine);
+        await tap(tester, 'Save');
+        expect([asker.asked, world.password], [1, mine]);
+      });
+    }
+
+    testWidgets('after a yes the engine refuses it: the next Save asks only if it was left again', (tester) async {
+      await open(tester);
+      await tapSwitch(tester);
+      await leave(tester);
+      await comeBack(tester, after: const Duration(seconds: 5));
+      await type(tester, 'short');
+      await tap(tester, 'Save');
+      expect([asker.asked, has(shortSaid)], [2, true]);
+      await type(tester, mine);
+      await tap(tester, 'Save');
+      expect([asker.asked, world.password], [2, mine]);
+    });
   });
 
   group('turning it off', () {
