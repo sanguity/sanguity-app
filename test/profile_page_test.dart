@@ -6,6 +6,7 @@ import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/lock/lock.dart' show Asked;
 
 import 'fake_more.dart';
+import 'may_be_saved.dart';
 import 'more_app.dart';
 import 'small_phone.dart';
 
@@ -160,6 +161,17 @@ void main() {
     expect(there('Leave without saving?'), isTrue);
   });
 
+  testWidgets("a name that may be saved: the engine's words, and leaving does not say that it isn't", (tester) async {
+    final more = await open(tester);
+    more.next.add((500, {'detail': maybeSaid}));
+    await tester.enterText(field.first, 'Benedict');
+    await tester.pumpAndSettle();
+    await tester.on('Save');
+    expect(there(maybeSaid), isTrue);
+    await tester.back();
+    expect([there(mayBeTyped), there('Leave without saving?')], [true, false]);
+  });
+
   testWidgets('a birth date that is refused: why, at it; and it can be cleared', (tester) async {
     final more = await open(tester, as: () => world.more.shows[get] = 'ben.birth.set');
     more.next.add('ben.birth.refused');
@@ -255,6 +267,17 @@ void main() {
       expect([for (var n = 0; n < 6; n++) typed(tester, n)], ['Magnesium', 'mg/dL', '', '', '1.6x', '2.4']);
       await tester.back();
       expect(there('Leave without saving?'), isTrue);
+    });
+
+    testWidgets("one that may be saved: leaving it does not say that it isn't", (tester) async {
+      final more = await open(tester);
+      more.next.add((500, {'detail': maybeSaid}));
+      await tester.on('Add a range');
+      await type(tester, {'Lab': 'Magnesium', 'Unit': 'mg/dL', 'Low': '1.6', 'High': '2.4'});
+      await tester.on('Save');
+      expect(there(maybeSaid), isTrue);
+      await tester.back();
+      expect([there(mayBeTyped), there('Leave without saving?')], [true, false]);
     });
 
     testWidgets('a comma for the decimals is read, on a keyboard that has it', (tester) async {

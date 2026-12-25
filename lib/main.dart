@@ -302,7 +302,7 @@ class _SanguityAppState extends State<SanguityApp> {
     if (stage is Welcome) _people = const [];
     if (before.isEmpty) return;
     final there = {for (final profile in _people) profile.person}, shown = Frame.whose(before, _last);
-    final maybeSaved = _typing.mayBeSaved;
+    final maybeSaved = _typing.mayBeSaved || _pages.mayBeSaved, scanMayBe = _scanning.mayBeSaved;
     final lost = wereOpen && _pages.keepOnly(_areOpen ? _people : const [], before: before, whose: shown);
     _told.removeWhere((person, _) => !there.contains(person));
     if (!before.any((profile) => there.contains(profile.person))) {
@@ -312,7 +312,7 @@ class _SanguityAppState extends State<SanguityApp> {
       _last.forget(); // they start with the next one, where nothing is as the one that's gone left it
       _place.startAfresh();
     }
-    if (lost) _sayLost(maybeSaved: maybeSaved);
+    if (lost) _sayLost(maybeSaved: maybeSaved, scanMayBe: scanMayBe);
   }
 
   /// Whose tabs show, and where in them the person is.
@@ -323,10 +323,15 @@ class _SanguityAppState extends State<SanguityApp> {
     _typing.forget();
   }
 
-  void _sayLost({required bool maybeSaved}) {
+  void _sayLost({required bool maybeSaved, required bool scanMayBe}) {
     final scanned = _scanning.hasPages;
     if (scanned) _scanning.saidNotSaved();
-    final (what, how) = scanned
+    final (what, how) = scanned && scanMayBe
+        ? (
+            'The pages you scanned may not have been saved',
+            "Their page had to close. Look under More, then Documents: if they aren't there, scan the paper again.",
+          )
+        : scanned
         ? ("The pages you scanned weren't saved", 'Their page had to close. If you still need them, scan them again.')
         : maybeSaved
         ? (

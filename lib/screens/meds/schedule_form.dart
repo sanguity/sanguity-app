@@ -89,7 +89,12 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
   final _wrong = <String, String>{}; // by field; '' is for the whole of it
   ScheduleLine? _asSaved; // changed meanwhile: as it is now
 
-  bool _lost = false;
+  bool _lost = false; // a new line: until the schedule is read
+  String _lostSaid = brokeSaid; // what came in place of the answer
+  bool _isUnsure = false; // a change of one that's there
+
+  @override
+  bool get mayBeSaved => _lost || _isUnsure;
   String? _sent;
   String _once = '';
 
@@ -125,6 +130,7 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
 
   Future<void> _save() async {
     setState(_wrong.clear);
+    _isUnsure = false;
     final meds = widget.meds,
         med = widget.med.key,
         line = widget.line,
@@ -150,8 +156,10 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
       final failure = Failure(error);
       if (!failure.notDone) {
         reminders.changed(); // it may have been saved
+        _isUnsure = line != null;
         if (line == null) {
           _lost = true;
+          _lostSaid = failure.said;
           if (await _mayBeThere()) return;
         }
       }
@@ -177,10 +185,10 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
       now = await widget.meds.schedule(widget.med.key);
     } catch (_) {
       if (!isHere(this)) {
-        widget.told.failed(brokeSaid, widget.med);
+        widget.told.failed(_lostSaid, widget.med);
         return true;
       }
-      setState(() => _wrong[''] = brokeSaid); // still not known: the next Save reads it again
+      setState(() => _wrong[''] = _lostSaid); // still not known: the next Save reads it again
       showAt(_at['']!);
       return true;
     }
@@ -190,7 +198,7 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
       return false;
     }
     widget.reminders.changed();
-    leaveUnsure(widget.told, widget.med);
+    leaveUnsure(widget.told, widget.med, _lostSaid);
     return true;
   }
 

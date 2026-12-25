@@ -128,7 +128,7 @@ class SomeoneNewDialog extends StatefulWidget {
 class _SomeoneNewDialogState extends State<SomeoneNewDialog> {
   final _name = TextEditingController();
   String? _refused;
-  bool _saving = false;
+  bool _saving = false, _isUnsure = false; // whether they're added
 
   @override
   void dispose() {
@@ -136,7 +136,7 @@ class _SomeoneNewDialogState extends State<SomeoneNewDialog> {
     super.dispose();
   }
 
-  void _holds(bool it) => OpenPages.holdsUnsaved(context, 'name', it);
+  void _holds(bool it) => OpenPages.holdsUnsaved(context, 'name', it, mayBeSaved: () => _isUnsure);
 
   Future<void> _add() async {
     if (_saving) return;
@@ -145,15 +145,19 @@ class _SomeoneNewDialogState extends State<SomeoneNewDialog> {
       _refused = null;
     });
     String? refused;
+    var isUnsure = false;
     try {
       if (await widget.add(_name.text) == null) refused = "That didn't work just now. Try again.";
     } catch (error) {
-      refused = Failure(error).said;
+      final failure = Failure(error);
+      refused = failure.said;
+      isUnsure = !failure.notDone;
     }
     if (!mounted) return;
     setState(() {
       _saving = false;
       _refused = refused;
+      _isUnsure = isUnsure;
     });
     final route = ModalRoute.of(context);
     if (refused != null || route == null || !route.isActive) return;

@@ -54,6 +54,8 @@ abstract class TypeState<T extends StatefulWidget> extends FormOnPage<T> {
 
   /// Whether nobody knows if it was saved.
   bool get isUnsure;
+  @override
+  bool get mayBeSaved => isUnsure;
 
   @override
   void changed(VoidCallback what) {
@@ -156,7 +158,7 @@ abstract class ReadBackState<T extends StatefulWidget> extends TypeState<T> {
     if (typed.isUnsure) kit.intake.changed(); // it can be there
     if (!isHere(this)) {
       if (!isSent) return; // it was only read
-      return typed.wrong == null ? null : tellLate(typed.isUnsure ? unsureLateSaid : typed.wrong!);
+      return typed.wrong == null ? null : tellLate(typed.isUnsure ? lateSaid(typed.wrong!) : typed.wrong!);
     }
     keepNote();
     _showWhy();
@@ -186,7 +188,7 @@ abstract class ReadBackState<T extends StatefulWidget> extends TypeState<T> {
       if (isHere(this)) {
         setState(() => _notUndone = failure.said);
       } else {
-        tellLate(failure.notDone ? failure.said : undoneUnsureSaid);
+        tellLate(failure.notDone ? failure.said : lateSaid(failure.said, undoes: true));
       }
     }
     kit.intake.changed(); // it can be undone though the answer got lost

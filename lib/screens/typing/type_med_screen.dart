@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../engine/engine.dart' show brokeSaid;
 import '../../look.dart';
 import '../../meds.dart';
 import '../../opening.dart' show Profile;
@@ -46,6 +47,9 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
   /// Why it wasn't saved, and the field that's about; null: all of it, or one that isn't here.
   ({String? field, String said})? _wrong;
 
+  /// Whether nobody knows if it's saved, by that.
+  bool _mayBe = false;
+
   /// Whether that's as the person's records are damaged. Then nobody knows if it's saved, and no other page can tell.
   bool _isDamage = false;
   String? _sent;
@@ -61,7 +65,7 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
   @override
   Profile get profile => widget.profile;
   @override
-  bool get isUnsure => _isDamage || _wrong?.said == unsureMedSaid;
+  bool get isUnsure => _isDamage || _mayBe && _wrong != null;
   @override
   bool get differs => _now.entries.any((it) => it.value != (_before[it.key] ?? ''));
 
@@ -92,7 +96,7 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
     }
     setState(() {
       _wrong = null;
-      _isDamage = false;
+      _isDamage = _mayBe = false;
     });
     final own = widget.own, saved = widget.saved;
     final ({String page, List<String> notes}) done;
@@ -107,11 +111,12 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
       final failure = Failure(error);
       // It can be there, or was changed since: what's behind this page is asked for anew
       if (!failure.refused || failure.isFinal) kit.intake.changed();
-      if (!isHere(this)) return tellLate(failure.notDone ? failure.said : unsureLateSaid);
+      if (!isHere(this)) return tellLate(failure.notDone ? failure.said : lateSaid(failure.said));
       final field = failure.refused && _isShown(failure.field) ? failure.field : null;
       setState(() {
         _isDamage = failure.damaged;
-        _wrong = (field: field, said: failure.notDone ? failure.said : unsureMedSaid);
+        _mayBe = !failure.notDone;
+        _wrong = (field: field, said: _mayBe && failure.said == brokeSaid ? unsureMedSaid : failure.said);
       });
       keepNote();
       return showAt(_keys[field] ?? _wrongAt);

@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
 
+import 'may_be_saved.dart';
+
 /// What the engine answered, by name (scripts/make_med_answers.py, make_overview_answers.py, make_type_answers.py).
 final recorded = {
   for (final file in ['medications', 'overview', 'typing'])
@@ -30,6 +32,9 @@ class FakeMeds {
 
   /// The answer never came: whether it was done, nobody knows.
   static const lost = 'lost';
+
+  /// Of the changes, one that was saved, or may be, and couldn't be shown.
+  static const maybe = 'maybe';
 
   /// While it's set nothing is answered.
   Completer<void>? holds;
@@ -90,6 +95,7 @@ class FakeMeds {
       final then = next.isEmpty ? throw StateError('Nobody said what comes of $what') : next.removeAt(0);
       name = then is String Function() ? then() : then;
     }
+    if (name == maybe) return (500, {'detail': maybeSaid});
     if (name == lost) return (500, {'detail': brokeSaid});
     final it = recorded[name] ?? (throw StateError('No answer $name'));
     return (it['status'] as int, it['answer']);

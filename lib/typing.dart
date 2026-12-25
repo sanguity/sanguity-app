@@ -38,6 +38,11 @@ const unsureMedSaid = "That didn't work. It may be saved. Look in Medications be
 const undoneUnsureSaid =
     "What you typed may still be in the records: its Undo wasn't answered. Look in More, then What you added.";
 
+/// Once the page of what was typed, or of its undo, is left, of what nobody knows: the engine's own words, if it had some.
+String lateSaid(String said, {bool undoes = false}) => said == brokeSaid || said == unsureSaid
+    ? (undoes ? undoneUnsureSaid : unsureLateSaid)
+    : '${undoes ? 'Is it undone?' : 'Is it saved?'} $said';
+
 /// The engine's own words for what went wrong inside the app speak of saving, and reading saves nothing.
 const notReadBackSaid = "What you typed couldn't be read back, so it isn't saved. Tap Save to try again.";
 const cantTypeSaid = "This version of the app can't show all that has to be asked about this, so it can't save it.";

@@ -412,8 +412,15 @@ class OpenPages extends NavigatorObserver {
   ///
   /// Navigator.pop doesn't ask. It's for a form that has saved; a button that only leaves takes Navigator.maybePop.
   ///
-  /// [asks] is for what isn't written, in other words than a form's: whether to leave. The route's last one holds.
-  static void holdsUnsaved(BuildContext context, Object field, bool it, {Future<bool> Function()? asks}) {
+  /// [asks] is for what isn't written, in other words than a form's: whether to leave. [mayBeSaved]: whether nobody knows if
+  /// it was saved after all, and then nothing says that it isn't. The route's last ones hold.
+  static void holdsUnsaved(
+    BuildContext context,
+    Object field,
+    bool it, {
+    Future<bool> Function()? asks,
+    bool Function()? mayBeSaved,
+  }) {
     final route = ModalRoute.of(context);
     final pages = Navigator.maybeOf(context)?.widget.observers.whereType<OpenPages>().firstOrNull;
     if (route == null || pages == null || !pages._open.contains(route)) {
@@ -426,6 +433,7 @@ class OpenPages extends NavigatorObserver {
     );
     pages._unsaved.putIfAbsent(route, () => _Unsaved(() => pages._ask(route), route))
       ..asks = asks
+      ..mayBeSaved = mayBeSaved
       ..holds(field, it);
     pages._tellTyped();
   }
@@ -438,6 +446,10 @@ class OpenPages extends NavigatorObserver {
   ValueListenable<bool> get typed => _typed;
   final _typed = ValueNotifier(false);
   void _tellTyped() => _typed.value = _unsaved.values.any((it) => it.any);
+
+  /// Whether some of that can be in the records, though nothing said so.
+  bool get mayBeSaved => _unsaved.values.any(_mayBe);
+  static bool _mayBe(_Unsaved? it) => it != null && it.any && (it.mayBeSaved?.call() ?? false);
 
   /// Of a dialog that says something a person has to read, whatever it came over.
   static const told = RouteSettings(name: 'told');
@@ -465,14 +477,18 @@ class OpenPages extends NavigatorObserver {
   }
 
   Future<void> _ask(Route<dynamic> route) async {
-    final leaves = await (_unsaved[route]?.asks ?? _asksToLeave)();
+    final leaves = await (_unsaved[route]?.asks ?? () => _asksToLeave(mayBe: _mayBe(_unsaved[route])))();
     if (leaves && route.isCurrent) navigator!.pop();
   }
 
-  Future<bool> _asksToLeave() => Question.ask(
+  Future<bool> _asksToLeave({required bool mayBe}) => Question.ask(
     navigator!.context,
-    title: 'Leave without saving?',
-    about: const ["What you typed here isn't saved."],
+    title: mayBe ? 'Leave this page?' : 'Leave without saving?',
+    about: [
+      mayBe
+          ? "What you typed here may be saved. Look whether it's there before you type it again."
+          : "What you typed here isn't saved.",
+    ],
     does: 'Leave',
     loses: true,
   );
@@ -555,6 +571,7 @@ class _Unsaved implements PopEntry<Object?> {
   }
   final VoidCallback _ask;
   Future<bool> Function()? asks;
+  bool Function()? mayBeSaved;
   final _fields = <Object>{};
 
   bool get any => _fields.isNotEmpty;

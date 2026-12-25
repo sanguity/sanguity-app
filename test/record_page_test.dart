@@ -10,6 +10,7 @@ import 'package:sanguity_app/screens/page.dart' show Note;
 
 import 'fake_asker.dart';
 import 'fake_records.dart';
+import 'may_be_saved.dart';
 import 'small_phone.dart';
 import 'timeline_app.dart';
 
@@ -412,6 +413,9 @@ void main() {
       await tester.later();
       await tester.tapOn(save());
       expect([records.changes.length, there(brokeSaid)], [1, true]);
+      await tester.back();
+      expect([there(mayBeTyped), there('Leave without saving?')], [true, false]);
+      await tester.tapOn(find.text('Cancel').last);
       records.shows['records/$visit'] = 'clinic.renamed';
       await tester.later();
       await tester.tapOn(save());

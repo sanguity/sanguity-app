@@ -12,6 +12,7 @@ import 'package:sanguity_app/typing.dart';
 import 'fake_asker.dart' show appIs;
 import 'fake_meds.dart';
 import 'fake_typing.dart';
+import 'may_be_saved.dart';
 import 'small_phone.dart';
 import 'typing_app.dart';
 
@@ -179,6 +180,38 @@ void main() {
     await tester.on('Save');
     expect({for (final ask in typing.all('med')) ask.once}, hasLength(1));
     expect(there('Your own entry'), isTrue);
+  });
+
+  for (final said in [maybeSaid, maybeFullSaid]) {
+    testWidgets("one that may be saved, by the engine's own words, says those, also as it's left: $said", (
+      tester,
+    ) async {
+      await open(tester);
+      await tester.toType('A medication');
+      await fill(tester);
+      await chooseStart(tester);
+      typing.next['med'] = [said];
+      final asked = meds.times('GET overview');
+      await tester.on('Save');
+      expect([there(said), there(unsureMedSaid)], [true, false]);
+      expect(meds.times('GET overview'), greaterThan(asked));
+      await tester.tapOn(find.byTooltip('Back'));
+      expect([there(mayBeTyped), there("What you typed here isn't saved.")], [true, false]);
+    });
+  }
+
+  testWidgets('one that may be saved, said once its page was left', (tester) async {
+    await open(tester);
+    await tester.toType('A medication');
+    await fill(tester);
+    await chooseStart(tester);
+    typing.next['med'] = [maybeSaid];
+    final slow = typing.holds['med'] = Completer();
+    await tester.tapOn(find.text('Save'), settles: false);
+    await tester.leaveWhileSaving();
+    slow.complete();
+    await tester.pumpAndSettle();
+    expect(there('Is it saved? $maybeSaid'), isTrue);
   });
 
   testWidgets("a phone that's full: the engine's words, and not that it may be saved", (tester) async {

@@ -16,6 +16,7 @@ import 'adding_app.dart';
 import 'fake_asker.dart';
 import 'fake_documents.dart';
 import 'fake_scans.dart';
+import 'may_be_saved.dart';
 import 'scan_app.dart';
 import 'small_phone.dart';
 
@@ -297,6 +298,31 @@ void main() {
     expect(find.text('See it'), findsNothing);
     await tester.tapOn(find.text('Done'));
     expect(find.byType(PagesScreen), findsNothing);
+  });
+
+  testWidgets("one that may be saved: the engine's words, and leaving it does not say that it isn't", (tester) async {
+    await openAdding(tester, as: () => world.scans.comes.add(FakeScans.maybe));
+    await tester.hasPages(1);
+    await tester.tapOn(find.text('Save'));
+    expect(find.text(maybeSaid), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.moves();
+    expect(find.text('Throw this page away?'), findsOneWidget);
+    expect(find.textContaining('This scan may be saved.'), findsOneWidget);
+    expect(find.text("It isn't saved yet."), findsNothing);
+  });
+
+  testWidgets('its person gone as the records open anew, after one that may be saved: it says so', (tester) async {
+    await openAdding(tester, names: ['Ben', 'Ada'], as: () => world.scans.comes.add(FakeScans.maybe));
+    await tester.hasPages(1);
+    await tester.tapOn(find.text('Save'));
+    world.data!.ids = [2];
+    world.data!.names.removeAt(0);
+    world
+      ..openKey = null
+      ..tellAgain();
+    await tester.moves();
+    expect(find.text('The pages you scanned may not have been saved'), findsOneWidget);
   });
 
   testWidgets("while it's being saved nothing can be changed, and Back waits", (tester) async {

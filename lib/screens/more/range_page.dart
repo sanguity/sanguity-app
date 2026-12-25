@@ -58,6 +58,10 @@ class _RangePageState extends FormOnPage<RangePage> {
       if (column.options != null) column.key: _was[column.key] as String?,
   };
   String? _wrong;
+  bool _isUnsure = false; // whether it's saved
+
+  @override
+  bool get mayBeSaved => _isUnsure;
 
   static const _numbers = {'ageFrom', 'ageTo', 'low', 'high'}, _text = {'lab', 'unit'};
 
@@ -121,7 +125,10 @@ class _RangePageState extends FormOnPage<RangePage> {
     final notSet = widget.notSet, failure = await widget.set(ranges);
     if (failure == null) return leave();
     if (!isHere(this)) return notSet(failure);
-    setState(() => _wrong = failure.said);
+    setState(() {
+      _wrong = failure.said;
+      _isUnsure = !failure.notDone;
+    });
   });
 
   Future<void> _remove() async {

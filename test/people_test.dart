@@ -10,6 +10,7 @@ import 'package:sanguity_app/screens/welcome_screen.dart';
 
 import 'fake_meds.dart' show bensMeds;
 import 'fake_more.dart';
+import 'may_be_saved.dart';
 import 'more_app.dart';
 import 'small_phone.dart';
 
@@ -76,7 +77,8 @@ void main() {
       await tester.on('Add');
       expect([there(said), tester.widget<TextField>(field.last).controller!.text], [true, 'Ada']);
       await tester.on('Cancel');
-      if (there('Leave')) await tester.on('Leave');
+      expect([there(mayBeTyped), there("What you typed here isn't saved.")], [true, false]);
+      await tester.on('Leave');
       await tester.tapOn(find.text('Ben').first);
       expect(find.text('Ada'), findsOneWidget);
     });

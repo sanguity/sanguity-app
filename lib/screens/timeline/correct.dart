@@ -96,6 +96,7 @@ typedef Save = Future<Sent?> Function(String value, bool Function() isHere);
 abstract class _Form<T extends StatefulWidget> extends State<T> {
   bool _saving = false;
   String? _wrong;
+  bool _isUnsure = false; // whether it's saved
 
   Corrections get corrections;
   Save get save;
@@ -109,7 +110,7 @@ abstract class _Form<T extends StatefulWidget> extends State<T> {
     _mark(value != null);
   }
 
-  void _mark(bool unsaved) => OpenPages.holdsUnsaved(context, 'form', unsaved);
+  void _mark(bool unsaved) => OpenPages.holdsUnsaved(context, 'form', unsaved, mayBeSaved: () => _isUnsure);
   bool _isHere() => mounted && (ModalRoute.of(context)?.isActive ?? false);
 
   Future<void> _save() async {
@@ -126,6 +127,7 @@ abstract class _Form<T extends StatefulWidget> extends State<T> {
     setState(() {
       _saving = false;
       _wrong = sent?.said;
+      _isUnsure = !(sent?.isKnown ?? true);
     });
   }
 

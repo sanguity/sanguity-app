@@ -22,6 +22,7 @@ import 'package:sanguity_app/told.dart';
 import 'fake_asker.dart';
 import 'fake_meds.dart';
 import 'fake_reminder_phone.dart';
+import 'may_be_saved.dart';
 import 'meds_app.dart';
 import 'small_phone.dart';
 import 'zone.dart';
@@ -169,6 +170,17 @@ void main() {
       expect(meds.changes.single.what, 'DELETE doses/2');
       expect(find.text('Undone: the dose is gone from the log.'), findsOneWidget);
     });
+  });
+
+  testWidgets("a dose's undo that may be done: the engine's words, and its page is read again", (tester) async {
+    final meds = bensMeds()..next.add(FakeMeds.maybe);
+    await openPage(tester, meds, 'Metformin 500 mg');
+    await tester.tapOn(called('Undo: Taken'));
+    final asked = meds.times('GET medications/c18f8cceb7aa87da');
+    await tester.tapOn(find.text('Take it out'));
+    expect(find.text(maybeSaid), findsWidgets); // over the page, and on it once that's closed
+    expect(meds.times('GET medications/c18f8cceb7aa87da'), greaterThan(asked));
+    expect(meds.changes, hasLength(1));
   });
 
   group('its schedule', () {
@@ -626,6 +638,37 @@ void main() {
         final [first, second] = meds.changes;
         expect([second.once, second.body], [first.once, first.body]);
         expect(find.byType(ScheduleForm), findsNothing);
+      });
+
+      testWidgets('it may be saved, and the page shows it: what is said is the same', (tester) async {
+        final meds = planned();
+        await openForm(tester, meds, isNew: true);
+        meds.next.add(() {
+          meds.has(page: 'plan.page.added', lines: 'plan.lines.added');
+          return FakeMeds.maybe;
+        });
+        await tester.tapOn(find.text('Save'));
+        expect([find.byType(ScheduleForm).evaluate(), meds.changes.length], [isEmpty, 1]);
+        expect([find.text(maybeSaid).evaluate().length, find.text(brokeSaid).evaluate()], [1, isEmpty]);
+      });
+
+      testWidgets("it may be saved, and the schedule can't be read: the same, and leaving does not say it isn't", (
+        tester,
+      ) async {
+        final meds = planned();
+        await openForm(tester, meds, isNew: true);
+        await tester.enterText(field(0), '2');
+        meds.next.add(() {
+          meds.shows['GET medications/c18f8cceb7aa87da/schedule'] = FakeMeds.lost;
+          return FakeMeds.maybe;
+        });
+        for (var n = 0; n < 2; n++) {
+          await tester.tapOn(find.text('Save'));
+          expect([find.text(maybeSaid).evaluate().length, find.text(brokeSaid).evaluate()], [1, isEmpty]);
+        }
+        expect(meds.changes, hasLength(1));
+        await tester.tapOn(find.byTooltip('Back').last);
+        expect(find.text(mayBeTyped), findsOneWidget);
       });
 
       testWidgets("and the schedule can't be read either: nothing is sent until it can", (tester) async {
@@ -1174,6 +1217,18 @@ void main() {
       expect([find.text('Which dose').evaluate(), meds.changes.length], [isEmpty, 1]);
       expect(saying('Taken · Dec 11, 2026, 12:00 PM'), findsOneWidget);
       expect(find.text(brokeSaid), findsOneWidget);
+    });
+
+    testWidgets('it may be logged, and it was: what is said is the same, and it is not sent again', (tester) async {
+      final meds = bensMeds();
+      await openForm(tester, meds);
+      meds.next.add(() {
+        meds.has(page: 'ben.metformin.logged', lines: 'ben.metformin.schedule');
+        return FakeMeds.maybe;
+      });
+      await tester.tapOn(find.text('Save'));
+      expect([find.text('Which dose').evaluate(), meds.changes.length], [isEmpty, 1]);
+      expect([find.text(maybeSaid).evaluate().length, find.text(brokeSaid).evaluate()], [1, isEmpty]);
     });
 
     testWidgets("it got lost, and it wasn't: the very same goes again", (tester) async {

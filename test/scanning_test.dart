@@ -12,6 +12,7 @@ import 'package:sanguity_app/scanning.dart';
 
 import 'fake_scans.dart';
 import 'fake_world.dart';
+import 'may_be_saved.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -133,7 +134,23 @@ void main() {
     await scan.save(title: 'A letter');
     expect([scan.step, scan.pages.length, scan.said], [ScanStep.pages, 1, brokeSaid]);
     await scan.save(title: 'A letter');
-    expect([scan.step, scan.title, scan.document, told], [ScanStep.saved, 'A letter', null, 1]);
+    expect([scan.step, scan.title, scan.document, told], [ScanStep.saved, 'A letter', null, 2]);
+  });
+
+  test('one that is saved and cannot be shown: the lists are read again, and it stays one that may be saved', () async {
+    final scan = await scanOf(1);
+    world.scans.comes.addAll([FakeScans.maybe, 'again']);
+    expect(scanning.mayBeSaved, isFalse);
+    await scan.save(title: 'A letter');
+    expect([scan.step, scan.pages.length, scan.said, told], [ScanStep.pages, 1, maybeSaid, 1]);
+    expect(scanning.mayBeSaved, isTrue);
+    await scan.save(title: 'A letter');
+    expect(scan.said, recordedScans['again']!['answer']['detail']);
+    expect(world.scans.found, [
+      [1],
+      [1],
+    ]); // the very same pages, which the engine knows again
+    expect(scanning.mayBeSaved, isTrue);
   });
 
   test('given up: the pages go, and the engine is told before the next ones are saved', () async {

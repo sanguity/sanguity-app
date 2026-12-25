@@ -69,6 +69,7 @@ class ProfileFormPage extends StatefulWidget {
 class _ProfileFormPageState extends State<ProfileFormPage> {
   late final ShownProfile _form;
   final _wrong = <String, String>{}; // by the field: why it wasn't taken
+  final _unsure = <String>{}; // of those: the ones that may be saved
   final _sending = <String>{};
   bool _asksToRemove = false;
   Failure? _noQuestion;
@@ -98,6 +99,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
   Future<bool> _set(ProfileField field, Object? value) async {
     if (!_sending.add(field.key)) return false;
     setState(() => _wrong.remove(field.key));
+    _unsure.remove(field.key);
     final corrections = widget.corrections;
     final failure = await _form.set(field.key, value);
     _sending.remove(field.key);
@@ -107,6 +109,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
     }
     setState(() {
       if (failure != null) _wrong[field.key] = failure.said;
+      if (!(failure?.notDone ?? true)) _unsure.add(field.key);
     });
     return failure == null;
   }
@@ -273,6 +276,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
         under: under,
         wrong: wrong,
         isSending: isSending,
+        mayBeSaved: () => _unsure.contains(field.key),
         set: (words) => _set(field, words),
       ),
       DayField() => _around(under, wrong, [
@@ -338,10 +342,18 @@ class _Under extends StatelessWidget {
 /// A field that's typed. It's saved once that's confirmed, by the keyboard or its button; until then, and where the engine
 /// says no, what was typed stays.
 class _Words extends StatefulWidget {
-  const _Words(this.field, {required this.under, required this.wrong, required this.isSending, required this.set});
+  const _Words(
+    this.field, {
+    required this.under,
+    required this.wrong,
+    required this.isSending,
+    required this.mayBeSaved,
+    required this.set,
+  });
   final WordsField field;
   final String? under, wrong;
   final bool isSending;
+  final bool Function() mayBeSaved;
   final Future<bool> Function(String words) set;
 
   @override
@@ -368,7 +380,7 @@ class _WordsState extends State<_Words> {
   void _typed() {
     final differs = _words.text != widget.field.value;
     if (differs != _differs) setState(() => _differs = differs);
-    OpenPages.holdsUnsaved(context, widget.field.key, differs);
+    OpenPages.holdsUnsaved(context, widget.field.key, differs, mayBeSaved: () => widget.mayBeSaved());
   }
 
   Future<void> _save() async {

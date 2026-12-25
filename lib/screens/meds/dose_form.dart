@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../changes.dart';
 import '../../doses.dart' show Held;
+import '../../engine/engine.dart' show brokeSaid;
 import '../../meds.dart';
 import '../../told.dart';
 import '../../when.dart';
@@ -49,6 +50,10 @@ class _DoseFormState extends FormOnPage<DoseForm> {
   String _once = '';
   String? _sentDay;
   bool _lost = false;
+  String _lostSaid = brokeSaid; // what came in place of the answer
+
+  @override
+  bool get mayBeSaved => _lost;
 
   // The last page that was asked for, of those that came: one asked for before it says nothing any more
   late MedPage _newest = widget.page;
@@ -113,7 +118,7 @@ class _DoseFormState extends FormOnPage<DoseForm> {
       return _notDone(Failure(error).said); // neither the day is known, nor what came of the last one
     }
     if (_lost) {
-      if (_mayBeIn(now)) return leaveUnsure(told, med);
+      if (_mayBeIn(now)) return leaveUnsure(told, med, _lostSaid);
       _lost = false;
     }
     if (isGivenUp || _isAnotherDay(now, shown)) return;
@@ -134,8 +139,9 @@ class _DoseFormState extends FormOnPage<DoseForm> {
       } catch (_) {} // the next try looks again
       if (!failure.refused) {
         _lost = true;
+        _lostSaid = failure.said;
         if (now != null) {
-          if (_mayBeIn(now)) return leaveUnsure(told, med);
+          if (_mayBeIn(now)) return leaveUnsure(told, med, _lostSaid);
           _lost = false;
         }
       } else {

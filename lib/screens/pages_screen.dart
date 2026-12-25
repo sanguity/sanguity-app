@@ -101,7 +101,12 @@ class _PagesScreenState extends State<PagesScreen> {
     return Question.ask(
       context,
       title: many == 1 ? 'Throw this page away?' : 'Throw these $many pages away?',
-      about: [many == 1 ? "It isn't saved yet." : "They aren't saved yet."],
+      about: [
+        if (_scan.mayBeSaved)
+          "This scan may be saved. Look under More, then Documents, before you scan the paper again."
+        else
+          many == 1 ? "It isn't saved yet." : "They aren't saved yet.",
+      ],
       does: 'Throw away',
       loses: true,
     );

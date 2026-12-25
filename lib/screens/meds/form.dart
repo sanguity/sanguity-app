@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../engine/engine.dart' show brokeSaid;
 import '../../meds.dart';
 import '../../told.dart';
 import '../frame.dart';
@@ -17,6 +16,9 @@ abstract class FormOnPage<T extends StatefulWidget> extends State<T> {
   /// Whether what's in it differs from what it started with.
   bool get differs;
 
+  /// Whether nobody knows if what was sent was saved.
+  bool get mayBeSaved;
+
   /// Whether the person said to leave without saving, or the page was taken away: then nothing more is sent. (Back asks
   /// nothing while there's nothing to lose, and what Save began goes on.)
   bool get isGivenUp => !isHere(this) && differs;
@@ -27,7 +29,7 @@ abstract class FormOnPage<T extends StatefulWidget> extends State<T> {
     _mark(differs);
   }
 
-  void _mark(bool unsaved) => OpenPages.holdsUnsaved(context, 'form', unsaved);
+  void _mark(bool unsaved) => OpenPages.holdsUnsaved(context, 'form', unsaved, mayBeSaved: () => mayBeSaved);
 
   /// [what] sends it, once however often Save is tapped.
   Future<void> save(Future<void> Function() what) async {
@@ -50,10 +52,11 @@ abstract class FormOnPage<T extends StatefulWidget> extends State<T> {
     OpenPages.close(pages, page);
   }
 
-  /// An answer got lost, and what's there now can be what was sent: the page behind shows it, and the person is told to look.
-  void leaveUnsure(ToldList told, Med med) {
-    if (!isHere(this)) return told.failed(brokeSaid, med);
-    told.add(brokeSaid, med, day: told.day);
+  /// An answer got lost, and what's there now can be what was sent: the page behind shows it, and the person
+  /// is told to look, with what was [said] in its place.
+  void leaveUnsure(ToldList told, Med med, String said) {
+    if (!isHere(this)) return told.failed(said, med);
+    told.add(said, med, day: told.day);
     leave();
   }
 

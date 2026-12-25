@@ -73,7 +73,7 @@ class Scan extends ChangeNotifier {
   final _pages = <ScannedPage>[];
   ScanStep _step = ScanStep.pages;
   String? _said, _title, _document;
-  bool _left = false, _over = false;
+  bool _left = false, _over = false, _isUnsure = false;
   bool _inScanner = false, _isTold = false;
 
   List<ScannedPage> get pages => List.unmodifiable(_pages);
@@ -85,6 +85,10 @@ class Scan extends ChangeNotifier {
 
   /// Why the last thing didn't work.
   String? get said => _said;
+
+  /// Whether these pages can be in the records though nobody said that they are. It stays, whatever another try comes to: the
+  /// engine then says that this scan is there already.
+  bool get mayBeSaved => _step == ScanStep.saving || _isUnsure;
 
   /// What it was saved as. [document] is its number, and null when that got lost.
   String? get title => _title;
@@ -255,6 +259,10 @@ class Scan extends ChangeNotifier {
         _said = failure.said;
         _step = ScanStep.pages;
         refused = failure.notDone;
+        if (!refused) {
+          _isUnsure = true;
+          _in._changes.told(); // the lists may have it
+        }
       }
     }
     if (_in._ended) return; // the screen is gone, and the next one's start says what became of them
@@ -364,6 +372,9 @@ class Scanning extends ChangeNotifier {
 
   /// Whether there are pages that aren't saved, or may be on the phone's own scanner.
   bool get hasPages => (_now?._pages.isNotEmpty ?? false) || inScanner;
+
+  /// Whether those of a scan can be in the records though nobody said that they are.
+  bool get mayBeSaved => _now?.mayBeSaved ?? false;
 
   /// Whether the phone's own scanner is open over the app.
   bool get inScanner => _now?._inScanner ?? false;

@@ -14,6 +14,7 @@ import 'package:sanguity_app/typing.dart';
 import 'adding_app.dart' show reminderPhone;
 import 'fake_typing.dart';
 import 'fake_world.dart' show Kept;
+import 'may_be_saved.dart';
 import 'small_phone.dart';
 import 'typing_app.dart';
 
@@ -378,10 +379,10 @@ void main() {
     await tester.toType('Lab results');
     await tester.hemoglobin();
     await tester.readBack();
-    typing.next['save'] = [FakeTyping.maybe];
+    typing.next['save'] = [maybeSaid];
     final asked = meds.times('GET overview');
     await tester.on('Save 1 result');
-    expect([there(FakeTyping.maybeSaid), there(unsureSaid)], [true, false]);
+    expect([there(maybeSaid), there(unsureSaid)], [true, false]);
     expect(meds.times('GET overview'), greaterThan(asked));
     expect(jsonDecode(note().readAsStringSync()), {'profile': 1, 'saving': true});
   });
@@ -564,6 +565,7 @@ void main() {
 
   for (final (then, said) in [
     (FakeTyping.lost, undoneUnsureSaid),
+    (maybeSaid, 'Is it undone? $maybeSaid'),
     (FakeTyping.full, FakeTyping.fullSaid),
     ('ben.nothing.refused', recordedTyping['ben.nothing.refused']!['answer']['detail'] as String),
   ]) {
