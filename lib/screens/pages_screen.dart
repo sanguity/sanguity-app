@@ -85,7 +85,7 @@ class _PagesScreenState extends State<PagesScreen> {
 
   void _changed() {
     if (!mounted) return;
-    OpenPages.holdsUnsaved(context, 'pages', _scan.pages.isNotEmpty || _scan.inScanner, asks: _asks);
+    OpenPages.holdsUnsaved(context, 'pages', _scan.isUnsaved || _scan.inScanner, asks: _asks);
     final said = _saidAll.join('\n');
     if (said != _told && (_told = said).isNotEmpty) _toTheTop();
     setState(() {});

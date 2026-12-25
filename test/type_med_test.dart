@@ -298,6 +298,20 @@ void main() {
     expect(there('Is it saved? $maybeSaid'), isTrue);
   });
 
+  testWidgets('one whose answer got lost once its page was left: said without that it did not work', (tester) async {
+    await open(tester);
+    await tester.toType('A medication');
+    await fill(tester);
+    await chooseStart(tester);
+    typing.next['med'] = [FakeTyping.lost];
+    final slow = typing.holds['med'] = Completer();
+    await tester.tapOn(find.text('Save'), settles: false);
+    await tester.leaveWhileSaving();
+    slow.complete();
+    await tester.pumpAndSettle();
+    expect([there(unsureLateSaid), find.textContaining("That didn't work").evaluate()], [true, isEmpty]);
+  });
+
   testWidgets("a phone that's full: the engine's words, and not that it may be saved", (tester) async {
     await open(tester);
     await tester.toType('A medication');

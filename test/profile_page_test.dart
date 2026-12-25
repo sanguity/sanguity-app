@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/lock/lock.dart' show Asked;
 
+import 'fake_asker.dart';
 import 'fake_more.dart';
 import 'may_be_saved.dart';
 import 'more_app.dart';
@@ -237,13 +238,30 @@ void main() {
     expect(more.sent, isEmpty);
   });
 
-  testWidgets('an answer that got lost: said, and all of it is asked for anew', (tester) async {
+  testWidgets('an answer that got lost: said, and all of it is asked for anew, until that shows what was chosen', (
+    tester,
+  ) async {
     final more = await open(tester);
     more.next.add(FakeMore.lost);
-    more.shows[get] = 'ben.sex.set';
     await tester.on(sexSaid);
     await tester.on('Female');
-    expect([there(brokeSaid), there('Female')], [true, true]); // it was done all the same
+    expect([there(brokeSaid), there('Female')], [true, false]);
+    more.shows[get] = 'ben.sex.set'; // it was done all the same
+    await appIs(AppLifecycleState.paused);
+    await appIs(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect([there(brokeSaid), there('Female')], [false, true]);
+    expect(more.sent.length, 1);
+  });
+
+  testWidgets('a birth date that may be cleared, and the form read again has none: nothing more is said', (
+    tester,
+  ) async {
+    final more = await open(tester, as: () => world.more.shows[get] = 'ben.birth.set');
+    more.next.add((500, {'detail': maybeSaid}));
+    more.shows[get] = 'ben.profile';
+    await tester.on('Clear');
+    expect([there(maybeSaid), there('Clear')], [false, false]);
     expect(more.sent.length, 1);
   });
 

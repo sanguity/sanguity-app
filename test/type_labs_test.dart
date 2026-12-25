@@ -425,6 +425,20 @@ void main() {
       await leaves(tester);
     });
 
+    testWidgets("and a tap on Save that only reads the change says that it isn't sent", (tester) async {
+      await saves(tester);
+      typing.next['read'] = ['ben.one'];
+      await tester.type('Result', '11.6');
+      await tester.on('Save');
+      expect([there(maybeSaid), there("This change isn't sent yet. Tap Save again.")], [true, true]);
+      expect(find.textContaining('Nothing is saved yet'), findsNothing);
+      expect(typing.all('save'), hasLength(1));
+      await tester.type('Result', '11.4');
+      await tester.on('Save');
+      expect([there(maybeSaid), find.textContaining("isn't sent yet").evaluate()], [true, isEmpty]);
+      expect(find.textContaining('Nothing is saved yet'), findsNothing); // nobody knows
+    });
+
     testWidgets("and where they can't be read back, which doesn't say that they aren't saved", (tester) async {
       await saves(tester);
       typing.next['read'] = [FakeTyping.lost];

@@ -99,19 +99,22 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
 
   void _again() => unawaited(_form.again());
 
-  /// What the engine has now can be what may be saved: then it's known. A field that isn't typed shows it anyway.
+  /// What the engine has now can be what may be saved: then it's known.
   void _settle() {
     final now = _form.now;
     if (now == null || identical(now, _seen)) return;
     _seen = now;
-    for (final field in now.fields) {
-      field is WordsField ? _settleWords(field) : _mayBe[field.key]?.known();
-    }
+    now.fields.forEach(_settleOne);
   }
 
-  void _settleWords(WordsField field) {
+  void _settleOne(ProfileField field) {
+    final value = switch (field) {
+      WordsField(:final value) || ChoiceField(:final value) => value,
+      DayField(:final day) => day == null ? '' : isoDay(day),
+      RangesField() => null, // these have a page of their own
+    };
     final mayBe = _mayBe[field.key];
-    if (mayBe == null || !mayBe.isUnknown || mayBe.isAnother(field.value)) return;
+    if (value == null || mayBe == null || !mayBe.isUnknown || mayBe.isAnother(value)) return;
     mayBe.known();
     _wrong.remove(field.key);
     _settled++;
@@ -131,8 +134,8 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
       return failure == null;
     }
     setState(() {
-      if (failure != null) _wrong[field.key] = failure.said;
-      _form.now?.fields.whereType<WordsField>().forEach(_settleWords); // it can have been read again by now
+      if (failure != null && failure.notDone) _wrong[field.key] = failure.said; // else mayBe says it
+      _form.now?.fields.forEach(_settleOne); // it can have been read again by now
     });
     return failure == null;
   }

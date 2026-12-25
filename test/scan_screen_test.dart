@@ -10,6 +10,7 @@ import 'package:sanguity_app/scanning.dart';
 import 'package:sanguity_app/screens/documents/document_page.dart';
 import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/screens/pages_screen.dart';
+import 'package:sanguity_app/screens/question.dart';
 import 'package:sanguity_app/screens/scan_screen.dart';
 
 import 'adding_app.dart';
@@ -310,6 +311,19 @@ void main() {
     expect(find.text('Throw this page away?'), findsOneWidget);
     expect(find.textContaining('This scan may be saved.'), findsOneWidget);
     expect(find.text("It isn't saved yet."), findsNothing);
+  });
+
+  testWidgets("one that may be saved, and is here already: only that is said, and leaving asks nothing", (
+    tester,
+  ) async {
+    await openAdding(tester, as: () => world.scans.comes.addAll([FakeScans.maybe, 'again']));
+    await tester.hasPages(1);
+    await tester.tapOn(find.text('Save'));
+    await tester.tapOn(find.text('Save'));
+    expect([find.text(maybeSaid).evaluate(), find.text(hereAlreadySaid).evaluate().length], [isEmpty, 1]);
+    await tester.binding.handlePopRoute();
+    await tester.moves();
+    expect([find.byType(Question).evaluate(), find.byType(PagesScreen).evaluate()], [isEmpty, isEmpty]);
   });
 
   testWidgets('one that may be saved, and its page is turned: it still says so, and asks before it saves another', (

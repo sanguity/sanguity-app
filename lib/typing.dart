@@ -40,7 +40,7 @@ const undoneUnsureSaid =
     "What you typed may still be in the records: its Undo wasn't answered. Look in More, then What you added.";
 
 /// Once the page of what was typed, or of its undo, is left, of what nobody knows: the engine's own words, if it had some.
-String lateSaid(String said, {bool undoes = false}) => said == brokeSaid || said == unsureSaid
+String lateSaid(String said, {bool undoes = false}) => said == brokeSaid || said == unsureSaid || said == unsureMedSaid
     ? (undoes ? undoneUnsureSaid : unsureLateSaid)
     : '${undoes ? 'Is it undone?' : 'Is it saved?'} $said';
 

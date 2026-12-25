@@ -103,7 +103,7 @@ void main() {
     world.noProfile = (400, {'detail': 'There is one of that name.'});
     await tester.on('Add');
     await tester.on('Add another');
-    expect([made(), there('$maybeSaid\nThere is one of that name.')], [2, true]);
+    expect([made(), there('There is one of that name.\n$maybeSaid')], [2, true]);
     await tester.on('Cancel');
     expect([there(mayBeTyped), there(notTyped)], [true, false]);
   });

@@ -48,6 +48,10 @@ enum _Lost {
 String _overSaid(int over) =>
     "A scan holds $mostPages pages. ${over == 1 ? "The last one wasn't" : "The last $over weren't"} added. "
     'Save this one, then scan the rest.';
+
+/// The engine's words for pages that are a document already, whichever Save made it one. (Should it ever say it otherwise, what
+/// may be saved stays that.)
+const hereAlreadySaid = "This scan is here already, so it wasn't saved again.";
 const notMovedSaid = "Your phone couldn't get the pages ready, so nothing was saved. Try again.";
 
 /// One page, as it's seen now.
@@ -89,9 +93,15 @@ class Scan extends ChangeNotifier {
   /// Why the last thing didn't work.
   String? get said => _said;
 
-  /// What was sent and may be saved, by its pages as they were. It stays, whatever another try comes to: the engine then says
-  /// that this scan is there already.
+  /// What was sent and may be saved, by its pages as they were.
   final mayBe = MaySave();
+
+  /// Whether the engine said that these pages, as they are now, are in the records already.
+  bool get isHere => _pages.isNotEmpty && _here == _as;
+  String? _here;
+
+  /// Whether it has pages that aren't saved, or that nobody knows it of.
+  bool get isUnsaved => _pages.isNotEmpty && !isHere;
 
   /// Whether these pages are others than those that may be saved, or in another order. The engine takes them for another
   /// document then; with another title or day alone it knows them again.
@@ -195,6 +205,7 @@ class Scan extends ChangeNotifier {
       _delete(page._file);
     }
     _said = its.length > room ? _overSaid(its.length - room) : null;
+    if (_here != null) _in._keepNote();
     notifyListeners();
   }
 
@@ -233,6 +244,7 @@ class Scan extends ChangeNotifier {
     if (_step != ScanStep.pages) return;
     _said = null;
     what();
+    if (_here != null) _in._keepNote();
     notifyListeners();
   }
 
@@ -264,6 +276,10 @@ class Scan extends ChangeNotifier {
     } catch (error) {
       final failure = Failure(error);
       mayBe.ended(as, failure);
+      if (failure.said == hereAlreadySaid) {
+        _here = as;
+        mayBe.known(as);
+      }
       if (!failure.refused && !_in._scan.existsSync()) {
         _title = title.trim().isEmpty ? null : title;
         _step = ScanStep.saved;
@@ -369,14 +385,18 @@ class Scanning extends ChangeNotifier {
   void _keepNote() {
     if (_ended) return;
     final now = _now, mayBe = now != null && !now._over && now.mayBe.isUnknown;
-    if ((mayBe ? _Lost.maybeSaved : _lost) case final what?) {
+    final isHere = now != null && !now._over && now.isHere;
+    if ((mayBe ? _Lost.maybeSaved : _lost)?.name ?? (isHere ? _here : null) case final what?) {
       try {
-        _note.writeAsStringSync(what.name, flush: true);
+        _note.writeAsStringSync(what, flush: true);
       } catch (_) {} // then it's only said in this run
     } else {
       _delete(_note);
     }
   }
+
+  /// In the note's place: the pages that are left are in the records, so that they're gone is nothing to say.
+  static const _here = 'here';
 
   void _lose(_Lost what) {
     if (_ended) return;
@@ -398,7 +418,7 @@ class Scanning extends ChangeNotifier {
   }
 
   /// Whether there are pages that aren't saved, or may be on the phone's own scanner.
-  bool get hasPages => (_now?._pages.isNotEmpty ?? false) || inScanner;
+  bool get hasPages => (_now?.isUnsaved ?? false) || inScanner;
 
   /// Whether those of a scan can be in the records though nobody said that they are.
   bool get mayBeSaved => _now?.mayBe.holds ?? false;
@@ -414,12 +434,16 @@ class Scanning extends ChangeNotifier {
 
   /// Once, as the app starts, before the engine does.
   void begin() {
+    var areHere = false;
     try {
-      _lost = _Lost.values.asNameMap()[_note.readAsStringSync()];
+      final note = _note.readAsStringSync();
+      _lost = _Lost.values.asNameMap()[note];
+      areHere = note == _here;
     } catch (_) {} // there's none
+    if (areHere) _delete(_note);
     if (_has(_scan)) {
       _lose(_Lost.maybeSaved);
-    } else if (_has(_files) && _lost != _Lost.maybeSaved) {
+    } else if (_has(_files) && _lost != _Lost.maybeSaved && !areHere) {
       _lose(_Lost.gone);
     }
     _clear();

@@ -325,6 +325,9 @@ class _ReadBack extends StatelessWidget {
   static const _readingSaid = 'Reading what you typed…';
   static const _notYetSaid = 'Nothing is saved yet.';
 
+  /// The same, where something sent before may be.
+  static const _notSentSaid = "This change isn't sent yet.";
+
   /// Problems with no field to be said at.
   final List<String> others;
 
@@ -354,14 +357,22 @@ class _ReadBack extends StatelessWidget {
           for (final said in others) Wrong(said),
           if (now.hasUnknown) const Wrong(cantTypeSaid),
         ],
-        if (typed.mayBe.and(typed.wrong) case final all when all.isNotEmpty)
-          Wrongs(all)
-        else if (typed.isToCheck && now != null && now.problems.isEmpty && !now.hasUnknown)
-          Said(
-            now.button == null || now.asks.any((ask) => ask.must && ask.picked == null)
-                ? _notYetSaid
-                : '$_notYetSaid Check what will be saved, then tap Save again.',
-          ),
+        if (typed.mayBe.and(typed.wrong) case final all when all.isNotEmpty) Wrongs(all),
+        // (Of what may be saved as it is, that's said already)
+        if (typed.isToCheck &&
+            typed.wrong == null &&
+            (typed.isAnother || !typed.mayBe.holds) &&
+            now != null &&
+            now.problems.isEmpty &&
+            !now.hasUnknown)
+          if (now.button == null || now.asks.any((ask) => ask.must && ask.picked == null))
+            Said(typed.isAnother ? _notSentSaid : _notYetSaid)
+          else
+            Said(
+              typed.isAnother
+                  ? '$_notSentSaid Tap Save again.'
+                  : '$_notYetSaid Check what will be saved, then tap Save again.',
+            ),
       ],
     );
   }

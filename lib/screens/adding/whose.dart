@@ -179,7 +179,8 @@ class _SomeoneNewDialogState extends State<SomeoneNewDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => _question(_mayBe.and(_refused));
+  // The newest first: with large letters and the keyboard there's no room for both
+  Widget build(BuildContext context) => _question({?_refused, ?_mayBe.said});
 
   Widget _question(Set<String> all) => Question(
     title: widget.title ?? 'Who are these records for?',
