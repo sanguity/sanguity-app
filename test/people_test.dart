@@ -55,14 +55,18 @@ void main() {
       expect([made(), world.data!.names.length], [1, 2]);
     });
 
-    testWidgets('a name the engine refuses is said, and stays', (tester) async {
+    testWidgets('a name that somebody here has is said where it is typed, and stays', (tester) async {
+      const taken = "There's already a Ben on this phone. Give this one another name, like “Ben B.”.";
       await openMore(tester);
       await tester.openProfile();
-      world.noProfile = (400, {'detail': 'There is one of that name.'});
+      world.noProfile = (409, {'detail': taken});
       await asks(tester, 'Ben');
       await tester.on('Add');
-      expect([there('There is one of that name.'), world.data!.names.length], [true, 1]);
+      expect([there(taken), world.data!.names.length], [true, 1]);
       expect(tester.widget<TextField>(field.last).controller!.text, 'Ben');
+      await tester.enterText(field.last, 'Ben B.');
+      await tester.on('Add');
+      expect(world.data!.names, ['Ben', 'Ben B.']);
     });
 
     testWidgets("where nobody knows if they were saved: that's said, and whoever is there now is shown", (

@@ -149,6 +149,16 @@ void main() {
     expect(there('Leave without saving?'), isFalse);
   });
 
+  testWidgets('a name that somebody else here has: said at the field', (tester) async {
+    const taken = "There's already a Theo on this phone. Give this one another name, like “Theo B.”.";
+    final more = await open(tester);
+    more.next.add((400, {'detail': taken}));
+    await tester.enterText(field.first, 'Theo');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect([there(taken), typed(tester)], [true, 'Theo']);
+  });
+
   testWidgets('a name the engine refuses: why at the field, and what was typed stays', (tester) async {
     final more = await open(tester);
     more.next.add('ben.name.refused');

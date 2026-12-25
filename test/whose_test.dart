@@ -143,6 +143,20 @@ void main() {
       expect(find.text('Zoë'), findsWidgets);
     });
 
+    testWidgets('a name that somebody here has: said there, and the files wait for another one', (tester) async {
+      const taken = "There's already a Ben on this phone. Give this one another name, like “Ben B.”.";
+      await openAdding(tester);
+      await tester.sends(['MyChart.zip']);
+      await tester.pushes('For someone new');
+      world.noProfile = (409, {'detail': taken});
+      await tester.enterText(find.byType(TextField), 'ben');
+      await tester.pushes('Add');
+      expect([find.text(taken).evaluate().length, sent()], [1, isEmpty]);
+      await tester.enterText(find.byType(TextField), 'Ben B.');
+      await tester.pushes('Add');
+      expect(sent().single.$1, '2');
+    });
+
     testWidgets('a name that is not taken stays, with why', (tester) async {
       await openAdding(tester, names: ['Ben', 'Ada']);
       await tester.sends(['MyChart.zip']);
