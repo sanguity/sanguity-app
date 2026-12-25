@@ -294,8 +294,16 @@ press '"Backups"'
 on_backups
 
 step "A password for the backups"
+password_is() { until_so 30 "the password's switch to be ${2:-as it was} ($1)" mentions "content-desc=\"Add a password[^>]* checked=\"$1\""; }
+press 'content-desc="Add a password'
+no_pin
+on_backups
+password_is false
+lacks "$screen" -F 'EditText' || fail "a password can be added without the PIN"
+until_so 30 "the page to say who can read a backup, as no password was added" says "$anyone"
 private=yes
 press 'content-desc="Add a password'
+type_pin
 type_in 1 "$password"
 hide_keyboard
 type_in 2 "$password"
@@ -378,6 +386,23 @@ sys.exit(other > 0.01)
 PY
 rm -r "$seen"
 private=
+
+step "The password turned off"
+turn_off() {
+  press 'content-desc="Add a password'
+  until_so 30 "the app to ask whether to turn it off" mentions 'Turn off the password\?'
+  sleep 2   # until then a tap could be the switch's, once more
+  press '"Turn it off"'
+}
+turn_off
+no_pin
+on_backups
+password_is true
+until_so 30 "new backups to open only with the password still, without the PIN" says "$only_with"
+turn_off
+type_pin
+password_is false off
+until_so 30 "the page to say who can read a backup, as the password is off" says "$anyone"
 
 step "Without a screen lock"
 stop

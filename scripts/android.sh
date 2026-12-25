@@ -152,6 +152,15 @@ type_pin() {
   fi
   until_so 30 "Android's prompt to go" no_prompt
 }
+# Android's prompt answered with no PIN: more than one Back may be due, as the first can go to the keyboard
+no_pin() {
+  until_so 60 "Android to ask for the PIN" asks_pin
+  until_so 30 "Android's prompt to go, without the PIN" no_pin_now
+}
+no_pin_now() {
+  if asks_pin; then adb shell input keyevent KEYCODE_BACK; sleep 2; return 1; fi
+  no_prompt
+}
 # An Android that's still starting, whatever it says, brings up its lock screen once there's a PIN, and that covers the app.
 # The PIN is then taken away and set again
 has_pin() {

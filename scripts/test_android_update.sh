@@ -221,6 +221,10 @@ step "A password, a backup, and a dose after it"
 to_backups
 private=yes
 press 'content-desc="Add a password'
+# This is the last version people had: one from before the phone's lock was asked here goes straight to the fields
+pin_or_fields() { asks_pin || mentions 'EditText'; }
+until_so 60 "Android to ask for the PIN, or the fields for the password" pin_or_fields
+if asks_pin; then type_pin; fi
 type_in 1 "$password"
 hide_keyboard
 type_in 2 "$password"

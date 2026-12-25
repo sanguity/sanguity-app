@@ -114,12 +114,17 @@ class CopyingPhone implements Phone {
 class SaysYes implements Asker {
   int asked = 0;
 
+  /// The next answer is a no.
+  bool refusesOnce = false;
+
   @override
   Future<bool> get phoneHasLock async => true;
   @override
   Future<Asked> ask() async {
     asked++;
-    return Asked.yes;
+    final refuses = refusesOnce;
+    refusesOnce = false;
+    return refuses ? Asked.no : Asked.yes;
   }
 
   @override

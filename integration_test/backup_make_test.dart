@@ -72,6 +72,23 @@ void main() {
       expectDay(aheadThen);
     }
 
+    /// What was tapped asked the phone, which said no: once it's all over, the page is as it was.
+    Future<void> refused(int asked, {required bool password}) async {
+      await tester.shown(find.text('Make a backup'));
+      final waited = Stopwatch()..start();
+      while (asker.asked < asked) {
+        if (waited.elapsed.inSeconds >= 60) fail("the phone's lock wasn't asked");
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.byType(TextField), findsNothing);
+      expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value, password);
+      expect(find.text(password ? onlyWithSaid : anyoneSaid), findsOneWidget);
+    }
+
+    asker.refusesOnce = true;
+    await tester.tapOn('Add a password');
+    await refused(1, password: false);
     await tester.tapOn('Add a password');
     await tester.shown(find.text('The same again'));
     for (final label in ['Password', 'The same again']) {
@@ -86,6 +103,13 @@ void main() {
     await makes(lockedFile, says: onlyWithSaid);
     await tester.tapOn('Show my password');
     await tester.shown(find.text(password));
-    expect(asker.asked, 2); // to add one, and to show it
+    expect(asker.asked, 3); // to add one, twice, and to show it
+    await tester.tapOnIt(find.byTooltip('Back'));
+    asker.refusesOnce = true;
+    await tester.tapOn('Add a password');
+    await tester.shown(find.text('Turn off the password?'));
+    await tester.pump(const Duration(seconds: 2)); // until then a tap could be the switch's, once more
+    await tester.tapOn('Turn it off');
+    await refused(4, password: true);
   });
 }
