@@ -3,5 +3,11 @@ const maybeSaid = "This may be saved, but it can't be shown now. Look before sav
 const maybeFullSaid =
     "There isn't enough space on this phone to show what was saved. Free some space, then look before saving again.";
 
+/// The question before another one is saved.
+const againAsked = 'Save it again?', again = 'Save again';
+
+/// What leaving a form says of one that isn't.
+const notTyped = "What you typed here isn't saved.";
+
 /// What leaving a form says of one that may be saved.
 const mayBeTyped = "What you typed here may be saved. Look whether it's there before you type it again.";

@@ -132,7 +132,7 @@ void main() {
     final scan = await scanOf(1);
     world.scans.comes.addAll(['lost', 'lost!']);
     await scan.save(title: 'A letter');
-    expect([scan.step, scan.pages.length, scan.said], [ScanStep.pages, 1, brokeSaid]);
+    expect([scan.step, scan.pages.length, scan.mayBe.said], [ScanStep.pages, 1, brokeSaid]);
     await scan.save(title: 'A letter');
     expect([scan.step, scan.title, scan.document, told], [ScanStep.saved, 'A letter', null, 2]);
   });
@@ -142,15 +142,64 @@ void main() {
     world.scans.comes.addAll([FakeScans.maybe, 'again']);
     expect(scanning.mayBeSaved, isFalse);
     await scan.save(title: 'A letter');
-    expect([scan.step, scan.pages.length, scan.said, told], [ScanStep.pages, 1, maybeSaid, 1]);
+    expect([scan.step, scan.pages.length, scan.mayBe.said, told], [ScanStep.pages, 1, maybeSaid, 1]);
     expect(scanning.mayBeSaved, isTrue);
     await scan.save(title: 'A letter');
-    expect(scan.said, recordedScans['again']!['answer']['detail']);
+    expect(scan.mayBe.and(scan.said), [maybeSaid, recordedScans['again']!['answer']['detail']]);
     expect(world.scans.found, [
       [1],
       [1],
     ]); // the very same pages, which the engine knows again
     expect(scanning.mayBeSaved, isTrue);
+  });
+
+  for (final (what, does) in [
+    ('sent again, and here already', (Scan scan) => scan.save(title: 'A letter')),
+    ('turned', (Scan scan) async => scan.turn(scan.pages.single)),
+    (
+      'turned, sent, and refused',
+      (Scan scan) {
+        scan.turn(scan.pages.single);
+        world.scans.comes
+          ..clear()
+          ..add('full');
+        return scan.save(title: 'A letter');
+      },
+    ),
+  ]) {
+    test('one that may be saved, $what, and the app ends: the next start says to look', () async {
+      final scan = await scanOf(1);
+      world.scans.comes.addAll([FakeScans.maybe, 'again']);
+      await scan.save(title: 'A letter');
+      await does(scan);
+      expect([starts().lost, files()], [maybeSavedSaid, isEmpty]);
+      expect(starts().lost, maybeSavedSaid, reason: 'nobody has read it yet');
+    });
+  }
+
+  test('one that may be saved, saved after all or thrown away by who was told: the next start says nothing', () async {
+    for (final ends in [(Scan scan) => scan.save(title: ''), (Scan scan) async => scan.giveUp()]) {
+      final scan = await scanOf(1);
+      world.scans.comes.add(FakeScans.maybe);
+      await scan.save(title: '');
+      await ends(scan);
+      await pumpEventQueue();
+      expect(starts().lost, isNull);
+    }
+  });
+
+  test('another document than the one that may be saved: other pages, but not another title', () async {
+    final scan = await scanOf(2);
+    world.scans.comes.add(FakeScans.maybe);
+    expect(scan.isAnother, isFalse);
+    await scan.save(title: '');
+    expect(scan.isAnother, isFalse);
+    scan.move(scan.pages.first, 1);
+    expect(scan.isAnother, isTrue);
+    scan.move(scan.pages.first, 1);
+    expect(scan.isAnother, isFalse);
+    scan.turn(scan.pages.first);
+    expect(scan.isAnother, isTrue);
   });
 
   test('given up: the pages go, and the engine is told before the next ones are saved', () async {

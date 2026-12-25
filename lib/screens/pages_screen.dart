@@ -16,6 +16,7 @@ import 'adding/add_page.dart' show Foot, WithFoot;
 import 'adding/page_photo.dart';
 import 'choose.dart';
 import 'frame.dart';
+import 'meds/form.dart' show asksToSaveAgain;
 import 'page.dart';
 import 'question.dart';
 import 'scan_screen.dart';
@@ -55,13 +56,14 @@ class PagesScreen extends StatefulWidget {
 class _PagesScreenState extends State<PagesScreen> {
   final _title = TextEditingController();
   final _scroll = ScrollController();
-  String? _told; // what went wrong with the scan, as it was last drawn
+  String _told = ''; // what went wrong with the scan, as it was last drawn
   DateTime? _day;
   bool _scans = false; // the camera is open
   PhoneFailed? _why; // it can't be
   String? _settings; // why those didn't open
 
   Scan get _scan => widget.scan;
+  Set<String> get _saidAll => _scan.mayBe.and(_scan.said);
 
   @override
   void initState() {
@@ -84,7 +86,8 @@ class _PagesScreenState extends State<PagesScreen> {
   void _changed() {
     if (!mounted) return;
     OpenPages.holdsUnsaved(context, 'pages', _scan.pages.isNotEmpty || _scan.inScanner, asks: _asks);
-    if (_scan.said != _told && (_told = _scan.said) != null) _toTheTop();
+    final said = _saidAll.join('\n');
+    if (said != _told && (_told = said).isNotEmpty) _toTheTop();
     setState(() {});
   }
 
@@ -102,7 +105,7 @@ class _PagesScreenState extends State<PagesScreen> {
       context,
       title: many == 1 ? 'Throw this page away?' : 'Throw these $many pages away?',
       about: [
-        if (_scan.mayBeSaved)
+        if (_scan.mayBe.holds)
           "This scan may be saved. Look under More, then Documents, before you scan the paper again."
         else
           many == 1 ? "It isn't saved yet." : "They aren't saved yet.",
@@ -165,6 +168,11 @@ class _PagesScreenState extends State<PagesScreen> {
     final now = widget.now(), today = DateTime(now.year, now.month, now.day);
     final day = await chooseDay(context, _day ?? today, first: DateTime(1900), last: today);
     if (day != null && mounted) setState(() => _day = day);
+  }
+
+  Future<void> _save() async {
+    if (_scan.isAnother && !await asksToSaveAgain(context, 'under More, then Documents,')) return;
+    if (mounted) await _scan.save(title: _title.text, day: _day);
   }
 
   Future<void> _delete(ScannedPage page, int n) async {
@@ -237,7 +245,7 @@ class _PagesScreenState extends State<PagesScreen> {
                 parts: [
                   _one(Heading(many == 1 ? '1 page' : '$many pages')),
                   if (_why case final why?) ...[for (final part in _whyNot(why)) _one(part)],
-                  if (_scan.said case final said?) _one(Wrong(said)),
+                  if (_saidAll case final all when all.isNotEmpty) _one(Wrongs(all)),
                   _one(
                     TextField(
                       controller: _title,
@@ -279,10 +287,7 @@ class _PagesScreenState extends State<PagesScreen> {
           Foot(
             most: space.maxHeight / 2,
             children: [
-              FilledButton(
-                onPressed: saves ? null : () => unawaited(_scan.save(title: _title.text, day: _day)),
-                child: Text(saves ? 'Saving…' : 'Save'),
-              ),
+              FilledButton(onPressed: saves ? null : () => unawaited(_save()), child: Text(saves ? 'Saving…' : 'Save')),
             ],
           ),
         ],

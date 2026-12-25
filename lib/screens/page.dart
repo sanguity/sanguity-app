@@ -325,6 +325,19 @@ class Waiting extends StatelessWidget {
   );
 }
 
+/// As [Wrong], of more than one thing.
+class Wrongs extends StatelessWidget {
+  const Wrongs(this.all, {super.key});
+  final Iterable<String> all;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: Look.gap,
+    children: [for (final said in all) Wrong(said)],
+  );
+}
+
 /// Why something wasn't taken, said where it was typed.
 class Wrong extends StatelessWidget {
   const Wrong(this.said, {super.key});

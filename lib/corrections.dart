@@ -12,6 +12,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'engine/answer.dart';
+import 'may_save.dart';
 import 'records.dart';
 
 /// What came of one.
@@ -183,8 +184,14 @@ class Corrections extends ChangeNotifier {
   }
 
   /// Why something wasn't done whose page is closed already.
-  void notDone(Failure failure, {bool undoes = false}) =>
-      tell(Sent.not(failure.said, isKnown: failure.notDone), undoes: undoes);
+  /// [mayBe]: what was sent for the same before it.
+  void notDone(Failure failure, {bool undoes = false, MaySave? mayBe}) => tell(
+    Sent.not(
+      mayBe?.and(failure.said).join('\n') ?? failure.said,
+      isKnown: failure.notDone && !(mayBe?.isUnknown ?? false),
+    ),
+    undoes: undoes,
+  );
 
   void close(ListNote note) {
     if (!takes) return;

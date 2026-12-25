@@ -47,13 +47,9 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
   /// Why it wasn't saved, and the field that's about; null: all of it, or one that isn't here.
   ({String? field, String said})? _wrong;
 
-  /// Whether nobody knows if it's saved, by that.
-  bool _mayBe = false;
-
   /// Whether that's as the person's records are damaged. Then nobody knows if it's saved, and no other page can tell.
   bool _isDamage = false;
-  String? _sent;
-  String _once = '';
+  final _onces = <String, String>{}; // by the form: each is saved once, however often it's sent
 
   String? _dayOf(String field) => switch (_before[field]) {
     null || '' => null,
@@ -64,8 +60,6 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
   TypeKit get kit => widget.kit;
   @override
   Profile get profile => widget.profile;
-  @override
-  bool get isUnsure => _isDamage || _mayBe && _wrong != null;
   @override
   bool get differs => _now.entries.any((it) => it.value != (_before[it.key] ?? ''));
 
@@ -88,39 +82,50 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
     'stop': _stop ?? '',
   };
 
-  Future<void> _save() => save(() async {
+  Future<void> _save() async {
+    if (saving) return;
+    // The engine knows each form again by its key, but not a medication that's there already
+    final isAnother = widget.own == null && mayBe.isAnother(jsonEncode(_now));
+    if (isAnother && !await asksToSaveAgain(context, 'in Medications')) return;
+    if (mounted) await _send();
+  }
+
+  Future<void> _send() => save(() async {
     final who = profile, kit = this.kit, typing = Typing(kit.engine, who.id), form = _now, as = jsonEncode(form);
-    if (as != _sent) {
-      _sent = as;
-      _once = Meds.newOnce();
-    }
+    final once = _onces[as] ??= Meds.newOnce();
     setState(() {
       _wrong = null;
-      _isDamage = _mayBe = false;
+      _isDamage = false;
     });
+    mayBe.sends();
     final own = widget.own, saved = widget.saved;
     final ({String page, List<String> notes}) done;
     try {
       done = await kit.note.during(
         who.id,
         () async => own == null
-            ? (page: await typing.addMed(form, once: _once), notes: const <String>[])
+            ? (page: await typing.addMed(form, once: once), notes: const <String>[])
             : await typing.changeMed(own, form),
       );
     } catch (error) {
-      final failure = Failure(error);
+      final failure = Failure(error), own = widget.own;
+      // (where the records are damaged the engine can't tell whether a new one is there)
+      final isKnown = failure.notDone && !(failure.damaged && own == null);
+      mayBe.ended(as, failure, said: failure.said == brokeSaid ? unsureMedSaid : null, isKnown: isKnown);
       // It can be there, or was changed since: what's behind this page is asked for anew
       if (!failure.refused || failure.isFinal) kit.intake.changed();
-      if (!isHere(this)) return tellLate(failure.notDone ? failure.said : lateSaid(failure.said));
+      if (!isHere(this)) {
+        return tellLate([if (mayBe.said case final said?) lateSaid(said), if (isKnown) failure.said].join('\n'));
+      }
       final field = failure.refused && _isShown(failure.field) ? failure.field : null;
       setState(() {
         _isDamage = failure.damaged;
-        _mayBe = !failure.notDone;
-        _wrong = (field: field, said: _mayBe && failure.said == brokeSaid ? unsureMedSaid : failure.said);
+        _wrong = isKnown ? (field: field, said: failure.said) : null;
       });
       keepNote();
       return showAt(_keys[field] ?? _wrongAt);
     }
+    mayBe.ended(as, null);
     kit.intake.changed();
     if (!isHere(this)) return tellLate([savedSaid, ...done.notes].join('\n'));
     // One that's over by today has no schedule to add
@@ -205,8 +210,8 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
               _field('route', 'Route'),
               _field('prescriber', 'Prescribed by'),
               _field('note', 'Note', isLong: true),
-              if (_wrong case (field: null, :final said))
-                KeyedSubtree(key: _wrongAt, child: _isDamage ? Damaged(said) : Wrong(said)),
+              if (mayBe.and(_wrong?.field == null ? _wrong?.said : null) case final all when all.isNotEmpty)
+                KeyedSubtree(key: _wrongAt, child: _isDamage ? Damaged(all.join('\n')) : Wrongs(all)),
             ],
           ),
         ),

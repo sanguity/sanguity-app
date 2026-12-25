@@ -387,6 +387,79 @@ void main() {
     expect(jsonDecode(note().readAsStringSync()), {'profile': 1, 'saving': true});
   });
 
+  group('results that may be saved', () {
+    Future<void> saves(WidgetTester tester) async {
+      await openTyping(tester);
+      await tester.toType('Lab results');
+      await tester.hemoglobin();
+      await tester.readBack();
+      typing.next['save'] = [maybeSaid];
+      await tester.on('Save 1 result');
+      expect(there(maybeSaid), isTrue);
+    }
+
+    Future<void> leaves(WidgetTester tester) async {
+      await tester.tapOn(find.byTooltip('Back'));
+      expect([there(mayBeTyped), there(notTyped)], [true, false]);
+    }
+
+    testWidgets('stay that behind the lock', (tester) async {
+      await saves(tester);
+      await tester.awayFor(const Duration(hours: 1));
+      await tester.readBack();
+      expect(there(maybeSaid), isTrue);
+      await leaves(tester);
+    });
+
+    testWidgets('and once a field is another; the next Save asks first', (tester) async {
+      await saves(tester);
+      await tester.type('Result', '11.6');
+      expect(there(maybeSaid), isTrue);
+      await tester.readBack();
+      expect(there(maybeSaid), isTrue);
+      expect(jsonDecode(note().readAsStringSync()), {'profile': 1, 'saving': true});
+      await tester.on('Save');
+      expect(there('Save them again?'), isTrue);
+      await tester.on('Cancel');
+      expect(typing.all('save'), hasLength(1));
+      await leaves(tester);
+    });
+
+    testWidgets("and where they can't be read back, which doesn't say that they aren't saved", (tester) async {
+      await saves(tester);
+      typing.next['read'] = [FakeTyping.lost];
+      await tester.type('Result', '11.6');
+      await tester.readBack();
+      expect([there(maybeSaid), there(notReadBackNowSaid), there(notReadBackSaid)], [true, true, false]);
+      await leaves(tester);
+    });
+
+    testWidgets('until the engine says that all of them are here: nothing is asked then', (tester) async {
+      await saves(tester);
+      typing.next['read'] = ['ben.here'];
+      await tester.awayFor(const Duration(hours: 1));
+      await tester.readBack();
+      expect([find.textContaining('is already here.').evaluate().length, there(maybeSaid)], [1, false]);
+      await tester.tapOn(find.byTooltip('Back'));
+      expect([there('Leave'), there('Lab results')], [false, false]);
+      expect(note().existsSync(), isFalse);
+    });
+
+    testWidgets('and as they are on their way', (tester) async {
+      await openTyping(tester);
+      await tester.toType('Lab results');
+      await tester.hemoglobin();
+      await tester.readBack();
+      final slow = typing.holds['save'] = Completer();
+      await tester.tapOn(find.text('Save 1 result'), settles: false);
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect([there(mayBeTyped), there(notTyped)], [true, false]);
+      slow.complete();
+      await tester.pumpAndSettle();
+    });
+  });
+
   testWidgets("a phone that's full: the engine's words, and not that it may be saved", (tester) async {
     await openTyping(tester);
     await tester.toType('Lab results');

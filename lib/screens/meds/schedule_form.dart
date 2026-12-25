@@ -3,7 +3,6 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../engine/engine.dart' show brokeSaid;
 import '../../icon.dart';
 import '../../look.dart';
 import '../../lucide.dart';
@@ -89,12 +88,6 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
   final _wrong = <String, String>{}; // by field; '' is for the whole of it
   ScheduleLine? _asSaved; // changed meanwhile: as it is now
 
-  bool _lost = false; // a new line: until the schedule is read
-  String _lostSaid = brokeSaid; // what came in place of the answer
-  bool _isUnsure = false; // a change of one that's there
-
-  @override
-  bool get mayBeSaved => _lost || _isUnsure;
   String? _sent;
   String _once = '';
 
@@ -130,19 +123,19 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
 
   Future<void> _save() async {
     setState(_wrong.clear);
-    _isUnsure = false;
     final meds = widget.meds,
         med = widget.med.key,
         line = widget.line,
         told = widget.told,
         reminders = widget.reminders;
-    if (_lost && await _mayBeThere()) return;
+    if (line == null && mayBe.isUnknown && await _mayBeThere()) return;
     if (isGivenUp) return;
     final body = _now, as = jsonEncode(body);
     if (as != _sent) {
       _sent = as;
       _once = Meds.newOnce();
     }
+    mayBe.sends();
     try {
       final done = line == null
           ? await meds.add(med, body, once: _once)
@@ -154,16 +147,12 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
       leave();
     } catch (error) {
       final failure = Failure(error);
+      mayBe.ended(as, failure);
       if (!failure.notDone) {
         reminders.changed(); // it may have been saved
-        _isUnsure = line != null;
-        if (line == null) {
-          _lost = true;
-          _lostSaid = failure.said;
-          if (await _mayBeThere()) return;
-        }
+        if (line == null && await _mayBeThere()) return;
       }
-      if (!isHere(this)) return told.failed(failure.said, widget.med);
+      if (!isHere(this)) return told.failed(mayBe.and(failure.said).join('\n'), widget.med);
       final now = failure.schedule?.lines.where((it) => it.id == line?.id).firstOrNull;
       final field = _fields.contains(failure.field) ? failure.field! : '';
       setState(() {
@@ -185,20 +174,20 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
       now = await widget.meds.schedule(widget.med.key);
     } catch (_) {
       if (!isHere(this)) {
-        widget.told.failed(_lostSaid, widget.med);
+        widget.told.failed(mayBe.said!, widget.med);
         return true;
       }
-      setState(() => _wrong[''] = _lostSaid); // still not known: the next Save reads it again
+      setState(() {}); // still not known: the next Save reads it again
       showAt(_at['']!);
       return true;
     }
     final before = {for (final line in widget.schedule.lines) line.id};
     if (now.lines.every((line) => before.contains(line.id))) {
-      _lost = false;
+      mayBe.known(); // it isn't
       return false;
     }
     widget.reminders.changed();
-    leaveUnsure(widget.told, widget.med, _lostSaid);
+    leaveUnsure(widget.told, widget.med);
     return true;
   }
 
@@ -321,7 +310,7 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
             clears: 'No end date',
           ),
           ?wrong('until'),
-          ?wrong(''),
+          if (mayBe.and(_wrong['']) case final all when all.isNotEmpty) Wrongs(all, key: _at['']),
           if (_asSaved case final line?)
             Group(
               child: Column(

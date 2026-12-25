@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/rendering.dart' show RenderEditable;
 import 'package:flutter_test/flutter_test.dart';
@@ -199,6 +200,89 @@ void main() {
       expect([there(mayBeTyped), there("What you typed here isn't saved.")], [true, false]);
     });
   }
+
+  group('one that may be saved', () {
+    Future<void> saves(WidgetTester tester) async {
+      await open(tester);
+      await tester.toType('A medication');
+      await fill(tester);
+      await chooseStart(tester);
+      typing.next['med'] = [maybeSaid];
+      await tester.on('Save');
+    }
+
+    Future<void> leaves(WidgetTester tester) async {
+      await tester.tapOn(find.byTooltip('Back'));
+      expect([there(mayBeTyped), there(notTyped)], [true, false]);
+    }
+
+    testWidgets('and is changed: it asks before it saves another', (tester) async {
+      await saves(tester);
+      await tester.type('Strength', '20 mg');
+      expect(there(maybeSaid), isTrue);
+      await tester.on('Save');
+      expect([there(againAsked), typing.all('med').length], [true, 1]);
+      expect(
+        there('The first one may be saved. Look in Medications before you save it again, or there may be two.'),
+        isTrue,
+      );
+      await tester.on('Cancel');
+      expect(typing.all('med'), hasLength(1));
+      typing.next['med'] = ['meds.added'];
+      await tester.on('Save');
+      await tester.on(again);
+      expect({for (final ask in typing.all('med')) ask.once}, hasLength(2));
+    });
+
+    testWidgets('changed and back again it is the same one, with its key', (tester) async {
+      await saves(tester);
+      await tester.type('Strength', '20 mg');
+      await tester.type('Strength', start['strength'] as String);
+      await tester.on('Save');
+      expect(there(againAsked), isFalse);
+      expect({for (final ask in typing.all('med')) ask.once}, hasLength(1));
+    });
+
+    testWidgets("the next one refused: that's said too, and the first may be saved all the same", (tester) async {
+      await saves(tester);
+      await tester.type('Strength', '20 mg');
+      typing.next['med'] = [FakeTyping.full];
+      await tester.on('Save');
+      await tester.on(again);
+      expect([there(maybeSaid), there(FakeTyping.fullSaid)], [true, true]);
+      expect(jsonDecode(File('${folder.path}/typing.json').readAsStringSync()), {'profile': 1, 'saving': true});
+      await leaves(tester);
+    });
+
+    testWidgets('the next one refused once the page was left: both are said', (tester) async {
+      await saves(tester);
+      await tester.type('Strength', '20 mg');
+      typing.next['med'] = [FakeTyping.full];
+      final slow = typing.holds['med'] = Completer();
+      await tester.on('Save');
+      await tester.reads(find.text(again));
+      await tester.tap(find.text(again));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.leaveWhileSaving();
+      slow.complete();
+      await tester.pumpAndSettle();
+      expect(there('Is it saved? $maybeSaid\n${FakeTyping.fullSaid}'), isTrue);
+    });
+
+    testWidgets('as it is on its way', (tester) async {
+      await open(tester);
+      await tester.toType('A medication');
+      await fill(tester);
+      await chooseStart(tester);
+      final slow = typing.holds['med'] = Completer();
+      await tester.tapOn(find.text('Save'), settles: false);
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect([there(mayBeTyped), there(notTyped)], [true, false]);
+      slow.complete();
+      await tester.pumpAndSettle();
+    });
+  });
 
   testWidgets('one that may be saved, said once its page was left', (tester) async {
     await open(tester);

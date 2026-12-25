@@ -6,6 +6,7 @@ import '../../corrections.dart';
 import '../../icon.dart';
 import '../../look.dart';
 import '../../lucide.dart';
+import '../../may_save.dart';
 import '../../records.dart';
 import '../../when.dart';
 import '../choose.dart';
@@ -96,7 +97,7 @@ typedef Save = Future<Sent?> Function(String value, bool Function() isHere);
 abstract class _Form<T extends StatefulWidget> extends State<T> {
   bool _saving = false;
   String? _wrong;
-  bool _isUnsure = false; // whether it's saved
+  final _mayBe = MaySave();
 
   Corrections get corrections;
   Save get save;
@@ -110,7 +111,7 @@ abstract class _Form<T extends StatefulWidget> extends State<T> {
     _mark(value != null);
   }
 
-  void _mark(bool unsaved) => OpenPages.holdsUnsaved(context, 'form', unsaved, mayBeSaved: () => _isUnsure);
+  void _mark(bool unsaved) => OpenPages.holdsUnsaved(context, 'form', unsaved, mayBeSaved: () => _mayBe.holds);
   bool _isHere() => mounted && (ModalRoute.of(context)?.isActive ?? false);
 
   Future<void> _save() async {
@@ -121,13 +122,18 @@ abstract class _Form<T extends StatefulWidget> extends State<T> {
       _saving = true;
       _wrong = null;
     });
+    _mayBe.sends();
     final sent = await save(value, _isHere);
+    _mayBe.ends();
+    if (sent != null) {
+      // Corrections looks at the record before it sends another: what it knows is of all of them
+      sent.isKnown ? _mayBe.known() : _mayBe.unknown(value, _mayBe.said ?? sent.said!);
+    }
     if (!_isHere()) return;
     if (sent?.done ?? false) return _leave();
     setState(() {
       _saving = false;
       _wrong = sent?.said;
-      _isUnsure = !(sent?.isKnown ?? true);
     });
   }
 
@@ -144,7 +150,7 @@ abstract class _Form<T extends StatefulWidget> extends State<T> {
       children: [
         ...fields,
         if (_saving) const Said('Saving…'),
-        if (_wrong case final wrong?) Wrong(wrong),
+        if (_mayBe.and(_wrong) case final all when all.isNotEmpty) Wrongs(all),
         FilledButton(onPressed: _saving || !corrections.takes ? null : _save, child: const Text('Save')),
         TextButton(onPressed: () => Navigator.maybePop(context), child: const Text('Cancel')),
       ],

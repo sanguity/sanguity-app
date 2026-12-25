@@ -10,6 +10,7 @@ import '../../intake.dart';
 import '../../labs.dart' show Flagged;
 import '../../lock/lock.dart';
 import '../../look.dart';
+import '../../may_save.dart';
 import '../../meds.dart' show Failure, Med;
 import '../../opening.dart' show Profile;
 import '../../shown.dart';
@@ -52,18 +53,13 @@ abstract class TypeState<T extends StatefulWidget> extends FormOnPage<T> {
   TypeKit get kit;
   Profile get profile;
 
-  /// Whether nobody knows if it was saved.
-  bool get isUnsure;
-  @override
-  bool get mayBeSaved => isUnsure;
-
   @override
   void changed(VoidCallback what) {
     super.changed(what);
     keepNote();
   }
 
-  void keepNote() => differs ? kit.note.holds(profile.id, saving: isUnsure) : kit.note.clear();
+  void keepNote() => differs ? kit.note.holds(profile.id, saving: mayBe.holds) : kit.note.clear();
 
   /// The page isn't there any more to say what came of it, so the tabs do.
   void tellLate(String said) => kit.intake.tell(profile, said);
@@ -79,7 +75,7 @@ abstract class ReadBackState<T extends StatefulWidget> extends TypeState<T> {
     kit.changes,
     form: () => {'kind': kind, 'day': _day ?? '', 'time': _time ?? '', ...fields},
     rows: () => rows,
-    hasAny: () => differs,
+    hasAny: () => _isTyped,
   );
   TypeForm? _form; // as last told: what's typed isn't covered by a word that it can't be told anew
 
@@ -109,19 +105,26 @@ abstract class ReadBackState<T extends StatefulWidget> extends TypeState<T> {
   GlobalKey? at(String field, Object? row);
   List<Widget> parts(TypeForm form);
 
+  /// Whether to save, where an earlier one may be saved and this is another.
+  Future<bool> savesAgain(BuildContext context);
+
   /// What its records are called: "it", or "them".
   String get those;
 
   @override
-  bool get isUnsure => typed.isUnsure;
+  MaySave get mayBe => typed.mayBe;
+  bool get _isTyped => _saved == null && (_day != null || _time != null || hasAny);
+
+  /// (What's all in the records already is saved, whoever saved it.)
   @override
-  bool get differs => _saved == null && (_day != null || _time != null || hasAny);
+  bool get differs => _isTyped && !typed.isAllHere;
 
   @override
   void initState() {
     super.initState();
     kit.changes.addListener(_again);
     _shown.addListener(_told);
+    typed.addListener(_readBack);
     _again();
   }
 
@@ -135,6 +138,11 @@ abstract class ReadBackState<T extends StatefulWidget> extends TypeState<T> {
 
   void _again() => unawaited(_shown.again()); // today can be another day
 
+  /// What's read back tells whether anything isn't saved.
+  void _readBack() {
+    if (isHere(this)) changed(() {});
+  }
+
   void _told() => setState(() => _form = _shown.now ?? _form);
 
   /// To be called with every change of a field.
@@ -146,7 +154,13 @@ abstract class ReadBackState<T extends StatefulWidget> extends TypeState<T> {
   /// What's wrong with it, for its field.
   String? wrong(String field, [Object? row]) => typed.problem(field, row);
 
-  Future<void> _save() => save(() async {
+  Future<void> _save() async {
+    if (saving) return;
+    if (typed.isCurrent && typed.isAnother && !await savesAgain(context)) return;
+    if (mounted) await _send();
+  }
+
+  Future<void> _send() => save(() async {
     final who = profile, kit = this.kit;
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => saysAll = true);
@@ -158,7 +172,8 @@ abstract class ReadBackState<T extends StatefulWidget> extends TypeState<T> {
     if (typed.isUnsure) kit.intake.changed(); // it can be there
     if (!isHere(this)) {
       if (!isSent) return; // it was only read
-      return typed.wrong == null ? null : tellLate(typed.isUnsure ? lateSaid(typed.wrong!) : typed.wrong!);
+      final all = [if (typed.mayBe.said case final said?) lateSaid(said), ?typed.wrong];
+      return all.isEmpty ? null : tellLate(all.join('\n'));
     }
     keepNote();
     _showWhy();
@@ -339,8 +354,8 @@ class _ReadBack extends StatelessWidget {
           for (final said in others) Wrong(said),
           if (now.hasUnknown) const Wrong(cantTypeSaid),
         ],
-        if (typed.wrong case final said?)
-          Wrong(said)
+        if (typed.mayBe.and(typed.wrong) case final all when all.isNotEmpty)
+          Wrongs(all)
         else if (typed.isToCheck && now != null && now.problems.isEmpty && !now.hasUnknown)
           Said(
             now.button == null || now.asks.any((ask) => ask.must && ask.picked == null)

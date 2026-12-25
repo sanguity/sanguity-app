@@ -401,6 +401,21 @@ void main() {
       expect([records.changes.length, find.byType(TextField).evaluate()], [2, isEmpty]);
     });
 
+    testWidgets('one on its way: leaving says that it may be saved', (tester) async {
+      final records = clinic()..then('clinic.rename', {'records/$visit': 'clinic.renamed'});
+      await openTimeline(tester, records);
+      await tester.open('Office visit');
+      await tester.correct('Rename');
+      await tester.enterText(find.byType(TextField), 'Yearly check-up');
+      final slow = records.holds['edits'] = Completer();
+      await tester.tapOn(save(), settles: false);
+      await tester.tap(find.text('Cancel'));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect([there(mayBeTyped), there(notTyped)], [true, false]);
+      slow.complete();
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('lost, and the record cannot be read either: the next Save looks first, and sends nothing twice', (
       tester,
     ) async {

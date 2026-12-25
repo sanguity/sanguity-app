@@ -172,6 +172,50 @@ void main() {
     expect([there(mayBeTyped), there('Leave without saving?')], [true, false]);
   });
 
+  testWidgets('one that may be saved, and the form read again has it: there is nothing left to save', (tester) async {
+    final more = await open(tester);
+    more.next.add((500, {'detail': maybeSaid}));
+    more.shows[get] = 'ben.name.set';
+    await tester.enterText(field.first, 'Benedict');
+    await tester.pumpAndSettle();
+    await tester.on('Save');
+    expect([there(maybeSaid), there('Save'), typed(tester)], [false, false, 'Benedict']);
+    await tester.back();
+    expect([there(mayBeTyped), there(notTyped), there('Birth date')], [false, false, false]);
+  });
+
+  testWidgets('one that may be saved, and the next is refused: both are said', (tester) async {
+    final more = await open(tester);
+    more.next.addAll([
+      (500, {'detail': maybeSaid}),
+      'ben.name.refused',
+    ]);
+    await tester.enterText(field.first, 'Benedict');
+    await tester.pumpAndSettle();
+    await tester.on('Save');
+    await tester.enterText(field.first, ' ');
+    await tester.pumpAndSettle();
+    await tester.on('Save');
+    expect(there('$maybeSaid\n${detail('ben.name.refused')}'), isTrue);
+    await tester.back();
+    expect([there(mayBeTyped), there(notTyped)], [true, false]);
+  });
+
+  testWidgets('a name on its way: leaving says that it may be saved', (tester) async {
+    final more = await open(tester);
+    more.next.add('ben.name.set');
+    final slow = more.holds[put] = Completer();
+    await tester.enterText(field.first, 'Benedict');
+    await tester.pumpAndSettle();
+    await tester.tapOn(find.text('Save'), settles: false);
+    await tester.tap(find.byTooltip('Back').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect([there(mayBeTyped), there(notTyped)], [true, false]);
+    slow.complete();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('a birth date that is refused: why, at it; and it can be cleared', (tester) async {
     final more = await open(tester, as: () => world.more.shows[get] = 'ben.birth.set');
     more.next.add('ben.birth.refused');
@@ -278,6 +322,45 @@ void main() {
       expect(there(maybeSaid), isTrue);
       await tester.back();
       expect([there(mayBeTyped), there('Leave without saving?')], [true, false]);
+    });
+
+    testWidgets('one that may be saved, and the next is refused: both are said', (tester) async {
+      final more = await open(tester);
+      more.next.addAll([
+        (500, {'detail': maybeSaid}),
+        'ben.range.number',
+      ]);
+      await tester.on('Add a range');
+      await type(tester, {'Lab': 'Magnesium', 'Unit': 'mg/dL', 'Low': '1.6', 'High': '2.4'});
+      await tester.on('Save');
+      await tester.on('Save');
+      expect([there(maybeSaid), there(detail('ben.range.number'))], [true, true]);
+      await tester.back();
+      expect([there(mayBeTyped), there(notTyped)], [true, false]);
+    });
+
+    testWidgets('one on its way, and one refused after one that may be saved, once the page is left', (tester) async {
+      final more = await open(tester);
+      more.next.addAll([
+        (500, {'detail': maybeSaid}),
+        'ben.range.number',
+      ]);
+      await tester.on('Add a range');
+      await type(tester, {'Lab': 'Magnesium', 'Unit': 'mg/dL', 'Low': '1.6', 'High': '2.4'});
+      await tester.on('Save');
+      final slow = more.holds[put] = Completer();
+      await tester.tapOn(find.text('Save'), settles: false);
+      await tester.tap(find.byTooltip('Back').last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect([there(mayBeTyped), there(notTyped)], [true, false]);
+      await tester.reads(find.text('Leave'));
+      await tester.tap(find.text('Leave'));
+      await tester.pump(const Duration(milliseconds: 400));
+      slow.complete();
+      await tester.pumpAndSettle();
+      await tester.back();
+      expect([there('Is it saved?'), there('Not saved')], [true, false]);
     });
 
     testWidgets('a comma for the decimals is read, on a keyboard that has it', (tester) async {

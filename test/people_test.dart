@@ -84,6 +84,45 @@ void main() {
     });
   });
 
+  testWidgets('one who may be added, and then another name: it asks, and a refusal is said with it', (tester) async {
+    await openMore(tester);
+    await tester.tapOn(find.text('Ben').first);
+    await tester.on(addPersonSaid);
+    Future<void> adds(String name) async {
+      await tester.enterText(field.last, name);
+      await tester.pumpAndSettle();
+      await tester.on('Add');
+    }
+
+    world.noProfile = (500, {'detail': maybeSaid});
+    await adds('Ada');
+    await adds('Zoë');
+    expect([there('Add another person?'), made()], [true, 1]);
+    await tester.on('Cancel');
+    expect(made(), 1);
+    world.noProfile = (400, {'detail': 'There is one of that name.'});
+    await tester.on('Add');
+    await tester.on('Add another');
+    expect([made(), there('$maybeSaid\nThere is one of that name.')], [2, true]);
+    await tester.on('Cancel');
+    expect([there(mayBeTyped), there(notTyped)], [true, false]);
+  });
+
+  testWidgets('one on the way: leaving says that they may be saved', (tester) async {
+    await openMore(tester);
+    await tester.tapOn(find.text('Ben').first);
+    await tester.on(addPersonSaid);
+    await tester.enterText(field.last, 'Ada');
+    await tester.pumpAndSettle();
+    final slow = world.saying = Completer();
+    await tester.tapOn(find.text('Add'), settles: false);
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect([there(mayBeTyped), there(notTyped)], [true, false]);
+    slow.complete();
+    await tester.pumpAndSettle();
+  });
+
   group('made, and the list with them fails', () {
     /// Tapped twice, and it failed both times.
     Future<void> fails(WidgetTester tester) async {

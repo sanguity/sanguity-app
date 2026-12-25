@@ -7,6 +7,7 @@ import '../../engine/answer.dart';
 import '../../icon.dart';
 import '../../look.dart';
 import '../../lucide.dart';
+import '../../may_save.dart';
 import '../../opening.dart' show Profile;
 import '../frame.dart';
 import '../question.dart';
@@ -128,7 +129,8 @@ class SomeoneNewDialog extends StatefulWidget {
 class _SomeoneNewDialogState extends State<SomeoneNewDialog> {
   final _name = TextEditingController();
   String? _refused;
-  bool _saving = false, _isUnsure = false; // whether they're added
+  bool _saving = false;
+  final _mayBe = MaySave();
 
   @override
   void dispose() {
@@ -136,28 +138,39 @@ class _SomeoneNewDialogState extends State<SomeoneNewDialog> {
     super.dispose();
   }
 
-  void _holds(bool it) => OpenPages.holdsUnsaved(context, 'name', it, mayBeSaved: () => _isUnsure);
+  void _holds(bool it) => OpenPages.holdsUnsaved(context, 'name', it, mayBeSaved: () => _mayBe.holds);
 
   Future<void> _add() async {
     if (_saving) return;
+    final name = _name.text;
+    if (_mayBe.isAnother(name)) {
+      final adds = await Question.ask(
+        context,
+        title: 'Add another person?',
+        about: ['The first one may be added. Look at who is here before you add another, or there may be two.'],
+        does: 'Add another',
+        isLate: true, // a second tap on Add isn't a yes to it
+      );
+      if (!adds || !mounted) return;
+    }
     setState(() {
       _saving = true;
       _refused = null;
     });
+    _mayBe.sends();
     String? refused;
-    var isUnsure = false;
     try {
-      if (await widget.add(_name.text) == null) refused = "That didn't work just now. Try again.";
+      if (await widget.add(name) == null) refused = "That didn't work just now. Try again.";
+      _mayBe.ends();
     } catch (error) {
       final failure = Failure(error);
       refused = failure.said;
-      isUnsure = !failure.notDone;
+      _mayBe.ended(name, failure);
     }
     if (!mounted) return;
     setState(() {
       _saving = false;
       _refused = refused;
-      _isUnsure = isUnsure;
     });
     final route = ModalRoute.of(context);
     if (refused != null || route == null || !route.isActive) return;
@@ -166,7 +179,9 @@ class _SomeoneNewDialogState extends State<SomeoneNewDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => Question(
+  Widget build(BuildContext context) => _question(_mayBe.and(_refused));
+
+  Widget _question(Set<String> all) => Question(
     title: widget.title ?? 'Who are these records for?',
     about: TextField(
       controller: _name,
@@ -180,7 +195,7 @@ class _SomeoneNewDialogState extends State<SomeoneNewDialog> {
       textInputAction: TextInputAction.done,
       onChanged: (name) => _holds(name.isNotEmpty),
       onSubmitted: (_) => unawaited(_add()),
-      decoration: InputDecoration(labelText: 'Name', errorText: _refused, errorMaxLines: 20),
+      decoration: InputDecoration(labelText: 'Name', errorText: all.isEmpty ? null : all.join('\n'), errorMaxLines: 20),
     ),
     does: 'Add',
     yes: _saving ? null : _add,

@@ -7,7 +7,7 @@ import '../../look.dart';
 import '../../opening.dart' show Profile;
 import '../../typed_number.dart';
 import '../../typing.dart';
-import '../meds/form.dart' show areTheySure;
+import '../meds/form.dart' show areTheySure, asksToSaveAgain;
 import '../page.dart';
 import '../whole.dart';
 import 'type_form.dart';
@@ -57,6 +57,8 @@ class _TypeLabsScreenState extends ReadBackState<TypeLabsScreen> {
   String get kind => 'labs';
   @override
   String get title => 'Type in results';
+  @override
+  Future<bool> savesAgain(BuildContext context) => asksToSaveAgain(context, 'in Labs', many: true);
   @override
   String get those => 'them';
   @override

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../may_save.dart';
 import '../../meds.dart';
 import '../../told.dart';
 import '../frame.dart';
@@ -16,8 +17,8 @@ abstract class FormOnPage<T extends StatefulWidget> extends State<T> {
   /// Whether what's in it differs from what it started with.
   bool get differs;
 
-  /// Whether nobody knows if what was sent was saved.
-  bool get mayBeSaved;
+  /// What was sent and may be saved.
+  final mayBe = MaySave();
 
   /// Whether the person said to leave without saving, or the page was taken away: then nothing more is sent. (Back asks
   /// nothing while there's nothing to lose, and what Save began goes on.)
@@ -29,7 +30,7 @@ abstract class FormOnPage<T extends StatefulWidget> extends State<T> {
     _mark(differs);
   }
 
-  void _mark(bool unsaved) => OpenPages.holdsUnsaved(context, 'form', unsaved, mayBeSaved: () => mayBeSaved);
+  void _mark(bool unsaved) => OpenPages.holdsUnsaved(context, 'form', unsaved, mayBeSaved: () => mayBe.holds);
 
   /// [what] sends it, once however often Save is tapped.
   Future<void> save(Future<void> Function() what) async {
@@ -52,9 +53,10 @@ abstract class FormOnPage<T extends StatefulWidget> extends State<T> {
     OpenPages.close(pages, page);
   }
 
-  /// An answer got lost, and what's there now can be what was sent: the page behind shows it, and the person
-  /// is told to look, with what was [said] in its place.
-  void leaveUnsure(ToldList told, Med med, String said) {
+  /// An answer got lost, and what's there now can be what was sent: the page behind shows it, and the person is told to look,
+  /// with what came in its place.
+  void leaveUnsure(ToldList told, Med med) {
+    final said = mayBe.said!;
     if (!isHere(this)) return told.failed(said, med);
     told.add(said, med, day: told.day);
     leave();
@@ -75,6 +77,20 @@ abstract class FormOnPage<T extends StatefulWidget> extends State<T> {
     ],
   );
 }
+
+/// Whether to save something, where another one before it may be saved.
+/// [where] to look for it. [many]: they're results.
+Future<bool> asksToSaveAgain(BuildContext context, String where, {bool many = false}) => Question.ask(
+  context,
+  title: many ? 'Save them again?' : 'Save it again?',
+  about: [
+    many
+        ? 'The first ones may be saved. Look $where before you save them again, or they may be there twice.'
+        : 'The first one may be saved. Look $where before you save it again, or there may be two.',
+  ],
+  does: 'Save again',
+  isLate: true, // a second tap on Save isn't a yes to it
+);
 
 /// Asks before something is taken away; [about] is what.
 Future<bool> areTheySure(BuildContext context, {required String title, required String about, required String yes}) =>

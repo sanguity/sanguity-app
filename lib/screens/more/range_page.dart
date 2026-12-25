@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../may_save.dart';
 import '../../more.dart';
 import '../../opening.dart' show Profile;
 import '../../typed_number.dart';
@@ -33,7 +35,7 @@ class RangePage extends StatefulWidget {
   final Future<Failure?> Function(List<Json> ranges) set;
 
   /// Says why it wasn't taken once this page is left.
-  final void Function(Failure failure) notSet;
+  final void Function(Failure failure, MaySave mayBe) notSet;
 
   @override
   State<RangePage> createState() => _RangePageState();
@@ -58,10 +60,6 @@ class _RangePageState extends FormOnPage<RangePage> {
       if (column.options != null) column.key: _was[column.key] as String?,
   };
   String? _wrong;
-  bool _isUnsure = false; // whether it's saved
-
-  @override
-  bool get mayBeSaved => _isUnsure;
 
   static const _numbers = {'ageFrom', 'ageTo', 'low', 'high'}, _text = {'lab', 'unit'};
 
@@ -122,13 +120,13 @@ class _RangePageState extends FormOnPage<RangePage> {
 
   Future<void> _send(List<Json> ranges) => save(() async {
     setState(() => _wrong = null);
-    final notSet = widget.notSet, failure = await widget.set(ranges);
+    final notSet = widget.notSet;
+    mayBe.sends();
+    final failure = await widget.set(ranges);
+    mayBe.ended(jsonEncode(ranges), failure);
     if (failure == null) return leave();
-    if (!isHere(this)) return notSet(failure);
-    setState(() {
-      _wrong = failure.said;
-      _isUnsure = !failure.notDone;
-    });
+    if (!isHere(this)) return notSet(failure, mayBe);
+    setState(() => _wrong = failure.said);
   });
 
   Future<void> _remove() async {
@@ -204,7 +202,7 @@ class _RangePageState extends FormOnPage<RangePage> {
                 onChanged: (_) => changed(() => _unread.remove(column.key)),
                 decoration: InputDecoration(labelText: column.label, errorText: _unread[column.key], errorMaxLines: 20),
               ),
-          if (_wrong case final said?) Wrong(said),
+          if (mayBe.and(_wrong) case final all when all.isNotEmpty) Wrongs(all),
           buttons(() => unawaited(_save())),
           if (widget.at != null)
             OutlinedButton(

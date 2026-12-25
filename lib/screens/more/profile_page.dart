@@ -8,6 +8,7 @@ import '../../icon.dart';
 import '../../lock/lock.dart';
 import '../../look.dart';
 import '../../lucide.dart';
+import '../../may_save.dart';
 import '../../more.dart';
 import '../../opening.dart' show Profile;
 import '../../when.dart';
@@ -69,7 +70,9 @@ class ProfileFormPage extends StatefulWidget {
 class _ProfileFormPageState extends State<ProfileFormPage> {
   late final ShownProfile _form;
   final _wrong = <String, String>{}; // by the field: why it wasn't taken
-  final _unsure = <String>{}; // of those: the ones that may be saved
+  final _mayBe = <String, MaySave>{}; // what was sent of each and may be saved
+  int _settled = 0; // how often it turned out that what's typed was saved
+  ProfilePage? _seen;
   final _sending = <String>{};
   bool _asksToRemove = false;
   Failure? _noQuestion;
@@ -83,6 +86,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
       changes.told(); // its listeners ask for all that shows records or units
     });
     changes.addListener(_again);
+    _form.addListener(_settle);
     _again();
   }
 
@@ -95,21 +99,40 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
 
   void _again() => unawaited(_form.again());
 
+  /// What the engine has now can be what may be saved: then it's known. A field that isn't typed shows it anyway.
+  void _settle() {
+    final now = _form.now;
+    if (now == null || identical(now, _seen)) return;
+    _seen = now;
+    for (final field in now.fields) {
+      field is WordsField ? _settleWords(field) : _mayBe[field.key]?.known();
+    }
+  }
+
+  void _settleWords(WordsField field) {
+    final mayBe = _mayBe[field.key];
+    if (mayBe == null || !mayBe.isUnknown || mayBe.isAnother(field.value)) return;
+    mayBe.known();
+    _wrong.remove(field.key);
+    _settled++;
+  }
+
   /// Whether it's set.
   Future<bool> _set(ProfileField field, Object? value) async {
     if (!_sending.add(field.key)) return false;
     setState(() => _wrong.remove(field.key));
-    _unsure.remove(field.key);
+    final mayBe = (_mayBe[field.key] ??= MaySave())..sends();
     final corrections = widget.corrections;
     final failure = await _form.set(field.key, value);
     _sending.remove(field.key);
+    mayBe.ended(value is String ? value.trim() : '$value', failure);
     if (!isHere(this)) {
-      if (failure != null) corrections.notDone(failure);
+      if (failure != null) corrections.notDone(failure, mayBe: mayBe);
       return failure == null;
     }
     setState(() {
       if (failure != null) _wrong[field.key] = failure.said;
-      if (!(failure?.notDone ?? true)) _unsure.add(field.key);
+      _form.now?.fields.whereType<WordsField>().forEach(_settleWords); // it can have been read again by now
     });
     return failure == null;
   }
@@ -163,7 +186,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
         field: field,
         at: at,
         set: (ranges) => _form.set(field.key, ranges),
-        notSet: widget.corrections.notDone,
+        notSet: (failure, mayBe) => widget.corrections.notDone(failure, mayBe: mayBe),
       ),
     ),
   );
@@ -269,14 +292,17 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
   }
 
   Widget _field(ProfileField field, String? under) {
-    final wrong = _wrong[field.key], isSending = _sending.contains(field.key);
+    final mayBe = _mayBe[field.key], isSending = _sending.contains(field.key);
+    final all = mayBe?.and(_wrong[field.key]) ?? {?_wrong[field.key]};
+    final wrong = all.isEmpty ? null : all.join('\n');
     return switch (field) {
       WordsField() => _Words(
         field,
         under: under,
         wrong: wrong,
         isSending: isSending,
-        mayBeSaved: () => _unsure.contains(field.key),
+        mayBeSaved: mayBe?.holds ?? false,
+        settled: _settled,
         set: (words) => _set(field, words),
       ),
       DayField() => _around(under, wrong, [
@@ -348,12 +374,15 @@ class _Words extends StatefulWidget {
     required this.wrong,
     required this.isSending,
     required this.mayBeSaved,
+    required this.settled,
     required this.set,
   });
   final WordsField field;
   final String? under, wrong;
-  final bool isSending;
-  final bool Function() mayBeSaved;
+  final bool isSending, mayBeSaved;
+
+  /// Another number once it turned out that what's typed was saved.
+  final int settled;
   final Future<bool> Function(String words) set;
 
   @override
@@ -369,6 +398,13 @@ class _WordsState extends State<_Words> {
     super.didUpdateWidget(old);
     // What's typed isn't taken away by an answer; what isn't being typed is as the engine has it
     if (!_differs && !widget.isSending && _words.text != widget.field.value) _words.text = widget.field.value;
+    if (_differs && old.settled != widget.settled && _words.text.trim() == widget.field.value) {
+      _differs = false;
+      _words.text = widget.field.value;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) OpenPages.holdsUnsaved(context, widget.field.key, _differs, mayBeSaved: _mayBe);
+      });
+    }
   }
 
   @override
@@ -380,8 +416,10 @@ class _WordsState extends State<_Words> {
   void _typed() {
     final differs = _words.text != widget.field.value;
     if (differs != _differs) setState(() => _differs = differs);
-    OpenPages.holdsUnsaved(context, widget.field.key, differs, mayBeSaved: () => widget.mayBeSaved());
+    OpenPages.holdsUnsaved(context, widget.field.key, differs, mayBeSaved: _mayBe);
   }
+
+  bool _mayBe() => mounted && widget.mayBeSaved;
 
   Future<void> _save() async {
     if (widget.isSending || !_differs) return;

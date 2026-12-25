@@ -671,6 +671,35 @@ void main() {
         expect(find.text(mayBeTyped), findsOneWidget);
       });
 
+      testWidgets('to a change, and the next one is refused: both are said, and leaving says that it may be saved', (
+        tester,
+      ) async {
+        final meds = planned()..next.addAll([FakeMeds.maybe, 'plan.no.days']);
+        await openForm(tester, meds);
+        await tester.enterText(field(0), '2');
+        await tester.tapOn(find.text('Save'));
+        expect(find.text(maybeSaid), findsOneWidget);
+        await tester.tapOn(find.text('Save'));
+        expect([find.text(maybeSaid).evaluate().length, find.text(refused('plan.no.days')).evaluate().length], [1, 1]);
+        await tester.tapOn(find.byTooltip('Back').last);
+        expect([find.text(mayBeTyped).evaluate().length, find.text(notTyped).evaluate()], [1, isEmpty]);
+      });
+
+      testWidgets('or is on its way: leaving says that it may be saved', (tester) async {
+        final meds = planned()..next.add('plan.changed');
+        await openForm(tester, meds);
+        await tester.enterText(field(0), '2');
+        final hold = meds.holdsChanges = Completer<void>();
+        await tester.pumpAndSettle(); // the field just typed in scrolls to itself first
+        await tester.tapOn(find.text('Save'), settles: false);
+        await tester.tap(find.byTooltip('Back').last);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect([find.text(mayBeTyped).evaluate().length, find.text(notTyped).evaluate()], [1, isEmpty]);
+        hold.complete();
+        await tester.pumpAndSettle();
+      });
+
       testWidgets("and the schedule can't be read either: nothing is sent until it can", (tester) async {
         final meds = planned();
         await openForm(tester, meds, isNew: true);
@@ -1217,6 +1246,21 @@ void main() {
       expect([find.text('Which dose').evaluate(), meds.changes.length], [isEmpty, 1]);
       expect(saying('Taken · Dec 11, 2026, 12:00 PM'), findsOneWidget);
       expect(find.text(brokeSaid), findsOneWidget);
+    });
+
+    testWidgets('as it is on its way, leaving says that it may be saved', (tester) async {
+      final meds = bensMeds()..next.add('ben.page.today');
+      await openForm(tester, meds);
+      await tester.tapOn(find.text('Taken late'));
+      final hold = meds.holdsChanges = Completer<void>();
+      await tester.tapOn(find.text('Save'), settles: false);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.byTooltip('Back').last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect([find.text(mayBeTyped).evaluate().length, find.text(notTyped).evaluate()], [1, isEmpty]);
+      hold.complete();
+      await tester.pumpAndSettle();
     });
 
     testWidgets('it may be logged, and it was: what is said is the same, and it is not sent again', (tester) async {

@@ -312,6 +312,24 @@ void main() {
     expect(find.text("It isn't saved yet."), findsNothing);
   });
 
+  testWidgets('one that may be saved, and its page is turned: it still says so, and asks before it saves another', (
+    tester,
+  ) async {
+    await openAdding(tester, as: () => world.scans.comes.add(FakeScans.maybe));
+    await tester.hasPages(1);
+    await tester.tapOn(find.text('Save'));
+    await tester.pressed('Turn, page 1');
+    expect(find.text(maybeSaid, skipOffstage: false), findsOneWidget);
+    await tester.tapOn(find.text('Save'));
+    expect(find.text(againAsked), findsOneWidget);
+    await tester.tapOn(find.text('Cancel'));
+    expect(world.scans.sent, hasLength(1));
+    await tester.tapOn(find.text('Save'));
+    await tester.tapOn(find.text(again));
+    expect(world.scans.sent, hasLength(2));
+    expect(find.text('Saved'), findsWidgets);
+  });
+
   testWidgets('its person gone as the records open anew, after one that may be saved: it says so', (tester) async {
     await openAdding(tester, names: ['Ben', 'Ada'], as: () => world.scans.comes.add(FakeScans.maybe));
     await tester.hasPages(1);

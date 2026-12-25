@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../changes.dart';
 import '../../doses.dart' show Held;
-import '../../engine/engine.dart' show brokeSaid;
 import '../../meds.dart';
 import '../../told.dart';
 import '../../when.dart';
@@ -49,11 +48,6 @@ class _DoseFormState extends FormOnPage<DoseForm> {
   Json? _sent;
   String _once = '';
   String? _sentDay;
-  bool _lost = false;
-  String _lostSaid = brokeSaid; // what came in place of the answer
-
-  @override
-  bool get mayBeSaved => _lost;
 
   // The last page that was asked for, of those that came: one asked for before it says nothing any more
   late MedPage _newest = widget.page;
@@ -114,12 +108,12 @@ class _DoseFormState extends FormOnPage<DoseForm> {
     try {
       now = await _read();
     } catch (error) {
-      if (isGivenUp && !_lost) return;
+      if (isGivenUp && !mayBe.isUnknown) return;
       return _notDone(Failure(error).said); // neither the day is known, nor what came of the last one
     }
-    if (_lost) {
-      if (_mayBeIn(now)) return leaveUnsure(told, med, _lostSaid);
-      _lost = false;
+    if (mayBe.isUnknown) {
+      if (_mayBeIn(now)) return leaveUnsure(told, med);
+      mayBe.known(); // it isn't there
     }
     if (isGivenUp || _isAnotherDay(now, shown)) return;
     if (_sent == null || !_same(_sent!, body)) {
@@ -127,22 +121,22 @@ class _DoseFormState extends FormOnPage<DoseForm> {
       _once = Meds.newOnce();
     }
     _sentDay = day;
+    mayBe.sends();
     try {
       final done = await meds.log(body, once: _once);
       told.add(done.said, med, day: done.today.day, undo: done.id); // also where the person has left the page meanwhile
       leave();
     } catch (error) {
       final failure = Failure(error);
+      mayBe.ended(body, failure);
       MedPage? now;
       try {
         now = await _read();
       } catch (_) {} // the next try looks again
-      if (!failure.refused) {
-        _lost = true;
-        _lostSaid = failure.said;
+      if (!failure.notDone) {
         if (now != null) {
-          if (_mayBeIn(now)) return leaveUnsure(told, med, _lostSaid);
-          _lost = false;
+          if (_mayBeIn(now)) return leaveUnsure(told, med);
+          mayBe.known();
         }
       } else {
         _sent = null;
@@ -164,7 +158,7 @@ class _DoseFormState extends FormOnPage<DoseForm> {
   }
 
   void _notDone(String said) {
-    if (!isHere(this)) return widget.told.failed(said, widget.med);
+    if (!isHere(this)) return widget.told.failed(mayBe.and(said).join('\n'), widget.med);
     _held.hold('save');
     _say(said);
   }
@@ -260,7 +254,7 @@ class _DoseFormState extends FormOnPage<DoseForm> {
           clear: _at == null || saving ? null : () => changed(() => _at = null),
           clears: 'No time',
         ),
-        if (_wrong case final said?) Wrong(said, key: _wrongAt),
+        if (mayBe.and(_wrong) case final all when all.isNotEmpty) Wrongs(all, key: _wrongAt),
         buttons(() => save(_save)),
       ],
     );

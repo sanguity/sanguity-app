@@ -413,7 +413,7 @@ class OpenPages extends NavigatorObserver {
   /// Navigator.pop doesn't ask. It's for a form that has saved; a button that only leaves takes Navigator.maybePop.
   ///
   /// [asks] is for what isn't written, in other words than a form's: whether to leave. [mayBeSaved]: whether nobody knows if
-  /// it was saved after all, and then nothing says that it isn't. The route's last ones hold.
+  /// it was saved after all, and then nothing says that it isn't: each field has its own.
   static void holdsUnsaved(
     BuildContext context,
     Object field,
@@ -433,8 +433,7 @@ class OpenPages extends NavigatorObserver {
     );
     pages._unsaved.putIfAbsent(route, () => _Unsaved(() => pages._ask(route), route))
       ..asks = asks
-      ..mayBeSaved = mayBeSaved
-      ..holds(field, it);
+      ..holds(field, it, mayBeSaved);
     pages._tellTyped();
   }
 
@@ -449,7 +448,7 @@ class OpenPages extends NavigatorObserver {
 
   /// Whether some of that can be in the records, though nothing said so.
   bool get mayBeSaved => _unsaved.values.any(_mayBe);
-  static bool _mayBe(_Unsaved? it) => it != null && it.any && (it.mayBeSaved?.call() ?? false);
+  static bool _mayBe(_Unsaved? it) => it?._fields.values.any((mayBe) => mayBe?.call() ?? false) ?? false;
 
   /// Of a dialog that says something a person has to read, whatever it came over.
   static const told = RouteSettings(name: 'told');
@@ -571,13 +570,12 @@ class _Unsaved implements PopEntry<Object?> {
   }
   final VoidCallback _ask;
   Future<bool> Function()? asks;
-  bool Function()? mayBeSaved;
-  final _fields = <Object>{};
+  final _fields = <Object, bool Function()?>{}; // each with whether it may be saved
 
   bool get any => _fields.isNotEmpty;
 
-  void holds(Object field, bool it) {
-    it ? _fields.add(field) : _fields.remove(field);
+  void holds(Object field, bool it, bool Function()? mayBeSaved) {
+    it ? _fields[field] = mayBeSaved : _fields.remove(field);
     canPopNotifier.value = !any;
   }
 

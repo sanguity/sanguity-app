@@ -24,6 +24,7 @@ import 'engine/engine.dart';
 import 'imports.dart';
 import 'labs.dart' show Flagged, flaggedOf;
 import 'lock/lock.dart';
+import 'may_save.dart';
 import 'meds.dart' show Meds, OwnMed;
 import 'when.dart';
 
@@ -45,6 +46,9 @@ String lateSaid(String said, {bool undoes = false}) => said == brokeSaid || said
 
 /// The engine's own words for what went wrong inside the app speak of saving, and reading saves nothing.
 const notReadBackSaid = "What you typed couldn't be read back, so it isn't saved. Tap Save to try again.";
+
+/// The same, where an earlier Save may have done it.
+const notReadBackNowSaid = "What you typed couldn't be read back. Tap Save to try again.";
 const cantTypeSaid = "This version of the app can't show all that has to be asked about this, so it can't save it.";
 
 /// So long after the last change the engine reads the form.
@@ -177,8 +181,13 @@ class TypedIn extends ChangeNotifier implements Answering {
   ReadBack? _now;
   String? _wrong;
   bool _saving = false, _disposed = false;
-  String? _sent;
-  String _once = '';
+  final _onces = <String, String>{}; // by the form: each is saved once, however often it's sent
+
+  /// What was sent and may be saved.
+  final mayBe = MaySave();
+
+  /// Whether what's shown is something else than what may be saved, and the records don't have that either.
+  bool get isAnother => mayBe.isAnother(_said(_whole));
 
   /// The last answer; null: none yet. It can be about an earlier form: then [isCurrent] is false.
   ReadBack? get now => _now;
@@ -250,7 +259,11 @@ class TypedIn extends ChangeNotifier implements Answering {
     } catch (error) {
       if (mine != _asked || !_isOpen || _disposed) return false;
       final said = Failure(error).said;
-      _wrong = said == brokeSaid ? notReadBackSaid : said;
+      _wrong = said != brokeSaid
+          ? said
+          : mayBe.holds
+          ? notReadBackNowSaid
+          : notReadBackSaid;
       _tell();
       return false;
     }
@@ -263,6 +276,7 @@ class TypedIn extends ChangeNotifier implements Answering {
     _ofFields = of == null ? null : _said({...of}..remove('answers'));
     _rowsOf = rows;
     _wrong = null;
+    if (of != null && isAllHere) mayBe.known(_said(of)); // whether by that Save or not, it's in the records
     _tell();
   }
 
@@ -275,9 +289,8 @@ class TypedIn extends ChangeNotifier implements Answering {
     });
   }
 
-  /// Whether nobody knows if the last save was done.
-  bool get isUnsure => _wrong != null && _wrong == _unsure;
-  String? _unsure; // what was said of that
+  /// Whether nobody knows if a save was done.
+  bool get isUnsure => mayBe.isUnknown;
 
   /// Saves what's shown. null: nothing was saved, and what's shown says why, or is new and has to be read first.
   Future<ReadBack?> save() async {
@@ -289,22 +302,23 @@ class TypedIn extends ChangeNotifier implements Answering {
       return null;
     }
     final form = _whole, said = _said(form), rows = [..._rows()];
-    if (said != _sent) {
-      _sent = said;
-      _once = Meds.newOnce();
-    }
+    final once = _onces[said] ??= Meds.newOnce();
     _soon?.cancel();
     _asked++; // no answer on its way counts any more
     _saving = true;
     _isToCheck = false;
     _wrong = null;
+    mayBe.sends();
     _tell();
     try {
-      final saved = await _typing.save(form, mark: _now?.mark ?? '', once: _once);
-      _sent = null; // the same once more, after an undo, is another save: with this key nothing would be done
+      final saved = await _typing.save(form, mark: _now?.mark ?? '', once: once);
+      mayBe.ended(said, null);
+      _onces.clear(); // the same once more, after an undo, is another save: with its key nothing would be done
       return saved;
     } catch (error) {
       final failure = Failure(error);
+      // The engine's own words of one that may be saved say to look: it answers the same once more with those
+      mayBe.ended(said, failure, said: failure.said == brokeSaid ? unsureSaid : null);
       ReadBack? now;
       if (failure.answer.containsKey('mark')) {
         try {
@@ -314,9 +328,7 @@ class TypedIn extends ChangeNotifier implements Answering {
         }
       }
       if (now != null) _put(now, form, rows);
-      // The engine's own words of one that may be saved say to look: it answers the same once more with those
-      _wrong = !failure.notDone && failure.said == brokeSaid ? unsureSaid : failure.said;
-      _unsure = failure.notDone ? null : _wrong;
+      if (failure.notDone) _wrong = failure.said; // else that's said for as long as nobody knows
       return null;
     } finally {
       _saving = false;
