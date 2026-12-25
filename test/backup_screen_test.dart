@@ -916,7 +916,7 @@ void main() {
         await tap(tester, make);
         expect(has(anyway), asks, reason: name);
         if (asks) {
-          expect(has(lacksOf(name)), isTrue);
+          expect([has("This backup isn't complete"), has(lacksOf(name))], [true, true]); // some is damaged, not missing
           await tester.pump(const Duration(seconds: 1));
           await tap(tester, anyway);
         }

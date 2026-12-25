@@ -84,7 +84,7 @@ class _BackupScreenState extends State<BackupScreen> {
         mounted &&
         await Question.ask(
           context,
-          title: "This backup doesn't have everything",
+          title: "This backup isn't complete",
           about: [said],
           does: 'Save it anyway',
           isLate: true, // it comes by itself, after a wait
