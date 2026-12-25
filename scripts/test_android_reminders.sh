@@ -195,7 +195,7 @@ sleep 2
 picture another-time-zone
 until_so 60 "the notice" tap '"You.{1,6}re in another time zone\. Open Sanguity, so your reminders go by the clock here\."'
 type_pin
-whose Ada Overview
+whose Ben Overview   # as at any opening
 until_so 60 "the reminder of a time that isn't due here to be gone" show 0
 close_app
 zone=Asia/Tokyo
@@ -212,7 +212,7 @@ in_zone America/New_York
 until_so 60 "the notice, again" told
 adb shell am start -n $app/.MainActivity >/dev/null
 type_pin
-whose Ada Overview
+whose Ben Overview
 until_so 60 "the notice to be gone, without a tap on it" not_told
 until_so 60 "the reminders to be set by New York's clock" all_set
 sleep 10
