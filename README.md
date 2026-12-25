@@ -205,7 +205,7 @@ bash scripts/test_android_pages.sh build/app/outputs/flutter-apk/app-x86_64-rele
 bash scripts/build_last.sh build/last.apk
 bash scripts/test_android_update.sh build/last.apk build/app/outputs/flutter-apk/app-x86_64-release.apk   # from the last version to this one
 bash scripts/test_android_moments.sh                                                       # fills the phone, too
-bash scripts/test_iphone.sh                                                                # on a Mac
+bash scripts/test_iphone.sh                                                                # on a Mac; with app, screens or moments only that part
 ```
 
 `test_android_backup.sh` uses the release app as a person does, by what the screen says and by taps: the lock with a PIN, a
@@ -222,6 +222,9 @@ On both phones the app is also ended at bad moments, as a phone ends one, and th
 `scripts/moments.sh`): while files are unpacked and read, at the review, while they're saved and undone, while a page is scanned
 and its words are read. Each time the records have to be whole or as before, with nothing plain left on the phone.
 The iPhone's alone: `gh workflow run check.yml --ref <branch> -f only='the app ended at bad moments on an iPhone'`.
+
+`integration_test/together_test.dart` has one person's records come in all three ways, typed, scanned and as a whole export,
+closes the app, searches for something of each and undoes the export: the other two have to stay.
 
 How long a phone takes over far bigger files than those, and how much memory, is measured by hand, on Android:
 `gh workflow run check.yml --ref <branch> -f api-level=35 -f only='how long the biggest files take'`. The files are made there
@@ -253,9 +256,9 @@ nobody opens the app, and backups of a later version in the older app. GitHub ru
 
 On the iPhone nothing can tap the system's own screens, so two parts of the app are replaced there, in the tests' code only:
 the file sheets by a copy to and from the app's folder, and the lock's prompt by a yes. (`timeline_test.dart`,
-`medications_test.dart`, `adding_test.dart` and `type_in_test.dart` do the same on both phones.) The lock itself is in the pictures the
-script takes of the app as it is (`iphone-run`): it asks for the passcode, stays locked after another app, and opens for a
-simulated face. Nothing checks those pictures: look at them.
+`medications_test.dart`, `adding_test.dart`, `type_in_test.dart` and `together_test.dart` do the same on both phones.) The lock
+itself is in the pictures the script takes of the app as it is (`iphone-app-run`): it asks for the passcode, stays locked after
+another app, and opens for a simulated face. Nothing checks those pictures: look at them.
 
 ## Releasing it
 

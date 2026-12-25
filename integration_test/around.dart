@@ -259,6 +259,16 @@ extension OnThePhone on WidgetTester {
     expect(find.byType(TextField).evaluate().isEmpty, isTrue, reason: 'there is a text field');
   }
 
+  /// The one page that was scanned, saved.
+  Future<void> savesAs(String title, {String? picture}) async {
+    await shown(find.text('1 page'), seconds: 120);
+    await typeIn(find.byType(TextField), title);
+    if (picture != null) await this.picture(picture);
+    await tapOn('Save');
+    await shown(find.text('Saved'), seconds: 120);
+    await tapOn('Done');
+  }
+
   /// From the Overview, for the first time since the app opened.
   Future<void> toBackups() async {
     await tapOn('More');

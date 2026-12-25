@@ -16,7 +16,8 @@ import 'package:sanguity_app/engine/engine.dart';
 
 import 'adds.dart';
 
-const zone = 'America/St_Johns'; // scripts/samples.py's
+const zone = 'America/St_Johns',
+    person = 'Ada Test'; // scripts/samples.py's: a review can say whose the records are to be
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -40,7 +41,7 @@ void main() {
 
   for (final name in expected.keys.where((name) => !name.startsWith('Ten years'))) {
     testWidgets('$name is read as elsewhere, and added', (tester) async {
-      final whole = Stopwatch()..start(), job = await adds.add(await adds.profile('Ada Test'), name);
+      final whole = Stopwatch()..start(), job = await adds.add(await adds.profile(person), name);
       final review = await adds.settled(job), read = seconds(whole.elapsed);
       expect(words(review), words(expected[name]));
       await adds.save(job, review);
@@ -50,7 +51,7 @@ void main() {
 
   testWidgets('ten years of records are added, and a dose can be logged meanwhile', (tester) async {
     const name = 'Ten years.zip';
-    final ada = await adds.profile('Ada Test');
+    final ada = await adds.profile(person);
     final summary = await adds.add(ada, 'Health summary.zip');
     await adds.save(summary, await adds.settled(summary));
     final doses = await adds.doses(ada);
@@ -61,7 +62,7 @@ void main() {
     }
 
     await doses.log();
-    final alone = doses.held().$2.inMilliseconds / 1000, ben = await adds.profile('Ben Test');
+    final alone = doses.held().$2.inMilliseconds / 1000, ben = await adds.profile(person);
     final adding = Stopwatch()..start(), before = ProcessInfo.currentRss;
     final job = await doses.during(adds.add(ben, name));
     final added = seconds(adding.elapsed), addingHeld = held();
@@ -81,8 +82,7 @@ void main() {
 
   testWidgets('two files at once: the second waits its turn', (tester) async {
     final jobs = [
-      for (final (person, name) in [('Ada Test', 'MyChart.zip'), ('Ben Test', 'Quest.pdf')])
-        await adds.add(await adds.profile(person), name),
+      for (final name in ['MyChart.zip', 'Quest.pdf']) await adds.add(await adds.profile(person), name),
     ];
     final reviews = await Future.wait(jobs.map(adds.settled));
     expect(reviews.map(words), [words(expected['MyChart.zip']), words(expected['Quest.pdf'])]);
