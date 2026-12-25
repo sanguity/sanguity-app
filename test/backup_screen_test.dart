@@ -57,6 +57,7 @@ void main() {
   List<String> notes() => [for (final file in cache.listSync()) (file as File).readAsStringSync()];
 
   /// The app's screen, new, with the engine there is: Home, behind the lock.
+  var bringsBack = 0;
   Future<void> open(WidgetTester tester, {bool locked = false}) async {
     await tester.pumpWidget(const SizedBox());
     await appIs(AppLifecycleState.resumed);
@@ -76,6 +77,7 @@ void main() {
           lock: lock,
           folder: '/app',
           cache: cache.path,
+          bringBack: () => bringsBack++,
           home: (backup) => Scaffold(body: TabBody('Backups', children: [backup])),
         ),
       ),
@@ -85,6 +87,7 @@ void main() {
       ..answer = Asked.yes
       ..asked = 0;
   }
+
 
   bool has(String text) => find.text(text).evaluate().isNotEmpty;
   bool isOn(WidgetTester tester, String button) => tester

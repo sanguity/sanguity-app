@@ -10,12 +10,12 @@ import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/lucide.dart';
 import 'package:sanguity_app/phone/phone.dart';
 import 'package:sanguity_app/screens/adding/add_page.dart' show Foot;
-import 'package:sanguity_app/screens/labs/labs_screen.dart';
 import 'package:sanguity_app/screens/adding/review.dart' show whereAllergiesAre;
 import 'package:sanguity_app/screens/page.dart' show Group, Note;
 
 import 'adding_app.dart';
 import 'fake_adding.dart';
+import 'fake_records.dart' as timeline;
 import 'small_phone.dart';
 
 const minute = Duration(minutes: 1);
@@ -84,7 +84,17 @@ void main() {
 
     final lists = world.log.where((step) => step.contains('/phone/medications')).length;
     adding.says['GET jobs/1/review'] = 'mychart.review.saved';
-    world.asks = true;
+    world
+      ..asks = true
+      ..records = timeline.clinic();
+    timeline.recorded['added.1'] = {
+      'status': 200,
+      'answer': {
+        ...timeline.answered('clinic.found.iron'),
+        'added': {'title': 'MyChart export', 'day': '2026-12-20', 'said': '20 records'},
+      },
+    };
+    world.records!.shows['timeline?added=1'] = 'added.1';
     await tester.nextLook();
     await tester.pumpAndSettle();
     expect([find.text('20 records added').evaluate().length, find.text('MyChart.zip').evaluate().length], [1, 1]);
@@ -93,7 +103,9 @@ void main() {
     await tester.pushes("See what's new");
     await tester.pumpAndSettle();
     expect(find.text('20 records added'), findsNothing);
-    expect(find.byType(LabsScreen).hitTestable(), findsOneWidget);
+    // Only what this one brought, and the way back
+    expect([find.text("What's new").evaluate().length, find.text('Added Dec 20, 2026').evaluate().length], [1, 1]);
+    await tester.back();
     expect(find.textContaining('MyChart.zip'), findsNothing); // it's done with
   });
 
@@ -145,10 +157,12 @@ void main() {
     expect(find.textContaining("In Ben's records now."), findsOneWidget);
   });
 
-  testWidgets('without a new lab result there is no way to Labs, and Done closes the page', (tester) async {
+  testWidgets('from an engine that gives it no number there is no way to what is new, and Done closes the page', (
+    tester,
+  ) async {
     await openAdding(tester);
     await tester.toReview(but('one.review', {'groups': <Object>[]}));
-    adding.says['POST jobs/1/add'] = 'one.review.saved';
+    adding.says['POST jobs/1/add'] = but('one.review.saved', {'import': null});
     await tester.pushes('Add 1 record');
     await tester.pumpAndSettle();
     expect(find.text("See what's new"), findsNothing);
@@ -577,7 +591,145 @@ void main() {
     expect(find.text('Reading other.csv'), findsOneWidget);
   });
 
+  group('a backup', () {
+    const said = 'This is a Sanguity backup. Bringing it back replaces everything on this phone.';
+    const no = (409, {'detail': said, 'backup': true});
+
+    for (final (how, brings) in <(String, Future<void> Function(WidgetTester))>[
+      ('picked', (tester) => tester.pickFile(['Sanguity.sanguity'])),
+      (
+        'from another app',
+        (tester) async {
+          await tester.sends(['Sanguity.sanguity']);
+          await tester.pushes('Add');
+        },
+      ),
+    ]) {
+      testWidgets('$how: what it is, and the way to the page that says all is replaced', (tester) async {
+        await openAdding(tester, says: FakeAdding({'POST phone/add': no}));
+        final before = asker.asked;
+        await brings(tester);
+        await tester.pumpAndSettle();
+        expect([find.text(said).evaluate().length, find.text('Choose another file').evaluate()], [1, isEmpty]);
+        await tester.pushes('Bring back a backup');
+        await tester.pumpAndSettle();
+        expect(find.textContaining("is replaced by what's in the backup."), findsOneWidget);
+        expect([asker.asked, world.pickedTo, world.replaces], [before, null, isEmpty]);
+        await tester.back();
+        expect(find.textContaining('.sanguity'), findsNothing); // it's done with
+      });
+    }
+
+    everyoneCanUse(
+      'a backup that was picked',
+      last: 'Close',
+      show: (tester) async {
+        await openAdding(tester, says: FakeAdding({'POST phone/add': no}));
+        await tester.pickFile(['Sanguity.sanguity']);
+      },
+    );
+  });
+
+  group('several files', () {
+    testWidgets('are named while they are read; from then on it is called what was read', (tester) async {
+      await openAdding(tester);
+      await tester.pickFile(['notes.docx', 'MyChart.zip']);
+      expect(find.text('Reading notes.docx and 1 more'), findsOneWidget);
+      const unread = "“notes.docx” isn't a kind of file Sanguity can read, so nothing of it is added.";
+      const notes = [
+        {'open': true, 'read': false, 'said': unread},
+        {'open': true, 'read': false, 'said': 'Another one.'},
+      ];
+      adding.says['GET jobs/1/review'] = but('mychart.review', {'notes': notes});
+      await tester.nextLook();
+      expect(find.textContaining('notes.docx and'), findsNothing);
+      expect(find.text('MyChart export, Feb 14, 2026 to Mar 12, 2026'), findsOneWidget);
+      double top(String it) => tester.getTopLeft(find.text(it)).dy;
+      expect([top(unread) < top('Another one.'), top('Another one.') < top('Lab results')], [true, true]);
+      await tester.back();
+      expect(find.text('Ready to check: MyChart export'), findsOneWidget);
+      await tester.pushes('Ready to check: MyChart export');
+      await tester.later();
+      adding.says['POST jobs/1/add'] = but('mychart.review.saved', {'notes': notes});
+      await tester.pushes('Add 20 records');
+      await tester.pumpAndSettle();
+      expect([find.text(unread).evaluate().length, find.textContaining('notes.docx and').evaluate()], [1, isEmpty]);
+      expect(top(unread), lessThan(tester.getTopLeft(find.textContaining("In Ben's records now.")).dy));
+    });
+  });
+
+  testWidgets("a file that wasn't read, in the reader's words: over all else, once, and still once it's saved", (
+    tester,
+  ) async {
+    const unread = 'Not read in this import: “old.xls”. It is damaged.';
+    const notes = [
+      {'open': true, 'read': true, 'said': unread},
+      {'open': true, 'read': false, 'said': 'One of ours.'},
+    ];
+    await openAdding(tester);
+    await tester.toReview(but('mychart.review', {'notes': notes}));
+    double top(String it) => tester.getTopLeft(find.text(it)).dy;
+    expect(find.text(unread), findsOneWidget);
+    expect([top(unread) < top('One of ours.'), top('One of ours.') < top('Lab results')], [true, true]);
+    adding.says['POST jobs/1/add'] = but('mychart.review.saved', {'notes': notes});
+    await tester.pushes('Add 20 records');
+    await tester.pumpAndSettle();
+    expect([find.text(unread).evaluate().length, top(unread) < top('One of ours.')], [1, true]);
+  });
+
   group('the review', () {
+    testWidgets("one line has what's in it, before the first question", (tester) async {
+      await openAdding(tester);
+      await tester.toReview(
+        but('born.review', {
+          'groups': [
+            for (final (name, n) in [('Lab results', 4102), ('Visits', 311), ('Allergies', 1), ('Something new', 2)])
+              {'name': name, 'n': n, 'rows': <Object>[], 'more': n},
+          ],
+        }),
+      );
+      final line = find.text('4,102 lab results, 311 visits, 1 allergy, and more');
+      expect(line, findsOneWidget);
+      expect(tester.getTopLeft(line).dy, lessThan(tester.getTopLeft(find.text('Answer this first').first).dy));
+    });
+
+    testWidgets('what needs no look is folded, and what does is not', (tester) async {
+      await openAdding(tester);
+      await tester.toReview(
+        but('mychart.review', {
+          'notes': [
+            {'open': true, 'read': false, 'said': 'Look at this.'},
+            {'open': false, 'read': false, 'said': 'One.'},
+            {'open': false, 'read': true, 'said': 'Two.'},
+          ],
+        }),
+      );
+      expect(
+        [
+          for (final it in ['Look at this.', 'One.', 'Two.']) find.text(it).evaluate().length,
+        ],
+        [1, 0, 0],
+      );
+      await tester.pushes('2 notes about this file');
+      expect(
+        [
+          for (final it in ['One.', 'Two.']) find.text(it).evaluate().length,
+        ],
+        [1, 1],
+      );
+    });
+
+    testWidgets('what this version has no screen for is said after the groups, and before the notes', (tester) async {
+      const later = "Also in the file, and kept, but this version can't show it: 2 weights, 3 ECGs.";
+      await openAdding(tester);
+      await tester.toReview(but('mychart.review', {'later': later}));
+      double top(String it) => tester.getTopLeft(find.text(it)).dy;
+      expect(
+        [top('Messages') < top(later), top(later) < top("1 letter has no date, so it can't be added.")],
+        [true, true],
+      );
+    });
+
     testWidgets("how much can't be added is said at the top, over the records", (tester) async {
       const left = "3 things can't be added. See below.";
       await openAdding(tester);
@@ -603,7 +755,7 @@ void main() {
       await tester.pushes('Vital signs');
       await tester.pushes('Lab results');
       expect([find.text('160.1 lb').evaluate().length, find.text('Cellularity').evaluate()], [1, isEmpty]);
-      expect(find.text('Noticed while reading these files'), findsOneWidget);
+      expect(find.text('Noticed while reading these files'), findsNWidgets(2)); // the first one stands over all
       expect(find.text("1 letter has no date, so it can't be added."), findsOneWidget);
     });
 

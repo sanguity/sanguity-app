@@ -16,11 +16,11 @@ import 'package:sanguity_app/screens/overview_screen.dart';
 import 'package:sanguity_app/screens/page.dart' show Note;
 import 'package:sanguity_app/screens/reminders.dart' show blockedSaid, notAskedSaid;
 
-import 'fake_adding.dart' show FakeAdding;
 import 'fake_asker.dart';
 import 'fake_channel.dart';
 import 'fake_meds.dart';
 import 'fake_records.dart' show clinic, idOf;
+import 'fake_records.dart' as records show FakeRecords, answered, recorded;
 import 'fake_reminder_phone.dart';
 import 'meds_app.dart' show isTicked;
 import 'overview_app.dart';
@@ -1047,31 +1047,44 @@ void main() {
     testWidgets('its card leads to what was added where there is such a page, and is seen by the tap', (tester) async {
       final has = bookOf('ada');
       await openOverview(tester, has);
-      var opened = 0;
-      await alongside(tester, openAdded: () => opened++);
+      int? opened;
+      await alongside(tester, openAdded: (import) => opened = import);
       expect(has.seen, isEmpty);
       await tester.tapOn(find.text('1 lab result'));
       expect(
         [opened, has.seen],
         [
-          1,
+          4,
           ['1: 4'],
         ],
       );
     });
 
-    testWidgets('in the app its card opens What you added', (tester) async {
+    testWidgets('in the app its card opens what that import brought, and Back leads here again', (tester) async {
       final has = bookOf('ada');
-      await openOverview(tester, has, as: () => world.imports = FakeAdding({'GET imports': 'mychart.imports'}));
+      records.recorded['added.4'] = {
+        'status': 200,
+        'answer': {
+          ...records.answered('clinic.found.iron'),
+          'added': {'title': 'MyChart.zip', 'day': '2026-12-20', 'said': '1 lab result'},
+        },
+      };
+      await openOverview(
+        tester,
+        has,
+        as: () => world.records = records.FakeRecords({'timeline?added=4': 'added.4'}),
+      );
       await tester.tapOn(find.text('1 lab result'));
       expect(
-        [there('What you added'), there('MyChart.zip'), has.seen],
+        [there("What's new"), there('MyChart.zip'), has.seen],
         [
           true,
           true,
           ['1: 4'],
         ],
       );
+      await tester.back();
+      expect(there('1 lab result'), isTrue);
     });
   });
 

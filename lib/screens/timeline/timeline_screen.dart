@@ -8,14 +8,13 @@ import '../../lock/lock.dart';
 import '../../look.dart';
 import '../../lucide.dart';
 import '../../records.dart';
-import '../dated_row.dart';
 import '../adding/add_sheet.dart' show AddRecords;
 import '../frame.dart';
 import '../page.dart';
 import '../records_around.dart';
 import '../search_field.dart';
-import 'card.dart';
 import 'shown_list.dart';
+import 'timeline_list.dart';
 
 /// At the top of every tab: opens the Timeline with a field to search in.
 class SearchButton extends StatelessWidget {
@@ -143,9 +142,9 @@ class _TimelineScreenState extends State<TimelineScreen> {
     builder: (context, _) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Chips(_all, (kind) => unawaited(_all.look(kind: kind))),
+        KindChips(_all, (kind) => unawaited(_all.look(kind: kind))),
         Expanded(
-          child: _List(
+          child: TimelineList(
             _all,
             open: _open,
             none: _all.kind == null
@@ -186,12 +185,13 @@ class _TimelineScreenState extends State<TimelineScreen> {
                     ),
                   ],
                 )
-              : _List(
+              : TimelineList(
                   _found,
                   open: _open,
+                  openTest: (test) => _around.openLab(context, labKey: test.key, name: test.name),
                   none: [
                     Semantics(liveRegion: true, child: const Heading('Nothing found')),
-                    const Text('No record or document has this, as you typed it.'),
+                    if (_found.now?.none case final said?) Text(said), // the engine knows where it looked
                     _back(),
                   ],
                 ),
@@ -201,180 +201,4 @@ class _TimelineScreenState extends State<TimelineScreen> {
   );
 
   Widget _back() => OutlinedButton(onPressed: _everything, child: const Text('Show all'));
-}
-
-/// Everything, or one of the kinds the person has.
-class _Chips extends StatelessWidget {
-  const _Chips(this.list, this.choose);
-  final ShownList list;
-  final void Function(Kind? kind) choose;
-
-  @override
-  Widget build(BuildContext context) {
-    final kinds = list.kinds;
-    if (kinds.isEmpty) return const SizedBox.shrink();
-    final look = Look.of(context), style = Theme.of(context).textTheme.labelLarge!;
-    return SingleChildScrollView(
-      key: const PageStorageKey('kinds'),
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: Look.edge, vertical: 4),
-      child: Row(
-        spacing: 8,
-        children: [
-          for (final (kind, label) in [(null, 'All'), for (final it in kinds) (it.kind, it.label)])
-            ChoiceChip(
-              label: Text(label),
-              selected: kind == list.kind,
-              onSelected: (_) {
-                if (kind != list.kind) choose(kind);
-              },
-              showCheckmark: false,
-              shape: const StadiumBorder(),
-              side: BorderSide(color: kind == list.kind ? look.fill : look.ring),
-              backgroundColor: look.surface,
-              selectedColor: look.fill,
-              labelStyle: style.copyWith(color: kind == list.kind ? look.onFill : look.ink),
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _List extends StatefulWidget {
-  const _List(this.list, {required this.open, required this.none, this.saysLater = false});
-  final ShownList list;
-  final void Function(RecordRow row) open;
-
-  /// In the place of a list with nothing in it.
-  final List<Widget> none;
-
-  /// Whether it's said that there are records this version has no screen for.
-  final bool saysLater;
-
-  @override
-  State<_List> createState() => _ListState();
-}
-
-class _ListState extends State<_List> {
-  final _scroll = ScrollController(keepScrollOffset: false); // another list starts at its top
-
-  @override
-  void initState() {
-    super.initState();
-    _scroll.addListener(_look);
-    widget.list.addListener(_lookSoon);
-    _lookSoon();
-  }
-
-  @override
-  void dispose() {
-    widget.list.removeListener(_lookSoon);
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  void _lookSoon() => WidgetsBinding.instance.addPostFrameCallback((_) => _look());
-
-  /// The next page is asked for before its place is on the screen.
-  void _look() {
-    if (mounted && _scroll.hasClients && _scroll.position.extentAfter < 800) unawaited(widget.list.more());
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final list = widget.list;
-    final later = widget.saysLater && (list.now?.hasLater ?? false)
-        ? const Text("Some records are saved, but not shown in this version. They're in every backup.")
-        : null;
-    return switch ((list.now, list.broken)) {
-      (final now?, _) when now.months.isEmpty => PageBody(
-        children: later == null ? widget.none : [const Heading('Nothing to show here yet'), later],
-      ),
-      (final now?, _) => LongPage(
-        controller: _scroll,
-        parts: [
-          for (final month in now.months) _MonthGroup(month, now.labelOf, widget.open),
-          SliverToBoxAdapter(
-            child: switch (list.moreBroken) {
-              final broken? => Broken(broken, tryAgain: () => unawaited(list.more(again: true))),
-              _ when list.asksMore => const Waiting(), // only then: it moves, also where nobody sees it
-              _ => now.next == null ? later : null,
-            },
-          ),
-        ],
-      ),
-      (_, final broken?) => PageBody(children: [Broken(broken, tryAgain: () => unawaited(list.anew()))]),
-      _ => const PageBody(children: [Waiting()]),
-    };
-  }
-}
-
-class _MonthGroup extends StatelessWidget {
-  const _MonthGroup(this.month, this.labelOf, this.open);
-  final Month month;
-  final String Function(Kind kind) labelOf;
-  final void Function(RecordRow row) open;
-
-  @override
-  Widget build(BuildContext context) => LongGroup(
-    padding: const EdgeInsets.only(top: Look.edge, bottom: 4),
-    count: month.rows.length + 1,
-    row: (context, index) {
-      if (index == 0) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(Look.edge, 0, Look.edge, 4),
-          child: Heading(month.first.month(context), small: true),
-        );
-      }
-      final row = _Row(month.rows[index - 1], labelOf, open);
-      if (index == 1) return row;
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Divider(indent: Look.edge, endIndent: Look.edge),
-          row,
-        ],
-      );
-    },
-  );
-}
-
-/// Its icon and its colour, light or dark.
-(Lucide, Color) iconOf(Kind kind, Look look) => switch (kind) {
-  Kind.stay => (Lucide.bed, look.visit),
-  Kind.visit => (Lucide.stethoscope, look.visit),
-  Kind.contact => (Lucide.clipboard, look.document),
-  Kind.lab => (Lucide.testTubeDiagonal, look.lab),
-  Kind.imaging => (Lucide.scanLine, look.imaging),
-  Kind.procedure => (Lucide.bandage, look.document),
-  Kind.immunization => (Lucide.syringe, look.document),
-  Kind.study => (Lucide.microscope, look.document),
-  Kind.message => (Lucide.messageSquare, look.message),
-  Kind.letter => (Lucide.fileText, look.document),
-  Kind.med => (Lucide.pill, look.document),
-};
-
-class _Row extends StatelessWidget {
-  const _Row(this.row, this.labelOf, this.open);
-  final RecordRow row;
-  final String Function(Kind kind) labelOf;
-  final void Function(RecordRow row) open;
-
-  @override
-  Widget build(BuildContext context) {
-    final (icon, colour) = iconOf(row.kind, Look.of(context));
-    return DatedRow(
-      icon: icon,
-      colour: colour,
-      kind: labelOf(row.kind),
-      title: row.title,
-      under: row.under,
-      flagged: row.flagged,
-      day: row.day,
-      hasYear: false,
-      open: () => open(row),
-    );
-  }
 }

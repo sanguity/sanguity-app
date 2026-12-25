@@ -105,6 +105,49 @@ void main() {
     expect(find.text(' '), findsNothing);
   });
 
+  for (final (what, its, said) in [
+    (
+      'a scan',
+      {'origin': 'manual', 'format': 'documents', 'name': 'Letter from the clinic', 'file': null, 'job': null},
+      "“Letter from the clinic” goes from Ben's records for good. Sanguity has the only copy.",
+    ),
+    (
+      'a document kept from a file',
+      {'origin': 'manual', 'format': 'documents', 'file': 'letter.pdf', 'job': null},
+      "“letter.pdf” goes from Ben's records. Sanguity's copy goes. You can add the file again if you still have it.",
+    ),
+    (
+      'typed in',
+      {'origin': 'manual', 'format': 'manual', 'label': 'Typed in', 'file': null, 'job': null},
+      "What this brought goes from Ben's records. You can type it in again.",
+    ),
+    ('a file', <String, Object?>{}, "What this brought goes from Ben's records. You can add the file again."),
+    (
+      'something this version has no name for',
+      {'origin': 'sync', 'file': null, 'job': null},
+      "What this brought goes from Ben's records.",
+    ),
+  ]) {
+    testWidgets('$what: the question says what goes, and what other copy there is', (tester) async {
+      final says = has('mychart.imports'), all = answered('mychart.imports');
+      says.says['GET imports'] = (
+        200,
+        {
+          ...all,
+          'imports': [
+            for (final one in all['imports'] as List) {...(one as Map).cast<String, Object?>(), ...its},
+          ],
+        },
+      );
+      await openAdding(tester, says: says);
+      await openList(tester);
+      await tester.tap(find.textContaining('Added ', findRichText: true).last);
+      await tester.pumpAndSettle();
+      await tester.pushes('Undo');
+      expect(find.text(said), findsOneWidget);
+    });
+  }
+
   testWidgets("what stays is said before it's undone, and after", (tester) async {
     await openAdding(tester, says: has('stays.imports', review: 'stays.review'));
     await openList(tester, export);

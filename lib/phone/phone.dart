@@ -30,9 +30,9 @@ const tooManySaid = 'Sanguity takes up to 500 files at once. Choose fewer.';
 const browserSaid = "Your phone couldn't open the page in a browser.";
 
 const cameraOffSaid =
-    "Sanguity isn't allowed to use the camera. You can change that in your phone's settings, or add a file instead.";
-const cameraSaid = "The camera didn't start. Try again, or add a file instead.";
-const noCameraSaid = 'Sanguity found no camera on this phone. You can add a file instead.';
+    "Sanguity isn't allowed to use the camera. You can change that in your phone's settings, or add a photo or a file instead.";
+const cameraSaid = "The camera didn't start. Try again, or add a photo or a file instead.";
+const noCameraSaid = 'Sanguity found no camera on this phone. You can add a photo or a file instead.';
 const noLightSaid = "The light couldn't be turned on.";
 const photoSaid = "That picture didn't come out. Take it again.";
 const noRoomForPhotoSaid =

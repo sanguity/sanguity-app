@@ -22,6 +22,10 @@ typedef ReviewGroup = ({String name, int n, List<ReviewRow> rows, int more});
 typedef ReviewNote = ({bool open, String said, bool read});
 
 /// [own]: the app's words; else a name out of the file or the records, in quotes.
+/// Files that nothing can be read out of, but that can be documents: [n] of them, [pictures] of which can be pages of one,
+/// and what one would be called.
+typedef Keep = ({int n, int pictures, String title});
+
 typedef AskOption = ({String value, String said, bool own});
 
 /// What has to be said about a file, or can be.
@@ -117,6 +121,14 @@ class Review {
       canAdd = it['can_add'] as bool,
       said = it['said'] as String?,
       stays = it['stays'] as String?,
+      keep = switch (it['keep']) {
+        null => null,
+        final Object? one => readAnswer(
+          one,
+          (its) => (n: its['n'] as int, pictures: its['pictures'] as int, title: its['title'] as String),
+        ),
+      },
+      import = it['import'] as int?,
       mark = it['mark'] as String;
   final ReviewState state;
 
@@ -152,9 +164,18 @@ class Review {
       groups.isEmpty &&
       later == null;
 
+  /// That these files can be kept as documents; null: they can't, or needn't.
+  final Keep? keep;
+
+  /// The number of what was added, once it's saved.
+  final int? import;
+
   /// Stands for all that's said and asked here: only what has this one is added.
   final String mark;
 }
+
+/// The documents that files became, and what the engine says of that.
+typedef KeptAs = ({List<({String id, String title})> docs, String? said});
 
 /// One that waits, or went on without the app.
 class Job {
@@ -175,6 +196,9 @@ class Job {
   final int created;
 }
 
+/// How something came into the records, as far as this version knows: what can be done about it once it's undone.
+enum CameFrom { file, keptFile, scan, typed, unknown }
+
 /// Something that was added before.
 class Added {
   Added(Json it)
@@ -182,6 +206,14 @@ class Added {
       at = it['at'] as int,
       label = it['name'] as String? ?? it['label'] as String,
       file = wordsOrNone(it['file']),
+      isNamed = wordsOrNone(it['file']) != null || it['name'] != null,
+      from = switch ((it['origin'], it['format'], it['file'])) {
+        ('manual', 'documents', null) || ('upload', 'documents', null) => CameFrom.scan,
+        (_, 'documents', final String _) => CameFrom.keptFile,
+        (_, _, final String _) => CameFrom.file,
+        ('manual', _, null) => CameFrom.typed,
+        _ => CameFrom.unknown,
+      },
       job = it['job'] as int?,
       canUndo = it['can_undo'] as bool,
       notes = it['notes'] == null ? [?wordsOrNone(it['note'])] : notesIn(it),
@@ -201,6 +233,10 @@ class Added {
   /// The file's own name; null where it was no file, and from an engine that doesn't tell.
   final String? file;
   String get title => file ?? label;
+
+  /// Whether that's a name of its own, and not only what kind of thing it was.
+  final bool isNamed;
+  final CameFrom from;
   final int? job;
   final bool canUndo;
 
@@ -253,6 +289,16 @@ class Imports {
   /// Saves it, or has it read again with the answers, where the engine still says what [mark] stands for. A refusal of status 409 has the review as it is now.
   Future<Review> save(int job, String mark) async =>
       readAnswer(await engine.post('$_at/jobs/$job/add', {'mark': mark}), Review.new);
+
+  /// Its files become documents, or the pictures among them pages of [one]: called [title], where it's one document, and of
+  /// the paper's [day], "YYYY-MM-DD".
+  Future<KeptAs> keep(int job, {required String? title, required String? day, required bool one}) async => readAnswer(
+    await engine.post('$_at/jobs/$job/keep', {'title': title, 'day': day, 'one': one}),
+    (it) => (
+      docs: readAll(it['docs'], (doc) => (id: doc['doc'] as String, title: doc['title'] as String)),
+      said: it['said'] as String?,
+    ),
+  );
 
   Future<void> discard(int job) => engine.post('$_at/jobs/$job/discard', const <String, Object?>{});
 

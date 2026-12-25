@@ -170,13 +170,25 @@ class _AddedPageState extends State<_AddedPage> {
 
   bool get _isHere => mounted && (ModalRoute.of(context)?.isActive ?? false);
 
+  String _what() => _it.isNamed ? '“${_it.title}”' : 'What this brought';
+
+  /// What goes, and whether there's another copy of it somewhere.
+  String _goes(String who) => switch (_it.from) {
+    CameFrom.scan => "${_what()} goes from $who's records for good. Sanguity has the only copy.",
+    CameFrom.keptFile =>
+      "“${_it.title}” goes from $who's records. Sanguity's copy goes. You can add the file again if you still have it.",
+    CameFrom.typed => "${_what()} goes from $who's records. You can type it in again.",
+    CameFrom.file => "What this brought goes from $who's records. You can add the file again.",
+    CameFrom.unknown => "What this brought goes from $who's records.",
+  };
+
   Future<void> _undo() async {
     if (_undoing) return;
     final who = widget.profile;
     final sure = await Question.ask(
       context,
       title: 'Undo this?',
-      about: ["What this brought goes from ${who.name}'s records. You can add the file again.", ..._it.notes],
+      about: [_goes(who.name), ..._it.notes],
       does: 'Undo',
       loses: true,
     );

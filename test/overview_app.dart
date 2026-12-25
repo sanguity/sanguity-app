@@ -64,7 +64,12 @@ Future<void> openOverview(
 }
 
 /// The Overview by itself, as the app would make it with these.
-Future<void> alongside(WidgetTester tester, {bool kept = false, VoidCallback? openAdded, VoidCallback? add}) async {
+Future<void> alongside(
+  WidgetTester tester, {
+  bool kept = false,
+  void Function(int import)? openAdded,
+  VoidCallback? add,
+}) async {
   final it = tester.widget<OverviewScreen>(find.byType(OverviewScreen));
   final place = Place(), changes = Changes(), engine = app.world.engine(), reminders = Reminders(FakeReminderPhone());
   addTearDown(engine.close);
@@ -88,7 +93,7 @@ Future<void> alongside(WidgetTester tester, {bool kept = false, VoidCallback? op
             told: it.told,
             reminders: reminders,
             kept: kept,
-            openAdded: openAdded,
+            openAdded: openAdded == null ? null : (news) => openAdded(news.import),
             add: add,
           ),
         ),
