@@ -65,10 +65,17 @@ moments_room() {
     return
   fi
   want=$((want * 1024))
-  # A few at once, as the phone writes its own things meanwhile
-  for try in 1 2 3 4 5 6; do
+  # More than one file, as the phone writes its own things meanwhile, or lets go of some: it's full once it's found so twice in a row
+  local full=0
+  for try in 1 2 3 4 5 6 7 8 9 10 11 12; do
     now=$(left)
-    if [ "$now" -le $((want + 256)) ]; then break; fi
+    if [ "$now" -le $((want + 256)) ]; then
+      full=$((full + 1))
+      if [ $full = 2 ]; then break; fi
+      sleep 0.2
+      continue
+    fi
+    full=0
     n=$((n + 1))
     adb shell "su 0 fallocate -l $(((now - want) * 1024)) $filler-$try" >/dev/null 2>&1 || true
   done
