@@ -73,7 +73,10 @@ void main() {
       await tester.correct('Hide');
       await tester.later();
       expect(find.textContaining(told('meds.hide')), findsOneWidget);
-      expect(find.semantics.byLabel(RegExp('^Hidden: .*\n${RegExp.escape(told('meds.hide'))}\$')), findsOne);
+      expect(
+        find.semantics.byLabel(RegExp('^Hidden: ${RegExp.escape(told('meds.hide'))}\n“Fictionamide 5 mg”\$')),
+        findsOne,
+      );
       await tester.tapOn(find.text('Undo'));
       expect(find.text(told('meds.undo.hide')), findsOneWidget);
       await tester.later();

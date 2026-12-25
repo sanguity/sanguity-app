@@ -191,6 +191,26 @@ void main() {
     expect(more.sent.length, 1);
   });
 
+  testWidgets("refused, or lost, once the page is left: it's said over the tabs", (tester) async {
+    for (final (answer, word, said) in [
+      ('ben.range.number', 'Not saved', detail('ben.range.number')),
+      (FakeMore.lost, 'Is it saved?', brokeSaid),
+    ]) {
+      final more = await open(tester);
+      final slow = more.holds[put] = Completer();
+      more.next.add(answer);
+      await tester.on(sexSaid);
+      await tester.tap(find.text('Female').last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.back();
+      expect(there(sexSaid), isFalse);
+      slow.complete();
+      await tester.pumpAndSettle();
+      expect([there(word), there(said)], [true, true]);
+    }
+  });
+
   group('own ranges', () {
     Future<void> type(WidgetTester tester, Map<String, String> what) async {
       for (final MapEntry(key: label, value: words) in what.entries) {
@@ -315,6 +335,27 @@ void main() {
         all.first,
         {...all.last as Map, 'high': 2.5},
       ]);
+    });
+
+    testWidgets("refused once its page is left: it's said on the page behind it", (tester) async {
+      final more = await open(tester);
+      final slow = more.holds[put] = Completer();
+      more.next.add('ben.range.number');
+      await tester.on('Add a range');
+      await type(tester, {'Lab': 'Magnesium', 'Unit': 'mg/dL', 'Low': '1.6x', 'High': '2.4'});
+      await tester.ensureVisible(find.text('Save'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Back').last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.reads(find.text('Leave'));
+      await tester.tap(find.text('Leave'));
+      await tester.pumpAndSettle();
+      slow.complete();
+      await tester.pumpAndSettle();
+      expect([there('Not saved'), there(detail('ben.range.number')), there('Add a range')], [true, true, true]);
     });
 
     testWidgets('one is removed, once they say so', (tester) async {

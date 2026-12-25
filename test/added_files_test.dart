@@ -213,6 +213,18 @@ void main() {
     expect(find.text(said), findsNothing);
   });
 
+  testWidgets("left while it's undone, the tabs say what that did to a schedule", (tester) async {
+    await openAdding(tester, says: has('stays.imports', review: 'stays.review'));
+    await openList(tester, export);
+    final late = adding.holds[undoExport] = Completer();
+    adding.says[undoExport] = 'stays.undo';
+    await undo(tester);
+    await tester.back();
+    late.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Undone: $export\n${answered('stays.undo')['note']}'), findsOneWidget);
+  });
+
   testWidgets('the list is of the person whose name is over it', (tester) async {
     await openAdding(tester, names: ['Ben', 'Ada'], says: has('mychart.imports'));
     await openList(tester);

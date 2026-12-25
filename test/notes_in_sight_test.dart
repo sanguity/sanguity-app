@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -64,4 +65,24 @@ void main() {
       expect([records.changes.length, find.text('Hidden').evaluate()], [2, isEmpty]);
     });
   }
+
+  testWidgets('what hiding a medication did to its schedule is whole in sight, with large letters too', (tester) async {
+    final its = idOf('meds.list', 'Fictionamide 5 mg');
+    final records = FakeRecords({'timeline': 'meds.list', 'records/$its': 'meds.record'})
+      ..then('meds.hide', {'timeline': 'meds.list.hidden'});
+    smallPhone(tester, text: 2);
+    await openTimeline(tester, records);
+    await tester.open('Fictionamide 5 mg');
+    await tester.correct('Hide');
+    await tester.later();
+    final said = ((answered('meds.hide')['notes'] as List).single as Map)['said'] as String;
+    final text = tester.renderObject<RenderParagraph>(
+      find.descendant(of: find.textContaining(said), matching: find.byType(RichText)),
+    );
+    final of = text.getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: said.length));
+    final room = tester.getRect(
+      find.ancestor(of: find.textContaining(said), matching: find.byType(SingleChildScrollView)).first,
+    );
+    expect(text.localToGlobal(Offset(0, of.last.bottom)).dy, lessThanOrEqualTo(room.bottom));
+  });
 }

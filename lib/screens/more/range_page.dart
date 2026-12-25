@@ -15,7 +15,14 @@ import '../whole.dart';
 /// One of the person's own ranges, or a new one, by the columns the engine says it's made of. The engine judges it, with all
 /// the others beside it, and what was typed stays until it's taken.
 class RangePage extends StatefulWidget {
-  const RangePage({super.key, required this.profile, required this.field, required this.at, required this.set});
+  const RangePage({
+    super.key,
+    required this.profile,
+    required this.field,
+    required this.at,
+    required this.set,
+    required this.notSet,
+  });
   final Profile profile;
   final RangesField field;
 
@@ -24,6 +31,9 @@ class RangePage extends StatefulWidget {
 
   /// Sends the whole list. null: it's taken.
   final Future<Failure?> Function(List<Json> ranges) set;
+
+  /// Says why it wasn't taken once this page is left.
+  final void Function(Failure failure) notSet;
 
   @override
   State<RangePage> createState() => _RangePageState();
@@ -108,9 +118,10 @@ class _RangePageState extends FormOnPage<RangePage> {
 
   Future<void> _send(List<Json> ranges) => save(() async {
     setState(() => _wrong = null);
-    final failure = await widget.set(ranges);
+    final notSet = widget.notSet, failure = await widget.set(ranges);
     if (failure == null) return leave();
-    if (mounted) setState(() => _wrong = failure.said);
+    if (!isHere(this)) return notSet(failure);
+    setState(() => _wrong = failure.said);
   });
 
   Future<void> _remove() async {

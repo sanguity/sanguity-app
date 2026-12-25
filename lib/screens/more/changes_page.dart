@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../changes.dart';
+import '../../corrections.dart';
 import '../../doses.dart' show Held;
 import '../../lock/lock.dart';
 import '../../look.dart';
@@ -10,6 +11,7 @@ import '../../more.dart';
 import '../../opening.dart' show Profile;
 import '../frame.dart';
 import '../labs/parts.dart';
+import '../meds/form.dart' show isHere;
 import '../page.dart';
 import '../question.dart';
 import '../timeline/card.dart';
@@ -17,9 +19,19 @@ import '../whole.dart';
 
 /// What the person changed in the records, newest first, each with its Undo.
 class ChangesPage extends StatefulWidget {
-  const ChangesPage({super.key, required this.profile, required this.more, required this.lock, required this.changes});
+  const ChangesPage({
+    super.key,
+    required this.profile,
+    required this.more,
+    required this.corrections,
+    required this.lock,
+    required this.changes,
+  });
   final Profile profile;
   final More more;
+
+  /// Says what came of an undo once this page is left.
+  final Corrections corrections;
   final Lock lock;
   final Changes changes;
 
@@ -29,6 +41,7 @@ class ChangesPage extends StatefulWidget {
 
 class _ChangesPageState extends State<ChangesPage> {
   late final _list = ShownChanges(widget.lock, widget.more);
+  final _scroll = ScrollController();
   final _held = Held(); // for a moment after the rows moved, no tap is for the one under it
   String? _undoing; // the row
   ({String id, Failure broken})? _wrong;
@@ -46,6 +59,7 @@ class _ChangesPageState extends State<ChangesPage> {
   void dispose() {
     widget.changes.removeListener(_again);
     _held.dispose();
+    _scroll.dispose();
     _list.dispose();
     super.dispose();
   }
@@ -78,7 +92,7 @@ class _ChangesPageState extends State<ChangesPage> {
       _wrong = null;
       _notes = const [];
     });
-    final changes = widget.changes;
+    final ChangesPage(:changes, :corrections) = widget;
     Failure? broken;
     var notes = const <String>[];
     try {
@@ -88,12 +102,19 @@ class _ChangesPageState extends State<ChangesPage> {
     }
     // Gone, or nobody knows, or it was already: all that shows records asks again, this list too
     if (broken == null || !broken.refused || broken.isGone) changes.told();
-    if (!mounted) return;
+    if (!isHere(this)) {
+      return broken == null ? corrections.tell(Sent.done(notes: notes)) : corrections.notSet(broken);
+    }
     setState(() {
       _undoing = null;
       _notes = notes;
       _wrong = broken == null ? null : (id: row.id, broken: broken);
     });
+    // The top has what it made of a schedule, and why it wasn't done where its row goes
+    if (_scroll.hasClients && (notes.isNotEmpty || (broken?.isGone ?? false))) {
+      _held.hold(_list); // other rows come under the finger
+      _scroll.jumpTo(0);
+    }
   }
 
   @override
@@ -108,6 +129,7 @@ class _ChangesPageState extends State<ChangesPage> {
         return AsksAsScrolled(
           _list,
           child: LongPage(
+            controller: _scroll,
             parts: [
               _one(const Heading(MoreRow.changes)),
               if (now?.unread case final said?) _one(Note(said)),

@@ -40,9 +40,10 @@ class ListNote {
     : word = 'Hidden',
       undo = sent.undo,
       more = [
+        // First: a schedule that stopped matters more than the title, and there may be room for little
+        ...sent.notes,
         // Without [undo], as that answer got lost, it can only be brought back from the list
         sent.undo == null ? '“$title”. To bring it back, open More, then Changes you made.' : '“$title”',
-        ...sent.notes,
       ].join('\n');
 
   /// What became of a schedule by something that's done, in [Sent.notes].
@@ -173,6 +174,9 @@ class Corrections extends ChangeNotifier {
     if (!sent.done) return _note(ListNote.not(sent));
     if (sent.notes.isNotEmpty) _note(ListNote.done('Saved', sent));
   }
+
+  /// Why something wasn't done whose page is closed already.
+  void notSet(Failure failure) => tell(Sent.not(failure.said, isKnown: failure.notDone));
 
   void close(ListNote note) {
     if (!takes) return;

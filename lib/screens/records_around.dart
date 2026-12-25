@@ -11,6 +11,7 @@ import '../more.dart';
 import '../opening.dart' show Profile;
 import '../phone/phone.dart';
 import '../records.dart';
+import 'adding/adding_around.dart';
 import 'documents/document_page.dart';
 import 'documents/documents_page.dart';
 import 'frame.dart';
@@ -111,22 +112,36 @@ class RecordsAroundState extends State<RecordsAround> implements RecordsHere {
   );
 
   /// All of the person's documents.
-  void openDocuments(BuildContext context) => unawaited(
-    RecordPage.push(
-      context,
-      profile: widget.profile,
-      page: (profile) =>
-          DocumentsPage(profile: profile, documents: documents, lock: widget.lock, changes: widget.changes),
-    ),
-  );
+  void openDocuments(BuildContext context) {
+    final adding = AddingAround.maybeOf(context);
+    unawaited(
+      RecordPage.push(
+        context,
+        profile: widget.profile,
+        page: (profile) => DocumentsPage(
+          profile: profile,
+          documents: documents,
+          lock: widget.lock,
+          changes: widget.changes,
+          add: adding == null ? null : () => unawaited(adding.add(fromPage: true)),
+        ),
+      ),
+    );
+  }
 
   /// Who the person is, and how their records are shown.
   void openProfile(BuildContext context) => unawaited(
     RecordPage.push(
       context,
       profile: widget.profile,
-      page: (profile) =>
-          ProfileFormPage(profile: profile, more: more, lock: widget.lock, changes: widget.changes, ways: widget.ways!),
+      page: (profile) => ProfileFormPage(
+        profile: profile,
+        more: more,
+        corrections: corrections,
+        lock: widget.lock,
+        changes: widget.changes,
+        ways: widget.ways!,
+      ),
     ),
   );
 
@@ -135,7 +150,13 @@ class RecordsAroundState extends State<RecordsAround> implements RecordsHere {
     RecordPage.push(
       context,
       profile: widget.profile,
-      page: (profile) => ChangesPage(profile: profile, more: more, lock: widget.lock, changes: widget.changes),
+      page: (profile) => ChangesPage(
+        profile: profile,
+        more: more,
+        corrections: corrections,
+        lock: widget.lock,
+        changes: widget.changes,
+      ),
     ),
   );
 

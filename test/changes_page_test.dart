@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
+import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
 import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/screens/page.dart' show Note;
 
@@ -90,6 +91,63 @@ void main() {
     await tester.waits();
     await says(tester, same);
     expect(there(said), isFalse);
+  });
+
+  group('what an undo came to', () {
+    const said = 'The schedule of “Fictionamide 5 mg” has stopped.';
+    const done = (
+      200,
+      {
+        'ok': true,
+        'n': 1,
+        'notes': [
+          {'open': true, 'said': said, 'read': false},
+        ],
+      },
+    );
+
+    /// The undo of the renamed one, whose page is left before the answer comes.
+    Future<void> leaves(WidgetTester tester, Object answer) async {
+      final more = await open(tester);
+      final what = 'DELETE edits/${renamed['undo']['id']}', slow = more.holds[what] = Completer();
+      more.next.add(answer);
+      final semantics = tester.ensureSemantics();
+      await tester.tapOn(undoOf(renamed));
+      semantics.dispose();
+      await tester.waits();
+      await tester.tap(find.text('Undo').last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.byTooltip('Back').last);
+      await tester.pumpAndSettle();
+      expect(there('Changed'), isFalse);
+      slow.complete();
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('is said over the tabs where the page was left', (tester) async {
+      await leaves(tester, done);
+      expect(find.text(said).hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('also that it was refused, or that nobody knows', (tester) async {
+      await leaves(tester, (409, {'detail': 'It was changed since.'}));
+      expect([there('Not saved'), there('It was changed since.')], [true, true]);
+      await leaves(tester, FakeMore.lost);
+      expect([there('Is it saved?'), there(brokeSaid)], [true, true]);
+    });
+
+    testWidgets('is in sight from far down the list', (tester) async {
+      smallPhone(tester);
+      final more = await open(tester, book: 'many');
+      final row = (answeredMore('many.changes')['rows'] as List).cast<Map>()[25];
+      await tester.scrollUntilVisible(find.text(row['said'] as String), 300, scrollable: find.byType(Scrollable).last);
+      await tester.pumpAndSettle();
+      expect(find.text(MoreRow.changes).hitTestable(), findsNothing);
+      more.next.add(done);
+      await says(tester, row);
+      expect(find.widgetWithText(Note, said).hitTestable(), findsOneWidget);
+    });
   });
 
   testWidgets("another's or an older version's kind of undo: the row, and no button", (tester) async {

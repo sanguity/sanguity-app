@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart' hide LockState;
 
 import '../../changes.dart';
+import '../../corrections.dart';
 import '../../icon.dart';
 import '../../lock/lock.dart';
 import '../../look.dart';
@@ -13,6 +14,7 @@ import '../../when.dart';
 import '../adding/add_sheet.dart' show SheetBody;
 import '../choose.dart';
 import '../frame.dart';
+import '../meds/form.dart' show isHere;
 import '../page.dart';
 import '../whole.dart';
 import 'range_page.dart';
@@ -46,12 +48,16 @@ class ProfileFormPage extends StatefulWidget {
     super.key,
     required this.profile,
     required this.more,
+    required this.corrections,
     required this.lock,
     required this.changes,
     required this.ways,
   });
   final Profile profile;
   final More more;
+
+  /// Says why a field wasn't set once its page is left.
+  final Corrections corrections;
   final Lock lock;
   final Changes changes;
   final ProfileWays ways;
@@ -92,9 +98,13 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
   Future<bool> _set(ProfileField field, Object? value) async {
     if (!_sending.add(field.key)) return false;
     setState(() => _wrong.remove(field.key));
+    final corrections = widget.corrections;
     final failure = await _form.set(field.key, value);
     _sending.remove(field.key);
-    if (!mounted) return failure == null;
+    if (!isHere(this)) {
+      if (failure != null) corrections.notSet(failure);
+      return failure == null;
+    }
     setState(() {
       if (failure != null) _wrong[field.key] = failure.said;
     });
@@ -145,8 +155,13 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
     RecordPage.push(
       context,
       profile: widget.profile,
-      page: (profile) =>
-          RangePage(profile: profile, field: field, at: at, set: (ranges) => _form.set(field.key, ranges)),
+      page: (profile) => RangePage(
+        profile: profile,
+        field: field,
+        at: at,
+        set: (ranges) => _form.set(field.key, ranges),
+        notSet: widget.corrections.notSet,
+      ),
     ),
   );
 
