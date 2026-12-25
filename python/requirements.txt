@@ -1,26 +1,77 @@
-annotated-doc==0.0.6
-annotated-types==0.8.0
-anyio==4.16.0
-argon2-cffi==25.1.0
-argon2-cffi-bindings==26.2.0
-cbor2==5.9.0
-cffi==2.1.1
-click==8.5.1
-cryptography==48.0.0
-fastapi==0.168.3
-h11==0.16.0
-idna==3.20
-opentelemetry-api==1.45.2
-pyasn1==0.6.5
-pyasn1-modules==0.4.2
-pycparser==3.12
-pydantic==2.14.3
-pydantic-core==2.50.4
-pyopenssl==26.2.0
-pypdf==7.4.1
-starlette==1.10.0
-typing-extensions==4.16.0
-typing-inspection==0.4.5
-tzdata==2026.6
-uvicorn==0.58.0
-webauthn==2.8.0
+# The Python packages in the app, each with the SHA-256 of the files it may come from: pip takes no other, and then none without.
+# From PyPI, by the sums it gives for each file. The ones with compiled code for a phone are from Flet's own index, by the sums
+# it gave on 25 December 2026: the first six, for Android (arm64-v8a, x86_64, armeabi-v7a), the iPhone and its simulator (arm64,
+# x86_64). After them, from PyPI, the same for the computers the tests run on, Macs and Linux: uv, which gets them there, doesn't
+# look at the sums yet. docs/releasing.md says how to change one
+annotated-doc==0.0.6 --hash=sha256:361ca0950cc7082f53fa69e9328409f40a62c61e57e0a47e1825a08078a58a53
+annotated-types==0.8.0 --hash=sha256:f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0
+anyio==4.16.0 --hash=sha256:c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026
+argon2-cffi==25.1.0 --hash=sha256:fdc8b074db390fccb6eb4a3604ae7231f219aa669a2652e0f20e16ba513d5741
+argon2-cffi-bindings==26.2.0 \
+    --hash=sha256:3f2fca54f509968d886a1fba654e663ebeeb1ca1883dcd700ea4e60983b5d774 \
+    --hash=sha256:4ba7662834950ef386b5c504450cad89a3cc103b22e0981cd3affa27d5c2f281 \
+    --hash=sha256:7dfca1016a4ba16c3575eb4d4a786f8ab72c1937ebac63866c830f5a0931c2ca \
+    --hash=sha256:50183619a48fba15a1a96a3363cced764aed9415b3dd513259e6658a73ba84f6 \
+    --hash=sha256:b388ece9d401c6e4a052ba0cc1d79b916a1e0ffa9a118e49b9d8fa2d4f93afdb \
+    --hash=sha256:a9b6c6a3ab60570b66e939f85277d87b66b0b74be3bdbc65a1c5b78a2f679b45 \
+    --hash=sha256:5ec171ae5e52691b5f111d815cb656a8142bedc1408c3db904d1a11df44604ca \
+    --hash=sha256:92d65a0831e78294e19d7297d101eaa871033825ad2aa7cb87af2f706062acd7 \
+    --hash=sha256:2d475baecbcb506e40ab1cb05a84c9cc913a8950061a4045fd0ec0eb54aa7fa2
+cbor2==5.9.0 \
+    --hash=sha256:27695cbd70c90b8de5c4a284642c2836449b14e2c2e07e3ffe0744cb7669a01b \
+    --hash=sha256:23606d31ba1368bd1b6602e3020ee88fe9523ca80e8630faf6b2fc904fd84560 \
+    --hash=sha256:0322296b9d52f55880e300ba8ba09ecf644303b99b51138bbb1c0fb644fa7c3e \
+    --hash=sha256:422817286c1d0ce947fb2f7eca9212b39bddd7231e8b452e2d2cc52f15332dba
+cffi==2.1.1 \
+    --hash=sha256:99818f1c9eb401606b689858fee6d39fd8028628211f6bc7be551bbffa6a3585 \
+    --hash=sha256:275e314ac53a3894b702c3736c6bdb5d32e67bb934a5f0d3965a37f4dd5b4684 \
+    --hash=sha256:50e235f037c0269b27eb4ebbba7ada1c90c4692173dc4e95302fbf550fc6025d \
+    --hash=sha256:d3ad39b687b778e3fff2ac604de56537070deaef3efd0cea0c19b78b4ec24508 \
+    --hash=sha256:9f863dde829b61538fdfae974a3c8333d74c8439e38f7cd790be5e69fe2e0ef2 \
+    --hash=sha256:5df102d2e95d638f56f5986858d6754b5eb2b2b55edb9c5cd2cf217442aa7516 \
+    --hash=sha256:d28630f5854ab07ab1fd4aba756de52326c82e6be15d414b12793f1975048b54 \
+    --hash=sha256:661c298b4821edebead0c91edd2b00374d67ad7c5a1f7a91d4442633b79d6a72 \
+    --hash=sha256:58acb8ab8e295e6c5ea12f888cbb13cf21511ef2a3303a23f4325c29d17fe5c1 \
+    --hash=sha256:b0431303acaea1089ad4b3e9ce4e6518193def1118d4073ca848635ee4ea2e96
+click==8.5.1 --hash=sha256:8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37
+cryptography==48.0.0 \
+    --hash=sha256:60e66654c62c3d3d04cc0958a2a30019688d135f594d6bc5c20753ae3c319187 \
+    --hash=sha256:86e20d94b2983be8166039b28cb0097bc9536a56a6d1cfc62313e4b3cf82f49f \
+    --hash=sha256:6a9f6e802ac19b417df33b6832cbe9e90df2db4c3c731437a4330d7cd88b9cbe \
+    --hash=sha256:d4398b13f799bd53ae5bae711017e0088b33f3c6891a44831d5861e18eeba398 \
+    --hash=sha256:01bb4b64a7bc455a7fcadb12c11e7fe796002d657f7f536e2584a3cdc17d0f70 \
+    --hash=sha256:6e08350d54870818363e56f1d5c8c3519e9518c0fa2781d901e1a5cf4b70f69b \
+    --hash=sha256:0c558d2cdffd8f4bbb30fc7134c74d2ca9a476f830bb053074498fbc86f41ed6 \
+    --hash=sha256:f5333311663ea94f75dd408665686aaf426563556bb5283554a3539177e03b8c \
+    --hash=sha256:7995ef305d7165c3f11ae07f2517e5a4f1d5c18da1376a0a9ed496336b69e5f3 \
+    --hash=sha256:40ba1f85eaa6959837b1d51c9767e230e14612eea4ef110ee8854ada22da1bf5 \
+    --hash=sha256:a0e692c683f4df67815a2d258b324e66f4738bd7a96a218c826dce4f4bd05d8f \
+    --hash=sha256:7e8eac43dfca5c4cccc6dad9a80504436fca53bb9bc3100a2386d730fbe6b602 \
+    --hash=sha256:bd72e68b06bb1e96913f97dd4901119bc17f39d4586a5adf2d3e47bc2b9d58b5
+fastapi==0.168.3 --hash=sha256:8e53f25ff06f116f30b2478938bce798b8456b2c0ae0d3ef91939ae423226fcb
+h11==0.16.0 --hash=sha256:63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86
+idna==3.20 --hash=sha256:ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c
+opentelemetry-api==1.45.2 --hash=sha256:2cbd737377e710ee740d261c94e93fa0f08e6d037c18f17513cc0a2d94479a34
+pyasn1==0.6.5 --hash=sha256:4017b0fce125096b8573b39c989fdb1a4b19cf761e683398184550fea0e66587
+pyasn1-modules==0.4.2 --hash=sha256:29253a9207ce32b64c3ac6600edc75368f98473906e8fd1043bd6b5b1de2c14a
+pycparser==3.12 --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e
+pydantic==2.14.3 --hash=sha256:3f7b347782ab7e4cf4c798496ae3a82787d9f21ec12676a9c564355eeef8daa8
+pydantic-core==2.50.4 \
+    --hash=sha256:e74a64a6be6022814e9ead120d2ccdd0a2a29ea001392bc48e01ac890d4f1735 \
+    --hash=sha256:ac5815fe9b9abe5641930e729b8401c02150e5837fae6c737651250a036c53f5 \
+    --hash=sha256:c5798c492abace42a89e5327fc0ab075fbc25becf97e2554ac1a8b09cfc24b29 \
+    --hash=sha256:5ef4323c8183d8e7d25ff7145e36c5afca5017ca8a7d8a9aff6637ecc09b9f57 \
+    --hash=sha256:5abf46fc8e27d35602cedc8ae34f577e4b91cad1dd567d9c95cff84a5426202a \
+    --hash=sha256:4b1e796092abfbcd395822f975d629539b222086deb107050f77a115207d3eec \
+    --hash=sha256:5c074454dc6d4f6f4ba6561a56bf33a14db7651d882a5a5321ba3ae8868e082d \
+    --hash=sha256:a4bb174bd65f795c39ad6642d9d5bdc43351b306b7d0a654ab0d0abb38be245f \
+    --hash=sha256:70dbc9f83c41f37a4faa62dae5203853847223a891da446f48ef2efcfd5df806 \
+    --hash=sha256:f1d62fb172db35c6478c9323da34ff37d1f3d37d7d44337a9d94ba8c583e5730
+pyopenssl==26.2.0 --hash=sha256:4f9d971bc5298b8bc1fab282803da04bf000c755d4ad9d99b52de2569ca19a70
+pypdf==7.4.1 --hash=sha256:0704ea479dc0c794e559dfc90fa0855abf13b92dc3a8c67ceef09b77b822391a
+starlette==1.10.0 --hash=sha256:478c0ab3b4ced6e82719849c118fa406f0278a3499c1a898cd15cd31bdc38ce4
+typing-extensions==4.16.0 --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8
+typing-inspection==0.4.5 --hash=sha256:bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39
+tzdata==2026.6 --hash=sha256:0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec
+uvicorn==0.58.0 --hash=sha256:438461e63406d4d7688c70cfe5b83ac9bbb3dae0554e653fe4d154c64665603e
+webauthn==2.8.0 --hash=sha256:357f068a9eaa95455d97e6aa4d89c9893f4fec2cff32bba74b0fc73b5cb743b7

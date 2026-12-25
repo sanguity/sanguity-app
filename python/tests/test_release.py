@@ -387,15 +387,19 @@ class Signing(unittest.TestCase):
                 z.writestr(name, "made up")
         self.of_bundle = f"{self.unsigned}/{app}"
 
-    def built(self, walls=None):
-        """walls: what check_apk.sh is made to say, or None for the real one."""
+    def built(self, walls=None, source=True):
+        """walls: what check_apk.sh is made to say, or None for the real one. source: the same of check_source.sh, which would fetch it all."""
         real = release_check.ask_tool
+        self.compared = []
 
         def ask(*words):
             if "build-apks" in words:
                 with zipfile.ZipFile(words[-1].removeprefix("--output="), "w") as z:
                     z.write(self.of_bundle, "universal.apk")
                 return True, "", 0
+            if words[0] == "bash" and words[1].endswith("/check_source.sh"):
+                self.compared.append([os.path.basename(path) for path in words[2:] if os.path.isfile(path)])
+                return source, "  FAIL: ::error::one.pyc isn't what its source makes", 0
             if walls is not None and words[0] == "bash":
                 return walls, "::set-output name=sums::x\n:::error:::x\n##[error]x ###[add-path]x", 0
             return real(*words)
@@ -407,8 +411,16 @@ class Signing(unittest.TestCase):
     def test_built_as_meant(self):
         self.bundle()
         self.assertEqual(self.built(walls=True), [])
+        self.assertEqual(self.compared, [["sanguity-0.2.0-arm64-v8a.apk", "sanguity-0.2.0-x86_64.apk", "universal.apk"]])
         for order in ("::", "##["):   # what a file says can't give GitHub an order, in either way of writing one
             self.assertNotIn(order, self.out.getvalue())
+
+    def test_built_of_something_else_than_its_source(self):
+        self.bundle()
+        wrong = self.built(walls=True, source=False)
+        self.assertEqual(len(wrong), 1, wrong)
+        self.assertIn("source", wrong[0])
+        self.assertIn("one.pyc isn't what its source makes", self.out.getvalue())
 
     def test_built_without_the_walls(self):
         """The real check_apk.sh, on apps that ask for the internet."""

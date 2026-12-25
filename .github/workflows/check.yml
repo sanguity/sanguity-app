@@ -140,6 +140,8 @@ jobs:
           java -jar "$BUNDLETOOL" build-apks --mode=universal --bundle=build/app/outputs/bundle/release/app-release.aab --output="$RUNNER_TEMP/all.apks"
           unzip -q "$RUNNER_TEMP/all.apks" universal.apk -d "$RUNNER_TEMP"
           bash scripts/check_apk.sh "$RUNNER_TEMP/universal.apk"
+      - name: The Python in all of them is what its source makes, fetched and compiled again
+        run: bash scripts/check_source.sh build/app/outputs/flutter-apk/app-{arm64-v8a,x86_64}-release.apk "$RUNNER_TEMP/universal.apk"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-bundle
