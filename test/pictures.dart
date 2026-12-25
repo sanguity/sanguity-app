@@ -314,6 +314,13 @@ void main() {
     'timeline': (tester) => openTimeline(tester, bens()),
     'record-rename-notes': (tester) => renamed(tester),
     'record-undo-notes': (tester) => renamed(tester, undone: true),
+    // Its schedule stopped with it: said first, as there may be room for little
+    'record-hidden-schedule': (tester) async {
+      final its = idOf('meds.list', 'Fictionamide 5 mg');
+      final records = FakeRecords({'timeline': 'meds.list', 'records/$its': 'meds.record'})
+        ..then('meds.hide', {'timeline': 'meds.list.hidden'});
+      await record(tester, records, 'Fictionamide 5 mg', ['...', 'Hide']);
+    },
     'timeline-kinds': (tester) async {
       await openTimeline(tester, clinic());
       await tester.tapOn(find.byType(ChoiceChip).at(3));
@@ -477,6 +484,18 @@ void main() {
     'add-review-allergy': (tester) async {
       await adding(tester, 'export.review');
       await tester.ensureVisible(find.text('Allergies'));
+      await tester.pumpAndSettle();
+    },
+    // Whose an export is, first, and then once it's somebody else's
+    'add-review-whose': (tester) => adding(tester, 'born.review'),
+    'add-review-whose-ask': (tester) async {
+      await adding(tester, 'born.review');
+      await tester.ensureVisible(find.text('Someone else'));
+      await tester.pumpAndSettle();
+    },
+    'add-review-whose-other': (tester) async {
+      await adding(tester, 'born.other');
+      await tester.ensureVisible(find.text('Someone else'));
       await tester.pumpAndSettle();
     },
     'add-review-ahead': (tester) => adding(tester, 'partly.review'),
