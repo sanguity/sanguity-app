@@ -24,7 +24,11 @@ import 'told.dart';
 const removedSaid = 'This medication is removed.';
 
 /// To the form for a medication of the person's own. Ends once that's closed, and tells [saved] of a change.
-typedef ChangeMed = Future<void> Function(Profile profile, OwnMed own, void Function(Med med) saved);
+typedef ChangeMed = Future<void> Function(
+  Profile profile,
+  OwnMed own,
+  void Function(Med med, List<String> notes) saved,
+);
 
 /// The page of one medication. Its name can be changed there.
 class MedScreen extends StatefulWidget {
@@ -224,8 +228,8 @@ class _MedPageBodyState extends State<MedPageBody> {
     if (sure && mounted) await widget.told.undo(widget.meds, row.id!, widget.med);
   }
 
-  Future<void> _changeOwn(OwnMed own) => widget.change(widget.profile, own, (med) {
-    widget.told.add(savedSaid, med, day: null);
+  Future<void> _changeOwn(OwnMed own) => widget.change(widget.profile, own, (med, notes) {
+    widget.told.add([savedSaid, ...notes].join('\n'), med, day: null);
   });
 
   Future<void> _removeOwn(OwnMed shown) async {
@@ -480,11 +484,11 @@ class _About extends StatelessWidget {
         children: [
           Text(page.kindSaid, style: small),
           if (page.doseSaid case final said?) Whole(said),
+          if (page.unsureSaid case final said?) Warned(said),
           if (page.sinceSaid case final said?) Text(said),
           if (page.found case final said?) Whole(said, style: small),
           for (final fact in page.facts)
             if (!_isAbove(fact.said)) _Fact(fact.label, [fact.said]),
-          if (page.unsureSaid case final said?) Warned(said),
           for (final it in page.change) _Fact(it.label, [it.said, 'In the records: ${it.listed}']),
           if (page.again.isNotEmpty) _Fact('Started again', page.again),
           ?own,

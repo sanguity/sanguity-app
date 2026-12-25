@@ -135,7 +135,7 @@ void main() {
 
 class _Answers implements Records {
   @override
-  Future<int> rename(int id, String title) async => 1;
+  Future<Corrected> rename(int id, String title) async => (undo: 1, notes: const <String>[]);
   @override
   dynamic noSuchMethod(Invocation what) => super.noSuchMethod(what);
 }

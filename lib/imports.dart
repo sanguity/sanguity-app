@@ -184,7 +184,7 @@ class Added {
       file = wordsOrNone(it['file']),
       job = it['job'] as int?,
       canUndo = it['can_undo'] as bool,
-      note = it['note'] as String?,
+      notes = it['notes'] == null ? [?wordsOrNone(it['note'])] : notesIn(it),
       undoneAt = switch (it['state']) {
         'active' => null,
         'undone' => it['undone_at'] as int,
@@ -204,8 +204,8 @@ class Added {
   final int? job;
   final bool canUndo;
 
-  /// What stays when it's undone, or did.
-  final String? note;
+  /// What its undo does to what was set for the medications it brought, or did, a sentence each; or why it can't be undone.
+  final List<String> notes;
 
   /// null: it's there.
   final int? undoneAt;

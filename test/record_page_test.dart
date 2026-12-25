@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
 import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/screens/frame.dart';
+import 'package:sanguity_app/screens/page.dart' show Note;
 
 import 'fake_asker.dart';
 import 'fake_records.dart';
@@ -34,6 +35,72 @@ void main() {
     await tester.later();
     return records;
   }
+
+  group('what was set for a medication', () {
+    final its = idOf('meds.list', 'Fictionamide 5 mg');
+    String told(String name) => ((answered(name)['notes'] as List).single as Map)['said'] as String;
+    FakeRecords meds() => FakeRecords({'timeline': 'meds.list', 'records/$its': 'meds.record'});
+
+    testWidgets('and what a correction makes of it is said on the page, until the next one', (tester) async {
+      final records = meds()
+        ..then('meds.rename', {'records/$its': 'meds.renamed', 'timeline': 'meds.list.renamed'})
+        ..then('meds.undo.rename', {'records/$its': 'meds.undone', 'timeline': 'meds.list'})
+        ..then('clinic.date');
+      await openTimeline(tester, records);
+      await tester.open('Fictionamide 5 mg');
+      final reminded = world.remindersAsked;
+      await tester.correct('Rename');
+      await tester.enterText(find.byType(TextField), 'Fictinol 5 mg');
+      await tester.tapOn(save());
+      expect(find.widgetWithText(Note, told('meds.rename')).hitTestable(), findsOneWidget);
+      expect(world.remindersAsked, greaterThan(reminded));
+      await tester.later();
+      await tester.tapOn(undo());
+      expect([there(told('meds.rename')), there(told('meds.undo.rename'))], [false, true]);
+      await tester.back();
+      expect(there(told('meds.undo.rename')), isFalse); // it was read there
+    });
+
+    testWidgets('and what hiding it makes of it is said over the tab, and so for its Undo there', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await openTimeline(
+        tester,
+        meds()
+          ..then('meds.hide', {'timeline': 'meds.list.hidden'})
+          ..then('meds.undo.hide', {'timeline': 'meds.list'}),
+      );
+      await tester.open('Fictionamide 5 mg');
+      await tester.correct('Hide');
+      await tester.later();
+      expect(find.textContaining(told('meds.hide')), findsOneWidget);
+      expect(find.semantics.byLabel(RegExp('^Hidden: .*\n${RegExp.escape(told('meds.hide'))}\$')), findsOne);
+      await tester.tapOn(find.text('Undo'));
+      expect(find.text(told('meds.undo.hide')), findsOneWidget);
+      await tester.later();
+      await tester.tapOn(find.text('OK'));
+      expect(there(told('meds.undo.hide')), isFalse);
+      semantics.dispose();
+    });
+
+    testWidgets('and where the page was left meanwhile, it is said over the tab', (tester) async {
+      final records = meds()..then('meds.rename', {'timeline': 'meds.list.renamed', 'records/$its': 'meds.renamed'});
+      await openTimeline(tester, records);
+      await tester.open('Fictionamide 5 mg');
+      await tester.correct('Rename');
+      await tester.enterText(find.byType(TextField), 'Fictinol 5 mg');
+      final slow = records.holds['POST edits'] = Completer();
+      await tester.tapOn(save(), settles: false);
+      await tester.back();
+      await tester.reads(find.text('Leave'));
+      await tester.tap(find.text('Leave'));
+      await tester.pumpAndSettle();
+      await tester.back();
+      slow.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(RecordPage), findsNothing);
+      expect(find.text(told('meds.rename')), findsOneWidget);
+    });
+  });
 
   group('a record', () {
     testWidgets("its lines as they come, with days and times the phone's way", (tester) async {

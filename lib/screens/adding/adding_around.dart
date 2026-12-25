@@ -379,11 +379,12 @@ class AddingAroundState extends State<AddingAround> {
   }
 
   /// To the form for a change of a medication of the person's own, from its page.
-  Future<void> changeMed(Profile profile, OwnMed own, void Function(Med med) saved) => RecordPage.push(
-    context,
-    profile: profile,
-    page: (profile) => TypeMedScreen(profile: profile, kit: _kit, own: own, saved: saved),
-  ).whenComplete(_kit.note.clear);
+  Future<void> changeMed(Profile profile, OwnMed own, void Function(Med med, List<String> notes) saved) =>
+      RecordPage.push(
+        context,
+        profile: profile,
+        page: (profile) => TypeMedScreen(profile: profile, kit: _kit, own: own, saved: saved),
+      ).whenComplete(_kit.note.clear);
 
   bool _fromPage = false; // what's picked was asked for on a page: its own then opens wherever that one was
 

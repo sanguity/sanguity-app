@@ -172,6 +172,10 @@ class RecordWords {
   final List<Match> possible;
 }
 
+/// What came of a correction, or of taking one back: what takes it back, null where nothing does, and what became of the
+/// schedules and doses set for a medication ([notesIn]).
+typedef Corrected = ({int? undo, List<String> notes});
+
 /// Asks the engine. Each throws what [Engine.get] does; [Failure] reads it.
 class Records {
   Records(this._engine, int profile) : _at = '/api/profiles/$profile';
@@ -190,17 +194,18 @@ class Records {
   Future<RecordWords> one(int id) async => readAnswer(await _engine.get('$_at/phone/records/$id'), RecordWords.new);
 
   /// Each ends with the id that undoes it.
-  Future<int> rename(int id, String title) => _edit({'event': id, 'action': 'rename', 'title': title});
+  Future<Corrected> rename(int id, String title) => _edit({'event': id, 'action': 'rename', 'title': title});
 
   /// [t] is a day, which leaves the time as it is, or a day with a time.
-  Future<int> move(int id, String t) => _edit({'event': id, 'action': 'date', 't': t});
-  Future<int> hide(int id) => _edit({'event': id, 'action': 'hide'});
-  Future<int> say(String ref, {required bool same}) async =>
-      _id(await _engine.post('$_at/same', {'ref': ref, 'same': same}));
+  Future<Corrected> move(int id, String t) => _edit({'event': id, 'action': 'date', 't': t});
+  Future<Corrected> hide(int id) => _edit({'event': id, 'action': 'hide'});
+  Future<Corrected> say(String ref, {required bool same}) async =>
+      _did(await _engine.post('$_at/same', {'ref': ref, 'same': same}));
 
-  Future<void> undoEdit(int edit) => _engine.delete('$_at/edits/$edit');
-  Future<void> undoSame(int link) => _engine.delete('$_at/same/$link');
+  Future<Corrected> undoEdit(int edit) async => _undone(await _engine.delete('$_at/edits/$edit'));
+  Future<Corrected> undoSame(int link) async => _undone(await _engine.delete('$_at/same/$link'));
 
-  Future<int> _edit(Json edit) async => _id(await _engine.post('$_at/edits', edit));
-  static int _id(Object? answer) => readAnswer(answer, (it) => it['id'] as int);
+  Future<Corrected> _edit(Json edit) async => _did(await _engine.post('$_at/edits', edit));
+  static Corrected _did(Object? answer) => readAnswer(answer, (it) => (undo: it['id'] as int, notes: notesIn(it)));
+  static Corrected _undone(Object? answer) => readAnswer(answer, (it) => (undo: null, notes: notesIn(it)));
 }

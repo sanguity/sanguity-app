@@ -218,7 +218,8 @@ class More {
   Future<ChangeRows> changes([String? after]) async =>
       readAnswer(await _engine.get('$_at/phone/changes', query: {'after': ?after}), ChangeRows.new);
 
-  Future<void> undo(ChangeRow row) => _engine.delete('$_at/${row._undo!}');
+  /// Ends with what it made of what's set for a medication ([notesIn]).
+  Future<List<String>> undo(ChangeRow row) async => readAnswer(await _engine.delete('$_at/${row._undo!}'), notesIn);
 
   Future<AlsoSaved> also() async => readAnswer(await _engine.get('$_at/phone/also'), AlsoSaved.new);
 

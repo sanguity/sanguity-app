@@ -32,6 +32,7 @@ class _ChangesPageState extends State<ChangesPage> {
   final _held = Held(); // for a moment after the rows moved, no tap is for the one under it
   String? _undoing; // the row
   ({String id, Failure broken})? _wrong;
+  List<String> _notes = const []; // what the last undo made of a schedule
   bool _asks = false;
 
   @override
@@ -75,11 +76,13 @@ class _ChangesPageState extends State<ChangesPage> {
     setState(() {
       _undoing = row.id;
       _wrong = null;
+      _notes = const [];
     });
     final changes = widget.changes;
     Failure? broken;
+    var notes = const <String>[];
     try {
-      await widget.more.undo(row);
+      notes = await widget.more.undo(row);
     } catch (error) {
       broken = Failure(error);
     }
@@ -88,6 +91,7 @@ class _ChangesPageState extends State<ChangesPage> {
     if (!mounted) return;
     setState(() {
       _undoing = null;
+      _notes = notes;
       _wrong = broken == null ? null : (id: row.id, broken: broken);
     });
   }
@@ -107,6 +111,7 @@ class _ChangesPageState extends State<ChangesPage> {
             parts: [
               _one(const Heading(MoreRow.changes)),
               if (now?.unread case final said?) _one(Note(said)),
+              for (final said in _notes) _one(Semantics(liveRegion: true, child: Note(said))),
               // (where its row is gone, or it was never here)
               if (wrong != null && !rows.any((row) => row.id == wrong.id))
                 _one(wrong.broken.damaged ? Damaged(wrong.broken.said) : Wrong(wrong.broken.said)),

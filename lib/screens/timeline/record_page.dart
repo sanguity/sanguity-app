@@ -55,6 +55,9 @@ class _OneRecordPageState extends State<OneRecordPage> {
   /// Why the last correction wasn't saved.
   String? _wrong;
 
+  /// What the last one made of what's set for a medication.
+  List<String> _notes = const [];
+
   /// What was said not to be the same here: the record doesn't list those, so this page alone can take them back.
   final _apart = <({int link, Match match})>[];
 
@@ -90,18 +93,24 @@ class _OneRecordPageState extends State<OneRecordPage> {
 
   /// Sends one, and shows what came of it here, or over the tab if this page is closed by then.
   Future<Sent?> _send(Future<Sent?> Function() what, {bool Function()? saysItself}) async {
-    if (_wrong != null) setState(() => _wrong = null);
+    if (_wrong != null || _notes.isNotEmpty) {
+      setState(() {
+        _wrong = null;
+        _notes = const [];
+      });
+    }
     final sent = await what();
     if (sent == null) return null;
     if (_isHere) {
       setState(() {
         _corrected |= sent.done;
+        _notes = sent.notes;
         if (!sent.done && !(saysItself?.call() ?? false)) _wrong = sent.said;
       });
       // The top has what was done, with its Undo, and what went wrong
       if (_scroll.hasClients) _scroll.jumpTo(0);
-    } else if (!sent.done) {
-      _corrections.tell(sent);
+    } else if (!_closes) {
+      _corrections.tell(sent); // (what's hidden has its own note)
     }
     return sent;
   }
@@ -187,7 +196,7 @@ class _OneRecordPageState extends State<OneRecordPage> {
                 children: [Heading(_title), if (it != null) _Head(it)],
               ),
             ),
-            if (_wrong case final wrong?) SliverToBoxAdapter(child: _Wrong(wrong)),
+            for (final said in [?_wrong, ..._notes]) SliverToBoxAdapter(child: _News(said)),
             if (it != null)
               ..._parts(it)
             else
@@ -290,8 +299,9 @@ class _Head extends StatelessWidget {
   }
 }
 
-class _Wrong extends StatelessWidget {
-  const _Wrong(this.said);
+/// What went wrong, or what became of a schedule.
+class _News extends StatelessWidget {
+  const _News(this.said);
   final String said;
 
   @override

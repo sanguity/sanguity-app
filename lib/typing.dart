@@ -141,10 +141,10 @@ class Typing {
   Future<String> addMed(Json fields, {required String once}) async =>
       readAnswer(await engine.post('$_at/medications/own', fields, once: once), (it) => it['page'] as String);
 
-  /// Changes the one there is, if it's still as it was when [it] was read.
-  Future<String> changeMed(OwnMed it, Json fields) async => readAnswer(
+  /// Changes the one there is, if it's still as it was when [it] was read, and ends with what that made of its schedule too.
+  Future<({String page, List<String> notes})> changeMed(OwnMed it, Json fields) async => readAnswer(
     await engine.put('$_at/medications/own/${it.id}', {...fields, 'was': it.was}),
-    (it) => it['page'] as String,
+    (it) => (page: it['page'] as String, notes: notesIn(it)),
   );
 }
 

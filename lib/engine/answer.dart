@@ -33,6 +33,11 @@ List<T> readAll<T>(Object? list, T Function(Json) as) => [
   for (final one in list as List) as((one as Map).cast<String, Object?>()),
 ];
 
+/// What an answer to a change says of the schedules and doses it moved, stopped or started, a sentence each. It's left out
+/// where there's nothing to say.
+List<String> notesIn(Json it) =>
+    it['notes'] == null ? const [] : [...readAll(it['notes'], (one) => wordsOrNone(one['said'])).nonNulls];
+
 /// What a request came to that didn't work.
 class Failure {
   Failure(Object error)

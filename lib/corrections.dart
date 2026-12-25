@@ -16,14 +16,17 @@ import 'records.dart';
 
 /// What came of one.
 class Sent {
-  const Sent.done([this.undo]) : said = null, isKnown = true;
-  const Sent.not(String this.said, {this.isKnown = true}) : undo = null;
+  const Sent.done({this.undo, this.notes = const []}) : said = null, isKnown = true;
+  const Sent.not(String this.said, {this.isKnown = true}) : undo = null, notes = const [];
 
   /// Why it isn't saved; null: it is.
   final String? said;
 
   /// What takes it back. null also where the answer with it got lost.
   final int? undo;
+
+  /// What became of the schedules and doses set for a medication, by the engine; also lost with the answer.
+  final List<String> notes;
   bool get done => said == null;
 
   /// Whether it's certain; if not, it may be saved although [said] is all there is of it.
@@ -33,10 +36,17 @@ class Sent {
 /// What's said over the tab, as the page it's about is closed.
 class ListNote {
   /// The record with this [title] is hidden.
-  ListNote.hidden(String title, {required int this.event, required this.undo})
+  ListNote.hidden(String title, {required int this.event, required Sent sent})
     : word = 'Hidden',
-      // Without [undo], as that answer got lost, it can only be brought back from the list
-      more = undo == null ? '“$title”. To bring it back, open More, then Changes you made.' : '“$title”';
+      undo = sent.undo,
+      more = [
+        // Without [undo], as that answer got lost, it can only be brought back from the list
+        sent.undo == null ? '“$title”. To bring it back, open More, then Changes you made.' : '“$title”',
+        ...sent.notes,
+      ].join('\n');
+
+  /// What became of a schedule by something that's done, in [Sent.notes].
+  ListNote.done(this.word, Sent sent) : more = sent.notes.join('\n'), event = null, undo = null;
 
   /// A correction that isn't [Sent.done].
   ListNote.not(Sent sent)
@@ -95,7 +105,7 @@ class Corrections extends ChangeNotifier {
   Future<Sent?> undoEdit(RecordWords it, Edit edit, Future<void> Function() shows) => _send(
     it,
     'undo ${edit.id}',
-    () => _none(_records.undoEdit(edit.id)),
+    () => _records.undoEdit(edit.id),
     (now, _) => now != null && !now.edits.any((one) => one.id == edit.id),
     shows,
   );
@@ -112,7 +122,7 @@ class Corrections extends ChangeNotifier {
   Future<Sent?> undoSame(RecordWords it, int link, Future<void> Function() shows, {String? ref}) => _send(
     it,
     'undo same $link',
-    () => _none(_records.undoSame(link)),
+    () => _records.undoSame(link),
     (now, _) =>
         now != null &&
         (ref == null ? !now.same.any((one) => one.id == link) : now.possible.any((one) => one.ref == ref)),
@@ -128,8 +138,8 @@ class Corrections extends ChangeNotifier {
     () => _records.hide(it.id),
     (now, _) => now == null,
     shows,
-    done: (undo) {
-      notes.add(ListNote.hidden(it.title, event: it.id, undo: undo));
+    done: (sent) {
+      notes.add(ListNote.hidden(it.title, event: it.id, sent: sent));
       close();
     },
   );
@@ -140,7 +150,7 @@ class Corrections extends ChangeNotifier {
       note.event!,
       'unhide ${note.undo}',
       const {},
-      () => _none(_records.undoEdit(note.undo!)),
+      () => _records.undoEdit(note.undo!),
       (now, _) => now != null,
       () async {},
     );
@@ -149,6 +159,7 @@ class Corrections extends ChangeNotifier {
     final (failed, now) = sent.done ? (null, null) : await _look(note.event!);
     if (sent.done || now != null) {
       notes.remove(note);
+      if (sent.notes.isNotEmpty) notes.add(ListNote.done('Shown again', sent));
     } else {
       note
         ..word = failed == null ? 'Still hidden' : 'Is it hidden?'
@@ -158,7 +169,10 @@ class Corrections extends ChangeNotifier {
   }
 
   /// What came of something whose page is closed already.
-  void tell(Sent sent) => _note(ListNote.not(sent));
+  void tell(Sent sent) {
+    if (!sent.done) return _note(ListNote.not(sent));
+    if (sent.notes.isNotEmpty) _note(ListNote.done('Saved', sent));
+  }
 
   void close(ListNote note) {
     if (!takes) return;
@@ -192,15 +206,11 @@ class Corrections extends ChangeNotifier {
   static bool _hasNew(RecordWords? now, Set<int> before) =>
       now != null && now.edits.any((edit) => !before.contains(edit.id));
   static Set<int> _editsOf(RecordWords? it) => {for (final edit in it?.edits ?? const <Edit>[]) edit.id};
-  static Future<int?> _none(Future<void> asked) async {
-    await asked;
-    return null;
-  }
 
   Future<Sent?> _send(
     RecordWords it,
     String what,
-    Future<int?> Function() ask,
+    Future<Corrected> Function() ask,
     _IsDone isDone,
     Future<void> Function() shows,
   ) => _ask(it.id, what, _editsOf(it), ask, isDone, shows);
@@ -209,10 +219,10 @@ class Corrections extends ChangeNotifier {
     int event,
     String what,
     Set<int> before,
-    Future<int?> Function() ask,
+    Future<Corrected> Function() ask,
     _IsDone isDone,
     Future<void> Function() shows, {
-    void Function(int? undo)? done,
+    void Function(Sent sent)? done,
   }) async {
     if (!takes) return null;
     _busy = true;
@@ -220,7 +230,7 @@ class Corrections extends ChangeNotifier {
     try {
       final sent = await _sendOnce(event, what, before, ask, isDone);
       if (_disposed) return sent; // the person's records are gone from the screen
-      if (sent.done) done?.call(sent.undo);
+      if (sent.done) done?.call(sent);
       _changed(); // also after a no: then what was shown wasn't what's there
       await shows();
       return sent;
@@ -230,7 +240,13 @@ class Corrections extends ChangeNotifier {
     }
   }
 
-  Future<Sent> _sendOnce(int event, String what, Set<int> before, Future<int?> Function() ask, _IsDone isDone) async {
+  Future<Sent> _sendOnce(
+    int event,
+    String what,
+    Set<int> before,
+    Future<Corrected> Function() ask,
+    _IsDone isDone,
+  ) async {
     if (_lost[event] case final lost?) {
       final (failed, now) = await _look(event);
       if (failed != null) return Sent.not(failed, isKnown: false);
@@ -239,7 +255,8 @@ class Corrections extends ChangeNotifier {
       before = _editsOf(now);
     }
     try {
-      return Sent.done(await ask());
+      final (:undo, :notes) = await ask();
+      return Sent.done(undo: undo, notes: notes);
     } catch (error) {
       final failure = Failure(error);
       if (failure.refused) return Sent.not(failure.said);

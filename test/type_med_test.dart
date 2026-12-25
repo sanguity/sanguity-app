@@ -212,7 +212,7 @@ void main() {
     final changed = recordedTyping['meds.changed']!['body'] as Map;
 
     /// Its page, as it is after the step [n] of what was recorded.
-    void has(int n) => meds
+    void has(Object n) => meds
       ..shows['GET medications'] = 'meds.list.$n'
       ..has(page: 'meds.page.$n', lines: 'meds.schedule.$n');
 
@@ -296,6 +296,37 @@ void main() {
       slow.complete();
       await tester.pumpAndSettle();
       expect(find.text('Fictionamide XR 5 mg'), findsWidgets);
+    final stopped = ((recordedTyping['meds.stopped']!['answer'] as Map)['notes'] as List).single['said'] as String;
+
+    testWidgets("what a change made of its schedule is said on its page, and the reminders are asked for", (
+      tester,
+    ) async {
+      await its(tester);
+      await change(tester);
+      typing
+        ..saved = (() => has('stopped'))
+        ..next['change'] = ['meds.stopped'];
+      final reminded = world.remindersAsked;
+      await tester.on('Save');
+      expect(there('$savedSaid\n$stopped'), isTrue);
+      expect(world.remindersAsked, greaterThan(reminded));
+      await tester.tapOn(find.byTooltip('Back'));
+      expect(there('$savedSaid\n$stopped'), isTrue); // over the tab too, until it's closed
+    });
+
+    testWidgets('and is said over the tabs where the form was left', (tester) async {
+      await its(tester);
+      await change(tester);
+      typing.next['change'] = ['meds.stopped'];
+      final slow = typing.holds['change'] = Completer();
+      await tester.tapOn(find.text('Save'), settles: false);
+      await tester.leaveWhileSaving();
+      slow.complete();
+      await tester.pumpAndSettle();
+      await tester.tapOn(find.byTooltip('Back'));
+      expect(find.textContaining(stopped), findsOneWidget);
+    });
+
       await tester.tapOn(find.byTooltip('Back'));
       expect(there(savedSaid), isTrue);
     });

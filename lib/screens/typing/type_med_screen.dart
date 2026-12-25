@@ -25,8 +25,8 @@ class TypeMedScreen extends StatefulWidget {
   /// The one to change, whose page this was opened from; null: a new one.
   final OwnMed? own;
 
-  /// Told what a changed one is now.
-  final void Function(Med med)? saved;
+  /// Told what a changed one is now, and what that made of its schedule ([notesIn]).
+  final void Function(Med med, List<String> notes)? saved;
 
   @override
   State<TypeMedScreen> createState() => _TypeMedScreenState();
@@ -95,11 +95,13 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
       _isDamage = false;
     });
     final own = widget.own, saved = widget.saved;
-    final String page;
+    final ({String page, List<String> notes}) done;
     try {
-      page = await kit.note.during(
+      done = await kit.note.during(
         who.id,
-        () => own == null ? typing.addMed(form, once: _once) : typing.changeMed(own, form),
+        () async => own == null
+            ? (page: await typing.addMed(form, once: _once), notes: const <String>[])
+            : await typing.changeMed(own, form),
       );
     } catch (error) {
       final failure = Failure(error);
@@ -115,14 +117,14 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
       return showAt(_keys[field] ?? _wrongAt);
     }
     kit.intake.changed();
-    if (!isHere(this)) return tellLate(savedSaid);
+    if (!isHere(this)) return tellLate([savedSaid, ...done.notes].join('\n'));
     // One that's over by today has no schedule to add
     final today = kit.changes.day.split(' ').first, isOver = (_stop ?? '9999').compareTo(today) <= 0;
     final said = isOver ? savedSaid : savedMedSaid;
     kit.note.clear();
     leave();
-    final med = (key: page, name: form['name']!.trim());
-    own == null ? kit.openMed(who, med, said: said) : saved?.call(med);
+    final med = (key: done.page, name: form['name']!.trim());
+    own == null ? kit.openMed(who, med, said: said) : saved?.call(med, done.notes);
   });
 
   bool _isShown(String? field) => _keys.containsKey(field) && (field != 'reason' || _hasReason);

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/screens/frame.dart';
+import 'package:sanguity_app/screens/page.dart' show Note;
 
 import 'fake_more.dart';
 import 'more_app.dart';
@@ -67,6 +68,29 @@ void main() {
       expect(there(same['said'] as String), isFalse);
     });
   }
+
+  testWidgets('what an undo made of a schedule is said on the page, until the next one', (tester) async {
+    const said = 'The schedule of “Fictionamide 5 mg” runs again: 1 tablet at 8:00 AM every day.';
+    final more = await open(tester);
+    more.next.add((
+      200,
+      {
+        'ok': true,
+        'n': 1,
+        'notes': [
+          {'open': true, 'said': said, 'read': false},
+        ],
+      },
+    ));
+    final reminded = world.remindersAsked;
+    await says(tester, renamed);
+    expect(find.widgetWithText(Note, said), findsOneWidget);
+    expect(world.remindersAsked, greaterThan(reminded));
+    more.next.add('ben.undone');
+    await tester.waits();
+    await says(tester, same);
+    expect(there(said), isFalse);
+  });
 
   testWidgets("another's or an older version's kind of undo: the row, and no button", (tester) async {
     recordedMore['new'] = {

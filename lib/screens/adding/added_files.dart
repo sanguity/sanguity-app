@@ -176,7 +176,7 @@ class _AddedPageState extends State<_AddedPage> {
     final sure = await Question.ask(
       context,
       title: 'Undo this?',
-      about: ["What this brought goes from ${who.name}'s records. You can add the file again.", ?_it.note],
+      about: ["What this brought goes from ${who.name}'s records. You can add the file again.", ..._it.notes],
       does: 'Undo',
       loses: true,
     );
@@ -224,7 +224,7 @@ class _AddedPageState extends State<_AddedPage> {
             Text('Added ${_at(context, _it.at)}'),
             if (undone != null) ...[
               _justUndone ? const Said('Undone. What it brought is gone.') : Text('Undone ${_at(context, undone)}'),
-              if (_it.note case final note?) Whole(note),
+              for (final said in _it.notes) Whole(said),
             ] else ...[
               if (brought != null) ...[
                 if (brought.headline case final headline?) Heading(headline, small: true),
@@ -234,7 +234,9 @@ class _AddedPageState extends State<_AddedPage> {
               else if (_it.job != null)
                 const Waiting(),
               if (_wrong case final wrong?) Semantics(liveRegion: true, child: Note(wrong)),
-              if (!(broken?.damaged ?? false))
+              if (!_it.canUndo)
+                for (final said in _it.notes) Note(said)
+              else if (!(broken?.damaged ?? false))
                 OutlinedButton(
                   onPressed: _undoing ? null : () => unawaited(_undo()),
                   child: Text(_undoing ? 'Undoing…' : 'Undo'),
