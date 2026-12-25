@@ -285,7 +285,6 @@ class _AddPageState extends State<AddPage> {
           ),
         Heading(it.headline ?? 'Added'),
         Text(_one.title, style: Theme.of(context).textTheme.bodySmall),
-        if (it.later case final later?) Whole(later, style: Theme.of(context).textTheme.bodySmall),
         if (_one.asksBackup)
           Group(
             child: Column(
@@ -299,8 +298,9 @@ class _AddPageState extends State<AddPage> {
               ],
             ),
           ),
-        ?FirstNote.of(it),
-        ...FirstNote.others(it),
+        ...unreadIn(it),
+        ...toLookAt(it),
+        if (it.later case final later?) Whole(later, style: Theme.of(context).textTheme.bodySmall),
         Text("In $who's records now. To take them out again: $inMoreSaid."),
         NotesOf(it, hasCards: false),
       ],

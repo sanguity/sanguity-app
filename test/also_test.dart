@@ -83,25 +83,10 @@ void main() {
     testWidgets('with an allergy its reaction, how bad it is and since when, as far as the records say', (
       tester,
     ) async {
-      await openMore(
-        tester,
-        as: () => alsoSays(
-          allergies: [('Penicillin', 'Noted 2010'), ('Latex', null), ('Peanuts', null)],
-          reactions: {'Penicillin': ('Hives, Swelling', 'Severe · Criticality: High'), 'Latex': (null, 'Mild')},
-        ),
-      );
+      await openMore(tester, as: () => world.more.shows['GET phone/also'] = 'named.also');
       await tester.on('Also saved');
       final order = [
-        for (final said in [
-          'Penicillin',
-          'Hives, Swelling',
-          'Severe · Criticality: High',
-          'Noted 2010',
-          'Latex',
-          'Mild',
-          'Peanuts',
-          noteOfAllergies,
-        ])
+        for (final said in ['Latex', 'Penicillin G', 'Hives', 'Moderate', 'Noted 2010', noteOfAllergies])
           tester.getTopLeft(within('Allergies', find.text(said), all: said == noteOfAllergies)).dy,
       ];
       expect(order, [...order]..sort());

@@ -12,52 +12,17 @@ import 'small_phone.dart';
 
 const many = 6;
 
-/// Today with so many of the six taken.
-String _list(int taken) {
-  final name = 'six.$taken', row = (answered('ben.list')['today'] as List).last as Map;
-  recorded[name] = {
-    ...recorded['ben.list']!,
-    'answer': {
-      ...answered('ben.list'),
-      'today': [
-        for (var n = 0; n < many; n++)
-          {
-            ...row,
-            'id': 'six.$n',
-            'key': 'six$n',
-            'name': 'Fictionamide $n',
-            'at_said': '8:00\u00a0AM',
-            'what': 'Fictionamide $n',
-            if (n < taken) ...{
-              'state': 'taken',
-              'said': 'Taken · 8:05\u00a0AM · 1 tablet',
-              'logged_id': n + 1,
-              'logged_at': '2026-12-11T08:05',
-              'seen': [n + 1],
-            },
-          },
-      ],
-    },
-  };
-  return name;
-}
-
 void main() {
   setUpAll(realLetters);
-  tearDownAll(() => recorded.removeWhere((name, _) => name.startsWith('six.')));
 
+  /// Each tick's answer brings today with one more of them taken.
   Future<FakeMeds> open(WidgetTester tester, double text) async {
     smallPhone(tester, text: text);
     tester.view.physicalSize = const Size(360, 4000);
-    final meds = bensMeds()..shows['GET medications'] = _list(0);
+    final meds = FakeMeds({'GET medications': 'six.list.0'});
     for (var n = 1; n <= many; n++) {
-      final list = _list(n);
-      recorded['six.done.$n'] = {
-        ...recorded['ben.taken']!,
-        'answer': {...answered('ben.taken'), 'id': n, 'today': answered(list)['today']},
-      };
       meds.next.add(() {
-        meds.shows['GET medications'] = list;
+        meds.shows['GET medications'] = 'six.list.$n';
         return 'six.done.$n';
       });
     }
@@ -66,7 +31,8 @@ void main() {
     return meds;
   }
 
-  Finder box(int n) => called('Mark taken: Fictionamide $n');
+  final rows = [for (final row in answered('six.list.0')['today'] as List) row as Map];
+  Finder box(int n) => called('Mark taken: ${(rows[n]['what'] as String).replaceAll('\u00a0', ' ')}');
 
   for (final text in [1.0, 1.3, 2.0]) {
     for (final pace in [300, 400, 500, 600, 900]) {
@@ -83,7 +49,7 @@ void main() {
           }
           hold.complete();
           await tester.pumpAndSettle();
-          expect([for (final it in meds.changes) (it.body as Map)['dose']], [for (var n = 0; n < many; n++) 'six.$n']);
+          expect([for (final it in meds.changes) (it.body as Map)['dose']], [for (final row in rows) row['id']]);
         });
       }
     }
@@ -104,7 +70,7 @@ void main() {
       await tester.later();
       expect(places(), before);
       final again = meds.holdsChanges = Completer<void>();
-      await tester.tap(called('Undo: Fictionamide 0'));
+      await tester.tap(called('Undo: ${rows[0]['name']}'));
       await tester.pump();
       expect(find.text('Saving…'), findsOneWidget);
       expect(places(), before);

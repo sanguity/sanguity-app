@@ -130,7 +130,8 @@ def usual():
     out = b.tap("needed", spare)
     b.undo("needed.undone", out["logged_id"])
     evening = next(r for r in first["doses"]["today"] if r["at"] == "18:00")
-    out = b.tap("evening", evening)
+    b.tap("evening.early", evening)
+    out = b.tap("evening", evening, early=True)
     b.tap("morning.unseen", morning)             # the evening's came in between
     b.both(".evening")
     b.undo(None, out["logged_id"])
@@ -223,6 +224,13 @@ def flown():
         made.clock.start(NOON)
 
 
+def allergic():
+    """What the Overview says of allergies: one, and more than it has room for."""
+    said = lambda *names: {**VISIT, "problems": [{"type": "Allergy", "name": n, "substance": n, "status": "Active"} for n in names]}   # noqa: E731
+    Book("allergic", made.profile("Ben", said("Penicillin G"))).overview()
+    Book("manyallergies", made.profile("Ben", said("Peanut", "Zinc", "Bee venom", "Latex", "Penicillin G"))).overview()
+
+
 def saved():
     """A backup was saved today."""
     b = Book("saved", made.profile("Saved"))
@@ -258,7 +266,7 @@ def main():
     try:
         made.clock.start(NOON)
         made.seen_as()
-        for book in (usual, others, many, everything, damaged, saved, flown):
+        for book in (usual, others, many, everything, damaged, allergic, saved, flown):
             book()
         with open(os.path.join(HERE, "testdata", "overview.json"), "w", encoding="utf-8") as f:
             f.write("{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in kept.items()) + "\n}\n")

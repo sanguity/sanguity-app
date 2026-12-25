@@ -14,38 +14,13 @@ import 'small_phone.dart';
 void main() {
   setUpAll(realLetters);
 
-  const said = "Sanguity can't read results out of this file. You can keep it as a document.";
+  final said = answered('keeps.letter')['said']! as String;
   const keep = 'POST jobs/1/keep', review = 'GET jobs/1/review', page = 'Keep it as a document?';
   const pagesOfOne = 'Pages of one document';
 
-  /// What the engine says of such files.
-  (int, Object?) kept({int n = 1, int pictures = 1, String title = 'letter', String state = 'review'}) =>
-      but('payments.none', {
-        'state': state,
-        'title': 'Files',
-        'headline': null,
-        'said': said,
-        'keep': {'n': n, 'pictures': pictures, 'title': title},
-      });
-  (int, Object?) answer([List<String> titles = const ['Letter from the clinic'], String? said]) => (
-    201,
-    {
-      'docs': [
-        for (final (index, title) in titles.indexed) {'doc': 'd$index', 'title': title},
-      ],
-      'import': 7,
-      'said': said,
-    },
-  );
-
-  Future<void> toKeep(
-    WidgetTester tester, {
-    List<String> names = const ['letter.jpg'],
-    int pictures = 1,
-    String state = 'review',
-  }) async {
-    adding.says[review] = kept(n: names.length, pictures: pictures, state: state);
-    await tester.pickFile(names);
+  Future<void> toKeep(WidgetTester tester, {String as = 'letter', String state = 'review'}) async {
+    adding.says[review] = but('keeps.$as', {'state': state});
+    await tester.pickFile([...((recorded['keeps.$as.sent']!['body'] as Map)['names'] as List).cast<String>()]);
     await tester.later();
   }
 
@@ -57,23 +32,29 @@ void main() {
   ) async {
     await openAdding(tester);
     await toKeep(tester);
-    for (final it in [page, said, 'letter.jpg', 'The date on the paper', "Not set. Today's date will be used."]) {
+    for (final it in [
+      page,
+      said,
+      'Letter from the clinic.jpg',
+      'The date on the paper',
+      "Not set. Today's date will be used.",
+    ]) {
       expect(find.text(it), findsOneWidget, reason: it);
     }
-    expect(tester.widget<TextField>(title()).controller!.text, 'letter');
+    expect(tester.widget<TextField>(title()).controller!.text, 'Letter from the clinic');
     expect([find.text(pagesOfOne).evaluate(), find.text('Choose another file').evaluate()], [isEmpty, isEmpty]);
-    await tester.enterText(title(), 'Letter from the clinic');
-    adding.says[keep] = answer();
+    await tester.enterText(title(), 'Cardiology letter');
+    adding.says[keep] = 'keeps.letter.kept';
     await tester.pushes('Save');
-    expect(sent(), {'title': 'Letter from the clinic', 'day': null, 'one': true});
+    expect(sent(), {'title': 'Cardiology letter', 'day': null, 'one': true});
     // As a scan ends
-    for (final it in ['Saved', 'Letter from the clinic', 'See it', 'Done']) {
+    for (final it in ['Saved', '“Cardiology letter” is kept in Documents.', 'See it', 'Done']) {
       expect(find.text(it), findsOneWidget, reason: it);
     }
     expect(find.textContaining("In Ben's documents now."), findsOneWidget);
     await tester.pushes('Done');
     await tester.pumpAndSettle();
-    expect([find.text('Saved').evaluate(), find.textContaining('letter.jpg').evaluate()], [isEmpty, isEmpty]);
+    expect([find.text('Saved').evaluate(), find.textContaining('clinic.jpg').evaluate()], [isEmpty, isEmpty]);
   });
 
   for (final state in ['failed', 'nothing']) {
@@ -84,22 +65,30 @@ void main() {
     });
   }
 
-  testWidgets('why it could not be read is said too', (tester) async {
-    const why = '“lab.pdf” has a password.';
+  testWidgets('why it could not be read is said too, and why it is not kept either', (tester) async {
     await openAdding(tester);
-    final (status, it) = kept();
-    adding.says[review] = (
-      status,
-      {
-        ...it! as Map,
-        'notes': [
-          {'open': false, 'read': false, 'said': why},
-        ],
-      },
-    );
-    await tester.pickFile(['lab.pdf']);
-    await tester.later();
+    await toKeep(tester, as: 'locked');
+    final why = notesOf('keeps.locked').single;
     expect([find.text(page).evaluate().length, find.text(why).evaluate().length], [1, 1]);
+    adding.says[keep] = 'keeps.locked.refused';
+    await tester.pushes('Save');
+    expect(find.text(answered('keeps.locked.refused')['detail']! as String), findsOneWidget);
+  });
+
+  testWidgets('here already: that is said, and by which name', (tester) async {
+    await openAdding(tester);
+    await toKeep(tester);
+    adding.says[keep] = 'keeps.letter.here';
+    await tester.pushes('Save');
+    expect(find.textContaining('is here already, as “Cardiology letter”. Nothing was saved.'), findsOneWidget);
+  });
+
+  testWidgets('beside a file that is none, nothing is kept: how to go on is said', (tester) async {
+    await openAdding(tester);
+    adding.says[review] = 'keeps.beside';
+    await tester.pickFile(['notes.txt', 'letter.jpg']);
+    expect([find.text(page).evaluate(), find.text('Choose another file').evaluate().length], [isEmpty, 1]);
+    expect(find.textContaining('Add a photo or a PDF again by itself to keep it as a document.'), findsOneWidget);
   });
 
   testWidgets('an engine that offers none: as before', (tester) async {
@@ -109,33 +98,41 @@ void main() {
     expect([find.text(page).evaluate(), find.text('Choose another file').evaluate().length], [isEmpty, 1]);
   });
 
-  testWidgets('three pictures: pages of one document, or one each, by their own names', (tester) async {
+  testWidgets('two pictures: pages of one document, or one each, by their own names', (tester) async {
     await openAdding(tester);
-    await toKeep(tester, names: ['a.jpg', 'b.jpg', 'c.jpg'], pictures: 3);
+    await toKeep(tester, as: 'pages');
     expect(tester.widget<SwitchListTile>(find.widgetWithText(SwitchListTile, pagesOfOne)).value, isTrue);
     expect(title(), findsOneWidget);
     expect(find.text(page), findsOneWidget);
     await tester.tapOn(find.text(pagesOfOne));
     expect(find.text('Keep them as documents?'), findsOneWidget);
     expect([title().evaluate(), find.text("Each one is called by its file's name.").evaluate().length], [isEmpty, 1]);
-    adding.says[keep] = answer(['a', 'b', 'c'], '3 documents are kept in Documents.');
+    await tester.tapOn(find.text(pagesOfOne));
+    await tester.enterText(title(), 'Discharge letter');
+    adding.says[keep] = 'keeps.pages.kept';
     await tester.pushes('Save');
-    expect(sent(), {'title': null, 'day': null, 'one': false});
+    expect(sent(), recorded['keeps.pages.kept']!['body']);
     expect(
-      [
-        for (final it in ['a', 'b', 'c']) find.text(it).evaluate().length,
-      ],
-      [1, 1, 1],
+      [find.text('See it').evaluate().length, find.textContaining('“Discharge letter”').evaluate().length],
+      [1, 1],
     );
-    expect(find.text('3 documents are kept in Documents.'), findsOneWidget);
-    expect(find.text('See it'), findsNothing);
   });
 
-  testWidgets('a picture and a PDF are two documents: no switch, and no title for both', (tester) async {
+  testWidgets('pictures and a PDF are never one document: each is named at the end, and none to be seen first', (
+    tester,
+  ) async {
     await openAdding(tester);
-    await toKeep(tester, names: ['a.jpg', 'b.pdf']);
-    expect([find.text(pagesOfOne).evaluate(), title().evaluate()], [isEmpty, isEmpty]);
+    await toKeep(tester, as: 'each');
+    expect(title(), findsNothing);
     expect(find.text("Each one is called by its file's name."), findsOneWidget);
+    await tester.tapOn(find.text(pagesOfOne));
+    adding.says[keep] = 'keeps.each.kept';
+    await tester.pushes('Save');
+    expect(sent(), recorded['keeps.each.kept']!['body']);
+    for (final it in ['3 documents are kept in Documents.', 'IMG_4023', 'IMG_4024', 'leaflet']) {
+      expect(find.text(it), findsOneWidget, reason: it);
+    }
+    expect(find.text('See it'), findsNothing);
   });
 
   testWidgets('left, it waits on a line; something typed is asked about first', (tester) async {
@@ -148,11 +145,11 @@ void main() {
     await tester.later();
     await tester.pushes('Leave');
     await tester.pumpAndSettle();
-    await tester.pushes('Keep as a document? letter.jpg');
+    await tester.pushes('Keep as a document? Letter from the clinic.jpg');
     await tester.pumpAndSettle();
     expect(find.text(page), findsOneWidget);
     await tester.back(); // nothing is typed
-    expect(find.text('Keep as a document? letter.jpg'), findsOneWidget);
+    expect(find.text('Keep as a document? Letter from the clinic.jpg'), findsOneWidget);
   });
 
   testWidgets("not to be kept: asked first, and it's gone", (tester) async {
@@ -164,12 +161,12 @@ void main() {
     await tester.pushes("Don't keep it");
     await tester.pumpAndSettle();
     expect(adding.all('POST jobs/1/discard'), hasLength(1));
-    expect([find.text(page).evaluate(), find.textContaining('letter.jpg').evaluate()], [isEmpty, isEmpty]);
+    expect([find.text(page).evaluate(), find.textContaining('clinic.jpg').evaluate()], [isEmpty, isEmpty]);
   });
 
   for (final (what, no) in [
-    ('locked with a password', (400, {'detail': 'This PDF has a password.'})),
-    ('there is no room', (507, {'detail': 'There is no room.'})),
+    ('here already', (409, answered('keeps.letter.here'))),
+    ('there is no room', (507, <String, Object?>{'detail': 'There is no room.'})),
   ]) {
     testWidgets('refused, as $what: said, and what was typed stays', (tester) async {
       await openAdding(tester);
@@ -177,9 +174,9 @@ void main() {
       await tester.enterText(title(), 'Letter');
       adding.says[keep] = no;
       await tester.pushes('Save');
-      expect(find.text((no.$2 as Map)['detail'] as String), findsOneWidget);
+      expect(find.text(no.$2['detail'] as String), findsOneWidget);
       expect(tester.widget<TextField>(title()).controller!.text, 'Letter');
-      adding.says[keep] = answer();
+      adding.says[keep] = 'keeps.letter.kept';
       await tester.pushes('Save');
       expect(find.text('Saved'), findsOneWidget);
     });
@@ -189,11 +186,11 @@ void main() {
     await openAdding(tester);
     await toKeep(tester);
     adding.says[keep] = () {
-      adding.says[review] = but('one.review.saved', {'headline': '1 document added'});
+      adding.says[review] = 'keeps.letter.saved';
       return FakeAdding.lost;
     };
     await tester.pushes('Save');
-    expect([find.text('1 document added').evaluate().length, adding.all(keep).length], [1, 1]);
+    expect([find.text('1 document kept').evaluate().length, adding.all(keep).length], [1, 1]);
     expect(find.text(brokeSaid), findsNothing);
   });
 
@@ -203,7 +200,7 @@ void main() {
     adding.says[keep] = FakeAdding.lost;
     await tester.pushes('Save');
     expect(find.text("That didn't work, and nothing was saved. Try again."), findsOneWidget);
-    adding.says[keep] = answer();
+    adding.says[keep] = 'keeps.letter.kept';
     await tester.pushes('Save');
     expect(find.text('Saved'), findsOneWidget);
   });
@@ -212,7 +209,7 @@ void main() {
     await openAdding(tester);
     await toKeep(tester);
     adding
-      ..says[keep] = answer()
+      ..says[keep] = 'keeps.letter.kept'
       ..holds[keep] = Completer();
     await tester.pushes('Save');
     expect(find.text('Saving…'), findsOneWidget);
@@ -221,14 +218,14 @@ void main() {
     world.now += const Duration(hours: 1);
     await appIs(AppLifecycleState.resumed);
     await tester.moves();
-    adding.says[review] = but('one.review.saved', {'headline': '1 document added'});
+    adding.says[review] = 'keeps.letter.saved';
     adding.holds[keep]!.complete();
     await tester.moves();
-    expect(find.text('1 document added'), findsNothing);
+    expect(find.text('1 document kept'), findsNothing);
     asker.answer = Asked.yes;
     await tester.tap(find.text('Unlock'));
     await tester.moves();
-    expect(find.text('1 document added'), findsOneWidget);
+    expect(find.text('1 document kept'), findsOneWidget);
   });
 
   testWidgets('a stop that comes as it was just read leaves nothing behind', (tester) async {
@@ -236,7 +233,7 @@ void main() {
     await tester.pickFile(['letter.jpg']);
     adding.says['POST stop'] = (200, {'stopped': false});
     adding.says['POST jobs/1/discard'] = (200, <String, Object?>{});
-    adding.says[review] = kept();
+    adding.says[review] = 'keeps.letter';
     await tester.pushes('Stop');
     await tester.pumpAndSettle();
     expect([find.text('Stopped').evaluate().length, adding.all('POST jobs/1/discard').length], [1, 1]);
@@ -247,7 +244,7 @@ void main() {
     last: "Don't keep them",
     show: (tester) async {
       await openAdding(tester);
-      await toKeep(tester, names: ['a.jpg', 'b.jpg'], pictures: 2);
+      await toKeep(tester, as: 'pages');
     },
   );
   everyoneCanUse(
@@ -256,7 +253,7 @@ void main() {
     show: (tester) async {
       await openAdding(tester);
       await toKeep(tester);
-      adding.says[keep] = answer(['A very long title of a letter from a clinic that has a very long name too']);
+      adding.says[keep] = 'keeps.letter.kept';
       await tester.pushes('Save');
     },
   );

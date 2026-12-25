@@ -150,9 +150,9 @@ void main() {
   });
 
   testWidgets('a name that somebody else here has: said at the field', (tester) async {
-    const taken = "There's already a Theo on this phone. Give this one another name, like “Theo B.”.";
+    final taken = answeredMore('same.renamed')['detail']! as String;
     final more = await open(tester);
-    more.next.add((400, {'detail': taken}));
+    more.next.add('same.renamed');
     await tester.enterText(field.first, 'Theo');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();

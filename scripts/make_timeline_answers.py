@@ -200,6 +200,30 @@ def pictured():
     b.list("found", "?q=avery")
 
 
+def found():
+    """What a search finds besides records: tests, and what isn't on the Timeline; and one import's part of the Timeline."""
+    pid = made.profile("Found")
+    b = Book("found", pid)
+    first = made.bring(pid, {**made.of(made.ev(1, "visit", "2026-02-12", "Office visit", "Dr. Avery Lin"), made.ev(2, "letter", "2026-02-14", "Letter about your sugar")),
+                             "labs": [made.lab("Glucose", "mg/dL", [["2026-02-12T08:30:00", 99, 70, 99, "", "99"]]), made.lab("Glucose", "mg/dL", [["2026-02-12T08:30:00", 104, 70, 99, "H", "104"]], "URINE")]})
+    new = made.bring(pid, made.of(made.ev(3, "visit", "2026-12-01T09:30:00", "Phone visit", "Dr. Avery Lin"), made.ev(4, "imaging", "2026-12-02", "Chest X-ray")))
+    said = made.bring(pid, {"problems": [{"type": "Allergy", "name": "Penicillin G", "substance": "Penicillin G", "status": "Active"}, {"type": "Problem", "name": "Asthma", "status": "Active"}]})
+    b.list()
+    b.list("sugar", "?q=sugar")
+    b.list("glucose", "?q=glucose")
+    b.list("glucose.visits", "?q=glucose&kind=visit")
+    b.list("allergy", "?q=penicillin")
+    b.list("condition", "?q=asthma")
+    b.list("few", "?q=pe")
+    b.list("nothing", "?q=walrus")
+    b.list("added", f"?added={new}")
+    b.list("added.visits", f"?added={new}&kind=visit")
+    b.list("added.words", f"?added={new}&q=walrus")
+    b.list("added.none", f"?added={said}")
+    b.ask(None, "POST", f"imports/{first}/undo", {})
+    b.list("added.gone", f"?added={first}")
+
+
 def few():
     Book("none", made.profile("New")).list()
     Book("later", made.profile("Claims", made.of(made.ev(1, "claim", "2026-03-02", "Office visit", "Example Health Plan", {"type": "claim"})))).list()
@@ -210,7 +234,7 @@ def main():
     made.setUpModule()
     try:
         made.seen_as()
-        for book in (clinic, meds, batch, many, long, pictured, few):
+        for book in (clinic, meds, batch, many, long, pictured, found, few):
             book()
         with open(os.path.join(HERE, "testdata", "timeline.json"), "w", encoding="utf-8") as f:
             f.write("{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in kept.items()) + "\n}\n")

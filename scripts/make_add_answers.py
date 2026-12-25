@@ -9,7 +9,7 @@ with a Python that has the packages in python/requirements.txt and that checkout
 commit may be another one, which engine.txt is to name next. With --files it makes what the test on simulated phones adds
 instead (integration_test/files_to_add.dart).
 """
-import base64, contextlib, json, os, subprocess, sys, textwrap, threading
+import base64, contextlib, io, json, os, subprocess, sys, textwrap, threading
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENGINE = os.path.abspath(sys.argv[1])
@@ -28,7 +28,9 @@ sys.path.insert(0, os.path.join(ENGINE, "tests"))
 
 import test_phone_add as add   # noqa: E402  (first: it sets phone mode's environment and a temporary folder)
 import test_phone_review as made   # noqa: E402
-from server import clock, db as dbm, jobs, reader, sandbox, settings   # noqa: E402
+import pypdf   # noqa: E402
+import test_phone_words as words   # noqa: E402  (a letter as a photo)
+from server import clock, db as dbm, jobs, phone_backup, reader, sandbox, settings   # noqa: E402
 
 LONG = "Comprehensive metabolic panel with estimated glomerular filtration rate and a reflex to a direct measurement, "
 kept = {}
@@ -70,6 +72,10 @@ class Book:
         self.ask(what and f"{what}.add", "POST", f"jobs/{jid}/add", {"mark": review["mark"]})
         made.settled(self.pid, jid)
         return self.review(what and f"{what}.saved", jid)
+
+    def keep(self, what, jid, title=None, day=None, one=True):
+        """Kept as a document, or as one each: what the engine says of that."""
+        return self.ask(what, "POST", f"jobs/{jid}/keep", {"title": title, "day": day, "one": one})
 
     def undo(self, what, iid, at=None):
         return self.ask(what, "POST", f"imports/{iid}/undo" + (f"?at={at}" if at else ""))
@@ -274,6 +280,76 @@ def cant_be_undone():
     b.undo("undo", imports[0]["id"], imports[0]["at"])
 
 
+def fixture(*path):
+    with open(os.path.join(made.FIXTURES, "importers", *path), "rb") as f:
+        return f.read()
+
+
+def keeps():
+    """Photos and a PDF nobody can read results out of, kept as documents; and how each kind of thing added is listed and undone."""
+    b = Book("keeps")
+    letter = {"Letter from the clinic.jpg": words.page(301)}
+    jid, _ = b.read("letter", letter)
+    b.ask("letter.jobs", "GET", "jobs?state=preview")
+    b.keep("letter.kept", jid, "Cardiology letter", "2026-11-30")
+    b.review("letter.saved", jid)
+    b.keep("letter.twice", jid)
+    jid, _ = b.read(None, letter)
+    b.keep("letter.here", jid)
+    jid, _ = b.read("pages", {"IMG_4021.jpg": words.page(302), "IMG_4022.jpg": words.page(303)})
+    b.keep("pages.kept", jid, "Discharge letter")
+    jid, _ = b.read("each", {"IMG_4023.jpg": words.page(304), "IMG_4024.jpg": words.page(305), "leaflet.pdf": words.layered("Dear Ben, your appointment went well.")})
+    b.keep("each.kept", jid, one=False)
+    jid, _ = b.read("locked", {"locked.pdf": with_password(words.layered("Dear Ben"))})
+    b.keep("locked.refused", jid)
+    b.read("beside", {"notes.txt": "nothing of note", "letter.jpg": words.page(306)})
+    # one of each kind that's listed
+    words.leave(words.page(307))
+    words.scan(b.pid, "Referral, as scanned")
+    typed = {"kind": "labs", "day": "2026-11-18", "time": "", "lab": "", "rows": [{"test": "Ferritin", "value": "41", "unit": "ng/mL", "low": "", "high": ""}], "answers": {}}
+    b.ask(None, "POST", "phone/type", {**typed, "save": True, "mark": b.ask(None, "POST", "phone/type", typed)["mark"]})
+    b.add(None, *b.read(None, {"labs.csv": made.HEAD + "2026-10-02,Hemoglobin,11.4,g/dL,11.7-15.5\n"}))
+    words.leave(words.page(308))
+    hidden = [words.scan(b.pid, "Hidden scan").json()["import"]]
+    jid, _ = b.read(None, {"hidden.jpg": words.page(309)})
+    hidden.append(b.keep(None, jid, "Hidden letter")["import"])
+    events = [r["id"] for i in hidden for g in b.ask(None, "GET", f"phone/timeline?added={i}")["groups"] for r in g["rows"]]
+    for event in events:
+        b.ask(None, "POST", "edits", {"action": "hide", "event": event})
+    imports = b.ask("imports", "GET", "imports")["imports"]
+    one = next(x for x in imports if x["file"] == "Cardiology letter")
+    b.undo("undo", one["id"], one["at"])
+    b.ask("imports.undone", "GET", "imports")
+
+
+def with_password(raw):
+    w, out = pypdf.PdfWriter(clone_from=io.BytesIO(raw)), io.BytesIO()
+    w.encrypt("fictional")
+    w.write(out)
+    return out.getvalue()
+
+
+def unread():
+    """Files beside the one that was read, and a damaged one: what says that a whole file wasn't read is marked, and first."""
+    b = Book("mixed")
+    jid, r = b.read("review", {"My labs.csv": made.HEAD + "2026-10-02,Hemoglobin,11.4,g/dL,11.7-15.5\n", "A summary.xml": fixture("ccda", "maple-grove-ccd", "maple-grove-ccd.xml"),
+                               "notes.txt": "a note", "letter.jpg": words.page(310)})
+    b.add("review", jid, r)
+    b = Book("damaged")
+    whole = fixture("fhir", "bundle", "patient-everything.json")
+    jid, r = b.read("review", {"a.json": whole, "half.json": whole[:len(whole) // 2]})
+    b.add("review", jid, r)
+
+
+def backup():
+    """A backup picked as a file to add."""
+    b = Book("backup")
+    name = made.inside("POST", "/api/phone/backup", {}).json()["name"]
+    with open(os.path.join(os.environ.get("TMPDIR") or "/tmp", phone_backup._folder(), name), "rb") as f:
+        add.leave([f.read()])
+    b.ask("refused", "POST", "phone/add", {"names": ["Sanguity backup.sanguity"]})
+
+
 def born():
     """An export for somebody born on another day than this profile says: whose it is comes first, and the review follows each answer."""
     b = Book("born")
@@ -298,7 +374,7 @@ def main():
         clock.start(made.NOW)
         with made.database() as db:
             settings.put(db, "dates.timeZone", "America/Chicago", uid=made.mode.person_id())
-        for book in (mychart, partly, one, fails, stops, asks, everything, stay, cant_be_undone, born, long):
+        for book in (mychart, partly, one, fails, stops, asks, everything, stay, cant_be_undone, keeps, unread, backup, born, long):
             book()
         with open(os.path.join(HERE, "testdata", "adding.json"), "w", encoding="utf-8") as f:
             f.write("{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in kept.items()) + "\n}\n")

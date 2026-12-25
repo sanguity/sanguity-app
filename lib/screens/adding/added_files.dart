@@ -97,7 +97,7 @@ class _AddedFilesState extends State<AddedFiles> {
                 title: Text(it.undoneAt == null ? it.title : 'Undone: ${it.title}'),
                 subtitle: Text(
                   [
-                    if (it.file != null) it.label,
+                    ?it.kind,
                     'Added ${_at(context, it.at)}',
                     if (it.undoneAt case final at?) 'Undone ${_at(context, at)}',
                   ].join('\n'),
@@ -146,9 +146,12 @@ class _AddedPageState extends State<_AddedPage> {
   Future<Review?> _ask() async {
     final now = _same(await widget.imports.added());
     if (now != null) _it = now;
-    final job = _it.job;
+    final job = _job;
     return job == null ? null : widget.imports.review(job);
   }
+
+  /// Whose review says what it brought. One document's is of all that were kept with it, and its name says enough.
+  int? get _job => _it.from == CameFrom.keptFile ? null : _it.job;
 
   Added? _same(List<Added> all) => all.where((one) => one.id == _it.id && one.at == _it.at).firstOrNull;
 
@@ -235,7 +238,7 @@ class _AddedPageState extends State<_AddedPage> {
         child: PageBody(
           children: [
             Heading(_it.title),
-            if (_it.file != null) Text(_it.label),
+            if (_it.kind case final kind?) Text(kind),
             Text('Added ${_at(context, _it.at)}'),
             if (undone != null) ...[
               _justUndone ? const Said('Undone. What it brought is gone.') : Text('Undone ${_at(context, undone)}'),
@@ -246,7 +249,7 @@ class _AddedPageState extends State<_AddedPage> {
                 if (brought.later case final later?) Whole(later),
               ] else if (broken != null)
                 Broken(broken, tryAgain: _again)
-              else if (_it.job != null)
+              else if (_job != null)
                 const Waiting(),
               if (_wrong case final wrong?) Semantics(liveRegion: true, child: Note(wrong)),
               if (!_it.canUndo)

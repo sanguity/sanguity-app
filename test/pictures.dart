@@ -235,15 +235,7 @@ void main() {
     },
     // The evening's dose ticked in the morning
     'meds-early': (tester) async {
-      meds_book.recorded['early'] = {
-        'status': 409,
-        'answer': {
-          for (final what in ['day', 'today', 'any_time', 'week_said']) what: meds_book.answered('ben.list')[what],
-          'detail': 'This dose is for 6:00 PM. Did you take it now?',
-          'early': true,
-        },
-      };
-      await meds(tester, bensMeds()..next.add('early'));
+      await meds(tester, bensMeds()..next.add('ben.evening.early'));
       await tapLabel(tester, '^Mark taken: Metformin.*6:00');
       await tester.pumpAndSettle();
     },
@@ -630,7 +622,7 @@ void main() {
       await adding(tester);
       add.adding.says['POST jobs/1/add'] = 'mychart.review.saved';
       add.world.asks = true;
-      await tap(tester, 'Add 20 records');
+      await tap(tester, 'Add 18 records');
     },
     'add-cut-short': (tester) async {
       await add.openAdding(tester);

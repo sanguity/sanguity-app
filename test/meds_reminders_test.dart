@@ -134,7 +134,10 @@ void main() {
         await tester.tapOn(find.text('Save'));
         await tester.tapOn(find.byTooltip('Back'));
         final said = find.text(answered('plan.changed')['done_said'] as String);
-        final dose = find.descendant(of: find.byType(TodayCard), matching: find.textContaining(row.split(' ').first));
+        final dose = find.descendant(
+          of: find.byType(TodayCard),
+          matching: find.textContaining(RegExp('^${row.split(' ').first}')),
+        );
         expect([said.hitTestable().evaluate().length, dose.last.hitTestable().evaluate()], [1, isEmpty]);
         for (final from in ['Labs', 'Meds']) {
           await tester.tap(find.text(from).last);

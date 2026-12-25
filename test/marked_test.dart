@@ -11,58 +11,16 @@ import 'typing_app.dart';
 // What's marked on a form: Save leads to the first of it, for the eye and for a screen reader; and a result without its unit.
 
 const asksUnit = 'Last time Hemoglobin A1c was in %. Is this one too?', yes = 'Yes, in %', no = 'No unit';
-const markedSaid = "Look at what's marked first. Nothing was saved.";
-const dayWrong = 'Choose the day.', valueWrong = "This can't be read as a number. Write it like 11.4.";
+final _wrong = recordedTyping['unitless.wrong.noday.refused']!['answer'] as Map;
+final markedSaid = _wrong['detail'] as String;
+String _problem(String field) =>
+    (_wrong['problems'] as List).firstWhere((it) => (it as Map)['field'] == field)['said'] as String;
+final dayWrong = _problem('day'), valueWrong = _problem('value');
 
-/// An answer to what was typed, under the [name].
-void says(
-  String name, {
-  int status = 200,
-  List<(int?, String, String)> problems = const [],
-  String? picked,
-  bool asks = false,
-  String line = 'Hemoglobin A1c 6.5, no reference range',
-  int? import,
-  String? detail,
-}) => recordedTyping[name] = {
-  'status': status,
-  'answer': {
-    'problems': [
-      for (final (row, field, said) in problems) {'row': row, 'field': field, 'said': said},
-    ],
-    'said': [
-      if (problems.isEmpty) ...['Nov 18, 2026, 2 days ago', line],
-    ],
-    'flags': [
-      if (problems.isEmpty) ...[null, null],
-    ],
-    'asks': [
-      if (asks)
-        {
-          'id': 'no-unit:1',
-          'said': asksUnit,
-          'why': null,
-          'must': true,
-          'many': false,
-          'options': [
-            {'value': 'yes', 'said': yes, 'own': true},
-            {'value': 'no', 'said': no, 'own': true},
-          ],
-          'picked': picked,
-        },
-    ],
-    'already': null,
-    'button': problems.isEmpty && import == null ? 'Save 1 result' : null,
-    'can_save': problems.isEmpty && (!asks || picked != null),
-    'mark': name,
-    'import': import,
-    'detail': ?detail,
-  },
-};
+/// What the engine reads back of the result, as it says it under this [name].
+String line(String name) => ((recordedTyping['unitless.$name']!['answer'] as Map)['said'] as List)[1] as String;
 
 void main() {
-  tearDown(() => recordedTyping.removeWhere((name, _) => name.startsWith('made.')));
-
   /// Where a screen reader's focus was put, each time, by what's there.
   List<String> focused(WidgetTester tester) {
     final all = <String>[];
@@ -97,14 +55,10 @@ void main() {
     testWidgets('the day, though what is wrong further down was found first', (tester) async {
       final semantics = tester.ensureSemantics(), read = focused(tester);
       smallPhone(tester, text: 2);
-      says('made.wrong', problems: [(0, 'value', valueWrong), (null, 'day', dayWrong)]);
-      await openTyping(tester);
+      await openTyping(tester, book: 'unitless');
       await tester.toType('Lab results');
-      typing.next['read'] = List.filled(9, 'made.wrong', growable: true);
-      await tester.result('Hemoglobin A1c', '6,56,5');
+      await tester.result('a1c', '6,56,5');
       await tester.readBack();
-      says('made.no', status: 409, detail: markedSaid, problems: [(0, 'value', valueWrong), (null, 'day', dayWrong)]);
-      typing.next['save'] = ['made.no'];
       await tester.on('Save');
       expect(there(markedSaid), isTrue);
       expect(find.text(dayWrong).hitTestable(), findsOneWidget);
@@ -116,11 +70,10 @@ void main() {
     testWidgets('a field', (tester) async {
       final semantics = tester.ensureSemantics(), read = focused(tester);
       smallPhone(tester, text: 2);
-      says('made.wrong', problems: [(0, 'value', valueWrong)]);
-      await openTyping(tester);
+      await openTyping(tester, book: 'unitless');
       await tester.toType('Lab results');
-      typing.next['read'] = List.filled(9, 'made.wrong', growable: true);
-      await tester.result('Hemoglobin A1c', '6,56,5');
+      await tester.chooseDay('Day', 18);
+      await tester.result('a1c', '6,56,5');
       await tester.on('Save'); // not read before: this has it read
       expect(find.text(valueWrong).hitTestable(), findsOneWidget);
       expect(read.last, valueWrong);
@@ -130,10 +83,8 @@ void main() {
     testWidgets("a visit's day, and that of a medication", (tester) async {
       final semantics = tester.ensureSemantics(), read = focused(tester);
       smallPhone(tester, text: 2);
-      says('made.wrong', problems: [(null, 'day', dayWrong)]);
-      await openTyping(tester);
+      await openTyping(tester, book: 'unitless');
       await tester.toType('A visit');
-      typing.next['read'] = List.filled(9, 'made.wrong', growable: true);
       await tester.type('Note', 'Checkup');
       await tester.on('Save');
       expect(find.text(dayWrong).hitTestable(), findsOneWidget);
@@ -153,13 +104,10 @@ void main() {
 
   group('a result without its unit, of a test that had one last time:', () {
     Future<void> asked(WidgetTester tester) async {
-      says('made.asked', asks: true);
-      says('made.refused', asks: true, status: 409, detail: 'Answer the questions first.');
-      await openTyping(tester);
+      await openTyping(tester, book: 'unitless');
       await tester.toType('Lab results');
       await tester.chooseDay('Day', 18);
-      typing.next['read'] = List.filled(9, 'made.asked', growable: true);
-      await tester.result('Hemoglobin A1c', '6,5');
+      await tester.result('a1c', '6,5');
       await tester.readBack();
       expect(there(asksUnit), isTrue);
     }
@@ -177,7 +125,6 @@ void main() {
       await asked(tester);
       expect([there(asksUnit), there(yes), there(no), there('Answer this first')], everyElement(isTrue));
       expect(picked(tester), [null]);
-      typing.next['save'] = ['made.refused'];
       await tester.on('Save 1 result');
       expect(
         [there('Saved'), picked(tester)],
@@ -191,47 +138,48 @@ void main() {
       semantics.dispose();
     });
 
-    for (final (answer, value, line) in [
-      (yes, 'yes', 'Hemoglobin A1c 6.5 %, above 4–5.6'),
-      (no, 'no', 'Hemoglobin A1c 6.5, no reference range'),
-    ]) {
+    for (final (answer, value) in [(yes, 'yes'), (no, 'no')]) {
       testWidgets('$answer: that goes back, is read back, and is saved', (tester) async {
         await asked(tester);
-        says('made.$value', asks: true, picked: value, line: line);
-        says('made.saved', status: 201, line: line, import: 3);
-        typing.next['read'] = List.filled(9, 'made.$value', growable: true);
         await tester.on(answer);
         expect((typing.all('read').last.body['answers'] as Map).values, [value]);
         expect(
-          [there(line), picked(tester)],
+          [there(line(value)), picked(tester)],
           [
             true,
             [value],
           ],
         );
         await tester.readBack();
-        typing.next['save'] = ['made.saved'];
         await tester.on('Save 1 result');
         expect((typing.all('save').single.body['answers'] as Map).values, [value]);
-        expect([there('Saved'), there(line)], [true, true]);
+        expect([there('Saved'), there(line(value))], [true, true]);
       });
     }
+
+    testWidgets('of a test in two units: which one, each to be picked, and what that then asks', (tester) async {
+      await openTyping(tester, book: 'units');
+      await tester.toType('Lab results');
+      await tester.chooseDay('Day', 18);
+      await tester.result('Neutrophils', '3.4');
+      await tester.readBack();
+      const all = ['You have Neutrophils in K/µL and in %. Which unit is it in?', 'In K/µL', 'In %', no];
+      expect([for (final said in all) there(said)], everyElement(isTrue));
+      expect(picked(tester), [null]);
+      await tester.on('In K/µL');
+      expect(there('Neutrophils 3.4 K/µL, no reference range'), isTrue);
+      expect(find.byType(AskCard), findsNWidgets(2)); // that unit is of another chart than the test's
+      await tester.on('In %');
+      await tester.readBack();
+      expect([find.byType(AskCard).evaluate().length, tester.takes('Save 1 result')], [1, true]);
+    });
 
     everyoneCanUse('the question', last: 'Cancel', show: asked);
   });
 
   testWidgets('the hint is the engine\'s, and says that it is the range', (tester) async {
-    const hint = 'Range last time: 4–5.6 %, Lakeside Family Medicine Laboratory';
-    recordedTyping['made.form'] = {
-      ...recordedTyping['ben.form']!,
-      'answer': {
-        ...recordedTyping['ben.form']!['answer'] as Map,
-        'yours': [
-          {'name': 'Hemoglobin A1c', 'unit': '%', 'hint': hint},
-        ],
-      },
-    };
-    await openTyping(tester, book: 'made');
+    const hint = 'Range last time: 4–5.6 %';
+    await openTyping(tester, book: 'unitless');
     await tester.toType('Lab results');
     await tester.type('Test', 'a1c');
     await tester.pumpAndSettle();

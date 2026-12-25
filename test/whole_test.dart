@@ -18,7 +18,7 @@ void main() {
       ('Hydrocodone/acetaminophen 5/325 mg', 'Hydrocodone/acetaminophen 5/|325_mg'),
       ('12.5 mg/100 mg film-coated, 100 mg/5 ml', '12.5_mg/100_mg film-coated, 100_mg/|5_ml'),
       ('Your chart of it is in µg/dL. Magnesium in mg/dL', 'Your chart of it is in µg/|dL. Magnesium in mg/|dL'),
-      ('Last time: 11.7–15.5 g/dL', 'Last time: 11.7–|15.5_g/|dL'),
+      ('Range last time: 11.7–15.5 g/dL', 'Range last time: 11.7–|15.5_g/|dL'),
       ('CBC w/o diff and 2 more', 'CBC w/o diff and 2_more'),
       ('Dec 2, 2026 – no end', 'Dec 2, 2026 – no end'),
       ('From Nov 2, 2026 with 1 of 9 doses', 'From Nov 2, 2026 with 1 of 9_doses'),

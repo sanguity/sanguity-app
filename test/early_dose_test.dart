@@ -17,27 +17,15 @@ import 'small_phone.dart';
 // A tap on the list of today's doses that isn't what it seems: on one for later, and on a row that has just moved.
 
 const morning = 'Metformin 500 mg, 1 tablet at 8:00 AM', evening = 'Metformin 500 mg, 1 tablet at 6:00 PM';
-const asksSaid = 'This dose is for 6:00 PM. Did you take it now?', yes = 'Yes, I took it';
-
-/// The engine's answer to a tick of a dose for later, with today as it is in [list].
-void asksOf(String list) => recorded['early'] = {
-  'status': 409,
-  'answer': {
-    for (final what in ['day', 'today', 'any_time', 'week_said']) what: answered(list)[what],
-    'detail': asksSaid,
-    'early': true,
-  },
-};
+const asksSaid = 'This dose is for 6:00\u00a0PM. Did you take it now?', yes = 'Yes, I took it';
 
 void main() {
-  setUp(() => asksOf('ben.list.taken'));
-  tearDownAll(() => recorded.remove('early'));
   FakeMeds bens() => bensMeds()..shows['GET medications'] = 'ben.list.taken';
   Map<Object?, Object?> body(FakeMeds meds, int index) => meds.changes[index].body as Map;
 
   /// Ticks the evening's dose early.
   Future<FakeMeds> tick(WidgetTester tester, [List<Object> then = const []]) async {
-    final meds = bens()..next.addAll(['early', ...then]);
+    final meds = bens()..next.addAll(['ben.evening.early', ...then]);
     await openMeds(tester, meds);
     await tester.tapOn(called('Mark taken: $evening'));
     return meds;
@@ -74,14 +62,14 @@ void main() {
         expect(find.byType(ToldNotes), findsNothing);
         // And another day it can be asked again
         await tester.later();
-        meds.next.add('early');
+        meds.next.add('ben.evening.early');
         await tester.tapOn(called('Mark taken: $evening'));
         expect(find.text(asksSaid), findsOneWidget);
       });
     }
 
     testWidgets("a second tap neither says yes nor takes the question away", (tester) async {
-      final meds = bens()..next.add('early');
+      final meds = bens()..next.add('ben.evening.early');
       await openMeds(tester, meds);
       await tester.tapOn(called('Mark taken: $evening'), settles: false);
       await tester.pump(const Duration(milliseconds: 300));
@@ -116,7 +104,7 @@ void main() {
     ) async {
       final meds = bens()
         ..shows['2 GET medications'] = 'none.list'
-        ..next.add('early');
+        ..next.add('ben.evening.early');
       await openMeds(tester, meds, names: ['Ben', 'Ada']);
       final hold = meds.holdsChanges = Completer<void>();
       await tester.tapOn(called('Mark taken: $evening'), settles: false);
@@ -132,17 +120,11 @@ void main() {
     testWidgets('on the Overview too', (tester) async {
       final meds = bens()
         ..shows['GET overview'] = 'bens.overview'
-        ..next.add('early');
+        ..next.add('bens.evening.early');
       await openMeds(tester, meds);
       await tester.tap(find.text('Overview'));
       await tester.pumpAndSettle();
-      final doses = answered('bens.overview')['doses'] as Map;
-      recorded['early']!['answer'] = {
-        ...recorded['early']!['answer'] as Map,
-        'today': doses['today'],
-        'day': doses['day'],
-      };
-      await tester.tapOn(called('Mark taken: ').first);
+      await tester.tapOn(called('Mark taken: $evening'));
       expect(find.text(asksSaid), findsOneWidget);
     });
 
@@ -208,48 +190,13 @@ void main() {
   });
 
   group('two doses for later are ticked one right after the other:', () {
-    const late = 'Metformin 500 mg, 1 tablet at 9:00 PM', asksLate = 'This dose is for 9:00 PM. Did you take it now?';
-    setUp(() {
-      final today = answered('ben.list.taken')['today'] as List, one = today.last as Map;
-      recorded['two.list'] = {
-        ...recorded['ben.list.taken']!,
-        'answer': {
-          ...answered('ben.list.taken'),
-          'today': [
-            ...today,
-            {
-              ...one,
-              'id': '${one['id']}.late',
-              'at': '21:00',
-              'at_said': '9:00\u00a0PM',
-              'what': late.replaceAll(' PM', '\u00a0PM'),
-            },
-          ],
-        },
-      };
-      asksOf('two.list');
-      final evenings = answered('ben.evening.taken');
-      recorded['two.taken'] = {
-        ...recorded['ben.evening.taken']!,
-        'answer': {
-          ...evenings,
-          'today': [...evenings['today']! as List, (answered('two.list')['today']! as List).last],
-        },
-      };
-      final its = recorded['early']!;
-      recorded['two.late'] = {
-        ...its,
-        'answer': {...its['answer'] as Map, 'detail': asksLate},
-      };
-    });
-    tearDown(() => recorded.removeWhere((name, _) => name.startsWith('two.')));
-
+    const late = 'Metformin 500 mg, 1 tablet at 9:00 PM', asksLate = 'This dose is for 9:00\u00a0PM. Did you take it now?';
     Future<FakeMeds> tickBoth(WidgetTester tester) async {
       smallPhone(tester);
       tester.view.physicalSize = const Size(390, 1600);
       final meds = bensMeds()
         ..shows['GET medications'] = 'two.list'
-        ..next.addAll(['early', 'two.late']);
+        ..next.addAll(['two.early', 'two.late']);
       await openMeds(tester, meds);
       final hold = meds.holdsChanges = Completer<void>();
       await tester.tap(called('Mark taken: $evening'));
@@ -266,7 +213,7 @@ void main() {
       final meds = await tickBoth(tester);
       expect([find.byType(Question).evaluate().length, find.text(asksSaid).evaluate().length], [1, 1]);
       await tester.later();
-      meds.next.addAll(['two.taken', 'two.taken']);
+      meds.next.addAll(['two.taken', 'two.both']);
       final at = tester.getCenter(find.text(yes));
       await tester.tapAt(at);
       await tester.pump(const Duration(milliseconds: 150));
@@ -280,7 +227,9 @@ void main() {
         for (final it in meds.changes)
           if ((it.body as Map)['early'] == true) (it.body as Map)['dose'],
       ];
-      expect([sure.length, '${sure.last}'.endsWith('.late')], [2, true]);
+      expect(sure, [
+        for (final it in ['two.taken', 'two.both']) (recorded[it]!['body'] as Map)['dose'],
+      ]);
     });
 
     final meanwhile = <String, Map<String, Object?> Function(Map<String, Object?>)>{
@@ -311,8 +260,8 @@ void main() {
     for (final MapEntry(key: what, value: change) in meanwhile.entries) {
       testWidgets("the second isn't asked where $what meanwhile", (tester) async {
         final meds = await tickBoth(tester);
-        recorded['two.now'] = {...recorded['two.list']!, 'answer': change(answered('two.list'))};
-        meds.shows['GET medications'] = 'two.now';
+        recorded['now'] = {...recorded['two.list']!, 'answer': change(answered('two.list'))};
+        meds.shows['GET medications'] = 'now';
         await appIs(AppLifecycleState.paused);
         await appIs(AppLifecycleState.resumed);
         await tester.pumpAndSettle();

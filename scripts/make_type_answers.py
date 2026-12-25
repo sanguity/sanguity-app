@@ -106,6 +106,34 @@ def ben():
     b.visit("visit.refused", save=True)
 
 
+def without_unit():
+    """A number typed without its unit: of a test that had one unit so far, and of one that had two."""
+    a1c = row("a1c", "6,5")
+    b = Book("unitless", made.hb(5.4, 5.6, unit="%", name="Hemoglobin A1c", low=4, high=5.6))
+    b.form()
+    q = b.labs("one", a1c)["asks"][0]
+    b.labs("one.refused", a1c, save=True)
+    for option in q["options"]:
+        b.labs(f"one.{option['value']}", a1c, answers={q["id"]: option["value"]})
+    b.labs("two", a1c, {**a1c, "value": "6,6"})
+    for value in ("yes", "no"):
+        b.saved(value, b.labs, a1c, answers={q["id"]: value})
+    wrong = {**a1c, "value": "6,56,5"}
+    b.labs("wrong", wrong)
+    b.labs("wrong.noday", wrong, day="")
+    b.labs("wrong.noday.refused", wrong, day="", save=True)
+    b.labs("noday", a1c, day="")
+    b.labs("noday.refused", a1c, day="", save=True)
+    b.visit("visit.noday", day="", note="Checkup")
+    b = Book("units", made.hb(55, unit="%", name="Neutrophils", days=("2024-03-01",), low=40, high=70), made.hb(3.2, unit="K/uL", name="Neutrophils", days=("2026-03-01",), low=1.8, high=7.7))
+    b.form()
+    count = row("Neutrophils", "3.4")
+    q = b.labs("one", count)["asks"][0]
+    for n, option in enumerate(q["options"]):
+        b.labs(f"one.{n}", count, answers={q["id"]: option["value"]})
+    b.labs("one.saved", count, answers={q["id"]: q["options"][0]["value"]}, save=True)
+
+
 def turned():
     """Another file brings a result of the same day between the look and the save."""
     b = Book("turned", made.hb(11.2, 12.4))
@@ -181,7 +209,7 @@ def meds():
 def main():
     made.setUpModule()
     try:
-        for book in (ben, turned, new, long, meds):
+        for book in (ben, without_unit, turned, new, long, meds):
             book()
         with open(os.path.join(HERE, "testdata", "typing.json"), "w", encoding="utf-8") as f:
             f.write("{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in kept.items()) + "\n}\n")

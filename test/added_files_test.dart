@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show ListTile;
 
 import 'adding_app.dart';
 import 'fake_adding.dart';
@@ -44,7 +45,7 @@ void main() {
   testWidgets('one, whose page says what it brought; undone, it says so and every tab asks again', (tester) async {
     await openAdding(tester, says: has('mychart.imports'));
     await openList(tester, chart);
-    expect(find.text('20 records added'), findsOneWidget);
+    expect(find.text('18 records added'), findsOneWidget);
     await tester.pushes('Undo');
     expect(adding.all(undoChart), isEmpty);
     await tester.pushes('Cancel');
@@ -105,48 +106,73 @@ void main() {
     expect(find.text(' '), findsNothing);
   });
 
-  for (final (what, its, said) in [
+  for (final (what, title, kind, said) in [
     (
       'a scan',
-      {'origin': 'manual', 'format': 'documents', 'name': 'Letter from the clinic', 'file': null, 'job': null},
-      "“Letter from the clinic” goes from Ben's records for good. Sanguity has the only copy.",
+      'Referral, as scanned',
+      'Scanned page',
+      "“Referral, as scanned” goes from Ben's records for good. Sanguity has the only copy.",
+    ),
+    (
+      'a scan that is hidden',
+      'Scanned page',
+      null,
+      "What this brought goes from Ben's records for good. Sanguity has the only copy.",
     ),
     (
       'a document kept from a file',
-      {'origin': 'manual', 'format': 'documents', 'file': 'letter.pdf', 'job': null},
-      "“letter.pdf” goes from Ben's records. Sanguity's copy goes. You can add the file again if you still have it.",
+      'Cardiology letter',
+      'Kept from a file',
+      "“Cardiology letter” goes from Ben's records. Sanguity's copy goes. You can add the file again if you still have it.",
     ),
     (
-      'typed in',
-      {'origin': 'manual', 'format': 'manual', 'label': 'Typed in', 'file': null, 'job': null},
-      "What this brought goes from Ben's records. You can type it in again.",
+      'one of those that is hidden',
+      'hidden.jpg',
+      'Kept from a file',
+      "“hidden.jpg” goes from Ben's records. Sanguity's copy goes. You can add the file again if you still have it.",
     ),
-    ('a file', <String, Object?>{}, "What this brought goes from Ben's records. You can add the file again."),
+    ('typed in', 'Typed in', null, "What this brought goes from Ben's records. You can type it in again."),
     (
-      'something this version has no name for',
-      {'origin': 'sync', 'file': null, 'job': null},
-      "What this brought goes from Ben's records.",
+      'a file',
+      'labs.csv',
+      'Lab results spreadsheet',
+      "What this brought goes from Ben's records. You can add the file again.",
     ),
   ]) {
     testWidgets('$what: the question says what goes, and what other copy there is', (tester) async {
-      final says = has('mychart.imports'), all = answered('mychart.imports');
-      says.says['GET imports'] = (
-        200,
-        {
-          ...all,
-          'imports': [
-            for (final one in all['imports'] as List) {...(one as Map).cast<String, Object?>(), ...its},
-          ],
-        },
-      );
-      await openAdding(tester, says: says);
+      final all = answered('keeps.imports')['imports'] as List;
+      await openAdding(tester, says: has('keeps.imports', review: 'one.review.saved'));
+      for (final one in all.cast<Map<dynamic, dynamic>>()) {
+        adding.says['GET jobs/${one['job']}/review'] = 'one.review.saved';
+      }
       await openList(tester);
-      await tester.tap(find.textContaining('Added ', findRichText: true).last);
+      final row = find.widgetWithText(ListTile, title);
+      final under = kind == null ? 'Added ' : '$kind\nAdded ';
+      expect(find.descendant(of: row, matching: find.textContaining(RegExp('^$under'))), findsOneWidget);
+      await tester.pushes(title);
       await tester.pumpAndSettle();
       await tester.pushes('Undo');
       expect(find.text(said), findsOneWidget);
     });
   }
+
+  testWidgets('something this version has no name for: the question promises nothing', (tester) async {
+    final all = answered('mychart.imports');
+    final says = has('mychart.imports')
+      ..says['GET imports'] = (
+        200,
+        {
+          ...all,
+          'imports': [
+            for (final one in all['imports'] as List) {...one as Map, 'origin': 'sync', 'file': null, 'job': null},
+          ],
+        },
+      );
+    await openAdding(tester, says: says);
+    await openList(tester, chartKind);
+    await tester.pushes('Undo');
+    expect(find.text("What this brought goes from Ben's records."), findsOneWidget);
+  });
 
   testWidgets("what stays is said before it's undone, and after", (tester) async {
     await openAdding(tester, says: has('stays.imports', review: 'stays.review'));

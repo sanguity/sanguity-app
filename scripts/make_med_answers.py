@@ -102,7 +102,9 @@ def tapped():
     b.list("list.taken")
     b.tap("again", row)                                   # another tap that knows nothing of the first
     b.tap("evening.unseen", evening)                      # the dose above came in between
-    b.tap("evening.taken", {**evening, "seen": [*evening["seen"], out["logged_id"]]})
+    evening_now = {**evening, "seen": [*evening["seen"], out["logged_id"]]}
+    b.tap("evening.early", evening_now)                   # hours ahead: it asks
+    b.tap("evening.taken", evening_now, early=True)
     b.list("list.both")
     b.undo("evening.undone", b.ask(None, "GET", "medications")["today"][-1]["logged_id"])
     b.undo("undone", out["logged_id"])
@@ -344,7 +346,7 @@ def shown_since():
     # morning refused, evening logged
     evening = next(r for r in b.ask(None, "GET", "medications")["today"] if r["at"] == "18:00")
     b.tap("row.future", row, at="23:00")
-    did = b.tap("evening", evening)["logged_id"]
+    did = b.tap("evening", evening, early=True)["logged_id"]
     b.list("list.evening")
     b.undo(None, did)
     form = {"dose": log["dose"]["id"], "state": "taken", "seen": log["dose"]["seen"]}
@@ -367,6 +369,50 @@ def shown_since():
     b.ask("form.newday", "POST", "doses", {"dose": log["dose"]["id"], "state": "taken", "seen": log["dose"]["seen"], "at": "00:05"})
 
 
+def six_at_eight():
+    """Six for the morning, ticked one after the other."""
+    pid, names = made.profile("Ben"), [f"Fictiomide{x} 5 mg" for x in "abcdef"]
+    made.bring(pid, made.listed(*(made.med(n, "2026-01-01", "One a day") for n in names)))
+    for m in served(pid):
+        made.line(pid, m["key"], ["08:00"], [TABLET])
+    b = Book("six", pid)
+    rows, seen = b.list("list.0")["today"], []
+    for n, row in enumerate(rows, 1):
+        b.tap(f"done.{n}", row)
+        b.list(f"list.{n}")
+    b.undo("undone", b.ask(None, "GET", "medications")["today"][-1]["logged_id"])
+
+
+def two_ahead():
+    """Two for the evening, ticked at noon: each is asked about, and then sent as sure."""
+    pid = usual()
+    made.line(pid, "metformin", ["21:00"], [TABLET], on=False)
+    b = Book("two", pid)
+    first, last = [r for r in b.list()["today"] if r["at"] in ("18:00", "21:00")]
+    b.tap("early", first)
+    b.tap("late", last)
+    did = b.tap("taken", first, early=True)["logged_id"]
+    b.list("list.taken")
+    b.tap("both", {**last, "seen": [*last["seen"], did]}, early=True)
+    b.list("list.both")
+
+
+def stopping():
+    """One of their own, that stops, with a time that has no amount."""
+    b = Book("stops", made.profile("Ben"))
+    fields = {"name": "Metformin 500 mg", "strength": "", "dose": "1 tablet twice a day", "route": "", "prescriber": "", "note": "", "reason": "", "start": "2026-12-01", "stop": ""}
+    own = f"/api/profiles/{b.pid}/medications/own"
+    number = made.inside("POST", own, fields).json()["id"]
+    key = served(b.pid)[0]["key"]
+    made.line(b.pid, key, ["09:00", "20:00"], [TABLET, {"amount": None, "unit": ""}])
+    r = made.inside("PUT", f"{own}/{number}", {**fields, "stop": "2026-12-20", "was": b.page(None, key)["own"]["was"]})
+    if r.status_code != 200:
+        raise ValueError(r.json())
+    b.list()
+    b.page("page", key)
+    b.lines("lines", key)
+
+
 def empty():
     b = Book("none", made.profile("New"))
     b.list()
@@ -379,7 +425,7 @@ def main():
     made.setUpModule()
     try:
         made.settle()
-        for book in (tapped, scheduled, commas, no_start, flown, flown_far, said_at_length, rules, long, many, empty, idle, shown_since):
+        for book in (tapped, scheduled, commas, no_start, flown, flown_far, said_at_length, rules, long, many, empty, idle, shown_since, six_at_eight, two_ahead, stopping):
             book()
         with open(os.path.join(HERE, "testdata", "medications.json"), "w", encoding="utf-8") as f:
             f.write("{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in kept.items()) + "\n}\n")

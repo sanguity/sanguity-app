@@ -19,7 +19,8 @@ typedef ReviewRow = ({String what, String? value, When? day, bool ahead});
 typedef ReviewGroup = ({String name, int n, List<ReviewRow> rows, int more});
 
 /// [open]: to be looked at first. [read]: noticed while the files were read, in the reader's words; else the app's own.
-typedef ReviewNote = ({bool open, String said, bool read});
+/// [unread]: that a whole file wasn't read. Those come before all others.
+typedef ReviewNote = ({bool open, String said, bool read, bool unread});
 
 /// Files that nothing can be read out of, but that can be documents: [n] of them, [pictures] of which can be pages of one,
 /// and what one would be called.
@@ -113,7 +114,12 @@ class Review {
       later = it['later'] as String?,
       notes = readAll(
         it['notes'],
-        (one) => (open: one['open'] as bool, said: one['said'] as String, read: one['read'] as bool),
+        (one) => (
+          open: one['open'] as bool,
+          said: one['said'] as String,
+          read: one['read'] as bool,
+          unread: one['unread'] as bool? ?? false,
+        ),
       ),
       asks = [...readAll(it['asks'], Ask.of).nonNulls],
       hasUnknown = readAll(it['asks'], Ask.of).contains(null),
@@ -204,12 +210,12 @@ class Added {
   Added(Json it)
     : id = it['id'] as int,
       at = it['at'] as int,
-      label = it['name'] as String? ?? it['label'] as String,
       file = wordsOrNone(it['file']),
-      isNamed = wordsOrNone(it['file']) != null || it['name'] != null,
+      _name = wordsOrNone(it['name']),
+      _label = it['label'] as String,
       from = switch ((it['origin'], it['format'], it['file'])) {
+        _ when it['kept'] is String => CameFrom.keptFile,
         ('manual', 'documents', null) || ('upload', 'documents', null) => CameFrom.scan,
-        (_, 'documents', final String _) => CameFrom.keptFile,
         (_, _, final String _) => CameFrom.file,
         ('manual', _, null) => CameFrom.typed,
         _ => CameFrom.unknown,
@@ -227,15 +233,21 @@ class Added {
   /// In seconds since 1970, as [undoneAt]. With the [id] it says which one is meant.
   final int at;
 
-  /// What kind of thing it was.
-  final String label;
-
   /// The file's own name; null where it was no file, and from an engine that doesn't tell.
   final String? file;
-  String get title => file ?? label;
+  final String? _name;
+  final String _label;
+  String get title => file ?? _name ?? _label;
 
   /// Whether that's a name of its own, and not only what kind of thing it was.
-  final bool isNamed;
+  bool get isNamed => file != null || _name != null;
+
+  /// What kind of thing it was, where the [title] doesn't say.
+  String? get kind => file != null
+      ? _name ?? _label
+      : _name != null
+      ? _label
+      : null;
   final CameFrom from;
   final int? job;
   final bool canUndo;

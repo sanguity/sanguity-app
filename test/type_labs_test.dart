@@ -119,7 +119,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.on('Hemoglobin');
     expect(textOf(tester, 'Test'), 'Hemoglobin');
-    expect(there('Last time: 11.7–15.5 g/dL'), isTrue);
+    expect(there('Range last time: 11.7–15.5 g/dL'), isTrue);
     for (final label in ['Result', 'Unit', 'Low end', 'High end']) {
       expect(textOf(tester, label), isEmpty, reason: label);
     }

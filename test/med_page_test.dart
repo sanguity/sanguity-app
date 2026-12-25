@@ -65,48 +65,27 @@ extension on CommonFinders {
   Finder medRow(String name) => find.descendant(of: find.byType(ListTile), matching: find.text(name));
 }
 
-/// The page of one's own medication that stops, as [saysAll] of its schedule, with nothing of a pharmacy.
-FakeMeds stopping() {
-  Map<String, Object?> said(Object? line) => {...line! as Map<String, Object?>, 'said': saysAll};
-  final page = answered('plan.page'), lines = answered('plan.lines');
-  recorded['made.page'] = {
-    ...recorded['plan.page']!,
-    'answer': {
-      ...page,
-      'supply': null,
-      'schedule': [...(page['schedule']! as List).map(said)],
-    },
-  };
-  recorded['made.lines'] = {
-    ...recorded['plan.lines']!,
-    'answer': {
-      ...lines,
-      'lines': [...(lines['lines']! as List).map(said)],
-    },
-  };
-  return FakeMeds({'GET medications': 'plan.list'})..has(page: 'made.page', lines: 'made.lines');
-}
+/// The page of one's own medication that stops, with nothing of a pharmacy.
+FakeMeds stopping() => FakeMeds({'GET medications': 'stops.list'})..has(page: 'stops.page', lines: 'stops.lines');
 
 const saysAll =
-    '1 tablet at 8:00 AM, and 8:00 PM without an amount, every day, from Dec 11, 2026 until Dec 20, 2026, when the '
-    'medicine stops';
+    '1 tablet at 9:00\u00a0AM, and 8:00\u00a0PM without an amount, every day, from Dec 1, 2026 until Dec 20, 2026, '
+    'when the medicine stops';
 
 void main() {
-  tearDownAll(() => recorded.removeWhere((name, _) => name.startsWith('made.')));
-
   group('its page', () {
     testWidgets('a time without an amount and the day the medicine stops are said; without a supply it says none', (
       tester,
     ) async {
       await openPage(tester, stopping(), 'Metformin 500 mg');
       expect(find.text(saysAll), findsOneWidget);
-      expect([find.text('Supply').evaluate(), find.textContaining('pharmacy fill').evaluate().length], [isEmpty, 1]);
+      expect([find.text('Supply').evaluate(), find.textContaining('pharmacy').evaluate()], [isEmpty, isEmpty]);
       expect(find.textContaining('no end date'), findsNothing);
     });
 
     everyoneCanUse(
       'a schedule with all of that',
-      last: 'Remove',
+      last: saysAll,
       show: (tester) async {
         await openPage(tester, stopping(), 'Metformin 500 mg');
         expect(find.text(saysAll), findsOneWidget);

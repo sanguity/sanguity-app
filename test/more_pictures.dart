@@ -26,22 +26,9 @@ Future<void> _more(
 Future<void> _damaged(WidgetTester tester, {List<String> names = const ['Ben']}) =>
     openMore(tester, names: names, as: () => world.more.shows['GET phone/also'] = 'ben.damaged');
 
-/// As the engine is to say it once it names them; not [named], in sentences alone.
-Future<void> _names(WidgetTester tester, {bool named = true}) async {
-  await openMore(
-    tester,
-    as: () => named
-        ? alsoSays(
-            allergies: [('Penicillin', 'Noted May 4, 2019')],
-            reactions: {'Penicillin': ('Hives, Swelling', 'Severe · Criticality: High')},
-            allergiesSaid: 'Recorded as resolved or inactive: Latex.',
-            conditions: [('Fictional rhinitis', null)],
-          )
-        : alsoSays(
-            allergiesSaid: 'In the record\'s own words: “No known drug allergies except penicillin”.',
-            conditionsSaid: 'Recorded as not current: Fictional rhinitis (resolved).',
-          ),
-  );
+/// What the records have of allergies and conditions, by the name of the engine's answer.
+Future<void> _names(WidgetTester tester, [String answer = 'named.also']) async {
+  await openMore(tester, as: () => world.more.shows['GET phone/also'] = answer);
   await _down(tester, 2000);
 }
 
@@ -85,9 +72,9 @@ final morePictures = <String, Future<void> Function(WidgetTester)>{
     await _names(tester);
     await tester.on('Also saved');
   },
-  'more-allergy-said': (tester) => _names(tester, named: false),
+  'more-allergy-said': (tester) => _names(tester, 'noallergies.also'),
   'more-also-page-said': (tester) async {
-    await _names(tester, named: false);
+    await _names(tester, 'noallergies.also');
     await tester.on('Also saved');
   },
   'more-allergy-none': (tester) async {

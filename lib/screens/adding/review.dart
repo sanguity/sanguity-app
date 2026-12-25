@@ -75,11 +75,11 @@ class _ReviewBodyState extends State<ReviewBody> {
         if (it.left case final left?) Note(left),
         if (it.said case final said? when widget.saysWhy) Note(said, key: widget.why),
         if (it.hasUnknown) const Note(cantAskSaid),
-        ?FirstNote.of(it), // before anything is answered
+        ...unreadIn(it), // before anything is answered
         for (final first in [true, false])
           for (final ask in it.asks)
             if ((_must[ask.id] ??= ask.must) == first) AskCard(ask, widget.one, key: widget.keyOf(ask.id)),
-        ...FirstNote.others(it),
+        ...toLookAt(it),
         for (final group in it.groups)
           _GroupCard(group, isOpen: open.contains(group.name), turn: () => _turn(group.name)),
         if (it.later case final later?) Whole(later, style: small),
@@ -89,23 +89,21 @@ class _ReviewBodyState extends State<ReviewBody> {
   }
 }
 
-/// The engine's first note, where it's to be looked at: that a file wasn't read, if one wasn't. Over all else, before it's
-/// added and after.
-class FirstNote extends StatelessWidget {
-  const FirstNote._(this.note);
-  final ReviewNote note;
-
-  static FirstNote? of(Review it) => (it.notes.firstOrNull?.open ?? false) ? FirstNote._(it.notes.first) : null;
-
-  /// The app's own others that are to be looked at.
-  static List<Widget> others(Review it) => [
-    for (final note in it.notes.skip(1))
-      if (note.open && !note.read) Note(note.said),
+/// That files weren't read, over all else: before it's added and after.
+List<Widget> unreadIn(Review it) {
+  final notes = [...it.notes.where((note) => note.unread)];
+  return [
+    for (final (index, note) in notes.indexed)
+      // Whose words they are is said once
+      note.read ? _Read(note, saysSo: index == 0 || !notes[index - 1].read) : Note(note.said),
   ];
-
-  @override
-  Widget build(BuildContext context) => note.read ? _Read(note, saysSo: true) : Note(note.said);
 }
+
+/// The app's own other notes that are to be looked at.
+List<Widget> toLookAt(Review it) => [
+  for (final note in it.notes)
+    if (note.open && !note.read && !note.unread) Note(note.said),
+];
 
 /// A note in the reader's words.
 class _Read extends StatelessWidget {
@@ -145,7 +143,7 @@ class NotesOf extends StatefulWidget {
   const NotesOf(this.it, {super.key, this.hasCards = true});
   final Review it;
 
-  /// Whether what stands over the records is here too: the first note, and the app's own that are to be looked at.
+  /// Whether what stands over the records is here too: [unreadIn] and [toLookAt].
   final bool hasCards;
 
   @override
@@ -157,8 +155,7 @@ class _NotesOfState extends State<NotesOf> {
 
   @override
   Widget build(BuildContext context) {
-    final hasFirst = !widget.hasCards && FirstNote.of(widget.it) != null;
-    final all = widget.it.notes.skip(hasFirst ? 1 : 0);
+    final all = widget.it.notes.where((note) => !note.unread);
     final folded = all.where((note) => !note.open).length, folds = folded > 1;
     // Where they're folded, what's in there has its own heading
     List<Widget> parts(Iterable<ReviewNote> notes) => [
@@ -173,6 +170,7 @@ class _NotesOfState extends State<NotesOf> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Look.gap,
       children: [
+        if (widget.hasCards) ...unreadIn(widget.it),
         ...parts(folds ? all.where((note) => note.open) : all),
         if (folds) ...[
           Group(

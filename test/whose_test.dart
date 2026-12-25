@@ -10,6 +10,7 @@ import 'package:sanguity_app/screens/frame.dart';
 
 import 'adding_app.dart';
 import 'fake_meds.dart' show bensMeds;
+import 'fake_more.dart' show answeredMore;
 import 'small_phone.dart';
 
 const whose = 'Whose records are these?';
@@ -144,7 +145,7 @@ void main() {
     });
 
     testWidgets('a name that somebody here has: said there, and the files wait for another one', (tester) async {
-      const taken = "There's already a Ben on this phone. Give this one another name, like “Ben B.”.";
+      final taken = answeredMore('same.new')['detail']! as String;
       await openAdding(tester);
       await tester.sends(['MyChart.zip']);
       await tester.pushes('For someone new');

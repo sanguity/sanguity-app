@@ -56,7 +56,7 @@ void main() {
     });
 
     testWidgets('a name that somebody here has is said where it is typed, and stays', (tester) async {
-      const taken = "There's already a Ben on this phone. Give this one another name, like “Ben B.”.";
+      final taken = answeredMore('same.new')['detail']! as String;
       await openMore(tester);
       await tester.openProfile();
       world.noProfile = (409, {'detail': taken});

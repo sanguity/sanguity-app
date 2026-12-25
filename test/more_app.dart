@@ -18,9 +18,8 @@ export 'labs_app.dart' show Taps, asker, called, lock, tab, theList, world;
 
 late FakeReminderPhone reminders;
 
-/// "Also saved" as the engine is to say it, made up on what it says now: the one place in the tests with its fields' names. A
-/// list that's null is one it can't tell, and then [counts] can have how many there are. [reactions]: to what, which, and how
-/// bad that is.
+/// "Also saved" with other names than the recorded ones have: the one place in the tests with its fields' names. A list that's
+/// null is one it can't tell, and then [counts] can have how many there are. [reactions]: to what, which, and how bad that is.
 void alsoSays({
   List<(String, String?)>? allergies = const [],
   List<(String, String?)>? conditions = const [],
@@ -34,14 +33,12 @@ void alsoSays({
   List<Object?>? are(List<(String, String?)>? ones) => ones == null
       ? null
       : [
-          for (final (name, day) in ones) {
+          for (final (name, day) in ones)
+            {
               'name': name,
               'day': day == null ? null : '2019-05-04',
               'day_said': day,
-              if (reactions?[name] case (final said, final level)?) ...{
-                'reactions_said': said,
-                'severity_said': level,
-              },
+              if (reactions?[name] case (final said, final level)?) ...{'reactions_said': said, 'severity_said': level},
             },
         ];
   final now = answeredMore('ben.also');

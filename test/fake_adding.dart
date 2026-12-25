@@ -14,6 +14,17 @@ Map<String, Object?> answered(String name) => (recorded[name]!['answer'] as Map)
 (int, Object?) but(String name, Map<String, Object?> other) =>
     (recorded[name]!['status'] as int, {...answered(name), ...other});
 
+/// What the notes of one of those reviews say.
+List<String> notesOf(String name) => [
+  for (final note in answered(name)['notes']! as List) (note as Map)['said'] as String,
+];
+
+/// The last group of one of those reviews, and what its first row is called.
+(String, String) lastRow(String name) {
+  final group = (answered(name)['groups']! as List).last as Map;
+  return (group['name'] as String, ((group['rows'] as List).first as Map)['what'] as String);
+}
+
 /// What's asked of the engine's imports.
 typedef Ask = ({String profile, String what, Object? body, Object? once});
 

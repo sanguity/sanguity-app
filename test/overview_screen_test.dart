@@ -24,7 +24,7 @@ import 'fake_channel.dart';
 import 'fake_meds.dart';
 import 'fake_more.dart' show FakeMore, recordedMore;
 import 'fake_records.dart' show clinic, idOf;
-import 'fake_records.dart' as records show FakeRecords, answered, recorded;
+import 'fake_records.dart' as records show FakeRecords;
 import 'fake_reminder_phone.dart';
 import 'meds_app.dart' show isTicked;
 import 'more_app.dart' show alsoSays;
@@ -133,13 +133,13 @@ void main() {
     });
 
     group('the allergies', () {
-      const allergies = 'Allergies: Latex, Penicillin, Zinc and 2 more';
+      final its = answered('manyallergies.overview')['allergies'], allergies = (its! as Map)['said'] as String;
       final sign = find.byWidgetPredicate((it) => it is LucideIcon && it.icon == Lucide.triangleAlert);
-      Future<void> opens(WidgetTester tester, {Object? its = const {'said': allergies}}) {
-        answers('allergic', 'bens.overview', {'allergies': its});
+      Future<void> opens(WidgetTester tester, {bool has = true}) {
+        answers('allergies', 'bens.overview', {'allergies': has ? its : null});
         return openOverview(
           tester,
-          bookOf('bens')..shows['GET overview'] = 'allergic',
+          bookOf('bens')..shows['GET overview'] = 'allergies',
           as: () {
             world.more = FakeMore('ben');
             alsoSays(allergies: [('Latex', null), ('Penicillin', 'Noted 2010'), ('Zinc', null)]);
@@ -157,7 +157,13 @@ void main() {
         final said = find.text(allergies);
         double top(Finder what) => tester.getTopLeft(what).dy;
         expect([top(find.text('All labs')) < top(said), top(said) < top(find.text('Today'))], [true, true]);
-        expect(find.descendant(of: find.ancestor(of: said, matching: find.byType(Group)), matching: sign), findsOne);
+        expect(
+          find.descendant(
+            of: find.ancestor(of: said, matching: find.byType(Group)),
+            matching: sign,
+          ),
+          findsOne,
+        );
         await tester.tapOn(said);
         expect(find.byType(AlsoPage), findsOneWidget);
         expect(find.text('Allergies').hitTestable(), findsOneWidget); // scrolled to
@@ -166,7 +172,7 @@ void main() {
       testWidgets("none recorded, or an engine that doesn't tell: nothing is said, not that there are none", (
         tester,
       ) async {
-        await opens(tester, its: null);
+        await opens(tester, has: false);
         expect(find.textContaining(RegExp('allerg', caseSensitive: false)), findsNothing);
         await openOverview(tester, bookOf('bens'));
         expect(find.textContaining(RegExp('allerg', caseSensitive: false)), findsNothing);
@@ -1110,21 +1116,14 @@ void main() {
 
     testWidgets('in the app its card opens what that import brought, and Back leads here again', (tester) async {
       final has = bookOf('ada');
-      records.recorded['added.4'] = {
-        'status': 200,
-        'answer': {
-          ...records.answered('clinic.found.iron'),
-          'added': {'title': 'MyChart.zip', 'day': '2026-12-20', 'said': '1 lab result'},
-        },
-      };
       await openOverview(
         tester,
         has,
-        as: () => world.records = records.FakeRecords({'timeline?added=4': 'added.4'}),
+        as: () => world.records = records.FakeRecords({'timeline?added=4': 'found.added'}),
       );
       await tester.tapOn(find.text('1 lab result'));
       expect(
-        [there("What's new"), there('MyChart.zip'), has.seen],
+        [there("What's new"), there('Health records file'), has.seen],
         [
           true,
           true,
