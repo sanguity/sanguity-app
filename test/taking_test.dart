@@ -155,6 +155,65 @@ void main() {
     expect(there(doneSaid), isTrue);
   });
 
+  testWidgets('its answer lost with nothing typed: leaving asks nothing, and its page shows what is there now', (
+    tester,
+  ) async {
+    await form(tester);
+    meds.next.add(() {
+      has('stopped');
+      return FakeMeds.lost;
+    });
+    await tester.on(save);
+    expect(find.textContaining('it may be saved already'), findsOneWidget);
+    await tester.tapOn(find.byTooltip('Back'));
+    expect([there(mayBeTyped), there(notTyped), there(save)], [false, false, false]);
+    expect(there(again['button'] as String), isTrue);
+  });
+
+  testWidgets('refused as it was changed since, after a lost answer: only that is said, and not to tap again', (
+    tester,
+  ) async {
+    final since = answered('taking.since')['detail'] as String;
+    await form(tester);
+    await tester.type(why, 'Upset');
+    meds.next.addAll([FakeMeds.lost, 'taking.since']);
+    await tester.on(save);
+    await tester.on(save);
+    expect([there(since), find.textContaining('to find out').evaluate()], [true, isEmpty]);
+    await tester.tapOn(find.byTooltip('Back'));
+    expect(there(notTyped), isTrue); // the very same would have been taken as saved
+  });
+
+  testWidgets('and so where the form is another by then; but the first may be saved still, as leaving says', (
+    tester,
+  ) async {
+    final since = answered('taking.since')['detail'] as String;
+    await form(tester);
+    await tester.type(why, 'Upset');
+    meds.next.addAll([FakeMeds.lost, 'taking.since']);
+    await tester.on(save);
+    await tester.type(why, 'Upset stomach');
+    await tester.on(save);
+    expect([there(since), find.textContaining('to find out').evaluate()], [true, isEmpty]);
+    await tester.tapOn(find.byTooltip('Back'));
+    expect(there(mayBeTyped), isTrue);
+  });
+
+  testWidgets('and so over the tabs, once the form was left', (tester) async {
+    final since = answered('taking.since')['detail'] as String;
+    await form(tester);
+    await tester.type(why, 'Upset');
+    meds.next.addAll([FakeMeds.lost, 'taking.since']);
+    await tester.on(save);
+    final slow = meds.holdsChanges = Completer();
+    await tester.tapOn(find.text(save), settles: false);
+    await tester.leaveWhileSaving();
+    slow.complete();
+    await tester.pumpAndSettle();
+    await tester.tapOn(find.byTooltip('Back'));
+    expect(there(since), isTrue);
+  });
+
   testWidgets('leaving with typed words asks, and there is a note of them until it is left; with none it goes', (
     tester,
   ) async {

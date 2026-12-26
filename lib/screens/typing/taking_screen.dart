@@ -53,6 +53,9 @@ class _TakingScreenState extends TypeState<TakingScreen> {
   /// Why it wasn't saved, and the field that's about; null: all of it, or one that isn't here.
   ({String? field, String said})? _wrong;
 
+  /// Whether that stands, whatever may be saved: the same sent again would find out no more.
+  bool _isFinal = false;
+
   /// Whether that's as the person's records are damaged.
   bool _isDamage = false;
   final _onces = <String, String>{}; // by the form: each is saved once, however often it's sent
@@ -84,7 +87,7 @@ class _TakingScreenState extends TypeState<TakingScreen> {
     final as = jsonEncode(form), once = _onces[as] ??= Meds.newOnce();
     setState(() {
       _wrong = null;
-      _isDamage = false;
+      _isDamage = _isFinal = false;
     });
     mayBe.sends();
     final TakingDone done;
@@ -93,12 +96,14 @@ class _TakingScreenState extends TypeState<TakingScreen> {
     } catch (error) {
       final failure = Failure(error);
       mayBe.ended(as, failure, said: failure.said == brokeSaid ? _unsure : null);
+      // Were this very form saved, it would have been answered so. An earlier one that was another can be
+      if (failure.isFinal && !failure.damaged) mayBe.known(as);
       // It can be there, or was changed since: what's behind this page is asked for anew
       if (!failure.refused || failure.isFinal) kit.intake.changed();
       if (!isHere(this)) {
         return tellLate(
           [
-            if (mayBe.said case final said?) lateSaid(said == _unsure ? brokeSaid : said),
+            if (mayBe.said case final said? when !failure.isFinal) lateSaid(said == _unsure ? brokeSaid : said),
             if (failure.notDone) failure.said,
           ].join('\n'),
         );
@@ -106,6 +111,7 @@ class _TakingScreenState extends TypeState<TakingScreen> {
       final field = failure.refused && _places.containsKey(failure.field) ? failure.field : null;
       setState(() {
         _isDamage = failure.damaged;
+        _isFinal = failure.isFinal;
         _wrong = failure.notDone ? (field: field, said: failure.said) : null;
       });
       keepNote();
@@ -120,6 +126,12 @@ class _TakingScreenState extends TypeState<TakingScreen> {
   });
 
   Map<String?, GlobalKey> get _places => {'day': _dayAt, if (_taking.whyLabel != null) 'why': _whyAt};
+
+  /// What stands below the fields.
+  Set<String> get _all {
+    final said = _wrong?.field == null ? _wrong?.said : null;
+    return _isFinal ? {?said} : mayBe.and(said);
+  }
 
   /// What's wrong with a field is said until it's another.
   void _typed(String field, [VoidCallback? what]) => changed(() {
@@ -172,7 +184,7 @@ class _TakingScreenState extends TypeState<TakingScreen> {
                   wrong: _wrongWith('why'),
                   isLong: true,
                 ),
-              if (mayBe.and(_wrong?.field == null ? _wrong?.said : null) case final all when all.isNotEmpty)
+              if (_all case final all when all.isNotEmpty)
                 KeyedSubtree(key: _wrongAt, child: _isDamage ? Damaged(all.join('\n')) : Wrongs(all)),
             ],
           ),
