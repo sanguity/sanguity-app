@@ -299,20 +299,25 @@ echo "Still set: $(ahead)"
 adb shell cmd statusbar expand-notifications
 sleep 2
 picture after-a-month
-# Android may show the two as one, and a tap on that only opens the app: it's unfolded first, by the button beside its name
+# Android may show the two as one, and a tap on that only opens the app: it's unfolded first, by the button beside its name. A line of
+# such a one is the phone's own (com.android.systemui:id/), a reminder's has Android's name for it (android:id/). Nothing is tapped
+# until two looks are the same: Android moves them about for some seconds
 backup_said='"Sanguity: it.{1,6}s time to save a backup'
+list_was=
 backup_tapped() {
-  local at
+  local list at
   ! asks_pin || return 0
-  place "$backup_said" || return 1
-  at=$y
-  sleep 1   # Android may still be folding the two together: it's tapped once it stands still
-  look && place "$backup_said" && [ "$y" = "$at" ] || return 1
-  if place '"Sanguity: a dose is due' && [ $((y - at)) -lt 150 ] && [ $((at - y)) -lt 150 ]; then   # line by line
-    place 'id/expand_button"' || { x=945 y=$((at - 78)); }
+  list=$(grep -E '"Sanguity: |id/expand_button"' "$screen" | grep -oE '(text|resource-id|bounds)="[^"]*"')
+  if ! place "$backup_said" || [ "$list" != "$list_was" ]; then list_was=$list; return 1; fi
+  list_was=
+  if grep -E "$backup_said" "$screen" | head -1 | grep -q 'resource-id="android:id/'; then
+    echo "Tapped: the reminder"
   else
-    place "$backup_said"
+    echo "Tapped: the button that unfolds the two"
+    at=$y
+    place 'id/expand_button"' || { x=945 y=$((at - 78)); }
   fi
+  cp "$screen" out/before-the-tap.xml
   adb shell input tap "$x" "$y"
   sleep 2
   return 1
