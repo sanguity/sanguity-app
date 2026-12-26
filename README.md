@@ -61,6 +61,9 @@ whose they are, and the five tabs. `uv run scripts/make_look.py` makes the icons
 says which and when; the phone's side is `PhoneReminders`, in Kotlin and in Swift. A reminder says whose dose it is and never
 which. Android usually brings one within ten minutes of its time, and later while the phone lies still or saves battery: from
 Android 12 on, exact alarms would need a permission of their own. One more than 12 hours late isn't shown any more.
+After a flight, reminders keep coming at the times of the time zone before, until the app is opened in the new one: only the
+engine knows which time a dose taken on the way counts for. On Android a quiet notice says to open the app. An iPhone doesn't wake
+a closed app for another time zone, so nothing says it there.
 
 `lib/meds.dart` asks the engine for what the Medications tab shows (`lib/screens/meds/`): the app works out nothing about the
 records itself, and every sentence is the engine's. `lib/doses.dart` logs a dose, and says at its top how a tap is one dose.
@@ -236,10 +239,10 @@ line above.
 has another app send it the MyChart sample, adds it and saves a backup. GitHub runs it on `main`, and with the line above.
 
 `test_android_reminders.sh` waits for a real reminder with the app closed, looks at the locked phone, taps the reminder, also
-with Android's save sheet open, takes the phone to another time zone, puts the clock back, and restarts the phone and updates
-the app without opening it. On the iPhone only the phone's own side is tried, in `phone_test.dart`: that a reminder comes at
-its moment, or in another time zone where that's over, and that it's taken away. Tapping one there, and the question for
-leave, are for people.
+with Android's save sheet open, takes the phone to another time zone, with the app behind and closed, puts the clock back, and
+restarts the phone and updates the app without opening it. On the iPhone only the phone's own side is tried, in
+`phone_test.dart`: that a reminder comes at its moment, or in another time zone where that's over, and that it's taken away.
+Tapping one there, and the question for leave, are for people.
 
 `test_android_update.sh` gives the last version people had (`scripts/last_build.txt`) records, a schedule, a password and a backup,
 puts this version over it and looks for all of it; then the older one over this one, which Android refuses, a month in which

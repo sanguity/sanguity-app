@@ -135,6 +135,18 @@ void main() {
     final same = said('e', hour.subtract(const Duration(hours: 1)));
     await reminders.set([after('b', far)], due: [same], zone: 'Africa/Johannesburg');
     await comesTo(there);
+    // Gone, and due by the same clock at another moment: shown, as a dose may count for another time there. Gone, and due at the
+    // moment it came: not again. (Where none may be shown, none ever came)
+    await reminders.set([after('b', far)], zone: 'Africa/Johannesburg');
+    await comesTo((waiting: 1, shown: 0));
+    final third = said('f', hour.subtract(const Duration(hours: 2)));
+    await reminders.set([after('b', far)], due: [third], zone: 'Africa/Nairobi');
+    await comesTo(there);
+    await reminders.set([after('b', far)], zone: 'Africa/Nairobi');
+    await comesTo((waiting: 1, shown: 0));
+    await reminders.set([after('b', far)], due: [said('g', third.at)], zone: 'Africa/Lagos');
+    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 2)));
+    expect(await reminders.counts(), (waiting: shows ? 1 : 2, shown: 0));
     await reminders.set(const []);
     await comesTo((waiting: 0, shown: 0));
   }, skip: installedAgain);
