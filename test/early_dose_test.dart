@@ -132,13 +132,24 @@ void main() {
   });
 
   group('a note above the list goes, so all the rows move:', () {
-    Future<FakeMeds> withNote(WidgetTester tester) async {
-      final meds = bensMeds()..next.add('plan.on');
-      await openMeds(tester, meds);
+    /// One that's still there once the medication's page is left, until the next thing is done.
+    Future<void> stops(WidgetTester tester) async {
       await tester.tapOn(find.widgetWithText(ListTile, 'Lisinopril 10 mg'));
-      await tester.tapOn(find.byType(Switch));
+      await tester.tapOn(find.text('Stopped taking'));
+      await tester.tapOn(find.text('Mark as stopped'));
       await tester.tapOn(find.byTooltip('Back'));
       await tester.later();
+    }
+
+    Future<FakeMeds> withNote(WidgetTester tester) async {
+      final meds = bensMeds()..next.add('unscheduled');
+      recorded['unscheduled'] = {
+        'status': 201,
+        'answer': {...answered('taking.today')}..remove('notes'),
+      };
+      addTearDown(() => recorded.remove('unscheduled'));
+      await openMeds(tester, meds);
+      await stops(tester);
       expect(find.byType(ToldNotes), findsOneWidget);
       return meds;
     }
@@ -176,13 +187,10 @@ void main() {
       expect(meds.changes, hasLength(1));
       await tester.later();
       meds
-        ..next.addAll(['ben.taken', 'plan.on', 'ben.undone'])
+        ..next.addAll(['ben.taken', 'unscheduled', 'ben.undone'])
         ..shows['GET medications'] = 'ben.list.taken';
       await tester.tapOn(called('Mark taken: $morning'));
-      await tester.tapOn(find.widgetWithText(ListTile, 'Lisinopril 10 mg'));
-      await tester.tapOn(find.byType(Switch));
-      await tester.tapOn(find.byTooltip('Back'));
-      await tester.later();
+      await stops(tester);
       await tester.tapOn(called('Undo: $morning'), settles: false);
       await tapsWhatCame(tester, 'Mark taken: $evening');
       expect(meds.changes, hasLength(4));
