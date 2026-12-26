@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Makes testdata/backup.json, the engine's own answers about a backup that lacks something, and what the Overview says of the
 last one then. Nothing in it is written by hand: the engine's tests' own made-up profile is backed up, first whole, then with
-a file gone, and then with two damaged as well. Fictional data only.
+a file gone, and then with two damaged as well. And whose the last one is, asked before it replaces anything. Fictional data only.
 
   python3 -I scripts/make_backup_answers.py <a checkout of sanguity/sanguity at the commit in engine.txt>
 
 with a Python that has the packages in python/requirements.txt and that checkout's requirements for tests. With --next the
 commit may be another one, which engine.txt is to name next.
 """
-import json, os, subprocess, sys
+import json, os, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENGINE = os.path.abspath(sys.argv[1])
@@ -22,6 +22,7 @@ elif found != wanted:
 sys.path.insert(0, os.path.join(ENGINE, "tests"))
 
 import test_phone_backup as made   # noqa: E402
+from server import phone_backup   # noqa: E402
 
 kept = {}
 
@@ -30,6 +31,19 @@ def ask(what, method, path, body=None):
     r = made.inside(method, path, body)
     kept[what] = {"asked": f"{method} {path.removeprefix('/api/')}", **({"body": body} if body is not None else {}), "status": r.status_code, "answer": r.json()}
     return r.json()
+
+
+def look(pid):
+    """What's said of whose a backup is, before it replaces what's on the phone; and of a file that's none. The app's host asks."""
+    name = made.inside("POST", made.WAS, {}).json()["name"]
+    kept["look"] = {"answer": phone_backup.look(os.path.join(tempfile.gettempdir(), phone_backup._folder(), name))}
+    with tempfile.NamedTemporaryFile() as f:
+        f.write(b"no backup")
+        f.flush()
+        try:
+            phone_backup.look(f.name)
+        except phone_backup.CannotRestore as e:
+            kept["look.none"] = {"why": e.why, "said": e.said}
 
 
 def main():
@@ -58,6 +72,7 @@ def main():
         with open(os.path.join(watch, "daily.json"), "wb") as f:
             f.write(b"\0")
         saved("both")
+        look(pid)
         with open(os.path.join(HERE, "testdata", "backup.json"), "w", encoding="utf-8") as f:
             f.write("{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in kept.items()) + "\n}\n")
         print(f"{len(kept)} answers")

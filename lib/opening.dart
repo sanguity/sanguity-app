@@ -96,6 +96,12 @@ class _Damaged extends EngineFailed {
   _Damaged(super.said);
 }
 
+/// See [Opening.replaceWith].
+typedef ReplacingPage = Future<void> Function(
+  Future<bool> Function(String? password) use,
+  Future<String?> Function(String? password) look,
+);
+
 class Opening extends ChangeNotifier with WidgetsBindingObserver {
   /// [_openEngine] starts Python, or joins the one that runs. It's called for each try, the last engine closed first.
   /// [broughtBack] is waited for as soon as a backup's records have taken the place of what was there.
@@ -240,15 +246,16 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
 
   /// From [Home] or from damaged records that don't open, once the person said that a backup is to take the place of what's
   /// here. Nothing of the records shows while the [page] is up, and nothing else goes on. It's given what brings back the
-  /// file that was picked, as [useBackup] does, but in the place of whatever is here. What came of it shows once the page has
+  /// file that was picked, as [useBackup] does, but in the place of whatever is here; and before it what says whose that file is
+  /// and when it was saved, or null where the engine is gone. What came of it shows once the page has
   /// ended: the backup's records, or else the ones there were. [EngineRefused], with why "busy", where something else goes
   /// on: the page never came then.
-  Future<void> replaceWith(Future<void> Function(Future<bool> Function(String? password) use) page) async {
+  Future<void> replaceWith(ReplacingPage page) async {
     if (_busy) throw EngineRefused(409, busySaid, 'busy');
     await _alone(() => _replaceWith(page));
   }
 
-  Future<void> _replaceWith(Future<void> Function(Future<bool> Function(String? password) use) page) async {
+  Future<void> _replaceWith(ReplacingPage page) async {
     final was = _stage;
     if (was is! Home && !(was is CouldntOpen && was.damaged)) return;
     _show(StillOpening());
@@ -263,7 +270,7 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
         if (read is KeyUnreadable) throw PhoneFailed(keepSaid); // it wouldn't keep the backup's either
         stopped = true;
         return _bringBack(password, read is KeyThere ? read.keys : const [], replace: true);
-      });
+      }, _lookInto);
     } finally {
       _defers = false;
       final now = _deferred;
@@ -277,6 +284,17 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
       } else {
         _show(was);
       }
+    }
+  }
+
+  Future<String?> _lookInto(String? password) async {
+    await _untilOpen();
+    if (_disposed) return null;
+    try {
+      return await _engine!.look(password: password);
+    } on EngineFailed catch (e) {
+      _show(CouldntOpen(e.said));
+      return null;
     }
   }
 

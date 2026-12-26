@@ -217,9 +217,7 @@ void main() {
   });
 
   group('its schedule', () {
-    testWidgets('Remind me, paused, resumed: shown once saved, and its words stay until they are closed', (
-      tester,
-    ) async {
+    testWidgets('Remind me, paused, resumed: shown once saved, and what they made of it', (tester) async {
       final semantics = tester.ensureSemantics();
       final meds = planned()..next.add('plan.on');
       await openPage(tester, meds, 'Metformin 500 mg');
@@ -246,15 +244,18 @@ void main() {
       expect(find.textContaining(RegExp('notif', caseSensitive: false)), findsNothing);
 
       await tester.later();
-      meds.next.add('plan.resumed');
+      meds.next.add('plan.paused');
       recorded['paused'] = {'status': 200, 'answer': answered('plan.paused')};
       meds.shows['GET medications/c18f8cceb7aa87da/schedule'] = 'paused';
       await tester.tapOn(called('Pause Metformin 500 mg: $changedSaid'));
       expect(meds.changes.last.body, {'paused': true});
       expect(called('Resume Metformin 500 mg: '), findsOneWidget);
+      await tester.later();
+      meds.next.add('plan.resumed');
+      await tester.tapOn(called('Resume Metformin 500 mg: '));
       await tester.pump(const Duration(minutes: 10));
       expect(find.text(done('plan.resumed')), findsOneWidget); // no toast
-      // Back on the tab it's there still, until it's closed
+      // Back on the tab it's there still, as it can be about today's doses, until it's closed
       await tester.tapOn(find.byTooltip('Back'));
       expect(find.text(done('plan.resumed')).hitTestable(), findsOneWidget);
       expect(find.text(done('plan.on')), findsNothing); // that was over with the next change
@@ -520,6 +521,98 @@ void main() {
         expect(find.text(asks), findsNothing);
       });
     }
+
+    testWidgets('that a schedule was saved goes as its page is left, once it was seen there', (tester) async {
+      final meds = planned()..next.add('plan.added');
+      await openForm(tester, meds, isNew: true);
+      await tester.tapOn(find.text('Save'));
+      expect(find.text(scheduleSavedSaid), findsOneWidget);
+      await tester.tapOn(find.byTooltip('Back'));
+      expect(find.byType(ToldNotes), findsNothing);
+      // Saved once its page was left: it's said over the tab, and goes with that
+      await openIts(tester, 'Metformin 500 mg');
+      await tester.tapOn(find.text('Add another schedule'));
+      final hold = meds.holdsChanges = Completer<void>();
+      meds.next.add('plan.added');
+      await tester.tapOn(find.text('Save'), settles: false);
+      for (final page in [ScheduleForm, MedPageBody]) {
+        await tester.tap(find.byTooltip('Back'));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byType(page), findsNothing);
+      }
+      hold.complete();
+      meds.holdsChanges = null;
+      await tester.pumpAndSettle();
+      expect(find.text(scheduleSavedSaid), findsOneWidget);
+      await tester.tapOn(find.text('Labs'));
+      await tester.tapOn(find.text('Meds'));
+      expect(find.byType(ToldNotes), findsNothing);
+    });
+
+    testWidgets('what can ask for something on the day stays on the tab, also once that was left, until it is closed', (
+      tester,
+    ) async {
+      const more = "Schedule saved. It counts from tomorrow: today's dose is already logged.";
+      recorded['more'] = {
+        'status': 201,
+        'answer': {...answered('plan.added'), 'done_said': more},
+      };
+      addTearDown(() => recorded.remove('more'));
+      final meds = planned()..next.add('more');
+      await openForm(tester, meds, isNew: true);
+      await tester.tapOn(find.text('Save'));
+      await tester.tapOn(find.byTooltip('Back'));
+      expect(find.text(more).hitTestable(), findsOneWidget);
+      await tester.tapOn(find.text('Labs'));
+      await tester.tapOn(find.text('Meds'));
+      expect(find.text(more).hitTestable(), findsOneWidget);
+      await tester.tapOn(find.text('OK'));
+      expect(find.byType(ToldNotes), findsNothing);
+    });
+
+    testWidgets('and any of it goes once the medication is not in the records any more', (tester) async {
+      const more = "Schedule saved. It counts from tomorrow: today's dose is already logged.";
+      recorded['more'] = {
+        'status': 201,
+        'answer': {...answered('plan.added'), 'done_said': more},
+      };
+      recorded['gone'] = {
+        'status': 404,
+        'answer': {'detail': 'That medication is not here any more.'},
+      };
+      addTearDown(() => ['more', 'gone'].forEach(recorded.remove));
+      final meds = planned()..next.add('more');
+      await openForm(tester, meds, isNew: true);
+      await tester.tapOn(find.text('Save'));
+      await tester.tapOn(find.byTooltip('Back'));
+      expect(find.text(more), findsOneWidget);
+      // One that the list has not got to yet is still there
+      final list = recorded['plan.list']!, was = list['answer'];
+      addTearDown(() => list['answer'] = was);
+      list['answer'] = {...answered('plan.list'), 'now': const <Object>[], 'today': const <Object>[]};
+      Future<void> again() async {
+        await appIs(AppLifecycleState.inactive);
+        await appIs(AppLifecycleState.resumed);
+        await tester.pumpAndSettle();
+      }
+
+      await again();
+      expect(find.text(more), findsOneWidget);
+      meds.shows['GET medications/c18f8cceb7aa87da'] = 'gone';
+      await again();
+      expect(find.text(more), findsNothing);
+    });
+
+    testWidgets('Until opens on today, never on the day it starts', (tester) async {
+      final fresh = answered('plan.lines')['new'] as Map, was = fresh['from'];
+      addTearDown(() => fresh['from'] = was);
+      fresh['from'] = '2025-11-07';
+      await openForm(tester, planned(), isNew: true);
+      await tester.tapOn(find.text('Until (optional)'));
+      final asked = tester.widget<DatePickerDialog>(find.byType(DatePickerDialog)).initialDate;
+      expect(asked, DateTime(2026, 12, 11)); // the engine's day
+    });
 
     testWidgets('another time starts at the next full hour', (tester) async {
       await openForm(tester, planned(), isNew: true);

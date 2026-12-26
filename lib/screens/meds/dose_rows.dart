@@ -106,7 +106,7 @@ class _TimedRow extends StatelessWidget {
                 saves: saves,
                 state: row.said,
                 room: logged ? null : _dots(['Taken', row.atSaid, row.amountSaid]),
-                before: row.beforeSaid,
+                before: row.beforeSaid ?? row.thereSaid,
                 news: doses.saidAt(row.id),
               ),
             ),
@@ -202,7 +202,7 @@ class _Words extends StatelessWidget {
   /// [news] stand there too.
   final String? room;
 
-  /// What's said of it before it's logged, and what came of the last tap.
+  /// What's said of it for another time zone, and what came of the last tap.
   final String? before, news;
 
   @override

@@ -25,6 +25,24 @@ import 'fake_reminder_phone.dart';
 import 'fake_world.dart';
 import 'small_phone.dart';
 
+/// A folder with two files, of which the phone won't delete the first.
+class _Stuck extends Fake implements Directory {
+  _Stuck(File first, this._last) : _first = _StuckFile(first.uri);
+  final File _first, _last;
+
+  @override
+  List<FileSystemEntity> listSync({bool recursive = false, bool followLinks = true}) => [_first, _last];
+}
+
+class _StuckFile extends Fake implements File {
+  _StuckFile(this.uri);
+  @override
+  final Uri uri;
+
+  @override
+  void deleteSync({bool recursive = false}) => throw const FileSystemException();
+}
+
 void main() {
   late World world;
   late FakeAsker asker;
@@ -298,6 +316,9 @@ void main() {
       asker.answer = Asked.yes;
       await tester.tap(find.text('Unlock'));
       await tester.pumpAndSettle();
+      expect([copy.existsSync(), world.replaces], [true, isEmpty]); // it's asked about first
+      await tester.pump(const Duration(seconds: 1));
+      await tap(tester, 'Replace with this backup');
       expect(whose('Zoë'), findsOneWidget);
       expect(
         [copy.existsSync(), world.replaces],
@@ -335,6 +356,78 @@ void main() {
         await tester.pumpWidget(const SizedBox());
       });
     }
+
+    group('what an ended run left of a file as it was picked', () {
+      late Directory cache;
+      setUp(() {
+        cache = Directory.systemTemp.createTempSync('sanguity-app-test-');
+        addTearDown(() => cache.deleteSync(recursive: true));
+      });
+
+      File part(String name) => File('${cache.path}/$name')..writeAsStringSync('Zoë');
+
+      Future<void> starts(WidgetTester tester, {required bool newProcess, String? its}) async {
+        await tester.pumpWidget(
+          SanguityApp(
+            open: world.engine,
+            phone: world,
+            lock: newLock(asker, () async => now),
+            folder: folder,
+            cache: its ?? cache.path,
+            newProcess: newProcess,
+            reminders: reminders,
+          ),
+        );
+      }
+
+      testWidgets('is gone at the start, however many, and nothing else is', (tester) async {
+        // As Android names them (PhoneFiles.kt)
+        final kotlin = File('android/app/src/main/kotlin/com/sanguity/app/PhoneFiles.kt').readAsStringSync();
+        expect(kotlin, contains('const val PART = "$pickedPart"'));
+        final parts = [part('${pickedPart}123.tmp'), part('${pickedPart}456.tmp')], other = part('other.tmp');
+        await starts(tester, newProcess: true);
+        expect(
+          [
+            for (final it in [...parts, other]) it.existsSync(),
+          ],
+          [false, false, true],
+        );
+        await tester.pumpAndSettle();
+      });
+
+      testWidgets('stays where only the screen is new, as it can be on its way still', (tester) async {
+        final its = part('${pickedPart}123.tmp');
+        await starts(tester, newProcess: false);
+        await tester.pumpAndSettle();
+        expect(its.existsSync(), isTrue);
+      });
+
+      testWidgets("one that's made after the start stays, however often the app is drawn anew", (tester) async {
+        await starts(tester, newProcess: true);
+        await tester.pumpAndSettle();
+        final its = part('${pickedPart}123.tmp');
+        await starts(tester, newProcess: true);
+        await appIs(AppLifecycleState.paused);
+        await appIs(AppLifecycleState.resumed);
+        await tester.pumpAndSettle();
+        expect(its.existsSync(), isTrue);
+      });
+
+      testWidgets("one that can't be deleted, or no such folder: the app opens, and the rest goes", (tester) async {
+        final [first, last] = [part('${pickedPart}1.tmp'), part('${pickedPart}2.tmp')];
+        final elsewhere = Zone.root.bindUnaryCallback(Directory.new);
+        await IOOverrides.runZoned(
+          () => starts(tester, newProcess: true),
+          createDirectory: (path) => path == cache.path ? _Stuck(first, last) : elsewhere(path),
+        );
+        await tester.pumpAndSettle();
+        expect([first.existsSync(), last.existsSync()], [true, false]);
+        await tester.pumpWidget(const SizedBox());
+        await starts(tester, newProcess: true, its: '${cache.path}/none');
+        await tester.pumpAndSettle();
+        expect(find.text('I have a backup'), findsOneWidget);
+      });
+    });
 
     testWidgets("an ended run's that can't be deleted: the app opens", (tester) async {
       copy.deleteSync();

@@ -9,6 +9,7 @@ import '../../lock/lock.dart';
 import '../../look.dart';
 import '../../more.dart';
 import '../../opening.dart' show Profile;
+import '../../told.dart';
 import '../frame.dart';
 import '../labs/parts.dart';
 import '../meds/form.dart' show isHere;
@@ -26,6 +27,7 @@ class ChangesPage extends StatefulWidget {
     required this.corrections,
     required this.lock,
     required this.changes,
+    required this.told,
   });
   final Profile profile;
   final More more;
@@ -34,6 +36,9 @@ class ChangesPage extends StatefulWidget {
   final Corrections corrections;
   final Lock lock;
   final Changes changes;
+
+  /// What Medications says of this person's.
+  final ToldList told;
 
   @override
   State<ChangesPage> createState() => _ChangesPageState();
@@ -92,7 +97,7 @@ class _ChangesPageState extends State<ChangesPage> {
       _wrong = null;
       _notes = const [];
     });
-    final ChangesPage(:changes, :corrections) = widget;
+    final ChangesPage(:changes, :corrections, :told) = widget;
     Failure? broken;
     var notes = const <String>[];
     try {
@@ -100,6 +105,7 @@ class _ChangesPageState extends State<ChangesPage> {
     } catch (error) {
       broken = Failure(error);
     }
+    if (row.isTaking && (broken == null || !broken.notDone || broken.isGone)) told.takingUndone();
     // Gone, or nobody knows, or it was already: all that shows records asks again, this list too
     if (broken == null || !broken.refused || broken.isGone) changes.told();
     if (!isHere(this)) {

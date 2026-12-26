@@ -57,6 +57,7 @@ class ToldList extends ChangeNotifier {
     int? undo,
     int? line,
     bool isOff = false,
+    bool isTaking = false,
   }) {
     done();
     all.removeWhere((it) {
@@ -66,7 +67,36 @@ class ToldList extends ChangeNotifier {
           // What became of its schedule, said anew
           did == Did.itself && it.did == Did.itself && till == Till.closed;
     });
-    _add(Told(said, med, day, undo: undo, did: did, till: till, line: line));
+    _add(Told(said, med, day, undo: undo, did: did, till: till, line: line, isTaking: isTaking));
+  }
+
+  /// Its page was left, or with no [med] Medications as a whole. That something was done with its schedule goes, if a person saw
+  /// it there and it says no more than that; what can ask for something stays, as nobody here can tell when that was seen to.
+  /// (It tells nobody.)
+  void left([Med? med]) => all.removeWhere(
+    (told) =>
+        told.wasSeen && told.did == Did.schedule && told.till == Till.next && (med == null || told.med.key == med.key),
+  );
+
+  /// The medications that something done is said of, but for the doses, which are in the log whatever becomes of it.
+  Set<String> get ofMeds => {
+    for (final told in all)
+      if (told._goesWithIt) told.med.key,
+  };
+
+  /// The medication [key] isn't in the records any more.
+  void gone(String key) {
+    final before = all.length;
+    all.removeWhere((told) => told._goesWithIt && told.med.key == key);
+    if (all.length != before) notifyListeners();
+  }
+
+  /// That one was marked as stopped, or as started again, was undone, or may have been. What Changes has doesn't name the
+  /// medication for the app, so it's what was said of any.
+  void takingUndone() {
+    final before = all.length;
+    all.removeWhere((told) => told.isTaking);
+    if (all.length != before) notifyListeners();
   }
 
   /// Something was done with a medication, wherever it's said: what was only news of the last thing goes. (It tells nobody.)
@@ -78,7 +108,8 @@ class ToldList extends ChangeNotifier {
   /// [med] isn't there any more, so nothing said of it before still holds.
   void removed(String said, Med med) {
     all.removeWhere((told) => told.med.key == med.key);
-    add(said, med, day: null, did: Did.itself, till: Till.next);
+    done();
+    _add(Told(said, med, null, did: Did.itself, till: Till.next, isRemoval: true));
   }
 
   void _add(Told told) {
@@ -137,7 +168,18 @@ class ToldList extends ChangeNotifier {
 }
 
 class Told {
-  Told(this.said, this.med, this.day, {this.undo, this.did, this.till = Till.closed, this.line, this.failed = false});
+  Told(
+    this.said,
+    this.med,
+    this.day, {
+    this.undo,
+    this.did,
+    this.till = Till.closed,
+    this.line,
+    this.failed = false,
+    this.isRemoval = false,
+    this.isTaking = false,
+  });
   final String said;
   final Med med;
   final String? day;
@@ -149,7 +191,18 @@ class Told {
 
   /// Whether it's of something that wasn't done, or maybe not.
   final bool failed;
+
+  /// Whether it says that the medication itself was removed.
+  final bool isRemoval;
+
+  /// Whether it says that the medication was marked as stopped, or as started again.
+  final bool isTaking;
+
+  /// Whether it was on the screen, with nothing over it.
+  bool wasSeen = false;
   bool undoing = false;
+
+  bool get _goesWithIt => !isRemoval && (did == Did.schedule || did == Did.itself);
 
   /// The day it's news on: the first that's heard of, as the one known when it was said can be over.
   late String? _since = day;

@@ -85,6 +85,7 @@ class TimedDose extends TodaysDose {
       state = it['state'] as String?,
       said = it['said'] as String?,
       beforeSaid = orNone(it, 'before_said'),
+      thereSaid = orNone(it, 'there_said'),
       loggedId = it['logged_id'] as int?,
       what = it['what'] as String;
   final String atSaid, what;
@@ -98,6 +99,9 @@ class TimedDose extends TodaysDose {
 
   /// Of one that's open: that one was logged in another time zone since the dose before it, or after it.
   final String? beforeSaid;
+
+  /// Of one that's logged: that this is the dose of a time in another time zone.
+  final String? thereSaid;
 
   /// What takes it back; null also for one that came from another app.
   final int? loggedId;
@@ -254,8 +258,9 @@ class MedList {
         it['ended_n'] as int,
         _damaged(it),
         _texts(it['unsure_said']),
+        orNone(it, 'doses_said'),
       );
-  const MedList._(this.today, this.now, this.ended, this.allEnded, this.damagedSaid, this.unsureSaid);
+  const MedList._(this.today, this.now, this.ended, this.allEnded, this.damagedSaid, this.unsureSaid, this.dosesSaid);
   final Today today;
   final Part<MedNow> now;
   final Part<MedEnded> ended;
@@ -269,8 +274,18 @@ class MedList {
   /// What the records don't settle of what's taken now, each said once.
   final List<String> unsureSaid;
 
-  MedList copyWith({Today? today, Part<MedNow>? now, Part<MedEnded>? ended}) =>
-      MedList._(today ?? this.today, now ?? this.now, ended ?? this.ended, allEnded, damagedSaid, unsureSaid);
+  /// After a flight: what comes of the doses logged before it, as the Overview says it.
+  final String? dosesSaid;
+
+  MedList copyWith({Today? today, Part<MedNow>? now, Part<MedEnded>? ended}) => MedList._(
+    today ?? this.today,
+    now ?? this.now,
+    ended ?? this.ended,
+    allEnded,
+    damagedSaid,
+    unsureSaid,
+    dosesSaid,
+  );
 
   bool get isEmpty =>
       today.timed.isEmpty &&
@@ -344,9 +359,43 @@ class OwnMed {
   final String? asks, refused;
 }
 
+/// The form that says that a medication the records brought isn't taken any more, or is again: all of it is the engine's.
+class Taking {
+  Taking(Json it)
+    : can = it['can'] as String,
+      button = it['button'] as String,
+      under = it['under'] as String,
+      dayLabel = _dayOf(it)['label'] as String,
+      day = _day(_dayOf(it)['value']),
+      first = _dayOf(it)['first'] == null ? null : _day(_dayOf(it)['first']),
+      last = _day(_dayOf(it)['last']),
+      whyLabel = orNone<Map>(it, 'why')?['label'] as String?,
+      save = it['save'] as String,
+      was = it['was'];
+  static Map _dayOf(Json it) => it['day'] as Map;
+
+  /// Which of the two it is. Only sent back, as [was] is: which version of the medication that's for.
+  final String can;
+  final Object? was;
+
+  /// The words of the button to it, which are its title too; what comes of it; and the words of the button that saves.
+  final String button, under, save;
+
+  /// The day it starts with, and the first and the last it can be; no [first]: any.
+  final String dayLabel, day, last;
+  final String? first;
+
+  /// null: it doesn't ask why.
+  final String? whyLabel;
+}
+
+/// What was said of that, and what it made of the schedule; [page] is the key of the medication's page now, and [day] the engine's.
+typedef TakingDone = ({String page, String said, List<String> notes, String day});
+
 class MedPage {
   MedPage(Json it)
     : name = it['name'] as String,
+      taking = orNone<Map>(it, 'taking') == null ? null : readAnswer(it['taking'], Taking.new),
       own = it['own'] == null ? null : readAnswer(it['own'], OwnMed.new),
       kindSaid = it['kind_said'] as String,
       doseSaid = it['dose_said'] as String?,
@@ -370,6 +419,9 @@ class MedPage {
 
   /// What can be changed and removed: null for one the records brought.
   final OwnMed? own;
+
+  /// null: it can neither be stopped nor started again here.
+  final Taking? taking;
   final String kindSaid;
 
   /// [found] is what the records have of it, where the lines above don't say it already.
@@ -532,6 +584,11 @@ class Meds {
 
   /// Removes a medication of the person's own, and its schedule with it.
   Future<void> removeOwn(int id) async => await _engine.delete('$_own/$id');
+
+  Future<TakingDone> taking(String key, Json form, {required String once}) async => readAnswer(
+    await _change((engine) => engine.post('$_at/medications/$key/taking', form, once: once)),
+    (it) => (page: it['page'] as String, said: it['done_said'] as String, notes: notesIn(it), day: _day(it['day'])),
+  );
 
   Future<MedPage> page(String key, [Map<String, String> from = const {}]) async =>
       readAnswer(await _engine.get('$_at/medications/$key', query: from), MedPage.new);

@@ -228,10 +228,8 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
   Future<DateTime?> _date(String? now) {
     final first = DateTime(1900),
         last = DateTime(2200, 12, 31); // as far as the calendar goes; the engine says what it takes
-    var at = now == null ? DateTime.now() : DateTime.parse(now);
-    if (at.isBefore(first)) at = first;
-    if (at.isAfter(last)) at = last;
-    return chooseDay(context, at, first: first, last: last);
+    final day = now ?? widget.told.day; // none yet: today
+    return chooseDay(context, day == null ? DateTime.now() : When(day).day, first: first, last: last);
   }
 
   Future<void> _chooseFrom() async {
@@ -240,7 +238,7 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
   }
 
   Future<void> _chooseUntil() async {
-    final day = await _date(_until ?? _from);
+    final day = await _date(_until);
     if (day != null && mounted) changed(() => _until = isoDay(day));
   }
 

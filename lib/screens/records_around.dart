@@ -12,6 +12,7 @@ import '../more.dart';
 import '../opening.dart' show Profile;
 import '../phone/phone.dart';
 import '../records.dart';
+import '../told.dart';
 import 'adding/adding_around.dart';
 import 'documents/document_page.dart';
 import 'documents/documents_page.dart';
@@ -38,6 +39,7 @@ class RecordsAround extends StatefulWidget {
     required this.tellLate,
     required this.phone,
     required this.folder,
+    required this.told,
     this.ways,
     required this.child,
   });
@@ -53,6 +55,9 @@ class RecordsAround extends StatefulWidget {
 
   /// The app's own folder on the phone.
   final String folder;
+
+  /// What Medications says of this person's.
+  final ToldList told;
 
   /// What the profile's page can do; null: this has none.
   final ProfileWays? ways;
@@ -188,6 +193,7 @@ class RecordsAroundState extends State<RecordsAround> implements RecordsHere {
         corrections: corrections,
         lock: widget.lock,
         changes: widget.changes,
+        told: widget.told,
       ),
     ),
   );

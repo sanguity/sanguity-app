@@ -119,6 +119,7 @@ class ChangeRow {
       under = orNone(it, 'under'),
       day = When(it['day'] as String),
       again = it['again'] as String,
+      isTaking = (it['undo'] as Map)['kind'] == 'taking',
       _undo = _requestOf(it['undo'] as Map);
   final String id, said;
   final String? under;
@@ -128,12 +129,17 @@ class ChangeRow {
   final String again;
   final String? _undo;
 
+  /// Whether it's that a medication was marked as stopped, or as started again.
+  final bool isTaking;
+
   /// Whether this version knows how to.
   bool get canUndo => _undo != null;
 
+  static final _isId = RegExp(r'^[\w.-]*\w$');
   static String? _requestOf(Map<Object?, Object?> undo) => switch ((undo['kind'], undo['id'])) {
     ('edit', final int id) => 'edits/$id',
     ('same', final int id) => 'same/$id',
+    ('taking', final String id) when _isId.hasMatch(id) => 'phone/medications/taking/$id',
     _ => null,
   };
 }

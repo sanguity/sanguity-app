@@ -228,5 +228,12 @@ final morePictures = <String, Future<void> Function(WidgetTester)>{
     await tester.waits();
     await tester.on("Replace what's on this phone");
   },
+  'more-replace-sure': (tester) async {
+    await _damaged(tester);
+    await tester.on('Bring back a backup');
+    await tester.waits();
+    await tester.on("Replace what's on this phone");
+    await tester.waits();
+  },
   'more-wont-open': (tester) => openMore(tester, as: () => world.opensFail.add('damaged!')),
 };

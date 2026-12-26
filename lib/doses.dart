@@ -174,10 +174,23 @@ class Doses extends ChangeNotifier {
           _forget(now.today);
         }
         notifyListeners();
+        if (now != null) unawaited(_lookForGone(now));
       } while (_again);
     } finally {
       _asking = false;
       _asked.complete();
+    }
+  }
+
+  /// What was said of a medication goes with it: a file it came from can have been taken back meanwhile.
+  Future<void> _lookForGone(MedList now) async {
+    final there = {for (final med in now.now.rows) med.key, for (final med in now.ended.rows) med.key};
+    for (final key in _told.ofMeds.difference(there)) {
+      try {
+        await _meds.page(key); // the list comes a part at a time
+      } catch (error) {
+        if (Failure(error).isGone) _told.gone(key);
+      }
     }
   }
 

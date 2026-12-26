@@ -131,7 +131,7 @@ void main() {
     await tester.on('Save');
     expect([there(savedMedSaid), there(scheduleSavedSaid)], [false, true]);
     await tester.tapOn(find.byTooltip('Back'));
-    expect([there(savedMedSaid), there(scheduleSavedSaid)], [false, true]);
+    expect([there(savedMedSaid), there(scheduleSavedSaid)], [false, false]); // seen on its page
   });
 
   testWidgets("records that can't be read: whether it's saved isn't known, and the two ways on are there", (
@@ -683,6 +683,27 @@ void main() {
       await tester.on('Cancel');
       expect(find.textContaining('1890'), findsOneWidget);
     });
+
+    for (final (has, opens) in [(null, 'today'), ('2025-12-01', 'the day it has')]) {
+      testWidgets('Stopped opens on $opens, never on the day it started', (tester) async {
+        final page = recorded['meds.page.1']!, fields = ((page['answer'] as Map)['own'] as Map)['fields'] as Map;
+        final start = fields['start'], stop = fields['stop'];
+        addTearDown(
+          () => fields
+            ..['start'] = start
+            ..['stop'] = stop,
+        );
+        fields
+          ..['start'] = '2025-11-07'
+          ..['stop'] = has ?? '';
+        await its(tester);
+        await tester.on('Change');
+        await tester.on('Stopped');
+        final now = DateTime.now(), today = DateTime(now.year, now.month, now.day);
+        final asked = tester.widget<DatePickerDialog>(find.byType(DatePickerDialog)).initialDate;
+        expect(asked, has == null ? today : DateTime(2025, 12));
+      });
+    }
 
     testWidgets("a strength that's only a part of the one in its name is shown", (tester) async {
       final page = recorded['meds.page.1']!, was = page['answer'];

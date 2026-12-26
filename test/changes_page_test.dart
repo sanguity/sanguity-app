@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
+import 'package:sanguity_app/more.dart' show ChangeRow;
 import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/screens/page.dart' show Note;
 
@@ -69,6 +70,31 @@ void main() {
       expect(there(same['said'] as String), isFalse);
     });
   }
+
+  testWidgets('a medication marked as stopped has its Undo there, sent as the engine names it', (tester) async {
+    final row = (answeredMore('stopped.changes')['rows'] as List).first as Map;
+    final more = await open(tester, book: 'stopped');
+    expect(there(row['said'] as String), isTrue);
+    more.next.add('stopped.undone');
+    more.shows[get] = 'stopped.changes.undone';
+    await says(tester, row);
+    expect([for (final (what, _) in more.sent) what], [recordedMore['stopped.undone']!['asked']]);
+    expect(there(row['said'] as String), isFalse);
+  });
+
+  testWidgets("one whose id isn't one has no button: nothing of it is in a request", (tester) async {
+    final row = (answeredMore('stopped.changes')['rows'] as List).first as Map;
+    for (final id in ['../1', '..', '1/2', '1?x', '', 12]) {
+      expect(
+        ChangeRow({
+          ...row.cast<String, Object?>(),
+          'undo': {'kind': 'taking', 'id': id},
+        }).canUndo,
+        isFalse,
+        reason: '$id',
+      );
+    }
+  });
 
   testWidgets('what an undo made of a schedule is said on the page, until the next one', (tester) async {
     const said = 'The schedule of “Fictionamide 5 mg” runs again: 1 tablet at 8:00 AM every day.';

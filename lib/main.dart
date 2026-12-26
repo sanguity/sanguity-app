@@ -55,6 +55,9 @@ import 'screens/welcome_screen.dart';
 import 'told.dart';
 import 'typing.dart' show TypingNote;
 
+/// How Android's side names what it copies of a picked file, in the cache, until all of it is there (PhoneFiles.kt).
+const pickedPart = 'sanguity-picked';
+
 void main() async {
   if (kReleaseMode) logAllThatBreaks(); // else Flutter's own words help who builds it
   WidgetsFlutterBinding.ensureInitialized();
@@ -178,6 +181,8 @@ class _SanguityAppState extends State<SanguityApp> {
     // which deletes it too. The engine may still be reading it for that screen: its restore then ends as it would or is
     // refused, and the records that are here stay as they were
     _deleteCopy();
+    // In a process that's new only: in one that was kept, an earlier screen's can still be on its way
+    if (widget.newProcess) _deleteParts();
     _adding.begin();
     DocumentCopy.deleteLeft(widget.folder);
     Export.deleteLeft(widget.folder);
@@ -469,6 +474,7 @@ class _SanguityAppState extends State<SanguityApp> {
               tellLate: (said) => _intake.tell(profile, said),
               phone: widget.phone,
               folder: widget.folder,
+              told: _toldOf(profile),
               ways: ProfileWays(
                 renamed: () => unawaited(_opening.lookAgain()),
                 addPerson: () => unawaited(AddingAround.of(context).addPerson()),
@@ -511,6 +517,7 @@ class _SanguityAppState extends State<SanguityApp> {
                 place: _place,
                 add: () => AddingAround.of(context).type(TypeKind.med),
                 change: AddingAround.of(context).changeMed,
+                take: AddingAround.of(context).takeMed,
               ),
               FrameTab.labs => LabsScreen(
                 engine: _opening.engine!,
@@ -623,9 +630,12 @@ class _SanguityAppState extends State<SanguityApp> {
       );
       if (sure != true || !mounted || !await _pages.closeAll() || !mounted) return;
       await _opening.replaceWith(
-        (use) => _pages.navigator!.push(
+        (use, look) => _pages.navigator!.push(
           MaterialPageRoute<void>(
-            builder: (_) => _restoreScreen(replaces: true, (password) => _tries(() => use(password))),
+            builder: (_) => _restoreScreen(
+              (password) => _tries(() => use(password)),
+              look: (password) => _tries(() => look(password)),
+            ),
           ),
         ),
       );
@@ -637,16 +647,18 @@ class _SanguityAppState extends State<SanguityApp> {
     }
   }
 
-  RestoreScreen _restoreScreen(Future<bool> Function(String? password) useBackup, {bool replaces = false}) =>
-      RestoreScreen(
-        pickFile: () => widget.phone.pickFile(_copy),
-        useBackup: useBackup,
-        lock: widget.lock,
-        drop: () {
-          if (_copyIsDone) _deleteCopy();
-        },
-        replaces: replaces,
-      );
+  RestoreScreen _restoreScreen(
+    Future<bool> Function(String? password) useBackup, {
+    Future<String?> Function(String? password)? look,
+  }) => RestoreScreen(
+    pickFile: () => widget.phone.pickFile(_copy),
+    useBackup: useBackup,
+    lock: widget.lock,
+    drop: () {
+      if (_copyIsDone) _deleteCopy();
+    },
+    look: look,
+  );
 
   ToldList _toldOf(Profile profile) => _told.putIfAbsent(profile.person, ToldList.new);
 
@@ -671,13 +683,14 @@ class _SanguityAppState extends State<SanguityApp> {
     return _tries(() => _opening.useBackup(password));
   }
 
-  Future<bool> _tries(Future<bool> Function() use) async {
+  /// Whatever has the engine read the copy: [use] comes to false or null where it didn't.
+  Future<T> _tries<T>(Future<T> Function() use) async {
     _copyIsDone = false;
     try {
-      final opened = await use();
+      final came = await use(), opened = came != null && came != false;
       // Else the engine may have been given up on in the middle
       _copyIsDone = opened || _opening.stage is! CouldntOpen && _opening.stage is! StillOpening;
-      return opened;
+      return came;
     } on EngineRefused catch (e) {
       _copyIsDone = e.why != 'busy'; // that's perhaps with an earlier screen's
       rethrow;
@@ -699,5 +712,17 @@ class _SanguityAppState extends State<SanguityApp> {
     try {
       File(_copy).deleteSync();
     } catch (_) {} // the engine has, there was none, or the phone won't
+  }
+
+  /// What an ended run had copied by then of a file that was picked. (The iPhone's side does so by itself.)
+  void _deleteParts() {
+    try {
+      for (final it in Directory(widget.cache).listSync(followLinks: false)) {
+        if (it is! File || !it.uri.pathSegments.last.startsWith(pickedPart)) continue;
+        try {
+          it.deleteSync();
+        } catch (_) {} // the phone won't, and the next may go
+      }
+    } catch (_) {} // there's no such folder
   }
 }

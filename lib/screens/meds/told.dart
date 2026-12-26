@@ -32,11 +32,24 @@ class ToldNotes extends StatelessWidget {
       told.all.where((it) => (of == null || it.med.key == of.key) && (it.failed || !onlyFailed));
 
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context) {
+    // Not under the lock, on another tab or under a page
+    final isUncovered = TickerMode.valuesOf(context).enabled && Visibility.of(context);
+    final isSeen = isUncovered && (ModalRoute.of(context)?.isCurrent ?? true);
+    final shown = [..._shown(told, of, onlyFailed)];
+    if (isSeen) {
+      for (final it in shown) {
+        it.wasSeen = true;
+      }
+    }
+    return _notes(context, shown);
+  }
+
+  Widget _notes(BuildContext context, List<Told> shown) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: Look.gap,
     children: [
-      for (final it in _shown(told, of, onlyFailed))
+      for (final it in shown)
         Group(
           key: ObjectKey(it),
           padding: const EdgeInsets.fromLTRB(Look.edge, 14, 8, 4),

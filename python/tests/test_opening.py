@@ -5,7 +5,7 @@ import unittest
 from unittest import mock
 
 from phone import PYTHON, Phone
-from test_host import KEY, OTHER, READY, WAIT, WORDS, Engine, InProcess, MadeUp, b64, loaded   # it finds phone_host
+from test_host import KEY, OTHER, READY, SAVED, WAIT, WORDS, Engine, InProcess, MadeUp, b64, loaded   # it finds phone_host
 from phone_host import (BROKE_SAID, DAMAGED_SAID, FAILED_SAID, NEWER_RECORDS_SAID, NO_KEY_SAID, NO_ROOM_SAID, NO_SPACE_SAID,
                         NOT_RESTORED_SAID, OPEN_RECORDS_SAID, RESTORE_BUSY_SAID)
 
@@ -340,6 +340,46 @@ class OneAtATime(InProcess):
             self.ask(host, n, json.dumps({"password": None, "replace": wrong}).encode(), path="/host/restore")
             self.assertEqual(self.answers(1)[0], {n: (500, {"detail": NOT_RESTORED_SAID})})
         self.assertEqual(engine.restore.call_count, 3)
+
+    def looks(self, host, id, body=None):
+        self.ask(host, id, json.dumps({"password": None} if body is None else body).encode(), path="/host/look")
+
+    def test_whose_a_backup_is_is_said_while_the_records_stay_open(self):
+        engine = Engine(look=mock.Mock(return_value={"names": ["Zoë"], "more": 0, "saved": "2026-12-25T18:02", "said": SAVED}))
+        engine.records = True
+        host = self.loaded(engine)
+        self.looks(host, 0)   # also before it's open
+        self.assertEqual(self.answers(1), ({0: (200, {"said": SAVED})}, []))
+        self.opens(host, 1)
+        self.answers(1)
+        self.looks(host, 2, {"password": " 3 spoons "})
+        self.assertEqual(self.answers(1), ({2: (200, {"said": SAVED})}, []))   # nothing of an engine that stopped
+        self.assertEqual(engine.look.mock_calls, [mock.call(None), mock.call(" 3 spoons ")])
+        self.assertEqual((engine.restores, engine.app.starts), (0, 1))
+
+    def test_a_look_is_refused_as_a_restore_is(self):
+        class Said(Exception):
+            said, why = "Not one.", "file"
+        for n, (error, answer) in enumerate(((Said(), (400, {"detail": "Not one.", "why": "file"})),
+                                             (OSError(errno.ENOSPC, WORDS), (507, {"detail": NO_ROOM_SAID})),
+                                             (FileNotFoundError(WORDS), (500, {"detail": NOT_RESTORED_SAID})))):
+            self.looks(self.loaded(Engine(look=mock.Mock(side_effect=error))), n)
+            self.assertEqual(self.answers(1)[0], {n: answer})
+        engine = Engine(look=mock.Mock())
+        self.looks(self.loaded(engine), 1, {"password": 3})
+        self.assertEqual(self.answers(1)[0], {1: (500, {"detail": NOT_RESTORED_SAID})})
+        engine.look.assert_not_called()
+
+    def test_during_a_restore_there_is_no_look(self):   # it would read the file as that goes
+        engine = Engine(restore=self.slow(([OTHER], False, False)), look=mock.Mock())
+        host = self.loaded(engine)
+        self.restores(host, 0)
+        self.begins()
+        self.looks(host, 1)
+        self.assertEqual(self.answers(1)[0], {1: (409, {"detail": RESTORE_BUSY_SAID, "why": "busy"})})
+        self.going.set()
+        self.answers(1)
+        engine.look.assert_not_called()
 
     def test_open_records_are_put_away_for_a_restore_that_replaces_them(self):
         engine = Engine(restore=mock.Mock(return_value=([OTHER], False, True)))
@@ -697,6 +737,19 @@ threading.Thread(target=later, daemon=True).start()
 
     def restore(self, phone, password=None, replace=False):
         return phone.ask("POST", "/host/restore", {"password": password, "replace": replace})
+
+    def test_a_look_says_whose_a_backup_is_and_changes_nothing(self):
+        """With the records open that it's to replace: they're there still, as is the copy, which the restore then takes."""
+        file, home = self.backed_up(PASSWORD), self.folder()
+        phone = self.ready(home)
+        self.assertEqual(phone.ask("POST", "/api/profiles", {"name": "Ben"})[0], 200)
+        copy = self.incoming(home, file)
+        self.assertEqual([phone.ask("POST", "/host/look", {"password": tried})[1]["why"] for tried in (None, "another")], ["password"] * 2)
+        status, told = phone.ask("POST", "/host/look", {"password": PASSWORD})
+        self.assertEqual((status, list(told)), (200, ["said"]))
+        self.assertRegex(told["said"], "^This backup has the records of “Zoë”[.] It was saved on ")
+        self.assertEqual((self.names(phone), os.path.exists(copy)), (["Ben"], True))
+        self.assertEqual(self.restore(phone, PASSWORD, replace=True)[0], 200)
 
     def test_back_up_restore_on_an_empty_phone_and_compare(self):
         file, home = self.backed_up(), self.folder()

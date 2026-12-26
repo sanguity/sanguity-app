@@ -150,6 +150,17 @@ void main() {
     expect(find.textContaining("In Ben's records now."), findsOneWidget);
   });
 
+  testWidgets("what an Apple Health file has that isn't read is counted in sight, by its name", (tester) async {
+    await openAdding(tester);
+    await tester.toReview('health.review');
+    final notes = [for (final note in answered('health.review')['notes'] as List) (note as Map)['said'] as String];
+    expect(notes.first, startsWith('1 high heart rate notification '));
+    for (final said in notes) {
+      await tester.ensureVisible(find.text(said));
+      expect(find.text(said).hitTestable(), findsOneWidget, reason: said);
+    }
+  });
+
   testWidgets('from an engine that gives it no number there is no way to what is new, and Done closes the page', (
     tester,
   ) async {

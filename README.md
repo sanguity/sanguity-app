@@ -69,6 +69,7 @@ a closed app for another time zone, so nothing says it there.
 
 `lib/meds.dart` asks the engine for what the Medications tab shows (`lib/screens/meds/`): the app works out nothing about the
 records itself, and every sentence is the engine's. `lib/doses.dart` logs a dose, and says at its top how a tap is one dose.
+One that came from a file is marked as stopped, or as started again, on its page (`lib/screens/typing/taking_screen.dart`).
 
 Labs (`lib/labs.dart`, `lib/screens/labs/`) shows what the engine says of a person's results: values, flags, ranges, sentences
 and what a chart has are all the engine's, and no screen works one out. The tests go by the engine's own recorded answers in
@@ -92,7 +93,8 @@ and leaves out one it doesn't know. Removing somebody can't be undone, so it has
 Records that turn out to be damaged are said to be so by one part on every page (`Damaged` in `lib/screens/page.dart`), with
 the ways to save what can be read and to bring back a backup. Only from there, and where the records don't open for damage,
 does a backup take the place of what's on the phone (`lib/screens/replace_page.dart`): after a page that says what it means,
-and the phone's lock. A backup brought back any other way leaves records that are there as they are.
+the phone's lock, and a last question that says whose the backup is and when it was saved. A backup brought back any other way
+leaves records that are there as they are.
 
 It opens with the phone's own lock, and locks again after it was away for a while (`lib/lock/`).
 
@@ -263,7 +265,7 @@ itself is in the pictures the script takes of the app as it is (`iphone-app-run`
 another app, and opens for a simulated face. Nothing checks those pictures: look at them.
 
 The pictures for the stores are made from the app as it is, with made-up records, on both simulated phones:
-`gh workflow run store-pictures.yml --ref <branch>`, then the run's `store-pictures`. Look at each before a store gets it.
+`gh workflow run store-pictures.yml --ref <branch>` (`-f phone=android` or `iphone` for one of them), then the run's `store-pictures`. Look at each before a store gets it.
 `scripts/store_pictures.sh` takes them and `scripts/store_records.py` has the records.
 
 ## Releasing it
