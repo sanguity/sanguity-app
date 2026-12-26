@@ -54,6 +54,8 @@ def main():
     try:
         pid = made.new_profile()
         one = scan("saved", pid, made.page(300), title="Referral letter", day="2026-03-02")
+        rows = [row for month in ask("timeline", "GET", f"profiles/{pid}/phone/timeline")["groups"] for row in month["rows"]]
+        ask("record", "GET", f"profiles/{pid}/phone/records/{rows[0]['id']}")   # its day alone was said, and no time
         five = scan("saved.five", pid, *(made.page(400 + n) for n in range(5)))
         scan("again", pid, made.page(300))
         made.phone_add.scan_done()

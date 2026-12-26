@@ -366,6 +366,14 @@ def second():
     b.read("review", {"export.zip": left.zipped([*files, *more])})
 
 
+def health():
+    """The Health app's export with a high heart rate notification and three stand hours beside steps: neither of those is read."""
+    at = 'sourceName="A Watch" startDate="2026-05-01 08:00:00 -0500" endDate="2026-05-01 08:10:00 -0500"'
+    unread = "".join(f'<Record type="HKCategoryTypeIdentifier{kind}" {at} value="1"/>' for kind in ["HighHeartRateEvent", *["AppleStandHour"] * 3])
+    steps = f'<Record type="HKQuantityTypeIdentifierStepCount" unit="count" value="900" {at}/>'
+    Book("health").read("review", {"export.xml": f'<?xml version="1.0"?><!DOCTYPE HealthData><HealthData locale="en_US">{unread}{steps}</HealthData>'})
+
+
 def lost():
     """An export on a phone that lost whose the added files are: one of them, more, and with something else that can't be read."""
     for name, files in (("one", ("a.csv",)), ("more", ("a.csv", "b.csv"))):
@@ -417,7 +425,7 @@ def main():
         clock.start(made.NOW)
         with made.database() as db:
             settings.put(db, "dates.timeZone", "America/Chicago", uid=made.mode.person_id())
-        for book in (mychart, partly, one, fails, stops, asks, everything, stay, cant_be_undone, keeps, unread, second, backup, born, long, lost):
+        for book in (mychart, partly, one, fails, stops, asks, everything, stay, cant_be_undone, keeps, unread, second, backup, born, long, lost, health):
             book()
         with open(os.path.join(HERE, "testdata", "adding.json"), "w", encoding="utf-8") as f:
             f.write("{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in kept.items()) + "\n}\n")

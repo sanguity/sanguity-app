@@ -11,5 +11,7 @@
 "both.made": {"asked": "POST phone/backup", "status": 200, "answer": {"name": "Sanguity-backup-2026-12-20.sanguity", "said": "Missing on this phone, so not in this backup: 1 uploaded file. Damaged on this phone, and as damaged in this backup: 1 uploaded file, 1 file of watch and phone data."}},
 "both.done": {"asked": "POST phone/backup/done", "body": {"name": "Sanguity-backup-2026-12-20.sanguity", "saved": true}, "status": 200, "answer": {"password": false, "saved": "2026-12-20", "ask": false, "lacks_said": "Missing on this phone, so not in this backup: 1 uploaded file. Damaged on this phone, and as damaged in this backup: 1 uploaded file, 1 file of watch and phone data."}},
 "both.status": {"asked": "GET phone/backup", "status": 200, "answer": {"password": false, "saved": "2026-12-20", "ask": false, "lacks_said": "Missing on this phone, so not in this backup: 1 uploaded file. Damaged on this phone, and as damaged in this backup: 1 uploaded file, 1 file of watch and phone data."}},
-"both.overview": {"asked": "GET phone/overview", "status": 200, "answer": {"said": "Last backup today", "asks": false}}
+"both.overview": {"asked": "GET phone/overview", "status": 200, "answer": {"said": "Last backup today", "asks": false}},
+"look": {"answer": {"names": ["Robin Fairweather"], "more": 0, "saved": "2026-12-20T17:00", "said": "This backup has the records of “Robin Fairweather”. It was saved on Sun, Dec 20, 2026, 5:00 PM."}},
+"look.none": {"why": "file", "said": "This file isn't a Sanguity backup from a phone. If it holds health records, use Add records in Sanguity to add it."}
 }

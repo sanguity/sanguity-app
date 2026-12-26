@@ -178,7 +178,7 @@ def many():
     for m in served(pid):
         meds.line(pid, m["key"], ["08:00", "20:00"], [one_tablet, one_tablet])
     b = Book("many", pid)
-    with made.mock.patch.object(made.phone_overview, "ROOM", 2150):
+    with made.mock.patch.object(made.phone_overview, "ROOM", 2300):
         first = b.both()
         assert first["doses"]["today"] and first["doses"]["more"], "all of them fit, or none"
         b.tap("taken", first["doses"]["today"][0])

@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.join(ENGINE, "tests"))
 
 import test_phone_more as made   # noqa: E402  (first: it sets phone mode's environment)
 import test_phone_timeline as tl   # noqa: E402
-from server import db as dbm, edits, phone, phone_damage, phone_export   # noqa: E402
+from server import db as dbm, edits, phone, phone_damage, phone_export, phone_meds   # noqa: E402
 from unittest import mock   # noqa: E402
 
 NOON = "2026-12-11T17:00:00+00:00"
@@ -162,6 +162,21 @@ def many():
     b.ask("changes.2", "GET", f"/phone/changes?after={after}")
 
 
+def stopped():
+    """A medication that a file brought, marked as stopped: its row, its Undo, and the same Undo once more."""
+    b = Book("stopped", made.profile("Ben", made.of(
+        tl.ev(1, "med", "2026-01-01", "Fictionamide 5 mg"), details={"1": {"type": "med", "instructions": "One a day", "status": "Active"}})))
+    with made.database() as db:
+        key = json.loads(made.records.served(db, b.pid))["medications"][0]["key"]
+    page = f"/phone/medications/{phone_meds.ref(key)}"
+    was = b.ask(None, "GET", page)["taking"]
+    b.ask(None, "POST", f"{page}/taking", {"can": "stop", "day": was["day"]["value"], "why": "Upset stomach", "was": was["was"]})
+    its = b.ask("changes", "GET", "/phone/changes")["rows"][0]["undo"]["id"]
+    b.ask("undone", "DELETE", f"/phone/medications/taking/{its}")
+    b.ask("undone.again", "DELETE", f"/phone/medications/taking/{its}")
+    b.ask("changes.undone", "GET", "/phone/changes")
+
+
 def long():
     b = Book("long", made.profile(LONG, made.CLINIC, made.of(*(made.ev(1, "visit", "2026-03-01T09:00:00", f"{LONG_LAB} " * 2),),
         labs=[tl.lab(LONG_LAB, "nanomol/min/mg protein", [["2026-03-02T08:30:00", 2.6, None, None, "", "2.6"]], "Outside panel")])))
@@ -183,7 +198,7 @@ def main():
     made.setUpModule()
     try:
         made.clock.start(NOON)
-        for book in (none, ben, allergies, twice, many, long):
+        for book in (none, ben, allergies, twice, many, long, stopped):
             book()
         with open(os.path.join(HERE, "testdata", "more.json"), "w", encoding="utf-8") as f:
             f.write("{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in kept.items()) + "\n}\n")

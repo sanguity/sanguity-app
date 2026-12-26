@@ -65,6 +65,11 @@ class Book:
     def undo(self, what, did):
         return self.ask(what, "DELETE", f"doses/{did}")
 
+    def undo_taking(self, what):
+        """Takes back the last stop or start, as Changes lists it."""
+        rows = self.ask(None, "GET", "changes")["rows"]
+        return self.ask(what, "DELETE", "medications/taking/" + next(r["undo"]["id"] for r in rows if r["undo"]["kind"] == "taking"))
+
     def line(self, what, method, key, body=None, rid=None):
         return self.ask(what, method, f"medications/{phone_meds.ref(key)}/schedule" + (f"/{rid}" if rid else ""), body)
 
@@ -223,6 +228,21 @@ def flown(name="flight", zone="Asia/Tokyo", there="2026-12-12T08:00", at="08:00"
     b.wall = "2026-12-12T09:00"
     b.list("list.next")
     b.page("page.next", "metformin")
+
+
+def night_flight():
+    """All of a day's doses given in New York, and the next morning in Berlin: the evening's is on the first one, as near to the evening before."""
+    pid = made.profile("Ben")
+    made.bring(pid, made.listed(made.med("Fictionamide 5 mg", "2026-01-01", "Three a day")))
+    made.line(pid, "fictionamide", ["08:00", "14:00", "20:00"], [TABLET] * 3)
+    b = Book("berlin", pid)
+    for at in ("08:00", "14:00", "20:00"):
+        b.wall = f"2026-12-10T{at}"
+        b.tap(None, next(r for r in b.ask(None, "GET", "medications")["today"] if r["at"] == at))
+    b.wall, b.zone = "2026-12-11T08:05", "Europe/Berlin"
+    made.settle(b.zone)
+    b.list()
+    made.settle()
 
 
 def flown_far():
@@ -427,6 +447,46 @@ def stopping():
     b.lines("lines.today", key)
 
 
+def taking():
+    """Two that a file brought, which are stopped and started again: one with a schedule that reminds, one with none."""
+    b = Book("taking", usual())
+    b.list()
+    was = b.page("page", "metformin")["taking"]
+    b.lines("lines", "metformin")
+    b.page("bare", "omeprazole")
+    form = {"can": "stop", "day": "2026-12-11", "why": "", "was": was["was"]}
+
+    def sent(what, more, key="metformin"):
+        return b.ask(what, "POST", f"medications/{phone_meds.ref(key)}/taking", {**form, **more})
+    sent("early", {"day": "2020-01-01"})
+    sent("why", {"why": "x" * 501})
+    sent("since", {"was": "another"})
+    sent("today", {"why": "Upset stomach"})
+    b.page("page.today", "metformin")
+    b.undo_taking("today.undone")
+    form["was"] = b.page(None, "metformin")["taking"]["was"]
+    sent("stopped", {"day": "2026-12-10", "why": "Upset stomach"})
+    b.list("list.stopped")
+    again = b.page("page.stopped", "metformin")["taking"]
+    b.lines("lines.stopped", "metformin")
+    sent("again.early", {"can": "again", "day": "2026-12-01", "why": None, "was": again["was"]})
+    sent("again", {"can": "again", "day": "2026-12-11", "why": None, "was": again["was"]})
+    b.page("page.again", "metformin")
+    b.lines("lines.again", "metformin")
+    b.list("list.again")
+
+
+def ran_out():
+    """A supply that ran out by the count, twenty days ago."""
+    pid = made.profile("Ben")
+    made.bring(pid, made.listed(made.med("Fictionamide 10 mg tablet", "2026-01-01"), made.rx("Fictionamide 10 mg tablet", "2026-11-05", daysSupply="30")))
+    b = Book("ranout", pid)
+    b.wall = "2026-12-25T12:00"
+    b.list()
+    b.page("page", "fictionamide")
+    b.lines("lines", "fictionamide")
+
+
 def small():
     """Amounts with six decimals, which are kept as they're typed, and with seven."""
     pid = made.profile("Ben")
@@ -452,7 +512,7 @@ def main():
     made.setUpModule()
     try:
         made.settle()
-        for book in (tapped, scheduled, commas, no_start, flown, flown_far, said_at_length, rules, long, many, empty, idle, shown_since, six_at_eight, two_ahead, stopping, small):
+        for book in (tapped, scheduled, commas, no_start, flown, night_flight, flown_far, said_at_length, rules, long, many, empty, idle, shown_since, six_at_eight, two_ahead, stopping, taking, ran_out, small):
             book()
         with open(os.path.join(HERE, "testdata", "medications.json"), "w", encoding="utf-8") as f:
             f.write("{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in kept.items()) + "\n}\n")

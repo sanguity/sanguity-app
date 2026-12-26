@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,6 +38,19 @@ void main() {
     await tester.later();
     return records;
   }
+
+  testWidgets('a paper kept with its day alone has no time on its page: nobody gave one', (tester) async {
+    final scans = (jsonDecode(File('testdata/scans.json').readAsStringSync()) as Map).cast<String, Map>();
+    recorded
+      ..['paper.list'] = scans['timeline']!
+      ..['paper'] = scans['record']!;
+    addTearDown(() => ['paper.list', 'paper'].forEach(recorded.remove));
+    final its = idOf('paper.list', 'Referral letter');
+    await openTimeline(tester, FakeRecords({'timeline': 'paper.list', 'records/$its': 'paper'}));
+    await tester.open('Referral letter');
+    expect(onPage(find.textContaining('Mar 2, 2026')), findsOneWidget);
+    expect(onPage(find.textContaining(RegExp('[AP]M'))), findsNothing);
+  });
 
   group('what was set for a medication', () {
     final its = idOf('meds.list', 'Fictionamide 5 mg');
