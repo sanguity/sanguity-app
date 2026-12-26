@@ -550,7 +550,9 @@ void main() {
       expect(find.byType(ToldNotes), findsNothing);
     });
 
-    testWidgets('what can ask for something on the day is there on the tab too, until that is left', (tester) async {
+    testWidgets('what can ask for something on the day stays on the tab, also once that was left, until it is closed', (
+      tester,
+    ) async {
       const more = "Schedule saved. It counts from tomorrow: today's dose is already logged.";
       recorded['more'] = {
         'status': 201,
@@ -564,7 +566,9 @@ void main() {
       expect(find.text(more).hitTestable(), findsOneWidget);
       await tester.tapOn(find.text('Labs'));
       await tester.tapOn(find.text('Meds'));
-      expect(find.text(more), findsNothing);
+      expect(find.text(more).hitTestable(), findsOneWidget);
+      await tester.tapOn(find.text('OK'));
+      expect(find.byType(ToldNotes), findsNothing);
     });
 
     testWidgets('and any of it goes once the medication is not in the records any more', (tester) async {

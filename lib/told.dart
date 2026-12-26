@@ -70,12 +70,12 @@ class ToldList extends ChangeNotifier {
     _add(Told(said, med, day, undo: undo, did: did, till: till, line: line, isTaking: isTaking));
   }
 
-  /// Its page was left, or with no [med] Medications as a whole. What a person saw there of its schedule goes: from its page what
-  /// says no more than that it was done, and with Medications the rest too, as that can be about a dose on the day's list there.
+  /// Its page was left, or with no [med] Medications as a whole. That something was done with its schedule goes, if a person saw
+  /// it there and it says no more than that; what can ask for something stays, as nobody here can tell when that was seen to.
   /// (It tells nobody.)
   void left([Med? med]) => all.removeWhere(
     (told) =>
-        told.wasSeen && told.did == Did.schedule && (med == null || told.med.key == med.key && told.till == Till.next),
+        told.wasSeen && told.did == Did.schedule && told.till == Till.next && (med == null || told.med.key == med.key),
   );
 
   /// The medications that something done is said of, but for the doses, which are in the log whatever becomes of it.
