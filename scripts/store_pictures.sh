@@ -46,6 +46,7 @@ if [ "$on" = android ]; then
   # What's sent before Android has seen that it's allowed does nothing, and nothing says so. So it's in that mode once the picture
   # changes with the time it's told, and changes back
   in_demo() {
+    adb shell input keyevent KEYCODE_HOME   # a menu of the home screen, opened as the phone was unlocked, hides the bar
     demo enter
     demo clock -e hhmm 0941; sleep 1; shot build/store/one.png
     demo clock -e hhmm 1234; sleep 1; shot build/store/other.png
