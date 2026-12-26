@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 
 import '../engine/engine.dart' show failedSaid, tooSlowSaid;
 import '../log.dart';
+import '../running.dart';
 
 const saveSaid = "Sanguity couldn't save the file there. Try again, or choose another place.";
 const pickSaid = "Sanguity couldn't read that file. Try again, or choose another copy.";
@@ -210,7 +211,7 @@ class RealPhone implements Phone {
   /// done after its limit that does no harm: it makes the folder if there's none, and marks it. The limits count from the
   /// asking, and the phone may not even get to it: its main thread can be stuck for half a minute as a service of its own
   /// starts, such as the one that's asked for a screen lock. So this one is as long as the engine's, and only says that it's
-  /// slow.
+  /// slow. They count only the time the app runs, as it may be left just as it's opened.
   static const _readWithin = Duration(seconds: 10),
       _keepWithin = Duration(seconds: 20),
       _keepOutWithin = Duration(seconds: 60);
@@ -219,7 +220,7 @@ class RealPhone implements Phone {
   Future<KeyRead> readKeys() async {
     final String? text;
     try {
-      text = await _channel.invokeMethod<String>('readKey').timeout(_readWithin);
+      text = await _channel.invokeMethod<String>('readKey').withinRunning(_readWithin);
     } catch (e, stack) {
       logBroke('readKey', e, stack);
       return KeyUnreadable();
@@ -404,7 +405,7 @@ class RealPhone implements Phone {
   /// engine asks (engine/bridge.dart).
   Future<String?> timeZone() async {
     try {
-      return await _channel.invokeMethod<String>('timeZone').timeout(const Duration(seconds: 5));
+      return await _channel.invokeMethod<String>('timeZone').withinRunning(const Duration(seconds: 5));
     } catch (_) {
       return null; // the app opens without it
     }
@@ -414,7 +415,7 @@ class RealPhone implements Phone {
   Future<T?> _ask<T>(String what, Object? about, String said, {Duration? within, String? late}) async {
     try {
       final answer = _channel.invokeMethod<T>(what, about);
-      return await (within == null ? answer : answer.timeout(within));
+      return await (within == null ? answer : answer.withinRunning(within));
     } catch (e, stack) {
       logBroke(what, e, stack);
       throw PhoneFailed(e is TimeoutException ? late ?? said : said);

@@ -21,12 +21,12 @@ void logAllThatBreaks() {
   };
 }
 
-/// The innermost first. Only a package's lines: a test's own, for one, come with the path of its file.
+/// The innermost first, without this file's own and those of a limit (running.dart). Only a package's lines: a test's own, for one, come with the path of its file.
 String _through(StackTrace stack) {
   final lines = RegExp(r'\((package:[\w./]+:\d+)(?::\d+)?\)')
       .allMatches('$stack')
       .map((line) => line[1]!)
-      .where((line) => !line.startsWith('package:sanguity_app/log.dart'))
+      .where((line) => !line.startsWith(RegExp('package:sanguity_app/(log|running).dart')))
       .take(8);
   return lines.isEmpty ? '' : ', at ${lines.join(' < ')}';
 }

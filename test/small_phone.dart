@@ -71,6 +71,11 @@ extension Reads on WidgetTester {
   }
 }
 
+extension Stops on WidgetTester {
+  /// The phone stops the app for that long: the clock goes on, and what was due meanwhile comes once it runs again.
+  void stops(Duration time) => (binding as AutomatedTestWidgetsFlutterBinding).elapseBlocking(time);
+}
+
 /// It fits, no text is cut short, everything can be scrolled to, and Flutter's guidelines hold all the way down. [cut] is a
 /// field's name that may be cut short here: the tests' letters are twice as wide as a phone's.
 Future<void> everyoneCanUseIt(WidgetTester tester, {required String last, String? cut}) async {

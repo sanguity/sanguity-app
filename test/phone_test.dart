@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sanguity_app/engine/engine.dart' show failedSaid, tooSlowSaid;
 import 'package:sanguity_app/phone/phone.dart';
 
+import 'small_phone.dart' show Stops;
+
 void main() {
   final messenger = TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
   const channel = MethodChannel('sanguity/phone');
@@ -123,6 +125,27 @@ void main() {
     ]);
   });
 
+  testWidgets('the phone stopped the app while it was asked: an answer after that still counts', (tester) async {
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    for (final (what, ask, answer, right) in <(String, Future<Object?> Function(), Object?, Object?)>[
+      ('readKey', phone.readKeys, one, isA<KeyThere>()),
+      ('keepKey', () => phone.keepKeys([one]).then((_) => 'done'), null, 'done'),
+      ('keepOutOfBackups', () => phone.keepOutOfBackups().then((_) => 'done'), null, 'done'),
+      ('timeZone', phone.timeZone, 'Asia/Tokyo', 'Asia/Tokyo'),
+    ]) {
+      final answers = Completer<Object?>(), came = <Object?>[];
+      messenger.setMockMethodCallHandler(channel, (_) => answers.future);
+      unawaited(ask().then(came.add, onError: came.add));
+      await tester.pump(const Duration(seconds: 1));
+      tester.stops(const Duration(minutes: 10));
+      await tester.pump(const Duration(seconds: 2));
+      expect(came, isEmpty, reason: what);
+      answers.complete(answer);
+      await tester.pump();
+      expect(came, [right], reason: what);
+    }
+  });
+
   test('a sheet: done, or cancelled', () async {
     for (final done in [true, false]) {
       answers(() => done);
@@ -200,11 +223,8 @@ void main() {
     const most = 1000;
 
     /// The phone's side says something by itself.
-    Future<void> says(String what) => messenger.handlePlatformMessage(
-      channel.name,
-      channel.codec.encodeMethodCall(MethodCall(what)),
-      (_) {},
-    );
+    Future<void> says(String what) =>
+        messenger.handlePlatformMessage(channel.name, channel.codec.encodeMethodCall(MethodCall(what)), (_) {});
 
     const lot = 'adding-01234567-89ab-cdef-0123-456789abcdef';
     Map<String, Object?> told(List<Object?> names, {Object? folder = lot, Object? picked = false}) => {
@@ -222,10 +242,13 @@ void main() {
     test('the names of what was picked, under the limit asked for; null when nothing was', () async {
       answers(() => told(['MyChart.zip', 'labs.pdf'], picked: true));
       expect(await phone.pickToAdd(most: most), copied(['MyChart.zip', 'labs.pdf'], picked: true));
-      expect([asked.single.method, asked.single.arguments], [
-        'pickToAdd',
-        {'most': most},
-      ]);
+      expect(
+        [asked.single.method, asked.single.arguments],
+        [
+          'pickToAdd',
+          {'most': most},
+        ],
+      );
       answers(() => null);
       expect(await phone.pickToAdd(most: most), isNull);
     });
@@ -253,7 +276,8 @@ void main() {
         'odd',
         <String, Object?>{},
         told(['a'], picked: 'yes'),
-        for (final folder in [null, 'adding', 'adding-../../data', '../adding-$lot', '$lot/..']) told(['a'], folder: folder),
+        for (final folder in [null, 'adding', 'adding-../../data', '../adding-$lot', '$lot/..'])
+          told(['a'], folder: folder),
       ]) {
         answers(() => odd);
         await expectLater(phone.pickToAdd(most: most), throwsA(isA<CopyFailed>()));
@@ -357,7 +381,13 @@ void main() {
 
     test("while the phone is at something else, it isn't asked again and again", () async {
       var busy = true;
-      answers(() => busy ? code('busy') : asked.length == 2 ? told(['one.zip']) : null);
+      answers(
+        () => busy
+            ? code('busy')
+            : asked.length == 2
+            ? told(['one.zip'])
+            : null,
+      );
       final came = <Copied>[];
       final sub = phone.sent(most: most).listen(came.add);
       await pumpEventQueue();
