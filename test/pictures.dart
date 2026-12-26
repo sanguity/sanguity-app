@@ -271,6 +271,29 @@ void main() {
       await tester.pumpAndSettle();
     },
     'meds-flight': (tester) => meds(tester, FakeMeds({'GET medications': 'flight.list'})),
+    'meds-night-flight': (tester) => meds(tester, FakeMeds({'GET medications': 'berlin.list'})),
+    'med-stopping': (tester) => med(
+      tester,
+      FakeMeds({'GET medications': 'taking.list'})..has(page: 'taking.page', lines: 'taking.lines'),
+      'Metformin 500 mg',
+      ['Stopped taking'],
+    ),
+    'med-stopped': (tester) => med(
+      tester,
+      FakeMeds({'GET medications': 'taking.list'})..has(page: 'taking.page.stopped', lines: 'taking.lines.stopped'),
+      'Metformin 500 mg',
+    ),
+    'med-again': (tester) => med(
+      tester,
+      FakeMeds({'GET medications': 'taking.list'})..has(page: 'taking.page.stopped', lines: 'taking.lines.stopped'),
+      'Metformin 500 mg',
+      ['Started again'],
+    ),
+    'med-ran-out': (tester) => med(
+      tester,
+      FakeMeds({'GET medications': 'ranout.list'})..has(page: 'ranout.page', lines: 'ranout.lines'),
+      'Fictionamide 10 mg tablet',
+    ),
     'meds-flight-far': (tester) => meds(tester, FakeMeds({'GET medications': 'far.list'})),
     'meds-long': (tester) => meds(tester, FakeMeds({'GET medications': 'long.list'})),
     'meds-none': (tester) => meds(tester, FakeMeds({'GET medications': 'none.list'})),

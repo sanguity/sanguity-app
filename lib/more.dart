@@ -131,9 +131,11 @@ class ChangeRow {
   /// Whether this version knows how to.
   bool get canUndo => _undo != null;
 
+  static final _isId = RegExp(r'^[\w.-]*\w$');
   static String? _requestOf(Map<Object?, Object?> undo) => switch ((undo['kind'], undo['id'])) {
     ('edit', final int id) => 'edits/$id',
     ('same', final int id) => 'same/$id',
+    ('taking', final String id) when _isId.hasMatch(id) => 'phone/medications/taking/$id',
     _ => null,
   };
 }

@@ -65,16 +65,17 @@ abstract class FormOnPage<T extends StatefulWidget> extends State<T> {
   }
 
   /// Save and Cancel.
-  /// [isFirst]: whether saving comes first on the page, as it does unless something wrong there has a way on that does.
-  Widget buttons(VoidCallback save, {bool isFirst = true}) => Column(
+  /// [does]: the words of the button that saves. [isFirst]: whether saving comes first on the page, as it does unless
+  /// something wrong there has a way on that does.
+  Widget buttons(VoidCallback save, {String does = 'Save', bool isFirst = true}) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: 8,
     children: [
       if (saving) const Said('Saving…'),
       if (isFirst)
-        FilledButton(onPressed: saving ? null : save, child: const Text('Save'))
+        FilledButton(onPressed: saving ? null : save, child: RoomyWords(does))
       else
-        OutlinedButton(onPressed: saving ? null : save, child: const Text('Save')),
+        OutlinedButton(onPressed: saving ? null : save, child: RoomyWords(does)),
       TextButton(onPressed: () => Navigator.maybePop(context), child: const Text('Cancel')),
     ],
   );

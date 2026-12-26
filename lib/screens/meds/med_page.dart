@@ -14,6 +14,7 @@ import '../../typing.dart' show savedSaid;
 import '../frame.dart';
 import '../page.dart';
 import '../reminders.dart';
+import '../typing/taking_screen.dart' show SendTaking;
 import '../whole.dart';
 import 'dose_form.dart';
 import 'dose_rows.dart' show savingSaid;
@@ -30,6 +31,15 @@ typedef ChangeMed = Future<void> Function(
   OwnMed own,
   void Function(Med med, List<String> notes, {required bool isOver}) saved,
 );
+
+/// To the form that says that a medication the records brought isn't taken any more, or is again.
+typedef TakeMed = Future<void> Function(
+  Profile profile,
+  Med med,
+  Taking taking, {
+  required SendTaking send,
+  required void Function(TakingDone done, {required bool isOver}) saved,
+});
 
 /// The page of one medication. Its name can be changed there.
 class MedScreen extends StatefulWidget {
@@ -63,6 +73,7 @@ class MedPageBody extends StatefulWidget {
     required this.med,
     required this.isNow,
     required this.change,
+    required this.take,
     required this.profile,
     required this.told,
     required this.changes,
@@ -75,6 +86,7 @@ class MedPageBody extends StatefulWidget {
   /// Told once it's called something else.
   final void Function(Med med) isNow;
   final ChangeMed change;
+  final TakeMed take;
   final Profile profile;
   final ToldList told;
   final Changes changes;
@@ -250,6 +262,23 @@ class _MedPageBodyState extends State<MedPageBody> {
     widget.told.add([savedSaid, ...notes].join('\n'), med, day: day, did: Did.itself, till: till, isOff: isOver);
   });
 
+  Future<void> _take(Taking taking) {
+    final MedPageBody(:meds, :med, :told) = widget;
+    return widget.take(
+      widget.profile,
+      med,
+      taking,
+      send: (form, {required once}) => meds.taking(med.key, form, once: once),
+      saved: (done, {required isOver}) {
+        final now = (key: done.page, name: med.name);
+        if (mounted && now.key != _key) widget.isNow(now);
+        // What it made of a schedule stays, as it can say "today", which another day isn't
+        final till = done.notes.isEmpty ? Till.next : Till.closed;
+        told.add([done.said, ...done.notes].join('\n'), now, day: done.day, did: Did.itself, till: till, isOff: isOver);
+      },
+    );
+  }
+
   Future<void> _removeOwn(OwnMed shown) async {
     final med = widget.med, changes = widget.changes, told = widget.told;
     setState(() {
@@ -341,7 +370,14 @@ class _MedPageBodyState extends State<MedPageBody> {
   );
 
   List<Widget> _all(MedPage page, Schedule schedule) => [
-    _About(page, own: page.own == null ? null : _ownWays(page.own!)),
+    _About(
+      page,
+      own: switch ((page.own, page.taking)) {
+        (final own?, _) => _ways([('Change', () => _changeOwn(own)), ('Remove', () => _removeOwn(own))]),
+        (_, final taking?) => _ways([(taking.button, () => _take(taking))]),
+        _ => null,
+      },
+    ),
     if (_isRemoving || _staysSaid != null) Said(_isRemoving ? 'Removing…' : _staysSaid!),
     if (page.today != null) FilledButton(onPressed: _isOnOwn ? null : _log, child: const Text('Log a dose')),
     if (schedule.lines.isNotEmpty || schedule.fresh != null) ...[
@@ -367,13 +403,13 @@ class _MedPageBodyState extends State<MedPageBody> {
     ..._list(MedRows.listings, 'In the records'),
   ];
 
-  Widget _ownWays(OwnMed own) => Wrap(
+  Widget _ways(List<(String, Future<void> Function())> all) => Wrap(
     spacing: 8,
     children: [
-      for (final (does, then) in [('Change', _changeOwn), ('Remove', _removeOwn)])
+      for (final (does, then) in all)
         TextButton(
           style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8)),
-          onPressed: _isOnOwn || _saving != null ? null : () => unawaited(then(own)),
+          onPressed: _isOnOwn || _saving != null ? null : () => unawaited(then()),
           child: Text(does, semanticsLabel: '$does this medication'),
         ),
     ],
@@ -492,7 +528,7 @@ class _About extends StatelessWidget {
   const _About(this.page, {this.own});
   final MedPage page;
 
-  /// What can be done with one of the person's own.
+  /// What can be done with the medication itself.
   final Widget? own;
 
   /// Whether it's the strength or the dose of one of the person's own, which its name or its first line has already.

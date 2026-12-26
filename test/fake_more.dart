@@ -37,11 +37,14 @@ class FakeMore {
   /// What a request that nobody answered comes to.
   static const lost = (500, {'detail': brokeSaid});
 
-  static final _its = RegExp(r'^/api/profiles/(\d+)/((phone/(profile|changes|also|export))|edits/\d+|same/\d+)$');
+  static final _its = RegExp(
+    r'^/api/profiles/(\d+)/((phone/(profile|changes|also|export))|phone/medications/taking/[^/]+|edits/\d+|same/\d+)$',
+  );
 
   bool has(String method, String path) {
     final what = _its.firstMatch(path)?[2];
-    return what != null && (what.startsWith('phone/') || method == 'DELETE' && playsUndo);
+    return what != null &&
+        (what.startsWith('phone/') && !what.startsWith('phone/medications/') || method == 'DELETE' && playsUndo);
   }
 
   /// Whether what takes a correction back is answered here, and not by the records.

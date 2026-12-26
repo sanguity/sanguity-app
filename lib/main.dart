@@ -511,6 +511,7 @@ class _SanguityAppState extends State<SanguityApp> {
                 place: _place,
                 add: () => AddingAround.of(context).type(TypeKind.med),
                 change: AddingAround.of(context).changeMed,
+                take: AddingAround.of(context).takeMed,
               ),
               FrameTab.labs => LabsScreen(
                 engine: _opening.engine!,

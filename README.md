@@ -69,6 +69,7 @@ a closed app for another time zone, so nothing says it there.
 
 `lib/meds.dart` asks the engine for what the Medications tab shows (`lib/screens/meds/`): the app works out nothing about the
 records itself, and every sentence is the engine's. `lib/doses.dart` logs a dose, and says at its top how a tap is one dose.
+One that came from a file is marked as stopped, or as started again, on its page (`lib/screens/typing/taking_screen.dart`).
 
 Labs (`lib/labs.dart`, `lib/screens/labs/`) shows what the engine says of a person's results: values, flags, ranges, sentences
 and what a chart has are all the engine's, and no screen works one out. The tests go by the engine's own recorded answers in

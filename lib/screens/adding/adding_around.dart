@@ -8,7 +8,7 @@ import '../../intake.dart';
 import '../../last_profile.dart';
 import '../../lock/lock.dart';
 import '../../look.dart';
-import '../../meds.dart' show Med, Meds, OwnMed;
+import '../../meds.dart' show Med, Meds, OwnMed, Taking, TakingDone;
 import '../../opening.dart' show Profile;
 import '../../phone/page_camera.dart';
 import '../../phone/phone.dart' show Phone, stillCopyingSaid;
@@ -18,6 +18,7 @@ import '../frame.dart';
 import '../pages_screen.dart';
 import '../question.dart';
 import '../records_around.dart' show RecordsAroundState;
+import '../typing/taking_screen.dart';
 import '../typing/type_form.dart' show TypeKit;
 import '../typing/type_labs_screen.dart';
 import '../typing/type_med_screen.dart';
@@ -401,6 +402,19 @@ class AddingAroundState extends State<AddingAround> {
     context,
     profile: profile,
     page: (profile) => TypeMedScreen(profile: profile, kit: _kit, own: own, saved: saved),
+  ).whenComplete(_kit.note.clear);
+
+  /// To the form that a medication of the records isn't taken any more, or is again.
+  Future<void> takeMed(
+    Profile profile,
+    Med med,
+    Taking taking, {
+    required SendTaking send,
+    required void Function(TakingDone done, {required bool isOver}) saved,
+  }) => RecordPage.push(
+    context,
+    profile: profile,
+    page: (profile) => TakingScreen(profile: profile, kit: _kit, med: med, taking: taking, send: send, saved: saved),
   ).whenComplete(_kit.note.clear);
 
   bool _fromPage = false; // what's picked was asked for on a page: its own then opens wherever that one was
