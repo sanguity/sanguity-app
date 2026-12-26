@@ -353,6 +353,217 @@ void main() {
     expect(meds.changes, hasLength(1));
   });
 
+  group('left open over midnight', () {
+    const itsNow = "It's Dec 12 now, so the day here was changed to that. Check it before you save.";
+    const next = '2026-12-12', page = 'GET medications/c18f8cceb7aa87da';
+
+    /// As the engine has it a day later; [more]: what else is another.
+    void isNextDay([Map<String, Object?> more = const {}]) {
+      recorded['taking.next'] = {
+        'status': 200,
+        'answer': {
+          ...answered('taking.page'),
+          'taking': {
+            ...stop,
+            'day': {...stop['day'] as Map, 'value': next, 'last': '2027-12-13'},
+            ...more,
+          },
+        },
+      };
+      addTearDown(() => recorded.remove('taking.next'));
+      meds.shows[page] = 'taking.next';
+    }
+
+    /// The phone's clock comes to it, or the app to the front.
+    Future<void> looks(WidgetTester tester) async {
+      await appIs(AppLifecycleState.inactive);
+      await appIs(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> chooses(WidgetTester tester, String day) async {
+      await tester.on((stop['day'] as Map)['label'] as String);
+      await tester.tapOn(find.byTooltip('Switch to input'));
+      await tester.enterText(find.descendant(of: find.byType(Dialog), matching: find.byType(TextField)), day);
+      await tester.on('OK');
+    }
+
+    testWidgets('the day is the new one, and it says so; what was typed stays, and that is what is sent', (
+      tester,
+    ) async {
+      await form(tester);
+      await tester.type(why, 'Upset');
+      isNextDay();
+      await looks(tester);
+      expect([there(itsNow), find.text('Dec 12, 2026').evaluate().length], [true, 1]);
+      await tester.pump(const Duration(seconds: 1));
+      meds.next.add('taking.stopped');
+      await tester.on(save);
+      expect(bodies().single, {'can': 'stop', 'day': next, 'why': 'Upset', 'was': stop['was']});
+    });
+
+    testWidgets('the tap that finds it out sends nothing, nor does a second one right after it', (tester) async {
+      await form(tester);
+      isNextDay();
+      await tester.on(save);
+      await tester.tap(find.text(save), warnIfMissed: false);
+      await tester.pump();
+      expect([there(itsNow), meds.changes], [true, isEmpty]);
+      expect(find.text(itsNow).hitTestable(), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      meds.next.add('taking.stopped');
+      await tester.on(save);
+      expect(bodies().single['day'], next);
+    });
+
+    testWidgets('a reading from before the new day that comes after one of it: nothing is sent', (tester) async {
+      await form(tester);
+      meds
+        ..readingsOf = page
+        ..readings = []
+        ..next.add('taking.stopped');
+      await tester.tapOn(find.text(save), settles: false);
+      isNextDay();
+      await appIs(AppLifecycleState.inactive);
+      await appIs(AppLifecycleState.resumed);
+      await tester.pump();
+      final [before, ...after] = meds.readings!;
+      expect(after, isNotEmpty);
+      for (final reading in [...after, before]) {
+        reading.complete();
+        await tester.pump();
+      }
+      meds.readings = null;
+      await tester.pumpAndSettle();
+      expect([meds.changes, there(itsNow)], [isEmpty, true]);
+    });
+
+    testWidgets('a day that was chosen stays, also where it is the one that was there', (tester) async {
+      await form(tester);
+      await chooses(tester, '12/11/2026');
+      isNextDay();
+      await looks(tester);
+      expect(there(itsNow), isFalse);
+      // and it can be as late as the new day has it
+      await tester.on((stop['day'] as Map)['label'] as String);
+      expect(tester.widget<DatePickerDialog>(find.byType(DatePickerDialog)).lastDate, DateTime(2027, 12, 13));
+      await tester.on('Cancel');
+      meds.next.add('taking.stopped');
+      await tester.on(save);
+      expect(bodies().single['day'], '2026-12-11');
+    });
+
+    testWidgets('a day chosen once it was said takes that away', (tester) async {
+      await form(tester);
+      isNextDay();
+      await looks(tester);
+      await chooses(tester, '12/10/2026');
+      expect(there(itsNow), isFalse);
+      meds.next.add('taking.stopped');
+      await tester.on(save);
+      expect(bodies().single['day'], '2026-12-10');
+    });
+
+    testWidgets('with the phone locked meanwhile it is said once it is open again', (tester) async {
+      await form(tester);
+      asker.answer = Asked.no;
+      await appIs(AppLifecycleState.paused);
+      world.now += const Duration(hours: 8);
+      isNextDay();
+      await appIs(AppLifecycleState.resumed);
+      await tester.pump(const Duration(seconds: 1));
+      expect(lock.state, LockState.locked);
+      expect(find.text(itsNow).hitTestable(), findsNothing);
+      asker.answer = Asked.yes;
+      await tester.tap(find.text('Unlock'));
+      await tester.pumpAndSettle();
+      expect([find.text(itsNow).hitTestable().evaluate().length, meds.changes], [1, isEmpty]);
+    });
+
+    testWidgets("changed meanwhile as well: it's still the version that was on the screen that is sent, for the engine "
+        'to refuse', (tester) async {
+      await form(tester);
+      isNextDay({'was': 'another'});
+      await looks(tester);
+      expect(there(itsNow), isFalse);
+      meds.next.add('taking.since');
+      await tester.on(save);
+      expect([bodies().single['was'], bodies().single['day']], [stop['was'], '2026-12-11']);
+      expect(there(answered('taking.since')['detail'] as String), isTrue);
+    });
+
+    testWidgets('after a lost answer that was saved, the very same is sent again', (tester) async {
+      await form(tester);
+      meds.next.addAll([
+        () {
+          has('stopped');
+          return FakeMeds.lost;
+        },
+        'taking.stopped',
+      ]);
+      await tester.on(save);
+      await looks(tester);
+      await tester.on(save);
+      expect([bodies().length, bodies().first], [2, bodies().last]);
+      expect({for (final ask in meds.changes) ask.once}, hasLength(1));
+    });
+
+    testWidgets('after a lost answer that was not saved, there is nothing to find out any more', (tester) async {
+      await form(tester);
+      meds.next.addAll([FakeMeds.lost, 'taking.stopped']);
+      await tester.on(save);
+      isNextDay();
+      await looks(tester);
+      expect([there(itsNow), find.textContaining('to find out').evaluate()], [true, isEmpty]);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.on(save);
+      expect(bodies().last['day'], next);
+    });
+
+    testWidgets("where the day can't be asked for nothing is sent, and it says so", (tester) async {
+      await form(tester);
+      meds.shows[page] = FakeMeds.lost;
+      await tester.on(save);
+      expect([meds.changes, find.textContaining('Tap “$save” to try again').evaluate().length], [isEmpty, 1]);
+      meds
+        ..shows[page] = 'taking.page'
+        ..next.add('taking.stopped');
+      await tester.on(save);
+      expect(meds.changes, hasLength(1));
+    });
+
+    testWidgets('the form left while the day is asked for: with typed words nothing is sent; with none it is said', (
+      tester,
+    ) async {
+      for (final typed in [true, false]) {
+        await form(tester);
+        if (typed) await tester.type(why, 'Upset');
+        meds
+          ..readingsOf = page
+          ..readings = [];
+        await tester.tapOn(find.text(save), settles: false);
+        final reading = meds.readings!.single;
+        meds.readings = null;
+        isNextDay();
+        // (as it was asked before the day was over, the test has it answered anew)
+        recorded['taking.page.was'] = recorded['taking.page']!;
+        recorded['taking.page'] = recorded['taking.next']!;
+        if (typed) {
+          await tester.leaveWhileSaving();
+        } else {
+          await tester.tap(find.byTooltip('Back'));
+          await tester.pump(const Duration(milliseconds: 400));
+        }
+        reading.complete();
+        await tester.pumpAndSettle();
+        recorded['taking.page'] = recorded.remove('taking.page.was')!;
+        expect(meds.changes, isEmpty);
+        await tester.tapOn(find.byTooltip('Back'));
+        expect(find.textContaining('The day changed'), typed ? findsNothing : findsOneWidget);
+      }
+    });
+  });
+
   testWidgets('locked, nothing of the form is in sight, and what was typed is there once it is open again', (
     tester,
   ) async {

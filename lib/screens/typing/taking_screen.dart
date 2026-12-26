@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 
 import '../../engine/engine.dart' show brokeSaid;
+import '../../doses.dart' show Held;
 import '../../look.dart';
 import '../../meds.dart';
 import '../../opening.dart' show Profile;
@@ -21,6 +22,9 @@ typedef SendTaking = Future<TakingDone> Function(Json form, {required String onc
 
 /// That a medication the records brought isn't taken any more, or is again. What may be in it is the engine's to say, and all but
 /// what went wrong with the sending is in its words.
+///
+/// The day is the engine's today until another is chosen. Once today is another, that one is taken and said, and it's sent only
+/// by a tap after that. So the engine is asked for its day before a day that nobody chose is sent.
 class TakingScreen extends StatefulWidget {
   const TakingScreen({
     super.key,
@@ -28,6 +32,7 @@ class TakingScreen extends StatefulWidget {
     required this.kit,
     required this.med,
     required this.taking,
+    required this.read,
     required this.send,
     required this.saved,
   });
@@ -35,6 +40,9 @@ class TakingScreen extends StatefulWidget {
   final TypeKit kit;
   final Med med;
   final Taking taking;
+
+  /// Its page, as it is by then.
+  final Future<MedPage> Function() read;
   final SendTaking send;
 
   /// Told what was done, and whether the medication is over by today, unless the page was left before.
@@ -45,8 +53,15 @@ class TakingScreen extends StatefulWidget {
 }
 
 class _TakingScreenState extends TypeState<TakingScreen> {
-  Taking get _taking => widget.taking;
+  late Taking _taking = widget.taking;
   late String _day = _taking.day;
+  bool _isChosen = false; // the day, by the person
+  String? _newDay; // that it's another now, until one is chosen or it's sent
+
+  // The last page that was asked for, of those that came: one asked for before it says nothing any more
+  late Taking? _newest = _taking;
+  int _asked = 0, _newestAsked = 0;
+  final _held = Held(), _newDayAt = GlobalKey();
   final _why = TextEditingController();
   final _dayAt = GlobalKey(), _whyAt = GlobalKey(), _wrongAt = GlobalKey();
 
@@ -71,13 +86,93 @@ class _TakingScreenState extends TypeState<TakingScreen> {
   bool get differs => _day != _taking.day || _why.text.isNotEmpty;
 
   @override
+  void initState() {
+    super.initState();
+    kit.changes.addListener(_look);
+  }
+
+  @override
   void dispose() {
+    kit.changes.removeListener(_look);
+    _held.dispose();
     _why.dispose();
     super.dispose();
   }
 
+  /// Today may be another.
+  Future<void> _look() async {
+    try {
+      final now = await _read();
+      if (now != null && isHere(this) && !saving) _take(now);
+    } catch (_) {} // the next tap that sends looks again
+  }
+
+  /// The form as the engine has it now; null: the medication was changed since. That isn't taken: with what was on the screen
+  /// sent, the engine refuses it, or finds that it was saved.
+  Future<Taking?> _read() async {
+    final mine = ++_asked, now = (await widget.read()).taking;
+    if (mine > _newestAsked) {
+      _newestAsked = mine;
+      _newest = now;
+    }
+    return switch (_newest) {
+      final it? when it.can == _taking.can && it.was == _taking.was => it,
+      _ => null,
+    };
+  }
+
+  /// Whether the day here became another by it.
+  bool _take(Taking now) {
+    final moves = !_isChosen && now.day != _day;
+    changed(() {
+      _taking = now;
+      if (!moves) return;
+      _day = now.day;
+      _newDay = "It's ${When(_day).short(context)} now, so the day here was changed to that. Check it before you save.";
+      _wrong = null;
+      mayBe.known(); // what was sent before isn't there: the medication is as it was
+    });
+    if (moves) {
+      _held.hold('save'); // the second of two quick taps
+      showAt(_newDayAt);
+    }
+    return moves;
+  }
+
+  /// Whether a day that nobody chose is still today, so that it can be sent. Otherwise it's said why not.
+  Future<bool> _isToday() async {
+    final shown = _day;
+    final Taking? now;
+    try {
+      now = await _read();
+    } catch (error) {
+      final failure = Failure(error);
+      final said = failure.refused
+          ? failure.said
+          : "The day couldn't be checked, so nothing was sent. Tap “${_taking.save}” to try again.";
+      if (!isHere(this)) {
+        if (!isGivenUp) tellLate(said);
+        return false;
+      }
+      setState(() {
+        _isDamage = failure.damaged;
+        _isFinal = failure.isFinal;
+        _wrong = (field: null, said: said);
+      });
+      showAt(_wrongAt);
+      return false;
+    }
+    if (isHere(this)) return now == null || !_take(now);
+    if (isGivenUp) return false;
+    if (now == null || now.day == shown) return true; // Back asked nothing, and what the tap began goes on
+    tellLate('The day changed before that was sent, so nothing was saved.');
+    return false;
+  }
+
   Future<void> _save() => save(() async {
+    if (_held.holds('save')) return;
     final TakingScreen(:kit, :send, :saved, :profile) = widget;
+    if (!_isChosen && !await _isToday()) return;
     final form = <String, Object?>{
       'can': _taking.can,
       'day': _day,
@@ -85,10 +180,12 @@ class _TakingScreenState extends TypeState<TakingScreen> {
       'was': _taking.was,
     };
     final as = jsonEncode(form), once = _onces[as] ??= Meds.newOnce();
-    setState(() {
-      _wrong = null;
-      _isDamage = _isFinal = false;
-    });
+    if (mounted) {
+      setState(() {
+        _wrong = _newDay = null;
+        _isDamage = _isFinal = false;
+      });
+    }
     mayBe.sends();
     final TakingDone done;
     try {
@@ -122,7 +219,7 @@ class _TakingScreenState extends TypeState<TakingScreen> {
     if (!isHere(this)) return tellLate([done.said, ...done.notes].join('\n'));
     kit.note.clear();
     leave();
-    saved(done, isOver: _taking.can == 'stop' && _day.compareTo(done.day) < 0);
+    saved(done, isOver: form['can'] == 'stop' && '${form['day']}'.compareTo(done.day) < 0);
   });
 
   Map<String?, GlobalKey> get _places => {'day': _dayAt, if (_taking.whyLabel != null) 'why': _whyAt};
@@ -148,7 +245,13 @@ class _TakingScreenState extends TypeState<TakingScreen> {
       first: _taking.first == null ? DateTime(1900) : When(_taking.first!).day,
       last: When(_taking.last).day,
     );
-    if (day != null && mounted) _typed('day', () => _day = isoDay(day));
+    if (day != null && mounted) {
+      _typed('day', () {
+        _day = isoDay(day);
+        _isChosen = true;
+        _newDay = null;
+      });
+    }
   }
 
   @override
@@ -166,6 +269,7 @@ class _TakingScreenState extends TypeState<TakingScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: Look.gap,
             children: [
+              if (_newDay case final said?) Wrong(said, key: _newDayAt),
               WithWrong(
                 key: _dayAt,
                 wrong: _wrongWith('day'),

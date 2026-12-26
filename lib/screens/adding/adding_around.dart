@@ -8,7 +8,7 @@ import '../../intake.dart';
 import '../../last_profile.dart';
 import '../../lock/lock.dart';
 import '../../look.dart';
-import '../../meds.dart' show Med, Meds, OwnMed, Taking, TakingDone;
+import '../../meds.dart' show Med, MedPage, Meds, OwnMed, Taking, TakingDone;
 import '../../opening.dart' show Profile;
 import '../../phone/page_camera.dart';
 import '../../phone/phone.dart' show Phone, stillCopyingSaid;
@@ -409,12 +409,14 @@ class AddingAroundState extends State<AddingAround> {
     Profile profile,
     Med med,
     Taking taking, {
+    required Future<MedPage> Function() read,
     required SendTaking send,
     required void Function(TakingDone done, {required bool isOver}) saved,
   }) => RecordPage.push(
     context,
     profile: profile,
-    page: (profile) => TakingScreen(profile: profile, kit: _kit, med: med, taking: taking, send: send, saved: saved),
+    page: (profile) =>
+        TakingScreen(profile: profile, kit: _kit, med: med, taking: taking, read: read, send: send, saved: saved),
   ).whenComplete(_kit.note.clear);
 
   bool _fromPage = false; // what's picked was asked for on a page: its own then opens wherever that one was

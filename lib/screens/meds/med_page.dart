@@ -37,6 +37,7 @@ typedef TakeMed = Future<void> Function(
   Profile profile,
   Med med,
   Taking taking, {
+  required Future<MedPage> Function() read,
   required SendTaking send,
   required void Function(TakingDone done, {required bool isOver}) saved,
 });
@@ -268,6 +269,7 @@ class _MedPageBodyState extends State<MedPageBody> {
       widget.profile,
       med,
       taking,
+      read: () => meds.page(med.key),
       send: (form, {required once}) => meds.taking(med.key, form, once: once),
       saved: (done, {required isOver}) {
         final now = (key: done.page, name: med.name);
