@@ -454,7 +454,7 @@ class Moments {
         await _fill(3);
         await _asks(undo);
         wrote = _written() - before;
-        return _saw.last == 'done';
+        return _saw.last == 'undone';
       },
       () async {
         _is(await _state(), 'none');
