@@ -51,6 +51,9 @@ ADDRESS = re.compile(rb"(?:(?i:https?|wss?)|(?<![a-zA-Z0-9+.-])(?!file:|content:
                      rb"://[^\s\"'<>\\\x00-\x1f\x7f-\xff)`\]]*"
                      rb"|(?<![\w.$/@:-])(?:[a-z0-9-]+\.)+(?:" + ENDINGS + rb")(?:(?!\.?[\w$-])|(?=[\x00-\x7f][\x80-\xff]))"
                      rb"|(?<![\w.-])\d{1,3}(?:\.\d{1,3}){3}(?![\w.-])")
+# Four letters of machine code look like "f.tv" by chance: with ten million bytes of it, about once a build. So a name that short is only one
+# of these, which there are. A whole address, "https://f.tv", is found whatever its length
+SHORT = {"t.co", "g.co", "x.ai", "t.me", "m.me", "j.mp"}
 WIDE = re.compile(rb"(?:[!-~]\0){6,}")   # text with two bytes to a letter
 
 # The zips serious_python makes, and one it leaves empty
@@ -226,6 +229,8 @@ def addresses(part, data):
         said = it[0].decode()
         if part == "Dart" and said[:-1] in KNOWN[part] and data[it.end():it.end() + 1] >= b"\x80":
             said = said[:-1]
+        if part in ("Dart", "C") and len(said) == 4 and said not in SHORT:
+            continue
         found.add(said)
     wide = b"\n".join(it.replace(b"\0", b"") for it in WIDE.findall(data))
     return sorted((found | {it.decode() for it in ADDRESS.findall(wide)}) - KNOWN[part])

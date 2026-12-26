@@ -273,6 +273,14 @@ class Inside(unittest.TestCase):
                 self.app.files["classes.dex"] = dex(word)
                 self.assertEqual(self.wrong(), [])
 
+    def test_four_letters_in_machine_code(self):
+        """"f.tv" comes about by chance in a part of machine code; the few names that short that there are don't pass, nor does a whole address."""
+        for said, good in ((b"f.tv", True), (b"t.co", False), (b"https://f.tv/", False), (b"ff.tv", False)):
+            with self.subTest(said=said):
+                self.app = App()
+                self.app.files["lib/arm64-v8a/libapp.so"] = library(words=b"\x01\x9f" + said + b"\x02\xe3")
+                self.assertEqual(self.wrong(), []) if good else self.finds("libapp.so", said.decode())
+
     def test_what_the_cameras_parts_say(self):
         """Only these pages of theirs, and only as they say them."""
         for where, said, good in (("classes.dex", b"exists: https://github.com/flutter/flutter/issues/.", True),
