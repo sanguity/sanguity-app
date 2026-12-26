@@ -1,6 +1,6 @@
 """The pictures scripts/store_pictures.sh took, made what the stores take: PNG without alpha, in the size they ask for, and all of
 them there. Needs Pillow:
-    python scripts/finish_store_pictures.py <the folder that has iphone-large, iphone-medium and android> <where they go>"""
+    python scripts/finish_store_pictures.py <the folder that has iphone-large, iphone-medium and android> <where they go> [both|android|iphone]"""
 import os, sys
 
 from PIL import Image
@@ -25,10 +25,11 @@ def finished(path, size):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    which = sys.argv[3] if len(sys.argv) == 4 else "both"
+    if len(sys.argv) not in (3, 4) or which not in ("both", "android", "iphone"):
         sys.exit(__doc__)
     wrong = []
-    for phone in SIZES:
+    for phone in (it for it in SIZES if which == "both" or it.startswith(which)):
         os.makedirs(os.path.join(sys.argv[2], phone), exist_ok=True)
         for look in ("light", "dark"):
             for number, page in enumerate(PAGES, 1):

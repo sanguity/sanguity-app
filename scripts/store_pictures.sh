@@ -39,25 +39,17 @@ if [ "$on" = android ]; then
   day=$(TZ=$zone date +%F)
   adb shell settings put global auto_time 0
   clock_is 09:30   # so that what was due at 8 is taken, and the rest still to come
-  # The status bar in Android's own demo mode, which is for pictures: the time and a full battery, no notifications. No Wi-Fi: this
-  # Android draws it twice then
-  demo() { adb shell am broadcast -a com.android.systemui.demo -e command "$@" >/dev/null; }
+  # The status bar for pictures: the time and a full battery. Not by Android's demo mode, which is meant for this: Android 15's
+  # fails on its Wi-Fi sign, and the whole bar may go
+  adb shell dumpsys battery unplug
+  adb shell dumpsys battery set status 3   # not charging
+  adb shell dumpsys battery set level 100
+  adb shell settings put system screen_off_timeout 1800000   # as it goes dark by itself on battery
+  adb shell settings put secure icon_blacklist airplane,alarm_clock,bluetooth,location,mobile,mute,volume,vpn,wifi,zen
+  adb shell cmd statusbar send-disable-flag notification-icons
   shot() { adb exec-out screencap -p > "$1"; }
-  # What's sent before Android has seen that it's allowed does nothing, and nothing says so. So it's in that mode once the picture
-  # changes with the time it's told, and changes back
-  in_demo() {
-    adb shell input keyevent KEYCODE_HOME   # a menu of the home screen, opened as the phone was unlocked, hides the bar
-    demo enter
-    demo clock -e hhmm 0941; sleep 1; shot build/store/one.png
-    demo clock -e hhmm 1234; sleep 1; shot build/store/other.png
-    demo clock -e hhmm 0941; sleep 1; shot build/store/again.png
-    cmp -s build/store/one.png build/store/again.png && ! cmp -s build/store/one.png build/store/other.png
-  }
-  adb shell settings put global sysui_demo_allowed 1
-  until_so 120 "the status bar to be in Android's demo mode" in_demo
-  demo battery -e level 100 -e plugged false
-  demo network -e airplane hide -e mobile hide -e wifi hide
-  demo notifications -e visible false
+  at_941() { clock_is 09:41; sleep 2; }
+  still_941() { [ "$(adb shell date +%H:%M | tr -d '\r')" = 09:41 ]; }
   looks() { adb shell cmd uimode night "$([ "$1" = dark ] && echo yes || echo no)" >/dev/null; }
   did() { adb shell "touch $store/$1.done && chmod a+r $store/$1.done"; }
   said() { sed -nE 's/^.* flutter *: //p' "$log" | tr -d '\r'; }
@@ -98,6 +90,8 @@ for zone in '''Pacific/Pago_Pago Pacific/Honolulu America/Anchorage America/Los_
   xcrun simctl bootstatus "$phone" >/dev/null
   xcrun simctl status_bar "$phone" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 \
     --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100
+  at_941() { :; }   # its status bar says so all along
+  still_941() { :; }
   shot() { xcrun simctl io "$phone" screenshot --type=png --mask=ignored "$1" >/dev/null 2>&1; }
   looks() { xcrun simctl ui "$phone" appearance "$1"; }
   did() { touch "$store/$1.done"; }
@@ -117,11 +111,12 @@ fi
 # iPhone's "Ready for Apple Intelligence", goes after some 5 seconds
 still_shot() {
   local try
+  at_941
   shot "$1" || return 1
   for try in 1 2 3 4 5 6 7 8; do
     sleep 8
     shot "$1.next" || return 1
-    if cmp -s "$1" "$1.next"; then rm "$1.next"; return 0; fi
+    if cmp -s "$1" "$1.next"; then rm "$1.next"; still_941; return; fi
     echo "Something moved, try $try"
     mv "$1.next" "$1"
   done
@@ -137,7 +132,7 @@ until said | grep -xF 'Store: over' >/dev/null; do
     [[ $done_with != *" $name "* ]] || continue
     case $name in
       look-*) looks "${name#look-}" ;;
-      *) still_shot "$taken/$name.png" || fail "no picture, or it never stood still: $name" ;;
+      *) still_shot "$taken/$name.png" || fail "no picture, or it never stood still, or not by 9:42: $name" ;;
     esac
     did "$name"
     done_with+="$name "

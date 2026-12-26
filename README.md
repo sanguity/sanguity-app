@@ -263,7 +263,7 @@ itself is in the pictures the script takes of the app as it is (`iphone-app-run`
 another app, and opens for a simulated face. Nothing checks those pictures: look at them.
 
 The pictures for the stores are made from the app as it is, with made-up records, on both simulated phones:
-`gh workflow run store-pictures.yml --ref <branch>`, then the run's `store-pictures`. Look at each before a store gets it.
+`gh workflow run store-pictures.yml --ref <branch>` (`-f phone=android` or `iphone` for one of them), then the run's `store-pictures`. Look at each before a store gets it.
 `scripts/store_pictures.sh` takes them and `scripts/store_records.py` has the records.
 
 ## Releasing it
