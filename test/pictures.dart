@@ -278,6 +278,12 @@ void main() {
       'Metformin 500 mg',
       ['Stopped taking'],
     ),
+    'med-stopping-longest': (tester) => med(
+      tester,
+      FakeMeds({'GET medications': 'plan.list'})..has(page: 'plan.page.added', lines: 'plan.lines.added'),
+      'Metformin 500 mg',
+      ['Stopped taking'],
+    ),
     'med-stopped': (tester) => med(
       tester,
       FakeMeds({'GET medications': 'taking.list'})..has(page: 'taking.page.stopped', lines: 'taking.lines.stopped'),
