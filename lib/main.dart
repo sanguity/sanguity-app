@@ -474,6 +474,7 @@ class _SanguityAppState extends State<SanguityApp> {
               tellLate: (said) => _intake.tell(profile, said),
               phone: widget.phone,
               folder: widget.folder,
+              told: _toldOf(profile),
               ways: ProfileWays(
                 renamed: () => unawaited(_opening.lookAgain()),
                 addPerson: () => unawaited(AddingAround.of(context).addPerson()),

@@ -119,6 +119,7 @@ class ChangeRow {
       under = orNone(it, 'under'),
       day = When(it['day'] as String),
       again = it['again'] as String,
+      isTaking = (it['undo'] as Map)['kind'] == 'taking',
       _undo = _requestOf(it['undo'] as Map);
   final String id, said;
   final String? under;
@@ -127,6 +128,9 @@ class ChangeRow {
   /// What taking it back does.
   final String again;
   final String? _undo;
+
+  /// Whether it's that a medication was marked as stopped, or as started again.
+  final bool isTaking;
 
   /// Whether this version knows how to.
   bool get canUndo => _undo != null;

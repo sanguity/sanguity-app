@@ -274,7 +274,15 @@ class _MedPageBodyState extends State<MedPageBody> {
         if (mounted && now.key != _key) widget.isNow(now);
         // What it made of a schedule stays, as it can say "today", which another day isn't
         final till = done.notes.isEmpty ? Till.next : Till.closed;
-        told.add([done.said, ...done.notes].join('\n'), now, day: done.day, did: Did.itself, till: till, isOff: isOver);
+        told.add(
+          [done.said, ...done.notes].join('\n'),
+          now,
+          day: done.day,
+          did: Did.itself,
+          till: till,
+          isOff: isOver,
+          isTaking: true,
+        );
       },
     );
   }

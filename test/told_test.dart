@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sanguity_app/meds.dart' show Med;
 import 'package:sanguity_app/told.dart';
 import 'package:sanguity_app/typing.dart' show savedMedSaid, savedSaid;
 
@@ -85,6 +86,35 @@ void main() {
       ..failed('Not saved.', one)
       ..add(savedSaid, one, day: today, did: Did.itself, isOff: true);
     expect(all(), ['Of another.', 'Not saved.', savedSaid]);
+  });
+
+  test("that one was marked as stopped goes once that's undone; a dose's note, a removal's and what failed stay", () {
+    void marked(Med med, {Till till = Till.closed}) =>
+        told.add('Marked.', med, day: today, did: Did.itself, till: till, isTaking: true);
+    told.removed('Removed.', (key: '3', name: 'Pausol'));
+    logged();
+    changed('Schedule saved. Mark that one Skipped.');
+    told.failed('Not saved.', one);
+    marked(one);
+    marked(other, till: Till.next);
+    var heard = 0;
+    told
+      ..addListener(() => heard++)
+      ..takingUndone();
+    expect(all(), isNot(contains('Marked.')));
+    expect(
+      [heard, all()],
+      [
+        1,
+        containsAll(['Schedule saved. Mark that one Skipped.', 'Not saved.']),
+      ],
+    );
+    told.removed('Removed.', (key: '3', name: 'Pausol'));
+    told.takingUndone();
+    expect(all(), contains('Removed.'));
+    logged();
+    told.takingUndone();
+    expect(all(), contains('Logged.'));
   });
 
   test('that a schedule stopped is said until the medication is changed so that there is more to say', () {

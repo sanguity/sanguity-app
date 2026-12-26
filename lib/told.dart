@@ -57,6 +57,7 @@ class ToldList extends ChangeNotifier {
     int? undo,
     int? line,
     bool isOff = false,
+    bool isTaking = false,
   }) {
     done();
     all.removeWhere((it) {
@@ -66,7 +67,7 @@ class ToldList extends ChangeNotifier {
           // What became of its schedule, said anew
           did == Did.itself && it.did == Did.itself && till == Till.closed;
     });
-    _add(Told(said, med, day, undo: undo, did: did, till: till, line: line));
+    _add(Told(said, med, day, undo: undo, did: did, till: till, line: line, isTaking: isTaking));
   }
 
   /// Its page was left, or with no [med] Medications as a whole. What a person saw there of its schedule goes: from its page what
@@ -87,6 +88,14 @@ class ToldList extends ChangeNotifier {
   void gone(String key) {
     final before = all.length;
     all.removeWhere((told) => told._goesWithIt && told.med.key == key);
+    if (all.length != before) notifyListeners();
+  }
+
+  /// That one was marked as stopped, or as started again, was undone, or may have been. What Changes has doesn't name the
+  /// medication for the app, so it's what was said of any.
+  void takingUndone() {
+    final before = all.length;
+    all.removeWhere((told) => told.isTaking);
     if (all.length != before) notifyListeners();
   }
 
@@ -169,6 +178,7 @@ class Told {
     this.line,
     this.failed = false,
     this.isRemoval = false,
+    this.isTaking = false,
   });
   final String said;
   final Med med;
@@ -184,6 +194,9 @@ class Told {
 
   /// Whether it says that the medication itself was removed.
   final bool isRemoval;
+
+  /// Whether it says that the medication was marked as stopped, or as started again.
+  final bool isTaking;
 
   /// Whether it was on the screen, with nothing over it.
   bool wasSeen = false;

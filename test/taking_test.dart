@@ -5,10 +5,13 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/lock/lock.dart' show Asked, LockState;
+import 'package:sanguity_app/screens/frame.dart' show MoreRow;
+import 'package:sanguity_app/screens/meds/told.dart';
 import 'package:sanguity_app/typing.dart' show unsureLateSaid;
 
 import 'fake_asker.dart' show appIs;
 import 'fake_meds.dart';
+import 'fake_more.dart';
 import 'may_be_saved.dart';
 import 'small_phone.dart';
 import 'typing_app.dart';
@@ -182,6 +185,102 @@ void main() {
       expect(there(said), isTrue);
     });
   }
+
+  group('undone in Changes, what was said of it goes from Medications:', () {
+    final row = (answeredMore('stopped.changes')['rows'] as List).first as Map;
+
+    /// Marked so, and then to the Undo of it in Changes, which is answered with [answer].
+    Future<void> undoes(WidgetTester tester, Object answer, {bool isStop = true, bool leaves = false}) async {
+      await open(tester, then: isStop ? '' : 'stopped');
+      world.more
+        ..playsUndo = true
+        ..shows['GET phone/changes'] = 'stopped.changes'
+        ..next.add(answer);
+      final its = isStop ? stop : again;
+      await tester.on(its['button'] as String);
+      meds.next.add(() {
+        has(isStop ? 'stopped' : 'again');
+        return isStop ? 'taking.stopped' : 'taking.again';
+      });
+      await tester.on(its['save'] as String);
+      await tester.tapOn(find.byTooltip('Back'));
+      expect(find.byType(ToldNotes), findsOneWidget);
+      await tester.on('More');
+      await tester.on(MoreRow.changes);
+      await tester.on('Undo');
+      await tester.pump(const Duration(seconds: 1));
+      if (leaves) {
+        final slow = world.more.holds[recordedMore['stopped.undone']!['asked'] as String] = Completer();
+        await tester.tap(find.text('Undo').last);
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.tap(find.byTooltip('Back').last);
+        await tester.pumpAndSettle();
+        slow.complete();
+        await tester.pumpAndSettle();
+      } else {
+        await tester.on('Undo');
+        await tester.tapOn(find.byTooltip('Back'));
+      }
+      expect(world.more.sent, hasLength(1));
+      await tester.on('Meds');
+    }
+
+    for (final (what, isStop) in [('stopped', true), ('started again', false)]) {
+      testWidgets(what, (tester) async {
+        await undoes(tester, 'stopped.undone', isStop: isStop);
+        expect(find.byType(ToldNotes), findsNothing);
+      });
+    }
+
+    testWidgets('also where the page was left before the answer came', (tester) async {
+      await undoes(tester, 'stopped.undone', isStop: false, leaves: true);
+      expect(find.byType(ToldNotes), findsNothing);
+    });
+
+    testWidgets("also one that was undone already, or that nobody knows of; not one that's refused", (tester) async {
+      for (final (Object answer, goes) in [
+        ('stopped.undone.again', true),
+        (FakeMore.lost, true),
+        ((409, {'detail': row['said']}), false),
+      ]) {
+        await undoes(tester, answer);
+        expect(find.byType(ToldNotes), goes ? findsNothing : findsOneWidget, reason: '$answer');
+      }
+    });
+
+    testWidgets("not with another change's undo", (tester) async {
+      recordedMore['mixed'] = {
+        ...recordedMore['stopped.changes']!,
+        'answer': {
+          ...answeredMore('stopped.changes'),
+          'rows': [
+            {
+              ...row,
+              'undo': {'kind': 'edit', 'id': 1},
+            },
+          ],
+        },
+      };
+      addTearDown(() => recordedMore.remove('mixed'));
+      await form(tester);
+      meds.next.add('taking.stopped');
+      await tester.on(save);
+      await tester.tapOn(find.byTooltip('Back'));
+      world.more
+        ..playsUndo = true
+        ..shows['GET phone/changes'] = 'mixed'
+        ..next.add('stopped.undone');
+      await tester.on('More');
+      await tester.on(MoreRow.changes);
+      await tester.on('Undo');
+      await tester.pump(const Duration(seconds: 1));
+      await tester.on('Undo');
+      await tester.tapOn(find.byTooltip('Back'));
+      expect(world.more.sent, hasLength(1));
+      await tester.on('Meds');
+      expect(find.byType(ToldNotes), findsOneWidget);
+    });
+  });
 
   testWidgets('two taps send it once', (tester) async {
     await form(tester);
