@@ -42,13 +42,21 @@ if [ "$on" = android ]; then
   # The status bar in Android's own demo mode, which is for pictures: the time and a full battery, no notifications. No Wi-Fi: this
   # Android draws it twice then
   demo() { adb shell am broadcast -a com.android.systemui.demo -e command "$@" >/dev/null; }
+  shot() { adb exec-out screencap -p > "$1"; }
+  # What's sent before Android has seen that it's allowed does nothing, and nothing says so. So it's in that mode once the picture
+  # changes with the time it's told, and changes back
+  in_demo() {
+    demo enter
+    demo clock -e hhmm 0941; sleep 1; shot build/store/one.png
+    demo clock -e hhmm 1234; sleep 1; shot build/store/other.png
+    demo clock -e hhmm 0941; sleep 1; shot build/store/again.png
+    cmp -s build/store/one.png build/store/again.png && ! cmp -s build/store/one.png build/store/other.png
+  }
   adb shell settings put global sysui_demo_allowed 1
-  demo enter
-  demo clock -e hhmm 0941
+  until_so 120 "the status bar to be in Android's demo mode" in_demo
   demo battery -e level 100 -e plugged false
   demo network -e airplane hide -e mobile hide -e wifi hide
   demo notifications -e visible false
-  shot() { adb exec-out screencap -p > "$1"; }
   looks() { adb shell cmd uimode night "$([ "$1" = dark ] && echo yes || echo no)" >/dev/null; }
   did() { adb shell "touch $store/$1.done && chmod a+r $store/$1.done"; }
   said() { sed -nE 's/^.* flutter *: //p' "$log" | tr -d '\r'; }
@@ -103,6 +111,20 @@ for zone in '''Pacific/Pago_Pago Pacific/Honolulu America/Anchorage America/Los_
   xcrun simctl launch "$phone" com.sanguity.app >/dev/null
 fi
 
+# still_shot <file>: a picture, once two of them 8 seconds apart are the same: what the phone itself lays over the app, such as the
+# iPhone's "Ready for Apple Intelligence", goes after some 5 seconds
+still_shot() {
+  local try
+  shot "$1" || return 1
+  for try in 1 2 3 4 5 6 7 8; do
+    sleep 8
+    shot "$1.next" || return 1
+    if cmp -s "$1" "$1.next"; then rm "$1.next"; return 0; fi
+    echo "Something moved, try $try"
+    mv "$1.next" "$1"
+  done
+  return 1
+}
 done_with=" " end=$((SECONDS + 1200))
 # (Not until Flutter says that the test passed: a simulated iPhone may turn on what a screen reader needs meanwhile, which Flutter
 # takes for something the test left on)
@@ -113,7 +135,7 @@ until said | grep -xF 'Store: over' >/dev/null; do
     [[ $done_with != *" $name "* ]] || continue
     case $name in
       look-*) looks "${name#look-}" ;;
-      *) shot "$taken/$name.png" || fail "no picture: $name" ;;
+      *) still_shot "$taken/$name.png" || fail "no picture, or it never stood still: $name" ;;
     esac
     did "$name"
     done_with+="$name "

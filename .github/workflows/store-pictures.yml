@@ -2,8 +2,6 @@
 name: Store pictures
 on:
   workflow_dispatch:
-  push:   # for one run, until this file is on main and can be started by hand
-    branches: [store-pictures]
 permissions:
   contents: read
 concurrency:
