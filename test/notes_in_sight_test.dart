@@ -115,5 +115,12 @@ void main() {
     await tester.pumpAndSettle();
     final said = adding.answered('stays.undo')['note'] as String;
     expectWhole(tester, said.substring(0, said.indexOf('. ') + 1));
+    // The rest, that its reminders have stopped, and the way to close it are there to scroll to
+    await tester.ensureVisible(find.text('OK'));
+    await tester.pumpAndSettle();
+    expectWhole(tester, said);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining(said), findsNothing);
   });
 }

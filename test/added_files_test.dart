@@ -178,7 +178,10 @@ void main() {
     await openAdding(tester, says: has('stays.imports', review: 'stays.review'));
     await openList(tester, export);
     await tester.pushes('Undo');
-    expect(find.text('“Fictipril 5 mg” goes too. The schedule you made for it stays.'), findsOneWidget);
+    expect(
+      find.text('“Fictipril 5 mg” goes too. The schedule you made for it stays, but its reminders stop.'),
+      findsOneWidget,
+    );
     await tester.pushes('Cancel');
     adding.says[undoExport] = () {
       adding.says['GET imports'] = (
@@ -192,7 +195,9 @@ void main() {
     };
     await undo(tester);
     expect(
-      find.textContaining("isn't among your medications any more. The schedule you made for it stays."),
+      find.textContaining(
+        "isn't among your medications any more. The schedule you made for it stays, but its reminders have stopped.",
+      ),
       findsOneWidget,
     );
   });
