@@ -64,13 +64,18 @@ class _MedsScreenState extends State<MedsScreen> {
     _told.addListener(_ask); // what was changed on a medication's page
     _doses.shownBy.add(_ask);
     unawaited(_doses.ask());
-    widget.place.addListener(_openNew);
+    widget.place
+      ..addListener(_openNew)
+      ..addListener(_moved);
     _openNew();
   }
 
   @override
   void dispose() {
-    widget.place.removeListener(_openNew);
+    widget.place
+      ..removeListener(_openNew)
+      ..removeListener(_moved);
+    _told.left();
     widget.changes.removeListener(_ask);
     _told.removeListener(_ask);
     _doses.shownBy.remove(_ask);
@@ -80,6 +85,12 @@ class _MedsScreenState extends State<MedsScreen> {
   void _ask() {
     unawaited(_doses.ask());
     setState(() {}); // for what was told
+  }
+
+  /// To another tab, perhaps.
+  void _moved() {
+    if (widget.place.tab == FrameTab.meds) return;
+    setState(_told.left);
   }
 
   void _openNew() => WidgetsBinding.instance
@@ -113,6 +124,7 @@ class _MedsScreenState extends State<MedsScreen> {
     ..ensureVisualUpdate();
 
   Future<void> _open(Med med) async {
+    var its = med; // it can be called something else there
     await RecordPage.push(
       context,
       profile: widget.profile,
@@ -122,7 +134,7 @@ class _MedsScreenState extends State<MedsScreen> {
         body: (med, isNow) => MedPageBody(
           meds: _meds,
           med: med,
-          isNow: isNow,
+          isNow: (med) => isNow(its = med),
           change: widget.change,
           profile: profile,
           told: _told,
@@ -131,6 +143,7 @@ class _MedsScreenState extends State<MedsScreen> {
         ),
       ),
     );
+    _told.left(its);
     if (!mounted) return;
     if (_told.all.isNotEmpty) showAt(_notes); // not closed yet: it can be about today's doses
     _ask();

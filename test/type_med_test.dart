@@ -131,7 +131,7 @@ void main() {
     await tester.on('Save');
     expect([there(savedMedSaid), there(scheduleSavedSaid)], [false, true]);
     await tester.tapOn(find.byTooltip('Back'));
-    expect([there(savedMedSaid), there(scheduleSavedSaid)], [false, true]);
+    expect([there(savedMedSaid), there(scheduleSavedSaid)], [false, false]); // seen on its page
   });
 
   testWidgets("records that can't be read: whether it's saved isn't known, and the two ways on are there", (
