@@ -71,7 +71,7 @@ class _Engine implements Engine {
     if (path.endsWith('/undo')) {
       await _change('none');
       imports.last = 'undone';
-      return null;
+      return {'id': imports.length - 1, 'state': 'undone'}; // (its entry in the list, as the engine answers)
     }
     job = 'saving';
     unawaited(
@@ -159,7 +159,10 @@ void main() {
   Future<void> noRoom(_Engine _) async => throw _noRoom();
 
   test('an undo that got through, as the phone made room, is taken back and tried again', () async {
-    expect(await says('full-undoing', [madeRoom, noRoom], saved: true), startsWith('Moment: full-undoing | ok'));
+    expect(
+      await says('full-undoing', [madeRoom, noRoom], saved: true),
+      allOf(startsWith('Moment: full-undoing | ok'), contains('as the phone had made room, and taken back')),
+    );
   });
 
   test('one that gets through each time says that the phone was never full', () async {
