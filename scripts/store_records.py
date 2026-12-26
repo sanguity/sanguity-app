@@ -25,7 +25,7 @@ LABS = [
     ("TSH", "3016-3", "mIU/L", 0.4, 4.5, [2.1, None, 2.4, None, None, 1.9]),
     ("Vitamin D", "1989-3", "ng/mL", 30, 100, [24, None, 27, None, 33, 36]),
 ]
-PRESSURE = [(289, 136, 86), (184, 128, 82), (93, 124, 79), (11, 118, 76)]
+PRESSURE = [(289, 136, 86), (184, 128, 82), (93, 124, 79), (12, 118, 76)]
 MEDICATIONS = [("Lisinopril 10 mg", "Take 1 tablet daily", 280), ("Ferrous sulfate 325 mg", "Take 1 tablet daily", 283),
                ("Vitamin D3 1,000 IU", "Take 1 capsule daily", 660), ("Cetirizine 10 mg", "Take 1 tablet when needed", 240)]
 VISITS = [(667, "09:20", "Annual checkup", FAMILY), (471, "10:40", "Follow-up visit", FAMILY), (430, "15:00", "Dental cleaning", TEETH),
