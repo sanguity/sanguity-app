@@ -30,7 +30,20 @@ in_the_app() {
 }
 # allow <what>: Android's question about the camera or reminders, the only ones the app has it ask here (asked: android.sh fails
 # at any other)
-allow() { asked=yes until_so 60 "Android to ask about $1" tap 'id/permission_allow(_foreground_only)?_button"'; }
+allow() {
+  asked=yes until_so 60 "Android to ask about $1" tap "$allows"
+  asked=yes until_so 60 "Android's question about $1 to go" answered
+}
+allows='id/permission_allow(_foreground_only)?_button"'
+# answered: whether the question is gone. A tap while it comes in goes to what's behind it, so it's tapped again till it is
+answered() {
+  sleep 1
+  look
+  [ -s "$screen" ] || return 1
+  place "$allows" || return 0
+  adb shell input tap "$x" "$y"
+  return 1
+}
 # What a test says, and a picture of the screen where it asks for one
 pictures_of() {
   local line
