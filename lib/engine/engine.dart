@@ -169,6 +169,15 @@ class Engine {
     throw EngineRefused(200, brokeSaid);
   }
 
+  /// Whose records the backup at the same place has and when it was saved, in the engine's words. It changes nothing, and is
+  /// refused as [restore] is.
+  Future<String> look({String? password}) async {
+    await loaded;
+    final answer = await _send('POST', '/host/look', body: utf8.encode(jsonEncode({'password': password})));
+    if (answer case {'said': final String said} when said.trim().isNotEmpty) return said;
+    throw EngineRefused(200, brokeSaid);
+  }
+
   /// The answer's JSON, or null when it has no body. Asked before [ready], it waits for it, and throws what it throws.
   Future<Object?> get(String path, {Map<String, String> query = const {}}) => _ask('GET', path, query: _query(query));
   static String _query(Map<String, String> query) => Uri(queryParameters: query).query;

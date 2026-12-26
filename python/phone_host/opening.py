@@ -11,6 +11,9 @@ reading of words: the requests the host answers itself.
                        whether there were any; or 400 with why: "password" (it has one, and this isn't it), "file" or
                        "newer"; 409 while the phone holds records that are open and replace isn't true, or, with why
                        "busy", while the engine opens or another restore runs; 507 with too little room
+  POST /host/look      {"password": as for a restore}, with the file in its place; {"said"}: whose records are in the backup and
+                       when it was saved, in the engine's words, before the person says that it's to take the place of what's
+                       here. It changes nothing, and the records may be open meanwhile; or refused as a restore is
   POST /host/forget    {}, once the pages of documents the engine keeps in memory are gone: the app isn't open to the person
                        any more. It waits for nothing, whatever else goes on, and before the engine is open there are none
   POST /host/words     {"read": whether the app is on the screen}; {}: the engine reads the words in documents only while it
@@ -141,16 +144,16 @@ class Opening:
                 raise TypeError("read is neither true nor false")
             await asyncio.to_thread(self._engine.read_words, read)
             return 200, {}
-        if method != "POST" or path not in ("/host/open", "/host/restore"):
+        if method != "POST" or path not in ("/host/open", "/host/restore", "/host/look"):
             return 404, {"detail": BROKE_SAID}
-        if path == "/host/restore" and self._under_way:
+        if path != "/host/open" and self._under_way:
             return 409, {"detail": RESTORE_BUSY_SAID, "why": "busy"}
         self._under_way += 1
         try:
             async with self._turn:
                 if not wanted():
                     return 500, {"detail": BROKE_SAID}   # to nobody
-                return await (self._open(body) if path == "/host/open" else self._restore(body))
+                return await {"/host/open": self._open, "/host/restore": self._restore, "/host/look": self._look_into}[path](body)
         finally:
             self._under_way -= 1
 
@@ -212,6 +215,17 @@ class Opening:
             self._none_runs()
             keys, kept, records = await asyncio.to_thread(self._engine.restore, password, replace)
             return 200, {"keys": [b64encode(k).decode() for k in keys], "kept": kept, "records": records}
+        except BaseException as e:
+            if stopping(e):
+                raise
+            return _why_not_restored(e)
+
+    async def _look_into(self, body):
+        try:
+            password = json.loads(body)["password"]
+            if not isinstance(password, str | None):
+                raise TypeError("the password isn't text")
+            return 200, {"said": (await asyncio.to_thread(self._engine.look, password))["said"]}
         except BaseException as e:
             if stopping(e):
                 raise

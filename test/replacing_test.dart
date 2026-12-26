@@ -7,6 +7,8 @@ import 'package:sanguity_app/opening.dart';
 import 'package:sanguity_app/phone/phone.dart';
 
 import 'fake_asker.dart';
+import 'fake_backups.dart' show recordedBackups;
+import 'fake_world.dart' show backupSaid;
 import 'openings.dart';
 
 /// Removing somebody, and a backup in the place of what's on the phone: the parts of an opening that take records away.
@@ -22,12 +24,14 @@ void main() {
 
   /// The page is up; it ends as [leaves] completes. What each try came to is in [came].
   late Future<bool> Function(String?) use;
+  late Future<String?> Function(String?) look;
   late Completer<void> leaves;
   Future<void> replaces() async {
     leaves = Completer();
     unawaited(
-      opening.replaceWith((it) {
+      opening.replaceWith((it, says) {
         use = it;
+        look = says;
         return leaves.future;
       }),
     );
@@ -81,6 +85,13 @@ void main() {
     });
   });
 
+  test("what's said of whose a backup is, played here, is as the engine says it", () {
+    final said = (recordedBackups['look']!['answer'] as Map)['said'] as String;
+    final day = RegExp(r'It was saved on .*\.$'), name = RegExp('“(.*?)”').firstMatch(said)![1]!;
+    expect(said.replaceFirst(day, ''), backupSaid([name]).replaceFirst(day, ''));
+    expect(said, matches(RegExp(r'It was saved on \w{3}, \w{3} \d+, \d{4}, \d+:\d\d\u00a0[AP]M\.$')));
+  });
+
   group('a backup in the place of what is here', () {
     test('of open records: nothing of them shows meanwhile, and then the backup is there', () async {
       holds(['Ben']);
@@ -109,12 +120,25 @@ void main() {
       world.saying = Completer();
       unawaited(opening.lookAgain());
       await expectLater(
-        opening.replaceWith((_) async => fail('The page came')),
+        opening.replaceWith((_, _) async => fail('The page came')),
         throwsA(isA<EngineRefused>().having((it) => (it.why, it.said), 'why', ('busy', busySaid))),
       );
       world.saying!.complete();
       await pumpEventQueue();
       expect([opening.stage, world.replaces], [isA<Home>(), isEmpty]);
+    });
+
+    test('whose it is and when it was saved is known before anything goes, and the records stay open', () async {
+      holds(['Ben']);
+      final stage = await opens();
+      picks(names: ['Zoë', 'Ada']);
+      world.filePassword = 'three spoons';
+      await replaces();
+      await expectLater(look(null), throwsA(isA<EngineRefused>().having((e) => e.why, 'why', 'password')));
+      expect(await look('three spoons'), backupSaid(['Zoë', 'Ada']));
+      expect([world.replaces, world.openKey, world.incoming], [isEmpty, key, true]);
+      expect(await left(), same(stage));
+      expect(world.channels, 1); // no engine was opened anew
     });
 
     test('left without a try: all as it was, and no engine is opened anew', () async {
@@ -202,7 +226,7 @@ void main() {
 
     test('from nowhere else: not where the key is gone, or not given, nor at the first opening', () async {
       var asked = 0;
-      Future<void> page(Object? _) async => asked++;
+      Future<void> page(Object? _, Object? _) async => asked++;
       world.keys = KeyNone();
       expect(await opens(), isA<Welcome>());
       await opening.replaceWith(page);

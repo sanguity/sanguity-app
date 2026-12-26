@@ -623,9 +623,12 @@ class _SanguityAppState extends State<SanguityApp> {
       );
       if (sure != true || !mounted || !await _pages.closeAll() || !mounted) return;
       await _opening.replaceWith(
-        (use) => _pages.navigator!.push(
+        (use, look) => _pages.navigator!.push(
           MaterialPageRoute<void>(
-            builder: (_) => _restoreScreen(replaces: true, (password) => _tries(() => use(password))),
+            builder: (_) => _restoreScreen(
+              (password) => _tries(() => use(password)),
+              look: (password) => _tries(() => look(password)),
+            ),
           ),
         ),
       );
@@ -637,16 +640,18 @@ class _SanguityAppState extends State<SanguityApp> {
     }
   }
 
-  RestoreScreen _restoreScreen(Future<bool> Function(String? password) useBackup, {bool replaces = false}) =>
-      RestoreScreen(
-        pickFile: () => widget.phone.pickFile(_copy),
-        useBackup: useBackup,
-        lock: widget.lock,
-        drop: () {
-          if (_copyIsDone) _deleteCopy();
-        },
-        replaces: replaces,
-      );
+  RestoreScreen _restoreScreen(
+    Future<bool> Function(String? password) useBackup, {
+    Future<String?> Function(String? password)? look,
+  }) => RestoreScreen(
+    pickFile: () => widget.phone.pickFile(_copy),
+    useBackup: useBackup,
+    lock: widget.lock,
+    drop: () {
+      if (_copyIsDone) _deleteCopy();
+    },
+    look: look,
+  );
 
   ToldList _toldOf(Profile profile) => _told.putIfAbsent(profile.person, ToldList.new);
 
@@ -671,13 +676,14 @@ class _SanguityAppState extends State<SanguityApp> {
     return _tries(() => _opening.useBackup(password));
   }
 
-  Future<bool> _tries(Future<bool> Function() use) async {
+  /// Whatever has the engine read the copy: [use] comes to false or null where it didn't.
+  Future<T> _tries<T>(Future<T> Function() use) async {
     _copyIsDone = false;
     try {
-      final opened = await use();
+      final came = await use(), opened = came != null && came != false;
       // Else the engine may have been given up on in the middle
       _copyIsDone = opened || _opening.stage is! CouldntOpen && _opening.stage is! StillOpening;
-      return opened;
+      return came;
     } on EngineRefused catch (e) {
       _copyIsDone = e.why != 'busy'; // that's perhaps with an earlier screen's
       rethrow;

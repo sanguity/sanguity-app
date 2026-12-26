@@ -12,6 +12,7 @@ from phone_host.inside import LARGEST   # noqa: E402
 
 WORDS = "Ben's words in /data/ben"   # what an exception says, and nobody may repeat
 WAIT = 10
+SAVED = "This backup has the records of “Zoë”."
 KEY, OTHER = b"k" * 32, b"o" * 32   # nobody's
 READY = {"event": "ready", "engine": "made-up"}
 
@@ -71,6 +72,9 @@ class Engine:
     def restore(self, password, replace):
         self.restores += 1
         return [OTHER], False, self.records
+
+    def look(self, password):
+        return {"names": ["Zoë"], "more": 0, "saved": "2026-12-25T18:02", "said": SAVED}
 
     def forget(self):
         self.forgot = getattr(self, "forgot", 0) + 1

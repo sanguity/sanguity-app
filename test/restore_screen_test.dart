@@ -8,15 +8,18 @@ import 'package:sanguity_app/phone/phone.dart';
 import 'package:sanguity_app/screens/restore_screen.dart';
 
 import 'fake_asker.dart';
+import 'fake_backups.dart' show recordedBackups;
 import 'fake_world.dart' show needsSaid, wrongSaid;
 import 'small_phone.dart';
 
 const copying = "Waiting for the file… If it doesn't come, close Sanguity and open it again.";
 const bringing = 'Bringing back your records…', its = 'This backup has a password';
+const whose = 'This backup has the records of “Zoë”. It was saved on Fri, Dec 25, 2026, 6:02\u00a0PM.';
+const sure = "Replace what's on this phone?", replaceIt = 'Replace with this backup';
 const openIt = 'Open the backup', again = 'Try again', another = 'Choose another file', theFile = 'Choose the file';
 
 void main() {
-  late List<String?> used;
+  late List<String?> used, looked;
   late Completer<bool> answer;
   late Future<bool> Function() pick;
   late int picks, drops;
@@ -26,6 +29,7 @@ void main() {
 
   setUp(() {
     used = [];
+    looked = [];
     pick = () async => true;
     picks = drops = 0;
   });
@@ -52,7 +56,12 @@ void main() {
             },
             lock: lock,
             drop: () => drops++,
-            replaces: replaces,
+            look: replaces
+                ? (password) async {
+                    looked.add(password);
+                    return await answer.future ? whose : null;
+                  }
+                : null,
           ),
         ),
       ),
@@ -167,6 +176,137 @@ void main() {
     await type(tester, 'spoons');
     await answers(tester, needs(wrongSaid));
     expect([has(wrongSaid), has(said)], [true, true]);
+  });
+
+  group("in the place of what's here", () {
+    testWidgets('it says last whose it is and when it was saved, and only a yes to that brings it back', (
+      tester,
+    ) async {
+      await show(tester, replaces: true);
+      expect([has('Opening the backup…'), has(bringing)], [true, false]);
+      await answers(tester);
+      expect(
+        [has(sure), has(whose), looked, used],
+        [
+          true,
+          true,
+          [null],
+          isEmpty,
+        ],
+      );
+      await tester.tap(find.text(replaceIt), warnIfMissed: false); // a second tap of the one before
+      await tester.pump();
+      expect(used, isEmpty);
+      await tester.reads(find.text(replaceIt));
+      await tester.pump(const Duration(seconds: 1));
+      await tap(tester, replaceIt);
+      expect(
+        [used, has(bringing)],
+        [
+          [null],
+          true,
+        ],
+      );
+      await answers(tester);
+      expect([isGone(), looked.length], [true, 1]);
+    });
+
+    testWidgets('Back there: nothing is brought back, and the copy goes', (tester) async {
+      await show(tester, replaces: true);
+      await answers(tester);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect([isGone(), used, drops], [true, isEmpty, 1]);
+    });
+
+    testWidgets('another file: the first one goes, and the next is asked about anew, or none is there', (tester) async {
+      await show(tester, replaces: true);
+      await answers(tester);
+      await tap(tester, another);
+      expect([picks, drops, looked.length], [2, 1, 2]);
+      await answers(tester);
+      expect(has(whose), isTrue);
+      pick = () async => false;
+      await tap(tester, another);
+      await tester.pumpAndSettle();
+      expect([has(whose), has(theFile), used], [false, true, isEmpty]);
+    });
+
+    testWidgets('a password is typed once, and may be kept as it opened the backup', (tester) async {
+      await show(tester, replaces: true);
+      await answers(tester, needs(needsSaid));
+      await type(tester, 'three spoons');
+      await answers(tester);
+      expect(
+        [has(whose), autofillEnds(tester)],
+        [
+          true,
+          [true, false], // the last is the field's own, as it goes
+        ],
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await tap(tester, replaceIt);
+      expect(
+        [looked, used],
+        [
+          [null, 'three spoons'],
+          ['three spoons'],
+        ],
+      );
+      await answers(tester);
+      expect(
+        [isGone(), autofillEnds(tester)],
+        [
+          true,
+          [true, false], // and nothing more
+        ],
+      );
+    });
+
+    testWidgets('refused after the yes: said, and as it was; tried again it is not asked twice', (tester) async {
+      await show(tester, replaces: true);
+      await answers(tester);
+      await tester.pump(const Duration(seconds: 1));
+      await tap(tester, replaceIt);
+      await answers(tester, EngineRefused(507, 'No room.'));
+      expect([has('No room.'), has("What's on this phone is as it was.")], [true, true]);
+      await tap(tester, again);
+      expect([looked.length, used.length], [1, 2]);
+      await answers(tester, EngineRefused(400, 'Not a backup.', 'file'));
+      await tap(tester, another);
+      expect([looked.length, used.length], [2, 2]); // another one: that's asked about
+    });
+
+    testWidgets('at the lock the copy goes, and what was said of it, also where it was read behind it', (tester) async {
+      Future<void> locks() async {
+        asker.answer = Asked.no;
+        await appIs(AppLifecycleState.paused);
+        now += const Duration(hours: 1);
+        await appIs(AppLifecycleState.resumed);
+        await tester.pumpAndSettle();
+      }
+
+      await show(tester, replaces: true);
+      await answers(tester);
+      await locks();
+      expect([has(whose), has(theFile), drops], [false, true, 1]);
+      await tester.pumpWidget(const SizedBox());
+      drops = 0;
+      await show(tester, replaces: true);
+      await locks(); // while it's read
+      await answers(tester);
+      expect([has(whose), has(theFile), drops], [false, true, 1]);
+    });
+
+    everyoneCanUse(
+      'whose it is',
+      last: replaceIt,
+      show: (tester) async {
+        await show(tester, replaces: true);
+        await answers(tester);
+        await tester.pump(const Duration(seconds: 1)); // until then a tap could be the one before
+      },
+    );
   });
 
   testWidgets('cancelled: back where they were, with nothing started', (tester) async {
@@ -296,6 +436,15 @@ void main() {
       });
     }
   }
+
+  testWidgets("a file that's no backup: the engine's words, which name a way that is there also on a phone in use", (
+    tester,
+  ) async {
+    final it = recordedBackups['look.none']!, said = it['said'] as String;
+    await show(tester, replaces: true);
+    await answers(tester, EngineRefused(400, said, it['why'] as String));
+    expect([has(said), said.contains('use Add records in Sanguity'), said.contains('Start')], [true, true, false]);
+  });
 
   testWidgets('another file, and the sheet is cancelled: what was said is still there, and so is the way on', (
     tester,

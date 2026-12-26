@@ -125,9 +125,12 @@ def load(home, engine):
     def restore(password, replace):
         os.stat(incoming)   # first: without a file the engine would clear a restore that waits to be opened
         return phone_backup.restore(incoming, password, replace)
+
+    def look(password):
+        return phone_backup.look(incoming, password)
     return types.SimpleNamespace(
         app=main.app, holds_records=phone.holds_records, folder_holds=phone.folder_holds,
-        restored_waiting=phone_backup.restored_waiting, before_start=phone_backup.before_start, restore=restore,
+        restored_waiting=phone_backup.restored_waiting, before_start=phone_backup.before_start, restore=restore, look=look,
         opened_with=lambda key: crypto.keyring.load()[0] == key, forget=phone_documents.forget,
         read_words=lambda read: phone_words.go_on() if read else phone_words.pause())
 

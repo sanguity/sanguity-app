@@ -17,6 +17,7 @@ import 'fake_documents.dart' show answeredDocument, recordedDocuments;
 import 'fake_meds.dart' as meds;
 import 'fake_more.dart';
 import 'fake_records.dart' as records;
+import 'fake_world.dart' show backupSaid;
 import 'labs_app.dart' as app;
 import 'meds_app.dart' show openMeds;
 import 'more_app.dart';
@@ -29,6 +30,7 @@ const no = {
   'status': 409,
   'answer': {'detail': said, 'damaged': true},
 };
+const yes = 'Replace with this backup';
 const save = 'Save what can be read', bring = 'Bring back a backup', replace = "Replace what's on this phone";
 
 /// Records that can't be put together any more, whatever is asked of them: every tab and page says so the same way, with the
@@ -197,6 +199,19 @@ void main() {
       ..fileNames = ['Zoë']
       ..fileKeys = [newKey()];
 
+    /// The last question, which says whose the backup is.
+    Future<void> isSure(WidgetTester tester, {String name = 'Zoë'}) async {
+      expect(
+        [
+          there(backupSaid([name])),
+          world.replaces,
+        ],
+        [true, isEmpty],
+      );
+      await tester.waits();
+      await tester.on(yes);
+    }
+
     /// From a tab that's damaged to the page that asks.
     Future<void> asks(WidgetTester tester, {List<String> names = const ['Ben']}) async {
       await openMore(tester, names: names, as: () => world.more.shows['GET phone/also'] = 'damaged');
@@ -220,6 +235,7 @@ void main() {
       expect([asker.asked, world.pickedTo], [before, null]);
       await tester.waits();
       await tester.on(replace);
+      await isSure(tester);
       expect(
         [asker.asked, world.pickedTo, world.replaces],
         [
@@ -256,6 +272,7 @@ void main() {
       asker.up = null;
       await appIs(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
+      await isSure(tester);
       expect(world.replaces, [true]);
     });
 
@@ -329,6 +346,7 @@ void main() {
       await tester.on(replace);
       await tester.enterText(find.byType(TextField), 'three spoons');
       await tester.on('Open the backup');
+      await isSure(tester);
       expect(there('Zoë'), isTrue);
     });
 
@@ -350,6 +368,7 @@ void main() {
       expect(there(save), isFalse);
       await tester.waits();
       await tester.on(replace);
+      await isSure(tester);
       expect(
         [world.replaces, there('Zoë')],
         [
@@ -380,6 +399,7 @@ void main() {
       await tester.on(bring);
       await tester.waits();
       await tester.on(replace);
+      await isSure(tester);
       expect(
         [there('Zoë'), world.replaces],
         [

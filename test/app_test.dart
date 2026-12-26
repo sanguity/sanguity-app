@@ -298,6 +298,9 @@ void main() {
       asker.answer = Asked.yes;
       await tester.tap(find.text('Unlock'));
       await tester.pumpAndSettle();
+      expect([copy.existsSync(), world.replaces], [true, isEmpty]); // it's asked about first
+      await tester.pump(const Duration(seconds: 1));
+      await tap(tester, 'Replace with this backup');
       expect(whose('Zoë'), findsOneWidget);
       expect(
         [copy.existsSync(), world.replaces],

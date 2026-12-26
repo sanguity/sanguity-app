@@ -92,7 +92,8 @@ and leaves out one it doesn't know. Removing somebody can't be undone, so it has
 Records that turn out to be damaged are said to be so by one part on every page (`Damaged` in `lib/screens/page.dart`), with
 the ways to save what can be read and to bring back a backup. Only from there, and where the records don't open for damage,
 does a backup take the place of what's on the phone (`lib/screens/replace_page.dart`): after a page that says what it means,
-and the phone's lock. A backup brought back any other way leaves records that are there as they are.
+the phone's lock, and a last question that says whose the backup is and when it was saved. A backup brought back any other way
+leaves records that are there as they are.
 
 It opens with the phone's own lock, and locks again after it was away for a while (`lib/lock/`).
 

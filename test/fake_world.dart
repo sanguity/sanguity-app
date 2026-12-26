@@ -18,6 +18,10 @@ import 'fake_records.dart';
 import 'fake_scans.dart';
 import 'fake_typing.dart';
 
+/// As the engine says whose a backup is and when it was saved ("look" in testdata/backup.json).
+String backupSaid(List<String> names) =>
+    'This backup has the records of ${[for (final name in names) '“$name”'].join(' and ')}. '
+    'It was saved on Fri, Dec 25, 2026, 6:02\u00a0PM.';
 const needsSaid = 'This backup has a password.';
 const wrongSaid = "That password doesn't open this backup. Capital letters and spaces count.";
 
@@ -247,6 +251,13 @@ class World extends FakePhone with FakeBackups {
         await step('restore: ${answer.$1}');
         return answer;
     }
+    if (path == '/host/look') {
+      await restoring?.future;
+      looked++;
+      if (noRestore case final no?) return no;
+      if (_notRead((asked as Map)['password'] as String?) case final no?) return no;
+      return (200, {'said': backupSaid(fileNames)});
+    }
     if (openKey == null) return (500, {'detail': brokeSaid});
     const backup = '/api/phone/backup';
     if (path.startsWith(backup)) return answerBackup('$method ${path.substring(backup.length)}', asked);
@@ -356,6 +367,17 @@ class World extends FakePhone with FakeBackups {
     return (200, {});
   }
 
+  /// How often it was asked whose the backup is.
+  int looked = 0;
+
+  /// Why the file that was picked can't be read.
+  (int, Object)? _notRead(String? password) {
+    if (!incoming) return (500, {'detail': 'The backup could not be brought back.'});
+    if (foreign) return (400, {'detail': 'Not a backup.', 'why': 'file'});
+    if (filePassword == null || password == filePassword) return null;
+    return (400, {'detail': (password ?? '').isEmpty ? needsSaid : wrongSaid, 'why': 'password'});
+  }
+
   (int, Object?) _restore(_WorldChannel screen, String? password, {required bool replace}) {
     replaces.add(replace);
     if (openKey != null) {
@@ -363,12 +385,7 @@ class World extends FakePhone with FakeBackups {
       openKey = null;
       screen.tell();
     }
-    if (!incoming) return (500, {'detail': 'The backup could not be brought back.'});
-    if (foreign) return (400, {'detail': 'Not a backup.', 'why': 'file'});
-    if (filePassword != null && password != filePassword) {
-      final said = (password ?? '').isEmpty ? needsSaid : wrongSaid;
-      return (400, {'detail': said, 'why': 'password'});
-    }
+    if (_notRead(password) case final no?) return no;
     incoming = false;
     // The person's own are the ones moved aside, while what's in the folder was brought back and hasn't opened
     final aside = data == null || data!.unopened || data!.names.isEmpty, own = aside ? replaced : data;
