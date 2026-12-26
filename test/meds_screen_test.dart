@@ -175,6 +175,48 @@ void main() {
       },
     );
 
+    testWidgets('and over Today what comes of the doses logged there, as the Overview says it', (tester) async {
+      final said = answered('flight.list')['doses_said'] as String;
+      await openMeds(tester, shows('flight.list'));
+      final note = find.widgetWithText(Note, said);
+      expect(note, findsOneWidget);
+      expect(tester.getTopLeft(note).dy, lessThan(tester.getTopLeft(find.byType(TodayCard)).dy));
+      expect(answered('ben.list')['doses_said'], isNull);
+      await tester.pumpWidget(const SizedBox());
+      await openMeds(tester, shows('ben.list'));
+      expect(find.text(said), findsNothing);
+    });
+
+    testWidgets("a tick that is another time zone's dose says which one, under its row", (tester) async {
+      for (final list in ['flight.list', 'berlin.list']) {
+        final rows = [for (final row in answered(list)['today'] as List) (row as Map)['there_said'] as String?]
+            .nonNulls;
+        expect(rows, isNotEmpty, reason: list);
+        await tester.pumpWidget(const SizedBox());
+        await openMeds(tester, shows(list));
+        for (final said in rows) {
+          final row = find.ancestor(of: find.text(said), matching: find.byType(TodayCard));
+          expect(row, findsOneWidget, reason: said);
+        }
+      }
+      final near = [for (final row in answered('berlin.list')['today'] as List) ?(row as Map)['there_said']].single;
+      expect(near, contains('You took it 6 hours and 5 minutes ago.'));
+      final said = tester.getTopLeft(saying('Taken · 2:00 AM (8:00 PM New York time) · 1 tablet')).dy;
+      expect(tester.getTopLeft(find.text(near as String)).dy, greaterThan(said));
+    });
+
+    testWidgets('a supply that ran out by the count is said so, with no sign of running low', (tester) async {
+      final list = answered('ranout.list'), its = ((list['now'] as List).single as Map).cast<String, Object?>();
+      final page = answered('ranout.page')['supply'] as Map;
+      await openMeds(tester, shows('ranout.list')..has(page: 'ranout.page', lines: 'ranout.lines'));
+      expect(find.textContaining(its['supply_said'] as String), findsOneWidget);
+      expect(find.byType(Warned), findsNothing);
+      await tester.tapOn(find.widgetWithText(ListTile, its['name'] as String));
+      expect((page['lines'] as List).first, contains('ran out about'));
+      expect(find.text((page['lines'] as List).first as String), findsOneWidget);
+      expect(find.byType(Warned), findsNothing);
+    });
+
     testWidgets('how many ended is the number of all of them, not of those that are here', (tester) async {
       final meds = shows('many.list');
       await openMeds(tester, meds);
@@ -772,6 +814,11 @@ void main() {
     },
   );
   everyoneCanUse('very long names', last: 'Ended', show: (tester) => openMeds(tester, shows('long.list')));
+  everyoneCanUse(
+    'after a night flight, with a tick that says which dose it is',
+    last: 'Taking now',
+    show: (tester) => openMeds(tester, shows('berlin.list')),
+  );
   everyoneCanUse(
     'after a flight from a zone with a long name',
     last: 'Ended',

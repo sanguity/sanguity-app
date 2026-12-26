@@ -179,6 +179,7 @@ class _MedsScreenState extends State<MedsScreen> {
     if (list.today.timed.isNotEmpty || list.today.untimed.isNotEmpty)
       TodayCard(
         _doses,
+    if (list.dosesSaid case final said? when list.today.timed.isNotEmpty || list.today.untimed.isNotEmpty) Note(said),
         list.today,
         key: _today,
         sought: switch (_sought) {

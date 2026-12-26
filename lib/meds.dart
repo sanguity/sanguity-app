@@ -85,6 +85,7 @@ class TimedDose extends TodaysDose {
       state = it['state'] as String?,
       said = it['said'] as String?,
       beforeSaid = orNone(it, 'before_said'),
+      thereSaid = orNone(it, 'there_said'),
       loggedId = it['logged_id'] as int?,
       what = it['what'] as String;
   final String atSaid, what;
@@ -98,6 +99,9 @@ class TimedDose extends TodaysDose {
 
   /// Of one that's open: that one was logged in another time zone since the dose before it, or after it.
   final String? beforeSaid;
+
+  /// Of one that's logged: that this is the dose of a time in another time zone.
+  final String? thereSaid;
 
   /// What takes it back; null also for one that came from another app.
   final int? loggedId;
@@ -254,8 +258,9 @@ class MedList {
         it['ended_n'] as int,
         _damaged(it),
         _texts(it['unsure_said']),
+        orNone(it, 'doses_said'),
       );
-  const MedList._(this.today, this.now, this.ended, this.allEnded, this.damagedSaid, this.unsureSaid);
+  const MedList._(this.today, this.now, this.ended, this.allEnded, this.damagedSaid, this.unsureSaid, this.dosesSaid);
   final Today today;
   final Part<MedNow> now;
   final Part<MedEnded> ended;
@@ -269,8 +274,18 @@ class MedList {
   /// What the records don't settle of what's taken now, each said once.
   final List<String> unsureSaid;
 
-  MedList copyWith({Today? today, Part<MedNow>? now, Part<MedEnded>? ended}) =>
-      MedList._(today ?? this.today, now ?? this.now, ended ?? this.ended, allEnded, damagedSaid, unsureSaid);
+  /// After a flight: what comes of the doses logged before it, as the Overview says it.
+  final String? dosesSaid;
+
+  MedList copyWith({Today? today, Part<MedNow>? now, Part<MedEnded>? ended}) => MedList._(
+    today ?? this.today,
+    now ?? this.now,
+    ended ?? this.ended,
+    allEnded,
+    damagedSaid,
+    unsureSaid,
+    dosesSaid,
+  );
 
   bool get isEmpty =>
       today.timed.isEmpty &&
