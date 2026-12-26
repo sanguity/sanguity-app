@@ -144,8 +144,26 @@ def two_of_a_name():
     q = b.labs("one", typed)["asks"][0]
     for n, option in enumerate(q["options"]):
         b.labs(f"one.{n}", typed, answers={q["id"]: option["value"]})
+    c = Book("coded", one("Creatinine", "1.0", "mg/dL", "2026-02-01", loinc="2160-0", key="loinc:2160-0|mg/dL"),
+             one("Creatinine", "1.4", "g/L", "2026-03-02", loinc="2161-8", key="loinc:2161-8|g/L"))
+    c.form()
+    q2 = c.labs("one", typed)["asks"][0]
+    for n, option in enumerate(q2["options"]):   # the first is in another unit than was typed
+        c.labs(f"one.{n}", typed, answers={q2["id"]: option["value"]})
+    c.labs("one.refused", typed, answers={q2["id"]: q2["options"][0]["value"]}, save=True)
     b.labs("alike", typed, typed)
     b.labs("alike.picked", typed, typed, answers={q["id"]: q["options"][1]["value"]})
+
+
+def one_test_twice():
+    """Two charts of one test in one unit, one with the test's code and one without; and a unit that's new to it."""
+    name, t = "Lipoprotein (a)", "2026-02-01T08:00:00"
+    of = lambda unit, **code: made.lab(name, unit, [[t, 9, None, None, "", "9"]], **code)   # noqa: E731
+    b = Book("twocharts", of("mg/dL", loinc="30522-7", key="loinc:30522-7|mg/dL"), of("nmol/L", loinc="30522-7", key="loinc:30522-7|nmol/L"), of("nmol/L", key="csv:beside"))
+    b.form()
+    q = b.labs("one", row(name, "52", "nmol/L"))["asks"][0]
+    for n, option in enumerate(q["options"]):
+        b.labs(f"one.{n}", row(name, "52", "nmol/L"), answers={q["id"]: option["value"]})
 
 
 def turned():
@@ -223,7 +241,7 @@ def meds():
 def main():
     made.setUpModule()
     try:
-        for book in (ben, without_unit, two_of_a_name, turned, new, long, meds):
+        for book in (ben, without_unit, two_of_a_name, one_test_twice, turned, new, long, meds):
             book()
         with open(os.path.join(HERE, "testdata", "typing.json"), "w", encoding="utf-8") as f:
             f.write("{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in kept.items()) + "\n}\n")

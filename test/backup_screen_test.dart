@@ -920,7 +920,7 @@ void main() {
           await tester.pump(const Duration(seconds: 1));
           await tap(tester, anyway);
         }
-        expect([has('Backup: saved on Dec 25, 2026'), asks && has(lacksOf(name))], [true, asks], reason: name);
+        expect([has('Backup: saved on Dec 20, 2026'), asks && has(lacksOf(name))], [true, asks], reason: name);
         world.refuses.clear();
       }
       expect(has(lacksOf('gone')), isFalse); // only the last one's

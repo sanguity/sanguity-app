@@ -154,6 +154,7 @@ void main() {
         await tester.on('Save 1 result');
         expect((typing.all('save').single.body['answers'] as Map).values, [value]);
         expect([there('Saved'), there(line(value))], [true, true]);
+        expect(line(value).endsWith('It starts another chart of this lab.'), value == 'no');
       });
     }
 
@@ -181,8 +182,8 @@ void main() {
       String saidOf(String name) => ((recordedTyping[name]!['answer'] as Map)['said'] as List)[1] as String;
       String wrongOf(String name) =>
           (((recordedTyping[name]!['answer'] as Map)['problems'] as List).single as Map)['said'] as String;
-      Future<void> types(WidgetTester tester, {bool twice = false}) async {
-        await openTyping(tester, book: 'which');
+      Future<void> types(WidgetTester tester, {bool twice = false, String book = 'which'}) async {
+        await openTyping(tester, book: book);
         await tester.toType('Lab results');
         await tester.chooseDay('Day', 18);
         await tester.result('Creatinine', '1.1', unit: 'g/L');
@@ -209,6 +210,35 @@ void main() {
         await tester.on('Creatinine: 1.4 g/L, Mar 2, 2026');
         await tester.readBack();
         expect([there(wrongOf('which.alike.picked')), there(wrongOf('which.alike'))], [true, false]);
+      });
+
+      testWidgets('one that is in another unit: Save leads to the unit, and the other one can be picked', (
+        tester,
+      ) async {
+        await types(tester, book: 'coded');
+        await tester.on('Creatinine: 1.0 mg/dL, Feb 1, 2026');
+        await tester.readBack();
+        smallPhone(tester, text: 2);
+        await tester.on('Save');
+        expect(field('Unit').hitTestable(), findsOneWidget);
+        expect([wrongAt(tester, 'Unit'), there('Saved')], [wrongOf('coded.one.0'), false]);
+        await tester.on('Creatinine: 1.4 g/L, Mar 2, 2026');
+        await tester.readBack();
+        expect(tester.takes('Save 1 result'), isTrue);
+      });
+
+      testWidgets('two charts of one test in one unit: which one', (tester) async {
+        await openTyping(tester, book: 'twocharts');
+        await tester.toType('Lab results');
+        await tester.chooseDay('Day', 18);
+        await tester.result('Lipoprotein (a)', '52', unit: 'nmol/L');
+        await tester.readBack();
+        expect(there('You have more than one lab called “Lipoprotein (a)”. Which one is it?'), isTrue);
+        for (final (n, said) in ['Lipoprotein (a) (nmol/L)', 'Lipoprotein (a)'].indexed) {
+          await tester.on('$said: 9 nmol/L, Feb 1, 2026');
+          await tester.readBack();
+          expect([there(saidOf('twocharts.one.$n')), tester.takes('Save 1 result')], [true, true]);
+        }
       });
 
       everyoneCanUse('two alike', last: 'Cancel', show: (tester) => types(tester, twice: true));

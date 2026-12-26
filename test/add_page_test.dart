@@ -670,6 +670,19 @@ void main() {
     expect([find.text(unread).evaluate().length, top(unread) < top(other)], [1, true]);
   });
 
+  testWidgets("a second file of a kind, and one from a zip: both stand over what's asked and found", (tester) async {
+    final [zipped, second, other, ...] = notesOf('second.review');
+    expect(second, endsWith('Sanguity reads one file of this kind from an export.'));
+    await openAdding(tester);
+    await tester.toReview('second.review');
+    double top(String it) => tester.getTopLeft(find.text(it)).dy;
+    expect([
+      top(zipped) < top(second),
+      top(second) < top('Lab results'),
+      top('Lab results') < top(other),
+    ], everyElement(isTrue));
+  });
+
   testWidgets('where every file was read, no note of the reader stands over all else', (tester) async {
     await openAdding(tester);
     await tester.toReview();

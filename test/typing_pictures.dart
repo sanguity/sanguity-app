@@ -178,6 +178,16 @@ final typingPictures = <String, Future<void> Function(WidgetTester)>{
     await tester.readBack();
     await _to(tester, find.text('What will be saved'), at: 0);
   },
+  // One of two tests by a name was picked, and it's in another unit: Save leads up to that
+  'typing-labs-other-unit': (tester) async {
+    await _labs(tester, book: 'coded');
+    await tester.chooseDay('Day', 18);
+    await tester.result('Creatinine', '1.1', unit: 'g/L');
+    await tester.readBack();
+    await tester.on('Creatinine: 1.0 mg/dL, Feb 1, 2026');
+    await tester.readBack();
+    await tester.on('Save');
+  },
   // No day was chosen: Save leads up to it
   'typing-labs-no-day': (tester) async {
     await _labs(tester, book: 'unitless');

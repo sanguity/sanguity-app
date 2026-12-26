@@ -75,6 +75,15 @@ void main() {
     expect(find.text(answered('keeps.locked.refused')['detail']! as String), findsOneWidget);
   });
 
+  testWidgets('the copy that waited here is damaged: said, and what was typed stays', (tester) async {
+    await openAdding(tester);
+    await toKeep(tester);
+    adding.says[keep] = 'keeps.gone.refused';
+    await tester.pushes('Save');
+    expect(find.text(answered('keeps.gone.refused')['detail']! as String), findsOneWidget);
+    expect(find.text('Save'), findsOneWidget);
+  });
+
   testWidgets('here already: that is said, and by which name', (tester) async {
     await openAdding(tester);
     await toKeep(tester);

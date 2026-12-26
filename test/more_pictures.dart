@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sanguity_app/screens/frame.dart';
 
 import 'more_app.dart';
+import 'fake_adding.dart' show recorded;
 import 'fake_backups.dart' show lacksOf;
 import 'fake_more.dart';
 
@@ -40,6 +41,7 @@ Future<void> _down(WidgetTester tester, double by) async {
 
 Future<void> _export(WidgetTester tester, String answer, {bool saves = true}) async {
   final more = await openMore(tester);
+  if (recorded[answer] case final it?) recordedMore[answer] = it.cast();
   world.saves = saves;
   more.next.add(answer);
   await tester.on(MoreRow.export);
@@ -200,6 +202,12 @@ final morePictures = <String, Future<void> Function(WidgetTester)>{
     await tester.pump(const Duration(seconds: 2));
   },
   'more-export-left': (tester) => _export(tester, 'ben.export.unread'),
+  'more-export-files': (tester) => _export(tester, 'lost.one.export'),
+  'more-export-both': (tester) => _export(tester, 'lost.more.both'),
+  'more-export-both-lower': (tester) async {
+    await _export(tester, 'lost.more.both');
+    await _down(tester, 2000);
+  },
   'more-export-saved': (tester) => _export(tester, 'ben.export'),
   'more-export-room': (tester) => _export(tester, 'ben.export.room'),
   'more-replace': (tester) async {

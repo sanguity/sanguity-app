@@ -36,6 +36,7 @@ def main():
     made.setUpModule()
     case = made.Lacking()
     try:
+        made.clock.start("2026-12-20T17:00:00+00:00")
         case.setUp()
         pid = case.fill()
 
@@ -61,6 +62,7 @@ def main():
             f.write("{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in kept.items()) + "\n}\n")
         print(f"{len(kept)} answers")
     finally:
+        made.clock.start(None)
         made.tearDownModule()
 
 

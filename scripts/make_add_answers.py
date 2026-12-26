@@ -30,8 +30,9 @@ import test_phone_add as add   # noqa: E402  (first: it sets phone mode's enviro
 import test_phone_review as made   # noqa: E402
 import pypdf   # noqa: E402
 import test_phone_words as words   # noqa: E402  (a letter as a photo)
-import test_phone_keep as keep   # noqa: E402  (lab reports, and pictures too large)
-from server import clock, db as dbm, jobs, phone_backup, reader, sandbox, settings   # noqa: E402
+import test_phone_keep as keep   # noqa: E402  (pictures too large)
+import test_phone_left as left   # noqa: E402  (exports that lack an added file)
+from server import clock, db as dbm, jobs, phone_backup, reader, sandbox, settings, uploads   # noqa: E402
 
 LONG = "Comprehensive metabolic panel with estimated glomerular filtration rate and a reflex to a direct measurement, "
 kept = {}
@@ -303,6 +304,11 @@ def keeps():
     b.keep("each.kept", jid, one=False)
     jid, _ = b.read("locked", {"locked.pdf": with_password(words.layered("Dear Ben"))})
     b.keep("locked.refused", jid)
+    jid, _ = b.read(None, {"IMG_4030.jpg": words.page(314)})
+    with made.database() as db:
+        (up,), = db.execute("SELECT upload_id FROM jobs WHERE id=?", (jid,)).fetchall()
+        os.remove(os.path.join(uploads.folder(b.pid, up), uploads.ready_entries(db, b.pid, up)[0]["f"]))
+    b.keep("gone.refused", jid)
     # what no Keep is offered for
     cut = words.page(312)[:400]
     b.read("cut", {"IMG_4025.jpg": cut})
@@ -351,6 +357,33 @@ def unread():
     b.add("review", jid, r)
 
 
+def second():
+    """A portal's export with a second file of a kind it's read for one of."""
+    b = Book("second")
+    files = left.tree("epic-mychart/willowbrook-export")
+    raw = dict(files)
+    more = [("test-results/z_test_results_raw.json", raw["test-results/willowbrook_test_results_raw.json"]), ("test-results/more.csv", left.CSV)]
+    b.read("review", {"export.zip": left.zipped([*files, *more])})
+
+
+def lost():
+    """An export on a phone that lost whose the added files are: one of them, more, and with something else that can't be read."""
+    for name, files in (("one", ("a.csv",)), ("more", ("a.csv", "b.csv"))):
+        b, case = Book(f"lost.{name}"), left.Whose()
+        case.pid = b.pid
+        for n in files:
+            case.stays(n, left.CSV.replace(b"Ferritin", n[0].encode() * 5))
+        case.damage(("DELETE FROM jobs WHERE profile_id=?", b.pid))
+        b.ask("export", "POST", "phone/export")
+        b.ask(None, "POST", "phone/export/done")
+        if name == "more":
+            with made.database() as db, dbm.transaction(db):
+                db.execute("INSERT INTO journal(profile_id, body, created_name, created) VALUES(?, 'enc:made up', 'x', 0)", (b.pid,))
+            b.ask("both", "POST", "phone/export")
+            b.ask(None, "POST", "phone/export/done")
+        case.sound()
+
+
 def backup():
     """A backup picked as a file to add."""
     b = Book("backup")
@@ -384,7 +417,7 @@ def main():
         clock.start(made.NOW)
         with made.database() as db:
             settings.put(db, "dates.timeZone", "America/Chicago", uid=made.mode.person_id())
-        for book in (mychart, partly, one, fails, stops, asks, everything, stay, cant_be_undone, keeps, unread, backup, born, long):
+        for book in (mychart, partly, one, fails, stops, asks, everything, stay, cant_be_undone, keeps, unread, second, backup, born, long, lost):
             book()
         with open(os.path.join(HERE, "testdata", "adding.json"), "w", encoding="utf-8") as f:
             f.write("{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in kept.items()) + "\n}\n")
