@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
 import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/screens/meds/dose_rows.dart';
+import 'package:sanguity_app/screens/meds/meds_screen.dart' show Warned;
 import 'package:sanguity_app/screens/meds/told.dart';
+import 'package:sanguity_app/screens/page.dart' show Note;
 
 import 'fake_asker.dart';
 import 'fake_meds.dart';
@@ -17,6 +19,7 @@ final longName = answered('long.page')['name'] as String;
 
 void main() {
   FakeMeds shows(String list) => FakeMeds({'GET medications': list});
+  FakeMeds unheard() => shows('idle.unheard.list')..has(page: 'idle.unheard', lines: 'idle.unsure.schedule');
   Object? sent(FakeMeds meds, String what) => (meds.changes.last.body as Map)[what];
   Map<String, Object?> row(String list, int index) =>
       ((answered(list)['today'] as List)[index] as Map).cast<String, Object?>();
@@ -65,6 +68,79 @@ void main() {
       expect(find.text('Jan 10, 2022 – Jan 20, 2022'), findsOneWidget);
     });
 
+    for (final said in ['Paused: not on Today, and no reminders, until you resume it.', '']) {
+      testWidgets('one that is paused ${said.isEmpty ? 'in no words has no sign' : 'says so with the sign'}', (
+        tester,
+      ) async {
+        final list = answered('rules.list'), now = (list['now'] as List).cast<Map<String, dynamic>>();
+        final paused = now.firstWhere((med) => med['name'] == 'Pausatine 5 mg');
+        recorded['paused.list'] = {
+          'status': 200,
+          'answer': {
+            ...list,
+            'now': [
+              for (final med in now) {...med, if (med == paused) 'paused_said': said},
+            ],
+          },
+        };
+        await openMeds(tester, shows('paused.list'));
+        final row = find.ancestor(of: find.widgetWithText(Warned, said), matching: find.byType(ListTile));
+        expect(
+          find.descendant(of: row, matching: find.text('Pausatine 5 mg')),
+          said.isEmpty ? findsNothing : findsOneWidget,
+        );
+      });
+    }
+
+    testWidgets('a schedule that gives none today: why, last of all, with nothing to press', (tester) async {
+      await openMeds(tester, shows('idle.list'));
+      for (final (med, why, has) in [
+        ('Anytol 5 mg', 'Any time', true),
+        ('Weeklol 5 mg', 'Not today', false),
+        ('Pausol 5 mg', 'Paused', false),
+      ]) {
+        expect(
+          find.descendant(of: find.byType(TodayCard), matching: find.text(why)),
+          findsAtLeast(1),
+          reason: why,
+        );
+        for (final button in ['Mark taken: $med · $why', 'More for $med · $why']) {
+          expect(called(button), has ? findsOneWidget : findsNothing, reason: button);
+        }
+      }
+    });
+
+    testWidgets('one of them that was logged from its page can still be taken back here', (tester) async {
+      final meds = shows('idle.list.logged')..next.add('idle.undone');
+      await openMeds(tester, meds);
+      expect(called('More for Weeklol'), findsNothing);
+      meds.shows['GET medications'] = 'idle.list';
+      await tester.tapOn(called('Undo: Weeklol 5 mg, Taken'));
+      expect(meds.changes.single.what, recorded['idle.undone']!['asked']);
+      expect(called('Undo: Weeklol 5 mg'), findsNothing);
+    });
+
+    testWidgets("what the records don't settle is said on the list, and on its page", (tester) async {
+      final said = answered('idle.unsure')['unsure_said'] as String,
+          named = (answered('idle.list')['unsure_said'] as List).single as String;
+      final meds = shows('idle.list')..has(page: 'idle.unsure', lines: 'idle.unsure.schedule');
+      await openMeds(tester, meds);
+      expect(find.widgetWithText(Note, named), findsOneWidget);
+      await tester.tapOn(find.widgetWithText(ListTile, 'Fictinsulin 100 units/mL'));
+      expect(find.widgetWithText(Warned, said), findsOneWidget);
+    });
+
+    testWidgets("where a watch's data can't be read, the list says so first, and so does its page", (tester) async {
+      await openMeds(tester, unheard());
+      final [lost, named] = (answered('idle.unheard.list')['unsure_said'] as List).cast<String>();
+      expect(lost, contains('a dose logged on a watch may not show here'));
+      expect([for (final note in tester.widgetList<Note>(find.byType(Note))) note.text], [lost, named]);
+      await tester.tapOn(find.widgetWithText(ListTile, 'Fictinsulin 100 units/mL'));
+      final said = answered('idle.unheard')['unsure_said'] as String;
+      expect(said, startsWith(lost));
+      expect(find.widgetWithText(Warned, said), findsOneWidget);
+    });
+
     testWidgets('two at one time with different amounts: each says its own', (tester) async {
       await openMeds(tester, shows('rules.list'));
       expect(saying('10:15 AM · 1 tablet'), findsOneWidget);
@@ -86,6 +162,18 @@ void main() {
       expect(tester.getSemantics(find.text('Ended')).getSemanticsData().label, 'Ended\n4 medications');
       semantics.dispose();
     });
+
+    testWidgets(
+      'after a flight: the row of a dose logged there has its time there, and one still open says it was logged',
+      (tester) async {
+        await openMeds(tester, shows('flight.list'));
+        final open = tester.getTopLeft(called('Mark taken: $morning')).dy,
+            taken = tester.getTopLeft(called('Undo: $evening')).dy;
+        double top(String said) => tester.getTopLeft(saying(said)).dy;
+        expect(top('You logged one at 6:00 PM (8:00 AM Tokyo time).'), allOf(greaterThan(open), lessThan(taken)));
+        expect(top('Taken · 6:00 PM (8:00 AM Tokyo time) · 1 tablet'), greaterThan(taken));
+      },
+    );
 
     testWidgets('how many ended is the number of all of them, not of those that are here', (tester) async {
       final meds = shows('many.list');
@@ -284,7 +372,7 @@ void main() {
       final box = tester.getCenter(called('Mark taken: $evening'));
       await tester.tapAt(box);
       await tester.pumpAndSettle();
-      expect(find.textContaining('If you gave another, log it again.'), findsOneWidget);
+      expect(find.textContaining('If another was taken, log it again.'), findsOneWidget);
       await tester.tapAt(box); // the second of a double tap doesn't answer it
       await tester.pumpAndSettle();
       expect(meds.changes, hasLength(1));
@@ -297,7 +385,7 @@ void main() {
 
     for (final (what, answer, after) in [
       ('a new day', 'ben.newday', 'ben.list.newday'),
-      ('the schedule changed', 'plan.tap.changed', 'told.list.after'),
+      ('the schedule changed', 'idle.tap', 'idle.list'),
       ('it was stopped', 'ben.stopped', 'onlyended.list'),
     ]) {
       testWidgets('$what: said over the page, with the list as it is now', (tester) async {
@@ -684,6 +772,16 @@ void main() {
     },
   );
   everyoneCanUse('very long names', last: 'Ended', show: (tester) => openMeds(tester, shows('long.list')));
+  everyoneCanUse(
+    'after a flight from a zone with a long name',
+    last: 'Ended',
+    show: (tester) => openMeds(tester, shows('far.list')),
+  );
+  everyoneCanUse(
+    "a watch's data that can't be read",
+    last: 'Add a medication',
+    show: (tester) => openMeds(tester, unheard()),
+  );
   everyoneCanUse('no medications', last: 'No medications yet', show: (tester) => openMeds(tester, shows('none.list')));
   everyoneCanUse('it fails', last: 'Try again', show: (tester) => openMeds(tester, FakeMeds({})));
   everyoneCanUse(

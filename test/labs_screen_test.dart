@@ -12,6 +12,7 @@ import 'package:sanguity_app/look.dart';
 import 'package:sanguity_app/lucide.dart';
 import 'package:sanguity_app/screens/labs/value.dart';
 import 'package:sanguity_app/screens/labs/value_row.dart';
+import 'package:sanguity_app/screens/whole.dart';
 
 import 'fake_asker.dart';
 import 'fake_labs.dart';
@@ -26,6 +27,12 @@ Finder inRow(String name, Finder what) => find.descendant(of: row(name), matchin
 Finder icon(Lucide which) => find.byWidgetPredicate((it) => it is LucideIcon && it.icon == which);
 
 String _saidOn(ChoiceChip chip) => ((chip.label as ConstrainedBox).child! as Text).data!;
+
+/// What the list says of the result before a lab's latest.
+String beforeOf(String lab) =>
+    rowsOf('odd.all')
+            .firstWhere((it) => '${it['id']}'.endsWith('-words') && '${it['name']}'.startsWith(lab))['before_said']
+        as String;
 
 void main() {
   setUpAll(realLetters);
@@ -51,7 +58,7 @@ void main() {
         containsAllInOrder([
           'All 7',
           'Outside range 3',
-          'New since you last looked 5',
+          'New 5',
           outsideSaid,
           'CBC w/o diff',
           'Hemoglobin',
@@ -72,8 +79,8 @@ void main() {
     ) async {
       onAPhone(tester);
       await openLabs(tester, ['ben']);
-      for (final text in ['11.4 g/dL', 'Low', 'Nov 12, 2026', '↓ 0.1 since Aug 4, 2026', 'New']) {
-        expect(inRow('Hemoglobin', find.text(text, findRichText: true)), findsOneWidget, reason: text);
+      for (final text in ['11.4 g/dL', 'Low', 'Nov 12, 2026', 'Down 0.1 since Aug 4, 2026', 'New']) {
+        expect(inRow('Hemoglobin', find.text(whole(text), findRichText: true)), findsOneWidget, reason: text);
       }
       expect(inRow('Hemoglobin', icon(Lucide.arrowDown)), findsOneWidget);
       expect(inRow('Hemoglobin', find.byType(Strip)), findsOneWidget);
@@ -94,7 +101,7 @@ void main() {
       expect(
         tester.getSemantics(called('Hemoglobin\n')),
         isSemantics(
-          label: 'Hemoglobin\n11.4 g/dL\nLow\nNov 12, 2026\nRange 11.7–15.5\n↓ 0.1 since Aug 4, 2026\nNew',
+          label: 'Hemoglobin\n11.4 g/dL\nLow\nNov 12, 2026\nRange 11.7–15.5\nDown 0.1 since Aug 4, 2026\nNew',
           isButton: true,
           hasTapAction: true,
         ),
@@ -127,15 +134,17 @@ void main() {
         expect(
           heard,
           containsAll([
-            'No range (fictional)\n<6 mg/L\nJun 1, 2026\nno reference range\nchange not worked out since May 1, 2026',
+            'No range (fictional)\n<6 mg/L\nJun 1, 2026\nNo reference range\nChange not worked out since May 1, 2026',
             'Tie (fictional)\n12 ng/mL\nLow\n30.25 ng/mL\nMay 1, 2026\nRange 20–200',
-            'Ahead (fictional)\n130 µg/dL\nHigh\nMar 1, 2027\nRange 60–120\nDated ahead',
+            'Ahead (fictional)\n130 µg/dL\nHigh\nMar 1, 2027\nRange 60–120\nDated after today',
             'At least (fictional)\n75 mL/min\nFeb 10, 2026\nRange ≥ 60',
             'Marked (fictional)\n5 mg/dL\nFlagged\nFeb 10, 2026',
             // one lab, two rows
-            'Flagged words, number (fictional)\n15.08 mg/L\nHigh\nMay 10, 2026\nRange 3–10',
-            'Flagged words, number (fictional)\nDetected that day\nFlagged\nMay 10, 2026\nref Not detected',
-            'Virus antibody (fictional)\nNon-reactive\nJan 10, 2026\ngiven in words, not judged here',
+            'At one time (fictional)\n15.08 mg/L\nHigh\nMay 10, 2026\nRange 3–10',
+            'At one time (fictional)\nDetected 8\nFlagged\nMay 10, 2026\nRange: Not detected',
+            // one row, with the number before its words
+            'Flagged words, number (fictional)\nDetected that day\nFlagged\nMay 10, 2026\nRange: Not detected\n${beforeOf('Flagged words, number')}',
+            'Virus antibody (fictional)\nNon-reactive\nJan 10, 2026\nGiven in words, not judged here',
           ]),
         );
         expect(heard, contains('Results given in words'));
@@ -146,7 +155,7 @@ void main() {
     testWidgets('two rows of one lab open the same page', (tester) async {
       onAPhone(tester);
       await openLabs(tester, ['odd']);
-      const name = 'Later words (fictional)';
+      const name = 'At one time (fictional)';
       final [one, two] = [
         for (final it in rowsOf('odd.all'))
           if (it['name'] == name) it,
@@ -174,7 +183,7 @@ void main() {
         await tester.allSaid(),
         allOf(containsAll(['Hemoglobin', 'Glucose', 'Hemoglobin A1c']), isNot(contains('Platelets'))),
       );
-      await tester.tapOn(find.text('New since you last looked 5'));
+      await tester.tapOn(find.text('New 5'));
       expect(find.text('3 of 5 labs are outside their reference range at their latest new results.'), findsOneWidget);
       expect(tester.widget<ChoiceChip>(find.byType(ChoiceChip).last).selected, isTrue);
     });
@@ -197,14 +206,14 @@ void main() {
       await tester.tapOn(find.text('Outside range 0'));
       expect(find.text('None of the 2 labs is outside its reference range at its latest result.'), findsOneWidget);
       expect(find.text("No lab's latest result is flagged."), findsOneWidget);
-      await tester.tapOn(find.text('New since you last looked 0'));
+      await tester.tapOn(find.text('New 0'));
       expect(find.text('Nothing new since you last looked.'), findsOneWidget);
     });
 
     testWidgets('no labs yet: one sentence, and what to do; no chips', (tester) async {
       onAPhone(tester);
       await openLabs(tester, ['none']);
-      expect(find.text('There are no lab results yet.'), findsOneWidget);
+      expect(find.text('No lab results yet'), findsOneWidget);
       expect(find.text('Lab results in the records you add show here.'), findsOneWidget);
       expect(find.byType(ChoiceChip), findsNothing);
     });
@@ -276,7 +285,7 @@ void main() {
       tester.state<ScrollableState>(theList).position.jumpTo(0);
       await tester.pumpAndSettle();
       expect(find.text('New'), findsNothing);
-      expect(find.text('New since you last looked 0'), findsOneWidget);
+      expect(find.text('New 0'), findsOneWidget);
     });
 
     testWidgets("on leaving for another profile it's the first one's that is marked", (tester) async {
@@ -449,7 +458,7 @@ void main() {
     expect(find.text('It went wrong.'), findsOneWidget);
     expect(
       [for (final it in tester.widgetList<ChoiceChip>(find.byType(ChoiceChip))) _saidOn(it)],
-      ['All', 'Outside range', 'New since you last looked'],
+      ['All', 'Outside range', 'New'],
     );
     await tester.tapOn(find.text('All'));
     expect(find.text('Outside range 3'), findsOneWidget);
@@ -530,7 +539,7 @@ void main() {
     await openLabs(tester, ['odd'], as: () => labs.fails['labs?show=all'] = (200, list));
     await tester.scrollTo(find.text('Tie (fictional)'));
     for (final said in ['12 ng/mL', 'Low', '30.25 ng/mL', 'High']) {
-      expect(inRow('Tie (fictional)', find.text(said, findRichText: true)), findsOneWidget, reason: said);
+      expect(inRow('Tie (fictional)', find.text(whole(said), findRichText: true)), findsOneWidget, reason: said);
     }
   });
 
@@ -561,15 +570,19 @@ void main() {
     testWidgets('at 200% too', (tester) async {
       smallPhone(tester, text: 2);
       await openLabs(tester, ['ben']);
+      for (final chip in tester.renderObjectList<RenderBox>(find.byType(ChoiceChip))) {
+        final its = chip.localToGlobal(Offset.zero) & chip.size;
+        expect([its.left >= 0, its.right <= 360], [true, true]); // none is cut off
+      }
       expect(find.byType(Strip), findsNothing);
     });
   });
 
   for (final (book, has) in [
     ('ben', '11.4 g/dL'),
-    ('odd', 'given in words, not judged here'),
+    ('odd', 'Given in words, not judged here'),
     ('long', '1234567.89 nanomol/min/mg protein'),
-    ('none', 'There are no lab results yet.'),
+    ('none', 'No lab results yet'),
   ]) {
     labsForEveryone('Labs of "$book"', has: has, show: (tester) => openLabs(tester, [book]));
   }

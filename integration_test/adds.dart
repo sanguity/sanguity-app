@@ -16,7 +16,19 @@ class Adds {
   final Engine engine;
   final String tmp;
 
-  Future<int> profile(String name) async => (await ask(engine.post('/api/profiles', {'name': name})))['id']! as int;
+  final _people = <String, int>{};
+
+  /// A new profile of that name. The engine has one of a name only, so an earlier one gets another.
+  Future<int> profile(String name) async {
+    if (_people[name] case final before?) {
+      await engine.put('/api/profiles/$before/phone/profile', {'key': 'name', 'value': '$name $before'});
+    }
+    return _people[name] = (await ask(engine.post('/api/profiles', {'name': name})))['id']! as int;
+  }
+
+  /// The newest profile of that name, deleted with all in it.
+  Future<void> gone(String name) async =>
+      engine.delete('/api/profiles/${_people.remove(name)}', {'confirm_name': name});
 
   /// A plain copy of the file, where the app leaves what was picked. A copy, as a big one doesn't fit in memory.
   Future<Directory> laid(String path) async {
@@ -153,6 +165,24 @@ Map<String, Object?> words(Object? review) {
       option['value'] = placed(option['value']);
     }
   }
+  return said;
+}
+
+/// The [words] of a review that scripts/samples.py had for "Ada Test", as [person]'s: theirs where it says whose profile it is,
+/// in the group about the person ([hasGroup]) and in the note that the file names somebody else, and nowhere else. One that
+/// isn't there once any more is an error, or these would be the same words for whomever.
+Map<String, Object?> wordsFor(String person, Object? review, {required bool hasGroup}) {
+  final said = words(review);
+  void put(String list, String key, String Function(String person) its) {
+    final all = (said[list]! as List<Object?>).cast<Map<String, Object?>>();
+    final found = all.where((it) => (it[key]! as String).endsWith(its('Ada Test'))).toList();
+    if (found.length != 1) throw StateError('"${its('Ada Test')}" is there ${found.length} times, not once');
+    final before = found.single[key]! as String;
+    found.single[key] = before.substring(0, before.length - its('Ada Test').length) + its(person);
+  }
+
+  if (hasGroup) put('groups', 'name', (person) => 'About $person');
+  put('notes', 'said', (person) => 'This profile has another name: “$person”.');
   return said;
 }
 

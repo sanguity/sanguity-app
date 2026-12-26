@@ -88,6 +88,9 @@ class World extends FakePhone with FakeBackups {
   bool noNames = false;
   bool noNamesOnce = false;
 
+  /// Told once somebody is made.
+  void Function()? made;
+
   /// The time zones the phone and Python have.
   String zone = 'America/New_York', pythonsZone = 'America/New_York';
 
@@ -267,11 +270,12 @@ class World extends FakePhone with FakeBackups {
         return no;
       }
       final name = (asked as Map)['name'] as String;
-      if (name.isEmpty) return (400, {'detail': 'Profile names are 1 to 80 characters.'});
+      if (name.isEmpty) return (400, {'detail': 'Type a name.'});
       final its = data!;
       if (its.ids case final ids? when ids.length == its.names.length) its.ids = [...ids, (ids.lastOrNull ?? 0) + 1];
       its.names.add(name);
       await step('profile');
+      made?.call();
       return (201, {'id': its.numbers.last});
     }
     await saying?.future;

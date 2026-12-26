@@ -395,6 +395,25 @@ void main() {
     expect([find.text('Ferritin').evaluate(), find.text("Ada's labs").evaluate().length], [isEmpty, 1]);
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
+  testWidgets("a page of More's: an iPhone's swipe from the edge goes back to the list, one from elsewhere doesn't", (
+    tester,
+  ) async {
+    await show(tester);
+    for (final page in MorePage.values) {
+      place.open(page);
+      await tester.pumpAndSettle();
+      await tester.dragFrom(const Offset(120, 300), const Offset(500, 0));
+      await tester.pumpAndSettle();
+      expect(place.page, page);
+      await tester.dragFrom(const Offset(5, 300), const Offset(500, 0));
+      await tester.pumpAndSettle();
+      expect([place.tab, place.page], [FrameTab.more, null], reason: page.said);
+    }
+    await tester.dragFrom(const Offset(5, 300), const Offset(500, 0));
+    await tester.pumpAndSettle();
+    expect(place.tab, FrameTab.more); // its list is a tab
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
   testWidgets('the list closed without choosing: the same one', (tester) async {
     await show(tester);
     await tap(tester, find.text('Ada'));

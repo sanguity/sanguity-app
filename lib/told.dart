@@ -5,14 +5,40 @@ import 'meds.dart';
 /// Said where the list a dose was chosen from is another one now.
 const nothingLogged = "Nothing was logged. The day's list has changed.";
 
-/// What the engine said of one person's medications, each with whose of them it is. It stays until it's closed: it can say
-/// which dose to mark Skipped. Whoever listens asks anew for what may have changed. It's kept while another person's records
-/// show, for something sent before that can fail then.
+/// What was done with a medication: [itself] is what a person typed of it.
+enum Did { dose, schedule, itself }
+
+/// How long what's said of something done stays, if nobody closes it before.
+enum Till {
+  /// Until the next thing is done with any medication, or another day comes: it says no more than what was done.
+  next,
+
+  /// It asks for a schedule: until that medication has one or is changed, or another day comes.
+  schedule,
+
+  /// Until it's closed: it can say which dose to mark Skipped, or that two lines give doses on the same days, and nobody here
+  /// can tell when that was seen to.
+  closed,
+}
+
+/// The engine's words for a schedule saved with nothing more to say of it. (Should it ever say it otherwise, that stays until
+/// it's closed.)
+const scheduleSavedSaid = 'Schedule saved.';
+
+/// What the engine said of one person's medications, each with whose of them it is, for as long as it's [Till]. That something
+/// wasn't done, or maybe not, stays until it's closed. Whoever listens asks anew for what may have changed. It's kept while
+/// another person's records show, for something sent before that can fail then.
 class ToldList extends ChangeNotifier {
   final all = <Told>[];
 
-  /// The engine's day, as last heard.
-  String? day;
+  /// The engine's day, as last heard. On another one, what was only news goes. (Whoever sets it draws the list anew.)
+  String? get day => _day;
+  String? _day;
+  set day(String? now) {
+    if (now == null) return;
+    _day = now;
+    all.removeWhere((told) => told.till != Till.closed && (told._since ??= now) != now);
+  }
 
   /// The one that has just come, while the listeners are told.
   Told? news;
@@ -20,13 +46,39 @@ class ToldList extends ChangeNotifier {
   /// Shows one at once over whatever of this person's is on the screen; null while none of it is.
   void Function(Told told)? over;
 
-  /// [day] is the one it was said on; [undo] is the dose it says was logged.
-  void add(String said, Med med, {required String? day, int? undo}) => _add(Told(said, med, day, undo));
+  /// Something was done. [day] is the one it was said on, if it has to say so; [undo] is the dose it says was logged; [line] is
+  /// the one of the schedule, and [isOff] whether that gives no doses any more: without a [line] none of the medication's does.
+  void add(
+    String said,
+    Med med, {
+    required String? day,
+    required Did did,
+    Till till = Till.closed,
+    int? undo,
+    int? line,
+    bool isOff = false,
+  }) {
+    done();
+    all.removeWhere((it) {
+      if (it.med.key != med.key) return false;
+      return it.till == Till.schedule && did != Did.dose ||
+          isOff && it.did == Did.schedule && (line == null || it.line == line) ||
+          // What became of its schedule, said anew
+          did == Did.itself && it.did == Did.itself && till == Till.closed;
+    });
+    _add(Told(said, med, day, undo: undo, did: did, till: till, line: line));
+  }
+
+  /// Something was done with a medication, wherever it's said: what was only news of the last thing goes. (It tells nobody.)
+  void done() => all.removeWhere((told) => told.till == Till.next);
+
+  /// Something may have been done, and the person is told to look.
+  void unsure(String said, Med med) => _add(Told(said, med, day));
 
   /// [med] isn't there any more, so nothing said of it before still holds.
   void removed(String said, Med med) {
     all.removeWhere((told) => told.med.key == med.key);
-    add(said, med, day: null);
+    add(said, med, day: null, did: Did.itself, till: Till.next);
   }
 
   void _add(Told told) {
@@ -40,7 +92,7 @@ class ToldList extends ChangeNotifier {
   /// Something wasn't done, or maybe not, and where it was asked for isn't there any more to say it. It's kept as any other,
   /// however what shows it at once goes away. [on]: the day it was said on, if that isn't this one.
   void failed(String said, Med med, {String? on}) {
-    _add(Told(said, med, on ?? day, null, failed: true));
+    _add(Told(said, med, on ?? day, failed: true));
     over?.call(all.last);
   }
 
@@ -74,7 +126,7 @@ class ToldList extends ChangeNotifier {
     try {
       final done = await meds.undo(id);
       forget(id);
-      add(done.said, med, day: done.today.day);
+      add(done.said, med, day: done.today.day, did: Did.dose, till: Till.next);
     } catch (error) {
       final failure = Failure(error);
       if (failure.refused) forget(id); // it isn't there any more
@@ -85,13 +137,20 @@ class ToldList extends ChangeNotifier {
 }
 
 class Told {
-  Told(this.said, this.med, this.day, this.undo, {this.failed = false});
+  Told(this.said, this.med, this.day, {this.undo, this.did, this.till = Till.closed, this.line, this.failed = false});
   final String said;
   final Med med;
   final String? day;
-  final int? undo;
+  final int? undo, line;
+
+  /// null: nobody knows, or nothing.
+  final Did? did;
+  final Till till;
 
   /// Whether it's of something that wasn't done, or maybe not.
   final bool failed;
   bool undoing = false;
+
+  /// The day it's news on: the first that's heard of, as the one known when it was said can be over.
+  late String? _since = day;
 }

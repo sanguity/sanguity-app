@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'page.dart';
+import 'whole.dart';
 
 /// The largest letters that fit Flutter's calendar and clock on a small phone: larger ones cut "24" to "2", and "AM" to
 /// "A".
@@ -22,6 +23,9 @@ Future<DateTime?> chooseDay(BuildContext context, DateTime from, {required DateT
           ? DatePickerEntryMode.inputOnly
           : DatePickerEntryMode.calendar,
     );
+
+/// The next full hour, for a time that's to come: its minutes are seldom to be put right.
+TimeOfDay nextHour(DateTime now) => TimeOfDay(hour: (now.hour + 1) % 24, minute: 0);
 
 /// Asks for a time; null: none was chosen. (Typed, "AM" would be cut too, so its letters have a limit.)
 Future<TimeOfDay?> chooseTime(BuildContext context, TimeOfDay from) => showTimePicker(
@@ -52,7 +56,7 @@ class Chosen extends StatelessWidget {
         child: MergeSemantics(
           child: Semantics(
             button: true,
-            child: ListTile(title: Text(label), subtitle: Text(value), onTap: choose),
+            child: ListTile(title: Text(label), subtitle: Whole(value), onTap: choose),
           ),
         ),
       ),

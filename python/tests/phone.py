@@ -21,6 +21,7 @@ class Phone:
             env["TZ"] = zone
         self.home = home
         self.port, self.next_id, self.news, self.told = port, 0, queue.Queue(), []   # told: the news that came before answers
+        self.people = {}   # the newest profile of each name (person)
         self.process = subprocess.Popen(
             [sys.executable, *(["-S"] if parts else []), os.path.abspath(__file__), str(theirs), first], pass_fds=[theirs],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
@@ -92,6 +93,16 @@ class Phone:
                 assert port == self.port and head["id"] in ids, head
                 came[head["id"]] = head["status"], json.loads(said)
         return [came[i] for i in ids]
+
+    def person(self, name):
+        """A new profile of that name: its id. The engine has one of a name only, so an earlier one gets another."""
+        if before := self.people.get(name):
+            status, said = self.ask("PUT", f"/api/profiles/{before}/phone/profile", {"key": "name", "value": f"{name} {before}"})
+            assert status == 200, (status, said)
+        status, said = self.ask("POST", "/api/profiles", {"name": name})
+        assert status == 200, (status, said)
+        self.people[name] = said["id"]
+        return said["id"]
 
     def leave(self, *files):
         """The files the person picked, bytes, left where the engine takes them from: what's sent next takes them all."""

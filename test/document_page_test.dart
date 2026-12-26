@@ -86,7 +86,8 @@ void main() {
     final phone = _Sheet();
     await openDocuments(tester, ['ben'], on: phone);
     await tester.openOne('Quorvane visit notes');
-    await tester.tapThe(find.text('Quorvane visit notes').last);
+    expect(there('Belongs to'), isFalse); // one record of the same title and day: that isn't said again
+    await tester.tapThe(find.text('Its record on the Timeline'));
     expect(documents.asked.last, 'GET records/240');
     expect(there('Documents'), isTrue);
     await tester.tapThe(find.text('Quorvane visit notes').last);

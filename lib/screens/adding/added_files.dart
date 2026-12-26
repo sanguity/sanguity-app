@@ -13,15 +13,17 @@ import '../../look.dart';
 import '../../lucide.dart';
 import '../../opening.dart' show Profile;
 import '../../shown.dart';
+import '../../when.dart';
 import '../frame.dart';
 import '../page.dart';
+import '../question.dart';
+import '../whole.dart';
+import 'add_sheet.dart' show AddRecords;
 import 'review.dart';
 
-/// "Mar 2, 2026, 8:30 AM", on the phone's clock.
-String _at(BuildContext context, int seconds) {
-  final at = DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
-  return '${MaterialLocalizations.of(context).formatShortDate(at)}, ${TimeOfDay.fromDateTime(at).format(context)}';
-}
+/// On the phone's clock.
+String _at(BuildContext context, int seconds) =>
+    When.at(DateTime.fromMillisecondsSinceEpoch(seconds * 1000)).said(context);
 
 /// All that was added to one person's records, the newest first.
 class AddedFiles extends StatefulWidget {
@@ -80,7 +82,11 @@ class _AddedFilesState extends State<AddedFiles> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _list,
     builder: (context, _) => switch ((_list.now, _list.broken)) {
-      (final all?, _) when all.isEmpty => const Text('Nothing was added yet. "+" at the top of each tab adds a file.'),
+      (final all?, _) when all.isEmpty => const Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: Look.gap,
+        children: [Text('Nothing added yet.'), AddRecords()],
+      ),
       (final all?, _) => Group(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Column(
@@ -88,9 +94,13 @@ class _AddedFilesState extends State<AddedFiles> {
             for (final (index, it) in all.indexed) ...[
               if (index > 0) const Divider(indent: Look.edge, endIndent: Look.edge),
               ListTile(
-                title: Text(it.label),
+                title: Text(it.undoneAt == null ? it.title : 'Undone: ${it.title}'),
                 subtitle: Text(
-                  [_at(context, it.at), if (it.undoneAt case final at?) 'Undone ${_at(context, at)}'].join('\n'),
+                  [
+                    ?it.kind,
+                    'Added ${_at(context, it.at)}',
+                    if (it.undoneAt case final at?) 'Undone ${_at(context, at)}',
+                  ].join('\n'),
                 ),
                 trailing: const LucideIcon(Lucide.arrowRight),
                 onTap: () => unawaited(_open(it)),
@@ -136,9 +146,12 @@ class _AddedPageState extends State<_AddedPage> {
   Future<Review?> _ask() async {
     final now = _same(await widget.imports.added());
     if (now != null) _it = now;
-    final job = _it.job;
+    final job = _job;
     return job == null ? null : widget.imports.review(job);
   }
+
+  /// Whose review says what it brought. One document's is of all that were kept with it, and its name says enough.
+  int? get _job => _it.from == CameFrom.keptFile ? null : _it.job;
 
   Added? _same(List<Added> all) => all.where((one) => one.id == _it.id && one.at == _it.at).firstOrNull;
 
@@ -160,30 +173,29 @@ class _AddedPageState extends State<_AddedPage> {
 
   bool get _isHere => mounted && (ModalRoute.of(context)?.isActive ?? false);
 
+  String _what() => _it.isNamed ? '“${_it.title}”' : 'What this brought';
+
+  /// What goes, and whether there's another copy of it somewhere.
+  String _goes(String who) => switch (_it.from) {
+    CameFrom.scan => "${_what()} goes from $who's records for good. Sanguity has the only copy.",
+    CameFrom.keptFile =>
+      "“${_it.title}” goes from $who's records. Sanguity's copy goes. You can add the file again if you still have it.",
+    CameFrom.typed => "${_what()} goes from $who's records. You can type it in again.",
+    CameFrom.file => "What this brought goes from $who's records. You can add the file again.",
+    CameFrom.unknown => "What this brought goes from $who's records.",
+  };
+
   Future<void> _undo() async {
     if (_undoing) return;
     final who = widget.profile;
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: const Text('Undo this?'),
-        content: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          spacing: 8,
-          children: [
-            Text("What this brought goes from ${who.name}'s records. You can add the file again."),
-            if (_it.note case final note?) Text(note),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Undo')),
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep it')),
-        ],
-      ),
+    final sure = await Question.ask(
+      context,
+      title: 'Undo this?',
+      about: [_goes(who.name), ..._it.notes],
+      does: 'Undo',
+      loses: true,
     );
-    if (sure != true || !mounted || _undoing) return;
+    if (!sure || !mounted || _undoing) return;
     setState(() {
       _undoing = true;
       _wrong = null;
@@ -208,6 +220,9 @@ class _AddedPageState extends State<_AddedPage> {
       });
     } else if (!done) {
       widget.intake.tell(who, failure?.said ?? brokeSaid);
+    } else if (now!.notes.isNotEmpty) {
+      // What it did to a schedule, first: there may be room for little
+      widget.intake.tell(who, [...now.notes, 'Undone: ${now.title}'].join('\n'));
     }
     if (done || !(failure?.refused ?? false)) widget.intake.changed(); // it's gone, or nobody knows
   }
@@ -219,24 +234,27 @@ class _AddedPageState extends State<_AddedPage> {
       final brought = _brought.now, broken = _brought.broken, undone = _it.undoneAt;
       return RecordPage(
         profile: widget.profile,
-        title: _it.label,
+        title: _it.title,
         child: PageBody(
           children: [
-            Heading(_it.label),
+            Heading(_it.title),
+            if (_it.kind case final kind?) Text(kind),
             Text('Added ${_at(context, _it.at)}'),
             if (undone != null) ...[
               _justUndone ? const Said('Undone. What it brought is gone.') : Text('Undone ${_at(context, undone)}'),
-              if (_it.note case final note?) Text(note),
+              for (final said in _it.notes) Whole(said),
             ] else ...[
               if (brought != null) ...[
                 if (brought.headline case final headline?) Heading(headline, small: true),
-                if (brought.later case final later?) Text(later),
+                if (brought.later case final later?) Whole(later),
               ] else if (broken != null)
                 Broken(broken, tryAgain: _again)
-              else if (_it.job != null)
+              else if (_job != null)
                 const Waiting(),
               if (_wrong case final wrong?) Semantics(liveRegion: true, child: Note(wrong)),
-              if (!(broken?.damaged ?? false))
+              if (!_it.canUndo)
+                for (final said in _it.notes) Note(said)
+              else if (!(broken?.damaged ?? false))
                 OutlinedButton(
                   onPressed: _undoing ? null : () => unawaited(_undo()),
                   child: Text(_undoing ? 'Undoing…' : 'Undo'),

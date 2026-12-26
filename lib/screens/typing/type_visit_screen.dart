@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../opening.dart' show Profile;
 import '../../typing.dart';
+import '../meds/form.dart' show asksToSaveAgain;
 import 'type_form.dart';
 
 /// A visit, typed in.
@@ -34,6 +35,8 @@ class _TypeVisitScreenState extends ReadBackState<TypeVisitScreen> {
   String get kind => 'visit';
   @override
   String get title => 'Type in a visit';
+  @override
+  Future<bool> savesAgain(BuildContext context) => asksToSaveAgain(context, 'in the Timeline');
   @override
   String get those => 'it';
   @override

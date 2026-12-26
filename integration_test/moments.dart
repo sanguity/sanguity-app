@@ -71,11 +71,7 @@ const _stoppedSaid = 'This was stopped before it finished, and nothing was saved
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const SizedBox());
-  await run(
-    (await getApplicationSupportDirectory()).path,
-    openEngine,
-    _endAtOnce,
-  );
+  await run((await getApplicationSupportDirectory()).path, openEngine, _endAtOnce);
 }
 
 /// Ends the app as a phone does it, with no chance to finish anything. Dart's own killPid does nothing on an iPhone.
@@ -334,17 +330,45 @@ class Moments {
 
   Future<void> fullReading() async {
     _is(await _looked(), 'none');
-    await _added();
-    await _fill(0);
-    await _asks(() async => adds.settled(job));
-    await _asks(() async => _expect(await _state() == 'none', 'something was added'));
+    for (var n = 1; ; n++) {
+      final before = _saw.length;
+      await _added();
+      await _fill(0);
+      await _asks(() async => adds.settled(job));
+      await _asks(() async => _expect(await _state() == 'none', 'something was added'));
+      if (_saw.skip(before).any(_isNo)) break;
+      // The phone had made room in between, or it was never full
+      _expect(n < 3, 'nothing was refused, on a full phone, $n times');
+      await _fill();
+    }
     _ends('while it was read');
   }
 
-  /// There's room for the save to begin, and not for all it writes: it fails in the middle.
+  /// There's room for the save to begin, and not for all it writes: it fails in the middle. The sign of that is what's said of the
+  /// save ([_metIt]), and not how much the database had by then: the engine first tries it all in a copy, a file without a name,
+  /// and writes photos and others of its own, so the disk can be full before the database has much. scripts/moments.sh looks for
+  /// the disk's own error in the phone's log.
   Future<void> fullSaving() async {
     _is(await _looked(), 'none');
     await _reviewed();
+    var most = 0;
+    await _untilRefused(
+      () async {
+        most = await _savedFull();
+        return _saw.last == 'saved';
+      },
+      () async {
+        _is(await _state(), 'whole');
+        await _undo();
+        _is(await _state(), 'none');
+        await _reviewed();
+      },
+    );
+    _ends('not saved, as it met the full phone, with $most KB ahead of the database');
+  }
+
+  /// A save with 3 MB of room: how many KB it wrote at most.
+  Future<int> _savedFull() async {
     for (var again = 0; ; again++) {
       await _fill(3);
       final before = _written();
@@ -354,21 +378,48 @@ class Moments {
         _saw.add('refused before it began: ${_why(e)}');
         _expect(again < 3, 'it never began');
         await _fill();
+        // (it may have begun all the same, and only the look at it was refused)
+        final state = (await adds.settled(job))['state'];
+        if (state == 'saved') {
+          _saw.add('saved');
+          return 0;
+        }
+        if (state != 'review') await _reviewed();
         continue;
       }
       var most = 0;
+      Object? said;
+      final waited = Stopwatch()..start();
       await _asks(() async {
         while (true) {
           most = max(most, _written() - before);
-          final its = await ask(engine.get('$job/review'));
-          if (its['state'] != 'saving') return its;
+          try {
+            final its = await ask(engine.get('$job/review'));
+            if (its['state'] != 'saving') {
+              said = its['said'];
+              return its;
+            }
+          } on EngineRefused catch (e) {
+            _why(e);
+            if (waited.elapsed > patience) rethrow; // until then the save may still be under way
+          }
           await Future<void>.delayed(const Duration(milliseconds: 20));
         }
       });
       most = max(most, _written() - before);
-      _expect(_saw.last != 'saved', 'it was saved, on a full phone');
-      _expect(most > 1024, 'it had written $most KB, so it never met the full disk');
-      _ends('not saved, after $most KB');
+      if (_saw.last == '507') {
+        // Too full to keep even that it failed, and of what: it says so once there's room
+        await _fill();
+        final its = await adds.settled(job);
+        said = its['said'];
+        _saw.add('${its['state']}');
+        await _fill(0); // for the next step
+      }
+      if (_saw.last == 'saved') return most;
+      // Back at its review it would say nothing of why
+      _expect(_saw.last == 'failed', "it's at ${_saw.last}, and doesn't say that it failed");
+      _expect('$said'.startsWith(_metIt), 'nothing says that it met the full disk: $said');
+      return most;
     }
   }
 
@@ -382,7 +433,7 @@ class Moments {
       _ends("not opened, and it says that there's no room");
     }
     await _asks(() async => _expect(await _state() == 'none', 'some of it was added'));
-    _ends('opened with no room');
+    _ends(_isNo(_saw.last) ? 'opened with no room' : 'opened, but NOTHING WAS REFUSED: no proof of a full phone');
   }
 
   Future<void> roomAgain() async {
@@ -396,19 +447,41 @@ class Moments {
 
   Future<void> fullUndoing() async {
     _is(await _looked(), 'whole');
-    final undo = await _undoes(), before = _written();
-    await _fill(3);
-    await _asks(undo);
-    _expect(_saw.last != 'done', 'it was undone, on a full phone');
-    _ends('not undone, after ${_written() - before} KB');
+    var wrote = 0;
+    await _untilRefused(
+      () async {
+        final undo = await _undoes(), before = _written();
+        await _fill(3);
+        await _asks(undo);
+        wrote = _written() - before;
+        return _saw.last == 'undone';
+      },
+      () async {
+        _is(await _state(), 'none');
+        await _reviewed();
+        await _save();
+      },
+    );
+    _ends('not undone, after $wrote KB');
   }
 
   Future<void> fullScanning() async {
     _is(await _looked(), 'whole'); // of the undo that failed
     await _undo();
-    final page = await _laidPage();
-    await _fill(0);
-    _saw.add(await _noRoom(_scan()));
+    late File page;
+    await _untilRefused(
+      () async {
+        page = await _laidPage();
+        await _fill(0);
+        await _asks(_scan);
+        return _saw.last == 'done';
+      },
+      () async {
+        _is(await _documents(), 1);
+        await _undo();
+        _is(await _state(), 'none');
+      },
+    );
     _expect(page.existsSync(), "the page isn't there for another try");
     await _fill();
     _is(await _state(), 'none');
@@ -425,7 +498,14 @@ class Moments {
 
   // ---------------------------------------------------------------- what they share
 
-  static final _room = RegExp('enough (room|space)|out of space');
+  static const _room = "There isn't enough space on this phone";
+
+  /// What the engine says of a save only once a write of it failed for want of room (_explain in its jobs.py). Where it has only
+  /// reckoned that there won't be enough, it says how much it needs.
+  static const _metIt = '$_room to add this. Nothing was saved.';
+
+  /// How long a full phone may say nothing of a save but that it's full.
+  static var patience = const Duration(minutes: 1);
 
   Never _ends(String how) {
     debugPrintSynchronously('Moment: $step | ok: ${[..._saw, how].join(', ')}');
@@ -633,24 +713,38 @@ class Moments {
     }
   }
 
-  /// Something asked of the engine on a full phone. It's done, or it isn't and the engine says that there's no room; or only that
-  /// something went wrong, as where it can't even look at the records for lack of room. What became of them is the next step's to
-  /// see, with room again.
+  /// What can't be done without room, [tried] on a full phone until it's refused: whether it was done all the same. Then it was
+  /// because the phone, which clears things of its own away when it's full, had made room in between. So with all its room again it
+  /// has to be there whole, and is [takenBack] for another try: three at most.
+  Future<void> _untilRefused(Future<bool> Function() tried, Future<void> Function() takenBack) async {
+    for (var n = 1; await tried(); n++) {
+      _expect(n < 3, 'it was done, on a full phone, $n times');
+      await _fill();
+      await takenBack();
+      _saw.add('whole, as the phone had made room, and taken back');
+    }
+  }
+
+  /// Something asked of the engine on a full phone. It's done, or it isn't and the engine says that there's no room. What became
+  /// of the records is the next step's to see, with room again.
   Future<void> _asks(Future<Object?> Function() what) async {
     try {
       final said = await what();
-      final failed = said is Map && said['state'] == 'failed';
-      _expect(!failed || '$said'.contains(_room), "it failed, and doesn't say that there's no room");
-      _saw.add(said is Map ? '${said['state']}' : 'done');
+      final state = said is Map ? said['state'] : null;
+      _expect(state != 'failed' || '$said'.contains(_room), "it failed, and doesn't say that there's no room");
+      _saw.add('${state ?? 'done'}');
     } on EngineRefused catch (e) {
       _saw.add(_why(e));
     }
   }
 
+  /// Whether what [_asks] saw is that there was no room.
+  static bool _isNo(String saw) => saw == 'failed' || saw == '507';
+
+  /// On a full phone the engine refuses with one status and says why, whatever it was asked: anything else is a fault.
   static String _why(EngineRefused e) {
-    if (e.said.contains(_room)) return '${e.status}';
-    _expect(e.said == brokeSaid, 'it says something else: ${e.status} ${e.said}');
-    return '${e.status}, without saying why';
+    _expect(e.status == 507 && e.said.contains(_room), 'it says something else: ${e.status} ${e.said}');
+    return '${e.status}';
   }
 
   /// As [_asks], for what can't be done without room.

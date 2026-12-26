@@ -8,7 +8,7 @@ import 'package:sanguity_app/screens/welcome_screen.dart';
 import 'small_phone.dart';
 
 const long = 'Bartholomew-Featherstonehaugh Wolfeschlegelsteinhausenbergerdorff of Lower Slaughter'; // 85 letters
-const refusal = 'Profile names are 1 to 80 characters.';
+const refusal = 'Type a name.';
 
 void main() {
   late List<String> started;

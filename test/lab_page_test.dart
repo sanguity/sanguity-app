@@ -9,6 +9,7 @@ import 'package:sanguity_app/phone/phone.dart' show browserSaid;
 import 'package:sanguity_app/screens/labs/chart.dart';
 import 'package:sanguity_app/screens/labs/labs_screen.dart';
 import 'package:sanguity_app/screens/labs/value.dart';
+import 'package:sanguity_app/screens/whole.dart';
 import 'package:sanguity_app/when.dart';
 
 import 'fake_labs.dart';
@@ -38,6 +39,14 @@ void main() {
     await tester.openLab(name);
   }
 
+  testWidgets('a change since earlier the same day says that, and no day', (tester) async {
+    onAPhone(tester);
+    await openPage(tester, 'chart', 'One day');
+    final said = await tester.allSaid();
+    expect(said.where((it) => it.endsWith(' from earlier that day')), isNotEmpty);
+    expect(said.where((it) => it.contains(' since May 5')), isEmpty);
+  });
+
   testWidgets('its value with unit, flag and day, where from, the change; the chart; what the test is; all results', (
     tester,
   ) async {
@@ -52,7 +61,7 @@ void main() {
         'Low',
         'Nov 12, 2026 · csv-labs',
         'Range 11.7–15.5',
-        '↓ 0.1 since Aug 4, 2026',
+        'Down 0.1 since Aug 4, 2026',
         '1 year',
         '2 years',
         'All',
@@ -86,7 +95,7 @@ void main() {
     expect(find.text('Glucose'), findsOneWidget);
     answers.complete();
     await tester.pumpAndSettle();
-    expect(find.text('104 mg/dL', findRichText: true), findsWidgets);
+    expect(find.text(whole('104 mg/dL'), findRichText: true), findsWidgets);
     await tester.back();
     expect(tester.getTopLeft(find.text('Glucose')), where);
   });
@@ -150,7 +159,7 @@ void main() {
       final answers = labs.holds['labs/${keyOf('ben', 'Hemoglobin')}?span=all'] = Completer<void>();
       await tester.tapOn(find.widgetWithText(ChoiceChip, 'All'), settles: false);
       expect(find.byType(LabChart), findsNothing);
-      expect(find.text('11.4 g/dL', findRichText: true), findsWidgets);
+      expect(find.text(whole('11.4 g/dL'), findRichText: true), findsWidgets);
       answers.complete();
       await tester.pumpAndSettle();
       expect(find.byType(LabChart), findsOneWidget);
@@ -171,7 +180,7 @@ void main() {
       await openPage(tester, 'odd', 'Virus antibody (fictional)');
       expect(
         await tester.allSaid(),
-        containsAllInOrder(['Non-reactive', 'given in words, not judged here', 'All results']),
+        containsAllInOrder(['Non-reactive', 'Given in words, not judged here', 'All results']),
       );
       expect(find.byType(ChoiceChip), findsNothing);
     });
@@ -243,7 +252,7 @@ void main() {
     engine.onZone!();
     await tester.pumpAndSettle();
     expect(find.text("This lab isn't here any more. Labs lists the ones that are."), findsOneWidget);
-    expect(find.text('11.4 g/dL', findRichText: true), findsNothing);
+    expect(find.text(whole('11.4 g/dL'), findRichText: true), findsNothing);
     await tester.tapOn(find.text('Back to Labs'));
     expect(find.byType(LabsScreen), findsOneWidget);
     expect(find.text('Platelets'), findsOneWidget);
@@ -271,7 +280,7 @@ void main() {
       expect(find.text(said), findsOneWidget);
       labs.fails.clear();
       await tester.tapOn(find.text('Try again'));
-      expect(find.text('11.4 g/dL', findRichText: true), findsWidgets);
+      expect(find.text(whole('11.4 g/dL'), findRichText: true), findsWidgets);
       await tester.pumpWidget(const SizedBox());
     }
   });
@@ -359,7 +368,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('chart')));
     await tester.pump();
     expect(
-      find.descendant(of: find.byType(LabChart), matching: find.text('15.08 mg/L', findRichText: true)),
+      find.descendant(of: find.byType(LabChart), matching: find.text(whole('15.08 mg/L'), findRichText: true)),
       findsOneWidget,
     );
   });

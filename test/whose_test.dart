@@ -10,6 +10,7 @@ import 'package:sanguity_app/screens/frame.dart';
 
 import 'adding_app.dart';
 import 'fake_meds.dart' show bensMeds;
+import 'fake_more.dart' show answeredMore;
 import 'small_phone.dart';
 
 const whose = 'Whose records are these?';
@@ -143,12 +144,26 @@ void main() {
       expect(find.text('Zoë'), findsWidgets);
     });
 
+    testWidgets('a name that somebody here has: said there, and the files wait for another one', (tester) async {
+      final taken = answeredMore('same.new')['detail']! as String;
+      await openAdding(tester);
+      await tester.sends(['MyChart.zip']);
+      await tester.pushes('For someone new');
+      world.noProfile = (409, {'detail': taken});
+      await tester.enterText(find.byType(TextField), 'ben');
+      await tester.pushes('Add');
+      expect([find.text(taken).evaluate().length, sent()], [1, isEmpty]);
+      await tester.enterText(find.byType(TextField), 'Ben B.');
+      await tester.pushes('Add');
+      expect(sent().single.$1, '2');
+    });
+
     testWidgets('a name that is not taken stays, with why', (tester) async {
       await openAdding(tester, names: ['Ben', 'Ada']);
       await tester.sends(['MyChart.zip']);
       await tester.pushes('Someone new');
       await tester.pushes('Add');
-      expect(find.text('Profile names are 1 to 80 characters.'), findsOneWidget);
+      expect(find.text('Type a name.'), findsOneWidget);
       expect(sent(), isEmpty);
       await tester.enterText(find.byType(TextField), 'Z');
       await tester.pushes('Cancel');
@@ -265,7 +280,7 @@ void main() {
     expect(find.text(stoppedSaid), findsNothing);
   });
 
-  testWidgets('"Pick another file" on one\'s page over another\'s opens the page of what was picked', (tester) async {
+  testWidgets('"Choose another file" on one\'s page over another\'s opens the page of what was picked', (tester) async {
     await openAdding(tester, names: ['Ben', 'Ada']);
     await tester.pickFile(['ben.pdf']);
     adding.says['POST phone/add'] = 'failed.empty';
@@ -276,7 +291,7 @@ void main() {
     adding.says['POST phone/add'] = (202, {'id': 2});
     adding.says['GET jobs/2/review'] = 'mychart.reading';
     world.toAdd = ['next.pdf'];
-    await tester.pushes('Pick another file');
+    await tester.pushes('Choose another file');
     await tester.moves();
     expect([sent().last, find.text('Reading next.pdf').evaluate().length], [('2', 'next.pdf'), 1]);
   });

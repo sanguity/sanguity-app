@@ -164,12 +164,27 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
     }
   });
 
+  /// Who was made, by the key it was sent with, as long as the list with them couldn't be read. A number is only good for the
+  /// engine that gave it: after a restore it's somebody else's.
+  final _made = <String, ({Engine by, int id})>{};
+
   /// From [Home]: makes another profile. Throws [EngineRefused] or [EngineFailed] if that didn't work, and null comes back
-  /// where something else goes on. The same [once] for the same name sent again.
+  /// where something else goes on. The same [once] for the same name sent again: it never makes two of them.
   Future<Profile?> addProfile(String name, {required String once}) => _alone<Profile?>(() async {
     if (_stage is! Home) return null;
-    final id = readAnswer(await _engine!.post('/api/profiles', {'name': name}, once: once), (it) => it['id'] as int);
+    final engine = _engine!, made = _made[once];
+    final int id;
+    try {
+      id = made != null && identical(made.by, engine)
+          ? made.id
+          : readAnswer(await engine.post('/api/profiles', {'name': name}, once: once), (it) => it['id'] as int);
+    } catch (error) {
+      if (!Failure(error).notDone) _asksAgain = true; // they may be there all the same, and are shown then
+      rethrow;
+    }
+    _made[once] = (by: engine, id: id);
     final profiles = await _profiles();
+    _made.remove(once); // they're shown now, or gone by now, and then another try makes them anew
     if (_disposed || _stage is! Home) return null;
     await _showProfiles(profiles);
     return profiles.where((profile) => profile.id == id).firstOrNull;

@@ -114,12 +114,17 @@ class CopyingPhone implements Phone {
 class SaysYes implements Asker {
   int asked = 0;
 
+  /// The next answer is a no.
+  bool refusesOnce = false;
+
   @override
   Future<bool> get phoneHasLock async => true;
   @override
   Future<Asked> ask() async {
     asked++;
-    return Asked.yes;
+    final refuses = refusesOnce;
+    refusesOnce = false;
+    return refuses ? Asked.no : Asked.yes;
   }
 
   @override
@@ -150,7 +155,8 @@ Future<String> startApp(WidgetTester tester, Asker asker) async {
 Finder onOverview(String name) => find.byWidgetPredicate((it) => it is OverviewScreen && it.profile.name == name);
 
 extension OnThePhone on WidgetTester {
-  Iterable<String> get _texts => widgetList<Text>(find.byType(Text)).map((text) => text.data ?? '');
+  Iterable<String> get _texts =>
+      widgetList<Text>(find.byWidgetPredicate((it) => it is Text)).map((text) => text.data ?? '');
 
   /// Waits until the screen has what [finder] looks for, or says what it has instead, but for the password.
   Future<void> shown(Finder finder, {int seconds = 60}) async {
@@ -235,6 +241,18 @@ extension OnThePhone on WidgetTester {
     fail('What was typed never landed in the field');
   }
 
+  /// Ticks a dose, by the button that does it, until [done] is there. Whether it's more than two hours ahead depends on when this
+  /// runs; it's asked about then, and was taken.
+  Future<void> ticks(Finder it, {required Finder done}) async {
+    await tapOnIt(it);
+    final yes = find.text('Yes, I took it'), waited = Stopwatch()..start();
+    while (done.evaluate().isEmpty && yes.evaluate().isEmpty && waited.elapsed.inSeconds < 60) {
+      await pump(const Duration(milliseconds: 100));
+    }
+    if (yes.evaluate().isNotEmpty) await tapOnIt(yes);
+    await shown(done);
+  }
+
   /// The script that runs the test takes a picture of the screen now, as it reads this. Never of a real person's records.
   Future<void> picture(String name) async {
     debugPrint('Picture: $name');
@@ -244,15 +262,28 @@ extension OnThePhone on WidgetTester {
   }
 
   Future<void> shownHome(String name) async {
-    // (what's said of backups is the end of whatever the engine says there)
+    // (what's said of backups comes with whatever else the engine says there)
     await shown(
-      find.descendant(of: onOverview(name), matching: find.textContaining(RegExp('^(Backup:|Last backup) '))),
+      find.descendant(
+        of: onOverview(name),
+        matching: find.textContaining(RegExp('^(Backup:|Last backup |No backup yet|New records )')),
+      ),
       seconds: 120,
     );
     await pump(const Duration(seconds: 1)); // the page over it may still be going
     expect(find.descendant(of: onOverview(name), matching: find.byType(Text)), findsWidgets);
     // Not findsNothing, which says what's in a field
     expect(find.byType(TextField).evaluate().isEmpty, isTrue, reason: 'there is a text field');
+  }
+
+  /// The one page that was scanned, saved.
+  Future<void> savesAs(String title, {String? picture}) async {
+    await shown(find.text('1 page'), seconds: 120);
+    await typeIn(find.byType(TextField), title);
+    if (picture != null) await this.picture(picture);
+    await tapOn('Save');
+    await shown(find.text('Saved'), seconds: 120);
+    await tapOn('Done');
   }
 
   /// From the Overview, for the first time since the app opened.

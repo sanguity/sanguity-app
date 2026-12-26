@@ -10,7 +10,9 @@ import '../look.dart';
 import '../lucide.dart';
 import '../meds.dart' show Med;
 import '../opening.dart' show Profile;
+import '../person_colours.dart';
 import 'page.dart';
+import 'question.dart';
 import 'record_notes.dart';
 
 enum FrameTab {
@@ -26,7 +28,7 @@ enum FrameTab {
 }
 
 enum MorePage {
-  added('Added files', Lucide.fileUp),
+  added('What you added', Lucide.fileUp),
   backups('Backups', Lucide.archive),
   lock('Lock', Lucide.lock),
   about('About Sanguity', Lucide.info);
@@ -36,10 +38,16 @@ enum MorePage {
   final Lucide icon;
 }
 
+/// The way to what takes something out of the records again.
+const inMoreSaid = 'More, then What you added';
+
 /// The pages under More that are one person's, over the tabs, by what they're called.
 abstract final class MoreRow {
   static const changes = 'Changes you made', export = 'Export';
 }
+
+/// The moment a tapped reminder was of; not [isExact], when it was tapped, as the phone didn't say.
+typedef Reminded = ({DateTime at, bool isExact});
 
 /// Where in the frame a person is. Kept outside it, as the way to a backup takes the frame's place and then gives it back.
 class Place extends ChangeNotifier {
@@ -68,6 +76,7 @@ class Place extends ChangeNotifier {
     _tab = FrameTab.overview;
     _page = null;
     _med = null;
+    _dose = null;
     _searches = false;
     _scrolled = PageStorageBucket();
     notifyListeners();
@@ -83,20 +92,36 @@ class Place extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// A medication whose page Medications opens once it shows, and whose it is.
-  (int, Med)? _med;
+  /// A medication whose page Medications opens once it shows, whose it is, and what's said of it there.
+  (int, ({Med med, String said}))? _med;
 
-  void openMed(Profile profile, Med med) {
+  void openMed(Profile profile, Med med, {required String said}) {
     _tab = FrameTab.meds;
-    _med = (profile.person, med);
+    _med = (profile.person, (med: med, said: said));
     notifyListeners();
   }
 
   /// That medication, if it's this person's: told once.
-  Med? takeMed(Profile profile) {
+  ({Med med, String said})? takeMed(Profile profile) {
     final med = _med;
     _med = null;
     return med?.$1 == profile.person ? med!.$2 : null;
+  }
+
+  /// The dose a reminder was of, for Medications to bring into sight once it shows, and whose it is.
+  (int, Reminded)? _dose;
+
+  void showDose(Profile profile, Reminded dose) {
+    _tab = FrameTab.meds;
+    _dose = (profile.person, dose);
+    notifyListeners();
+  }
+
+  /// That one, if it's this person's: told once.
+  Reminded? takeDose(Profile profile) {
+    final dose = _dose;
+    _dose = null;
+    return dose?.$1 == profile.person ? dose!.$2 : null;
   }
 
   /// Under More; null: its list.
@@ -184,26 +209,30 @@ class Frame extends StatelessWidget {
           if (!popped) place.back();
         },
         child: Scaffold(
-          body: SafeArea(
-            bottom: false,
-            child: Column(
-              children: [
-                if (tab == FrameTab.more && place.page != null)
-                  BackBar(place.back, profile: place.page == MorePage.added ? shown : null) // whose they are
-                else
-                  _Top(profiles: profiles, shown: shown, choose: _choose, addPerson: addPerson, actions: actions),
-                Expanded(
-                  child: PageStorage(
-                    bucket: place.scrolled,
-                    // The key is the person's, for what's kept of a tab as for how far it was scrolled: whatever one
-                    // person's tabs hold, or still wait for, is gone once another's show
-                    child: KeyedSubtree(
-                      key: PageStorageKey(shown.person),
-                      child: _around(shown, _Tabs(tab: tab, screen: (tab) => screen(tab, shown))),
+          body: EdgeSwipe(
+            isOn: () => place.tab == FrameTab.more && place.page != null, // More's own pages are no routes
+            swiped: place.back,
+            child: SafeArea(
+              bottom: false,
+              child: Column(
+                children: [
+                  if (tab == FrameTab.more && place.page != null)
+                    BackBar(place.back, profile: place.page == MorePage.added ? shown : null) // whose they are
+                  else
+                    _Top(profiles: profiles, shown: shown, choose: _choose, addPerson: addPerson, actions: actions),
+                  Expanded(
+                    child: PageStorage(
+                      bucket: place.scrolled,
+                      // The key is the person's, for what's kept of a tab as for how far it was scrolled: whatever one
+                      // person's tabs hold, or still wait for, is gone once another's show
+                      child: KeyedSubtree(
+                        key: PageStorageKey(shown.person),
+                        child: _around(shown, _Tabs(tab: tab, screen: (tab) => screen(tab, shown))),
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
           bottomNavigationBar: DecoratedBox(
@@ -267,7 +296,7 @@ class _Whose extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: 10,
       children: [
-        Avatar(profile.name),
+        Avatar(profile),
         Flexible(
           child: Text(
             profile.name,
@@ -408,8 +437,15 @@ class OpenPages extends NavigatorObserver {
   ///
   /// Navigator.pop doesn't ask. It's for a form that has saved; a button that only leaves takes Navigator.maybePop.
   ///
-  /// [asks] is for what isn't written, in other words than a form's: whether to leave. The route's last one holds.
-  static void holdsUnsaved(BuildContext context, Object field, bool it, {Future<bool> Function()? asks}) {
+  /// [asks] is for what isn't written, in other words than a form's: whether to leave. [mayBeSaved]: whether nobody knows if
+  /// it was saved after all, and then nothing says that it isn't: each field has its own.
+  static void holdsUnsaved(
+    BuildContext context,
+    Object field,
+    bool it, {
+    Future<bool> Function()? asks,
+    bool Function()? mayBeSaved,
+  }) {
     final route = ModalRoute.of(context);
     final pages = Navigator.maybeOf(context)?.widget.observers.whereType<OpenPages>().firstOrNull;
     if (route == null || pages == null || !pages._open.contains(route)) {
@@ -422,7 +458,7 @@ class OpenPages extends NavigatorObserver {
     );
     pages._unsaved.putIfAbsent(route, () => _Unsaved(() => pages._ask(route), route))
       ..asks = asks
-      ..holds(field, it);
+      ..holds(field, it, mayBeSaved);
     pages._tellTyped();
   }
 
@@ -434,6 +470,10 @@ class OpenPages extends NavigatorObserver {
   ValueListenable<bool> get typed => _typed;
   final _typed = ValueNotifier(false);
   void _tellTyped() => _typed.value = _unsaved.values.any((it) => it.any);
+
+  /// Whether some of that can be in the records, though nothing said so.
+  bool get mayBeSaved => _unsaved.values.any(_mayBe);
+  static bool _mayBe(_Unsaved? it) => it?._fields.values.any((mayBe) => mayBe?.call() ?? false) ?? false;
 
   /// Of a dialog that says something a person has to read, whatever it came over.
   static const told = RouteSettings(name: 'told');
@@ -461,23 +501,21 @@ class OpenPages extends NavigatorObserver {
   }
 
   Future<void> _ask(Route<dynamic> route) async {
-    final leaves = await (_unsaved[route]?.asks ?? _asksToLeave)();
+    final leaves = await (_unsaved[route]?.asks ?? () => _asksToLeave(mayBe: _mayBe(_unsaved[route])))();
     if (leaves && route.isCurrent) navigator!.pop();
   }
 
-  Future<bool> _asksToLeave() async =>
-      await showDialog<bool>(
-        context: navigator!.context,
-        builder: (context) => AlertDialog(
-          scrollable: true,
-          title: const Text('Leave without saving?'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Leave')),
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep writing')),
-          ],
-        ),
-      ) ??
-      false;
+  Future<bool> _asksToLeave({required bool mayBe}) => Question.ask(
+    navigator!.context,
+    title: mayBe ? 'Leave this page?' : 'Leave without saving?',
+    about: [
+      mayBe
+          ? "What you typed here may be saved. Look whether it's there before you type it again."
+          : "What you typed here isn't saved.",
+    ],
+    does: 'Leave',
+    loses: true,
+  );
 
   /// Whether leaving what's on top has to be asked first, where an iPhone's swipe would leave it.
   bool get _swipeAsks => _open.lastOrNull is PageRoute && (_unsaved[_open.last]?.any ?? false);
@@ -499,7 +537,15 @@ class OpenPages extends NavigatorObserver {
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
     if (previousRoute != null) _open.add(route);
+    _closeKeyboard();
     _top.value = _open.lastOrNull;
+  }
+
+  /// A field under a page or a question gives up the keys: with them it would have the keyboard back as that goes, also one
+  /// that the person had closed.
+  static void _closeKeyboard() {
+    final field = FocusManager.instance.primaryFocus;
+    if (field?.context?.findAncestorStateOfType<EditableTextState>() != null) field!.unfocus();
   }
 
   @override
@@ -557,12 +603,12 @@ class _Unsaved implements PopEntry<Object?> {
   }
   final VoidCallback _ask;
   Future<bool> Function()? asks;
-  final _fields = <Object>{};
+  final _fields = <Object, bool Function()?>{}; // each with whether it may be saved
 
   bool get any => _fields.isNotEmpty;
 
-  void holds(Object field, bool it) {
-    it ? _fields.add(field) : _fields.remove(field);
+  void holds(Object field, bool it, bool Function()? mayBeSaved) {
+    it ? _fields[field] = mayBeSaved : _fields.remove(field);
     canPopNotifier.value = !any;
   }
 
@@ -580,23 +626,37 @@ class _Unsaved implements PopEntry<Object?> {
 
 /// Asks where an iPhone's swipe from the edge would leave a page with something unsaved: Flutter lets such a page be
 /// swiped away without a question, or not at all. Around the app's Navigator.
-class SwipeAsks extends StatefulWidget {
+class SwipeAsks extends StatelessWidget {
   const SwipeAsks({super.key, required this.pages, required this.child});
   final OpenPages pages;
   final Widget child;
 
   @override
-  State<SwipeAsks> createState() => _SwipeAsksState();
+  Widget build(BuildContext context) =>
+      EdgeSwipe(isOn: () => pages._swipeAsks, swiped: () => pages.navigator!.maybePop(), child: child);
 }
 
-class _SwipeAsksState extends State<SwipeAsks> {
+/// An iPhone's swipe from the edge, for what isn't a route that Flutter would let it leave.
+class EdgeSwipe extends StatefulWidget {
+  const EdgeSwipe({super.key, required this.isOn, required this.swiped, required this.child});
+
+  /// Whether there's something to leave now.
+  final bool Function() isOn;
+  final VoidCallback swiped;
+  final Widget child;
+
+  @override
+  State<EdgeSwipe> createState() => _EdgeSwipeState();
+}
+
+class _EdgeSwipeState extends State<EdgeSwipe> {
   static const _edge = 20.0, _far = 40.0; // the edge is as wide as Flutter's own
   double _moved = 0;
   late final _drag = HorizontalDragGestureRecognizer(debugOwner: this)
     ..onStart = ((_) => _moved = 0)
     ..onUpdate = ((drag) => _moved += drag.primaryDelta ?? 0)
     ..onEnd = (_) {
-      if (_moved > _far && widget.pages._swipeAsks) widget.pages.navigator!.maybePop();
+      if (_moved > _far && widget.isOn()) widget.swiped();
     };
 
   @override
@@ -608,7 +668,7 @@ class _SwipeAsksState extends State<SwipeAsks> {
   @override
   Widget build(BuildContext context) => Listener(
     onPointerDown: (finger) {
-      if (Theme.of(context).platform != TargetPlatform.iOS || !widget.pages._swipeAsks) return;
+      if (Theme.of(context).platform != TargetPlatform.iOS || !widget.isOn()) return;
       final edge = math.max(_edge, MediaQuery.paddingOf(context).left);
       if (finger.localPosition.dx < edge) _drag.addPointer(finger);
     },
@@ -698,7 +758,7 @@ class _Profiles extends StatelessWidget {
             ),
             for (final profile in profiles)
               ListTile(
-                leading: Avatar(profile.name),
+                leading: Avatar(profile),
                 title: Text(profile.name),
                 selected: profile == shown,
                 trailing: profile == shown ? const LucideIcon(Lucide.check) : null,
@@ -720,10 +780,10 @@ class _Profiles extends StatelessWidget {
   );
 }
 
-/// The first letter of a name, for the eye only.
+/// The first letter of a name in the person's colour, for the eye only.
 class Avatar extends StatelessWidget {
-  const Avatar(this.name, {super.key});
-  final String name;
+  const Avatar(this.profile, {super.key});
+  final Profile profile;
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
@@ -731,9 +791,12 @@ class Avatar extends StatelessWidget {
       width: Look.avatar,
       height: Look.avatar,
       alignment: Alignment.center,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: Look.of(context).brand),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: Look.of(context).people[PersonColoursScope.of(context, profile.id)],
+      ),
       child: Text(
-        name.characters.take(1).toUpperCase().string,
+        profile.name.characters.take(1).toUpperCase().string,
         textScaler: TextScaler.noScaling, // it's a picture
         style: Theme.of(context).textTheme.labelLarge!.copyWith(color: Look.onBrand),
       ),

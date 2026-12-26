@@ -160,14 +160,56 @@ class ChangeRows {
       ChangeRows._([...rows, ...more.rows], next: more.next, said: said, unread: unread ?? more.unread);
 }
 
-/// What's kept of the person that the app has no page for.
+/// An allergy or a condition, and what's said of it, as far as the records do: the reaction to it, how bad it is, its day.
+typedef NamedOne = ({String name, List<String> under});
+
+/// What's kept of the person that the app has no page for. The names of the engine's fields are only here.
 class AlsoSaved {
   AlsoSaved(Json it)
     : said = orNone(it, 'said'),
       kinds = readAll(it['kinds'], (one) => one['said'] as String),
+      allergies = _named(it['allergies']),
+      conditions = _named(it['conditions']),
+      allergiesSaid = wordsOrNone(it['allergies_said']),
+      conditionsSaid = wordsOrNone(it['conditions_said']),
+      _noneKnown = it['allergies_none'] == true,
       unread = orNone(it, 'unread');
   final String? said, unread;
+
+  /// All of each, by name; null: the engine can't tell, and has how many there are among the [kinds].
+  final List<NamedOne>? allergies, conditions;
+
+  /// What the records say of them beside the names, or without any: that none is known, those that are over.
+  final String? allergiesSaid, conditionsSaid;
+
+  /// Whether [allergiesSaid] says that none are known, and nothing else.
+  final bool _noneKnown;
+
+  /// How many there are of each other kind, in words.
   final List<String> kinds;
+
+  bool get tellsOfAllergies => (allergies ?? const []).isNotEmpty || allergiesSaid != null;
+
+  /// Whether that's something to look out for.
+  bool get warnsOfAllergies => (allergies ?? const []).isNotEmpty || allergiesSaid != null && !_noneKnown;
+  bool get tellsOfConditions => (conditions ?? const []).isNotEmpty || conditionsSaid != null;
+  bool get tells => tellsOfAllergies || tellsOfConditions;
+  bool get isEmpty => kinds.isEmpty && !tells;
+
+  static List<NamedOne>? _named(Object? list) =>
+      list == null
+      ? null
+      : readAll(
+          list,
+          (one) => (
+            name: one['name'] as String,
+            under: [
+              ?wordsOrNone(one['reactions_said']),
+              ?wordsOrNone(one['severity_said']),
+              ?orNone<String>(one, 'day_said'),
+            ],
+          ),
+        );
 }
 
 /// The file an export made, under the app's folder for passing files; and what couldn't be read, so isn't in it.
@@ -188,7 +230,8 @@ class More {
   Future<ChangeRows> changes([String? after]) async =>
       readAnswer(await _engine.get('$_at/phone/changes', query: {'after': ?after}), ChangeRows.new);
 
-  Future<void> undo(ChangeRow row) => _engine.delete('$_at/${row._undo!}');
+  /// Ends with what it made of what's set for a medication ([notesIn]).
+  Future<List<String>> undo(ChangeRow row) async => readAnswer(await _engine.delete('$_at/${row._undo!}'), notesIn);
 
   Future<AlsoSaved> also() async => readAnswer(await _engine.get('$_at/phone/also'), AlsoSaved.new);
 

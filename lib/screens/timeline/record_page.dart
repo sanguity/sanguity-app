@@ -12,8 +12,10 @@ import '../../opening.dart' show Profile;
 import '../../records.dart';
 import '../../shown.dart';
 import '../frame.dart';
+import '../labs/value.dart';
 import '../page.dart';
 import '../records_around.dart';
+import '../whole.dart';
 import 'card.dart';
 import 'correct.dart';
 import 'record_line.dart';
@@ -53,6 +55,9 @@ class _OneRecordPageState extends State<OneRecordPage> {
   /// Why the last correction wasn't saved.
   String? _wrong;
 
+  /// What the last one made of what's set for a medication.
+  List<String> _notes = const [];
+
   /// What was said not to be the same here: the record doesn't list those, so this page alone can take them back.
   final _apart = <({int link, Match match})>[];
 
@@ -87,19 +92,25 @@ class _OneRecordPageState extends State<OneRecordPage> {
   bool get _isHere => mounted && (ModalRoute.of(context)?.isActive ?? false);
 
   /// Sends one, and shows what came of it here, or over the tab if this page is closed by then.
-  Future<Sent?> _send(Future<Sent?> Function() what, {bool Function()? saysItself}) async {
-    if (_wrong != null) setState(() => _wrong = null);
+  Future<Sent?> _send(Future<Sent?> Function() what, {bool Function()? saysItself, bool undoes = false}) async {
+    if (_wrong != null || _notes.isNotEmpty) {
+      setState(() {
+        _wrong = null;
+        _notes = const [];
+      });
+    }
     final sent = await what();
     if (sent == null) return null;
     if (_isHere) {
       setState(() {
         _corrected |= sent.done;
+        _notes = sent.notes;
         if (!sent.done && !(saysItself?.call() ?? false)) _wrong = sent.said;
       });
       // The top has what was done, with its Undo, and what went wrong
       if (_scroll.hasClients) _scroll.jumpTo(0);
-    } else if (!sent.done) {
-      _corrections.tell(sent);
+    } else if (!_closes) {
+      _corrections.tell(sent, undoes: undoes); // (what's hidden has its own note)
     }
     return sent;
   }
@@ -147,7 +158,8 @@ class _OneRecordPageState extends State<OneRecordPage> {
       ..pop();
   }
 
-  void _undo(RecordWords it, Edit edit) => unawaited(_send(() => _corrections.undoEdit(it, edit, _shows)));
+  void _undo(RecordWords it, Edit edit) =>
+      unawaited(_send(() => _corrections.undoEdit(it, edit, _shows), undoes: true));
 
   Future<void> _say(RecordWords it, Match match, bool same) async {
     final sent = await _send(() => _corrections.say(it, match, same: same, shows: _shows));
@@ -155,7 +167,7 @@ class _OneRecordPageState extends State<OneRecordPage> {
   }
 
   Future<void> _undoSame(RecordWords it, int link, [({int link, Match match})? apart]) async {
-    final sent = await _send(() => _corrections.undoSame(it, link, _shows, ref: apart?.match.ref));
+    final sent = await _send(() => _corrections.undoSame(it, link, _shows, ref: apart?.match.ref), undoes: true);
     if (apart != null && (sent?.done ?? false) && _isHere) setState(() => _apart.remove(apart));
   }
 
@@ -185,7 +197,7 @@ class _OneRecordPageState extends State<OneRecordPage> {
                 children: [Heading(_title), if (it != null) _Head(it)],
               ),
             ),
-            if (_wrong case final wrong?) SliverToBoxAdapter(child: _Wrong(wrong)),
+            for (final said in [?_wrong, ..._notes]) SliverToBoxAdapter(child: _News(said)),
             if (it != null)
               ..._parts(it)
             else
@@ -248,7 +260,7 @@ class _OneRecordPageState extends State<OneRecordPage> {
           for (final doc in it.docs)
             ListTile(
               leading: LucideIcon(Lucide.fileText, color: Look.of(context).document),
-              title: Text(doc.title),
+              title: Whole(doc.title),
               trailing: const LucideIcon(Lucide.arrowRight),
               onTap: () => RecordsAround.of(context).openDocument(context, id: doc.id, title: doc.title),
             ),
@@ -281,14 +293,16 @@ class _Head extends StatelessWidget {
         Text(it.kindSaid, style: small),
         Text(start),
         if (it.end case final end?) Text('Until ${end.said(context)}'),
-        if (it.under.isNotEmpty && it.under != it.kindSaid) Text(it.under, style: small),
+        if (it.flagged case (:final flag, :final said)?) FlagWord(flag, said),
+        if (it.under.isNotEmpty && it.under != it.kindSaid) Whole(it.under, style: small),
       ],
     );
   }
 }
 
-class _Wrong extends StatelessWidget {
-  const _Wrong(this.said);
+/// What went wrong, or what became of a schedule.
+class _News extends StatelessWidget {
+  const _News(this.said);
   final String said;
 
   @override
@@ -314,8 +328,8 @@ class _Done extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        isNews ? Said(said) : Text(said),
-        if (more case final more?) Text(more, style: Theme.of(context).textTheme.bodySmall),
+        isNews ? Said(said) : Whole(said),
+        if (more case final more?) Whole(more, style: Theme.of(context).textTheme.bodySmall),
         Align(
           alignment: AlignmentDirectional.centerEnd,
           child: TextButton(onPressed: undo, child: Text(button)),
@@ -339,7 +353,7 @@ class _Possible extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
       children: [
-        Text(match.said),
+        Whole(match.said),
         if (match.day case final day?) Text(day.said(context), style: Theme.of(context).textTheme.bodySmall),
         Wrap(
           spacing: 8,

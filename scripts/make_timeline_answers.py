@@ -4,7 +4,7 @@ tests go by, and integration_test/timeline_backup.dart, a backup the engine made
 back. Nothing in either is written by hand: the made-up records are the engine's tests' own or go in the same way, and
 what's kept is what the engine answered. Fictional data only.
 
-  python3 -I scripts/make_timeline_answers.py <a checkout of sanguity/sanguity at the commit in engine.txt>
+  python3 -I scripts/make_timeline_answers.py <a checkout of sanguity/sanguity at the commit in engine.txt>   (or an export of it with commit.txt)
 
 with a Python that has the packages in python/requirements.txt and that checkout's requirements for tests. The backup is
 another one each time, as its keys are new, so it's only made with --backup.
@@ -15,7 +15,11 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENGINE = os.path.abspath(sys.argv[1])
 with open(os.path.join(HERE, "engine.txt"), encoding="ascii") as f:
     wanted = f.read().strip()
-found = subprocess.run(["git", "-C", ENGINE, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+if os.path.exists(os.path.join(ENGINE, "commit.txt")):   # an export: git archive <commit> | tar -x, and its commit written there
+    with open(os.path.join(ENGINE, "commit.txt"), encoding="ascii") as f:
+        found = f.read().strip()
+else:
+    found = subprocess.run(["git", "-C", ENGINE, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
 if found != wanted:
     sys.exit(f"The checkout is at {found}, and engine.txt says {wanted}")
 sys.path.insert(0, os.path.join(ENGINE, "tests"))
@@ -103,6 +107,27 @@ def clinic():
     b.edit("rename.gone", 999999, "rename", title="X")
 
 
+def meds():
+    """A medication with a schedule, whose record is renamed, hidden and shown again: what becomes of what was set for it is told."""
+    pid = made.profile("Meds", made.of(*(made.ev(i, "med", f"2026-0{i}-01", name, "Medication", {"type": "medication", "name": name, "status": "Active", "instructions": "One a day"})
+                                         for i, name in ((1, "Fictionamide 5 mg"), (2, "Fictinol 5 mg")))))
+    b = Book("meds", pid)
+    key = next(m["key"] for m in b.ask(None, "GET", "phone/medications")["now"] if m["name"] == "Fictionamide 5 mg")
+    b.ask(None, "POST", f"phone/medications/{key}/schedule", {"times": [{"at": "08:00", "amount": 1, "unit": "tablet"}],
+          "days": ["mo", "tu", "we", "th", "fr", "sa", "su"], "from": "2026-11-20", "on": True})
+    b.list()
+    one = b.id("Fictionamide 5 mg")
+    b.record("record", one)
+    hidden = b.edit("hide", one, "hide")
+    b.list("list.hidden")
+    b.undo("undo.hide", hidden)
+    renamed = b.edit("rename", one, "rename", title="Fictinol 5 mg")
+    b.record("renamed", one)
+    b.list("list.renamed")
+    b.undo("undo.rename", renamed)
+    b.record("undone", one)
+
+
 def batch():
     """Three renamed at once on a server, as a file from there brings them: undone together."""
     pid = made.profile("Batch", made.of(*(made.ev(i, "visit", f"2026-03-0{i}", "Office visit") for i in range(1, 4))))
@@ -175,6 +200,30 @@ def pictured():
     b.list("found", "?q=avery")
 
 
+def found():
+    """What a search finds besides records: tests, and what isn't on the Timeline; and one import's part of the Timeline."""
+    pid = made.profile("Found")
+    b = Book("found", pid)
+    first = made.bring(pid, {**made.of(made.ev(1, "visit", "2026-02-12", "Office visit", "Dr. Avery Lin"), made.ev(2, "letter", "2026-02-14", "Letter about your sugar")),
+                             "labs": [made.lab("Glucose", "mg/dL", [["2026-02-12T08:30:00", 99, 70, 99, "", "99"]]), made.lab("Glucose", "mg/dL", [["2026-02-12T08:30:00", 104, 70, 99, "H", "104"]], "URINE")]})
+    new = made.bring(pid, made.of(made.ev(3, "visit", "2026-12-01T09:30:00", "Phone visit", "Dr. Avery Lin"), made.ev(4, "imaging", "2026-12-02", "Chest X-ray")))
+    said = made.bring(pid, {"problems": [{"type": "Allergy", "name": "Penicillin G", "substance": "Penicillin G", "status": "Active"}, {"type": "Problem", "name": "Asthma", "status": "Active"}]})
+    b.list()
+    b.list("sugar", "?q=sugar")
+    b.list("glucose", "?q=glucose")
+    b.list("glucose.visits", "?q=glucose&kind=visit")
+    b.list("allergy", "?q=penicillin")
+    b.list("condition", "?q=asthma")
+    b.list("few", "?q=pe")
+    b.list("nothing", "?q=walrus")
+    b.list("added", f"?added={new}")
+    b.list("added.visits", f"?added={new}&kind=visit")
+    b.list("added.words", f"?added={new}&q=walrus")
+    b.list("added.none", f"?added={said}")
+    b.ask(None, "POST", f"imports/{first}/undo", {})
+    b.list("added.gone", f"?added={first}")
+
+
 def few():
     Book("none", made.profile("New")).list()
     Book("later", made.profile("Claims", made.of(made.ev(1, "claim", "2026-03-02", "Office visit", "Example Health Plan", {"type": "claim"})))).list()
@@ -185,7 +234,7 @@ def main():
     made.setUpModule()
     try:
         made.seen_as()
-        for book in (clinic, batch, many, long, pictured, few):
+        for book in (clinic, meds, batch, many, long, pictured, found, few):
             book()
         with open(os.path.join(HERE, "testdata", "timeline.json"), "w", encoding="utf-8") as f:
             f.write("{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in kept.items()) + "\n}\n")

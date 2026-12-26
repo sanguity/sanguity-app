@@ -3,17 +3,18 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../engine/engine.dart' show brokeSaid;
 import '../../icon.dart';
 import '../../look.dart';
 import '../../lucide.dart';
 import '../../meds.dart';
 import '../../reminders.dart';
 import '../../told.dart';
-import '../../typed_number.dart';
+import '../../typed_number.dart' show numberKeyboard;
 import '../../when.dart';
+import '../came_field.dart';
 import '../choose.dart';
 import '../page.dart';
+import '../whole.dart';
 import 'form.dart';
 
 /// A line of a medication's schedule, a new one or one that's there. What may be in it is the engine's to say: it refuses
@@ -50,12 +51,11 @@ class ScheduleForm extends StatefulWidget {
 
 /// The amount and the unit at one time, or as needed.
 class _Amount {
-  _Amount(String amount, String unit)
-    : amount = TextEditingController(text: amount),
-      unit = TextEditingController(text: unit);
-  final TextEditingController amount, unit;
+  _Amount(String amount, String unit) : amount = TextEditingController(text: amount), unit = CameField(unit);
+  final TextEditingController amount;
+  final CameField unit;
 
-  Json get now => {'amount': amount.text, 'unit': unit.text};
+  Json get now => {'amount': amount.text, 'unit': unit.sends};
 
   void dispose() {
     amount.dispose();
@@ -77,7 +77,9 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
   late final _usual = _Amount(_start.usual.amount, _start.usual.unit);
   late final _days = {..._start.days};
   late String? _from = _start.from, _until = _start.until;
-  late bool _asNeeded = _start.asNeeded, _reminds = _start.reminds;
+  late bool _asNeeded = _start.asNeeded;
+
+  late bool _reminds = _start.reminds;
   late String? _was = widget.line?.was;
   late final String _atFirst;
 
@@ -86,7 +88,6 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
   final _wrong = <String, String>{}; // by field; '' is for the whole of it
   ScheduleLine? _asSaved; // changed meanwhile: as it is now
 
-  bool _lost = false;
   String? _sent;
   String _once = '';
 
@@ -122,43 +123,43 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
 
   Future<void> _save() async {
     setState(_wrong.clear);
-    // The engine reads a comma for the decimals, but only says that this is no number
-    final amounts = _asNeeded ? [_usual] : _times;
-    if (amounts.map((it) => twoWaysSaid(it.amount.text)).nonNulls.firstOrNull case final said?) {
-      setState(() => _wrong['amount'] = said);
-      return showAt(_at['amount']!);
-    }
     final meds = widget.meds,
         med = widget.med.key,
         line = widget.line,
         told = widget.told,
         reminders = widget.reminders;
-    if (_lost && await _mayBeThere()) return;
+    if (line == null && mayBe.isUnknown && await _mayBeThere()) return;
     if (isGivenUp) return;
     final body = _now, as = jsonEncode(body);
     if (as != _sent) {
       _sent = as;
       _once = Meds.newOnce();
     }
+    mayBe.sends();
     try {
       final done = line == null
           ? await meds.add(med, body, once: _once)
           : await meds.change(med, line.id, {...body, 'was': _was});
       // Also where the person has left the page meanwhile
       reminders.changed();
-      told.add(done.said, widget.med, day: done.day);
+      told.add(
+        done.said,
+        widget.med,
+        day: done.day,
+        did: Did.schedule,
+        till: done.said == scheduleSavedSaid ? Till.next : Till.closed,
+        line: line?.id ?? _newOf(done.lines),
+      );
       if (body case {'on': true, 'asneeded': false}) widget.willRemind?.call();
       leave();
     } catch (error) {
       final failure = Failure(error);
-      if (!failure.refused) {
+      mayBe.ended(as, failure);
+      if (!failure.notDone) {
         reminders.changed(); // it may have been saved
-        if (line == null) {
-          _lost = true;
-          if (await _mayBeThere()) return;
-        }
+        if (line == null && await _mayBeThere()) return;
       }
-      if (!isHere(this)) return told.failed(failure.said, widget.med);
+      if (!isHere(this)) return told.failed(mayBe.and(failure.said).join('\n'), widget.med);
       final now = failure.schedule?.lines.where((it) => it.id == line?.id).firstOrNull;
       final field = _fields.contains(failure.field) ? failure.field! : '';
       setState(() {
@@ -172,6 +173,12 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
     }
   }
 
+  /// The one line of [now] that wasn't there before; null: there are more of them.
+  int? _newOf(Set<int> now) {
+    final more = now.difference({for (final line in widget.schedule.lines) line.id});
+    return more.length == 1 ? more.single : null;
+  }
+
   /// After an answer to a new line that got lost: false once it's known that it isn't there, so that it may be sent again.
   /// Where the schedule has a line now that it hadn't, the medication's page shows it, and the person is told to look.
   Future<bool> _mayBeThere() async {
@@ -180,16 +187,16 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
       now = await widget.meds.schedule(widget.med.key);
     } catch (_) {
       if (!isHere(this)) {
-        widget.told.failed(brokeSaid, widget.med);
+        widget.told.failed(mayBe.said!, widget.med);
         return true;
       }
-      setState(() => _wrong[''] = brokeSaid); // still not known: the next Save reads it again
+      setState(() {}); // still not known: the next Save reads it again
       showAt(_at['']!);
       return true;
     }
     final before = {for (final line in widget.schedule.lines) line.id};
     if (now.lines.every((line) => before.contains(line.id))) {
-      _lost = false;
+      mayBe.known(); // it isn't
       return false;
     }
     widget.reminders.changed();
@@ -201,8 +208,8 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
       TimeOfDay(hour: int.parse(at.substring(0, 2)), minute: int.parse(at.substring(3)));
 
   Future<void> _addTime() async {
-    final at = await chooseTime(context, TimeOfDay.now());
-    if (at != null && mounted) changed(() => _times.add(_Time(isoTime(at), '', _times.last.unit.text)));
+    final at = await chooseTime(context, nextHour(DateTime.now()));
+    if (at != null && mounted) changed(() => _times.add(_Time(isoTime(at), '', _times.last.unit.sends)));
   }
 
   Future<void> _changeTime(_Time time) async {
@@ -211,7 +218,10 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
   }
 
   void _removeTime(_Time time) {
-    changed(() => _times.remove(time));
+    changed(() {
+      _times.remove(time);
+      _wrong.remove('amount'); // "time 2" in it would be another one by now
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) => time.dispose()); // its fields are gone by then
   }
 
@@ -241,14 +251,21 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
       null => null,
       final said => Wrong(said, key: _at[field]),
     };
+    // An amount that's refused is said at its time, where the words name one as this page does
+    final refused = _wrong['amount'];
+    bool isOf(int index) => refused != null && RegExp('\\btime ${index + 1}\\b').hasMatch(refused);
+    final hasPlace = [for (final (index, _) in _times.indexed) index].any(isOf);
     return AbsorbPointer(
       absorbing: saving,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: Look.gap,
         children: [
-          Text(widget.med.name),
-          _switch('As needed', _asNeeded, (on) => _asNeeded = on),
+          Whole(widget.med.name),
+          _switch('As needed', _asNeeded, (on) {
+            _asNeeded = on;
+            _wrong.remove('amount'); // the other kind's
+          }),
           if (_asNeeded) ...[
             const Heading('Usual amount (optional)', small: true),
             _AmountFields(_usual, widget.schedule.units, of: 'usual', changed: () => changed(() {})),
@@ -267,6 +284,7 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
                     choose: () => _changeTime(time),
                   ),
                   _AmountFields(time, widget.schedule.units, of: 'at time ${index + 1}', changed: () => changed(() {})),
+                  if (isOf(index)) ?wrong('amount'),
                   if (_times.length > 1)
                     Align(
                       alignment: AlignmentDirectional.centerEnd,
@@ -278,8 +296,9 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
                 ],
               ),
             ?wrong('times'),
-            ?wrong('amount'),
+            if (!hasPlace) ?wrong('amount'),
             OutlinedButton(onPressed: _addTime, child: const Text('Add another time')),
+            _switch('Remind me', _reminds, (on) => _reminds = on),
           ],
           const Heading('Days', small: true),
           Wrap(
@@ -294,7 +313,7 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
             ],
           ),
           ?wrong('days'),
-          Chosen(label: 'From', value: said(_from, 'Choose a date'), choose: _chooseFrom),
+          Chosen(label: 'From', value: said(_from, 'No start date'), choose: _chooseFrom),
           ?wrong('from'),
           Chosen(
             label: 'Until (optional)',
@@ -304,14 +323,13 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
             clears: 'No end date',
           ),
           ?wrong('until'),
-          if (!_asNeeded) _switch('Remind me', _reminds, (on) => _reminds = on),
-          ?wrong(''),
+          if (mayBe.and(_wrong['']) case final all when all.isNotEmpty) Wrongs(all, key: _at['']),
           if (_asSaved case final line?)
             Group(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(line.said),
+                  Whole(line.said),
                   Text(line.stateSaid, style: Theme.of(context).textTheme.bodySmall),
                 ],
               ),
@@ -345,6 +363,10 @@ class _AmountFields extends StatelessWidget {
       TextField(
         controller: amount.amount,
         onChanged: (_) => changed(),
+        autocorrect: false,
+        enableSuggestions: false,
+        enableIMEPersonalizedLearning: false,
+        autofillHints: null,
         keyboardType: numberKeyboard,
         decoration: InputDecoration(label: Text('Amount', semanticsLabel: 'Amount, $of')),
       ),
@@ -352,13 +374,16 @@ class _AmountFields extends StatelessWidget {
         controller: amount.unit,
         onChanged: (_) => changed(),
         autocorrect: false,
+        enableSuggestions: false,
+        enableIMEPersonalizedLearning: false,
+        autofillHints: null,
         decoration: InputDecoration(
           label: Text('Unit', semanticsLabel: 'Unit, $of'),
           suffixIcon: PopupMenuButton<String>(
             tooltip: 'Choose a unit, $of',
             icon: const LucideIcon(Lucide.chevronDown),
             onSelected: (unit) {
-              amount.unit.text = unit;
+              amount.unit.put(unit);
               changed();
             },
             itemBuilder: (_) => [for (final unit in units) PopupMenuItem(value: unit, child: Text(unit))],

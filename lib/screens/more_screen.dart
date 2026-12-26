@@ -18,7 +18,7 @@ class MoreScreen extends StatelessWidget {
     required this.lock,
     required this.profile,
     required this.added,
-    required this.also,
+    required this.around,
     required this.backup,
     required this.about,
   });
@@ -31,8 +31,8 @@ class MoreScreen extends StatelessWidget {
   /// The part about what was added before.
   final Widget added;
 
-  /// What's kept of them that has no page, below the list.
-  final Widget also;
+  /// The list, with what there's to say of their records over and below it.
+  final Widget Function(Widget list) around;
 
   /// The part about backups.
   final Widget backup;
@@ -52,7 +52,7 @@ class MoreScreen extends StatelessWidget {
         children: [
           Heading(name),
           ...switch (page) {
-            null => [_list(context), also],
+            null => [around(_list(context))],
             MorePage.added => [added],
             MorePage.backups => [backup],
             MorePage.lock => [if (!lock.phoneHasLock) const Note(noLockSaid), _LockAfter(lock)],
@@ -71,7 +71,7 @@ class MoreScreen extends StatelessWidget {
     final rows = [
       _row(Lucide.files, 'Documents', () => theirs(context).openDocuments(context)),
       own(MorePage.added),
-      _row(Lucide.user, profile.name, () => theirs(context).openProfile(context)),
+      _row(Lucide.user, "${profile.name}'s profile", () => theirs(context).openProfile(context)),
       _row(Lucide.history, MoreRow.changes, () => theirs(context).openChanges(context)),
       _row(Lucide.upload, MoreRow.export, () => theirs(context).openExport(context)),
       own(MorePage.backups),

@@ -105,7 +105,9 @@ class _RecordNotesState extends State<RecordNotes> {
     return LayoutBuilder(
       builder: (context, space) {
         final all = space.maxHeight, line = Look.lineOf(context);
-        final below = math.min(math.max(all * .35, _row + line), all - _childKeeps) - _row;
+        // More of it for large letters, so that a schedule that stopped is said whole
+        final share = MediaQuery.textScalerOf(context).scale(1) > 1.3 ? .5 : .35;
+        final below = math.min(math.max(all * share, _row + line), all - _childKeeps) - _row;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

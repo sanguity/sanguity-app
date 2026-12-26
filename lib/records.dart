@@ -4,6 +4,7 @@ library;
 
 import 'engine/answer.dart';
 import 'engine/engine.dart';
+import 'labs.dart' show Flagged, flaggedOf;
 import 'when.dart';
 
 /// The kinds the Timeline has, by the engine's names for them (SHOWN there).
@@ -17,10 +18,14 @@ class RecordRow {
       kind = _kind(it),
       title = it['title'] as String,
       under = it['under'] as String,
+      flagged = flaggedOf(it),
       day = When(it['day'] as String);
   final int id;
   final Kind kind;
   final String title, under;
+
+  /// That results of it are outside their range, and how many; null for none, and from an engine that says it in [under].
+  final Flagged? flagged;
   final When day;
 }
 
@@ -34,14 +39,33 @@ class Month {
   final List<RecordRow> rows;
 }
 
+/// A test that a search found: what opens its page, and its latest value.
+typedef FoundTest = ({String key, String name, String? under});
+
+/// The import a list is of.
+typedef AddedAs = ({String title, When? day, String? said});
+
 /// The list as far as it was asked for.
 class Listed {
   Listed(Json it)
     : months = readAll(it['groups'], Month.new),
       next = it['next'] as String?,
       kinds = readAll((it['counts'] as Map)['kinds'], (one) => (kind: _kind(one), label: one['label'] as String)),
-      hasLater = (it['counts'] as Map)['later'] as int != 0;
-  Listed._(this.months, this.next, this.kinds, this.hasLater);
+      hasLater = (it['counts'] as Map)['later'] as int != 0,
+      tests = it['tests'] == null
+          ? const []
+          : readAll(
+              it['tests'],
+              (one) => (key: one['key'] as String, name: one['name'] as String, under: wordsOrNone(one['under'])),
+            ),
+      none = wordsOrNone(it['none']),
+      added = it['added'] == null
+          ? null
+          : readAnswer(
+              it['added'],
+              (one) => (title: one['title'] as String, day: When.of(one['day']), said: wordsOrNone(one['said'])),
+            );
+  Listed._(this.months, this.next, this.kinds, this.hasLater, {required this.tests, this.none, this.added});
   final List<Month> months;
 
   /// Where the engine goes on; null: that was all.
@@ -52,6 +76,14 @@ class Listed {
 
   /// Whether there are records this version has no screen for.
   final bool hasLater;
+
+  /// Of a search: the tests with these words, which stand over the records; and where nothing is found, that and where it
+  /// looked. Only the first page has them.
+  final List<FoundTest> tests;
+  final String? none;
+
+  /// Whose records and documents these are, where they're one import's.
+  final AddedAs? added;
 
   String labelOf(Kind kind) => kinds.where((it) => it.kind == kind).firstOrNull?.label ?? '';
 
@@ -69,6 +101,9 @@ class Listed {
       more.next,
       more.kinds,
       more.hasLater,
+      tests: tests,
+      none: none,
+      added: more.added,
     );
   }
 }
@@ -95,19 +130,13 @@ class Line {
   final Result? result;
 }
 
-enum Flag { low, high, flagged }
-
 class Result {
   Result(Json it)
-    : flag = it['flag'] == null ? null : Flag.values.byName(it['flag'] as String),
-      flagSaid = it['flag_said'] as String?,
+    : flagged = flaggedOf(it),
       rangeSaid = it['range_said'] as String?,
-      place = (it['place'] as num?)?.toDouble() {
-    // A flag is never shown by its colour alone
-    if ((flag == null) != (flagSaid == null)) throw const FormatException('A flag without its word');
-  }
-  final Flag? flag;
-  final String? flagSaid, rangeSaid;
+      place = (it['place'] as num?)?.toDouble();
+  final Flagged? flagged;
+  final String? rangeSaid;
 
   /// Where it lies on a strip whose middle half is the range, from 0 to 1; null without one.
   final double? place;
@@ -124,6 +153,7 @@ class RecordWords {
       kindSaid = it['kind_said'] as String,
       title = it['title'] as String,
       under = it['under'] as String,
+      flagged = flaggedOf(it),
       when = When.of(it['at']) ?? When(it['day'] as String),
       end = When.of(it['end']),
       lines = readAll(it['lines'], Line.new),
@@ -148,6 +178,9 @@ class RecordWords {
   final Kind kind;
   final String kindSaid, title, under;
 
+  /// As its row in the list has it.
+  final Flagged? flagged;
+
   /// Its day, and its time if it has one.
   final When when;
 
@@ -169,17 +202,22 @@ class RecordWords {
   final List<Match> possible;
 }
 
+/// What came of a correction, or of taking one back: what takes it back, null where nothing does, and what became of the
+/// schedules and doses set for a medication ([notesIn]).
+typedef Corrected = ({int? undo, List<String> notes});
+
 /// Asks the engine. Each throws what [Engine.get] does; [Failure] reads it.
 class Records {
   Records(this._engine, int profile) : _at = '/api/profiles/$profile';
   final Engine _engine;
   final String _at;
 
-  /// A page of the list: of one kind or of all, with [words] in it or in its documents, [after] the page before.
-  Future<Listed> list({Kind? kind, String words = '', String? after}) async => readAnswer(
+  /// A page of the list: of one kind or of all, with [words] in it or in its documents, [after] the page before, and only what
+  /// the import [added] brought.
+  Future<Listed> list({Kind? kind, String words = '', String? after, int? added}) async => readAnswer(
     await _engine.get(
       '$_at/phone/timeline',
-      query: {'kind': ?kind?.name, if (words.isNotEmpty) 'q': words, 'after': ?after},
+      query: {'kind': ?kind?.name, if (words.isNotEmpty) 'q': words, 'after': ?after, 'added': ?added?.toString()},
     ),
     Listed.new,
   );
@@ -187,17 +225,18 @@ class Records {
   Future<RecordWords> one(int id) async => readAnswer(await _engine.get('$_at/phone/records/$id'), RecordWords.new);
 
   /// Each ends with the id that undoes it.
-  Future<int> rename(int id, String title) => _edit({'event': id, 'action': 'rename', 'title': title});
+  Future<Corrected> rename(int id, String title) => _edit({'event': id, 'action': 'rename', 'title': title});
 
   /// [t] is a day, which leaves the time as it is, or a day with a time.
-  Future<int> move(int id, String t) => _edit({'event': id, 'action': 'date', 't': t});
-  Future<int> hide(int id) => _edit({'event': id, 'action': 'hide'});
-  Future<int> say(String ref, {required bool same}) async =>
-      _id(await _engine.post('$_at/same', {'ref': ref, 'same': same}));
+  Future<Corrected> move(int id, String t) => _edit({'event': id, 'action': 'date', 't': t});
+  Future<Corrected> hide(int id) => _edit({'event': id, 'action': 'hide'});
+  Future<Corrected> say(String ref, {required bool same}) async =>
+      _did(await _engine.post('$_at/same', {'ref': ref, 'same': same}));
 
-  Future<void> undoEdit(int edit) => _engine.delete('$_at/edits/$edit');
-  Future<void> undoSame(int link) => _engine.delete('$_at/same/$link');
+  Future<Corrected> undoEdit(int edit) async => _undone(await _engine.delete('$_at/edits/$edit'));
+  Future<Corrected> undoSame(int link) async => _undone(await _engine.delete('$_at/same/$link'));
 
-  Future<int> _edit(Json edit) async => _id(await _engine.post('$_at/edits', edit));
-  static int _id(Object? answer) => readAnswer(answer, (it) => it['id'] as int);
+  Future<Corrected> _edit(Json edit) async => _did(await _engine.post('$_at/edits', edit));
+  static Corrected _did(Object? answer) => readAnswer(answer, (it) => (undo: it['id'] as int, notes: notesIn(it)));
+  static Corrected _undone(Object? answer) => readAnswer(answer, (it) => (undo: null, notes: notesIn(it)));
 }

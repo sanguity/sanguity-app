@@ -3,17 +3,22 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart' hide LockState;
 
 import '../../changes.dart';
+import '../../corrections.dart';
 import '../../icon.dart';
 import '../../lock/lock.dart';
 import '../../look.dart';
 import '../../lucide.dart';
+import '../../may_save.dart';
 import '../../more.dart';
 import '../../opening.dart' show Profile;
 import '../../when.dart';
 import '../adding/add_sheet.dart' show SheetBody;
+import '../came_field.dart';
 import '../choose.dart';
 import '../frame.dart';
+import '../meds/form.dart' show isHere;
 import '../page.dart';
+import '../whole.dart';
 import 'range_page.dart';
 import 'remove_page.dart';
 
@@ -45,12 +50,16 @@ class ProfileFormPage extends StatefulWidget {
     super.key,
     required this.profile,
     required this.more,
+    required this.corrections,
     required this.lock,
     required this.changes,
     required this.ways,
   });
   final Profile profile;
   final More more;
+
+  /// Says why a field wasn't set once its page is left.
+  final Corrections corrections;
   final Lock lock;
   final Changes changes;
   final ProfileWays ways;
@@ -62,6 +71,9 @@ class ProfileFormPage extends StatefulWidget {
 class _ProfileFormPageState extends State<ProfileFormPage> {
   late final ShownProfile _form;
   final _wrong = <String, String>{}; // by the field: why it wasn't taken
+  final _mayBe = <String, MaySave>{}; // what was sent of each and may be saved
+  int _settled = 0; // how often it turned out that what's typed was saved
+  ProfilePage? _seen;
   final _sending = <String>{};
   bool _asksToRemove = false;
   Failure? _noQuestion;
@@ -75,6 +87,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
       changes.told(); // its listeners ask for all that shows records or units
     });
     changes.addListener(_again);
+    _form.addListener(_settle);
     _again();
   }
 
@@ -87,15 +100,43 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
 
   void _again() => unawaited(_form.again());
 
+  /// What the engine has now can be what may be saved: then it's known.
+  void _settle() {
+    final now = _form.now;
+    if (now == null || identical(now, _seen)) return;
+    _seen = now;
+    now.fields.forEach(_settleOne);
+  }
+
+  void _settleOne(ProfileField field) {
+    final value = switch (field) {
+      WordsField(:final value) || ChoiceField(:final value) => value,
+      DayField(:final day) => day == null ? '' : isoDay(day),
+      RangesField() => null, // these have a page of their own
+    };
+    final mayBe = _mayBe[field.key];
+    if (value == null || mayBe == null || !mayBe.isUnknown || mayBe.isAnother(value)) return;
+    mayBe.known();
+    _wrong.remove(field.key);
+    _settled++;
+  }
+
   /// Whether it's set.
   Future<bool> _set(ProfileField field, Object? value) async {
     if (!_sending.add(field.key)) return false;
     setState(() => _wrong.remove(field.key));
+    final mayBe = (_mayBe[field.key] ??= MaySave())..sends();
+    final corrections = widget.corrections;
     final failure = await _form.set(field.key, value);
     _sending.remove(field.key);
-    if (!mounted) return failure == null;
+    mayBe.ended(value is String ? value.trim() : '$value', failure);
+    if (!isHere(this)) {
+      if (failure != null) corrections.notDone(failure, mayBe: mayBe);
+      return failure == null;
+    }
     setState(() {
-      if (failure != null) _wrong[field.key] = failure.said;
+      if (failure != null && failure.notDone) _wrong[field.key] = failure.said; // else mayBe says it
+      _form.now?.fields.forEach(_settleOne); // it can have been read again by now
     });
     return failure == null;
   }
@@ -144,8 +185,13 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
     RecordPage.push(
       context,
       profile: widget.profile,
-      page: (profile) =>
-          RangePage(profile: profile, field: field, at: at, set: (ranges) => _form.set(field.key, ranges)),
+      page: (profile) => RangePage(
+        profile: profile,
+        field: field,
+        at: at,
+        set: (ranges) => _form.set(field.key, ranges),
+        notSet: (failure, mayBe) => widget.corrections.notDone(failure, mayBe: mayBe),
+      ),
     ),
   );
 
@@ -250,13 +296,17 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
   }
 
   Widget _field(ProfileField field, String? under) {
-    final wrong = _wrong[field.key], isSending = _sending.contains(field.key);
+    final mayBe = _mayBe[field.key], isSending = _sending.contains(field.key);
+    final all = mayBe?.and(_wrong[field.key]) ?? {?_wrong[field.key]};
+    final wrong = all.isEmpty ? null : all.join('\n');
     return switch (field) {
       WordsField() => _Words(
         field,
         under: under,
         wrong: wrong,
         isSending: isSending,
+        mayBeSaved: mayBe?.holds ?? false,
+        settled: _settled,
         set: (words) => _set(field, words),
       ),
       DayField() => _around(under, wrong, [
@@ -289,7 +339,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
                       button: true,
                       hint: 'Change or remove it',
                       child: ListTile(
-                        title: Text(said),
+                        title: Whole(said),
                         trailing: const LucideIcon(Lucide.arrowRight),
                         onTap: () => _openRange(field, index),
                       ),
@@ -316,16 +366,27 @@ class _Under extends StatelessWidget {
   final String said;
 
   @override
-  Widget build(BuildContext context) => Text(said, style: Theme.of(context).textTheme.bodySmall);
+  Widget build(BuildContext context) => Whole(said, style: Theme.of(context).textTheme.bodySmall);
 }
 
 /// A field that's typed. It's saved once that's confirmed, by the keyboard or its button; until then, and where the engine
 /// says no, what was typed stays.
 class _Words extends StatefulWidget {
-  const _Words(this.field, {required this.under, required this.wrong, required this.isSending, required this.set});
+  const _Words(
+    this.field, {
+    required this.under,
+    required this.wrong,
+    required this.isSending,
+    required this.mayBeSaved,
+    required this.settled,
+    required this.set,
+  });
   final WordsField field;
   final String? under, wrong;
-  final bool isSending;
+  final bool isSending, mayBeSaved;
+
+  /// Another number once it turned out that what's typed was saved.
+  final int settled;
   final Future<bool> Function(String words) set;
 
   @override
@@ -333,14 +394,21 @@ class _Words extends StatefulWidget {
 }
 
 class _WordsState extends State<_Words> {
-  late final _words = TextEditingController(text: widget.field.value);
+  late final _words = CameField(widget.field.value);
   bool _differs = false;
 
   @override
   void didUpdateWidget(_Words old) {
     super.didUpdateWidget(old);
     // What's typed isn't taken away by an answer; what isn't being typed is as the engine has it
-    if (!_differs && !widget.isSending && _words.text != widget.field.value) _words.text = widget.field.value;
+    if (!_differs && !widget.isSending && _words.sends != widget.field.value) _words.put(widget.field.value);
+    if (_differs && old.settled != widget.settled && _words.sends.trim() == widget.field.value) {
+      _differs = false;
+      _words.put(widget.field.value);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) OpenPages.holdsUnsaved(context, widget.field.key, _differs, mayBeSaved: _mayBe);
+      });
+    }
   }
 
   @override
@@ -350,18 +418,20 @@ class _WordsState extends State<_Words> {
   }
 
   void _typed() {
-    final differs = _words.text != widget.field.value;
+    final differs = _words.sends != widget.field.value;
     if (differs != _differs) setState(() => _differs = differs);
-    OpenPages.holdsUnsaved(context, widget.field.key, differs);
+    OpenPages.holdsUnsaved(context, widget.field.key, differs, mayBeSaved: _mayBe);
   }
+
+  bool _mayBe() => mounted && widget.mayBeSaved;
 
   Future<void> _save() async {
     if (widget.isSending || !_differs) return;
     FocusScope.of(context).unfocus();
-    final done = await widget.set(_words.text);
+    final done = await widget.set(_words.sends);
     if (!done || !mounted) return;
     setState(() => _differs = false);
-    _words.text = widget.field.value;
+    _words.put(widget.field.value);
     OpenPages.holdsUnsaved(context, widget.field.key, false);
   }
 

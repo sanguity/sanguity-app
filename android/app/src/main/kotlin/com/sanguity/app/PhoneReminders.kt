@@ -189,8 +189,8 @@ object ReminderList {
     private fun tooLate(one: Reminder, now: Long) = now - one.at > LATEST
 }
 
-/** Whose reminder was tapped: null for a backup's. */
-class Tap(val profile: Long?)
+/** Whose reminder was tapped, null for a backup's, and its moment. */
+class Tap(val profile: Long?, val at: Long)
 
 /**
  * The reminders the phone brings by itself, with the app closed: the phone's side of lib/reminders.dart. They're in a small
@@ -307,7 +307,7 @@ class PhoneReminders(private val context: Context) {
         val kept = read()
         val one = kept.all.find { it.id == id && it.shown > 0 } ?: return null
         keep(kept.without(id))
-        return Tap(one.profile)
+        return Tap(one.profile, one.at)
     }
 
     /**
@@ -439,7 +439,7 @@ class ReminderCalls(private val activity: MainActivity, private val channel: Met
                 "ask" -> activity.askToRemind { aside(result) { reminders.allowed() } }
                 "settings" -> result.success(activity.openReminderSettings())
                 "takeTap" -> aside(result) {
-                    PhoneReminders.tap?.let { mapOf("profile" to it.profile) }.also { PhoneReminders.tap = null }
+                    PhoneReminders.tap?.let { mapOf("profile" to it.profile, "at" to it.at) }.also { PhoneReminders.tap = null }
                 }
                 "counts" -> aside(result) { reminders.counts() }
                 else -> result.notImplemented()

@@ -68,8 +68,9 @@ void main() {
       final reminders = Reminders(const RealReminderPhone())..opened(engine);
       final all = await ids((it) => it.length == mostReminders && it.contains(id), 'set');
       final row = (await today()).cast<Map>().singleWhere((it) => it['at'] == last);
-      final logged =
-          await engine.post('$path/doses', {'dose': row['id'], 'state': 'taken', 'seen': row['seen']}) as Map;
+      // (hours ahead of it for most of the day, which the engine asks about first)
+      final dose = {'dose': row['id'], 'state': 'taken', 'seen': row['seen'], 'early': true};
+      final logged = await engine.post('$path/doses', dose) as Map;
       reminders.changed();
       await ids((it) => it.length == mostReminders && !it.contains(id), 'logged');
       await engine.delete('$path/doses/${logged['logged_id']}');

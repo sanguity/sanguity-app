@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:path_provider/path_provider.dart';
 import 'package:serious_python/bridge.dart';
@@ -15,9 +16,11 @@ import 'intake.dart';
 import 'last_profile.dart';
 import 'lock/lock.dart';
 import 'lock/lock_screen.dart';
+import 'log.dart';
 import 'look.dart';
 import 'more.dart';
 import 'opening.dart';
+import 'person_colours.dart';
 import 'phone/page_camera.dart';
 import 'phone/phone.dart';
 import 'reminders.dart';
@@ -41,6 +44,7 @@ import 'screens/more_screen.dart';
 import 'screens/no_key_screen.dart';
 import 'screens/overview_screen.dart';
 import 'screens/page.dart';
+import 'screens/question.dart';
 import 'screens/records_around.dart';
 import 'screens/replace_page.dart';
 import 'screens/restore_screen.dart';
@@ -52,6 +56,7 @@ import 'told.dart';
 import 'typing.dart' show TypingNote;
 
 void main() async {
+  if (kReleaseMode) logAllThatBreaks(); // else Flutter's own words help who builds it
   WidgetsFlutterBinding.ensureInitialized();
   const phone = RealPhone();
   final folder = await _path(getApplicationSupportDirectory), cache = await _path(getTemporaryDirectory);
@@ -153,6 +158,7 @@ class _SanguityAppState extends State<SanguityApp> {
   );
   late final _adding = Adding(widget.phone, widget.lock, _opening, folder: widget.folder, most: widget.mostToAdd);
   late final _last = LastProfile(File('${widget.folder}/profile.json'));
+  late final _colours = PersonColours(File('${widget.folder}/colours.json'));
   late final Reminders _reminders;
   late final Changes _changes;
   late final Intake _intake;
@@ -245,20 +251,7 @@ class _SanguityAppState extends State<SanguityApp> {
         showDialog<void>(
           context: _pages.navigator!.context,
           routeSettings: OpenPages.told,
-          builder: (context) => AlertDialog(
-            scrollable: true,
-            content: Text(damaged),
-            actions: [
-              TextButton(
-                onPressed: () {
-                  Navigator.pop(context);
-                  _saveWhatCan(context);
-                },
-                child: const Text(saveWhatCanSaid),
-              ),
-              TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK')),
-            ],
-          ),
+          builder: (context) => Notice(about: Text(damaged), does: saveWhatCanSaid, then: () => _saveWhatCan(context)),
         ),
       );
     }
@@ -290,7 +283,10 @@ class _SanguityAppState extends State<SanguityApp> {
     if (!_has(tap) || !await _pages.closeAll() || !mounted || !_has(tap)) return;
     if (tap.profile case final id?) {
       _last.choose(id);
-      _place.show(FrameTab.meds);
+      if (_opening.stage case Home(:final profiles)) {
+        final dose = (at: tap.at ?? widget.now(), isExact: tap.at != null);
+        _place.showDose(profiles.firstWhere((profile) => profile.id == id), dose);
+      }
     } else {
       _place.open(MorePage.backups);
     }
@@ -310,11 +306,14 @@ class _SanguityAppState extends State<SanguityApp> {
   void _closePages() {
     final before = _people, wereOpen = _areOpen, stage = _opening.stage;
     _areOpen = stage is Home;
-    if (stage is Home) _people = stage.profiles;
+    if (stage is Home) {
+      _people = stage.profiles;
+      _colours.keep([for (final profile in _people) profile.id]);
+    }
     if (stage is Welcome) _people = const [];
     if (before.isEmpty) return;
     final there = {for (final profile in _people) profile.person}, shown = Frame.whose(before, _last);
-    final maybeSaved = _typing.mayBeSaved;
+    final maybeSaved = _typing.mayBeSaved || _pages.mayBeSaved, scanMayBe = _scanning.mayBeSaved;
     final lost = wereOpen && _pages.keepOnly(_areOpen ? _people : const [], before: before, whose: shown);
     _told.removeWhere((person, _) => !there.contains(person));
     if (!before.any((profile) => there.contains(profile.person))) {
@@ -324,7 +323,7 @@ class _SanguityAppState extends State<SanguityApp> {
       _last.forget(); // they start with the next one, where nothing is as the one that's gone left it
       _place.startAfresh();
     }
-    if (lost) _sayLost(maybeSaved: maybeSaved);
+    if (lost) _sayLost(maybeSaved: maybeSaved, scanMayBe: scanMayBe);
   }
 
   /// Whose tabs show, and where in them the person is.
@@ -335,10 +334,15 @@ class _SanguityAppState extends State<SanguityApp> {
     _typing.forget();
   }
 
-  void _sayLost({required bool maybeSaved}) {
+  void _sayLost({required bool maybeSaved, required bool scanMayBe}) {
     final scanned = _scanning.hasPages;
     if (scanned) _scanning.saidNotSaved();
-    final (what, how) = scanned
+    final (what, how) = scanned && scanMayBe
+        ? (
+            'The pages you scanned may not have been saved',
+            "Their page had to close. Look under More, then Documents: if they aren't there, scan the paper again.",
+          )
+        : scanned
         ? ("The pages you scanned weren't saved", 'Their page had to close. If you still need them, scan them again.')
         : maybeSaved
         ? (
@@ -353,12 +357,7 @@ class _SanguityAppState extends State<SanguityApp> {
     unawaited(
       showDialog<void>(
         context: _pages.navigator!.context,
-        builder: (context) => AlertDialog(
-          scrollable: true,
-          title: Text(what),
-          content: Text(how),
-          actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
-        ),
+        builder: (_) => Notice(title: what, about: Text(how)),
       ),
     );
   }
@@ -376,6 +375,7 @@ class _SanguityAppState extends State<SanguityApp> {
     _changes.dispose();
     _place.dispose();
     _last.dispose();
+    _colours.dispose();
     super.dispose();
   }
 
@@ -391,8 +391,11 @@ class _SanguityAppState extends State<SanguityApp> {
         lock: widget.lock,
         child: WaysOn(
           save: _saveWhatCan,
-          bringBack: () => unawaited(_replace()),
-          child: SwipeAsks(pages: _pages, child: child!),
+          bringBack: () => unawaited(_replace(isDamaged: true)),
+          child: PersonColoursScope(
+            _colours,
+            child: SwipeAsks(pages: _pages, child: child!),
+          ),
         ),
       ),
     ),
@@ -425,6 +428,7 @@ class _SanguityAppState extends State<SanguityApp> {
       folder: widget.folder,
       cache: widget.cache,
       changed: _intake.brought,
+      bringBack: () => unawaited(_replace()),
       home: (backup) => AddingAround(
         intake: _intake,
         pages: _pages,
@@ -442,10 +446,8 @@ class _SanguityAppState extends State<SanguityApp> {
         ),
         scanning: _scanning,
         startScan: (profile) => _scanning.start(_opening.engine!, profile),
-        openDocument: (profile, id, title) {
-          final its = _around[profile.person], at = its?.currentContext;
-          if (at != null) its!.currentState!.openDocument(at, id: id, title: title);
-        },
+        recordsOf: (profile) => _around[profile.person]?.currentState,
+        bringBack: () => unawaited(_replace()),
         phone: widget.phone,
         camera: widget.camera,
         lock: widget.lock,
@@ -464,6 +466,7 @@ class _SanguityAppState extends State<SanguityApp> {
               place: _place,
               lock: widget.lock,
               changes: _changes,
+              tellLate: (said) => _intake.tell(profile, said),
               phone: widget.phone,
               folder: widget.folder,
               ways: ProfileWays(
@@ -494,8 +497,9 @@ class _SanguityAppState extends State<SanguityApp> {
                   changes: _changes,
                   phone: widget.phone,
                   told: _toldOf(profile),
+                  reminders: _reminders,
                   kept: kept,
-                  openAdded: () => _place.open(MorePage.added),
+                  openAdded: (news) => RecordsAround.of(context).openAdded(context, import: news.import),
                   add: () => unawaited(AddingAround.of(context).add()),
                 ),
               ),
@@ -521,7 +525,12 @@ class _SanguityAppState extends State<SanguityApp> {
                 place: _place,
                 lock: widget.lock,
                 profile: profile,
-                also: AlsoSavedPart(more: More(_opening.engine!, profile.id), lock: widget.lock, changes: _changes),
+                around: (list) => AlsoSavedPart(
+                  more: More(_opening.engine!, profile.id),
+                  lock: widget.lock,
+                  changes: _changes,
+                  list: list,
+                ),
                 added: AddedFiles(
                   engine: _opening.engine!,
                   profile: profile,
@@ -562,11 +571,7 @@ class _SanguityAppState extends State<SanguityApp> {
   Future<void> _say(String said) => showDialog<void>(
     context: _pages.navigator!.context,
     routeSettings: OpenPages.told,
-    builder: (context) => AlertDialog(
-      scrollable: true,
-      content: Text(said),
-      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
-    ),
+    builder: (_) => Notice(about: Text(said)),
   );
 
   /// To the page that saves what can be read, of whomever [context]'s page is about, or else the tabs, or of [of].
@@ -591,9 +596,9 @@ class _SanguityAppState extends State<SanguityApp> {
 
   bool _asksToReplace = false;
 
-  /// "Bring back a backup", from damaged records: the page that says that all that's here is replaced, and only after its
+  /// "Bring back a backup": the page that says that all that's here is replaced, and only after its
   /// button and the phone's lock the file. Nothing else in the app replaces records that are there.
-  Future<void> _replace() async {
+  Future<void> _replace({bool isDamaged = false}) async {
     if (_asksToReplace || _backupAsked) return; // a second tap
     _asksToReplace = true;
     try {
@@ -606,6 +611,12 @@ class _SanguityAppState extends State<SanguityApp> {
           builder: (_) => ReplacePage(
             lock: widget.lock,
             people: people,
+            isDamaged:
+                isDamaged ||
+                switch (_opening.stage) {
+                  Home(:final damaged) => damaged != null,
+                  _ => true,
+                },
             save: (context, profile) => _saveWhatCan(context, of: profile),
           ),
         ),

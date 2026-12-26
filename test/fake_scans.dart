@@ -8,6 +8,8 @@ import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
 import 'package:sanguity_app/phone/page_camera.dart';
 import 'package:sanguity_app/phone/phone.dart';
 
+import 'may_be_saved.dart';
+
 /// What the engine answered about scans, by name (scripts/make_scan_answers.py).
 final recordedScans = (jsonDecode(File('testdata/scans.json').readAsStringSync()) as Map).cast<String, Map>();
 
@@ -36,6 +38,9 @@ class FakeScans {
   /// What the next ones come to: the name of an answer, or [lost] with a "!" where it was saved all the same.
   final comes = <String>[];
   static const lost = 'lost';
+
+  /// Of these, one that was saved and couldn't be shown: the pages stay where they are.
+  static const maybe = 'maybe';
 
   /// Until each of these is there, that takes.
   Completer<void>? saving, givingUp, telling;
@@ -71,6 +76,7 @@ class FakeScans {
     await saving?.future;
     final name = comes.isEmpty ? (names.length == 1 ? 'saved' : 'saved.five') : comes.removeAt(0);
     final saves = name.startsWith('saved') || name == '$lost!';
+    if (name == maybe) return (500, {'detail': maybeSaid});
     if (saves) folder.deleteSync(recursive: true);
     return name.startsWith(lost) ? (500, {'detail': brokeSaid}) : _recorded(name);
   }

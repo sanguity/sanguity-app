@@ -4,6 +4,8 @@
     it, and no such file says that anything is collected or anyone followed;
   - every program is for a phone, of the iOS the app is for, and is the app itself or in a framework of its own, each with
     an Info.plist in order;
+  - it's for the iPhone only: nothing was laid out or tried for the iPad, and Apple lets an app add
+    that one later but not take it away;
   - no file of tests or samples is in it, and Info.plist has the answer on encryption, and says what the camera and Face ID
     are for, and of nothing else: the app asks for no more, the microphone above all;
   - nothing in it but Flutter itself knows how to record sound, and Flutter's camera package for the iPhone, which does, isn't
@@ -21,6 +23,7 @@ import re
 import struct
 import sys
 
+XCODES = "CFBundleIcons~ipad"   # Xcode writes it by itself, also into an app for the iPhone only
 OLDEST = "15.0"
 APPLE = "NSPrivacyAccessedAPICategory"
 # Each kind of use: Apple's reasons for it, the names a program asks the phone for, and the words it says to objects
@@ -157,6 +160,10 @@ def look(app):
         info = plistlib.load(f)
     if info.get("MinimumOSVersion") != OLDEST:
         wrong.append(f"Info.plist: the app is for iOS {OLDEST}, not {info.get('MinimumOSVersion')}")
+    if info.get("UIDeviceFamily") != [1]:
+        wrong.append(f"Info.plist: the app is for the iPhone only, UIDeviceFamily [1], not {info.get('UIDeviceFamily')}")
+    if ipads := sorted(key for key in info if key.endswith("~ipad") and key != XCODES):
+        wrong.append(f"Info.plist: {', '.join(ipads)} is for an iPad")
     if info.get("ITSAppUsesNonExemptEncryption") is not False:
         wrong.append("Info.plist: ITSAppUsesNonExemptEncryption isn't there with the answer no")
 

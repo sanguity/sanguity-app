@@ -3,8 +3,10 @@ import 'dart:ui' show CheckedState;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
+import 'package:sanguity_app/icon.dart';
 import 'package:sanguity_app/intake.dart';
 import 'package:sanguity_app/lock/lock.dart';
+import 'package:sanguity_app/lucide.dart';
 import 'package:sanguity_app/screens/adding/asks.dart';
 
 import 'adding_app.dart';
@@ -200,6 +202,49 @@ void main() {
       adding.says['POST jobs/1/add'] = 'name.own';
       await tester.pushes('Add 1 record');
       expect((adding.all('POST jobs/1/add').single.body as Map)['mark'], 'mark of {"name:0":"${valueOf('name.review', 'name:0', own)}"}');
+    });
+  });
+
+  group("an export for somebody born on another day", () {
+    const here = 'The same person, born May 2, 2015', theirs = 'The same person, born Mar 14, 1986';
+    const add = 'Add 1 record', stays = 'Your birth date here stays as it is.';
+
+    testWidgets('asks whose it is before anything is added, and the review follows each answer', (tester) async {
+      await openAdding(tester);
+      await tester.toReview('born.review');
+      expect(find.text('Answer this first'), findsOneWidget);
+      expect([isOn(tester, add), find.text(stays).evaluate()], [false, isEmpty]);
+      adding.says[post] = 'born.here';
+      await picks(tester, find.text(here));
+      await tester.later();
+      expect([isOn(tester, add), find.text(stays).evaluate().length], [true, 1]);
+      expect(find.text("1 thing can't be added. See below."), findsOneWidget);
+      adding.says[post] = 'born.theirs';
+      await picks(tester, find.text(theirs));
+      await tester.later();
+      expect([isOn(tester, add), find.text(stays).evaluate()], [true, isEmpty]);
+      expect(given(), [
+        {'born': 'keep'},
+        {'born': 'export'},
+      ]);
+    });
+
+    testWidgets("somebody else's isn't added here, and why stands at the button", (tester) async {
+      await openAdding(tester);
+      await tester.toReview('born.review');
+      adding.says[post] = 'born.other';
+      await picks(tester, find.text('Someone else'));
+      await tester.later();
+      expect(isOn(tester, add), isFalse);
+      expect(find.text(answered('born.other')['said'] as String).hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('its group about the person has the person as its sign', (tester) async {
+      await openAdding(tester);
+      await tester.toReview('born.review');
+      final head = find.ancestor(of: find.text('About Ben'), matching: find.byType(Row)).first;
+      final sign = tester.widget<LucideIcon>(find.descendant(of: head, matching: find.byType(LucideIcon)).first);
+      expect(sign.icon, Lucide.user);
     });
   });
 

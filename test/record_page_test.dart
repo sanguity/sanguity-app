@@ -6,9 +6,11 @@ import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
 import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/screens/frame.dart';
+import 'package:sanguity_app/screens/page.dart' show Note;
 
 import 'fake_asker.dart';
 import 'fake_records.dart';
+import 'may_be_saved.dart';
 import 'small_phone.dart';
 import 'timeline_app.dart';
 
@@ -35,12 +37,95 @@ void main() {
     return records;
   }
 
+  group('what was set for a medication', () {
+    final its = idOf('meds.list', 'Fictionamide 5 mg');
+    String told(String name) => ((answered(name)['notes'] as List).single as Map)['said'] as String;
+    FakeRecords meds() => FakeRecords({'timeline': 'meds.list', 'records/$its': 'meds.record'});
+
+    testWidgets('and what a correction makes of it is said on the page, until the next one', (tester) async {
+      final records = meds()
+        ..then('meds.rename', {'records/$its': 'meds.renamed', 'timeline': 'meds.list.renamed'})
+        ..then('meds.undo.rename', {'records/$its': 'meds.undone', 'timeline': 'meds.list'})
+        ..then('clinic.date');
+      await openTimeline(tester, records);
+      await tester.open('Fictionamide 5 mg');
+      final reminded = world.remindersAsked;
+      await tester.correct('Rename');
+      await tester.enterText(find.byType(TextField), 'Fictinol 5 mg');
+      await tester.tapOn(save());
+      expect(find.widgetWithText(Note, told('meds.rename')).hitTestable(), findsOneWidget);
+      expect(world.remindersAsked, greaterThan(reminded));
+      await tester.later();
+      await tester.tapOn(undo());
+      expect([there(told('meds.rename')), there(told('meds.undo.rename'))], [false, true]);
+      await tester.back();
+      expect(there(told('meds.undo.rename')), isFalse); // it was read there
+    });
+
+    testWidgets('and what hiding it makes of it is said over the tab, and so for its Undo there', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await openTimeline(
+        tester,
+        meds()
+          ..then('meds.hide', {'timeline': 'meds.list.hidden'})
+          ..then('meds.undo.hide', {'timeline': 'meds.list'}),
+      );
+      await tester.open('Fictionamide 5 mg');
+      await tester.correct('Hide');
+      await tester.later();
+      expect(find.textContaining(told('meds.hide')), findsOneWidget);
+      expect(
+        find.semantics.byLabel(RegExp('^Hidden: ${RegExp.escape(told('meds.hide'))}\n“Fictionamide 5 mg”\$')),
+        findsOne,
+      );
+      await tester.tapOn(find.text('Undo'));
+      expect(find.text(told('meds.undo.hide')), findsOneWidget);
+      await tester.later();
+      await tester.tapOn(find.text('OK'));
+      expect(there(told('meds.undo.hide')), isFalse);
+      semantics.dispose();
+    });
+
+    testWidgets('and where an undo comes after the page was left, that it is undone', (tester) async {
+      final records = meds()
+        ..shows['records/$its'] = 'meds.renamed'
+        ..then('meds.undo.rename', {'records/$its': 'meds.undone'});
+      await openTimeline(tester, records);
+      await tester.open('Fictionamide 5 mg');
+      final slow = records.holds[recorded['meds.undo.rename']!['asked'] as String] = Completer();
+      await tester.tapOn(undo(), settles: false);
+      await tester.back();
+      slow.complete();
+      await tester.pumpAndSettle();
+      expect([there('Undone'), there(told('meds.undo.rename'))], [true, true]);
+    });
+
+    testWidgets('and where the page was left meanwhile, it is said over the tab', (tester) async {
+      final records = meds()..then('meds.rename', {'timeline': 'meds.list.renamed', 'records/$its': 'meds.renamed'});
+      await openTimeline(tester, records);
+      await tester.open('Fictionamide 5 mg');
+      await tester.correct('Rename');
+      await tester.enterText(find.byType(TextField), 'Fictinol 5 mg');
+      final slow = records.holds['POST edits'] = Completer();
+      await tester.tapOn(save(), settles: false);
+      await tester.back();
+      await tester.reads(find.text('Leave'));
+      await tester.tap(find.text('Leave'));
+      await tester.pumpAndSettle();
+      await tester.back();
+      slow.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(RecordPage), findsNothing);
+      expect(find.text(told('meds.rename')), findsOneWidget);
+    });
+  });
+
   group('a record', () {
     testWidgets("its lines as they come, with days and times the phone's way", (tester) async {
       await openTimeline(tester, clinic());
       await tester.open('Hospital stay · Northfield General');
-      expect(there('Jan 28, 2026, 9:40 PM'), isTrue);
-      expect([there('Admitted'), there('Discharged'), there('Feb 1, 2026, 2:10 PM')], everyElement(isTrue));
+      expect(there('Wed, Jan 28, 2026, 9:40 PM'), isTrue);
+      expect([there('Admitted'), there('Discharged'), there('Sun, Feb 1, 2026, 2:10 PM')], everyElement(isTrue));
       expect(find.textContaining('2026-0'), findsNothing);
       await tester.back();
       await tester.open('After-visit letter');
@@ -56,7 +141,7 @@ void main() {
       });
       await openTimeline(tester, clinic());
       await tester.open('Hospital stay · Northfield General');
-      expect(there('Jan 28, 2026, 21:40'), isTrue);
+      expect(there('Wed, Jan 28, 2026, 21:40'), isTrue);
     });
 
     testWidgets("a lab draw's results by report: value, flag in words, range, and a bar only where there's a place", (
@@ -254,7 +339,7 @@ void main() {
       await tester.correct('Rename');
       await tester.enterText(find.byType(TextField), ' ');
       await tester.tapOn(save());
-      expect([there('Give a title of 1 to 300 characters.'), find.byType(TextField).evaluate().length], [true, 1]);
+      expect([there('Type a title.'), find.byType(TextField).evaluate().length], [true, 1]);
       expect(onPage(find.text('Office visit')), findsOneWidget);
     });
 
@@ -281,7 +366,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Yearly');
       await tester.back();
       expect(there('Leave without saving?'), isTrue);
-      await tester.tapOn(find.text('Keep writing'));
+      await tester.tapOn(find.text('Cancel').last);
       expect(there('Yearly'), isTrue);
       await tester.tapOn(find.text('Cancel'));
       await tester.tapOn(find.text('Leave'));
@@ -316,6 +401,21 @@ void main() {
       expect([records.changes.length, find.byType(TextField).evaluate()], [2, isEmpty]);
     });
 
+    testWidgets('one on its way: leaving says that it may be saved', (tester) async {
+      final records = clinic()..then('clinic.rename', {'records/$visit': 'clinic.renamed'});
+      await openTimeline(tester, records);
+      await tester.open('Office visit');
+      await tester.correct('Rename');
+      await tester.enterText(find.byType(TextField), 'Yearly check-up');
+      final slow = records.holds['edits'] = Completer();
+      await tester.tapOn(save(), settles: false);
+      await tester.tap(find.text('Cancel'));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect([there(mayBeTyped), there(notTyped)], [true, false]);
+      slow.complete();
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('lost, and the record cannot be read either: the next Save looks first, and sends nothing twice', (
       tester,
     ) async {
@@ -328,10 +428,35 @@ void main() {
       await tester.later();
       await tester.tapOn(save());
       expect([records.changes.length, there(brokeSaid)], [1, true]);
+      await tester.back();
+      expect([there(mayBeTyped), there('Leave without saving?')], [true, false]);
+      await tester.tapOn(find.text('Cancel').last);
       records.shows['records/$visit'] = 'clinic.renamed';
       await tester.later();
       await tester.tapOn(save());
       expect([records.changes.length, find.byType(TextField).evaluate()], [1, isEmpty]);
+      expect(there('Renamed “Office visit” to “Yearly check-up”'), isTrue);
+    });
+
+    testWidgets("a phone that's full: it isn't saved, and that's certain though nothing can be read", (tester) async {
+      const full = "There isn't enough space on this phone. Free some space and try again.";
+      recorded['full'] = {
+        'status': 507,
+        'answer': {'detail': full},
+      };
+      addTearDown(() => recorded.remove('full'));
+      final records = clinic()
+        ..then('full', {'records/$visit': 'full'})
+        ..then('clinic.rename', {'records/$visit': 'clinic.renamed'});
+      await openTimeline(tester, records);
+      await tester.open('Office visit');
+      await tester.correct('Rename');
+      await tester.enterText(find.byType(TextField), 'Yearly check-up');
+      await tester.tapOn(save());
+      expect(there(full), isTrue);
+      await tester.later();
+      await tester.tapOn(save());
+      expect(records.changes, hasLength(2)); // sent again, not looked for first
       expect(there('Renamed “Office visit” to “Yearly check-up”'), isTrue);
     });
 
@@ -345,6 +470,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Yearly check-up');
       await tester.tapOn(save(), settles: false);
       await tester.back();
+      await tester.reads(find.text('Leave'));
       await tester.tap(find.text('Leave'));
       await tester.pumpAndSettle();
       await tester.back();
@@ -363,6 +489,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Yearly check-up');
       await tester.tapOn(save(), settles: false);
       await tester.back();
+      await tester.reads(find.text('Leave'));
       await tester.tap(find.text('Leave'));
       await tester.pumpAndSettle();
       await tester.back();
@@ -384,6 +511,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Yearly check-up');
       await tester.tapOn(save(), settles: false);
       await tester.back();
+      await tester.reads(find.text('Leave'));
       await tester.tap(find.text('Leave'));
       await tester.pumpAndSettle();
       await tester.back();
@@ -408,12 +536,12 @@ void main() {
       await openTimeline(tester, records);
       await tester.open('Office visit');
       await tester.correct('Change the day or time');
-      expect([there(onlyHere), there('Monday, March 2, 2026'), there('9:00 AM')], everyElement(isTrue));
+      expect([there(onlyHere), there('Mar 2, 2026'), there('9:00 AM')], everyElement(isTrue));
       await pick(tester, '5');
-      expect(there('Thursday, March 5, 2026'), isTrue);
+      expect(there('Mar 5, 2026'), isTrue);
       await tester.tapOn(save());
       expect(records.changes, FakeRecords.just('POST edits', {'event': visit, 'action': 'date', 't': '2026-03-05'}));
-      expect(there('From Mar 2, 2026, 9:00 AM to Jun 5, 2026, 9:00 AM'), isTrue);
+      expect(there('From Mon, Mar 2, 2026, 9:00 AM to Fri, Jun 5, 2026, 9:00 AM'), isTrue);
       await tester.later();
       records.then('clinic.undo.rename', {'records/$visit': 'clinic.record.$visit'});
       await tester.tapOn(undo());
@@ -601,7 +729,7 @@ void main() {
         final records = clinic()..then('clinic.$name', {'records/$draw': 'clinic.$name.after'});
         await openTimeline(tester, records);
         await tester.open('4 lab results');
-        expect(find.textContaining('possibly the same result as'), findsOneWidget);
+        expect(find.textContaining('Possibly the same result as'), findsOneWidget);
         await tester.tapOn(find.widgetWithText(OutlinedButton, button));
         expect(records.changes, FakeRecords.just('POST same', {'ref': ref, 'same': same}));
         expect(find.widgetWithText(OutlinedButton, 'Same'), findsNothing);
@@ -811,7 +939,7 @@ void main() {
       await tester.tap(find.text('OK'));
       tester.view.viewInsets = FakeViewPadding.zero;
       await tester.pumpAndSettle();
-      expect(there('Thursday, March 5, 2026'), isTrue);
+      expect(there('Mar 5, 2026'), isTrue);
       await tester.tapOn(save());
       expect((records.changes.single.$2 as Map)['t'], '2026-03-05');
     });

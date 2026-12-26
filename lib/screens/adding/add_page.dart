@@ -4,14 +4,18 @@ import 'package:flutter/semantics.dart' show FocusSemanticEvent;
 import 'package:material_ui/material_ui.dart';
 
 import '../../icon.dart';
-import '../../imports.dart' show Review, ReviewState;
+import '../../imports.dart' show KeptAs, Review, ReviewState;
 import '../../intake.dart';
 import '../../look.dart';
 import '../../lucide.dart';
 import '../../opening.dart' show Profile;
 import '../frame.dart';
 import '../page.dart';
+import '../question.dart';
+import '../whole.dart';
 import 'adding_around.dart';
+import 'keep_form.dart';
+import 'paper_fields.dart';
 import 'review.dart';
 import 'same_place.dart';
 
@@ -22,15 +26,25 @@ class AddPage extends StatefulWidget {
     this.one, {
     super.key,
     required this.profile,
+    required this.now,
     required this.pickAnother,
-    required this.seeLabs,
+    required this.seeNew,
+    required this.openDocument,
+    required this.bringBack,
     required this.makeBackup,
   });
   final OneImport one;
   final Profile profile;
 
-  /// Each once this page is closed.
-  final VoidCallback pickAnother, seeLabs, makeBackup;
+  /// The phone's clock.
+  final DateTime Function() now;
+
+  /// Each once this page is closed: [bringBack] leads to the page about a backup in the place of what's here.
+  final VoidCallback pickAnother, bringBack, makeBackup;
+
+  /// To what this one brought, by the number it has once it's saved.
+  final void Function(int import) seeNew;
+  final void Function(String id, String title) openDocument;
 
   @override
   State<AddPage> createState() => _AddPageState();
@@ -80,19 +94,29 @@ class _AddPageState extends State<AddPage> {
   }
 
   Future<void> _throwAway() async {
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: const Text('Throw this away?'),
-        content: const Text('Nothing is saved.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Throw away')),
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep it')),
-        ],
-      ),
+    final isPaper = _one.step == AddStep.keep, isMore = (_one.review?.keep?.n ?? 1) > 1;
+    final sure = await Question.ask(
+      context,
+      title: !isPaper
+          ? 'Stop adding this?'
+          : isMore
+          ? "Don't keep them?"
+          : "Don't keep it?",
+      about: [
+        !isPaper
+            ? 'None of it has been added.'
+            : isMore
+            ? "They aren't saved. Your own copies stay where they are."
+            : "It isn't saved. Your own copy stays where it is.",
+      ],
+      does: !isPaper
+          ? 'Stop adding'
+          : isMore
+          ? "Don't keep them"
+          : "Don't keep it",
+      loses: true,
     );
-    if (sure == true && await _one.discard() && mounted) _close();
+    if (sure && await _one.discard() && mounted) _close();
   }
 
   @override
@@ -106,14 +130,49 @@ class _AddPageState extends State<AddPage> {
       return switch (step) {
         AddStep.reading => _reading(),
         AddStep.review || AddStep.saving => _review(step),
+        AddStep.keep => _paper(
+          'keep',
+          'Keep as a document',
+          KeepForm(_one, now: widget.now, throwAway: _throwAwaySoon),
+        ),
+        AddStep.saved when _one.kept != null => _kept(_one.kept!),
         AddStep.saved => _saved(),
         AddStep.nothing || AddStep.failed => _over(step),
       };
     },
   );
 
+  void _throwAwaySoon() => unawaited(_throwAway());
+
+  Widget _paper(String key, String name, Widget child) =>
+      RecordPage(key: ValueKey(key), profile: widget.profile, title: name, hasNotes: false, child: child);
+
+  /// As a scan's end.
+  Widget _kept(KeptAs it) => _paper(
+    'kept',
+    'Saved',
+    PapersSaved(
+      [for (final doc in it.docs) doc.title],
+      said: it.said,
+      who: widget.profile.name,
+      see: switch (it.docs) {
+        [final doc] => () => _close(() => widget.openDocument(doc.id, doc.title)),
+        _ => null,
+      },
+      done: _close,
+    ),
+  );
+
+  static const _goOnSaid = 'Pick an answer to go on';
+
   /// Each [name] is a page of its own to a screen reader, and scrolled by itself.
-  Widget _page(String name, List<Widget> parts, {List<Widget> foot = const [], bool isMiddle = false, ScrollController? place}) => RecordPage(
+  Widget _page(
+    String name,
+    List<Widget> parts, {
+    List<Widget> foot = const [],
+    bool isMiddle = false,
+    ScrollController? place,
+  }) => RecordPage(
     key: ValueKey(name),
     profile: widget.profile,
     title: name,
@@ -140,6 +199,8 @@ class _AddPageState extends State<AddPage> {
     isMiddle: true,
   );
 
+  bool get _isLarge => MediaQuery.textScalerOf(context).scale(16) > 24;
+
   Widget _review(AddStep step) {
     final it = _one.review, isOther = it?.mark != _drawn?.mark;
     if (it != _drawn) {
@@ -150,13 +211,20 @@ class _AddPageState extends State<AddPage> {
     // It says why this isn't what they saw, or isn't added: nobody may miss it
     if (_line != _one.line || isOther) {
       _line = _one.line;
-      if (_line != null) WidgetsBinding.instance.addPostFrameCallback((_) => _place.hasClients ? _place.jumpTo(0) : null);
+      if (_line != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _place.hasClients ? _place.jumpTo(0) : null);
+      }
     }
     // (with questions, what's in the way stands at the button; else it's no answer of theirs that's missing)
     final hasOpen =
-        it != null && it.state == ReviewState.review && !it.canAdd && (it.isReadAgain || it.asks.any((ask) => ask.must));
-    // Large letters leave no room there for a sentence besides both buttons: then it stands over the questions
-    final isShort = it?.said != null && MediaQuery.textScalerOf(context).scale(16) > 24;
+        it != null &&
+        it.state == ReviewState.review &&
+        !it.canAdd &&
+        (it.isReadAgain || it.asks.any((ask) => ask.must));
+    // With large letters three buttons and a sentence would take the questions' place: then the sentence stands over them, and
+    // the way to what's open is in the place of the button that can't be pressed yet
+    final isLarge = _isLarge, isShort = it?.said != null && isLarge;
+    void goesOn() => _goToOpen(it!);
     // What's on the screen now is what a tap adds
     if (it != null) WidgetsBinding.instance.addPostFrameCallback((_) => _one.drawn());
     return _page(
@@ -172,16 +240,20 @@ class _AddPageState extends State<AddPage> {
       place: _place,
       foot: [
         if (it != null) ...[
-          if (hasOpen)
-            TextButton(
-              style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
-              onPressed: () => _goToOpen(it),
-              child: Text(isShort ? 'See what to change' : it.said ?? 'Pick an answer to go on', textAlign: TextAlign.center),
+          if (hasOpen && isLarge)
+            FilledButton(onPressed: goesOn, child: Text(isShort ? 'See what to change' : _goOnSaid))
+          else ...[
+            if (hasOpen)
+              TextButton(
+                style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
+                onPressed: goesOn,
+                child: Text(it.said ?? _goOnSaid),
+              ),
+            FilledButton(
+              onPressed: _one.takes ? () => unawaited(_one.save()) : null,
+              child: Text(step == AddStep.saving && !it.isReadAgain ? 'Adding…' : it.button ?? 'Add'),
             ),
-          FilledButton(
-            onPressed: _one.takes ? () => unawaited(_one.save()) : null,
-            child: Text(step == AddStep.saving && !it.isReadAgain ? 'Adding…' : it.button ?? 'Add', textAlign: TextAlign.center),
-          ),
+          ],
           TextButton(
             style: TextButton.styleFrom(minimumSize: const Size(64, 52)),
             onPressed: step == AddStep.review ? () => unawaited(_throwAway()) : null,
@@ -194,23 +266,25 @@ class _AddPageState extends State<AddPage> {
 
   Widget _saved() {
     final it = _one.review!, look = Look.of(context), who = widget.profile.name;
+    // With large letters what asks for a backup is still in sight: without the sign over the heading, and the button before why
+    final isLarge = _isLarge;
+    final makes = OutlinedButton(onPressed: () => _close(widget.makeBackup), child: const RoomyWords('Make a backup'));
     return _page(
       'Added',
       [
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: DecoratedBox(
-            decoration: BoxDecoration(color: look.fill, shape: BoxShape.circle),
-            child: SizedBox.square(
-              dimension: 52,
-              child: Center(child: LucideIcon(Lucide.check, color: look.onFill)),
+        if (!isLarge)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: DecoratedBox(
+              decoration: BoxDecoration(color: look.fill, shape: BoxShape.circle),
+              child: SizedBox.square(
+                dimension: 52,
+                child: Center(child: LucideIcon(Lucide.check, color: look.onFill)),
+              ),
             ),
           ),
-        ),
         Heading(it.headline ?? 'Added'),
         Text(_one.title, style: Theme.of(context).textTheme.bodySmall),
-        Text("In $who's records now. To take them out again: More, then Added files."),
-        if (it.later case final later?) Text(later, style: Theme.of(context).textTheme.bodySmall),
         if (_one.asksBackup)
           Group(
             child: Column(
@@ -218,16 +292,22 @@ class _AddPageState extends State<AddPage> {
               spacing: 8,
               children: [
                 const Heading('Make a backup now?', small: true),
+                if (isLarge) makes,
                 const Text("These records are only on this phone. If it's lost, so are they."),
-                OutlinedButton(onPressed: () => _close(widget.makeBackup), child: const Text('Make a backup')),
+                if (!isLarge) makes,
               ],
             ),
           ),
-        NotesOf(it),
+        ...unreadIn(it),
+        ...toLookAt(it),
+        if (it.later case final later?) Whole(later, style: Theme.of(context).textTheme.bodySmall),
+        Text("In $who's records now. To take them out again: $inMoreSaid."),
+        NotesOf(it, hasCards: false),
       ],
       foot: [
-        if (_one.hasLabs) FilledButton(onPressed: () => _close(widget.seeLabs), child: const Text("See what's new")),
-        _one.hasLabs
+        if (it.import case final import?)
+          FilledButton(onPressed: () => _close(() => widget.seeNew(import)), child: const Text("See what's new")),
+        it.import != null
             ? OutlinedButton(onPressed: _close, child: const Text('Done'))
             : FilledButton(onPressed: _close, child: const Text('Done')),
       ],
@@ -240,17 +320,28 @@ class _AddPageState extends State<AddPage> {
     final said = _one.ended ?? it?.said;
     final heading = _one.wasStopped
         ? 'Stopped'
+        : _one.isBackup
+        ? 'Nothing was added'
         : it?.headline ?? (step == AddStep.nothing ? 'Nothing was added' : "This couldn't be added");
     return _page(
       heading,
       [
         Heading(heading),
         Text(_one.title, style: Theme.of(context).textTheme.bodySmall),
-        if (said != null) Text(said),
-        if (it != null) ...[if (it.already case final already?) Text(already), NotesOf(it)],
+        if (said != null) Whole(said),
+        if (_one.isBackup)
+          const Text("You'll choose the file once more there. If another app sent it, save it on this phone first."),
+        if (it != null) ...[
+          if (it.already case final already?) Whole(already),
+          if (it.left case final left?) Note(left),
+          NotesOf(it),
+        ],
       ],
       foot: [
-        FilledButton(onPressed: () => _close(widget.pickAnother), child: const Text('Pick another file')),
+        if (_one.isBackup)
+          FilledButton(onPressed: () => _close(widget.bringBack), child: const RoomyWords(bringBackSaid))
+        else
+          FilledButton(onPressed: () => _close(widget.pickAnother), child: const Text('Choose another file')),
         TextButton(
           style: TextButton.styleFrom(minimumSize: const Size(64, 52)),
           onPressed: _close,

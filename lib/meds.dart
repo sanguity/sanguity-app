@@ -29,6 +29,9 @@ extension OfMeds on Failure {
   /// Whether it was refused for doses logged in between, which it then names.
   bool get isForOthers => answer.containsKey('doses');
 
+  /// Whether nothing was logged as the dose's time is some way ahead, and [said] asks if it was taken all the same.
+  bool get asksEarly => status == 409 && answer['early'] == true;
+
   /// Today as it is now, where the engine told.
   Today? get today => _there('any_time', Today.new);
 
@@ -76,17 +79,25 @@ sealed class TodaysDose extends Dose {
 /// One of today's with a time.
 class TimedDose extends TodaysDose {
   TimedDose(super.it)
-    : atSaid = it['at_said'] as String,
+    : at = it['at'] as String,
+      atSaid = it['at_said'] as String,
       amountSaid = it['amount_said'] as String?,
       state = it['state'] as String?,
       said = it['said'] as String?,
+      beforeSaid = orNone(it, 'before_said'),
       loggedId = it['logged_id'] as int?,
       what = it['what'] as String;
   final String atSaid, what;
+
+  /// "08:00", by the phone's clock.
+  final String at;
   final String? amountSaid;
 
   /// "taken", "late" or "skipped"; null while nothing is logged. [said] has it in words.
   final String? state, said;
+
+  /// Of one that's open: that one was logged in another time zone since the dose before it, or after it.
+  final String? beforeSaid;
 
   /// What takes it back; null also for one that came from another app.
   final int? loggedId;
@@ -100,9 +111,12 @@ class UntimedDose extends TodaysDose {
   UntimedDose(super.it)
     : atSaid = it['at_said'] as String,
       amountSaid = it['amount_said'] as String?,
-      doSaid = it['do_said'] as String,
+      doSaid = orNone(it, 'do_said'),
       logged = readAll(it['logged'], (one) => (id: one['id'] as int?, said: one['said'] as String));
-  final String atSaid, doSaid;
+  final String atSaid;
+
+  /// What logs one now; null where its schedule gives none today, and none can be logged from here.
+  final String? doSaid;
   final String? amountSaid;
   final List<({int? id, String said})> logged;
 
@@ -128,6 +142,16 @@ class Today {
   bool same(Today other) =>
       day == other.day &&
       listEquals([for (final row in _rows) row._asTold], [for (final row in other._rows) row._asTold]);
+
+  /// The dose a reminder of this [moment] was of, by the phone's clock: the first of that time that's still open. Not
+  /// [isExact], it's only when that was tapped: then the last open one whose time has come. null: there's none on this day.
+  TimedDose? reminded(DateTime moment, {required bool isExact}) {
+    final local = moment.toLocal(), time = isoTime(.fromDateTime(local));
+    if (isoDay(local) != day) return null;
+    if (!isExact) return timed.where((row) => row.state == null && row.at.compareTo(time) <= 0).lastOrNull;
+    final its = timed.where((row) => row.at == time);
+    return its.where((row) => row.state == null).firstOrNull ?? its.firstOrNull;
+  }
 
   /// The row a dose was tapped on, as it is now.
   TodaysDose? row(String id) => _rows.where((row) => row.id == id).firstOrNull;
@@ -204,9 +228,13 @@ class MedNow {
       under = it['under'] as String,
       scheduleSaid = it['schedule_said'] as String?,
       supplySaid = it['supply_said'] as String?,
-      lowSaid = it['low_said'] as String?;
+      lowSaid = it['low_said'] as String?,
+      pausedSaid = wordsOrNone(it['paused_said']);
   final String key, name, under;
   final String? scheduleSaid, supplySaid, lowSaid;
+
+  /// That its schedule, or a line of it, is paused.
+  final String? pausedSaid;
 }
 
 typedef MedEnded = ({String key, String name, String under});
@@ -225,8 +253,9 @@ class MedList {
         ),
         it['ended_n'] as int,
         _damaged(it),
+        _texts(it['unsure_said']),
       );
-  const MedList._(this.today, this.now, this.ended, this.allEnded, this.damagedSaid);
+  const MedList._(this.today, this.now, this.ended, this.allEnded, this.damagedSaid, this.unsureSaid);
   final Today today;
   final Part<MedNow> now;
   final Part<MedEnded> ended;
@@ -237,8 +266,11 @@ class MedList {
   /// As [TodayInShort.damagedSaid].
   final String? damagedSaid;
 
+  /// What the records don't settle of what's taken now, each said once.
+  final List<String> unsureSaid;
+
   MedList copyWith({Today? today, Part<MedNow>? now, Part<MedEnded>? ended}) =>
-      MedList._(today ?? this.today, now ?? this.now, ended ?? this.ended, allEnded, damagedSaid);
+      MedList._(today ?? this.today, now ?? this.now, ended ?? this.ended, allEnded, damagedSaid, unsureSaid);
 
   bool get isEmpty =>
       today.timed.isEmpty &&
@@ -265,9 +297,14 @@ enum MedRows {
 
 /// A dose of yesterday's schedule with nothing logged for it yet.
 class OpenDose extends Dose {
-  OpenDose(super.it) : atSaid = it['at_said'] as String, amountSaid = it['amount_said'] as String?;
+  OpenDose(super.it)
+    : atSaid = it['at_said'] as String,
+      amountSaid = it['amount_said'] as String?,
+      beforeSaid = orNone(it, 'before_said');
   final String atSaid;
-  final String? amountSaid;
+
+  /// [beforeSaid]: as [TimedDose.beforeSaid].
+  final String? amountSaid, beforeSaid;
 }
 
 /// What can be logged from a medication's page on one day.
@@ -313,8 +350,9 @@ class MedPage {
       own = it['own'] == null ? null : readAnswer(it['own'], OwnMed.new),
       kindSaid = it['kind_said'] as String,
       doseSaid = it['dose_said'] as String?,
+      unsureSaid = orNone(it, 'unsure_said'),
       sinceSaid = it['since_said'] as String?,
-      found = it['found'] as String,
+      found = it['found'] as String?,
       facts = readAll(it['facts'], (one) => (label: one['label'] as String, said: one['said'] as String)),
       change = it['change'] == null
           ? const []
@@ -332,8 +370,13 @@ class MedPage {
 
   /// What can be changed and removed: null for one the records brought.
   final OwnMed? own;
-  final String kindSaid, found;
-  final String? doseSaid, sinceSaid, weekSaid;
+  final String kindSaid;
+
+  /// [found] is what the records have of it, where the lines above don't say it already.
+  final String? doseSaid, sinceSaid, found, weekSaid;
+
+  /// What the records don't settle of its dose.
+  final String? unsureSaid;
   final List<({String label, String said})> facts;
 
   /// What the person changed, beside what the records list.
@@ -431,8 +474,8 @@ class Schedule {
   final List<({String id, String said})> days;
 }
 
-/// What the engine said of a change of a schedule, and its day then.
-typedef Done = ({String said, String day});
+/// What the engine said of a change of a schedule, its day then, and the lines there are now.
+typedef Done = ({String said, String day, Set<int> lines});
 
 /// Asks the engine. Each throws what [Engine.get] does; [Failure] reads it.
 class Meds {
@@ -524,6 +567,12 @@ class Meds {
   Future<Done> remove(String key, int id) async => _done(await _change((engine) => engine.delete(_schedule(key, id))));
 
   String _schedule(String key, [int? id]) => '$_at/medications/$key/schedule${id == null ? '' : '/$id'}';
-  static Done _done(Object? answer) =>
-      readAnswer(answer, (it) => (said: it['done_said'] as String, day: _day(it['day'])));
+  static Done _done(Object? answer) => readAnswer(
+    answer,
+    (it) => (
+      said: it['done_said'] as String,
+      day: _day(it['day']),
+      lines: {...readAll(it['lines'], (one) => one['id'] as int)},
+    ),
+  );
 }

@@ -18,7 +18,7 @@ void main() {
     tester.view.physicalSize = const Size(1200, 3600); // all of it
     addTearDown(tester.view.reset);
     await openDocuments(tester, ['clinic']);
-    for (final said in ['Everything', 'Letter 1', 'Report 1', 'Referral 1', 'Other 3']) {
+    for (final said in ['All', 'Letter 1', 'Report 1', 'Referral 1', 'Other 3']) {
       expect(chip(said), findsOneWidget, reason: said);
     }
     final titles = [for (final row in answeredDocument('clinic.list')['rows'] as List) (row as Map)['title'] as String];
@@ -38,7 +38,7 @@ void main() {
     await tester.tapThe(chip('Letter 0'));
     expect(documents.asked.last, 'GET documents?q=form&kind=letter');
     expect(there("Nothing matches “form” with these filters. The words in 1 document haven't been read yet."), isTrue);
-    await tester.tapThe(find.text('Show everything'));
+    await tester.tapThe(find.text('Show all'));
     expect([there('MRI of the knee'), there('form')], [true, false]);
     await tester.tapThe(chip('Referral 1'));
     expect([there('MRI of the knee'), list.evaluate()], [true, isEmpty]);
@@ -82,7 +82,13 @@ void main() {
   testWidgets('none: what the engine says of it, whole, and nothing to search', (tester) async {
     await openDocuments(tester, ['none']);
     expect(there('No documents yet. Letters, scans and reports that come with your records show here.'), isTrue);
-    expect([find.byType(TextField), find.byType(ChoiceChip), find.text('Show everything')], everyElement(findsNothing));
+    expect([find.byType(TextField), find.byType(ChoiceChip), find.text('Show all')], everyElement(findsNothing));
+    await tester.tap(find.text('Add records'));
+    await tester.pumpAndSettle();
+    expect(there("Add to Ben's records"), isTrue);
+    await tester.tap(find.text('Type it in'));
+    await tester.pumpAndSettle();
+    expect(there('A medication'), isTrue);
   });
 
   testWidgets('a list that went wrong is tried again', (tester) async {
@@ -175,7 +181,7 @@ void main() {
   );
   labsForEveryone(
     'nothing found',
-    has: 'Show everything',
+    has: 'Show all',
     show: (tester) async {
       await openDocuments(tester, ['clinic']);
       await tester.look('gravel');

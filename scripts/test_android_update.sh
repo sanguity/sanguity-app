@@ -221,6 +221,10 @@ step "A password, a backup, and a dose after it"
 to_backups
 private=yes
 press 'content-desc="Add a password'
+# This is the last version people had: one from before the phone's lock was asked here goes straight to the fields
+pin_or_fields() { asks_pin || mentions 'EditText'; }
+until_so 60 "Android to ask for the PIN, or the fields for the password" pin_or_fields
+if asks_pin; then type_pin; fi
 type_in 1 "$password"
 hide_keyboard
 type_in 2 "$password"
@@ -230,7 +234,7 @@ until_so 90 "the page to say that new backups open only with the password" says 
 private=
 save_backup
 first_file=$file
-saved_on=$(sed -nE 's/.*"(Backup: saved on [^"]*)".*/\1/p' "$screen" | head -1)
+saved_on="Backup: saved on $(LC_ALL=C date -d "$day" '+%b %-d, %Y')"   # as the new version writes a day: the last one may write it otherwise
 to_tab Meds
 press "\"Mark taken: $dose"
 until_so 60 "the dose to be taken" mentions "\"Undo: $dose"
@@ -257,7 +261,7 @@ picture updated
 all_of_it
 picture updated-meds
 to_backups
-until_so 30 "\"$saved_on\", as before" says "$saved_on" "$only_with"
+until_so 30 "\"$saved_on\", the day of before the update" says "$saved_on" "$only_with"
 until_so 30 "the switch to be on" mentions 'content-desc="Add a password"[^>]* checked="true"'
 private=yes
 press '"Show my password"'
@@ -295,18 +299,25 @@ echo "Still set: $(ahead)"
 adb shell cmd statusbar expand-notifications
 sleep 2
 picture after-a-month
-# Android may show the two as one, and a tap on that only opens the app: it's unfolded first, by the button beside its name
+# Android may show the two as one, and a tap on that only opens the app: it's unfolded first, by the button beside its name. A line of
+# such a one is the phone's own (com.android.systemui:id/), a reminder's has Android's name for it (android:id/). Nothing is tapped
+# until two looks are the same: Android moves them about for some seconds
 backup_said='"Sanguity: it.{1,6}s time to save a backup'
+list_was=
 backup_tapped() {
-  local at
+  local list at
   ! asks_pin || return 0
-  place "$backup_said" || return 1
-  at=$y
-  if place '"Sanguity: a dose is due' && [ $((y - at)) -lt 150 ] && [ $((at - y)) -lt 150 ]; then   # line by line
-    place 'id/expand_button"' || { x=945 y=$((at - 78)); }
+  list=$(grep -E '"Sanguity: |id/expand_button"' "$screen" | grep -oE '(text|resource-id|bounds)="[^"]*"')
+  if ! place "$backup_said" || [ "$list" != "$list_was" ]; then list_was=$list; return 1; fi
+  list_was=
+  if grep -E "$backup_said" "$screen" | head -1 | grep -q 'resource-id="android:id/'; then
+    echo "Tapped: the reminder"
   else
-    place "$backup_said"
+    echo "Tapped: the button that unfolds the two"
+    at=$y
+    place 'id/expand_button"' || { x=945 y=$((at - 78)); }
   fi
+  cp "$screen" out/before-the-tap.xml
   adb shell input tap "$x" "$y"
   sleep 2
   return 1

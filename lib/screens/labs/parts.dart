@@ -15,40 +15,43 @@ class Choices<T extends Object> extends StatelessWidget {
   final Map<T, String> of;
   final T chosen;
   final void Function(T it) choose;
+  static const _few = 5;
 
   @override
   Widget build(BuildContext context) {
     final look = Look.of(context), style = Theme.of(context).textTheme.labelLarge!;
     return LayoutBuilder(
-      builder: (context, space) => SingleChildScrollView(
-        key: PageStorageKey(name),
-        scrollDirection: Axis.horizontal,
-        clipBehavior: Clip.none,
-        child: Row(
-          spacing: 8,
-          children: [
-            for (final MapEntry(key: it, value: said) in of.entries)
-              ChoiceChip(
-                // No wider than the screen, with large text on more lines
-                label: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: space.maxWidth - 32),
-                  child: Text(said, softWrap: true, maxLines: 9, overflow: TextOverflow.visible),
-                ),
-                selected: it == chosen,
-                onSelected: (_) {
-                  if (it != chosen) choose(it);
-                },
-                showCheckmark: false,
-                shape: const StadiumBorder(),
-                side: BorderSide(color: it == chosen ? look.fill : look.ring),
-                backgroundColor: look.surface,
-                selectedColor: look.fill,
-                labelStyle: style.copyWith(color: it == chosen ? look.onFill : look.ink),
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+      builder: (context, space) {
+        final chips = [
+          for (final MapEntry(key: it, value: said) in of.entries)
+            ChoiceChip(
+              // No wider than the screen, with large text on more lines
+              label: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: space.maxWidth - 32),
+                child: Text(said, softWrap: true, maxLines: 9, overflow: TextOverflow.visible),
               ),
-          ],
-        ),
-      ),
+              selected: it == chosen,
+              onSelected: (_) {
+                if (it != chosen) choose(it);
+              },
+              showCheckmark: false,
+              shape: const StadiumBorder(),
+              side: BorderSide(color: it == chosen ? look.fill : look.ring),
+              backgroundColor: look.surface,
+              selectedColor: look.fill,
+              labelStyle: style.copyWith(color: it == chosen ? look.onFill : look.ink),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+            ),
+        ];
+        // A few are all in sight, on as many lines as they need. More would take the whole screen, so those go sideways.
+        if (of.length <= _few) return Wrap(spacing: 8, runSpacing: 4, children: chips);
+        return SingleChildScrollView(
+          key: PageStorageKey(name),
+          scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.none,
+          child: Row(spacing: 8, children: chips),
+        );
+      },
     );
   }
 }

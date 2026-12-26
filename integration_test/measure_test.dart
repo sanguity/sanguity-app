@@ -154,7 +154,7 @@ void main() {
         await adds.save(job, review);
         return 'taken in after ${seconds(taken)} s, read in ${seconds(read - taken)} s, saved after ${seconds(whole.elapsed)} s';
       });
-      await engine.delete('/api/profiles/$person', {'confirm_name': 'Ben Test'}); // so that the next has its room
+      await adds.gone('Ben Test'); // so that the next has its room
     }, timeout: const Timeout(Duration(minutes: 40)));
   }
 

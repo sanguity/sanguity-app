@@ -1,9 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../icon.dart';
+import '../labs.dart' show Flagged;
 import '../look.dart';
 import '../lucide.dart';
 import '../when.dart';
+import 'labs/value.dart';
+import 'whole.dart';
 
 /// A record or a document in a list: its icon, its title, the line under it and its day. A tap opens its page.
 class DatedRow extends StatelessWidget {
@@ -14,6 +17,7 @@ class DatedRow extends StatelessWidget {
     this.kind = '',
     required this.title,
     this.under = '',
+    this.flagged,
     required this.day,
     this.hasYear = true,
     required this.open,
@@ -24,6 +28,9 @@ class DatedRow extends StatelessWidget {
   /// What the [icon] says, for a screen reader; empty where [under] has it.
   final String kind;
   final String title, under;
+
+  /// What's outside its range in it, with its sign, over [under].
+  final Flagged? flagged;
   final When day;
 
   /// Whether the day's year is written: not below its month.
@@ -39,7 +46,7 @@ class DatedRow extends StatelessWidget {
     return Semantics(
       button: true,
       excludeSemantics: true,
-      label: [if (kind.isNotEmpty) kind, title, if (under.isNotEmpty) under, day.full(context)].join('\n'),
+      label: [if (kind.isNotEmpty) kind, title, ?flagged?.said, if (under.isNotEmpty) under, day.full(context)].join('\n'),
       hint: 'Opens its page',
       onTap: open,
       child: InkWell(
@@ -54,8 +61,9 @@ class DatedRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: styles.listTileTheme.titleTextStyle),
-                    if (under.isNotEmpty) Text(under, style: styles.textTheme.bodySmall),
+                    Whole(title, style: styles.listTileTheme.titleTextStyle),
+                    if (flagged case (:final flag, :final said)?) FlagWord(flag, said),
+                    if (under.isNotEmpty) Whole(under, style: styles.textTheme.bodySmall),
                     if (below) said,
                   ],
                 ),

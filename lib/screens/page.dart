@@ -7,6 +7,8 @@ import '../engine/answer.dart';
 import '../icon.dart';
 import '../look.dart';
 import '../lucide.dart';
+import 'steady.dart';
+import 'whole.dart';
 
 /// Names what it holds as a page's route is named, so a screen reader says it when it comes. It has to be another part of
 /// the screen than the page before it, by its place or its key: one that only changes its words isn't said.
@@ -68,11 +70,13 @@ class TabBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Named(
     name,
-    child: PageBody(
-      key: PageStorageKey(name),
-      partsKey: const PageStorageKey('parts'),
-      refresh: refresh,
-      children: children,
+    child: Steady(
+      child: PageBody(
+        key: PageStorageKey(name),
+        partsKey: const PageStorageKey('parts'),
+        refresh: refresh,
+        children: children,
+      ),
     ),
   );
 }
@@ -84,8 +88,8 @@ class Heading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final styles = Theme.of(context).textTheme;
-    return Semantics(header: true, child: Text(text, style: small ? styles.titleMedium : styles.headlineSmall));
+    final style = small ? Theme.of(context).textTheme.titleMedium : Look.headlineOf(context, text);
+    return Semantics(header: true, child: Whole(text, style: style));
   }
 }
 
@@ -184,7 +188,7 @@ class Note extends StatelessWidget {
           spacing: 10,
           children: [
             LucideIcon(Lucide.triangleAlert, color: look.warn),
-            Expanded(child: Text(text)),
+            Expanded(child: Whole(text)),
           ],
         ),
       ),
@@ -198,7 +202,7 @@ class Said extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Semantics(liveRegion: true, child: Text(text));
+  Widget build(BuildContext context) => Semantics(liveRegion: true, child: Whole(text));
 }
 
 /// In the place of what couldn't be shown.
@@ -237,7 +241,7 @@ class WaysOn extends InheritedWidget {
   bool updateShouldNotify(WaysOn old) => false; // both are the app's, as long as it's there
 }
 
-const saveWhatCanSaid = 'Save what can be read';
+const saveWhatCanSaid = 'Save what can be read', bringBackSaid = 'Bring back a backup';
 
 /// In the place of a person's records that can't be put together any more, on every tab and page.
 class Damaged extends StatelessWidget {
@@ -259,7 +263,7 @@ class Damaged extends StatelessWidget {
         Semantics(liveRegion: true, child: Note(said)),
         if (ways != null) ...[
           if (saves) FilledButton(onPressed: () => ways.save(context), child: const Text(saveWhatCanSaid)),
-          OutlinedButton(onPressed: ways.bringBack, child: const Text('Bring back a backup')),
+          OutlinedButton(onPressed: ways.bringBack, child: const Text(bringBackSaid)),
         ],
       ],
     );
@@ -324,6 +328,19 @@ class Waiting extends StatelessWidget {
   );
 }
 
+/// As [Wrong], of more than one thing.
+class Wrongs extends StatelessWidget {
+  const Wrongs(this.all, {super.key});
+  final Iterable<String> all;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: Look.gap,
+    children: [for (final said in all) Wrong(said)],
+  );
+}
+
 /// Why something wasn't taken, said where it was typed.
 class Wrong extends StatelessWidget {
   const Wrong(this.said, {super.key});
@@ -331,7 +348,8 @@ class Wrong extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
+    container: true, // so that a screen reader can be led to it (showAt)
     liveRegion: true,
-    child: Text(said, style: Theme.of(context).textTheme.bodyMedium!.copyWith(color: Look.of(context).crit)),
+    child: Whole(said, style: Theme.of(context).textTheme.bodyMedium!.copyWith(color: Look.of(context).crit)),
   );
 }

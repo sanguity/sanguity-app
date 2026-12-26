@@ -32,6 +32,13 @@ class Packages(unittest.TestCase):
     def test_all_there_but_what_is_left_out_on_purpose(self):
         self.assertEqual(self.missing(), [])
 
+    def test_the_sums_beside_a_package_and_the_words_above_it(self):
+        self.write("requirements.txt", "# Two packages==0\none-two==1.0 --hash=sha256:ab\n\n"
+                   "annotated-types==0.8.0 \\\n    --hash=sha256:ab \\\n    --hash=sha256:cd\nthree==1.0 --hash=sha256:ab\n")
+        wrong = self.missing()
+        self.assertEqual(len(wrong), 1, wrong)
+        self.assertIn("three 1.0", wrong[0])
+
     def test_a_module_that_is_not_there(self):
         for name in ("one/late.pyc", "one/_fast.cpython-314-iphoneos.so"):
             os.rename(os.path.join(self.folder, name), os.path.join(self.folder, "kept"))

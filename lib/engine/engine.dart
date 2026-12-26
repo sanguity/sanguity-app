@@ -6,6 +6,8 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import '../log.dart';
+import '../running.dart';
+import 'as_written.dart';
 import 'frames.dart';
 
 const tooSlowSaid = "Sanguity is taking a long time to open. Try again, and if that doesn't help, restart your phone.";
@@ -75,11 +77,12 @@ class EngineRefused implements Exception {
 typedef _Asked = ({String path, Completer<Object?> answer, bool isPicture});
 
 class Engine {
-  /// [phoneZone] asks the phone for its time zone, by its name; null when it doesn't say.
+  /// [phoneZone] asks the phone for its time zone, by its name; null when it doesn't say. [openWithin] is of time the app
+  /// runs: one that's left as it opens is stopped by the phone, and Python with it.
   Engine(this._channel, {Duration openWithin = const Duration(seconds: 60), this._phoneZone}) {
     _loaded.future.ignore(); // whoever asks for it still gets its error
     _ready.future.ignore();
-    _tooSlow = Timer(openWithin, () {
+    _tooSlow = RunningTimer(openWithin, () {
       logHere('the engine said nothing for ${openWithin.inSeconds} s');
       _fail(tooSlowSaid);
     });
@@ -94,7 +97,7 @@ class Engine {
   var _loaded = Completer<Loaded>();
   var _ready = Completer<void>();
   final _waiting = <int, _Asked>{}; // by the request's id
-  late final Timer _tooSlow;
+  late final RunningTimer _tooSlow;
   late final StreamSubscription<Uint8List> _listening;
   int _lastId = 0;
   String? _failed; // why it was given up
@@ -337,7 +340,7 @@ class Engine {
     Object? json;
     var readable = true;
     try {
-      json = body.isEmpty ? null : jsonDecode(utf8.decode(body));
+      json = body.isEmpty ? null : answerAsWritten(jsonDecode(utf8.decode(body)));
     } on FormatException {
       readable = false;
     }

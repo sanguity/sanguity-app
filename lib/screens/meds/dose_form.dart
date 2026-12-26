@@ -7,6 +7,7 @@ import '../../told.dart';
 import '../../when.dart';
 import '../choose.dart';
 import '../page.dart';
+import '../whole.dart';
 import 'form.dart';
 
 /// Logs a dose from a medication's page: today's, one of yesterday's that's still open, or another of yesterday's.
@@ -47,7 +48,6 @@ class _DoseFormState extends FormOnPage<DoseForm> {
   Json? _sent;
   String _once = '';
   String? _sentDay;
-  bool _lost = false;
 
   // The last page that was asked for, of those that came: one asked for before it says nothing any more
   late MedPage _newest = widget.page;
@@ -79,14 +79,14 @@ class _DoseFormState extends FormOnPage<DoseForm> {
   @override
   bool get differs => _state != 'taken' || _at != null || _dose != _first;
 
-  /// Each with the day it's of.
-  Iterable<(Dose, String, String)> _doses(BuildContext context) sync* {
-    if (_page.today case final today?) yield (today, today.day, 'Today');
+  /// Each with the day it's of, and what's said of one that was logged in another time zone.
+  Iterable<(Dose, String, String, String?)> _doses(BuildContext context) sync* {
+    if (_page.today case final today?) yield (today, today.day, 'Today', null);
     if (_page.yesterday case final yesterday?) {
       for (final open in yesterday.open) {
-        yield (open, yesterday.day, ['Yesterday', open.atSaid, ?open.amountSaid].join(' · '));
+        yield (open, yesterday.day, ['Yesterday', open.atSaid, ?open.amountSaid].join(' · '), open.beforeSaid);
       }
-      yield (yesterday, yesterday.day, yesterday.open.isEmpty ? 'Yesterday' : 'Yesterday, another dose');
+      yield (yesterday, yesterday.day, yesterday.open.isEmpty ? 'Yesterday' : 'Yesterday, another dose', null);
     }
   }
 
@@ -101,19 +101,19 @@ class _DoseFormState extends FormOnPage<DoseForm> {
     if (chosen == null) return _newDay == null ? _say('Choose which dose it was.') : showAt(_newDayAt);
     setState(() => _wrong = null);
     final meds = widget.meds, told = widget.told, med = widget.med;
-    final (dose, day, _) = chosen;
+    final (dose, day, _, _) = chosen;
     final shown = _page.today?.day; // _look can change it while this waits
     final body = {'dose': dose.id, 'state': _state, 'seen': dose.seen, 'at': ?(_at == null ? null : isoTime(_at!))};
     final MedPage now;
     try {
       now = await _read();
     } catch (error) {
-      if (isGivenUp && !_lost) return;
+      if (isGivenUp && !mayBe.isUnknown) return;
       return _notDone(Failure(error).said); // neither the day is known, nor what came of the last one
     }
-    if (_lost) {
+    if (mayBe.isUnknown) {
       if (_mayBeIn(now)) return leaveUnsure(told, med);
-      _lost = false;
+      mayBe.known(); // it isn't there
     }
     if (isGivenUp || _isAnotherDay(now, shown)) return;
     if (_sent == null || !_same(_sent!, body)) {
@@ -121,21 +121,23 @@ class _DoseFormState extends FormOnPage<DoseForm> {
       _once = Meds.newOnce();
     }
     _sentDay = day;
+    mayBe.sends();
     try {
       final done = await meds.log(body, once: _once);
-      told.add(done.said, med, day: done.today.day, undo: done.id); // also where the person has left the page meanwhile
+      // Also where the person has left the page meanwhile
+      told.add(done.said, med, day: done.today.day, did: Did.dose, till: Till.next, undo: done.id);
       leave();
     } catch (error) {
       final failure = Failure(error);
+      mayBe.ended(body, failure);
       MedPage? now;
       try {
         now = await _read();
       } catch (_) {} // the next try looks again
-      if (!failure.refused) {
-        _lost = true;
+      if (!failure.notDone) {
         if (now != null) {
           if (_mayBeIn(now)) return leaveUnsure(told, med);
-          _lost = false;
+          mayBe.known();
         }
       } else {
         _sent = null;
@@ -157,7 +159,7 @@ class _DoseFormState extends FormOnPage<DoseForm> {
   }
 
   void _notDone(String said) {
-    if (!isHere(this)) return widget.told.failed(said, widget.med);
+    if (!isHere(this)) return widget.told.failed(mayBe.and(said).join('\n'), widget.med);
     _held.hold('save');
     _say(said);
   }
@@ -206,7 +208,7 @@ class _DoseFormState extends FormOnPage<DoseForm> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 14,
       children: [
-        Text(widget.med.name),
+        Whole(widget.med.name),
         const Heading('Which dose', small: true),
         if (_newDay case final said?) Wrong(said, key: _newDayAt),
         Group(
@@ -221,8 +223,12 @@ class _DoseFormState extends FormOnPage<DoseForm> {
                   }),
             child: Column(
               children: [
-                for (final (dose, day, said) in _doses(context))
-                  RadioListTile(value: dose.id, title: Text(said), subtitle: Text(When(day).said(context))),
+                for (final (dose, day, said, before) in _doses(context))
+                  RadioListTile(
+                    value: dose.id,
+                    title: Whole(said),
+                    subtitle: Whole([When(day).said(context), ?before].join('\n')),
+                  ),
               ],
             ),
           ),
@@ -249,7 +255,7 @@ class _DoseFormState extends FormOnPage<DoseForm> {
           clear: _at == null || saving ? null : () => changed(() => _at = null),
           clears: 'No time',
         ),
-        if (_wrong case final said?) Wrong(said, key: _wrongAt),
+        if (mayBe.and(_wrong) case final all when all.isNotEmpty) Wrongs(all, key: _wrongAt),
         buttons(() => save(_save)),
       ],
     );

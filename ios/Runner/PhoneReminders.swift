@@ -103,10 +103,8 @@ final class PhoneReminders: NSObject, UNUserNotificationCenterDelegate {
     content.sound = quietly ? nil : .default
     if quietly { content.interruptionLevel = .passive }
     if let profile = one["profile"] as? Int { content.userInfo["profile"] = profile }
-    if let its = mark(one, zone) {
-      content.userInfo["clock"] = its.clock
-      content.userInfo["at"] = at
-    }
+    content.userInfo["at"] = at
+    if let its = mark(one, zone) { content.userInfo["clock"] = its.clock }
     if now { return UNNotificationRequest(identifier: id, content: content, trigger: nil) }
     // The moment itself, wherever the iPhone is by then
     var calendar = Calendar(identifier: .gregorian)
@@ -249,7 +247,9 @@ final class PhoneReminders: NSObject, UNUserNotificationCenterDelegate {
     withCompletionHandler completionHandler: @escaping () -> Void
   ) {
     var tapped: [String: Any] = ["profile": NSNull()]
-    if let profile = response.notification.request.content.userInfo["profile"] as? Int { tapped["profile"] = profile }
+    let about = response.notification.request.content.userInfo
+    if let profile = about["profile"] as? Int { tapped["profile"] = profile }
+    if let at = about["at"] as? Int { tapped["at"] = at }
     DispatchQueue.main.async { [tapped] in
       self.tapped = tapped
       self.channel?.invokeMethod("tapped", arguments: nil)

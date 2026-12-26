@@ -7,18 +7,24 @@ import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
 import 'package:sanguity_app/lock/lock.dart' show Asked;
 import 'package:sanguity_app/corrections.dart' show Sent;
+import 'package:sanguity_app/icon.dart';
 import 'package:sanguity_app/meds.dart';
 import 'package:sanguity_app/reminders.dart';
+import 'package:sanguity_app/screens/choose.dart' show nextHour;
 import 'package:sanguity_app/screens/meds/dose_rows.dart' show savingSaid;
 import 'package:sanguity_app/screens/meds/med_page.dart';
+import 'package:sanguity_app/screens/meds/meds_screen.dart' show Warned;
 import 'package:sanguity_app/screens/meds/schedule_form.dart';
 import 'package:sanguity_app/screens/meds/told.dart';
 import 'package:sanguity_app/screens/records_around.dart';
+import 'package:sanguity_app/screens/reminders.dart'
+    show BlockedNote, ReminderNotes, blockedSaid, notAskedSaid, zoneSaid;
 import 'package:sanguity_app/told.dart';
 
 import 'fake_asker.dart';
 import 'fake_meds.dart';
 import 'fake_reminder_phone.dart';
+import 'may_be_saved.dart';
 import 'meds_app.dart';
 import 'small_phone.dart';
 import 'zone.dart';
@@ -59,15 +65,46 @@ extension on CommonFinders {
   Finder medRow(String name) => find.descendant(of: find.byType(ListTile), matching: find.text(name));
 }
 
+/// The page of one's own medication that stops, with nothing of a pharmacy.
+FakeMeds stopping() => FakeMeds({'GET medications': 'stops.list'})..has(page: 'stops.page', lines: 'stops.lines');
+
+const saysAll =
+    '1 tablet at 9:00\u00a0AM, and 8:00\u00a0PM without an amount, every day, from Dec 1, 2026 until Dec 20, 2026, '
+    'when the medicine stops';
+
 void main() {
   group('its page', () {
+    testWidgets('a time without an amount and the day the medicine stops are said; without a supply it says none', (
+      tester,
+    ) async {
+      await openPage(tester, stopping(), 'Metformin 500 mg');
+      expect(find.text(saysAll), findsOneWidget);
+      expect([find.text('Supply').evaluate(), find.textContaining('pharmacy').evaluate()], [isEmpty, isEmpty]);
+      expect(find.textContaining('no end date'), findsNothing);
+    });
+
+    everyoneCanUse(
+      'a schedule with all of that',
+      last: saysAll,
+      show: (tester) async {
+        await openPage(tester, stopping(), 'Metformin 500 mg');
+        expect(find.text(saysAll), findsOneWidget);
+      },
+    );
+
+    testWidgets('on the day it stops, its schedule says that it ends today', (tester) async {
+      final meds = FakeMeds({'GET medications': 'stops.list'})..has(page: 'stops.page', lines: 'stops.lines.today');
+      await openPage(tester, meds, 'Metformin 500 mg');
+      expect(find.text('Ends today: this medication stops today'), findsOneWidget);
+    });
+
     testWidgets("the engine's words of all there is about it", (tester) async {
       final meds = bensMeds();
       await openPage(tester, meds, 'Metformin 500 mg');
       for (final said in [
-        'Since Mar 4, 2024',
+        'Listed since Mar 4, 2024 with no end in the records; no pharmacy fill in the records.',
         '1 tablet at 8:00 AM and 1 tablet at 6:00 PM every day, from Dec 1, 2026, no end date',
-        'Remind me off',
+        'Off',
         'Taken · Dec 10, 2026, 8:02 AM · 1 tablet',
         'Scheduled at 8:00 AM',
         'This week: 1 of 9 scheduled doses taken',
@@ -94,12 +131,23 @@ void main() {
       expect(meds.asked.skip(before).map((ask) => ask.what), contains('GET medications/c18f8cceb7aa87da'));
     });
 
+    testWidgets('what the records have of it is left out where the engine says nothing new of it', (tester) async {
+      recorded['unfound'] = {
+        'status': 200,
+        'answer': {...answered('ben.metformin'), 'since_said': 'Since Mar 4, 2024', 'found': null},
+      };
+      final meds = bensMeds()..shows['GET medications/c18f8cceb7aa87da'] = 'unfound';
+      await openPage(tester, meds, 'Metformin 500 mg');
+      expect(saying('Since Mar 4, 2024'), findsOneWidget);
+      expect(find.textContaining('Listed since'), findsNothing);
+    });
+
     testWidgets("one that ended: nothing to log or to schedule", (tester) async {
       await openMeds(tester, bensMeds());
       await tester.tapOn(find.text('Ended'));
       await tester.tapOn(find.text('Amoxicillin 500 mg'));
       expect(find.text('In the records'), findsOneWidget);
-      for (final button in ['Log a dose', 'Add a schedule', 'Add another line']) {
+      for (final button in ['Log a dose', 'Add a schedule', 'Add another schedule']) {
         expect(find.text(button), findsNothing);
       }
     });
@@ -157,6 +205,17 @@ void main() {
     });
   });
 
+  testWidgets("a dose's undo that may be done: the engine's words, and its page is read again", (tester) async {
+    final meds = bensMeds()..next.add(FakeMeds.maybe);
+    await openPage(tester, meds, 'Metformin 500 mg');
+    await tester.tapOn(called('Undo: Taken'));
+    final asked = meds.times('GET medications/c18f8cceb7aa87da');
+    await tester.tapOn(find.text('Take it out'));
+    expect(find.text(maybeSaid), findsWidgets); // over the page, and on it once that's closed
+    expect(meds.times('GET medications/c18f8cceb7aa87da'), greaterThan(asked));
+    expect(meds.changes, hasLength(1));
+  });
+
   group('its schedule', () {
     testWidgets('Remind me, paused, resumed: shown once saved, and its words stay until they are closed', (
       tester,
@@ -164,11 +223,11 @@ void main() {
       final semantics = tester.ensureSemantics();
       final meds = planned()..next.add('plan.on');
       await openPage(tester, meds, 'Metformin 500 mg');
-      bool on() => tester.widget<Switch>(find.byType(Switch)).value;
+      bool on() => tester.widget<Switch>(find.byType(Switch).first).value;
       final hold = meds.holds = Completer<void>();
-      await tester.tapOn(find.byType(Switch), settles: false);
+      await tester.tapOn(find.byType(Switch).first, settles: false);
       expect([on(), find.text(savingSaid).evaluate().length], [false, 1]);
-      await tester.tap(find.byType(Switch), warnIfMissed: false);
+      await tester.tap(find.byType(Switch).first, warnIfMissed: false);
       recorded['on'] = {'status': 200, 'answer': answered('plan.on')};
       meds.has(page: 'plan.page.changed', lines: 'plan.lines.changed');
       meds.shows['GET medications/c18f8cceb7aa87da/schedule'] = 'on';
@@ -190,18 +249,119 @@ void main() {
       meds.next.add('plan.resumed');
       recorded['paused'] = {'status': 200, 'answer': answered('plan.paused')};
       meds.shows['GET medications/c18f8cceb7aa87da/schedule'] = 'paused';
-      await tester.tapOn(called('Pause: '));
+      await tester.tapOn(called('Pause Metformin 500 mg: $changedSaid'));
       expect(meds.changes.last.body, {'paused': true});
-      expect(called('Resume: '), findsOneWidget);
+      expect(called('Resume Metformin 500 mg: '), findsOneWidget);
       await tester.pump(const Duration(minutes: 10));
       expect(find.text(done('plan.resumed')), findsOneWidget); // no toast
       // Back on the tab it's there still, until it's closed
       await tester.tapOn(find.byTooltip('Back'));
       expect(find.text(done('plan.resumed')).hitTestable(), findsOneWidget);
-      await tester.tapOn(find.text('OK').last);
+      expect(find.text(done('plan.on')), findsNothing); // that was over with the next change
       await tester.tapOn(find.text('OK'));
       expect(find.byType(ToldNotes), findsNothing);
       semantics.dispose();
+    });
+
+    testWidgets('paused: said with the sign, and Remove is away from the others', (tester) async {
+      final meds = FakeMeds({'GET medications': 'told.list'})..has(page: 'told.page', lines: 'told.lines.paused');
+      await openPage(tester, meds, 'Metformin 500 mg');
+      final said = find.widgetWithText(Warned, line('told.lines.paused')['state_said'] as String);
+      expect(find.descendant(of: said, matching: find.byType(LucideIcon)), findsOneWidget);
+      expect(find.byType(Switch), findsNothing);
+      final resume = tester.getRect(find.widgetWithText(TextButton, 'Resume'));
+      final remove = tester.getRect(find.widgetWithText(TextButton, 'Remove'));
+      expect([remove.left - resume.right > 48, remove.top], [true, resume.top]);
+    });
+
+    for (final (lines, does) in [('told.lines.paused', 'Resume'), ('plan.lines', 'Pause')]) {
+      testWidgets('with large letters Remove is on the right still, and not under Change or $does', (tester) async {
+        smallPhone(tester, text: 2);
+        final meds = FakeMeds({'GET medications': 'told.list'})..has(page: 'told.page', lines: lines);
+        await openPage(tester, meds, 'Metformin 500 mg');
+        Rect of(String said) => tester.getRect(find.widgetWithText(TextButton, said).first);
+        await tester.ensureVisible(find.text(does).first);
+        await tester.pumpAndSettle();
+        final change = of('Change'), other = of(does), remove = of('Remove');
+        expect(change.left, lessThan(60), reason: does);
+        expect(remove.right, greaterThan(300), reason: does);
+        for (final it in [change, other]) {
+          expect(remove.left, greaterThanOrEqualTo(it.right), reason: does);
+        }
+      });
+    }
+
+    testWidgets('with letters larger still Remove has a line of its own, and no word is torn', (tester) async {
+      for (final text in [2.3, 3.1]) {
+        await tester.pumpWidget(const SizedBox());
+        smallPhone(tester, text: text);
+        final meds = FakeMeds({'GET medications': 'told.list'})..has(page: 'told.page', lines: 'told.lines.paused');
+        await openPage(tester, meds, 'Metformin 500 mg');
+        Rect of(String said) => tester.getRect(find.widgetWithText(TextButton, said));
+        expect(of('Remove').top, greaterThanOrEqualTo(of('Resume').bottom + 12), reason: '$text');
+        expect(of('Remove').right, greaterThan(300), reason: '$text');
+        for (final said in ['Change', 'Resume', 'Remove']) {
+          final words = tester.renderObject<RenderParagraph>(
+            find.descendant(of: find.widgetWithText(TextButton, said), matching: find.byType(RichText)),
+          );
+          expect(
+            words.size.width,
+            greaterThanOrEqualTo(words.getMaxIntrinsicWidth(double.infinity) - .5),
+            reason: said,
+          );
+        }
+        expect(tester.takeException(), isNull);
+      }
+    });
+
+    testWidgets('"On" while the phone shows none: that is said there too, with the way to change it', (tester) async {
+      final phone = FakeReminderPhone()..answer = Allowed.no;
+      await openMeds(tester, bensMeds(), reminders: phone);
+      world.reminders = (200, answerOf([due('a', '2099-01-01T08:00:00Z')]));
+      phone.clock();
+      await tester.pumpAndSettle();
+      await openIts(tester, 'Metformin 500 mg'); // its own is off
+      expect([find.text('Off').evaluate().length, find.byType(BlockedNote).evaluate()], [1, isEmpty]);
+      await tester.tapOn(find.byTooltip('Back'));
+      await openIts(tester, 'Lisinopril 10 mg');
+      expect(find.text('On'), findsOneWidget);
+      expect(find.descendant(of: find.byType(BlockedNote), matching: find.text(blockedSaid)), findsOneWidget);
+      phone.answer = Allowed.yes;
+      await appIs(AppLifecycleState.paused);
+      await appIs(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.byType(BlockedNote), findsNothing);
+    });
+
+    for (final iphone in [true, false]) {
+      testWidgets(
+        'that reminders wait for the app in another time zone is said on ${iphone ? 'an iPhone' : 'no other phone'}',
+        (tester) async {
+          final phone = FakeReminderPhone();
+          await openMeds(tester, bensMeds(), reminders: phone);
+          await openIts(tester, 'Metformin 500 mg'); // its own is off
+          expect(find.text(zoneSaid), findsNothing);
+          await tester.tapOn(find.byTooltip('Back'));
+          await openIts(tester, 'Lisinopril 10 mg');
+          expect(find.text(zoneSaid), iphone ? findsOneWidget : findsNothing);
+          phone.answer = Allowed.no; // then none come at all
+          await appIs(AppLifecycleState.paused);
+          await appIs(AppLifecycleState.resumed);
+          await tester.pumpAndSettle();
+          expect(find.text(zoneSaid), findsNothing);
+        },
+        variant: TargetPlatformVariant.only(iphone ? TargetPlatform.iOS : TargetPlatform.android),
+      );
+    }
+
+    testWidgets('and also where none of its reminders is among those last set, which are only so many', (tester) async {
+      await openMeds(tester, bensMeds(), reminders: FakeReminderPhone()..answer = Allowed.notAsked);
+      expect(find.byType(ReminderNotes), findsNothing);
+      await openIts(tester, 'Metformin 500 mg'); // its own is off
+      expect(find.byType(BlockedNote), findsNothing);
+      await tester.tapOn(find.byTooltip('Back'));
+      await openIts(tester, 'Lisinopril 10 mg');
+      expect(find.descendant(of: find.byType(BlockedNote), matching: find.text(notAskedSaid)), findsOneWidget);
     });
 
     testWidgets("it isn't saved: said at the line, which is as it was", (tester) async {
@@ -216,11 +376,11 @@ void main() {
     testWidgets('removed only once it is meant; gone already, it says so', (tester) async {
       final meds = planned()..next.add('plan.removed.again');
       await openPage(tester, meds, 'Metformin 500 mg');
-      await tester.tapOn(called('Remove: '));
+      await tester.tapOn(called('Remove Metformin 500 mg: '));
       expect(find.descendant(of: find.byType(AlertDialog), matching: find.text(planSaid)), findsOneWidget);
       await tester.tapOn(find.text('Cancel'));
       expect(meds.changes, isEmpty);
-      await tester.tapOn(called('Remove: '));
+      await tester.tapOn(called('Remove Metformin 500 mg: '));
       meds.has(page: 'plan.page.removed', lines: 'plan.lines.removed');
       await tester.tapOn(find.descendant(of: find.byType(AlertDialog), matching: find.text('Remove')));
       expect(meds.changes.single.what, 'DELETE medications/c18f8cceb7aa87da/schedule/4');
@@ -231,7 +391,7 @@ void main() {
     testWidgets('removed: its words, and the page as it is then', (tester) async {
       final meds = planned()..next.add('plan.removed');
       await openPage(tester, meds, 'Metformin 500 mg');
-      await tester.tapOn(called('Remove: '));
+      await tester.tapOn(called('Remove Metformin 500 mg: '));
       meds.has(page: 'plan.page.removed', lines: 'plan.lines.removed');
       await tester.tapOn(find.descendant(of: find.byType(AlertDialog), matching: find.text('Remove')));
       expect(find.text(done('plan.removed')), findsOneWidget);
@@ -264,7 +424,7 @@ void main() {
   group("the schedule's form", () {
     Future<void> openForm(WidgetTester tester, FakeMeds meds, {bool isNew = false}) async {
       await openPage(tester, meds, 'Metformin 500 mg');
-      await tester.tapOn(isNew ? find.text('Add another line') : called('Change: '));
+      await tester.tapOn(isNew ? find.text('Add another schedule') : called('Change Metformin 500 mg: '));
       expect(find.byType(ScheduleForm), findsOneWidget);
     }
 
@@ -318,7 +478,6 @@ void main() {
       await tester.tapOn(find.text('31'));
       await tester.tapOn(find.text('OK'));
       expect(find.text('No end date'), findsOneWidget); // now what takes it away again
-      await tester.tapOn(find.text('Remind me').last);
       await tester.tapOn(find.text('Save'));
       expect(meds.changes.single.what, adds);
       expect(meds.changes.single.once, hasLength(32));
@@ -334,6 +493,62 @@ void main() {
         'on': true,
       });
       expect(find.text(done('plan.added')), findsOneWidget);
+    });
+
+    for (final (does, answer) in [('Pause', 'plan.paused'), ('Remove', 'plan.removed')]) {
+      testWidgets('what a new one asks for goes once that line gives none any more: $does', (tester) async {
+        const asks = 'Schedule saved. If you took the one for 9:00 PM today, mark that one Skipped.';
+        recorded['asks'] = {
+          'status': 201,
+          'answer': {...answered('plan.added'), 'done_said': asks},
+        };
+        addTearDown(() => recorded.remove('asks'));
+        final meds = planned()
+          ..has(page: 'plan.page.changed', lines: 'plan.lines.changed')
+          ..next.addAll(['asks', 'plan.paused', answer]);
+        await openForm(tester, meds, isNew: true);
+        await tester.enterText(field(0), '2');
+        meds.shows['GET medications/c18f8cceb7aa87da/schedule'] = 'plan.lines.added';
+        await tester.tapOn(find.text('Save'));
+        expect(find.text(asks), findsOneWidget);
+        await tester.tapOn(called('Pause Metformin 500 mg: 1 tablet at 9:30')); // another line
+        expect(find.text(asks), findsOneWidget);
+        await tester.later();
+        await tester.tapOn(called('$does Metformin 500 mg: 2 tablets at 9:00'));
+        if (does == 'Remove') await tester.tapOn(find.text('Remove').last);
+        expect(meds.changes.last.what, endsWith('/schedule/8'));
+        expect(find.text(asks), findsNothing);
+      });
+    }
+
+    testWidgets('another time starts at the next full hour', (tester) async {
+      await openForm(tester, planned(), isNew: true);
+      final before = DateTime.now();
+      await tester.tapOn(find.text('Add another time'));
+      final asks = tester.widget<TimePickerDialog>(find.byType(TimePickerDialog)).initialTime;
+      expect([nextHour(before), nextHour(DateTime.now())], contains(asks));
+      expect(asks.minute, 0);
+      expect(nextHour(DateTime(2026, 12, 11, 18, 37)), const TimeOfDay(hour: 19, minute: 0));
+      expect(nextHour(DateTime(2026, 12, 11, 23, 5)), const TimeOfDay(hour: 0, minute: 0));
+    });
+
+    testWidgets("a new one reminds as the engine starts it, right under its times; one that's there keeps its own", (
+      tester,
+    ) async {
+      final meds = planned()..next.add('plan.added');
+      await openForm(tester, meds, isNew: true);
+      bool on() => tester.widget<SwitchListTile>(find.widgetWithText(SwitchListTile, 'Remind me').last).value;
+      double top(String text) => tester.getTopLeft(find.text(text).last).dy;
+      expect(on(), isTrue);
+      expect([top('Remind me') > top('Add another time'), top('Remind me') < top('Days')], [true, true]);
+      await tester.tapOn(find.text('Cancel')); // nothing was changed, so nothing is asked
+      expect(find.byType(ScheduleForm), findsNothing);
+      await tester.tapOn(find.text('Add another schedule'));
+      await tester.tapOn(find.text('Remind me').last);
+      await tester.tapOn(find.text('Save'));
+      expect(sent(meds)['on'], isFalse);
+      await tester.tapOn(called('Change Metformin 500 mg: '));
+      expect(on(), isFalse);
     });
 
     testWidgets('as needed: the usual amount instead of times, and no reminder to set', (tester) async {
@@ -358,7 +573,7 @@ void main() {
       ('plan.no.amount', 'Unit', 'Add another time'),
       ('plan.no.days', 'Sun', 'From'),
       ('plan.no.from', 'From', 'Until (optional)'),
-      ('plan.no.until', 'Until (optional)', 'Remind me'),
+      ('plan.no.until', 'Until (optional)', 'Save'),
     ]) {
       testWidgets('refused ($answer): said at its field, where one sees it, and nothing typed is lost', (tester) async {
         final meds = planned()..next.addAll([answer, 'plan.changed']);
@@ -376,6 +591,27 @@ void main() {
       });
     }
 
+    testWidgets('a very small amount is in the form as it was typed, never as 2.5e-5', (tester) async {
+      final small = LineFields(((answered('small.lines.saved')['lines'] as List).single as Map).cast());
+      expect(small.times.single.amount, '0.000025');
+      final least = LineFields({
+        ...((answered('small.lines.saved')['lines'] as List).single as Map).cast<String, Object?>(),
+        'times': [
+          {'at': '08:00', 'amount': 0.000001, 'unit': 'mg'},
+        ],
+      });
+      expect(least.times.single.amount, '0.000001'); // the least the engine keeps
+    });
+
+    testWidgets('with more decimals than are kept: the engine says so at its field', (tester) async {
+      final meds = planned()..next.add('small.refused');
+      await openForm(tester, meds);
+      await tester.enterText(field(0), '0.0000025');
+      await tester.tapOn(find.text('Save'));
+      expect(find.text(refused('small.refused')).hitTestable(), findsOneWidget);
+      expect(find.widgetWithText(TextField, '0.0000025'), findsOneWidget);
+    });
+
     testWidgets('a comma for the decimals goes as typed: the engine reads it', (tester) async {
       final meds = planned()..next.add('plan.changed');
       await openForm(tester, meds);
@@ -384,21 +620,75 @@ void main() {
       expect(sent(meds)['times'], contains(containsPair('amount', '0,5')));
     });
 
-    for (final asNeeded in [false, true]) {
-      testWidgets("an amount that may be two isn't guessed (${asNeeded ? 'as needed' : 'at a time'}): "
-          'what to type instead, and nothing is sent', (tester) async {
-        final meds = planned()..next.add('plan.changed');
+    for (final (answer, typedIn, below, above) in [
+      ('comma.first', 0, 'Time 1', 'Time 2'),
+      ('comma.second', 2, 'Time 2', 'Add another time'),
+      ('comma.usual', 0, 'Usual amount (optional)', 'Days'),
+    ]) {
+      testWidgets("an amount that may be two isn't guessed ($answer): the engine says how to write it, at its field", (
+        tester,
+      ) async {
+        final meds = planned()..next.addAll([answer, 'plan.changed']);
         await openForm(tester, meds);
-        if (asNeeded) await tester.tapOn(find.text('As needed'));
-        await tester.enterText(field(0), '1,500');
+        if (answer == 'comma.usual') await tester.tapOn(find.text('As needed'));
+        await tester.enterText(field(typedIn), '1,250');
         await tester.tapOn(find.text('Save'));
-        expect(find.text('“1,500” can be read two ways. Type 1500, or 1.5.').hitTestable(), findsOneWidget);
-        expect([meds.changes, find.widgetWithText(TextField, '1,500').evaluate().length], [isEmpty, 1]);
-        await tester.enterText(field(0), '1.5');
+        expect(jsonEncode(sent(meds)), contains('"1,250"'));
+        final said = find.text(refused(answer));
+        expect(said.hitTestable(), findsOneWidget);
+        double top(String text) => tester.getTopLeft(find.text(text).last).dy;
+        expect(tester.getTopLeft(said).dy, allOf(greaterThan(top(below)), lessThan(top(above))));
+        await tester.enterText(field(typedIn), '1.250');
         await tester.tapOn(find.text('Save'));
-        expect([meds.changes.length, find.byType(ScheduleForm).evaluate()], [1, isEmpty]);
+        expect([meds.changes.length, find.byType(ScheduleForm).evaluate()], [2, isEmpty]);
       });
     }
+
+    testWidgets('a refused amount is said of no other dose: not once a time is removed, nor as needed', (tester) async {
+      final said = find.text(refused('comma.second'));
+      final meds = planned()..next.addAll(['comma.second', 'comma.second']);
+      await openForm(tester, meds);
+      await tester.enterText(field(2), '1,250');
+      await tester.tapOn(find.text('Save'));
+      expect(said, findsOneWidget);
+      await tester.tapOn(find.text('As needed'));
+      expect(said, findsNothing);
+      await tester.tapOn(find.text('As needed'));
+      await tester.tapOn(find.text('Save'));
+      expect(said, findsOneWidget);
+      await tester.tapOn(find.text('Remove').first);
+      expect([said.evaluate(), find.text('1,250').evaluate().length], [isEmpty, 1]);
+    });
+
+    testWidgets("a full phone's no to a new line is said as it is, though the schedule can't be read either", (
+      tester,
+    ) async {
+      const full = "There isn't enough space on this phone. Free some space and try again.";
+      recorded['full'] = {
+        'status': 507,
+        'answer': {'detail': full},
+      };
+      final meds = planned();
+      await openForm(tester, meds, isNew: true);
+      meds.next.add(() {
+        meds.shows['GET medications/c18f8cceb7aa87da/schedule'] = FakeMeds.lost;
+        return 'full';
+      });
+      await tester.tapOn(find.text('Save'));
+      expect([find.text(full).evaluate().length, find.text(brokeSaid).evaluate()], [1, isEmpty]);
+    });
+
+    testWidgets('a line without a start says so, and goes back without one', (tester) async {
+      final meds = planned()
+        ..has(page: 'nostart.page', lines: 'nostart.lines')
+        ..next.add('nostart.saved');
+      await openForm(tester, meds);
+      expect([find.text('No start date').evaluate().length, find.text('No end date').evaluate().length], [1, 1]);
+      await tester.tapOn(find.text('Remind me').last);
+      await tester.tapOn(find.text('Save'));
+      expect(sent(meds), allOf(containsPair('from', null), containsPair('until', null), containsPair('on', true)));
+      expect(find.text(done('nostart.saved')), findsOneWidget);
+    });
 
     testWidgets('the usual amount refused is said there', (tester) async {
       final meds = planned()..next.add('plan.no.usual');
@@ -472,6 +762,66 @@ void main() {
         expect(find.byType(ScheduleForm), findsNothing);
       });
 
+      testWidgets('it may be saved, and the page shows it: what is said is the same', (tester) async {
+        final meds = planned();
+        await openForm(tester, meds, isNew: true);
+        meds.next.add(() {
+          meds.has(page: 'plan.page.added', lines: 'plan.lines.added');
+          return FakeMeds.maybe;
+        });
+        await tester.tapOn(find.text('Save'));
+        expect([find.byType(ScheduleForm).evaluate(), meds.changes.length], [isEmpty, 1]);
+        expect([find.text(maybeSaid).evaluate().length, find.text(brokeSaid).evaluate()], [1, isEmpty]);
+      });
+
+      testWidgets("it may be saved, and the schedule can't be read: the same, and leaving does not say it isn't", (
+        tester,
+      ) async {
+        final meds = planned();
+        await openForm(tester, meds, isNew: true);
+        await tester.enterText(field(0), '2');
+        meds.next.add(() {
+          meds.shows['GET medications/c18f8cceb7aa87da/schedule'] = FakeMeds.lost;
+          return FakeMeds.maybe;
+        });
+        for (var n = 0; n < 2; n++) {
+          await tester.tapOn(find.text('Save'));
+          expect([find.text(maybeSaid).evaluate().length, find.text(brokeSaid).evaluate()], [1, isEmpty]);
+        }
+        expect(meds.changes, hasLength(1));
+        await tester.tapOn(find.byTooltip('Back').last);
+        expect(find.text(mayBeTyped), findsOneWidget);
+      });
+
+      testWidgets('to a change, and the next one is refused: both are said, and leaving says that it may be saved', (
+        tester,
+      ) async {
+        final meds = planned()..next.addAll([FakeMeds.maybe, 'plan.no.days']);
+        await openForm(tester, meds);
+        await tester.enterText(field(0), '2');
+        await tester.tapOn(find.text('Save'));
+        expect(find.text(maybeSaid), findsOneWidget);
+        await tester.tapOn(find.text('Save'));
+        expect([find.text(maybeSaid).evaluate().length, find.text(refused('plan.no.days')).evaluate().length], [1, 1]);
+        await tester.tapOn(find.byTooltip('Back').last);
+        expect([find.text(mayBeTyped).evaluate().length, find.text(notTyped).evaluate()], [1, isEmpty]);
+      });
+
+      testWidgets('or is on its way: leaving says that it may be saved', (tester) async {
+        final meds = planned()..next.add('plan.changed');
+        await openForm(tester, meds);
+        await tester.enterText(field(0), '2');
+        final hold = meds.holdsChanges = Completer<void>();
+        await tester.pumpAndSettle(); // the field just typed in scrolls to itself first
+        await tester.tapOn(find.text('Save'), settles: false);
+        await tester.tap(find.byTooltip('Back').last);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect([find.text(mayBeTyped).evaluate().length, find.text(notTyped).evaluate()], [1, isEmpty]);
+        hold.complete();
+        await tester.pumpAndSettle();
+      });
+
       testWidgets("and the schedule can't be read either: nothing is sent until it can", (tester) async {
         final meds = planned();
         await openForm(tester, meds, isNew: true);
@@ -505,6 +855,7 @@ void main() {
         await tester.tap(find.byTooltip('Back').last);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
+        await tester.reads(find.text('Leave'));
         await tester.tap(find.text('Leave'));
         await tester.pump();
         final reading = meds.readings!.first;
@@ -531,7 +882,7 @@ void main() {
       await openForm(tester, meds);
       await tester.tapOn(find.text('Cancel'));
       expect(find.byType(ScheduleForm), findsNothing);
-      await tester.tapOn(called('Change: '));
+      await tester.tapOn(called('Change Metformin 500 mg: '));
       await tester.enterText(field(0), '3');
       await tester.tapOn(find.text('Cancel'));
       expect(find.text('Leave without saving?'), findsOneWidget);
@@ -624,6 +975,11 @@ void main() {
 
     Map<String, Object?> sent(FakeMeds meds) => (meds.changes.last.body as Map).cast<String, Object?>();
     Map<String, Object?> log(String page) => (answered(page)['log'] as Map).cast<String, Object?>();
+
+    testWidgets("one of yesterday's that's open says that one was logged in another time zone", (tester) async {
+      await openForm(tester, bensMeds()..has(page: 'flight.page.next', lines: 'flight.lines'));
+      expect(saying('Dec 11, 2026\nYou logged one yesterday at 6:00 PM (8:00 AM Tokyo time).'), findsOneWidget);
+    });
 
     testWidgets("today's: one tap on Save; its words stay, with a way to take it back", (tester) async {
       final meds = bensMeds()..next.addAll(['ben.page.today', 'ben.undone']);
@@ -937,6 +1293,7 @@ void main() {
       await tester.tap(find.byTooltip('Back').last);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
+      await tester.reads(find.text('Leave'));
       await tester.tap(find.text('Leave'));
       await tester.pump();
       final save = meds.readings!.first;
@@ -983,7 +1340,7 @@ void main() {
         expect(meds.changes, hasLength(1));
       });
 
-      testWidgets('the phone goes to $zone: a note of that day is of no other', (tester) async {
+      testWidgets('the phone goes to $zone: a note of that day stays, until another comes', (tester) async {
         setZone('America/New_York');
         final meds = since()..next.add('since.form');
         await openForm(tester, meds);
@@ -996,7 +1353,7 @@ void main() {
         isAsAfter(meds, 'newday.logged');
         engine.onZone!();
         await tester.pumpAndSettle();
-        expect(find.text('Said on Dec 11, 2026'), findsOneWidget);
+        expect(find.byType(ToldNotes), findsNothing);
       });
     }
 
@@ -1011,6 +1368,33 @@ void main() {
       expect([find.text('Which dose').evaluate(), meds.changes.length], [isEmpty, 1]);
       expect(saying('Taken · Dec 11, 2026, 12:00 PM'), findsOneWidget);
       expect(find.text(brokeSaid), findsOneWidget);
+    });
+
+    testWidgets('as it is on its way, leaving says that it may be saved', (tester) async {
+      final meds = bensMeds()..next.add('ben.page.today');
+      await openForm(tester, meds);
+      await tester.tapOn(find.text('Taken late'));
+      final hold = meds.holdsChanges = Completer<void>();
+      await tester.tapOn(find.text('Save'), settles: false);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.byTooltip('Back').last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect([find.text(mayBeTyped).evaluate().length, find.text(notTyped).evaluate()], [1, isEmpty]);
+      hold.complete();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('it may be logged, and it was: what is said is the same, and it is not sent again', (tester) async {
+      final meds = bensMeds();
+      await openForm(tester, meds);
+      meds.next.add(() {
+        meds.has(page: 'ben.metformin.logged', lines: 'ben.metformin.schedule');
+        return FakeMeds.maybe;
+      });
+      await tester.tapOn(find.text('Save'));
+      expect([find.text('Which dose').evaluate(), meds.changes.length], [isEmpty, 1]);
+      expect([find.text(maybeSaid).evaluate().length, find.text(brokeSaid).evaluate()], [1, isEmpty]);
     });
 
     testWidgets("it got lost, and it wasn't: the very same goes again", (tester) async {
@@ -1030,12 +1414,30 @@ void main() {
     final logged = answered('since.form')['logged_said'] as String;
     Finder over(String said) => find.descendant(of: find.byType(AlertDialog), matching: find.text(said));
 
+    // Without its day, "today" and "tomorrow" would be read as said of the day that's there now
+    testWidgets('one that says "today" has its day once another day came', (tester) async {
+      final meds = planned()..next.add('plan.changed');
+      await openPage(tester, meds, med);
+      await tester.tapOn(called('Change Metformin 500 mg: '));
+      await tester.tapOn(find.text('Save'));
+      expect(done('plan.changed'), allOf(contains('tomorrow'), contains("today's dose")));
+      expect(
+        [find.text(done('plan.changed')).evaluate().length, find.textContaining('Said on').evaluate()],
+        [1, isEmpty],
+      );
+      isAsAfter(meds, 'newday');
+      engine.onZone!();
+      await tester.pumpAndSettle();
+      expect(find.text(done('plan.changed')), findsOneWidget);
+      expect(find.text('Said on Dec 11, 2026'), findsOneWidget);
+    });
+
     testWidgets('of one medication is not on the page of another, and has its name on the tab', (tester) async {
       final meds = planned()
         ..has(page: 'plan.lisinopril', lines: 'plan.lisinopril.lines')
         ..next.add('plan.changed');
       await openPage(tester, meds, med);
-      await tester.tapOn(called('Change: '));
+      await tester.tapOn(called('Change Metformin 500 mg: '));
       meds
         ..has(page: 'plan.page.changed', lines: 'plan.lines.changed')
         ..shows['GET medications'] = 'plan.list.changed';
@@ -1067,18 +1469,17 @@ void main() {
       expect(find.text('Undone: the dose is gone from the log.'), findsOneWidget);
     });
 
-    testWidgets('on another day than it was said has its day', (tester) async {
+    testWidgets('that only says what was done goes as another day comes', (tester) async {
       final meds = since()..next.add('since.form');
       await openPage(tester, meds, med);
       await tester.tapOn(find.text('Log a dose'));
       isAsAfter(meds, 'form');
       await tester.tapOn(find.text('Save'));
-      const day = 'Said on Dec 11, 2026';
-      expect(find.text(day), findsNothing);
+      expect(find.text(logged), findsOneWidget);
       isAsAfter(meds, 'newday.logged');
       engine.onZone!();
       await tester.pumpAndSettle();
-      expect([find.text(day).evaluate().length, find.text(logged).evaluate().length], [1, 1]);
+      expect(find.byType(ToldNotes), findsNothing);
     });
 
     testWidgets('a dose refused after the person left its form: said over where they are now', (tester) async {
@@ -1172,7 +1573,7 @@ void main() {
     testWidgets('a schedule that may have been saved, after its form was left', (tester) async {
       final meds = planned()..next.add(FakeMeds.lost);
       await openPage(tester, meds, med);
-      await tester.tapOn(called('Change: '));
+      await tester.tapOn(called('Change Metformin 500 mg: '));
       final hold = await savesAndLeaves(tester, meds);
       hold();
       await tester.pumpAndSettle();
@@ -1214,6 +1615,26 @@ void main() {
     show: (tester) => openPage(tester, bensMeds(), 'Lisinopril 10 mg'),
   );
   everyoneCanUse(
+    "the page of one where a watch's data can't be read",
+    last: 'In the records',
+    show: (tester) async {
+      final meds = FakeMeds({'GET medications': 'idle.unheard.list'})
+        ..has(page: 'idle.unheard', lines: 'idle.unsure.schedule');
+      await openPage(tester, meds, 'Fictinsulin 100 units/mL');
+      expect(find.text(answered('idle.unheard')['unsure_said'] as String), findsOneWidget);
+    },
+  );
+  everyoneCanUse(
+    "a schedule's form, with an amount refused",
+    last: 'Save',
+    show: (tester) async {
+      await openPage(tester, planned()..next.add('comma.second'), 'Metformin 500 mg');
+      await tester.tapOn(called('Change Metformin 500 mg: '));
+      await tester.tapOn(find.text('Save'));
+      expect(find.text(refused('comma.second')), findsOneWidget);
+    },
+  );
+  everyoneCanUse(
     'one with a very long name',
     last: 'In the records',
     show: (tester) => openPage(tester, long(), longName),
@@ -1223,7 +1644,7 @@ void main() {
     last: 'OK',
     show: (tester) async {
       await openPage(tester, planned()..next.add('plan.changed'), 'Metformin 500 mg');
-      await tester.tapOn(called('Remove: '));
+      await tester.tapOn(called('Remove Metformin 500 mg: '));
       await tester.tapOn(find.descendant(of: find.byType(AlertDialog), matching: find.text('Remove')));
     },
   );
@@ -1231,12 +1652,11 @@ void main() {
     'what was told, on the tab of another day',
     last: 'OK',
     show: (tester) async {
-      final meds = since()..next.add('since.form');
+      final meds = planned()..next.add('plan.changed');
       await openPage(tester, meds, 'Metformin 500 mg');
-      await tester.tapOn(find.text('Log a dose'));
-      isAsAfter(meds, 'form');
+      await tester.tapOn(called('Change Metformin 500 mg: '));
       await tester.tapOn(find.text('Save'));
-      isAsAfter(meds, 'newday.logged');
+      isAsAfter(meds, 'newday');
       await tester.tapOn(find.byTooltip('Back'));
       expect(find.text('Said on Dec 11, 2026'), findsOneWidget);
     },
@@ -1259,7 +1679,7 @@ void main() {
     last: 'Cancel',
     show: (tester) async {
       await openPage(tester, planned(), 'Metformin 500 mg');
-      await tester.tapOn(called('Remove: '));
+      await tester.tapOn(called('Remove Metformin 500 mg: '));
     },
   );
   for (final (name, answer, asNeeded) in [
@@ -1275,7 +1695,7 @@ void main() {
         final meds = planned();
         if (answer != null) meds.next.add(answer);
         await openPage(tester, meds, 'Metformin 500 mg');
-        await tester.tapOn(called('Change: '));
+        await tester.tapOn(called('Change Metformin 500 mg: '));
         if (asNeeded) await tester.tapOn(find.text('As needed'));
         if (answer != null) await tester.tapOn(find.text('Save'));
       },
@@ -1300,7 +1720,7 @@ void main() {
       ) async {
         smallPhone(tester, text: 2);
         await openPage(tester, planned(), 'Metformin 500 mg');
-        await tester.tapOn(called('Change: '));
+        await tester.tapOn(called('Change Metformin 500 mg: '));
         await tester.tapOn(find.text(choose));
         final said = find.descendant(of: find.byType(Dialog), matching: find.byType(RichText));
         final words = [
@@ -1319,7 +1739,7 @@ void main() {
     testWidgets('with text that large a day is typed', (tester) async {
       smallPhone(tester, text: 2);
       await openPage(tester, planned(), 'Metformin 500 mg');
-      await tester.tapOn(called('Change: '));
+      await tester.tapOn(called('Change Metformin 500 mg: '));
       await tester.tapOn(find.text('Until (optional)'));
       await tester.enterText(find.descendant(of: find.byType(Dialog), matching: find.byType(TextField)), '1/5/2027');
       await tester.tap(find.text('OK'));
@@ -1351,16 +1771,6 @@ Future<void Function()> savesAndLeaves(WidgetTester tester, FakeMeds meds) async
     meds.holdsChanges = null;
     change.complete();
   };
-}
-
-/// From one person to another, while something is still on its way.
-Future<void> showPerson(WidgetTester tester, String from, String to) async {
-  await tester.tap(find.bySemanticsLabel(RegExp('^$from')).first);
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 400));
-  await tester.tap(find.widgetWithText(ListTile, to));
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 400));
 }
 
 FakeMeds shownMany() => FakeMeds({'GET medications': 'many.list'})..has(page: 'many.page', lines: 'many.lines');

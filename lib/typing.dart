@@ -22,7 +22,9 @@ import 'doses.dart' show justNow;
 import 'engine/answer.dart';
 import 'engine/engine.dart';
 import 'imports.dart';
+import 'labs.dart' show Flagged, flaggedOf;
 import 'lock/lock.dart';
+import 'may_save.dart';
 import 'meds.dart' show Meds, OwnMed;
 import 'when.dart';
 
@@ -31,13 +33,22 @@ export 'engine/answer.dart' show Json;
 const unsureSaid =
     "That didn't work, and it may be saved already. Tap Save again to find out: the same is never saved twice.";
 const savedSaid = 'What you typed is saved.';
+const savedMedSaid = 'Saved. To be reminded of it, add a schedule.';
 const unsureLateSaid = "What you typed may be saved. Look whether it's there before you type it again.";
 const unsureMedSaid = "That didn't work. It may be saved. Look in Medications before you save it again.";
 const undoneUnsureSaid =
-    "What you typed may still be in the records: its Undo wasn't answered. Look in More, then Added files.";
+    "What you typed may still be in the records: its Undo wasn't answered. Look in More, then What you added.";
+
+/// Once the page of what was typed, or of its undo, is left, of what nobody knows: the engine's own words, if it had some.
+String lateSaid(String said, {bool undoes = false}) => said == brokeSaid || said == unsureSaid || said == unsureMedSaid
+    ? (undoes ? undoneUnsureSaid : unsureLateSaid)
+    : '${undoes ? 'Is it undone?' : 'Is it saved?'} $said';
 
 /// The engine's own words for what went wrong inside the app speak of saving, and reading saves nothing.
 const notReadBackSaid = "What you typed couldn't be read back, so it isn't saved. Tap Save to try again.";
+
+/// The same, where an earlier Save may have done it.
+const notReadBackNowSaid = "What you typed couldn't be read back. Tap Save to try again.";
 const cantTypeSaid = "This version of the app can't show all that has to be asked about this, so it can't save it.";
 
 /// So long after the last change the engine reads the form.
@@ -76,7 +87,7 @@ class ReadBack {
         it['problems'],
         (one) => (row: one['row'] as int?, field: one['field'] as String, said: one['said'] as String),
       ),
-      said = [...(it['said'] as List).cast<String>()],
+      said = _linesOf(it),
       asks = [...asks.nonNulls],
       hasUnknown = asks.contains(null),
       already = orNone(it, 'already'),
@@ -85,8 +96,18 @@ class ReadBack {
       saved = orNone(it, 'import');
   final List<Problem> problems;
 
-  /// What would be saved, or was: the day, then what's of that day.
-  final List<String> said;
+  /// What would be saved, or was: the day, then what's of that day. A result outside its range has its flag, from an engine
+  /// that tells of it apart from the words.
+  final List<({String said, Flagged? flagged})> said;
+  static List<({String said, Flagged? flagged})> _linesOf(Json it) {
+    final said = (it['said'] as List).cast<String>(), flags = it['flags'] as List?;
+    if (flags != null && flags.length != said.length) throw const FormatException('Not a flag for each line');
+    return [
+      for (final (index, line) in said.indexed)
+        (said: line, flagged: flags?[index] == null ? null : flaggedOf((flags![index] as Map).cast())),
+    ];
+  }
+
   final List<Ask> asks;
 
   /// Whether something is asked that this version can't show.
@@ -129,10 +150,10 @@ class Typing {
   Future<String> addMed(Json fields, {required String once}) async =>
       readAnswer(await engine.post('$_at/medications/own', fields, once: once), (it) => it['page'] as String);
 
-  /// Changes the one there is, if it's still as it was when [it] was read.
-  Future<String> changeMed(OwnMed it, Json fields) async => readAnswer(
+  /// Changes the one there is, if it's still as it was when [it] was read, and ends with what that made of its schedule too.
+  Future<({String page, List<String> notes})> changeMed(OwnMed it, Json fields) async => readAnswer(
     await engine.put('$_at/medications/own/${it.id}', {...fields, 'was': it.was}),
-    (it) => it['page'] as String,
+    (it) => (page: it['page'] as String, notes: notesIn(it)),
   );
 }
 
@@ -160,8 +181,13 @@ class TypedIn extends ChangeNotifier implements Answering {
   ReadBack? _now;
   String? _wrong;
   bool _saving = false, _disposed = false;
-  String? _sent;
-  String _once = '';
+  final _onces = <String, String>{}; // by the form: each is saved once, however often it's sent
+
+  /// What was sent and may be saved.
+  final mayBe = MaySave();
+
+  /// Whether what's shown is something else than what may be saved, and the records don't have that either.
+  bool get isAnother => mayBe.isAnother(_said(_whole));
 
   /// The last answer; null: none yet. It can be about an earlier form: then [isCurrent] is false.
   ReadBack? get now => _now;
@@ -173,6 +199,13 @@ class TypedIn extends ChangeNotifier implements Answering {
   /// Whether [now] is about what's in the fields, with the answers; and without them.
   bool get isCurrent => _now != null && _of == _said(_whole);
   bool get isOfFields => _now != null && _ofFields == _said(_form());
+
+  /// Whether there's nothing to save, as all of it is in the records already and is left out.
+  bool get isAllHere => switch (_now) {
+    ReadBack(already: _?, button: null, hasUnknown: false, :final problems, :final asks) =>
+      isCurrent && problems.isEmpty && !asks.any((ask) => ask.must && ask.picked == null),
+    _ => false,
+  };
 
   /// Whether a tap on Save saves what's shown. One in the moment after new words came was meant for what stood there before.
   bool get takes => !_saving && _hold == null && !(_now?.hasUnknown ?? false);
@@ -226,7 +259,11 @@ class TypedIn extends ChangeNotifier implements Answering {
     } catch (error) {
       if (mine != _asked || !_isOpen || _disposed) return false;
       final said = Failure(error).said;
-      _wrong = said == brokeSaid ? notReadBackSaid : said;
+      _wrong = said != brokeSaid
+          ? said
+          : mayBe.holds
+          ? notReadBackNowSaid
+          : notReadBackSaid;
       _tell();
       return false;
     }
@@ -239,6 +276,7 @@ class TypedIn extends ChangeNotifier implements Answering {
     _ofFields = of == null ? null : _said({...of}..remove('answers'));
     _rowsOf = rows;
     _wrong = null;
+    if (of != null && isAllHere) mayBe.known(_said(of)); // whether by that Save or not, it's in the records
     _tell();
   }
 
@@ -251,8 +289,8 @@ class TypedIn extends ChangeNotifier implements Answering {
     });
   }
 
-  /// Whether nobody knows if the last save was done.
-  bool get isUnsure => _wrong == unsureSaid;
+  /// Whether nobody knows if a save was done.
+  bool get isUnsure => mayBe.isUnknown;
 
   /// Saves what's shown. null: nothing was saved, and what's shown says why, or is new and has to be read first.
   Future<ReadBack?> save() async {
@@ -264,22 +302,23 @@ class TypedIn extends ChangeNotifier implements Answering {
       return null;
     }
     final form = _whole, said = _said(form), rows = [..._rows()];
-    if (said != _sent) {
-      _sent = said;
-      _once = Meds.newOnce();
-    }
+    final once = _onces[said] ??= Meds.newOnce();
     _soon?.cancel();
     _asked++; // no answer on its way counts any more
     _saving = true;
     _isToCheck = false;
     _wrong = null;
+    mayBe.sends();
     _tell();
     try {
-      final saved = await _typing.save(form, mark: _now?.mark ?? '', once: _once);
-      _sent = null; // the same once more, after an undo, is another save: with this key nothing would be done
+      final saved = await _typing.save(form, mark: _now?.mark ?? '', once: once);
+      mayBe.ended(said, null);
+      _onces.clear(); // the same once more, after an undo, is another save: with its key nothing would be done
       return saved;
     } catch (error) {
       final failure = Failure(error);
+      // The engine's own words of one that may be saved say to look: it answers the same once more with those
+      mayBe.ended(said, failure, said: failure.said == brokeSaid ? unsureSaid : null);
       ReadBack? now;
       if (failure.answer.containsKey('mark')) {
         try {
@@ -289,7 +328,7 @@ class TypedIn extends ChangeNotifier implements Answering {
         }
       }
       if (now != null) _put(now, form, rows);
-      _wrong = failure.refused ? failure.said : unsureSaid;
+      if (failure.notDone) _wrong = failure.said; // else that's said for as long as nobody knows
       return null;
     } finally {
       _saving = false;

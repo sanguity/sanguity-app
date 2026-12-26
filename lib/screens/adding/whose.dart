@@ -7,8 +7,10 @@ import '../../engine/answer.dart';
 import '../../icon.dart';
 import '../../look.dart';
 import '../../lucide.dart';
+import '../../may_save.dart';
 import '../../opening.dart' show Profile;
 import '../frame.dart';
+import '../question.dart';
 import 'add_sheet.dart';
 
 /// Whose records files are that another app sent.
@@ -87,7 +89,7 @@ class _WhoseSheetState extends State<WhoseSheet> {
           const SizedBox(height: 8),
         ] else
           for (final profile in profiles)
-            ListTile(leading: Avatar(profile.name), title: Text(profile.name), onTap: () => say(Someone(profile))),
+            ListTile(leading: Avatar(profile), title: Text(profile.name), onTap: () => say(Someone(profile))),
         ListTile(
           leading: const SizedBox(
             width: Look.avatar,
@@ -128,6 +130,7 @@ class _SomeoneNewDialogState extends State<SomeoneNewDialog> {
   final _name = TextEditingController();
   String? _refused;
   bool _saving = false;
+  final _mayBe = MaySave();
 
   @override
   void dispose() {
@@ -135,19 +138,34 @@ class _SomeoneNewDialogState extends State<SomeoneNewDialog> {
     super.dispose();
   }
 
-  void _holds(bool it) => OpenPages.holdsUnsaved(context, 'name', it);
+  void _holds(bool it) => OpenPages.holdsUnsaved(context, 'name', it, mayBeSaved: () => _mayBe.holds);
 
   Future<void> _add() async {
     if (_saving) return;
+    final name = _name.text;
+    if (_mayBe.isAnother(name)) {
+      final adds = await Question.ask(
+        context,
+        title: 'Add another person?',
+        about: ['The first one may be added. Look at who is here before you add another, or there may be two.'],
+        does: 'Add another',
+        isLate: true, // a second tap on Add isn't a yes to it
+      );
+      if (!adds || !mounted) return;
+    }
     setState(() {
       _saving = true;
       _refused = null;
     });
+    _mayBe.sends();
     String? refused;
     try {
-      if (await widget.add(_name.text) == null) refused = "That didn't work just now. Try again.";
+      if (await widget.add(name) == null) refused = "That didn't work just now. Try again.";
+      _mayBe.ends();
     } catch (error) {
-      refused = Failure(error).said;
+      final failure = Failure(error);
+      refused = failure.said;
+      _mayBe.ended(name, failure);
     }
     if (!mounted) return;
     setState(() {
@@ -161,10 +179,12 @@ class _SomeoneNewDialogState extends State<SomeoneNewDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    scrollable: true,
-    title: Text(widget.title ?? 'Who are these records for?'),
-    content: TextField(
+  // The newest first: with large letters and the keyboard there's no room for both
+  Widget build(BuildContext context) => _question({?_refused, ?_mayBe.said});
+
+  Widget _question(Set<String> all) => Question(
+    title: widget.title ?? 'Who are these records for?',
+    about: TextField(
       controller: _name,
       readOnly: _saving,
       autofocus: true,
@@ -176,11 +196,10 @@ class _SomeoneNewDialogState extends State<SomeoneNewDialog> {
       textInputAction: TextInputAction.done,
       onChanged: (name) => _holds(name.isNotEmpty),
       onSubmitted: (_) => unawaited(_add()),
-      decoration: InputDecoration(labelText: 'Name', errorText: _refused, errorMaxLines: 20),
+      decoration: InputDecoration(labelText: 'Name', errorText: all.isEmpty ? null : all.join('\n'), errorMaxLines: 20),
     ),
-    actions: [
-      TextButton(onPressed: _saving ? null : () => unawaited(Navigator.maybePop(context)), child: const Text('Cancel')),
-      TextButton(onPressed: _saving ? null : _add, child: const Text('Add')),
-    ],
+    does: 'Add',
+    yes: _saving ? null : _add,
+    no: _saving ? null : () => unawaited(Navigator.maybePop(context)),
   );
 }

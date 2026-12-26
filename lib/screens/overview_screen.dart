@@ -16,6 +16,7 @@ import '../lucide.dart';
 import '../opening.dart' show Profile;
 import '../overview.dart';
 import '../phone/phone.dart';
+import '../reminders.dart';
 import '../shown.dart';
 import '../told.dart';
 import 'doses_around.dart';
@@ -26,11 +27,14 @@ import 'labs/value_row.dart';
 import 'meds/dose_rows.dart';
 import 'meds/told.dart';
 import 'page.dart';
+import 'records_around.dart';
+import 'reminders.dart';
+import 'whole.dart';
 
 const keptSaid =
-    "This backup opened the records that were already on this phone, so it didn't replace them. To use "
-    'the backup instead, remove Sanguity from this phone, install it again, and bring the backup back. That '
-    'deletes the records on this phone, which may be newer than the backup.';
+    "This backup opened the records that were already on this phone, so it didn't replace them. Removing Sanguity deletes "
+    'the records on this phone, which may be newer than the backup. Do it only if you want the backup instead: then '
+    'install Sanguity again and bring the backup back.';
 
 /// The Overview: what's to know first, all of it as the engine has it (overview.dart).
 ///
@@ -46,6 +50,7 @@ class OverviewScreen extends StatefulWidget {
     required this.changes,
     required this.phone,
     required this.told,
+    required this.reminders,
     this.kept = false,
     this.openAdded,
     this.add,
@@ -57,12 +62,13 @@ class OverviewScreen extends StatefulWidget {
   final Changes changes;
   final Phone phone;
   final ToldList told;
+  final Reminders reminders;
 
   /// Whether to say that a backup was not put in these records' place.
   final bool kept;
 
-  /// To the files that were added. null: there's no such page, and the card of what's new isn't a button.
-  final VoidCallback? openAdded;
+  /// To what came with an import. null: there's no such page, and the card of what's new isn't a button.
+  final void Function(News news)? openAdded;
 
   /// The way to add records. null: there's none, and no button for it.
   final VoidCallback? add;
@@ -193,7 +199,7 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
   void _openAdded(News news) {
     _seen = news.import;
     _leave();
-    widget.openAdded!();
+    widget.openAdded!(news);
   }
 
   void _open(OutsideRow row) => unawaited(
@@ -221,7 +227,7 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
         return false;
       },
       child: ListenableBuilder(
-        listenable: Listenable.merge([_now, _doses, widget.lock, widget.told]),
+        listenable: Listenable.merge([_now, _doses, widget.lock, widget.told, widget.reminders]),
         builder: (context, _) => TabBody(
           FrameTab.overview.said,
           refresh: _again,
@@ -240,10 +246,14 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
     ),
   );
 
+  /// Whether that a backup is asked for stands under the headline, below what's outside its range: not for a person
+  /// without records, as it's of the whole phone.
+  static bool _warnsOfBackup(Overview now) => now.backup.asks && !now.isEmpty;
+
   List<Widget> _all(BuildContext context, Overview now) {
     final styles = Theme.of(context).textTheme, doses = _doses.short;
     return [
-      for (final (:id, :said) in now.notices)
+      for (final (:id, :said, :doses) in now.notices)
         if (id == Overview.damagedNotice)
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -253,18 +263,36 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
             ],
           )
         else
-          Note(said),
+          Note([said, ?doses].join('\n\n')),
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 4,
         children: [
           MediaQuery.withClampedTextScaling(maxScaleFactor: Look.largest, child: Heading(now.headline)),
-          if (now.under case final under?) Text(under),
+          if (now.under case final under?) Whole(under),
         ],
       ),
       if (widget.add case final add? when now.isEmpty) FilledButton(onPressed: add, child: const Text('Add records')),
       if (now.outside.isNotEmpty || now.outsideNotes.isNotEmpty)
         _Outside(now, open: _open, all: () => widget.place.show(FrameTab.labs)),
+      if (now.allergiesSaid case final said?)
+        _Card(
+          warns: true,
+          onTap: () => RecordsAround.of(context).openAlso(context, toAllergies: true),
+          children: [Whole(said)],
+        ),
+      // Before the backup: a dose can be missed today
+      if (widget.reminders.saysSomethingFor(widget.profile.id))
+        ReminderNotes(widget.reminders, profile: widget.profile.id),
+      if (_warnsOfBackup(now))
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: [
+            Note(now.backup.said),
+            OutlinedButton(onPressed: () => widget.place.open(MorePage.backups), child: const Text('Make a backup')),
+          ],
+        ),
       if (doses?.damagedSaid case final said?)
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -280,7 +308,7 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
           doses.today,
           after: [
             if (doses.noneSaid case final said?)
-              Padding(padding: const EdgeInsets.fromLTRB(10, 8, 12, 8), child: Text(said)),
+              Padding(padding: const EdgeInsets.fromLTRB(10, 8, 12, 8), child: Whole(said)),
             if (doses.moreSaid case final said?) _To(said, () => widget.place.show(FrameTab.meds)),
           ],
         ),
@@ -293,14 +321,14 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
             Text(news.under, style: styles.bodySmall),
           ],
         ),
-      if (now.nextSaid case final said?) _Card(children: [Text(said)]),
-      if (now.backup.asks)
+      if (now.nextSaid case final said?) _Card(children: [Whole(said)]),
+      if (!now.backup.asks)
+        Text(now.backup.said, style: styles.bodySmall)
+      else if (!_warnsOfBackup(now))
         _Card(
           onTap: () => widget.place.open(MorePage.backups),
           children: [Text(now.backup.said, style: styles.titleMedium)],
-        )
-      else
-        Text(now.backup.said, style: styles.bodySmall),
+        ),
     ];
   }
 }
@@ -356,7 +384,7 @@ class _Outside extends StatelessWidget {
             ),
           ),
         for (final said in now.outsideNotes)
-          Padding(padding: const EdgeInsets.fromLTRB(Look.edge, 4, Look.edge, 8), child: Text(said)),
+          Padding(padding: const EdgeInsets.fromLTRB(Look.edge, 4, Look.edge, 8), child: Whole(said)),
         Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: _To('All labs', all)),
       ],
     ),
@@ -376,10 +404,11 @@ class _To extends StatelessWidget {
   );
 }
 
-/// A card of a few words; one with [onTap] is a button.
+/// A card of a few words; one with [onTap] is a button, and one that [warns] has the sign.
 class _Card extends StatelessWidget {
-  const _Card({super.key, this.onTap, required this.children});
+  const _Card({super.key, this.onTap, this.warns = false, required this.children});
   final VoidCallback? onTap;
+  final bool warns;
   final List<Widget> children;
 
   @override
@@ -389,6 +418,7 @@ class _Card extends StatelessWidget {
       child: Row(
         spacing: 10,
         children: [
+          if (warns) LucideIcon(Lucide.triangleAlert, color: Look.of(context).warn),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: children),
           ),

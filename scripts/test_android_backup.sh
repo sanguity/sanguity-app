@@ -48,16 +48,14 @@ remove_task() {
 }
 files() { adb shell "cd /sdcard/Download && stat -c '%s %n' * 2>/dev/null || true" | tr -d '\r'; }
 same_files() { [ "$(files)" = "$1" ]; }
-# From the save sheet: Save, and what has to come of it. $file is the backup's name, and $today its day; $day is that as the
-# app says it: with the year once that's over, as when this runs on 31 December
+# From the save sheet: Save, and what has to come of it. $file is the backup's name, and $today its day as the app says it
 save_there() {
   local before new
   before=$(files)
-  today=$(adb shell "date '+%-d %B'" | tr -d '\r')
-  day="$today( $(adb shell date +%Y | tr -d '\r'))?"
+  today=$(adb shell "date '+%b %-d, %Y'" | tr -d '\r')
   file=Sanguity-backup-$(adb shell date +%Y-%m-%d | tr -d '\r').sanguity
   press "$save_button"
-  until_so 60 "\"Backup: saved on $today\", and \"Saved on\"" mentions "\"Backup: saved on $day\"" "\"Saved on $day\\."
+  until_so 60 "\"Backup: saved on $today\", and \"Saved on\"" mentions "\"Backup: saved on $today\"" "\"Saved on $today\\."
   saved=$(files)
   echo "In Downloads: $saved"
   new=$(grep -vxF -- "$before" <<<"$saved" || true)
@@ -193,7 +191,7 @@ not_saved() {
   at_home "$1"
   to_backups
   until_so 30 "the page to say that the last backup may not have been saved, and still the first one's day, $today ($1)" \
-    mentions "\"Backup: saved on $day\"" '"Your last backup may not have been saved\.'
+    mentions "\"Backup: saved on $today\"" '"Your last backup may not have been saved\.'
   lacks "$screen" -F '"Saved on' || fail "the page says that a backup was saved ($1)"
 }
 locked "ended behind the sheet, then Save"
@@ -229,7 +227,7 @@ until_so 30 "\"sanguity: ready\"" more_readies_than "$opened"
 ready=$(grep 'flutter *: sanguity: ready' "$log" | tail -1 | awk '{print $1}')
 awk -v a="$from" -v b="$ready" 'BEGIN {printf "Brought back in %.1f s, from the tap on the file\n", b - a}' | tee -a "$summary"
 to_backups
-until_so 30 "the day of the backup it came from, $today" mentions "\"Backup: saved on $day\""
+until_so 30 "the day of the backup it came from, $today" mentions "\"Backup: saved on $today\""
 until_so 30 "the page to say who can read a backup, as there's no password" says "$anyone"
 stop
 tap_icon
@@ -274,15 +272,15 @@ for when in "-e $kept/data.restoring" "-e $kept/data.restoring/ready.json" "-e $
 done
 at_home "brought back in the end"
 to_backups
-until_so 30 "the day of the backup it came from, $today" mentions "\"Backup: saved on $day\""
+until_so 30 "the day of the backup it came from, $today" mentions "\"Backup: saved on $today\""
 
 step "Everything in a file"
 adb shell input keyevent KEYCODE_BACK   # to More's list
 press '"Export"'
-until_so 60 "the page to say who can read the file" mentions '"Export everything"' 'Anyone with this file can read'
+until_so 60 "the page to say who can read the file" mentions '"Export Ben[^"]*s records"' 'Anyone with this file can read'
 picture export
 before=$(files)
-press '"Export everything"'
+press '"Export Ben[^"]*s records"'
 until_so 120 "Android's save sheet" mentions 'package="[^"]*documentsui"' "$save_button"
 press "$save_button"
 until_so 60 "\"The file is saved.\"" says "The file is saved."
@@ -296,8 +294,16 @@ press '"Backups"'
 on_backups
 
 step "A password for the backups"
+password_is() { until_so 30 "the password's switch to be ${2:-as it was} ($1)" mentions "content-desc=\"Add a password[^>]* checked=\"$1\""; }
+press 'content-desc="Add a password'
+no_pin
+on_backups
+password_is false
+lacks "$screen" -F 'EditText' || fail "a password can be added without the PIN"
+until_so 30 "the page to say who can read a backup, as no password was added" says "$anyone"
 private=yes
 press 'content-desc="Add a password'
+type_pin
 type_in 1 "$password"
 hide_keyboard
 type_in 2 "$password"
@@ -341,7 +347,7 @@ press '"Open the backup"'
 at_home "brought back with the password"
 until_so 30 "\"sanguity: ready\"" more_readies_than "$opened"
 to_backups
-until_so 30 "the day of the backup it came from, $today" mentions "\"Backup: saved on $day\""
+until_so 30 "the day of the backup it came from, $today" mentions "\"Backup: saved on $today\""
 until_so 30 "the page to say that new backups open only with the password" says "$only_with"
 # A quick trip to the start screen, and the app switcher opened from the app itself, which shows the app as it is: Android
 # hides the app in neither, or not in time. What the switcher shows then has to be what it shows of the page about backups
@@ -380,6 +386,23 @@ sys.exit(other > 0.01)
 PY
 rm -r "$seen"
 private=
+
+step "The password turned off"
+turn_off() {
+  press 'content-desc="Add a password'
+  until_so 30 "the app to ask whether to turn it off" mentions 'Turn off the password\?'
+  sleep 2   # until then a tap could be the switch's, once more
+  press '"Turn it off"'
+}
+turn_off
+no_pin
+on_backups
+password_is true
+until_so 30 "new backups to open only with the password still, without the PIN" says "$only_with"
+turn_off
+type_pin
+password_is false off
+until_so 30 "the page to say who can read a backup, as the password is off" says "$anyone"
 
 step "Without a screen lock"
 stop

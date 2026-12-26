@@ -126,6 +126,27 @@ def damaged(b):
     mend()
 
 
+def allergies():
+    """What's known of allergies and conditions: which reaction and how bad, and what day; those of the past; and none known."""
+    def held(kind, name, date=None, **more):
+        return {"type": kind, "name": name, **({"date": date} if date else {}), "status": "Active", "src": "Riverbend Clinic", **more}
+    b = Book("named", made.profile("Ben", {"events": [], "problems": [
+        made.common.allergy("Penicillin G", reactions=["Hives"], severity="Moderate", date="2010-07-01", written="2010"), held("Allergy", "Latex"),
+        held("Allergy", "Sulfa", status="Resolved"), held("Problem", "Asthma", "2019-05-04"), held("Problem", "Pneumonia", "2011-01-02", status="Resolved")]}))
+    b.ask("also", "GET", "/phone/also")
+    b = Book("noallergies", made.profile("Ben", {"events": [], "problems": [held("Allergy", "No Known Allergies")]}))
+    b.ask("also", "GET", "/phone/also")
+
+
+def twice():
+    """A second person of a name that's on the phone."""
+    with mock.patch.object(made.phone_more, "own_name", made.own_name):
+        made.inside("POST", "/api/profiles", {"name": "Theo"})
+        r = made.inside("POST", "/api/profiles", {"name": "ben"})
+        kept["same.new"] = {"asked": "POST profiles", "body": {"name": "ben"}, "status": r.status_code, "answer": r.json()}
+        Book("same", made.profile("Ada")).set("renamed", "name", "Theo")
+
+
 def many():
     """More changes than one answer has, of every kind."""
     b = Book("many", made.profile("Ada", made.CLINIC, made.OUTSIDE, made.of(*(
@@ -162,7 +183,7 @@ def main():
     made.setUpModule()
     try:
         made.clock.start(NOON)
-        for book in (none, ben, many, long):
+        for book in (none, ben, allergies, twice, many, long):
             book()
         with open(os.path.join(HERE, "testdata", "more.json"), "w", encoding="utf-8") as f:
             f.write("{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in kept.items()) + "\n}\n")

@@ -53,6 +53,37 @@ void main() {
     expect(log, everyElement(line));
   });
 
+  test("what goes wrong anywhere in the app, also in its drawing: its kind, never the error's words", () async {
+    final before = (FlutterError.onError, PlatformDispatcher.instance.onError);
+    final stack = StackTrace.fromString('#0 f (package:a_b/c/d.dart:12:3)');
+    late final bool isDealtWith;
+    try {
+      logAllThatBreaks();
+      await logging(() async {
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: StateError('Zoë'),
+            stack: stack,
+            context: ErrorDescription('while drawing Zoë'),
+            informationCollector: () => [ErrorDescription('Zoë')],
+          ),
+        );
+        FlutterError.reportError(const FlutterErrorDetails(exception: 'Zoë'));
+        isDealtWith = PlatformDispatcher.instance.onError!(const FormatException('Zoë'), stack);
+      });
+    } finally {
+      FlutterError.onError = before.$1;
+      PlatformDispatcher.instance.onError = before.$2;
+    }
+    expect(isDealtWith, isTrue); // or the phone's log is given all of it
+    expect(log, [
+      'sanguity: a screen broke: StateError, at package:a_b/c/d.dart:12',
+      'sanguity: a screen broke: String',
+      'sanguity: something broke: FormatException, at package:a_b/c/d.dart:12',
+    ]);
+    expect(log, everyElement(line));
+  });
+
   testWidgets('a phone that never answers: that it took too long, and on what', (tester) async {
     const channel = MethodChannel('sanguity/phone');
     final messenger = tester.binding.defaultBinaryMessenger;

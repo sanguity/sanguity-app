@@ -152,6 +152,49 @@ final typingPictures = <String, Future<void> Function(WidgetTester)>{
     await tester.on('Save 1 result');
     await _to(tester, find.text('What will be saved'), at: 0);
   },
+  // A number without its unit; Save leads to the question
+  'typing-labs-no-unit': (tester) async {
+    await _labs(tester, book: 'unitless');
+    await tester.chooseDay('Day', 18);
+    await tester.result('a1c', '6,5');
+    await tester.readBack();
+    await tester.on('Save 1 result');
+  },
+  // The same of a test that was in two units
+  'typing-labs-units': (tester) async {
+    await _labs(tester, book: 'units');
+    await tester.chooseDay('Day', 18);
+    await tester.result('Neutrophils', '3.4');
+    await tester.readBack();
+    await _to(tester, find.text('What will be saved'), at: 0);
+  },
+  // Two results alike by a name that two tests have
+  'typing-labs-alike': (tester) async {
+    await _labs(tester, book: 'which');
+    await tester.chooseDay('Day', 18);
+    await tester.result('Creatinine', '1.1', unit: 'g/L');
+    await tester.on('Add another result');
+    await tester.result('Creatinine', '1.1', unit: 'g/L', n: 2);
+    await tester.readBack();
+    await _to(tester, find.text('What will be saved'), at: 0);
+  },
+  // One of two tests by a name was picked, and it's in another unit: Save leads up to that
+  'typing-labs-other-unit': (tester) async {
+    await _labs(tester, book: 'coded');
+    await tester.chooseDay('Day', 18);
+    await tester.result('Creatinine', '1.1', unit: 'g/L');
+    await tester.readBack();
+    await tester.on('Creatinine: 1.0 mg/dL, Feb 1, 2026');
+    await tester.readBack();
+    await tester.on('Save');
+  },
+  // No day was chosen: Save leads up to it
+  'typing-labs-no-day': (tester) async {
+    await _labs(tester, book: 'unitless');
+    await tester.result('a1c', '6,5');
+    await tester.readBack();
+    await tester.on('Save');
+  },
   'typing-labs-here': (tester) async {
     await _labs(tester);
     typing.next['read'] = [for (var i = 0; i < 9; i++) 'ben.here'];
@@ -230,6 +273,21 @@ final typingPictures = <String, Future<void> Function(WidgetTester)>{
     await _med(tester);
     await tester.chooseDay('Started', 2);
     typing.next['med'] = [FakeTyping.lost];
+    await tester.on('Save');
+  },
+  'typing-med-damaged': (tester) async {
+    recordedTyping['damaged'] = {
+      'status': 409,
+      'answer': {
+        'detail':
+            "Some of Ben's records can't be read, so this medication may not be saved. Save what can be read, or bring back a "
+            'backup.',
+        'damaged': true,
+      },
+    };
+    await _med(tester);
+    await tester.chooseDay('Started', 2);
+    typing.next['med'] = ['damaged'];
     await tester.on('Save');
   },
   'typing-labs-check': (tester) async {

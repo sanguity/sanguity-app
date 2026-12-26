@@ -73,7 +73,7 @@ void main() {
     await tester.typeIn(field('Strength'), '5 mg');
     await tester.tapOn('Save');
     await tester.shown(find.text('Your own entry'));
-    await tester.shown(find.text('5 mg'));
+    await tester.shown(find.text('$med 5 mg'));
     await tester.picture('typing-medication');
     await tester.tapOnIt(find.byTooltip('Back'));
 
@@ -88,6 +88,6 @@ void main() {
     await tester.tapOn('Labs');
     await tester.shown(find.text(lab));
     await tester.tapOn('Meds');
-    await tester.shown(find.text(med));
+    await tester.shown(find.textContaining(med)); // with its strength or without
   }, skip: !openedAgain);
 }

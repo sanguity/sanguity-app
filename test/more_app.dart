@@ -18,6 +18,50 @@ export 'labs_app.dart' show Taps, asker, called, lock, tab, theList, world;
 
 late FakeReminderPhone reminders;
 
+/// "Also saved" with other names than the recorded ones have: the one place in the tests with its fields' names. A list that's
+/// null is one it can't tell, and then [counts] can have how many there are. [reactions]: to what, which, and how bad that is.
+void alsoSays({
+  List<(String, String?)>? allergies = const [],
+  List<(String, String?)>? conditions = const [],
+  String? allergiesSaid,
+  String? conditionsSaid,
+  bool noneKnown = false,
+  List<String> counts = const [],
+  bool others = true,
+  Map<String, (String?, String?)>? reactions,
+}) {
+  List<Object?>? are(List<(String, String?)>? ones) => ones == null
+      ? null
+      : [
+          for (final (name, day) in ones)
+            {
+              'name': name,
+              'day': day == null ? null : '2019-05-04',
+              'day_said': day,
+              if (reactions?[name] case (final said, final level)?) ...{'reactions_said': said, 'severity_said': level},
+            },
+        ];
+  final now = answeredMore('ben.also');
+  final kinds = [
+    for (final said in counts) {'kind': 'allergies', 'n': 1, 'said': said},
+    if (others) ...now['kinds'] as List,
+  ];
+  recordedMore['names.also'] = {
+    'status': 200,
+    'answer': {
+      ...now,
+      'said': kinds.isEmpty ? null : now['said'],
+      'kinds': kinds,
+      'allergies': are(allergies),
+      'allergies_said': allergiesSaid,
+      'allergies_none': noneKnown,
+      'conditions': are(conditions),
+      'conditions_said': conditionsSaid,
+    },
+  };
+  world.more.shows['GET phone/also'] = 'names.also';
+}
+
 /// The app opened, with these people's records, on More. What the engine has of them is [book]'s; [as] is done before;
 /// without [goes] it stays where it opened.
 Future<FakeMore> openMore(
@@ -63,7 +107,7 @@ extension MoreTaps on WidgetTester {
   Future<void> on(String said) => tapOn(find.text(said).last);
 
   /// The row of the person's profile, which is named after them.
-  Future<void> openProfile([String name = 'Ben']) => tapOn(find.widgetWithText(ListTile, name));
+  Future<void> openProfile([String name = 'Ben']) => tapOn(find.widgetWithText(ListTile, "$name's profile"));
 
   /// What takes no tap for a moment does by now.
   Future<void> waits() async {

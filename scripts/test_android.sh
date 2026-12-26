@@ -28,26 +28,27 @@ in_the_app() {
     || fail "integration_test/$test.dart failed, or took over 25 minutes"
   grep -q 'All tests passed!' "$said" || fail "integration_test/$test.dart didn't run"
 }
-# Android's question about the camera, the only one the app has it ask here (asked: android.sh fails at any other)
-allow_camera() { asked=yes until_so 60 "Android to ask about the camera" tap 'id/permission_allow(_foreground_only)?_button"'; }
+# allow <what>: Android's question about the camera or reminders, the only ones the app has it ask here (asked: android.sh fails
+# at any other)
+allow() { asked=yes until_so 60 "Android to ask about $1" tap 'id/permission_allow(_foreground_only)?_button"'; }
 # What a test says, and a picture of the screen where it asks for one
 pictures_of() {
   local line
   while IFS= read -r line; do
     printf '%s\n' "$line"
     if [[ $line =~ Picture:\ ([a-z-]+) ]]; then adb exec-out screencap -p < /dev/null > "$out/${BASH_REMATCH[1]}.png" || true; fi
-    if [[ $line == *'Allow: the camera'* ]]; then allow_camera < /dev/null; fi
+    if [[ $line =~ Allow:\ (the camera|reminders) ]]; then allow "${BASH_REMATCH[1]}" < /dev/null; fi
   done
 }
 in_the_app phone_test
 in_the_app first_opening_test
 in_the_app reminders_test
-stopped_and_again() {   # <test> <what the log may not have>: once, and after the app was stopped
+stopped_and_again() {   # <test> <what the log may not have> <flutter's options...>: once, and after the app was stopped
   local said
-  in_the_app $1 --no-uninstall
+  in_the_app $1 --no-uninstall "${@:3}"
   adb shell am force-stop $app
   until_so 30 "the process to stop" gone
-  again=yes in_the_app $1 --no-uninstall --dart-define=OPENED_AGAIN=true
+  again=yes in_the_app $1 --no-uninstall --dart-define=OPENED_AGAIN=true "${@:3}"
   for said in "$log" $out/$1*.txt; do
     lacks "$said" -iE "$2" || fail "a name or a search was logged: $said"
   done
@@ -92,6 +93,8 @@ most=$(awk '$3 > most {most = $3} END {print int(most / 1024)}' $out/reader-memo
 { echo; echo "Files added, Android:"; echo; grep -oE 'Added: .*' $out/add_test.txt | sed 's/^Added: /- /' | tr -d '\r'
   echo "- The most memory a reader's process had: $most MB"; echo; } | tee -a "$summary"
 lacks "$log" -iE 'ada test|hemoglobin' || fail "the phone's log has something of a person's file"
+stopped_and_again together_test 'quorvelin|zoë|hemoglobin|colleague|biopsy|requisition|abdomen|avery' \
+  --dart-define=SAMPLES=/data/local/tmp/samples --dart-define=PAGE=/data/local/tmp/page.jpg
 
 echo "== The release app"
 adb uninstall $app >/dev/null 2>&1 || true   # the test's build is another app to Android: another key
@@ -453,7 +456,9 @@ adb exec-out screencap -p > $out/sent-review.png
 no_lot "the files are on the phone still, once the engine has them"
 sleep 2   # until then a tap is taken for one that was meant for what was there before
 until_so 30 "\"Don't add\"" turn_down
-until_so 30 "the question before it's thrown away" tap '"Throw away"'
+until_so 30 "the question before it's turned down" mentions '"Stop adding"'
+sleep 2   # what loses something takes no tap in the question's first second
+until_so 30 "\"Stop adding\"" tap '"Stop adding"'
 until_so 30 "Ada's records" mentions "\"$home\"" '"Ada, Choose whose records to see'   # with two people the name is a button
 send labs   # each lot is asked about, and nobody is chosen beforehand
 until_so 60 "the question, with two people" mentions 'Whose records are these' "$name" Ada 'Someone new'

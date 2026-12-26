@@ -10,11 +10,12 @@ import '../../meds.dart';
 import '../../opening.dart' show Profile;
 import '../../reminders.dart';
 import '../../told.dart';
-import '../../typing.dart' show savedSaid;
+import '../../typing.dart' show savedMedSaid;
 import '../doses_around.dart';
 import '../frame.dart';
 import '../page.dart';
 import '../reminders.dart';
+import '../whole.dart';
 import 'dose_rows.dart';
 import 'form.dart' show showAt;
 import 'med_page.dart';
@@ -52,7 +53,8 @@ class _MedsScreenState extends State<MedsScreen> {
   late final _doses = DosesAround.of(context);
   late final _meds = _doses.meds;
   late final _told = widget.told;
-  final _notes = GlobalKey();
+  final _notes = GlobalKey(), _today = GlobalKey(), _dose = GlobalKey();
+  Reminded? _sought; // the dose a reminder was of
   bool _showsEnded = false;
 
   @override
@@ -84,8 +86,28 @@ class _MedsScreenState extends State<MedsScreen> {
     ..addPostFrameCallback((_) {
       if (!mounted) return;
       if (widget.place.takeMed(widget.profile) case final med?) {
-        _told.add(savedSaid, med, day: null); // also where its page can't be shown
-        unawaited(_open(med));
+        // Also where its page can't be shown
+        final till = med.said == savedMedSaid ? Till.schedule : Till.next;
+        _told.add(med.said, med.med, day: null, did: Did.itself, till: till);
+        unawaited(_open(med.med));
+      }
+      if (widget.place.takeDose(widget.profile) case final dose?) unawaited(_find(dose));
+    })
+    ..ensureVisualUpdate();
+
+  /// Brings the dose a reminder was of into sight, below whatever is said above the list: as the list is, and as it comes anew.
+  Future<void> _find(Reminded dose) async {
+    setState(() => _sought = dose);
+    final asked = _doses.ask();
+    _showSought();
+    await asked;
+    if (mounted && _sought == dose) _showSought();
+  }
+
+  void _showSought() => WidgetsBinding.instance
+    ..addPostFrameCallback((_) {
+      if ((_dose.currentContext ?? _today.currentContext) case final at?) {
+        unawaited(Scrollable.ensureVisible(at, duration: const Duration(milliseconds: 200)));
       }
     })
     ..ensureVisualUpdate();
@@ -121,7 +143,8 @@ class _MedsScreenState extends State<MedsScreen> {
       'Medications',
       children: [
         if (_told.all.isNotEmpty) ToldNotes(_told, _meds, key: _notes),
-        if (widget.reminders.saysSomething) ReminderNotes(widget.reminders),
+        if (widget.reminders.saysSomethingFor(widget.profile.id))
+          ReminderNotes(widget.reminders, profile: widget.profile.id),
         ...switch ((_doses.list, _doses.broken)) {
           (final list?, _) when list.isEmpty => [
             const Heading('No medications yet'),
@@ -139,8 +162,20 @@ class _MedsScreenState extends State<MedsScreen> {
   Widget get _add => OutlinedButton(onPressed: widget.add, child: const Text('Add a medication'));
 
   List<Widget> _all(MedList list) => [
-    if (list.damagedSaid case final said?) Note(said),
-    if (list.today.timed.isNotEmpty || list.today.untimed.isNotEmpty) TodayCard(_doses, list.today),
+    for (final said in [?list.damagedSaid, ...list.unsureSaid]) Note(said),
+    if (list.today.timed.isNotEmpty || list.today.untimed.isNotEmpty)
+      TodayCard(
+        _doses,
+        list.today,
+        key: _today,
+        sought: switch (_sought) {
+          (:final at, :final isExact)? => switch (list.today.reminded(at, isExact: isExact)) {
+            final row? => (row.id, _dose),
+            _ => null,
+          },
+          _ => null,
+        },
+      ),
     if (list.now.rows.isNotEmpty)
       _Card(
         heading: 'Taking now',
@@ -150,7 +185,7 @@ class _MedsScreenState extends State<MedsScreen> {
             _MedRow(
               name: med.name,
               said: [med.under, ?med.scheduleSaid, ?med.supplySaid],
-              low: med.lowSaid,
+              warns: [?med.pausedSaid, ?med.lowSaid],
               open: () => _open((key: med.key, name: med.name)),
             ),
         ],
@@ -199,10 +234,12 @@ List<Widget> divided(List<Widget> rows) => [
 ];
 
 class _MedRow extends StatelessWidget {
-  const _MedRow({required this.name, required this.said, this.low, required this.open});
+  const _MedRow({required this.name, required this.said, this.warns = const [], required this.open});
   final String name;
   final List<String> said;
-  final String? low;
+
+  /// What's to be seen at once, each with the sign.
+  final List<String> warns;
   final VoidCallback open;
 
   @override
@@ -211,10 +248,10 @@ class _MedRow extends StatelessWidget {
       button: true,
       hint: 'Opens its page',
       child: ListTile(
-        title: Text(name),
+        title: Whole(name),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [for (final it in said) Text(it), if (low case final low?) Low(low)],
+          children: [for (final it in said) Whole(it), for (final it in warns) Warned(it)],
         ),
         trailing: const LucideIcon(Lucide.arrowRight),
         onTap: open,
@@ -223,24 +260,28 @@ class _MedRow extends StatelessWidget {
   );
 }
 
-/// That a supply runs low.
-class Low extends StatelessWidget {
-  const Low(this.said, {super.key});
+/// That a supply runs low, or that a schedule is paused: with the sign, on its own line.
+class Warned extends StatelessWidget {
+  const Warned(this.said, {super.key});
   final String said;
 
   @override
   Widget build(BuildContext context) {
-    final look = Look.of(context);
+    final look = Look.of(context), style = Theme.of(context).textTheme.bodySmall!.copyWith(color: look.warn);
+    final line = Look.lineOf(context, style);
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 6,
       children: [
-        IconTheme.merge(
-          data: const IconThemeData(size: 16),
-          child: LucideIcon(Lucide.triangleAlert, color: look.warn),
+        // Beside the first line, and as large as its letters
+        SizedBox(
+          height: line,
+          child: IconTheme.merge(
+            data: IconThemeData(size: line * 0.8),
+            child: LucideIcon(Lucide.triangleAlert, color: look.warn),
+          ),
         ),
-        Flexible(
-          child: Text(said, style: Theme.of(context).textTheme.bodySmall!.copyWith(color: look.warn)),
-        ),
+        Flexible(child: Whole(said, style: style)),
       ],
     );
   }

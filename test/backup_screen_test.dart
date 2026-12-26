@@ -16,9 +16,9 @@ import 'fake_backups.dart';
 import 'fake_world.dart';
 import 'small_phone.dart';
 
-const none = 'Backup: none yet', saved = 'Backup: saved on 23 December';
+const none = 'Backup: none yet', saved = 'Backup: saved on Dec 23, 2026';
 const savedSaid =
-    "Saved on 23 December. Sanguity can't see whether the file is still there, so keep it somewhere safe.";
+    "Saved on Dec 23, 2026. Sanguity can't see whether the file is still there, so keep it somewhere safe.";
 const make = 'Make a backup', show = 'Show my password', making = 'Making your backup…', stop = 'Stop waiting';
 const anyone = 'Anyone with this file can read your records. Save it where only you can get to it.';
 const onlyWith = 'New backups open only with your password.';
@@ -43,7 +43,6 @@ void main() {
   late FakeAsker asker;
   late Lock lock;
   late Directory cache;
-  late DateTime today;
 
   setUp(() {
     final key = newKey();
@@ -51,7 +50,6 @@ void main() {
       ..data = Kept(key, ['Zoë'])
       ..keys = KeyThere([key]);
     asker = FakeAsker();
-    today = DateTime(2026, 12, 24);
     cache = Directory.systemTemp.createTempSync('sanguity-app-test-');
     addTearDown(() => cache.deleteSync(recursive: true));
   });
@@ -59,6 +57,7 @@ void main() {
   List<String> notes() => [for (final file in cache.listSync()) (file as File).readAsStringSync()];
 
   /// The app's screen, new, with the engine there is: Home, behind the lock.
+  var bringsBack = 0;
   Future<void> open(WidgetTester tester, {bool locked = false}) async {
     await tester.pumpWidget(const SizedBox());
     await appIs(AppLifecycleState.resumed);
@@ -78,7 +77,7 @@ void main() {
           lock: lock,
           folder: '/app',
           cache: cache.path,
-          now: () => today,
+          bringBack: () => bringsBack++,
           home: (backup) => Scaffold(body: TabBody('Backups', children: [backup])),
         ),
       ),
@@ -365,12 +364,61 @@ void main() {
     }
   });
 
+  group('Save, where the app was left since the page opened', () {
+    const mine = 'four green spoons';
+    for (final (what, had) in [('adding one', null), ('Change it', right)]) {
+      Future<void> toFields(WidgetTester tester) async {
+        world.password = had;
+        await open(tester);
+        if (had == null) return tapSwitch(tester);
+        await tap(tester, show);
+        await tap(tester, 'Change it');
+      }
+
+      testWidgets('$what: the phone is asked again; a no leaves the page and what was typed', (tester) async {
+        await toFields(tester);
+        await leave(tester);
+        await comeBack(tester, after: const Duration(seconds: 5));
+        expect([lock.state, asker.asked], [LockState.open, 1]);
+        await type(tester, mine);
+        asker.answer = Asked.no;
+        await tap(tester, 'Save');
+        expect([asker.asked, world.password, has(about)], [2, had, true]);
+        expect([typedIn(tester, 'Password'), typedIn(tester, 'The same again')], [mine, mine]);
+        expect([world.backupAsked.contains('POST /password'), isOn(tester, 'Save')], [false, true]);
+        asker.answer = Asked.yes;
+        await tap(tester, 'Save');
+        expect([asker.asked, world.password, has(onlyWith)], [3, mine, true]);
+      });
+
+      testWidgets('$what, and not left: it is not asked again', (tester) async {
+        await toFields(tester);
+        await type(tester, mine);
+        await tap(tester, 'Save');
+        expect([asker.asked, world.password], [1, mine]);
+      });
+    }
+
+    testWidgets('after a yes the engine refuses it: the next Save asks only if it was left again', (tester) async {
+      await open(tester);
+      await tapSwitch(tester);
+      await leave(tester);
+      await comeBack(tester, after: const Duration(seconds: 5));
+      await type(tester, 'short');
+      await tap(tester, 'Save');
+      expect([asker.asked, has(shortSaid)], [2, true]);
+      await type(tester, mine);
+      await tap(tester, 'Save');
+      expect([asker.asked, world.password], [2, mine]);
+    });
+  });
+
   group('turning it off', () {
     setUp(() => world.password = right);
 
-    testWidgets('it asks first, and says what that means; Keep it, or a tap beside it, keeps it', (tester) async {
+    testWidgets('it asks first, and says what that means; Cancel, or a tap beside it, keeps it', (tester) async {
       await open(tester);
-      for (final no in ['Keep it', 'beside', 'Back']) {
+      for (final no in ['Cancel', 'beside', 'Back']) {
         await tapSwitch(tester);
         expect([has('Turn off the password?'), switchIsOn(tester)], [true, true]);
         expect(has(turnsOff), isTrue);
@@ -386,6 +434,7 @@ void main() {
         expect([has('Turn off the password?'), switchIsOn(tester), world.password], [false, true, right]);
       }
       await tapSwitch(tester);
+      await tester.pump(const Duration(seconds: 1)); // until then a tap could be the switch's, once more
       await tester.tap(find.text('Turn it off'));
       await tester.pumpAndSettle();
       expect(world.backupAsked, ['GET ', 'DELETE /password']);
@@ -402,7 +451,7 @@ void main() {
       await tester.tap(find.byType(Switch), warnIfMissed: false);
       await tester.pumpAndSettle();
       expect(find.text('Turn off the password?'), findsOneWidget);
-      await tester.tap(find.text('Keep it'));
+      await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       expect(has('Turn off the password?'), isFalse);
     });
@@ -411,6 +460,7 @@ void main() {
       await open(tester);
       world.refuses['DELETE /password'] = (500, {});
       await tapSwitch(tester);
+      await tester.pump(const Duration(seconds: 1)); // until then a tap could be the switch's, once more
       await tester.tap(find.text('Turn it off'));
       await tester.pumpAndSettle();
       expect([has(brokeSaid), switchIsOn(tester), has(onlyWith)], [true, true, true]);
@@ -420,6 +470,7 @@ void main() {
       await open(tester);
       world.breaks.add('DELETE /password');
       await tapSwitch(tester);
+      await tester.pump(const Duration(seconds: 1)); // until then a tap could be the switch's, once more
       await tester.tap(find.text('Turn it off'));
       await tester.pumpAndSettle();
       expect([has(brokeSaid), has(anyone), has(onlyWith), switchIsOn(tester)], [true, true, false, false]);
@@ -433,6 +484,7 @@ void main() {
         ..breaks.add('DELETE /password')
         ..refuses['GET '] = (500, {});
       await tapSwitch(tester);
+      await tester.pump(const Duration(seconds: 1)); // until then a tap could be the switch's, once more
       await tester.tap(find.text('Turn it off'));
       await tester.pumpAndSettle();
       expect(
@@ -449,6 +501,7 @@ void main() {
       await leave(tester);
       await comeBack(tester);
       await tapSwitch(tester);
+      await tester.pump(const Duration(seconds: 1)); // until then a tap could be the switch's, once more
       await tester.tap(find.text('Turn it off'));
       await tester.pumpAndSettle();
       world.refuses['GET '] = (200, {'password': true, 'saved': null, 'ask': false});
@@ -472,6 +525,7 @@ void main() {
         ..breaks.add('DELETE /password')
         ..refuses['GET '] = (500, {});
       await tapSwitch(tester);
+      await tester.pump(const Duration(seconds: 1)); // until then a tap could be the switch's, once more
       await tester.tap(find.text('Turn it off'));
       await tester.pumpAndSettle();
       expect(find.byType(Switch), findsNothing);
@@ -492,6 +546,7 @@ void main() {
       await tap(tester, show);
       expect([has(unreadableSaid), switchIsOn(tester)], [true, true]);
       await tapSwitch(tester);
+      await tester.pump(const Duration(seconds: 1)); // until then a tap could be the switch's, once more
       await tester.tap(find.text('Turn it off'));
       await tester.pumpAndSettle();
       expect([has(unreadableSaid), switchIsOn(tester)], [false, false]);
@@ -510,6 +565,7 @@ void main() {
     Future<void> turnsItOff(WidgetTester tester) async {
       await tapSwitch(tester);
       expect(has(turnsOff), isTrue);
+      await tester.pump(const Duration(seconds: 1)); // until then a tap could be the switch's, once more
       await tester.tap(find.text('Turn it off'));
       await tester.pumpAndSettle();
     }
@@ -542,6 +598,101 @@ void main() {
       await tapSwitch(tester);
       await setsIt(tester, right);
       expect(has(onlyWith), isTrue);
+    });
+  });
+
+  group("the password's changes ask the phone's lock first", () {
+    Future<void> sureToTurnOff(WidgetTester tester) async {
+      await tapSwitch(tester);
+      await tester.pump(const Duration(seconds: 1)); // until then a tap could be the switch's, once more
+      await tester.tap(find.text('Turn it off'));
+      await tester.pumpAndSettle();
+    }
+
+    for (final (what, no) in [('refused', Asked.no), ('tried too often', Asked.tooMany), ('broken off', null)]) {
+      testWidgets('adding one, $what: Home, and the switch is off still; yes: its page, and Save asks no more', (
+        tester,
+      ) async {
+        await open(tester);
+        asker.answer = no;
+        await tapSwitch(tester);
+        expect([asker.asked, has(about), switchIsOn(tester), has(anyone)], [1, false, false, true]);
+        expect(
+          [has(brokeSaid), world.backupAsked],
+          [
+            false,
+            ['GET '],
+          ],
+        );
+        asker.answer = Asked.yes;
+        await tapSwitch(tester);
+        await type(tester, right);
+        await tap(tester, 'Save');
+        expect([asker.asked, world.password, switchIsOn(tester)], [2, right, true]);
+      });
+
+      testWidgets('turning it off, $what: it is on still, and new backups open only with it', (tester) async {
+        world.password = right;
+        await open(tester);
+        asker.answer = no;
+        await sureToTurnOff(tester);
+        expect([asker.asked, switchIsOn(tester), has(onlyWith), has(show)], [1, true, true, true]);
+        expect(
+          [world.password, world.backupAsked, isOn(tester, make)],
+          [
+            right,
+            ['GET '],
+            true,
+          ],
+        );
+        asker.answer = Asked.yes;
+        await sureToTurnOff(tester);
+        expect([asker.asked, switchIsOn(tester), world.password], [2, false, null]);
+      });
+    }
+
+    testWidgets('a phone without a lock has nothing to ask with: each is done', (tester) async {
+      asker.hasLock = false;
+      await open(tester);
+      await tapSwitch(tester);
+      await type(tester, right);
+      await tap(tester, 'Save');
+      expect(world.password, right);
+      await sureToTurnOff(tester);
+      expect([world.password, switchIsOn(tester)], [null, false]);
+    });
+
+    testWidgets('while the phone asks nothing else goes on, and nothing is done yet', (tester) async {
+      world.password = right;
+      await open(tester);
+      final up = asker.up = Completer();
+      await sureToTurnOff(tester);
+      expect([asker.asked, isOn(tester, show), isOn(tester, make), world.password], [1, false, false, right]);
+      expect(tester.widget<Switch>(find.byType(Switch)).onChanged, isNull);
+      up.complete(Asked.yes);
+      await tester.pumpAndSettle();
+      expect([world.password, isOn(tester, make)], [null, true]);
+    });
+
+    testWidgets("the phone's prompt is a screen of its own, and too long ago as the app is back: nothing is done", (
+      tester,
+    ) async {
+      world.password = right;
+      await open(tester);
+      final up = asker.up = Completer();
+      await sureToTurnOff(tester);
+      await leave(tester);
+      up.complete(Asked.yes);
+      await tester.pumpAndSettle();
+      expect(world.password, right);
+      asker
+        ..up = null
+        ..answer = Asked.no;
+      await comeBack(tester, after: const Duration(hours: 1));
+      expect([lock.state, world.password], [LockState.locked, right]);
+      asker.answer = Asked.yes;
+      await tap(tester, 'Unlock');
+      expect([switchIsOn(tester), world.password], [true, right]);
     });
   });
 
@@ -708,6 +859,116 @@ void main() {
     });
   });
 
+  group('one that lacks something', () {
+    final lacksSaid = lacksOf('gone');
+    const anyway = 'Save it anyway';
+    setUp(() => world.lacks = lacksSaid);
+
+    testWidgets('it says so before the sheet; saved anyway, it says so beside the day, until a whole one is saved', (
+      tester,
+    ) async {
+      await open(tester);
+      await tap(tester, make);
+      expect([has(lacksSaid), has(anyway), world.savedFrom], [true, true, isEmpty]);
+      await tester.tap(find.text(anyway)); // a second tap on what was there before
+      await tester.pumpAndSettle();
+      expect([has(anyway), world.savedFrom], [true, isEmpty]);
+      await tester.pump(const Duration(seconds: 1));
+      await tap(tester, anyway);
+      expect(world.backupAsked, ['GET ', 'POST ', 'sheet', 'POST /done']);
+      expect([has(anyway), has(saved), has(savedSaid), has(lacksSaid), notes()], [false, true, true, true, isEmpty]);
+      await open(tester);
+      expect([has(saved), has(lacksSaid)], [true, true]);
+      world.lacks = null;
+      await tap(tester, make);
+      expect([has(savedSaid), has(lacksSaid)], [true, false]);
+    });
+
+    for (final (how, no) in [
+      ('Cancel', (WidgetTester tester) => tester.tap(find.text('Cancel'))),
+      ('a tap beside it', (WidgetTester tester) => tester.tapAt(const Offset(2, 2))),
+      ('Back', (WidgetTester tester) => tester.binding.handlePopRoute()),
+    ]) {
+      testWidgets('$how: no sheet, the engine is told, and all is as it was', (tester) async {
+        world.savedDay = '2025-12-31';
+        await open(tester);
+        await tap(tester, make);
+        await no(tester);
+        await tester.pumpAndSettle();
+        expect(world.backupAsked, ['GET ', 'POST ', 'POST /done']);
+        expectDone(world.backupLog.last, {'name': name, 'saved': false});
+        expect([world.savedFrom, world.offered, notes()], [isEmpty, null, isEmpty]);
+        expect([has('Backup: saved on Dec 31, 2025'), has(lacksSaid), isOn(tester, make)], [true, false, true]);
+      });
+    }
+
+    testWidgets('the engine\'s own answers: a whole one, one with a file gone, one with damaged ones too', (
+      tester,
+    ) async {
+      Object body(String name) => recordedBackups[name]!['answer'] as Map;
+      await open(tester);
+      for (final (name, asks) in [('whole', false), ('gone', true), ('both', true)]) {
+        world.lacks = null;
+        world.backupLog.clear();
+        world.refuses['POST '] = (200, body('$name.made'));
+        world.refuses['POST /done'] = (200, body('$name.done'));
+        world.refuses['GET '] = (200, body('$name.status'));
+        await tap(tester, make);
+        expect(has(anyway), asks, reason: name);
+        if (asks) {
+          expect([has("This backup isn't complete"), has(lacksOf(name))], [true, true]); // some is damaged, not missing
+          await tester.pump(const Duration(seconds: 1));
+          await tap(tester, anyway);
+        }
+        expect([has('Backup: saved on Dec 20, 2026'), asks && has(lacksOf(name))], [true, asks], reason: name);
+        world.refuses.clear();
+      }
+      expect(has(lacksOf('gone')), isFalse); // only the last one's
+    });
+
+    testWidgets('cancelled, and the engine cannot be told: it is, before it makes the next', (tester) async {
+      await open(tester);
+      await tap(tester, make);
+      world.refuses['POST /done'] = (500, {'detail': 'Not now.'});
+      await tap(tester, 'Cancel');
+      expect([has('Not now.'), isOn(tester, make)], [true, true]);
+      world
+        ..lacks = null
+        ..backupLog.clear();
+      await tap(tester, make);
+      expect(world.backupAsked, ['POST /done', 'POST ', 'sheet', 'POST /done']);
+    });
+
+    testWidgets('locked while it is asked: nothing of it shows, and it is asked still once unlocked', (tester) async {
+      await open(tester);
+      await tap(tester, make);
+      await leave(tester);
+      asker.answer = Asked.no;
+      await comeBack(tester, after: const Duration(hours: 1));
+      expect([lock.state, find.text(lacksSaid).hitTestable().evaluate()], [LockState.locked, isEmpty]);
+      expect(world.savedFrom, isEmpty);
+      asker.answer = Asked.yes;
+      await tap(tester, 'Unlock');
+      await tester.pump(const Duration(seconds: 1));
+      await tap(tester, anyway);
+      expect([world.savedFrom.length, has(savedSaid)], [1, true]);
+    });
+
+    testWidgets('an older engine, which says nothing of it: straight to the sheet', (tester) async {
+      world.older = true;
+      await open(tester);
+      await tap(tester, make);
+      expect([has(anyway), has(savedSaid)], [false, true]);
+    });
+
+    testWidgets('something it does not know in its place: never saved as if it were whole', (tester) async {
+      world.lacks = 5;
+      await open(tester);
+      await tap(tester, make);
+      expect([has(brokeSaid), has(anyway), world.savedFrom, world.offered], [true, false, isEmpty, null]);
+    });
+  });
+
   group('making one', () {
     testWidgets('straight to the sheet; two quick taps make one', (tester) async {
       await open(tester);
@@ -736,7 +997,7 @@ void main() {
       await tap(tester, make);
       expect(world.backupLog.last.$2, {'name': name, 'saved': false});
       expectLive(tester, saveSaid);
-      expect([has(saveSaid), has('Backup: saved on 31 December 2025'), notes()], [true, true, isEmpty]);
+      expect([has(saveSaid), has('Backup: saved on Dec 31, 2025'), notes()], [true, true, isEmpty]);
     });
 
     testWidgets('no room for it: its words, and no sheet', (tester) async {
@@ -757,7 +1018,7 @@ void main() {
         world.refuses['POST /done'] = answer;
         await tap(tester, make);
         expect([has(brokeSaid), find.textContaining('Saved on').evaluate()], [true, isEmpty]);
-        expect(find.textContaining('saved on 23'), findsNothing);
+        expect(find.textContaining('saved on Dec 23'), findsNothing);
       });
     }
 
@@ -809,7 +1070,14 @@ void main() {
       expect(world.savedFrom, isEmpty); // Android would show none, and never answer
       asker.answer = Asked.no;
       await comeBack(tester, after: const Duration(hours: 1));
-      expect([lock.state, world.savedFrom, notes()], [LockState.locked, isEmpty, isEmpty]);
+      expect(
+        [lock.state, world.savedFrom, notes()],
+        [
+          LockState.locked,
+          isEmpty,
+          [name],
+        ],
+      );
       asker.answer = Asked.yes;
       await tap(tester, 'Unlock');
       expect(has(savedSaid), isTrue);
@@ -863,12 +1131,12 @@ void main() {
         await tester.pump(const Duration(seconds: 20));
         await tap(tester, stop);
         expectDone(world.backupLog.last, {'name': name, 'saved': false});
-        expect([has('Backup: saved on 1 December'), has(stillSaving), isOn(tester, make)], [true, true, false]);
+        expect([has('Backup: saved on Dec 1, 2026'), has(stillSaving), isOn(tester, make)], [true, true, false]);
         expect(notes(), [name]); // so that it's said if the app ends now
         final asked = world.backupLog.length;
         answer == null ? sheet.completeError(PhoneFailed(saveSaid)) : sheet.complete(answer);
         await tester.pumpAndSettle();
-        expect([world.backupLog.length, has('Backup: saved on 1 December')], [asked, true]);
+        expect([world.backupLog.length, has('Backup: saved on Dec 1, 2026')], [asked, true]);
         expect(find.textContaining('Saved on'), findsNothing);
         expect([has(stillSaving), isOn(tester, make), notes()], [false, true, isEmpty]);
       });
@@ -906,6 +1174,33 @@ void main() {
       await tap(tester, make);
       expectDone(world.backupLog.first, {'name': name, 'saved': false});
       expect([world.backupAsked.length, has(savedSaid)], [4, true]);
+    });
+
+    testWidgets('made while the app is away, and its screen ends there: the next one has the file go', (tester) async {
+      await open(tester);
+      final hold = world.holds['POST '] = Completer();
+      await tester.ensureVisible(find.text(make));
+      await tester.tap(find.text(make));
+      await tester.pump();
+      await leave(tester);
+      hold.complete();
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+      expect(
+        [world.offered, notes(), world.savedFrom],
+        [
+          name,
+          [name],
+          isEmpty,
+        ],
+      );
+      world.backupLog.clear();
+      await appIs(AppLifecycleState.inactive); // nothing is drawn before, so nothing could end
+      await tester.pumpWidget(const SizedBox());
+      await open(tester);
+      expectDone(world.backupLog.first, {'name': name, 'saved': false});
+      expect([world.offered, notes()], [null, isEmpty]);
     });
 
     testWidgets('the app ends meanwhile: said once at the next opening, once it is unlocked', (tester) async {
@@ -957,7 +1252,7 @@ void main() {
         ]) {
           expect(has(line), line == said);
         }
-        expect(has(day == null ? none : 'Backup: saved on 1 November'), isTrue);
+        expect(has(day == null ? none : 'Backup: saved on Nov 1, 2026'), isTrue);
       });
     }
 
@@ -1127,12 +1422,33 @@ void main() {
     },
   );
   everyoneCanUse(
+    'a backup that lacks something',
+    last: 'Save it anyway',
+    show: (tester) async {
+      world.lacks = 'Missing on this phone, so not in this backup: 12 uploaded files, 3 photos of your journal.';
+      await open(tester);
+      await tap(tester, make);
+      await tester.pump(const Duration(seconds: 1));
+    },
+  );
+  everyoneCanUse(
+    'what the last backup lacks',
+    last: addIt,
+    show: (tester) async {
+      world
+        ..savedDay = '2026-12-20'
+        ..savedLacks = 'Missing on this phone, so not in this backup: 12 uploaded files, 3 photos of your journal.';
+      await open(tester);
+    },
+  );
+  everyoneCanUse(
     'the password to be turned off',
     last: 'Turn it off',
     show: (tester) async {
       world.password = right;
       await open(tester);
       await tapSwitch(tester);
+      await tester.pump(const Duration(seconds: 1));
     },
   );
   everyoneCanUse(

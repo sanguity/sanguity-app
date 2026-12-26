@@ -3,12 +3,15 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../engine/as_written.dart';
 import '../../look.dart';
 import '../../opening.dart' show Profile;
 import '../../typed_number.dart';
 import '../../typing.dart';
-import '../meds/form.dart' show areTheySure;
+import '../came_field.dart';
+import '../meds/form.dart' show areTheySure, asksToSaveAgain;
 import '../page.dart';
+import '../whole.dart';
 import 'type_form.dart';
 
 /// The results on one paper, typed in.
@@ -24,14 +27,14 @@ class TypeLabsScreen extends StatefulWidget {
 /// One result's fields, by the engine's names.
 class _Result {
   static const names = ['test', 'value', 'unit', 'low', 'high'];
-  final texts = {for (final name in names) name: TextEditingController()};
+  final texts = {for (final name in names) name: CameField()};
   final keys = {for (final name in names) name: GlobalKey()};
   final test = FocusNode(), value = FocusNode();
 
   /// Whether the result is typed in letters, as "Negative" is.
   bool inLetters = false;
 
-  Json get now => {for (final MapEntry(:key, :value) in texts.entries) key: value.text};
+  Json get now => {for (final MapEntry(:key, :value) in texts.entries) key: value.sends};
   bool get hasAny => texts.values.any((it) => it.text.isNotEmpty);
 
   void dispose() {
@@ -56,6 +59,8 @@ class _TypeLabsScreenState extends ReadBackState<TypeLabsScreen> {
   String get kind => 'labs';
   @override
   String get title => 'Type in results';
+  @override
+  Future<bool> savesAgain(BuildContext context) => asksToSaveAgain(context, 'in Labs', many: true);
   @override
   String get those => 'them';
   @override
@@ -185,7 +190,7 @@ class _ResultCardState extends State<_ResultCard> {
 
   void _moved() => setState(() {});
 
-  static String _plain(String name) => name.trim().toLowerCase();
+  static String _plain(String name) => asWritten(name).trim().toLowerCase();
 
   /// Theirs that's called what's typed.
   KnownLab? get _known {
@@ -207,13 +212,13 @@ class _ResultCardState extends State<_ResultCard> {
   }
 
   void _take(KnownLab lab) {
-    _it.texts['test']!.text = lab.name;
+    _it.texts['test']!.put(lab.name);
     widget.changed();
     _it.value.requestFocus();
   }
 
   void _setUnit(String unit) {
-    _it.texts['unit']!.text = unit;
+    _it.texts['unit']!.put(unit);
     widget.changed();
   }
 
@@ -261,13 +266,13 @@ class _ResultCardState extends State<_ResultCard> {
                 for (final lab in found)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: Text(lab.name),
-                    subtitle: lab.hint == null ? null : Text(lab.hint!),
+                    title: Whole(asWritten(lab.name)),
+                    subtitle: lab.hint == null ? null : Whole(asWritten(lab.hint!)),
                     onTap: () => _take(lab),
                   ),
               ],
             ),
-          if (known?.hint case final hint?) Text(hint, style: small),
+          if (known?.hint case final hint?) Whole(asWritten(hint), style: small),
           _field(
             'value',
             'Result',
@@ -297,7 +302,11 @@ class _ResultCardState extends State<_ResultCard> {
       spacing: 8,
       children: [
         for (final unit in _allUnits ? all : all.take(_unitsShown))
-          ChoiceChip(label: Text(unit), selected: unit == now, onSelected: (on) => _setUnit(on ? unit : '')),
+          ChoiceChip(
+            label: Text(asWritten(unit)),
+            selected: asWritten(unit) == now,
+            onSelected: (on) => _setUnit(on ? unit : ''),
+          ),
         if (!_allUnits) ActionChip(label: const Text('More units'), onPressed: () => setState(() => _allUnits = true)),
       ],
     );

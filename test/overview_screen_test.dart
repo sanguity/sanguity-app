@@ -4,21 +4,30 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart' show Engine, brokeSaid;
+import 'package:sanguity_app/icon.dart';
 import 'package:sanguity_app/lock/lock.dart';
+import 'package:sanguity_app/lucide.dart';
 import 'package:sanguity_app/meds.dart' show Meds, TodayInShort;
 import 'package:sanguity_app/overview.dart';
+import 'package:sanguity_app/reminders.dart' show Allowed;
+import 'package:sanguity_app/screens/backup_screen.dart';
 import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/screens/labs/lab_page.dart';
 import 'package:sanguity_app/screens/labs/value_row.dart';
+import 'package:sanguity_app/screens/more/also.dart' show AlsoPage;
 import 'package:sanguity_app/screens/overview_screen.dart';
-import 'package:sanguity_app/screens/page.dart' show Note;
+import 'package:sanguity_app/screens/page.dart' show Group, Note;
+import 'package:sanguity_app/screens/reminders.dart' show blockedSaid, notAskedSaid;
 
-import 'fake_adding.dart' show FakeAdding;
 import 'fake_asker.dart';
 import 'fake_channel.dart';
 import 'fake_meds.dart';
+import 'fake_more.dart' show FakeMore, recordedMore;
 import 'fake_records.dart' show clinic, idOf;
+import 'fake_records.dart' as records show FakeRecords;
+import 'fake_reminder_phone.dart';
 import 'meds_app.dart' show isTicked;
+import 'more_app.dart' show alsoSays;
 import 'overview_app.dart';
 import 'small_phone.dart';
 
@@ -95,13 +104,14 @@ void main() {
         'Glucose\n',
         'Hemoglobin A1c\n',
         'All labs',
+        backupSaid,
+        'Make a backup',
         'Today',
         'Undo: Lisinopril',
         'Mark taken: $morning',
         'This week: 2 of 14',
         newSaid,
         'Next up: Annual physical',
-        backupSaid,
       ];
       final all = heard(tester);
       final at = [for (final one in order) all.indexWhere((it) => it.startsWith(one))];
@@ -122,10 +132,67 @@ void main() {
       expect(there('1 lab result'), isTrue);
     });
 
+    group('the allergies', () {
+      final its = answered('manyallergies.overview')['allergies'], allergies = (its! as Map)['said'] as String;
+      final sign = find.byWidgetPredicate((it) => it is LucideIcon && it.icon == Lucide.triangleAlert);
+      Future<void> opens(WidgetTester tester, {bool has = true}) {
+        answers('allergies', 'bens.overview', {'allergies': has ? its : null});
+        return openOverview(
+          tester,
+          bookOf('bens')..shows['GET overview'] = 'allergies',
+          as: () {
+            world.more = FakeMore('ben');
+            alsoSays(allergies: [('Latex', null), ('Penicillin', 'Noted 2010'), ('Zinc', null)]);
+            final also = recordedMore['names.also']!['answer'] as Map;
+            also['unread'] = List.filled(12, 'Some of what is saved could not be read.').join(' ');
+          },
+        );
+      }
+
+      testWidgets('by name, right below what is outside, with the sign; a tap leads to all there is of them', (
+        tester,
+      ) async {
+        smallPhone(tester, text: 2);
+        await opens(tester);
+        final said = find.text(allergies);
+        double top(Finder what) => tester.getTopLeft(what).dy;
+        expect([top(find.text('All labs')) < top(said), top(said) < top(find.text('Today'))], [true, true]);
+        expect(
+          find.descendant(
+            of: find.ancestor(of: said, matching: find.byType(Group)),
+            matching: sign,
+          ),
+          findsOne,
+        );
+        await tester.tapOn(said);
+        expect(find.byType(AlsoPage), findsOneWidget);
+        expect(find.text('Allergies').hitTestable(), findsOneWidget); // scrolled to
+      });
+
+      testWidgets('one from the problem list, in its own words', (tester) async {
+        final from = answered('problemallergy.overview')['allergies'];
+        answers('allergies', 'bens.overview', {'allergies': from});
+        await openOverview(tester, bookOf('bens')..shows['GET overview'] = 'allergies');
+        expect(there('Allergies: Latex, “Allergy to penicillin”'), isTrue);
+      });
+
+      testWidgets("none recorded, or an engine that doesn't tell: nothing is said, not that there are none", (
+        tester,
+      ) async {
+        await opens(tester, has: false);
+        expect(find.textContaining(RegExp('allerg', caseSensitive: false)), findsNothing);
+        await openOverview(tester, bookOf('bens'));
+        expect(find.textContaining(RegExp('allerg', caseSensitive: false)), findsNothing);
+      });
+
+      everyoneCanUse('the line', last: allergies, show: opens);
+    });
+
     testWidgets('nothing outside: no card of labs', (tester) async {
-      for (final book in ['fine', 'unranged', 'held']) {
+      for (final (book, notes) in [('fine', false), ('unranged', true), ('held', false)]) {
         await openOverview(tester, bookOf(book));
-        expect([there(said(book, 'headline')), there('All labs'), there('Today')], [true, false, false], reason: book);
+        // ("All labs" is where a note says why there is none)
+        expect([there(said(book, 'headline')), there('All labs'), there('Today')], [true, notes, false], reason: book);
         expect(find.byType(ValueRow), findsNothing);
       }
     });
@@ -160,14 +227,42 @@ void main() {
       expect(there('5 more in Labs.'), isTrue);
     });
 
-    testWidgets('a backup made is a small line; one to make is a card to Backups', (tester) async {
+    testWidgets('a backup made is a small line; one to make is a warning with the way there', (tester) async {
       await openOverview(tester, bookOf('saved'));
       final line = find.text((answered('saved.overview')['backup'] as Map)['said'] as String);
       expect(line, findsOneWidget);
       expect(find.ancestor(of: line, matching: find.byType(InkWell)), findsNothing);
       await openOverview(tester, bookOf('bens'));
+      expect(find.widgetWithText(Note, backupSaid), findsOneWidget);
+      await tester.tapOn(find.text('Make a backup'));
+      expect(find.byType(BackupScreen), findsOneWidget);
+    });
+
+    testWidgets('a person without records is not warned: a backup of the others is a card at the end', (tester) async {
+      await openOverview(tester, bookOf('none'));
+      expect([find.widgetWithText(Note, backupSaid), find.text('Make a backup')], everyElement(findsNothing));
       await tester.tapOn(find.text(backupSaid));
-      expect(there('Make a backup'), isTrue);
+      expect(find.byType(BackupScreen), findsOneWidget);
+    });
+
+    testWidgets("reminders that can't come are said here too, above today's doses, with the way to change it", (
+      tester,
+    ) async {
+      final phone = FakeReminderPhone()..answer = Allowed.notAsked;
+      const lost = "Some of Ben's reminders won't come.";
+      await openOverview(
+        tester,
+        bookOf('bens'),
+        reminders: phone,
+        as: () => world.reminders = (200, answerOf([due('a', '2099-01-01T08:00:00Z')], notices: [lost])),
+      );
+      double top(String said) => tester.getTopLeft(find.text(said)).dy;
+      final order = [top(said('bens', 'outside_said')), top(lost), top(notAskedSaid), top(backupSaid), top('Today')];
+      expect(order, [...order]..sort());
+      expect(there(blockedSaid), isFalse); // nobody has said no
+      await tester.tapOn(find.text('Allow reminders'));
+      await tester.tapOn(find.text('Continue'));
+      expect([phone.asked, there(notAskedSaid)], [1, false]);
     });
 
     testWidgets("a button that does nothing isn't there: no page of what was added, so no button", (tester) async {
@@ -215,6 +310,8 @@ void main() {
         lessThan(tester.getTopLeft(find.text(said('none', 'headline'))).dy),
       );
       expect(keptSaid, contains('which may be newer than the backup'));
+      // What's lost is said before how to do it
+      expect(keptSaid.indexOf('deletes the records'), lessThan(keptSaid.indexOf('install Sanguity again')));
     });
 
     testWidgets('a phone with no screen lock: it says so, until there is one', (tester) async {
@@ -925,6 +1022,7 @@ void main() {
     });
 
     testWidgets('back while the engine has not heard yet: it is told first, once, and then asked', (tester) async {
+      tall(tester);
       final has = bookOf('ada');
       await openOverview(tester, has);
       await moment(tester);
@@ -959,6 +1057,7 @@ void main() {
     });
 
     testWidgets("it's told of the one it was shown for, as another's records are chosen", (tester) async {
+      tall(tester);
       final has = bookOf('ada')..shows['2 GET overview'] = 'fine.overview';
       await openOverview(tester, has, names: ['Ada', 'Ben']);
       await moment(tester);
@@ -970,6 +1069,7 @@ void main() {
     });
 
     testWidgets("that doesn't get through: it's new again, and told the next time", (tester) async {
+      tall(tester);
       final has = bookOf('ada')..seenFails = true;
       await openOverview(tester, has);
       await moment(tester);
@@ -987,6 +1087,7 @@ void main() {
       (1100, ['1: 77']),
     ]) {
       testWidgets("one that took another's place has a moment of its own: left after $stays ms", (tester) async {
+        tall(tester);
         final has = bookOf('ada');
         answers('another', 'ada.overview', {
           'new': {'said': 'New: another', 'under': '2 lab results', 'import': 77},
@@ -1007,31 +1108,37 @@ void main() {
     testWidgets('its card leads to what was added where there is such a page, and is seen by the tap', (tester) async {
       final has = bookOf('ada');
       await openOverview(tester, has);
-      var opened = 0;
-      await alongside(tester, openAdded: () => opened++);
+      int? opened;
+      await alongside(tester, openAdded: (import) => opened = import);
       expect(has.seen, isEmpty);
       await tester.tapOn(find.text('1 lab result'));
       expect(
         [opened, has.seen],
         [
-          1,
+          4,
           ['1: 4'],
         ],
       );
     });
 
-    testWidgets('in the app its card opens Added files', (tester) async {
+    testWidgets('in the app its card opens what that import brought, and Back leads here again', (tester) async {
       final has = bookOf('ada');
-      await openOverview(tester, has, as: () => world.imports = FakeAdding({'GET imports': 'mychart.imports'}));
+      await openOverview(
+        tester,
+        has,
+        as: () => world.records = records.FakeRecords({'timeline?added=4': 'found.added'}),
+      );
       await tester.tapOn(find.text('1 lab result'));
       expect(
-        [there('Added files'), there('Epic MyChart export'), has.seen],
+        [there("What's new"), there('Health records file'), has.seen],
         [
           true,
           true,
           ['1: 4'],
         ],
       );
+      await tester.back();
+      expect(there('1 lab result'), isTrue);
     });
   });
 
@@ -1185,6 +1292,19 @@ void main() {
       expect(() => Overview(answered(name)), returnsNormally, reason: name);
     }
   });
+
+  testWidgets('another time zone: what comes of the doses is a second sentence of the same notice', (tester) async {
+    await openOverview(tester, bookOf('flight'));
+    final notice = (answered('flight.overview')['notices'] as List).single as Map;
+    expect(find.text('${notice['said']}\n\n${notice['doses_said']}'), findsOneWidget);
+    expect(find.textContaining('You logged one at 6:00\u00a0PM (8:00\u00a0AM Tokyo time).'), findsOneWidget);
+  });
+
+  everyoneCanUse(
+    'The Overview, after a flight',
+    last: (answered('flight.overview')['backup'] as Map)['said'] as String,
+    show: (tester) => openOverview(tester, bookOf('flight')),
+  );
 
   for (final book in ['bens', 'all', 'many', 'none', 'notyet']) {
     everyoneCanUse(

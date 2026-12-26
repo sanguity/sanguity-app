@@ -181,9 +181,7 @@ threading.Thread(target=later, daemon=True).start()
         self.assertEqual(phone.err[0], "Python was kept from the network: cpython.PyInterpreterState_New\n")
 
     def read_a_file(self, phone):
-        status, said = phone.ask("POST", "/api/profiles", {"name": "Ada Test"})
-        self.assertEqual(status, 200, said)
-        self.assertEqual(phone.settled(phone.add(said["id"], {"labs.csv": LABS}))["state"], "review")
+        self.assertEqual(phone.settled(phone.add(phone.person("Ada Test"), {"labs.csv": LABS}))["state"], "review")
 
     def test_it_is_there_before_anything_else(self):
         """Before the host, the engine and every package are even looked for."""

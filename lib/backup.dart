@@ -4,6 +4,7 @@
 ///   - "Saved" is said only if the phone says that the copy was saved, and then the engine that it noted the day.
 ///   - The engine is told what came of one file before it's asked for the next: two of one day have the same name.
 ///   - Whether new backups have a password is said before one is made. Where that isn't known, nothing is said of it.
+///   - What a file that was made lacks is said before the save sheet opens, and it's saved only if the person says so.
 ///   - The save sheet opens only in front and unlocked, one at a time. Until its answer is in, a note is kept that a save
 ///     was begun, for the next opening to say if the app ends meanwhile.
 ///   - The password is here only while it shows. Once the app is left it's gone. One that's being typed stays in its fields,
@@ -31,7 +32,7 @@ const differSaid = "Those two aren't the same.";
 
 /// What the engine knows of backups.
 class BackupStatus {
-  const BackupStatus({required this.password, required this.saved, required this.asks});
+  const BackupStatus({required this.password, required this.saved, required this.asks, this.lacks});
 
   /// Whether a password is kept, so that each new backup opens only with it. It may be one that can't be read.
   final bool password;
@@ -41,6 +42,9 @@ class BackupStatus {
 
   /// Whether there are records that call for one.
   final bool asks;
+
+  /// What the last saved one lacks, in the engine's words. null: nothing, or an engine that doesn't say.
+  final String? lacks;
 }
 
 /// What's to be shown.
@@ -112,6 +116,7 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
 
   late bool _away; // hidden, and not back in front since
   int _leaves = 0;
+  int _leavesAtYes = 0; // as the phone last said yes to a new password
   int _outOfFront = 0; // how often it was no longer in front, hidden or not
   Future<Duration?>? _leftAt; // the first time since the phone was asked for the password
 
@@ -161,8 +166,8 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
     });
   }
 
-  /// "Make a backup".
-  Future<void> make() => _alone(() async {
+  /// "Make a backup". [saveAnyway] asks whether to save one that lacks something, which it's told in the engine's words.
+  Future<void> make({required Future<bool> Function(String said) saveAnyway}) => _alone(() async {
     if (_sheet.isUp) return; // the phone has one sheet at a time
     if (_status == null) {
       final now = _status = _readStatus(await _engine.get(_path));
@@ -172,31 +177,38 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
       }
     }
     _unfinished = false;
-    await _makeFile();
+    await _makeFile(saveAnyway);
   });
 
-  /// The switch turned on: nothing is set until it's typed.
-  void addPassword() => _setPassword(another: false);
+  /// The switch turned on: nothing is set until it's typed. As for turning it off, the phone is asked first: it may be in
+  /// someone else's hands. A no changes nothing.
+  Future<void> addPassword() => _alone(() async {
+    if (!await _lock.askAgainAndReturn() || _disposed) return;
+    _leavesAtYes = _leaves;
+    _step = SetsPassword(another: false);
+  });
 
-  /// "Change it", from the password shown.
+  /// "Change it", from the password shown: the phone was asked for that.
   void changePassword() {
-    if (_step is ShowsPassword) _setPassword(another: true);
-  }
-
-  void _setPassword({required bool another}) {
-    if (_busy) return;
+    if (_busy || _step is! ShowsPassword) return;
     _said = null;
     _justSaved = null;
     _openingIsNews = false;
-    _show(SetsPassword(another: another));
+    _leavesAtYes = _leaves;
+    _show(SetsPassword(another: true));
   }
 
-  /// "Save", with what was typed in the two fields. [taken] is called once the engine has it, before the page goes.
+  /// "Save", with what was typed in the two fields. If the app was left since the phone said yes, it may be in other hands, so
+  /// it's asked again. A no leaves the page as it is. [taken] is called once the engine has it, before the page goes.
   Future<void> savePassword(String one, String two, {required void Function() taken}) => _alone(() async {
     if (_step is! SetsPassword) return;
     if (_trimmed(one) != _trimmed(two)) {
       _said = differSaid;
       return;
+    }
+    if (_leaves != _leavesAtYes) {
+      if (!await _lock.askAgainAndReturn() || _disposed) return;
+      _leavesAtYes = _leaves;
     }
     await _changePassword(() => _engine.post(_passwordPath, {'password': one}));
     taken();
@@ -207,7 +219,10 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
   static String _trimmed(String typed) => typed.replaceAll(RegExp('^ +| +\$'), '');
 
   /// "Turn it off".
-  Future<void> dropPassword() => _alone(() => _changePassword(() => _engine.delete(_passwordPath)));
+  Future<void> dropPassword() => _alone(() async {
+    if (!await _lock.askAgainAndReturn() || _disposed) return;
+    await _changePassword(() => _engine.delete(_passwordPath));
+  });
 
   /// The engine makes the change first and its answer after, so an error may follow a change that was made. Only a 400 says
   /// that there was none; after any other the status is asked for, and isn't known if that fails too.
@@ -315,17 +330,34 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
     } catch (_) {}
   }
 
-  Future<void> _makeFile() async {
+  Future<void> _makeFile(Future<bool> Function(String said) saveAnyway) async {
     _show(Making());
     await _tellDone();
-    final name = switch (await _engine.post(_path, const <String, Object?>{})) {
-      {'name': final String name} when !name.contains('/') => name,
+    final (name, lacks) = switch (await _engine.post(_path, const <String, Object?>{})) {
+      {'name': final String name} && final Map<Object?, Object?> made when !name.contains('/') => (name, made['said']),
       _ => throw EngineRefused(200, brokeSaid),
     };
     _untold = (name, false);
+    // At once, also with the app away: if its screen ends there, the next one has the file deleted
+    try {
+      _note.writeAsStringSync(name, flush: true);
+    } catch (_) {} // a full phone needs its backup all the same
     await _sheet.untilOpen();
     if (_disposed) return;
-    final (saved, said) = await _save(name);
+    if (lacks != null) {
+      final saves = lacks is String && await saveAnyway(lacks);
+      if (_disposed) return;
+      if (!saves) {
+        _step = AtHome();
+        await _tellDone(); // the engine deletes the file
+        _dropNote();
+        if (lacks is! String) throw EngineRefused(200, brokeSaid);
+        return;
+      }
+      await _sheet.untilOpen(); // it may have been left, or locked, meanwhile
+      if (_disposed) return;
+    }
+    final (saved, said) = await _sheet.save('$_files/$name', name);
     if (_disposed) return;
     _untold = (name, saved);
     try {
@@ -344,13 +376,6 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
       _status = _readStatus(await _engine.post('$_path/done', {'name': name, 'saved': saved}));
       _untold = null;
     }
-  }
-
-  Future<(bool, String?)> _save(String name) async {
-    try {
-      _note.writeAsStringSync(name, flush: true);
-    } catch (_) {} // a full phone needs its backup all the same
-    return _sheet.save('$_files/$name', name);
   }
 
   void _dropNote() {
@@ -400,9 +425,12 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
 const _path = '/api/phone/backup', _passwordPath = '$_path/password';
 
 BackupStatus _readStatus(Object? answer) {
-  if (answer case {'password': final bool password, 'saved': final String? saved, 'ask': final bool asks}) {
+  if (answer case {'password': final bool password, 'saved': final String? saved, 'ask': final bool asks}
+      when answer['lacks_said'] is String?) {
     final day = saved == null ? null : DateTime.tryParse('${saved}T00:00Z'); // as When has it
-    if ((saved == null) == (day == null)) return BackupStatus(password: password, saved: day, asks: asks);
+    if ((saved == null) == (day == null)) {
+      return BackupStatus(password: password, saved: day, asks: asks, lacks: answer['lacks_said'] as String?);
+    }
   }
   throw EngineRefused(200, brokeSaid);
 }

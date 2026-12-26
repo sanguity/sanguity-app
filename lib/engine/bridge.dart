@@ -12,6 +12,7 @@ import 'package:serious_python/serious_python.dart';
 
 import '../log.dart';
 import '../phone/phone.dart' show RealPhone;
+import '../running.dart';
 import 'engine.dart';
 import 'frames.dart';
 
@@ -45,7 +46,7 @@ abstract interface class Python {
 /// unpack, and Python takes a moment after its start to say that it's running.
 class Starts {
   Future<String?>? _start;
-  Timer? _silent;
+  RunningTimer? _silent;
   bool _spoke = false;
 
   /// Python said something, so it was unpacked whole.
@@ -55,7 +56,8 @@ class Starts {
   }
 
   /// What the start that's under way or done came to, or [python]'s if there's none. If the Python started here then says
-  /// nothing for a minute, to whichever screen, it's unpacked again the next time. One that ran already may only be busy.
+  /// nothing for a minute that the app runs, to whichever screen, it's unpacked again the next time. One that ran already
+  /// may only be busy.
   Future<String?> once(Python python) => _start ??= _run(python);
 
   Future<String?> _run(Python python) async {
@@ -63,7 +65,7 @@ class Starts {
     try {
       final wrong = await Future.sync(python.start); // one that throws at once too
       up = wrong == null;
-      if (up && !_spoke) _silent = Timer(const Duration(seconds: 60), () => python.unpackAgain().ignore());
+      if (up && !_spoke) _silent = RunningTimer(const Duration(seconds: 60), () => python.unpackAgain().ignore());
       return wrong;
     } finally {
       if (!up) _start = null; // the next one tries again

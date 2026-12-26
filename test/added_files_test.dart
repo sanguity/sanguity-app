@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show ListTile;
 
 import 'adding_app.dart';
 import 'fake_adding.dart';
@@ -10,11 +11,11 @@ void main() {
   FakeAdding has(String list, {String review = 'mychart.review.saved'}) =>
       FakeAdding({'GET imports': list, recorded[review]!['asked'] as String: review});
 
-  /// More, "Added files", and the one with this name.
+  /// More, "What you added", and the one with this name.
   Future<void> openList(WidgetTester tester, [String? then]) async {
     await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
-    await tester.pushes('Added files');
+    await tester.pushes('What you added');
     await tester.pumpAndSettle();
     if (then == null) return;
     await tester.pushes(then);
@@ -24,26 +25,30 @@ void main() {
   Future<void> undo(WidgetTester tester) async {
     await tester.pushes('Undo');
     expect(find.text('Undo this?'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1)); // until then a tap could be the one that asked, once more
     await tester.pushes('Undo');
   }
 
-  const chart = 'Epic MyChart export', export = 'Sanguity data or export';
+  const chart = 'MyChart.zip', chartKind = 'MyChart export', export = 'Sanguity-export.zip';
   final undoChart = recorded['mychart.undo']!['asked'] as String,
       undoExport = recorded['stays.undo']!['asked'] as String;
 
   testWidgets('none yet', (tester) async {
     await openAdding(tester);
     await openList(tester);
-    expect(find.textContaining('Nothing was added yet.'), findsOneWidget);
+    expect(find.text('Nothing added yet.'), findsOneWidget);
+    await tester.pushes('Add records');
+    await tester.pumpAndSettle();
+    expect(find.text("Add to Ben's records"), findsOneWidget);
   });
 
   testWidgets('one, whose page says what it brought; undone, it says so and every tab asks again', (tester) async {
     await openAdding(tester, says: has('mychart.imports'));
     await openList(tester, chart);
-    expect(find.text('20 records added'), findsOneWidget);
+    expect(find.text('18 records added'), findsOneWidget);
     await tester.pushes('Undo');
     expect(adding.all(undoChart), isEmpty);
-    await tester.pushes('Keep it');
+    await tester.pushes('Cancel');
     adding.says[undoChart] = () {
       adding.says['GET imports'] = 'mychart.imports.undone';
       return 'mychart.undo';
@@ -60,12 +65,124 @@ void main() {
     expect(find.textContaining('Undone '), findsOneWidget);
   });
 
+  testWidgets('a file is known by its own name, with its kind below; one that was undone says so first', (
+    tester,
+  ) async {
+    Map<String, Object?> one(String list) => ((answered(list)['imports'] as List).first as Map).cast<String, Object?>();
+    final says = has('mychart.imports')
+      ..says['GET imports'] = (
+        200,
+        {
+          ...answered('mychart.imports'),
+          'imports': [
+            {...one('mychart.imports'), 'file': 'Riverbend 2026.zip'},
+            {...one('mychart.imports.undone'), 'id': 99, 'file': 'Quest.pdf'},
+          ],
+        },
+      );
+    await openAdding(tester, says: says);
+    await openList(tester);
+    expect([find.text('Undone: Quest.pdf').evaluate().length, find.text(chartKind).evaluate()], [1, isEmpty]);
+    expect(find.textContaining('$chartKind\nAdded '), findsNWidgets(2));
+    await tester.pushes('Riverbend 2026.zip');
+    await tester.pumpAndSettle();
+    expect([find.text('Riverbend 2026.zip').evaluate(), find.text(chartKind).evaluate()], [isNotEmpty, isNotEmpty]);
+  });
+
+  testWidgets('a file whose name is empty is known by its kind', (tester) async {
+    final says = has('mychart.imports'), all = answered('mychart.imports');
+    says.says['GET imports'] = (
+      200,
+      {
+        ...all,
+        'imports': [
+          for (final one in all['imports'] as List) {...one as Map, 'file': ' '},
+        ],
+      },
+    );
+    await openAdding(tester, says: says);
+    await openList(tester);
+    expect(find.text(chartKind), findsOneWidget);
+    expect(find.text(' '), findsNothing);
+  });
+
+  for (final (what, title, kind, said) in [
+    (
+      'a scan',
+      'Referral, as scanned',
+      'Scanned page',
+      "“Referral, as scanned” goes from Ben's records for good. Sanguity has the only copy.",
+    ),
+    (
+      'a scan that is hidden',
+      'Scanned page',
+      null,
+      "What this brought goes from Ben's records for good. Sanguity has the only copy.",
+    ),
+    (
+      'a document kept from a file',
+      'Cardiology letter',
+      'Kept from a file',
+      "“Cardiology letter” goes from Ben's records. Sanguity's copy goes. You can add the file again if you still have it.",
+    ),
+    (
+      'one of those that is hidden',
+      'hidden.jpg',
+      'Kept from a file',
+      "“hidden.jpg” goes from Ben's records. Sanguity's copy goes. You can add the file again if you still have it.",
+    ),
+    ('typed in', 'Typed in', null, "What this brought goes from Ben's records. You can type it in again."),
+    (
+      'a file',
+      'labs.csv',
+      'Lab results spreadsheet',
+      "What this brought goes from Ben's records. You can add the file again.",
+    ),
+  ]) {
+    testWidgets('$what: the question says what goes, and what other copy there is', (tester) async {
+      final all = answered('keeps.imports')['imports'] as List;
+      await openAdding(tester, says: has('keeps.imports', review: 'one.review.saved'));
+      for (final one in all.cast<Map<dynamic, dynamic>>()) {
+        adding.says['GET jobs/${one['job']}/review'] = 'one.review.saved';
+      }
+      await openList(tester);
+      final row = find.widgetWithText(ListTile, title);
+      final under = kind == null ? 'Added ' : '$kind\nAdded ';
+      expect(find.descendant(of: row, matching: find.textContaining(RegExp('^$under'))), findsOneWidget);
+      await tester.pushes(title);
+      await tester.pumpAndSettle();
+      await tester.pushes('Undo');
+      expect(find.text(said), findsOneWidget);
+    });
+  }
+
+  testWidgets('something this version has no name for: the question promises nothing', (tester) async {
+    final all = answered('mychart.imports');
+    final says = has('mychart.imports')
+      ..says['GET imports'] = (
+        200,
+        {
+          ...all,
+          'imports': [
+            for (final one in all['imports'] as List) {...one as Map, 'origin': 'sync', 'file': null, 'job': null},
+          ],
+        },
+      );
+    await openAdding(tester, says: says);
+    await openList(tester, chartKind);
+    await tester.pushes('Undo');
+    expect(find.text("What this brought goes from Ben's records."), findsOneWidget);
+  });
+
   testWidgets("what stays is said before it's undone, and after", (tester) async {
     await openAdding(tester, says: has('stays.imports', review: 'stays.review'));
     await openList(tester, export);
     await tester.pushes('Undo');
-    expect(find.text('“Fictipril 5 mg” goes with this import. Its schedule stays.'), findsOneWidget);
-    await tester.pushes('Keep it');
+    expect(
+      find.text('“Fictipril 5 mg” goes too. The schedule you made for it stays, but its reminders stop.'),
+      findsOneWidget,
+    );
+    await tester.pushes('Cancel');
     adding.says[undoExport] = () {
       adding.says['GET imports'] = (
         200,
@@ -77,7 +194,60 @@ void main() {
       return 'stays.undo';
     };
     await undo(tester);
-    expect(find.textContaining("isn't among your medications any more. Its schedule stays."), findsOneWidget);
+    expect(
+      find.textContaining(
+        "isn't among your medications any more. The schedule you made for it stays, but its reminders have stopped.",
+      ),
+      findsOneWidget,
+    );
+  });
+
+  /// The list with one more of what the undo of its import says.
+  FakeAdding saying(List<String> notes) {
+    final all = answered('stays.imports');
+    return has('stays.imports', review: 'stays.review')
+      ..says['GET imports'] = (
+        200,
+        {
+          ...all,
+          'imports': [
+            for (final one in all['imports'] as List)
+              {
+                ...one as Map,
+                'note': notes.join(' '),
+                'notes': [
+                  for (final said in notes) {'open': true, 'said': said, 'read': false},
+                ],
+              },
+          ],
+        },
+      );
+  }
+
+  testWidgets('more than one sentence of what its undo does: each on its own', (tester) async {
+    const paused = 'The schedule of “Fictinol 5 mg” will stay paused: 1 tablet at 8:00 AM every day.';
+    const stays = '“Fictipril 5 mg” goes too. Its schedule stays.';
+    await openAdding(tester, says: saying([paused, stays]));
+    await openList(tester, export);
+    await tester.pushes('Undo');
+    expect([find.text(paused).evaluate().length, find.text(stays).evaluate().length], [1, 1]);
+  });
+
+  testWidgets("one that can't be undone says why, and has no Undo", (tester) async {
+    final last = (answered('unread.imports')['imports'] as List).first as Map, said = last['note'] as String;
+    await openAdding(
+      tester,
+      says: has('unread.imports', review: 'unread.review')
+        ..says['GET imports'] = (
+          200,
+          {
+            'can_undo': true,
+            'imports': [last],
+          },
+        ),
+    );
+    await openList(tester, export);
+    expect([find.text(said).evaluate().length, find.text('Undo').evaluate()], [1, isEmpty]);
   });
 
   testWidgets("one that isn't undone: the engine's sentence, and it can be asked again", (tester) async {
@@ -117,6 +287,21 @@ void main() {
     expect(find.text(said), findsNothing);
   });
 
+  testWidgets("left while it's undone, the tabs say what that did to a schedule", (tester) async {
+    await openAdding(tester, says: has('stays.imports', review: 'stays.review'));
+    await openList(tester, export);
+    final late = adding.holds[undoExport] = Completer();
+    adding.says[undoExport] = 'stays.undo';
+    await undo(tester);
+    await tester.back();
+    late.complete();
+    await tester.pumpAndSettle();
+    expect(
+      find.text('${answered('stays.undo')['note']}\nUndone: $export'),
+      findsOneWidget,
+    ); // there may be room for little
+  });
+
   testWidgets('the list is of the person whose name is over it', (tester) async {
     await openAdding(tester, names: ['Ben', 'Ada'], says: has('mychart.imports'));
     await openList(tester);
@@ -132,9 +317,7 @@ void main() {
     );
   });
 
-  testWidgets("records that can't be put together any more: what the engine says, and the two ways on", (
-    tester,
-  ) async {
+  testWidgets("records that can't be put together any more: what the engine says, and the two ways on", (tester) async {
     const said = "Ben's records are damaged and can't be shown.";
     final damaged = (409, {'detail': said, 'damaged': true});
     await openAdding(tester, says: FakeAdding({'GET imports': damaged}));
@@ -147,7 +330,7 @@ void main() {
 
   everyoneCanUse(
     'the list',
-    last: chart,
+    last: 'Undone: $chart',
     show: (tester) async {
       await openAdding(tester, says: has('mychart.imports.undone'));
       await openList(tester);
@@ -163,7 +346,7 @@ void main() {
   );
   everyoneCanUse(
     'the question before an undo',
-    last: 'Keep it',
+    last: 'Cancel',
     show: (tester) async {
       await openAdding(tester, says: has('stays.imports', review: 'stays.review'));
       await openList(tester, export);

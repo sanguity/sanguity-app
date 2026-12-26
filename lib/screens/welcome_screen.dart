@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../look.dart';
 import 'page.dart';
 
 /// Where there are no records: the first profile is made here, or a backup brought back.
@@ -66,7 +67,22 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         ),
       ),
       FilledButton(onPressed: _saving ? null : _start, child: const Text('Start')),
-      OutlinedButton(onPressed: _saving ? null : widget.useBackup, child: const Text('I have a backup')),
+      // Over its button, so that it's read before the tap that brings one back, with large letters too. Nearer to it than to
+      // Start, as it's nothing to someone new
+      Padding(
+        padding: const EdgeInsets.only(top: 24 - Look.gap),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: [
+            Text(
+              'With a backup, schedules and reminders come back as they were when it was made.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            OutlinedButton(onPressed: _saving ? null : widget.useBackup, child: const Text('I have a backup')),
+          ],
+        ),
+      ),
     ],
   );
 }

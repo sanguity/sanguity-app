@@ -13,6 +13,7 @@ import 'fake_asker.dart';
 import 'fake_meds.dart';
 import 'fake_typing.dart';
 import 'fake_world.dart';
+import 'small_phone.dart';
 import 'timeline_app.dart' as app;
 import 'timeline_app.dart' show Taps;
 
@@ -110,6 +111,7 @@ extension TypingTaps on WidgetTester {
   Future<void> leaveWhileSaving() async {
     await tap(find.byTooltip('Back'));
     await pump(const Duration(milliseconds: 300));
+    await reads(find.text('Leave'));
     await tap(find.text('Leave'));
     await pump(const Duration(milliseconds: 300));
   }

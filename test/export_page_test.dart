@@ -8,13 +8,14 @@ import 'package:sanguity_app/lock/lock.dart' show Asked;
 import 'package:sanguity_app/phone/phone.dart';
 import 'package:sanguity_app/screens/frame.dart';
 
+import 'fake_adding.dart' show recorded;
 import 'fake_asker.dart';
 import 'fake_more.dart';
 import 'more_app.dart';
 import 'small_phone.dart';
 
 void main() {
-  const post = 'POST phone/export', gone = 'DELETE phone/export', all = 'Export everything';
+  const post = 'POST phone/export', gone = 'DELETE phone/export', all = "Export Ben's records";
   final name = answeredMore('ben.export')['name'] as String;
   final left = answeredMore('ben.export.unread')['said'] as String;
   final whoCanRead = (answeredMore('ben.profile')['export'] as Map)['said'] as String;
@@ -28,7 +29,7 @@ void main() {
   /// What was asked about the export, the phone's sheet with it.
   List<String> steps(FakeMore more) => more.asked.where((it) => it.endsWith('phone/export')).toList();
 
-  /// "Export everything", without waiting for its end.
+  /// "Export Ben's records", without waiting for its end.
   Future<void> makes(WidgetTester tester) async {
     await tester.tapOn(find.text(all), settles: false);
     await tester.pump(const Duration(seconds: 1));
@@ -119,6 +120,21 @@ void main() {
     expect([world.saved.length, there(left), there(exportSavedSaid)], [1, true, true]);
     expect(steps(more), [post, gone]);
   });
+
+  for (final lost in ['lost.one.export', 'lost.more.export', 'lost.more.both']) {
+    testWidgets('added files left out are said before the sheet, all of it, and stay ($lost)', (tester) async {
+      recordedMore[lost] = recorded[lost]!.cast();
+      final said = answeredMore(lost)['said'] as String;
+      expect(said, contains('still on this phone.'));
+      final more = await open(tester);
+      more.next.add(lost);
+      await tester.on(all);
+      expect([there(said), world.savedFrom], [true, isEmpty]);
+      await tester.waits();
+      await tester.on('Save the file');
+      expect([world.saved.length, there(said), there(exportSavedSaid)], [1, true, true]);
+    });
+  }
 
   testWidgets("they don't want it then: deleted, and no sheet", (tester) async {
     final more = await open(tester);
@@ -257,13 +273,18 @@ void main() {
     expect(file.existsSync(), isFalse);
   });
 
-  for (final (what, answer) in [('at first', null), ('with some of it left out', 'ben.export.unread')]) {
+  for (final (what, answer) in [
+    ('at first', null),
+    ('with some of it left out', 'ben.export.unread'),
+    ('with added files left out too', 'lost.more.both'),
+  ]) {
     everyoneCanUse(
       'Export, $what',
       last: answer == null ? all : "Don't save it",
       show: (tester) async {
         final more = await open(tester);
         if (answer == null) return;
+        if (recorded[answer] case final it?) recordedMore[answer] = it.cast();
         more.next.add(answer);
         await tester.on(all);
         await tester.waits();

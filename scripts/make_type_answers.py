@@ -106,6 +106,66 @@ def ben():
     b.visit("visit.refused", save=True)
 
 
+def without_unit():
+    """A number typed without its unit: of a test that had one unit so far, and of one that had two."""
+    a1c = row("a1c", "6,5")
+    b = Book("unitless", made.hb(5.4, 5.6, unit="%", name="Hemoglobin A1c", low=4, high=5.6))
+    b.form()
+    q = b.labs("one", a1c)["asks"][0]
+    b.labs("one.refused", a1c, save=True)
+    for option in q["options"]:
+        b.labs(f"one.{option['value']}", a1c, answers={q["id"]: option["value"]})
+    b.labs("two", a1c, {**a1c, "value": "6,6"})
+    for value in ("yes", "no"):
+        b.saved(value, b.labs, a1c, answers={q["id"]: value})
+    wrong = {**a1c, "value": "6,56,5"}
+    b.labs("wrong", wrong)
+    b.labs("wrong.noday", wrong, day="")
+    b.labs("wrong.noday.refused", wrong, day="", save=True)
+    b.labs("noday", a1c, day="")
+    b.labs("noday.refused", a1c, day="", save=True)
+    b.visit("visit.noday", day="", note="Checkup")
+    b = Book("units", made.hb(55, unit="%", name="Neutrophils", days=("2024-03-01",), low=40, high=70), made.hb(3.2, unit="K/uL", name="Neutrophils", days=("2026-03-01",), low=1.8, high=7.7))
+    b.form()
+    count = row("Neutrophils", "3.4")
+    q = b.labs("one", count)["asks"][0]
+    for n, option in enumerate(q["options"]):
+        b.labs(f"one.{n}", count, answers={q["id"]: option["value"]})
+    b.labs("one.saved", count, answers={q["id"]: q["options"][0]["value"]}, save=True)
+
+
+def two_of_a_name():
+    """Two tests of one name, told apart by the chart that's picked; and two results alike, of which one may be the other's."""
+    def one(name, value, unit, day, **code):
+        return made.lab(name, unit, [[f"{day}T08:00:00", float(value), None, None, "", value]], **code)
+    b = Book("which", one("Creatinine", "1.0", "mg/dL", "2026-02-01"), one("Creatinine (LOINC 2161-8)", "1.4", "g/L", "2026-03-02", loinc="2161-8", key="loinc:2161-8"))
+    b.form()
+    typed = row("Creatinine", "1.1", "g/L")
+    q = b.labs("one", typed)["asks"][0]
+    for n, option in enumerate(q["options"]):
+        b.labs(f"one.{n}", typed, answers={q["id"]: option["value"]})
+    c = Book("coded", one("Creatinine", "1.0", "mg/dL", "2026-02-01", loinc="2160-0", key="loinc:2160-0|mg/dL"),
+             one("Creatinine", "1.4", "g/L", "2026-03-02", loinc="2161-8", key="loinc:2161-8|g/L"))
+    c.form()
+    q2 = c.labs("one", typed)["asks"][0]
+    for n, option in enumerate(q2["options"]):   # the first is in another unit than was typed
+        c.labs(f"one.{n}", typed, answers={q2["id"]: option["value"]})
+    c.labs("one.refused", typed, answers={q2["id"]: q2["options"][0]["value"]}, save=True)
+    b.labs("alike", typed, typed)
+    b.labs("alike.picked", typed, typed, answers={q["id"]: q["options"][1]["value"]})
+
+
+def one_test_twice():
+    """Two charts of one test in one unit, one with the test's code and one without; and a unit that's new to it."""
+    name, t = "Lipoprotein (a)", "2026-02-01T08:00:00"
+    of = lambda unit, **code: made.lab(name, unit, [[t, 9, None, None, "", "9"]], **code)   # noqa: E731
+    b = Book("twocharts", of("mg/dL", loinc="30522-7", key="loinc:30522-7|mg/dL"), of("nmol/L", loinc="30522-7", key="loinc:30522-7|nmol/L"), of("nmol/L", key="csv:beside"))
+    b.form()
+    q = b.labs("one", row(name, "52", "nmol/L"))["asks"][0]
+    for n, option in enumerate(q["options"]):
+        b.labs(f"one.{n}", row(name, "52", "nmol/L"), answers={q["id"]: option["value"]})
+
+
 def turned():
     """Another file brings a result of the same day between the look and the save."""
     b = Book("turned", made.hb(11.2, 12.4))
@@ -163,6 +223,11 @@ def meds():
     b.ask("line", "POST", f"/phone/medications/{first}/schedule", {"times": [{"at": "20:00", "amount": 1, "unit": "tablets"}],
           "days": ["mo", "tu", "we", "th", "fr", "sa", "su"], "from": "2026-11-20", "on": True})
     look(4, first)   # what removing it asks has the schedule in it now
+    was = b.ask(None, "GET", f"/phone/medications/{first}")["own"]["was"]
+    b.ask("stopped", "PUT", one, {**changed, "stop": "2026-11-18", "was": was})   # its schedule and its reminders stop too
+    b.ask("list.stopped", "GET", "/phone/medications")
+    b.ask("page.stopped", "GET", f"/phone/medications/{first}")
+    b.ask("schedule.stopped", "GET", f"/phone/medications/{first}/schedule")
     b.ask("removed", "DELETE", one)
     b.ask("removed.again", "DELETE", one)
     look(5, first)
@@ -176,7 +241,7 @@ def meds():
 def main():
     made.setUpModule()
     try:
-        for book in (ben, turned, new, long, meds):
+        for book in (ben, without_unit, two_of_a_name, one_test_twice, turned, new, long, meds):
             book()
         with open(os.path.join(HERE, "testdata", "typing.json"), "w", encoding="utf-8") as f:
             f.write("{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in kept.items()) + "\n}\n")

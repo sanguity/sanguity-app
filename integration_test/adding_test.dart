@@ -1,8 +1,9 @@
 /// On a phone, with the real engine: scripts/test_android.sh and scripts/test_iphone.sh run it on simulated ones, twice.
 ///   - on a phone without the app, a made-up MyChart export (files_to_add.dart) is picked, read, checked and added; then a
-///     spreadsheet whose columns have to be picked, and that's read again with them
-///   - the app is stopped, and with --dart-define=OPENED_AGAIN=true the records have to be there; both files are undone, and
-///     they have to be gone
+///     spreadsheet whose columns have to be picked, and that's read again with them; then a file that can't be read; a photo
+///     of a letter, which is kept as a document; and a backup, which leads to the page about that and replaces nothing
+///   - the app is stopped, and with --dart-define=OPENED_AGAIN=true the records have to be there; both files and the
+///     letter are undone, and they have to be gone
 /// Only the picker is a stand-in, as nothing can tap the phone's own on an iPhone.
 library;
 
@@ -15,6 +16,8 @@ import 'package:sanguity_app/screens/adding/asks.dart';
 
 import 'around.dart';
 import 'files_to_add.dart';
+import 'labs_backup.dart';
+import 'letter.dart';
 
 const openedAgain = bool.fromEnvironment('OPENED_AGAIN');
 
@@ -24,7 +27,13 @@ const file = 'Quorvelin chart.zip', record = 'Bone marrow biopsy';
 const name = 'Zoë';
 
 /// The engine's own made-up one with columns it can't tell.
+const sheetFile = 'Quorvelin sheet.csv';
 const sheet = 'When,What,How much,Of\n2025-04-01,Ferritin,41,ng/mL\n2025-05-02,Ferritin,43,ng/mL\n';
+
+/// Not what its name says.
+const photoFile = 'Quorvelin photo.heic';
+
+const letterFile = 'Quorvelin letter.jpg', letterTitle = 'Quorvelin letter';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -48,10 +57,10 @@ void main() {
     await tester.tapOnIt(find.byTooltip('Add records'));
     await tester.tapOn('A file');
     await tester.shown(find.text('Check before adding'), seconds: 180);
-    expect(find.text('20 new records'), findsOneWidget);
+    expect(find.text('18 new records'), findsOneWidget);
     await tester.picture('adding-review');
-    await tester.tapOn('Add 20 records');
-    await tester.shown(find.text('20 records added'));
+    await tester.tapOn('Add 18 records');
+    await tester.shown(find.text('18 records added'));
     await tester.shown(find.text('Make a backup now?')); // it's asked for after the save, so it comes a moment later
     await tester.picture('adding-added');
     await tester.tapOn('Done');
@@ -59,7 +68,7 @@ void main() {
     await tester.shown(find.text(record));
     await tester.picture('adding-timeline');
 
-    CopyingPhone.toAdd = ('Quorvelin sheet.csv', utf8.encode(sheet));
+    CopyingPhone.toAdd = (sheetFile, utf8.encode(sheet));
     await tester.tapOnIt(find.byTooltip('Add records'));
     await tester.tapOn('A file');
     await tester.shown(find.text('4 questions first'), seconds: 180);
@@ -83,6 +92,40 @@ void main() {
     await tester.tapOn('Add 2 records');
     await tester.shown(find.text('2 records added'));
     await tester.tapOn('Done');
+
+    // A TIFF that's only named as a photo of Apple's: an iPhone hands it over as it came, and it's said that it can't be read
+    CopyingPhone.toAdd = (photoFile, [0x49, 0x49, 0x2A, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    await tester.tapOnIt(find.byTooltip('Add records'));
+    await tester.tapOn('A file');
+    await tester.shown(find.textContaining("Sanguity couldn't tell what"), seconds: 180);
+    await tester.tapOn('Close');
+    await gone(tester, find.text('Close'));
+
+    CopyingPhone.toAdd = (letterFile, base64.decode(letter));
+    await tester.tapOnIt(find.byTooltip('Add records'));
+    await tester.tapOn('A file');
+    await tester.shown(find.text('Keep it as a document?'), seconds: 180);
+    expect(find.text("Sanguity can't read results out of this file. You can keep it as a document."), findsOneWidget);
+    expect(find.widgetWithText(TextField, letterTitle), findsOneWidget);
+    await tester.picture('adding-keep');
+    await tester.pump(const Duration(seconds: 1)); // it takes no tap at once
+    await tester.tapOn('Save');
+    await tester.shown(find.text('See it'), seconds: 180);
+    await tester.tapOn('Done');
+    await gone(tester, find.text('See it'));
+
+    CopyingPhone.toAdd = ('Quorvelin.sanguity', base64.decode(labsBackup));
+    await tester.tapOnIt(find.byTooltip('Add records'));
+    await tester.tapOn('A file');
+    await tester.shown(
+      find.text('This is a Sanguity backup. Bringing it back replaces everything on this phone.'),
+      seconds: 180,
+    );
+    await tester.tapOn('Bring back a backup');
+    await tester.shown(find.text("Replace what's on this phone"));
+    await tester.picture('adding-backup');
+    await tester.tapOnIt(find.byTooltip('Back'));
+    await tester.shown(find.text(record)); // nothing was replaced
   }, skip: openedAgain);
 
   testWidgets('opened again after it was stopped, the records are there, and gone once undone', (tester) async {
@@ -92,10 +135,20 @@ void main() {
     await tester.tapOn('Timeline');
     await tester.shown(find.text(record));
 
-    Future<void> undo(String file, String added) async {
+    await tester.tapOn('More');
+    await tester.tapOn('What you added');
+    await tester.tapOnIt(find.textContaining(letterTitle));
+    await tester.tapOn('Undo');
+    await tester.shown(find.textContaining("Sanguity's copy goes. You can add the file again if you still have it."));
+    await tester.tapOnIt(find.descendant(of: find.byType(AlertDialog), matching: find.text('Undo')));
+    await tester.shown(find.text('Undone. What it brought is gone.'));
+    await tester.tapOnIt(find.byTooltip('Back'));
+    await tester.tapOn('Timeline');
+
+    Future<void> undo(String name, String added) async {
       await tester.tapOn('More');
-      await tester.tapOn('Added files');
-      await tester.tapOn(file);
+      await tester.tapOn('What you added');
+      await tester.tapOn(name);
       await tester.shown(find.text(added));
       await tester.picture('adding-undo');
       await tester.tapOn('Undo');
@@ -105,10 +158,10 @@ void main() {
       await tester.tapOn('Timeline');
     }
 
-    await undo('Epic MyChart export', '20 records added');
+    await undo(file, '18 records added');
     await gone(tester, find.text(record));
     expect(find.text('No records yet'), findsNothing);
-    await undo('Lab results spreadsheet (CSV)', '2 records added');
+    await undo(sheetFile, '2 records added');
     await tester.shown(find.text('No records yet'));
   }, skip: !openedAgain);
 }

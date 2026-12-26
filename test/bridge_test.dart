@@ -10,6 +10,8 @@ import 'package:sanguity_app/engine/bridge.dart';
 import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/engine/frames.dart';
 
+import 'small_phone.dart' show Stops;
+
 /// The bridge and serious_python, played by the test.
 class FakePython implements Python {
   FakePython({this.isRunning = false});
@@ -276,6 +278,19 @@ void main() {
     await tester.pump(second * 120);
     expect((first.unpacksAgain, next.unpacksAgain), (1, 0));
     again.close();
+  });
+
+  testWidgets('the phone stopped the app in that minute: that is no silence of Python', (tester) async {
+    final python = FakePython()..started.complete(null);
+    final engine = Engine(PythonChannel(() => python, Starts()));
+    final came = outcome(engine);
+    await tester.pump(second * 2);
+    tester.stops(const Duration(minutes: 10));
+    await tester.pump(second * 3);
+    python.ready();
+    await tester.pump(second * 120);
+    expect((came(), python.unpacksAgain), ('ready', 0));
+    engine.close();
   });
 
   testWidgets('a quick Try again changes nothing of that: the minute is from when it was unpacked', (tester) async {

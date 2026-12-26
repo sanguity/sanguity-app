@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sanguity_app/engine/engine.dart';
 
 import 'fake_channel.dart';
+import 'small_phone.dart' show Stops;
 
 Matcher failed(String said) => throwsA(isA<EngineFailed>().having((e) => e.said, 'said', said));
 Matcher refused(int status, String said, [String? why]) => throwsA(
@@ -571,6 +572,30 @@ void main() {
     expect(gaveUp, isFalse);
     opening.close();
     engine.close(); // setUp's: no timer may be left
+  });
+
+  testWidgets('the phone stopped the app as it opened, for however long: only what it ran counts', (tester) async {
+    for (final answers in [true, false]) {
+      final channel = FakeChannel(), engine = Engine(channel);
+      Object? came;
+      engine.loaded.then<void>((it) => came = it, onError: (Object e) => came = e);
+      await tester.pump(const Duration(seconds: 2));
+      tester.stops(const Duration(minutes: 10));
+      await tester.pump(const Duration(seconds: 3));
+      expect(came, isNull);
+      if (answers) {
+        channel.loaded(records: true);
+        await tester.pump();
+        expect(came, isA<Loaded>());
+      } else {
+        await tester.pump(const Duration(seconds: 53));
+        expect(came, isNull);
+        await tester.pump(const Duration(seconds: 1)); // 59 of running, and one for the stop
+        expect((came! as EngineFailed).said, tooSlowSaid);
+      }
+      engine.close();
+    }
+    engine.close(); // setUp's
   });
 
   test('409 with a detail throws EngineRefused with it', () async {

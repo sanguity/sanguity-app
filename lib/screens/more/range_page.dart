@@ -1,19 +1,32 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../engine/as_written.dart';
+import '../../may_save.dart';
 import '../../more.dart';
 import '../../opening.dart' show Profile;
 import '../../typed_number.dart';
 import '../adding/add_sheet.dart' show SheetBody;
+import '../came_field.dart';
 import '../frame.dart';
 import '../meds/form.dart';
 import '../page.dart';
+import '../question.dart';
+import '../whole.dart';
 
 /// One of the person's own ranges, or a new one, by the columns the engine says it's made of. The engine judges it, with all
 /// the others beside it, and what was typed stays until it's taken.
 class RangePage extends StatefulWidget {
-  const RangePage({super.key, required this.profile, required this.field, required this.at, required this.set});
+  const RangePage({
+    super.key,
+    required this.profile,
+    required this.field,
+    required this.at,
+    required this.set,
+    required this.notSet,
+  });
   final Profile profile;
   final RangesField field;
 
@@ -22,6 +35,9 @@ class RangePage extends StatefulWidget {
 
   /// Sends the whole list. null: it's taken.
   final Future<Failure?> Function(List<Json> ranges) set;
+
+  /// Says why it wasn't taken once this page is left.
+  final void Function(Failure failure, MaySave mayBe) notSet;
 
   @override
   State<RangePage> createState() => _RangePageState();
@@ -38,8 +54,7 @@ class _RangePageState extends FormOnPage<RangePage> {
   };
   late final _typed = {
     for (final column in widget.field.columns)
-      if (column.options == null && _isKnown(column.key))
-        column.key: TextEditingController(text: _textOf(_was[column.key])),
+      if (column.options == null && _isKnown(column.key)) column.key: CameField(_textOf(_was[column.key])),
   };
   late final _chosen = {
     for (final column in widget.field.columns)
@@ -72,7 +87,7 @@ class _RangePageState extends FormOnPage<RangePage> {
 
   @override
   bool get differs =>
-      _typed.entries.any((it) => it.value.text != _textOf(_was[it.key])) ||
+      _typed.entries.any((it) => it.value.sends != _textOf(_was[it.key])) ||
       _chosen.entries.any((it) => it.value != _was[it.key]);
 
   /// As the engine takes them: a number as one, nothing as none, and what isn't one as it was typed, for the engine to say so.
@@ -80,8 +95,8 @@ class _RangePageState extends FormOnPage<RangePage> {
     ..._was, // with what this version doesn't know of
     for (final MapEntry(:key, value: field) in _typed.entries)
       key: !_numbers.contains(key)
-          ? field.text
-          : field.text == _textOf(_was[key])
+          ? field.sends
+          : field.sends == _textOf(_was[key])
           ? _was[key] // it may be one that nobody types, as 5e-7
           : field.text.trim().isEmpty
           ? null
@@ -106,28 +121,25 @@ class _RangePageState extends FormOnPage<RangePage> {
 
   Future<void> _send(List<Json> ranges) => save(() async {
     setState(() => _wrong = null);
+    final notSet = widget.notSet;
+    mayBe.sends();
     final failure = await widget.set(ranges);
+    mayBe.ended(jsonEncode(ranges), failure);
     if (failure == null) return leave();
-    if (mounted) setState(() => _wrong = failure.said);
+    if (!isHere(this)) return notSet(failure, mayBe);
+    setState(() => _wrong = failure.said);
   });
 
   Future<void> _remove() async {
     if (saving) return;
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: const Text('Remove this range?'),
-        content: Text(widget.field.rows[widget.at!]),
-        actions: [
-          Late(
-            child: TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Remove')),
-          ),
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep it')),
-        ],
-      ),
+    final sure = await Question.ask(
+      context,
+      title: 'Remove this range?',
+      about: [widget.field.rows[widget.at!]],
+      does: 'Remove',
+      loses: true,
     );
-    if (sure != true || !mounted) return;
+    if (!sure || !mounted) return;
     await _send([
       for (final (index, range) in widget.field.ranges.indexed)
         if (index != widget.at) range,
@@ -145,8 +157,8 @@ class _RangePageState extends FormOnPage<RangePage> {
         children: [
           for (final it in widget.field.labs)
             ListTile(
-              title: Text(it.name),
-              subtitle: it.unit.isEmpty ? null : Text(it.unit),
+              title: Text(asWritten(it.name)),
+              subtitle: it.unit.isEmpty ? null : Text(asWritten(it.unit)),
               onTap: () => Navigator.pop(context, it),
             ),
         ],
@@ -154,8 +166,8 @@ class _RangePageState extends FormOnPage<RangePage> {
     );
     if (lab == null || !mounted) return;
     changed(() {
-      _typed['lab']?.text = lab.name;
-      _typed['unit']?.text = lab.unit;
+      _typed['lab']?.put(lab.name);
+      _typed['unit']?.put(lab.unit);
     });
   }
 
@@ -168,7 +180,7 @@ class _RangePageState extends FormOnPage<RangePage> {
       child: PageBody(
         children: [
           Heading(title),
-          if (widget.field.under case final under?) Text(under),
+          if (widget.field.under case final under?) Whole(under),
           if (widget.field.labs.isNotEmpty)
             OutlinedButton(
               onPressed: saving ? null : () => unawaited(_chooseLab()),
@@ -191,7 +203,7 @@ class _RangePageState extends FormOnPage<RangePage> {
                 onChanged: (_) => changed(() => _unread.remove(column.key)),
                 decoration: InputDecoration(labelText: column.label, errorText: _unread[column.key], errorMaxLines: 20),
               ),
-          if (_wrong case final said?) Wrong(said),
+          if (mayBe.and(_wrong) case final all when all.isNotEmpty) Wrongs(all),
           buttons(() => unawaited(_save())),
           if (widget.at != null)
             OutlinedButton(

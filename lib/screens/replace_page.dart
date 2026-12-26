@@ -7,15 +7,19 @@ import '../look.dart';
 import '../opening.dart' show Profile;
 import '../phone/phone.dart' show PhoneFailed;
 import 'page.dart';
+import 'restore_screen.dart' show schedulesComeBackSaid;
 
 /// Says that a backup takes the place of everything on this phone, and asks the phone's lock before it does. It ends with
 /// true then, and with nothing changed; what the file holds is another page's.
 class ReplacePage extends StatefulWidget {
-  const ReplacePage({super.key, required this.lock, required this.people, required this.save});
+  const ReplacePage({super.key, required this.lock, required this.people, required this.isDamaged, required this.save});
   final Lock lock;
 
   /// Whose records are open, so that what can be read of them can be saved first; none where they don't open.
   final List<Profile> people;
+
+  /// Whether some of what's here can't be read, so that a backup of it may not come to be.
+  final bool isDamaged;
 
   /// To the page that saves what can be read of one.
   final void Function(BuildContext context, Profile profile) save;
@@ -55,15 +59,18 @@ class _ReplacePageState extends State<ReplacePage> {
   Widget build(BuildContext context) {
     final people = widget.people;
     return StepPage(
-      title: 'Bring back a backup',
+      title: bringBackSaid,
       back: () => Navigator.maybePop(context),
       children: [
         const Note(
           "Everything in Sanguity on this phone is replaced by what's in the backup. Anyone who isn't in the backup is "
           "removed from this phone. It can't be undone.",
         ),
+        const Text(schedulesComeBackSaid),
         const Text("If the backup can't be used, nothing on this phone changes."),
-        if (people.isNotEmpty)
+        if (!widget.isDamaged)
+          const Text("If you may still need what's here now, go back and make a backup of it first.")
+        else if (people.isNotEmpty)
           Group(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

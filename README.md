@@ -17,7 +17,8 @@ time zone too, for the engine's days: as Python starts, and, if it has changed, 
 their key isn't there. It alone makes a key, keeps one, or has a backup brought back, and says at its top by which rules.
 
 `lib/backup.dart` makes a backup: one file, saved where the person wants it, that opens on its own, or only with a password
-if they add one. It says at its top when a backup counts as saved, and how long the password is on the screen's side.
+if they add one. What a file lacks is said before it's saved. It says at its top when a backup counts as saved, and how long
+the password is on the screen's side.
 
 `lib/adding.dart` holds the files a person picks, or sends from another app, until a screen takes them: with the lock open,
 and once. Another app may say anything of what it sends, so on both phones only the bytes are copied, up to a limit.
@@ -54,7 +55,8 @@ Android's own decoders and [Tesseract](https://github.com/tesseract-ocr/tesserac
 (`Pictures.kt`, `cpp/words.c`); `scripts/build_tesseract.sh` builds Tesseract from its release, and gets the English data it reads
 by. On an iPhone it's the iPhone's own (`ios/Runner/Eyes.swift`).
 
-`lib/look.dart` has the look: every colour, size of text and corner. `lib/screens/frame.dart` is what's around the records:
+`lib/look.dart` has the look: every colour, size of text and corner. `lib/screens/question.dart` has every question, with "Cancel"
+first; one whose yes loses something takes no tap in its first second. `lib/screens/whole.dart` keeps a value and its unit on one line. `lib/screens/frame.dart` is what's around the records:
 whose they are, and the five tabs. `uv run scripts/make_look.py` makes the icons, the launcher's too, from `assets/icons/`.
 
 `lib/reminders.dart` has the phone remind of a dose that's due, or of a backup, by itself and with the app closed. The engine
@@ -81,8 +83,9 @@ has each page drawn elsewhere, and what comes is looked at before it's decoded (
 the screen are kept, and none at the lock. `lib/document_copy.dart` saves a copy of a file, and says at its top when the app's
 own goes. The tests go by `testdata/documents.json`, which `scripts/make_document_answers.py` makes.
 
-More (`lib/more.dart`, `lib/screens/more/`) has a person's profile, the changes they made with their Undo, and an export of
-everything, which `lib/export.dart` has the engine make, hands to the phone's save sheet, and has deleted whatever came of it.
+More (`lib/more.dart`, `lib/screens/more/`) has a person's profile, the changes they made with their Undo, what else is saved of them
+that has no page of its own, their allergies and conditions first, and an export of everything, which `lib/export.dart` has the
+engine make, hands to the phone's save sheet, and has deleted whatever came of it.
 What a field of the profile is, how it's chosen and why it's refused is the engine's; the app knows the kinds of fields only,
 and leaves out one it doesn't know. Removing somebody can't be undone, so it has a page of its own and asks for their name.
 
@@ -101,8 +104,9 @@ So three things guard the records:
   Android deletes it with the app. An iPhone keeps it when the app is removed, though not the records.
 - **A backup** is one file with the records and their key. On its own it's all that's needed to bring them back, on Android
   or an iPhone, so whoever has the file can read them: it belongs where only its owner can get to it. With a password, which
-  is off by default, it opens only with that. The app keeps the password and shows it after the phone's lock; nobody can
-  reset it. Without the file nothing brings the records back from a lost phone.
+  is off by default, it opens only with that. The app keeps the password. It asks for the phone's lock before it shows it,
+  and before one is added, changed or turned off; nobody can reset it. Without the file nothing brings the records back
+  from a lost phone.
 
 Android 9 and up, iOS 15 and up. The Android app people install has no internet permission, only the two for the phone's
 lock, one to show reminders, which Android 13 and up asks about once the first is turned on, one to hear of a restart and
@@ -182,11 +186,11 @@ uv run --no-project --python 3.14 --with-requirements python/requirements.txt --
 
 `android/gradlew -p android :app:testDebugUnitTest` runs the Kotlin tests of the reminders and of a photo's cut, once the Android app was built.
 
-The widget tests of the Overview, the Timeline, Medications, adding files, typing in, scanning and More go by what the engine
+The widget tests of the Overview, the Timeline, Medications, adding files, typing in, scanning, More and backups go by what the engine
 itself answered (`testdata/overview.json`, `testdata/timeline.json`, `testdata/medications.json`, `testdata/adding.json`,
-`testdata/typing.json`, `testdata/scans.json`, `testdata/more.json`). When `engine.txt` changes, `scripts/make_overview_answers.py`,
+`testdata/typing.json`, `testdata/scans.json`, `testdata/more.json`, `testdata/backup.json`). When `engine.txt` changes, `scripts/make_overview_answers.py`,
 `scripts/make_timeline_answers.py`, `scripts/make_med_answers.py`, `scripts/make_add_answers.py`, `scripts/make_type_answers.py`,
-`scripts/make_scan_answers.py` and `scripts/make_more_answers.py` ask it anew; their first lines say how.
+`scripts/make_scan_answers.py`, `scripts/make_more_answers.py` and `scripts/make_backup_answers.py` ask it anew; their first lines say how.
 
 To see the screens without a phone: `PICTURES=<folder> flutter test test/pictures.dart` puts a picture of each in the folder.
 
@@ -203,7 +207,7 @@ bash scripts/test_android_pages.sh build/app/outputs/flutter-apk/app-x86_64-rele
 bash scripts/build_last.sh build/last.apk
 bash scripts/test_android_update.sh build/last.apk build/app/outputs/flutter-apk/app-x86_64-release.apk   # from the last version to this one
 bash scripts/test_android_moments.sh                                                       # fills the phone, too
-bash scripts/test_iphone.sh                                                                # on a Mac
+bash scripts/test_iphone.sh                                                                # on a Mac; with app, screens or moments only that part
 ```
 
 `test_android_backup.sh` uses the release app as a person does, by what the screen says and by taps: the lock with a PIN, a
@@ -220,6 +224,9 @@ On both phones the app is also ended at bad moments, as a phone ends one, and th
 `scripts/moments.sh`): while files are unpacked and read, at the review, while they're saved and undone, while a page is scanned
 and its words are read. Each time the records have to be whole or as before, with nothing plain left on the phone.
 The iPhone's alone: `gh workflow run check.yml --ref <branch> -f only='the app ended at bad moments on an iPhone'`.
+
+`integration_test/together_test.dart` has one person's records come in all three ways, typed, scanned and as a whole export,
+closes the app, searches for something of each and undoes the export: the other two have to stay.
 
 How long a phone takes over far bigger files than those, and how much memory, is measured by hand, on Android:
 `gh workflow run check.yml --ref <branch> -f api-level=35 -f only='how long the biggest files take'`. The files are made there
@@ -251,9 +258,13 @@ nobody opens the app, and backups of a later version in the older app. GitHub ru
 
 On the iPhone nothing can tap the system's own screens, so two parts of the app are replaced there, in the tests' code only:
 the file sheets by a copy to and from the app's folder, and the lock's prompt by a yes. (`timeline_test.dart`,
-`medications_test.dart`, `adding_test.dart` and `type_in_test.dart` do the same on both phones.) The lock itself is in the pictures the
-script takes of the app as it is (`iphone-run`): it asks for the passcode, stays locked after another app, and opens for a
-simulated face. Nothing checks those pictures: look at them.
+`medications_test.dart`, `adding_test.dart`, `type_in_test.dart` and `together_test.dart` do the same on both phones.) The lock
+itself is in the pictures the script takes of the app as it is (`iphone-app-run`): it asks for the passcode, stays locked after
+another app, and opens for a simulated face. Nothing checks those pictures: look at them.
+
+The pictures for the stores are made from the app as it is, with made-up records, on both simulated phones:
+`gh workflow run store-pictures.yml --ref <branch>`, then the run's `store-pictures`. Look at each before a store gets it.
+`scripts/store_pictures.sh` takes them and `scripts/store_records.py` has the records.
 
 ## Releasing it
 

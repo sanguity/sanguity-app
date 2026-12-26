@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sanguity_app/screens/frame.dart';
 
 import 'more_app.dart';
+import 'fake_adding.dart' show recorded;
+import 'fake_backups.dart' show lacksOf;
 import 'fake_more.dart';
 
 // What pictures.dart shows of More's pages, of the damaged page, and of a backup in the place of what's here.
@@ -26,6 +28,12 @@ Future<void> _more(
 Future<void> _damaged(WidgetTester tester, {List<String> names = const ['Ben']}) =>
     openMore(tester, names: names, as: () => world.more.shows['GET phone/also'] = 'ben.damaged');
 
+/// What the records have of allergies and conditions, by the name of the engine's answer.
+Future<void> _names(WidgetTester tester, [String answer = 'named.also']) async {
+  await openMore(tester, as: () => world.more.shows['GET phone/also'] = answer);
+  await _down(tester, 2000);
+}
+
 Future<void> _down(WidgetTester tester, double by) async {
   await tester.drag(find.byType(Scrollable).last, Offset(0, -by));
   await tester.pumpAndSettle();
@@ -33,22 +41,61 @@ Future<void> _down(WidgetTester tester, double by) async {
 
 Future<void> _export(WidgetTester tester, String answer, {bool saves = true}) async {
   final more = await openMore(tester);
+  if (recorded[answer] case final it?) recordedMore[answer] = it.cast();
   world.saves = saves;
   more.next.add(answer);
   await tester.on(MoreRow.export);
-  await tester.on('Export everything');
+  await tester.on("Export Ben's records");
 }
 
+final _lacks = lacksOf('both');
+
 final morePictures = <String, Future<void> Function(WidgetTester)>{
+  'more-backup-lacks': (tester) async {
+    await openMore(tester);
+    world.lacks = _lacks;
+    await tester.on('Backups');
+    await tester.on('Make a backup');
+  },
+  'more-backup-lacked': (tester) async {
+    await openMore(
+      tester,
+      as: () => world
+        ..savedDay = '2026-12-20'
+        ..savedLacks = _lacks,
+    );
+    await tester.on('Backups');
+  },
   'more-also': (tester) async {
     await openMore(tester, as: () => world.more.shows['GET phone/also'] = 'ben.also.unread');
     await _down(tester, 2000);
   },
-  'more-long': (tester) => openMore(tester, book: 'long', names: [_long, 'Ben']),
-  'more-damaged': (tester) async {
-    await _damaged(tester);
+  'more-allergy': (tester) => _names(tester),
+  'more-also-page': (tester) async {
+    await _names(tester);
+    await tester.on('Also saved');
+  },
+  'more-allergy-said': (tester) => _names(tester, 'noallergies.also'),
+  'more-also-page-said': (tester) async {
+    await _names(tester, 'noallergies.also');
+    await tester.on('Also saved');
+  },
+  'more-allergy-none': (tester) async {
+    await openMore(
+      tester,
+      as: () => alsoSays(allergiesSaid: 'No known allergies (as recorded by Clinic A).', noneKnown: true),
+    );
     await _down(tester, 2000);
   },
+  'more-also-page-none': (tester) async {
+    await openMore(
+      tester,
+      as: () => alsoSays(allergiesSaid: 'No known allergies (as recorded by Clinic A).', noneKnown: true),
+    );
+    await tester.on('Also saved');
+  },
+  'more-long': (tester) => openMore(tester, book: 'long', names: [_long, 'Ben']),
+  'more-damaged': _damaged,
   'more-people': (tester) async {
     await openMore(tester);
     await tester.tapOn(find.text('Ben').first);
@@ -151,10 +198,16 @@ final morePictures = <String, Future<void> Function(WidgetTester)>{
     final more = await openMore(tester);
     await tester.on(MoreRow.export);
     more.holds['POST phone/export'] = Completer();
-    await tester.tapOn(find.text('Export everything'), settles: false);
+    await tester.tapOn(find.text("Export Ben's records"), settles: false);
     await tester.pump(const Duration(seconds: 2));
   },
   'more-export-left': (tester) => _export(tester, 'ben.export.unread'),
+  'more-export-files': (tester) => _export(tester, 'lost.one.export'),
+  'more-export-both': (tester) => _export(tester, 'lost.more.both'),
+  'more-export-both-lower': (tester) async {
+    await _export(tester, 'lost.more.both');
+    await _down(tester, 2000);
+  },
   'more-export-saved': (tester) => _export(tester, 'ben.export'),
   'more-export-room': (tester) => _export(tester, 'ben.export.room'),
   'more-replace': (tester) async {

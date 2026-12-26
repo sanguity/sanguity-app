@@ -140,6 +140,8 @@ jobs:
           java -jar "$BUNDLETOOL" build-apks --mode=universal --bundle=build/app/outputs/bundle/release/app-release.aab --output="$RUNNER_TEMP/all.apks"
           unzip -q "$RUNNER_TEMP/all.apks" universal.apk -d "$RUNNER_TEMP"
           bash scripts/check_apk.sh "$RUNNER_TEMP/universal.apk"
+      - name: The Python in all of them is what its source makes, fetched and compiled again
+        run: bash scripts/check_source.sh build/app/outputs/flutter-apk/app-{arm64-v8a,x86_64}-release.apk "$RUNNER_TEMP/universal.apk"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-bundle
@@ -425,11 +427,13 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: {name: android-reader-run, path: out/}
-  iphone:
-    if: github.event_name != 'workflow_dispatch' || inputs.only == 'the app ended at bad moments on an iPhone'
+  # The iPhone's checks are in three parts, each on a Mac of its own that builds what it needs: scripts/test_iphone.sh says what
+  # each has. All in one took nearly two hours
+  iphone-app-run:   # built for a real iPhone too, and looked at
+    if: github.event_name != 'workflow_dispatch'
     needs: samples
     runs-on: macos-26
-    timeout-minutes: 120
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
@@ -437,7 +441,6 @@ jobs:
       - run: bash scripts/fetch_engine.sh
       - run: bash scripts/package_python.sh iOS
       - name: No archive without the script
-        if: github.event_name != 'workflow_dispatch'
         run: |
           source scripts/env.sh
           if flutter build ipa --release --no-codesign > "$RUNNER_TEMP/alone.txt" 2>&1; then
@@ -445,23 +448,59 @@ jobs:
           fi
           grep 'run bash scripts/archive_iphone.sh instead' "$RUNNER_TEMP/alone.txt" || { tail -40 "$RUNNER_TEMP/alone.txt"; exit 1; }
       - name: Build it for a real iPhone, unsigned, and look at what's in it
-        if: github.event_name != 'workflow_dispatch'
         run: bash scripts/archive_iphone.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always() && github.event_name != 'workflow_dispatch'
+        if: always()
         with:   # no phone opens it before it's signed
           name: iphone-app-unsigned
           path: build/ios/archive/Runner.xcarchive/Products/Applications
           retention-days: 7
       - *samples
-      - name: Build the app
+      - &iphone-built
+        name: Build the app
         run: |
           source scripts/env.sh
           flutter build ios --simulator --debug
       - name: Its list of licences has all that's in it
         run: python3 scripts/licences.py --check build/ios/iphonesimulator/Runner.app
-      - name: Run it on a simulated iPhone
-        run: bash scripts/test_iphone.sh ${{ github.event_name == 'workflow_dispatch' && 'moments' || '' }}
+      - name: The phone's own side, files added, a backup brought back, and the lock, on a simulated iPhone
+        run: bash scripts/test_iphone.sh app
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
-        with: {name: iphone-run, path: out/}
+        with: {name: iphone-app-run, path: out/}
+  iphone-screens-run:
+    if: github.event_name != 'workflow_dispatch'
+    needs: samples
+    runs-on: macos-26
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - *flutter
+      - run: bash scripts/fetch_engine.sh
+      - run: bash scripts/package_python.sh iOS
+      - *samples
+      - *iphone-built
+      - name: What a person does on each screen, and all three ways in together, on a simulated iPhone
+        run: bash scripts/test_iphone.sh screens
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: {name: iphone-screens-run, path: out/}
+  iphone-moments-run:
+    if: github.event_name != 'workflow_dispatch' || inputs.only == 'the app ended at bad moments on an iPhone'
+    needs: samples
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - *flutter
+      - run: bash scripts/fetch_engine.sh
+      - run: bash scripts/package_python.sh iOS
+      - *samples
+      - *iphone-built
+      - name: End it at bad moments, and fill the phone, on a simulated iPhone
+        run: bash scripts/test_iphone.sh moments
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: {name: iphone-moments-run, path: out/}

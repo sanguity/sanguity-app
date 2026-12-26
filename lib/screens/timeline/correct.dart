@@ -6,11 +6,13 @@ import '../../corrections.dart';
 import '../../icon.dart';
 import '../../look.dart';
 import '../../lucide.dart';
+import '../../may_save.dart';
 import '../../records.dart';
 import '../../when.dart';
 import '../choose.dart';
 import '../frame.dart';
 import '../page.dart';
+import '../whole.dart';
 
 /// What this version can put right, by the engine's names for it.
 enum Correction { rename, date, hide }
@@ -31,7 +33,7 @@ Future<Correction?> showCorrections(BuildContext context, RecordWords it) => sho
         if (it.can.contains(what.name))
           ListTile(
             contentPadding: EdgeInsets.zero,
-            title: Text(_named(what, it)),
+            title: Whole(_named(what, it)),
             subtitle: Text(switch (what) {
               Correction.rename => 'Give it a title of your own.',
               Correction.date => 'For one with the wrong date.',
@@ -95,6 +97,7 @@ typedef Save = Future<Sent?> Function(String value, bool Function() isHere);
 abstract class _Form<T extends StatefulWidget> extends State<T> {
   bool _saving = false;
   String? _wrong;
+  final _mayBe = MaySave();
 
   Corrections get corrections;
   Save get save;
@@ -108,7 +111,7 @@ abstract class _Form<T extends StatefulWidget> extends State<T> {
     _mark(value != null);
   }
 
-  void _mark(bool unsaved) => OpenPages.holdsUnsaved(context, 'form', unsaved);
+  void _mark(bool unsaved) => OpenPages.holdsUnsaved(context, 'form', unsaved, mayBeSaved: () => _mayBe.holds);
   bool _isHere() => mounted && (ModalRoute.of(context)?.isActive ?? false);
 
   Future<void> _save() async {
@@ -119,7 +122,13 @@ abstract class _Form<T extends StatefulWidget> extends State<T> {
       _saving = true;
       _wrong = null;
     });
+    _mayBe.sends();
     final sent = await save(value, _isHere);
+    _mayBe.ends();
+    if (sent != null) {
+      // Corrections looks at the record before it sends another: what it knows is of all of them
+      sent.isKnown ? _mayBe.known() : _mayBe.unknown(value, _mayBe.said ?? sent.said!);
+    }
     if (!_isHere()) return;
     if (sent?.done ?? false) return _leave();
     setState(() {
@@ -141,7 +150,7 @@ abstract class _Form<T extends StatefulWidget> extends State<T> {
       children: [
         ...fields,
         if (_saving) const Said('Saving…'),
-        if (_wrong case final wrong?) Wrong(wrong),
+        if (_mayBe.and(_wrong) case final all when all.isNotEmpty) Wrongs(all),
         FilledButton(onPressed: _saving || !corrections.takes ? null : _save, child: const Text('Save')),
         TextButton(onPressed: () => Navigator.maybePop(context), child: const Text('Cancel')),
       ],
@@ -180,7 +189,7 @@ class _RenameFormState extends _Form<RenameForm> {
 
   @override
   Widget build(BuildContext context) => sheet('Rename', [
-    if (_isCut) Text(widget.title),
+    if (_isCut) Whole(widget.title),
     TextField(
       controller: _field,
       autofocus: true,
@@ -190,6 +199,8 @@ class _RenameFormState extends _Form<RenameForm> {
       keyboardType: TextInputType.text,
       textInputAction: TextInputAction.done,
       textCapitalization: TextCapitalization.sentences,
+      autocorrect: false,
+      enableSuggestions: false,
       autofillHints: null,
       enableIMEPersonalizedLearning: false, // it's of a person's records
       onChanged: (_) => changed(),
@@ -244,11 +255,7 @@ class _DateFormState extends _Form<DateForm> {
 
   @override
   Widget build(BuildContext context) => sheet(_dateSaid(widget.when), [
-    Chosen(
-      label: 'Day',
-      value: MaterialLocalizations.of(context).formatFullDate(_day),
-      choose: _saving ? null : _chooseDay,
-    ),
+    Chosen(label: 'Day', value: When.onDay(_day).said(context), choose: _saving ? null : _chooseDay),
     if (widget.when.hasTime) Chosen(label: 'Time', value: _time.format(context), choose: _saving ? null : _chooseTime),
   ]);
 }

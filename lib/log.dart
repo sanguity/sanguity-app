@@ -11,12 +11,22 @@ void logBroke(String what, Object error, StackTrace stack) =>
 /// As [logBroke], where nothing was thrown: from where it was called.
 void logHere(String what) => debugPrint('sanguity: $what${_through(StackTrace.current)}');
 
-/// The innermost first. Only a package's lines: a test's own, for one, come with the path of its file.
+/// From here on what nobody caught, in Flutter's drawing or anywhere else, is logged as [logBroke] does. Without this all of the
+/// error's words are.
+void logAllThatBreaks() {
+  FlutterError.onError = (broken) => logBroke('a screen broke', broken.exception, broken.stack ?? StackTrace.empty);
+  PlatformDispatcher.instance.onError = (error, stack) {
+    logBroke('something broke', error, stack);
+    return true;
+  };
+}
+
+/// The innermost first, without this file's own and those of a limit (running.dart). Only a package's lines: a test's own, for one, come with the path of its file.
 String _through(StackTrace stack) {
   final lines = RegExp(r'\((package:[\w./]+:\d+)(?::\d+)?\)')
       .allMatches('$stack')
       .map((line) => line[1]!)
-      .where((line) => !line.startsWith('package:sanguity_app/log.dart'))
+      .where((line) => !line.startsWith(RegExp('package:sanguity_app/(log|running).dart')))
       .take(8);
   return lines.isEmpty ? '' : ', at ${lines.join(' < ')}';
 }

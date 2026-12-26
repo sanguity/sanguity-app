@@ -62,7 +62,7 @@ def reviewed():
             for name in sorted(os.listdir(OUT)):
                 with open(os.path.join(OUT, name), "rb") as f:
                     raw = f.read()
-                pid, began = phone.ask("POST", "/api/profiles", {"name": "Ada Test"})[1]["id"], time.monotonic()
+                pid, began = phone.person("Ada Test"), time.monotonic()
                 out[name] = phone.settled(phone.add(pid, {name: raw}), SECONDS)
                 print(f"{name}: {len(raw) / 1e6:.1f} MB, {out[name]['state']} after {time.monotonic() - began:.1f} s: {out[name]['headline']}")
         finally:

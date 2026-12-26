@@ -1,13 +1,16 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:material_ui/material_ui.dart';
 
 import '../../changes.dart';
 import '../../engine/engine.dart';
 import '../../imports.dart' show Ask;
 import '../../intake.dart';
+import '../../labs.dart' show Flagged;
 import '../../lock/lock.dart';
 import '../../look.dart';
+import '../../may_save.dart';
 import '../../meds.dart' show Failure, Med;
 import '../../opening.dart' show Profile;
 import '../../shown.dart';
@@ -16,8 +19,10 @@ import '../../when.dart';
 import '../adding/asks.dart';
 import '../choose.dart';
 import '../frame.dart';
+import '../labs/value.dart';
 import '../meds/form.dart';
 import '../page.dart';
+import '../whole.dart';
 
 /// What the forms need of the app.
 class TypeKit {
@@ -38,7 +43,7 @@ class TypeKit {
   final Intake intake;
 
   /// To the page of a medication that was just typed in, which says that it's saved.
-  final void Function(Profile profile, Med med) openMed;
+  final void Function(Profile profile, Med med, {required String said}) openMed;
 }
 
 const emptySaid = "What you don't know can stay empty.";
@@ -48,16 +53,13 @@ abstract class TypeState<T extends StatefulWidget> extends FormOnPage<T> {
   TypeKit get kit;
   Profile get profile;
 
-  /// Whether nobody knows if it was saved.
-  bool get isUnsure;
-
   @override
   void changed(VoidCallback what) {
     super.changed(what);
     keepNote();
   }
 
-  void keepNote() => differs ? kit.note.holds(profile.id, saving: isUnsure) : kit.note.clear();
+  void keepNote() => differs ? kit.note.holds(profile.id, saving: mayBe.holds) : kit.note.clear();
 
   /// The page isn't there any more to say what came of it, so the tabs do.
   void tellLate(String said) => kit.intake.tell(profile, said);
@@ -73,7 +75,7 @@ abstract class ReadBackState<T extends StatefulWidget> extends TypeState<T> {
     kit.changes,
     form: () => {'kind': kind, 'day': _day ?? '', 'time': _time ?? '', ...fields},
     rows: () => rows,
-    hasAny: () => differs,
+    hasAny: () => _isTyped,
   );
   TypeForm? _form; // as last told: what's typed isn't covered by a word that it can't be told anew
 
@@ -82,6 +84,7 @@ abstract class ReadBackState<T extends StatefulWidget> extends TypeState<T> {
   bool _undone = false, _undoing = false;
   String? _notUndone;
   final _dayAt = GlobalKey(), _timeAt = GlobalKey(), _backAt = GlobalKey();
+  final _asks = <String, GlobalKey>{}; // by the question
 
   /// Whether every problem is said at its field, and not only at those that were left.
   bool saysAll = false;
@@ -103,19 +106,26 @@ abstract class ReadBackState<T extends StatefulWidget> extends TypeState<T> {
   GlobalKey? at(String field, Object? row);
   List<Widget> parts(TypeForm form);
 
+  /// Whether to save, where an earlier one may be saved and this is another.
+  Future<bool> savesAgain(BuildContext context);
+
   /// What its records are called: "it", or "them".
   String get those;
 
   @override
-  bool get isUnsure => typed.isUnsure;
+  MaySave get mayBe => typed.mayBe;
+  bool get _isTyped => _saved == null && (_day != null || _time != null || hasAny);
+
+  /// (What's all in the records already is saved, whoever saved it.)
   @override
-  bool get differs => _saved == null && (_day != null || _time != null || hasAny);
+  bool get differs => _isTyped && !typed.isAllHere;
 
   @override
   void initState() {
     super.initState();
     kit.changes.addListener(_again);
     _shown.addListener(_told);
+    typed.addListener(_readBack);
     _again();
   }
 
@@ -129,6 +139,11 @@ abstract class ReadBackState<T extends StatefulWidget> extends TypeState<T> {
 
   void _again() => unawaited(_shown.again()); // today can be another day
 
+  /// What's read back tells whether anything isn't saved.
+  void _readBack() {
+    if (isHere(this)) changed(() {});
+  }
+
   void _told() => setState(() => _form = _shown.now ?? _form);
 
   /// To be called with every change of a field.
@@ -140,7 +155,13 @@ abstract class ReadBackState<T extends StatefulWidget> extends TypeState<T> {
   /// What's wrong with it, for its field.
   String? wrong(String field, [Object? row]) => typed.problem(field, row);
 
-  Future<void> _save() => save(() async {
+  Future<void> _save() async {
+    if (saving) return;
+    if (typed.isCurrent && typed.isAnother && !await savesAgain(context)) return;
+    if (mounted) await _send();
+  }
+
+  Future<void> _send() => save(() async {
     final who = profile, kit = this.kit;
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => saysAll = true);
@@ -152,20 +173,24 @@ abstract class ReadBackState<T extends StatefulWidget> extends TypeState<T> {
     if (typed.isUnsure) kit.intake.changed(); // it can be there
     if (!isHere(this)) {
       if (!isSent) return; // it was only read
-      return typed.wrong == null ? null : tellLate(typed.isUnsure ? unsureLateSaid : typed.wrong!);
+      final all = [if (typed.mayBe.said case final said?) lateSaid(said), ?typed.wrong];
+      return all.isEmpty ? null : tellLate(all.join('\n'));
     }
     keepNote();
     _showWhy();
   });
 
-  /// Scrolls to the first thing that's in the way, or else to what's read back.
-  void _showWhy() {
-    final now = typed.now;
-    for (final it in now?.problems ?? const <Problem>[]) {
-      if (at(it.field, typed.rowOf(it)) case final there?) return showAt(there);
-    }
-    showAt(_backAt);
-  }
+  /// Scrolls to the first thing on the page that's in the way, or else to what's read back.
+  void _showWhy() => showFirst(() {
+    final marked = [
+      for (final it in typed.now?.problems ?? const <Problem>[]) _at(it) ?? _backAt,
+      for (final ask in typed.now?.asks ?? const <Ask>[])
+        if (ask.must && ask.picked == null) _askAt(ask),
+    ];
+    return marked.isEmpty ? [_backAt] : marked;
+  });
+
+  GlobalKey _askAt(Ask ask) => _asks[ask.id] ??= GlobalKey();
 
   Future<void> _undo() async {
     if (_undoing) return;
@@ -182,7 +207,7 @@ abstract class ReadBackState<T extends StatefulWidget> extends TypeState<T> {
       if (isHere(this)) {
         setState(() => _notUndone = failure.said);
       } else {
-        tellLate(failure.refused ? failure.said : undoneUnsureSaid);
+        tellLate(failure.notDone ? failure.said : lateSaid(failure.said, undoes: true));
       }
     }
     kit.intake.changed(); // it can be undone though the answer got lost
@@ -236,32 +261,39 @@ abstract class ReadBackState<T extends StatefulWidget> extends TypeState<T> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: Look.gap,
         children: [
-          Chosen(
+          WithWrong(
             key: _dayAt,
-            label: 'Day',
-            value: _day == null ? 'Choose a date' : When(_day!).said(context),
-            choose: () => unawaited(_chooseDay(form)),
+            wrong: wrong('day'),
+            child: Chosen(
+              label: 'Day',
+              value: _day == null ? 'Choose a date' : When(_day!).said(context),
+              choose: () => unawaited(_chooseDay(form)),
+            ),
           ),
-          if (wrong('day') case final said?) Wrong(said),
-          Chosen(
+          WithWrong(
             key: _timeAt,
-            label: 'Time (optional)',
-            value: _time == null ? 'No time' : When('2000-01-01T$_time').time.format(context),
-            choose: () => unawaited(_chooseTime()),
-            clear: _time == null ? null : () => typedIn(() => _time = null),
-            clears: 'No time',
+            wrong: wrong('time'),
+            child: Chosen(
+              label: 'Time (optional)',
+              value: _time == null ? 'No time' : When('2000-01-01T$_time').time.format(context),
+              choose: () => unawaited(_chooseTime()),
+              clear: _time == null ? null : () => typedIn(() => _time = null),
+              clears: 'No time',
+            ),
           ),
-          if (wrong('time') case final said?) Wrong(said),
           ...parts(form),
-          _ReadBack(typed, key: _backAt, others: _unplaced),
+          _ReadBack(typed, key: _backAt, others: _unplaced, askAt: _askAt),
         ],
       ),
     ),
     if (saving) const Said('Saving…'),
-    FilledButton(
-      onPressed: typed.takes && !saving ? () => unawaited(_save()) : null,
-      child: RoomyWords(typed.isOfFields ? typed.now!.button ?? 'Save' : 'Save'),
-    ),
+    if (typed.isAllHere)
+      FilledButton(onPressed: typed.takes && !saving ? leave : null, child: const Text('Done'))
+    else
+      FilledButton(
+        onPressed: typed.takes && !saving ? () => unawaited(_save()) : null,
+        child: RoomyWords(typed.isOfFields ? typed.now!.button ?? 'Save' : 'Save'),
+      ),
     TextButton(onPressed: () => Navigator.maybePop(context), child: const Text('Cancel')),
   ];
 
@@ -285,9 +317,7 @@ abstract class ReadBackState<T extends StatefulWidget> extends TypeState<T> {
       OutlinedButton(onPressed: _change, child: const RoomyWords('Change it and save it again')),
     ] else ...[
       _Lines(saved.said),
-      Text(
-        "In ${profile.name}'s records now. To take $those out again: Undo here, or later in More, then Added files.",
-      ),
+      Text("In ${profile.name}'s records now. To take $those out again: Undo here, or later in $inMoreSaid."),
       if (_notUndone case final said?) Wrong(said),
       FilledButton(onPressed: () => Navigator.maybePop(context), child: const Text('Done')),
       OutlinedButton(onPressed: _undoing ? null : () => unawaited(_undo()), child: const Text('Undo')),
@@ -297,11 +327,17 @@ abstract class ReadBackState<T extends StatefulWidget> extends TypeState<T> {
 
 /// What the engine says would be saved, what it asks, and why it wasn't saved: right above the button.
 class _ReadBack extends StatelessWidget {
-  const _ReadBack(this.typed, {super.key, required this.others});
+  const _ReadBack(this.typed, {super.key, required this.others, required this.askAt});
   final TypedIn typed;
+
+  /// The key of a question's card.
+  final Key Function(Ask ask) askAt;
 
   static const _readingSaid = 'Reading what you typed…';
   static const _notYetSaid = 'Nothing is saved yet.';
+
+  /// The same, where something sent before may be.
+  static const _notSentSaid = "This change isn't sent yet.";
 
   /// Problems with no field to be said at.
   final List<String> others;
@@ -309,7 +345,7 @@ class _ReadBack extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final now = typed.isOfFields ? typed.now : null;
-    Widget card(Ask ask) => AskCard(ask, typed, key: ValueKey(ask.id));
+    Widget card(Ask ask) => AskCard(ask, typed, key: askAt(ask));
     final about = now?.asks.where(ReadBack.isAboutThat) ?? const <Ask>[];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -332,14 +368,22 @@ class _ReadBack extends StatelessWidget {
           for (final said in others) Wrong(said),
           if (now.hasUnknown) const Wrong(cantTypeSaid),
         ],
-        if (typed.wrong case final said?)
-          Wrong(said)
-        else if (typed.isToCheck && now != null && now.problems.isEmpty && !now.hasUnknown)
-          Said(
-            now.button == null || now.asks.any((ask) => ask.must && ask.picked == null)
-                ? _notYetSaid
-                : '$_notYetSaid Check what will be saved, then tap Save again.',
-          ),
+        if (typed.mayBe.and(typed.wrong) case final all when all.isNotEmpty) Wrongs(all),
+        // (Of what may be saved as it is, that's said already)
+        if (typed.isToCheck &&
+            typed.wrong == null &&
+            (typed.isAnother || !typed.mayBe.holds) &&
+            now != null &&
+            now.problems.isEmpty &&
+            !now.hasUnknown)
+          if (now.button == null || now.asks.any((ask) => ask.must && ask.picked == null))
+            Said(typed.isAnother ? _notSentSaid : _notYetSaid)
+          else
+            Said(
+              typed.isAnother
+                  ? '$_notSentSaid Tap Save again.'
+                  : '$_notYetSaid Check what will be saved, then tap Save again.',
+            ),
       ],
     );
   }
@@ -348,7 +392,7 @@ class _ReadBack extends StatelessWidget {
 /// The day, and what's of that day.
 class _Lines extends StatelessWidget {
   const _Lines(this.said);
-  final List<String> said;
+  final List<({String said, Flagged? flagged})> said;
 
   @override
   Widget build(BuildContext context) => Group(
@@ -356,10 +400,33 @@ class _Lines extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 10,
       children: [
-        for (final (index, line) in said.indexed)
-          Text(line, style: index == 0 ? Theme.of(context).textTheme.titleSmall : null),
+        for (final (index, (:said, :flagged)) in said.indexed)
+          MergeSemantics(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 2,
+              children: [
+                Whole(said, style: index == 0 ? Theme.of(context).textTheme.titleSmall : null),
+                if (flagged case (:final flag, said: final word)?) FlagWord(flag, word),
+              ],
+            ),
+          ),
       ],
     ),
+  );
+}
+
+/// What's chosen, and below it what's wrong with that.
+class WithWrong extends StatelessWidget {
+  const WithWrong({super.key, required this.wrong, required this.child});
+  final String? wrong;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: Look.gap,
+    children: [child, if (wrong case final said?) Wrong(said)],
   );
 }
 
@@ -377,6 +444,7 @@ class TypeField extends StatefulWidget {
     this.keyboard = TextInputType.text,
     this.isLong = false,
     this.end,
+    this.help,
   });
   final String label;
 
@@ -389,9 +457,12 @@ class TypeField extends StatefulWidget {
   final bool saysAll;
   final TextInputType keyboard;
 
-  /// Whether it takes several lines.
+  /// Whether it takes several lines. One that doesn't is as high as what's in it all the same: nothing of it is out of sight.
   final bool isLong;
   final Widget? end;
+
+  /// What's meant by it, below it for as long as nothing is wrong with it.
+  final String? help;
 
   @override
   State<TypeField> createState() => _TypeFieldState();
@@ -420,13 +491,18 @@ class _TypeFieldState extends State<TypeField> {
       textInputAction: widget.isLong ? TextInputAction.newline : TextInputAction.next,
       textCapitalization: widget.isLong ? TextCapitalization.sentences : TextCapitalization.none,
       minLines: widget.isLong ? 3 : null,
-      maxLines: widget.isLong ? null : 1,
+      maxLines: null,
+      inputFormatters: [if (!widget.isLong) FilteringTextInputFormatter.singleLineFormatter],
       decoration: InputDecoration(
         label: Text(widget.label, semanticsLabel: widget.spoken),
         // (as a widget: an iPhone is told of errorText only once the field is come to again)
         error: switch (widget.wrong) {
           final said? when widget.saysAll || _left => Wrong(said),
           _ => null,
+        },
+        helper: switch (widget.help) {
+          final said? => Text(said, style: Theme.of(context).textTheme.bodySmall),
+          null => null,
         },
         suffixIcon: widget.end,
       ),

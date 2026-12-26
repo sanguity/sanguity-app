@@ -17,6 +17,10 @@ enum _Next {
   anotherFile,
 }
 
+/// Said before the person agrees to bring a backup back, as a dose stopped since is reminded of again. The welcome screen has
+/// words of its own, for someone who may have no backup.
+const schedulesComeBackSaid = 'Schedules and their reminders come back as they were when the backup was made.';
+
 /// Brings a backup back: it has the file picked at once, and brings it back as soon as it's there. Only a backup with a
 /// password asks for anything more.
 class RestoreScreen extends StatefulWidget {
@@ -164,7 +168,7 @@ class _RestoreScreenState extends State<RestoreScreen> {
   Widget _filePage() {
     if (_bringing) return const StepPage(title: _bringingSaid, live: true, hasBack: false, children: []);
     return StepPage(
-      title: 'Bring back your records',
+      title: 'Bring back a backup',
       back: _back,
       children: [
         // Back would be no way out of a copy that stalls: Android still counts the file as being picked, and takes no other

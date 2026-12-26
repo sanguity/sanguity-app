@@ -16,6 +16,8 @@ import '../../scanning.dart';
 import '../../typing.dart' show LostTyping, savedSaid;
 import '../frame.dart';
 import '../pages_screen.dart';
+import '../question.dart';
+import '../records_around.dart' show RecordsAroundState;
 import '../typing/type_form.dart' show TypeKit;
 import '../typing/type_labs_screen.dart';
 import '../typing/type_med_screen.dart';
@@ -39,7 +41,8 @@ class AddingAround extends StatefulWidget {
     required this.typing,
     required this.scanning,
     required this.startScan,
-    required this.openDocument,
+    required this.recordsOf,
+    required this.bringBack,
     required this.phone,
     required this.camera,
     required this.lock,
@@ -56,13 +59,16 @@ class AddingAround extends StatefulWidget {
   final Future<Profile?> Function(String name, {required String once}) addProfile;
 
   /// What the forms to type in need, given the way to a medication's page.
-  final TypeKit Function(void Function(Profile profile, Med med) openMed) typing;
+  final TypeKit Function(void Function(Profile profile, Med med, {required String said}) openMed) typing;
 
   final Scanning scanning;
   final Scan Function(Profile profile) startScan;
 
-  /// Opens a document over the tabs, if they're that person's.
-  final void Function(Profile profile, String id, String title) openDocument;
+  /// What opens a record or a document over the tabs; null: they aren't that person's.
+  final RecordsAroundState? Function(Profile profile) recordsOf;
+
+  /// To the page about a backup in the place of what's here.
+  final VoidCallback bringBack;
   final Phone phone;
   final PageCamera Function() camera;
   final Lock lock;
@@ -73,7 +79,10 @@ class AddingAround extends StatefulWidget {
   /// The frame.
   final Widget child;
 
-  static AddingAroundState of(BuildContext context) => context.findAncestorStateOfType<AddingAroundState>()!;
+  static AddingAroundState of(BuildContext context) => maybeOf(context)!;
+
+  /// null: a page by itself, as in a test.
+  static AddingAroundState? maybeOf(BuildContext context) => context.findAncestorStateOfType<AddingAroundState>();
 
   @override
   State<AddingAround> createState() => AddingAroundState();
@@ -157,29 +166,22 @@ class AddingAroundState extends State<AddingAround> {
     }
   }
 
-  /// A notice, and what was tapped in it. [closed]: the person closed it, and not the app, as for a reminder they tapped: then
-  /// they may not have read it.
-  Future<({bool closed, T? answer})> _tell<T>(WidgetBuilder dialog) async {
+  /// A notice. Whether the person closed it, and not the app, as for a reminder they tapped: then they may not have read it.
+  Future<bool> _tell(WidgetBuilder dialog) async {
     var closed = false;
-    final answer = await showDialog<T>(
+    await showDialog<void>(
       context: context,
       routeSettings: OpenPages.told,
-      builder: (context) => PopScope<T>(
+      builder: (context) => PopScope<void>(
         onPopInvokedWithResult: (didPop, _) => closed |= didPop,
         child: Builder(builder: dialog),
       ),
     );
-    return (closed: closed, answer: answer);
+    return closed;
   }
 
   /// Whether the person closed it.
-  Future<bool> _say(String said) async => (await _tell<void>(
-    (context) => AlertDialog(
-      scrollable: true,
-      content: Text(said),
-      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
-    ),
-  )).closed;
+  Future<bool> _say(String said) => _tell((_) => Notice(about: Text(said)));
 
   /// What was being typed as the app ended.
   Future<void> _sayLost(LostTyping it) async {
@@ -195,22 +197,20 @@ class AddingAroundState extends State<AddingAround> {
 
   Future<void> _sayCutShort(CutShort it) async {
     final said = it.said, whose = widget.profiles.length > 1 ? ', for ${it.profile.name}' : '';
-    final (:closed, answer: again) = await _tell<bool>(
-      (context) => AlertDialog(
-        scrollable: true,
-        title: it.title == null || said == null ? null : Text('${it.title!}$whose'),
-        content: Text(
+    var again = false;
+    final closed = await _tell(
+      (_) => Notice(
+        title: it.title == null || said == null ? null : '${it.title!}$whose',
+        about: Text(
           said ??
               'Sanguity stopped while it was reading ${it.title ?? 'a file'}${whose.replaceFirst(',', '')}. Nothing was saved.',
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Pick it again')),
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('OK')),
-        ],
+        does: 'Pick it again',
+        then: () => again = true,
       ),
     );
     if (closed) _intake.saidCutShort(it);
-    if (again != true || !mounted) return;
+    if (!again || !mounted) return;
     _show(it.profile);
     pick(it.profile);
   }
@@ -306,8 +306,8 @@ class AddingAroundState extends State<AddingAround> {
     _ => null,
   };
 
-  /// "+"
-  Future<void> add() async {
+  /// "+". [fromPage]: asked for on a page over the tabs.
+  Future<void> add({bool fromPage = false}) async {
     final profile = _shown;
     final what = await showModalBottomSheet<AddWay>(
       context: context,
@@ -319,7 +319,7 @@ class AddingAroundState extends State<AddingAround> {
     if (!mounted) return;
     switch (what) {
       case AddWay.file:
-        pick(profile);
+        pick(profile, fromPage: fromPage);
       case AddWay.scan:
         _scan(profile);
       case AddWay.type:
@@ -350,16 +350,25 @@ class AddingAroundState extends State<AddingAround> {
           lock: widget.lock,
           now: widget.now,
           addFile: () => pick(profile),
-          open: (id, title) {
-            _show(profile);
-            // (another person's tabs are there with the next frame)
-            WidgetsBinding.instance
-              ..addPostFrameCallback((_) => widget.openDocument(profile, id, title))
-              ..ensureVisualUpdate();
-          },
+          open: (id, title) => _openDocument(profile, id, title),
         ),
       ).whenComplete(scan.giveUp),
     );
+  }
+
+  void _openDocument(Profile profile, String id, String title) =>
+      _inRecords(profile, (around, context) => around.openDocument(context, id: id, title: title));
+
+  /// Over that person's tabs.
+  void _inRecords(Profile profile, void Function(RecordsAroundState around, BuildContext context) opens) {
+    _show(profile);
+    // (another person's tabs are there with the next frame)
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        final around = widget.recordsOf(profile), at = around?.context;
+        if (at != null && at.mounted) opens(around!, at);
+      })
+      ..ensureVisualUpdate();
   }
 
   TypeKit get _kit => widget.typing(_openMed);
@@ -377,14 +386,18 @@ class AddingAroundState extends State<AddingAround> {
     ).whenComplete(_kit.note.clear),
   );
 
-  void _openMed(Profile profile, Med med) {
+  void _openMed(Profile profile, Med med, {required String said}) {
     _show(profile);
     if (profile.person != _shown.person) return _intake.tell(profile, savedSaid); // another's tabs are there
-    widget.place.openMed(profile, med);
+    widget.place.openMed(profile, med, said: said);
   }
 
   /// To the form for a change of a medication of the person's own, from its page.
-  Future<void> changeMed(Profile profile, OwnMed own, void Function(Med med) saved) => RecordPage.push(
+  Future<void> changeMed(
+    Profile profile,
+    OwnMed own,
+    void Function(Med med, List<String> notes, {required bool isOver}) saved,
+  ) => RecordPage.push(
     context,
     profile: profile,
     page: (profile) => TypeMedScreen(profile: profile, kit: _kit, own: own, saved: saved),
@@ -409,8 +422,11 @@ class AddingAroundState extends State<AddingAround> {
         page: (profile) => AddPage(
           one,
           profile: profile,
+          now: widget.now,
           pickAnother: () => pick(profile, fromPage: true),
-          seeLabs: () => _go(profile, () => widget.place.show(FrameTab.labs)),
+          seeNew: (import) => _inRecords(profile, (around, context) => around.openAdded(context, import: import)),
+          openDocument: (id, title) => _openDocument(profile, id, title),
+          bringBack: widget.bringBack,
           makeBackup: () => _go(profile, () => widget.place.open(MorePage.backups)),
         ),
       ).whenComplete(() {

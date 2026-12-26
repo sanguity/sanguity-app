@@ -10,6 +10,7 @@ import 'fake_asker.dart';
 import 'fake_reminder_phone.dart';
 import 'fake_scans.dart';
 import 'fake_world.dart';
+import 'small_phone.dart';
 import 'timeline_app.dart';
 
 export 'timeline_app.dart' show Taps, asker, called, lock, world;
@@ -124,6 +125,7 @@ extension AddTaps on WidgetTester {
   Future<void> pushes(String said) async {
     await ensureVisible(find.text(said).last);
     await pump();
+    await reads(find.text(said).last);
     await tap(find.text(said).last);
     await moves();
   }

@@ -2,7 +2,10 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sanguity_app/doses.dart' show justNow;
 import 'package:sanguity_app/look.dart';
+import 'package:sanguity_app/screens/page.dart' show Late;
+import 'package:sanguity_app/screens/question.dart';
 
 /// A phone of 360×640, in light or dark, with text at [text] times its size.
 void smallPhone(WidgetTester tester, {Brightness brightness = Brightness.light, double text = 1}) {
@@ -29,7 +32,9 @@ Future<List<String>> tooSmall(WidgetTester tester) async {
     bool look(SemanticsNode node) {
       final its = node.getSemanticsData();
       final taps = its.hasAction(SemanticsAction.tap) || its.hasAction(SemanticsAction.longPress);
-      if (taps && !node.isMergedIntoParent && !its.flagsCollection.isLink) all.add(node);
+      // (What a sheet leaves of the page isn't there to be tapped: each has its own Cancel or Close)
+      final isTarget = !its.flagsCollection.isLink && its.label != 'Scrim';
+      if (taps && !node.isMergedIntoParent && isTarget) all.add(node);
       node.visitChildren(look);
       return true;
     }
@@ -56,9 +61,25 @@ Future<List<String>> tooSmall(WidgetTester tester) async {
   }
 }
 
+extension Reads on WidgetTester {
+  /// Reads a question as a person does, before [what] in it is tapped: what loses something takes no tap in its first second.
+  Future<void> reads(Finder what) async {
+    final late = find.descendant(of: find.byType(Question), matching: find.byType(Late));
+    if (find.descendant(of: late, matching: what).evaluate().isEmpty) return;
+    await pump(justNow);
+    await pump();
+  }
+}
+
+extension Stops on WidgetTester {
+  /// The phone stops the app for that long: the clock goes on, and what was due meanwhile comes once it runs again.
+  void stops(Duration time) => (binding as AutomatedTestWidgetsFlutterBinding).elapseBlocking(time);
+}
+
 /// It fits, no text is cut short, everything can be scrolled to, and Flutter's guidelines hold all the way down. [cut] is a
 /// field's name that may be cut short here: the tests' letters are twice as wide as a phone's.
 Future<void> everyoneCanUseIt(WidgetTester tester, {required String last, String? cut}) async {
+  await tester.reads(find.text(last));
   final semantics = tester.ensureSemantics();
   Future<void> look() async {
     expect(tester.takeException(), isNull); // an overflow is one
@@ -110,3 +131,17 @@ Future<void> realLetters() async {
     await (FontLoader(name)..addFont(rootBundle.load('assets/fonts/$name.ttf'))).load();
   }
 }
+
+/// The words on the screen that go on on the next line in their middle, as one wider than the line does. (A word can break after
+/// its hyphen or its slash.)
+List<String> torn(WidgetTester tester) => [
+  for (final text in tester.renderObjectList<RenderParagraph>(find.byType(RichText)))
+    for (final word in RegExp(r'[^\s\u00a0\u200b\u2060/–-]+').allMatches(text.text.toPlainText()))
+      if (text
+              .getBoxesForSelection(TextSelection(baseOffset: word.start, extentOffset: word.end))
+              .map((it) => it.top.round())
+              .toSet()
+              .length >
+          1)
+        '${word[0]} in ${text.text.toPlainText()}',
+];

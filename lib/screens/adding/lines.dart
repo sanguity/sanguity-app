@@ -69,6 +69,7 @@ class _AddingLinesState extends State<AddingLines> {
   static (String, bool, Lucide) _of(OneImport one, String title) => switch (one.step) {
     AddStep.reading => ('Reading $title', false, Lucide.fileText),
     AddStep.review => ('Ready to check: $title', true, Lucide.fileText),
+    AddStep.keep => ('Keep as a document? $title', true, Lucide.fileText),
     AddStep.saving => ('Adding $title', false, Lucide.fileText),
     AddStep.saved => ('Added: $title', true, Lucide.check),
     AddStep.nothing => ('Nothing to add: $title', true, Lucide.info),
@@ -120,7 +121,10 @@ class _AddingLinesState extends State<AddingLines> {
         ListenableBuilder(
           listenable: Listenable.merge([widget.intake, AddingAround.of(context).later]),
           builder: (context, _) => ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: space.maxHeight * .35), // the tab is there still
+            // The tab is there still; more of it for large letters, as in RecordNotes
+            constraints: BoxConstraints(
+              maxHeight: space.maxHeight * (MediaQuery.textScalerOf(context).scale(1) > 1.3 ? .5 : .35),
+            ),
             child: SingleChildScrollView(
               primary: false,
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _lines(AddingAround.of(context))),

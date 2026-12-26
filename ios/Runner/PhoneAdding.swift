@@ -243,8 +243,8 @@ private func moved(_ lot: Lot, most: Int64) throws -> [String: Any] {
 private let longestSide = 4096  // of a photo made a JPEG: a page is well read with less
 
 /// Makes a photo in Apple's own format, which the engine doesn't read, a JPEG in the same place, upright and with nothing of what
-/// a camera writes beside it, as where it was taken. Its new name; nil for any other file, or one that can't be made one: the
-/// engine says then that it can't read it.
+/// a camera writes beside it, as where it was taken. Its new name; nil for any other file, also one that only has a photo's name, or
+/// one that can't be made one: it goes on as it came, and the engine says then that it can't read it.
 private func madeJpeg(_ file: URL, _ name: String) throws -> String? {
   let old = name as NSString
   guard ["heic", "heif"].contains(old.pathExtension.lowercased()) else { return nil }
@@ -253,7 +253,7 @@ private func madeJpeg(_ file: URL, _ name: String) throws -> String? {
       kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
       kCGImageSourceThumbnailMaxPixelSize: longestSide,
     ]
-    guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
+    guard let source = applesPhoto(in: file),
       let photo = CGImageSourceCreateThumbnailAtIndex(source, 0, how as CFDictionary)
     else { return nil }
     let made = file.appendingPathExtension("jpg")

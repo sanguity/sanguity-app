@@ -6,18 +6,23 @@ import '../changes.dart';
 import '../corrections.dart';
 import '../documents.dart';
 import '../engine/engine.dart';
+import '../labs.dart' show Labs;
 import '../lock/lock.dart';
 import '../more.dart';
 import '../opening.dart' show Profile;
 import '../phone/phone.dart';
 import '../records.dart';
+import 'adding/adding_around.dart';
 import 'documents/document_page.dart';
 import 'documents/documents_page.dart';
 import 'frame.dart';
+import 'labs/lab_page.dart';
+import 'more/also.dart';
 import 'more/changes_page.dart';
 import 'more/export_page.dart';
 import 'more/profile_page.dart';
 import 'record_notes.dart';
+import 'timeline/added_page.dart';
 import 'timeline/record_page.dart';
 
 /// Around one person's tabs: any of them, and any page over them, opens a record or a document by [of], and what was put right in one is
@@ -30,6 +35,7 @@ class RecordsAround extends StatefulWidget {
     required this.place,
     required this.lock,
     required this.changes,
+    required this.tellLate,
     required this.phone,
     required this.folder,
     this.ways,
@@ -40,6 +46,9 @@ class RecordsAround extends StatefulWidget {
   final Place place;
   final Lock lock;
   final Changes changes;
+
+  /// Keeps something to be said to this person until their tabs are there again.
+  final void Function(String said) tellLate;
   final Phone phone;
 
   /// The app's own folder on the phone.
@@ -74,7 +83,7 @@ class RecordsAroundState extends State<RecordsAround> implements RecordsHere {
     records = Records(widget.engine, widget.profile.id);
     documents = Documents(widget.engine, widget.profile.id);
     more = More(widget.engine, widget.profile.id);
-    corrections = Corrections(records, widget.changes.told);
+    corrections = Corrections(records, widget.changes.told, widget.tellLate);
     widget.place.addListener(_moved);
   }
 
@@ -109,23 +118,62 @@ class RecordsAroundState extends State<RecordsAround> implements RecordsHere {
     ),
   );
 
-  /// All of the person's documents.
-  void openDocuments(BuildContext context) => unawaited(
+  /// What one import brought, of what the Timeline has.
+  void openAdded(BuildContext context, {required int import}) => unawaited(
     RecordPage.push(
       context,
       profile: widget.profile,
+      around: this,
       page: (profile) =>
-          DocumentsPage(profile: profile, documents: documents, lock: widget.lock, changes: widget.changes),
+          AddedRecordsPage(profile: profile, import: import, around: this, lock: widget.lock, changes: widget.changes),
     ),
   );
+
+  /// The page of a test.
+  void openLab(BuildContext context, {required String labKey, required String name}) => unawaited(
+    LabPage.open(
+      context,
+      profile: widget.profile,
+      name: name,
+      labKey: labKey,
+      labs: Labs(widget.engine, widget.profile.id),
+      lock: widget.lock,
+      changes: widget.changes,
+      phone: widget.phone,
+    ),
+  );
+
+  /// All of the person's documents.
+  void openDocuments(BuildContext context) {
+    final adding = AddingAround.maybeOf(context);
+    unawaited(
+      RecordPage.push(
+        context,
+        profile: widget.profile,
+        page: (profile) => DocumentsPage(
+          profile: profile,
+          documents: documents,
+          lock: widget.lock,
+          changes: widget.changes,
+          add: adding == null ? null : () => unawaited(adding.add(fromPage: true)),
+        ),
+      ),
+    );
+  }
 
   /// Who the person is, and how their records are shown.
   void openProfile(BuildContext context) => unawaited(
     RecordPage.push(
       context,
       profile: widget.profile,
-      page: (profile) =>
-          ProfileFormPage(profile: profile, more: more, lock: widget.lock, changes: widget.changes, ways: widget.ways!),
+      page: (profile) => ProfileFormPage(
+        profile: profile,
+        more: more,
+        corrections: corrections,
+        lock: widget.lock,
+        changes: widget.changes,
+        ways: widget.ways!,
+      ),
     ),
   );
 
@@ -134,7 +182,28 @@ class RecordsAroundState extends State<RecordsAround> implements RecordsHere {
     RecordPage.push(
       context,
       profile: widget.profile,
-      page: (profile) => ChangesPage(profile: profile, more: more, lock: widget.lock, changes: widget.changes),
+      page: (profile) => ChangesPage(
+        profile: profile,
+        more: more,
+        corrections: corrections,
+        lock: widget.lock,
+        changes: widget.changes,
+      ),
+    ),
+  );
+
+  /// What's kept of them that has no page of its own.
+  void openAlso(BuildContext context, {bool toAllergies = false}) => unawaited(
+    RecordPage.push(
+      context,
+      profile: widget.profile,
+      page: (profile) => AlsoPage(
+        profile: profile,
+        more: more,
+        lock: widget.lock,
+        changes: widget.changes,
+        toAllergies: toAllergies,
+      ),
     ),
   );
 

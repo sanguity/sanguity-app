@@ -17,7 +17,8 @@
 ///     due and never came. What's due there and came at that moment isn't shown again, also where it was swiped away or
 ///     tapped. If one of the same clock time came at another moment, it's shown without a sound. One that's still
 ///     ahead there comes at its moment, as any that isn't logged.
-///   - A tap only says whose list to open. It waits until the records are open and unlocked (main.dart).
+///   - A tap only says whose list to open, and the moment, for the dose there. It waits until the records are open and
+///     unlocked (main.dart).
 library;
 
 import 'dart:async';
@@ -50,8 +51,8 @@ enum Allowed {
   notAsked,
 }
 
-/// A reminder that was tapped, by whose it is; null for a backup's.
-typedef Tap = ({int? profile});
+/// A reminder that was tapped, by whose it is, null for a backup's, and its moment; null: the phone doesn't say.
+typedef Tap = ({int? profile, DateTime? at});
 
 abstract interface class ReminderPhone {
   /// Who's told that a reminder was tapped, and that the phone's clock or time zone is another. Only the last one is.
@@ -118,7 +119,11 @@ class RealReminderPhone implements ReminderPhone {
 
   @override
   Future<Tap?> takeTap() async => switch (await _channel.invokeMethod<Map<Object?, Object?>>('takeTap')) {
-    {'profile': final int? profile} => (profile: profile),
+    {'profile': final int? profile, 'at': final int at} => (
+      profile: profile,
+      at: DateTime.fromMillisecondsSinceEpoch(at, isUtc: true),
+    ),
+    {'profile': final int? profile} => (profile: profile, at: null),
     _ => null,
   };
 
@@ -153,20 +158,24 @@ class Reminders extends ChangeNotifier with WidgetsBindingObserver {
   bool _again = false; // asked for while it ran
   bool _clears = false; // whatever is set goes first
   List<String> _notices = const [];
-  bool _hasDoses = false; // among the last ones set
+  Set<int> _withDoses = const {}; // whose doses are among the last ones set
   Allowed? _allowed;
   Tap? _tap;
   Timer? _limit; // of what the phone is asked now
   bool _disposed = false;
 
-  /// What the engine couldn't work out, in its words, to stand on Medications.
+  /// What the engine couldn't work out, in its words, to stand on Medications and the Overview.
   List<String> get notices => _notices;
 
-  /// "no" or "notAsked" where there are doses to remind of and the phone doesn't show them; else null.
-  Allowed? get blocked => _hasDoses && _allowed != Allowed.yes ? _allowed : null;
+  /// "no" or "notAsked" where the phone doesn't show them; else null.
+  Allowed? get blocked => _allowed == Allowed.yes ? null : _allowed;
 
-  /// Whether there's anything for Medications to say.
-  bool get saysSomething => _notices.isNotEmpty || blocked != null;
+  /// The same where [profile] has doses to be reminded of, among those that are set. Another person's are nothing to say
+  /// there.
+  Allowed? blockedFor(int profile) => _withDoses.contains(profile) ? blocked : null;
+
+  /// Whether there's anything for those two to say. (A notice names whose it is.)
+  bool saysSomethingFor(int profile) => _notices.isNotEmpty || blockedFor(profile) != null;
 
   /// The one that was tapped, until [dropTap].
   Tap? get tap => _tap;
@@ -193,7 +202,7 @@ class Reminders extends ChangeNotifier with WidgetsBindingObserver {
     _clears = true;
     _tap = null;
     _notices = const [];
-    _hasDoses = false;
+    _withDoses = const {};
     _tell();
     return _setAgain();
   }
@@ -286,7 +295,7 @@ class Reminders extends ChangeNotifier with WidgetsBindingObserver {
       return;
     }
     _notices = answer.notices;
-    _hasDoses = answer.ahead.any((one) => one.profile != null);
+    _withDoses = {for (final one in answer.ahead) ?one.profile};
     _tell();
     await _inTime(_phone.set(answer.ahead, due: answer.due, unsure: answer.unsure, zone: zone));
   }

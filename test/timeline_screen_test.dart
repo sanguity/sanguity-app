@@ -3,9 +3,15 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
+import 'package:sanguity_app/labs.dart' show Flag;
 import 'package:sanguity_app/lock/lock.dart';
+import 'package:sanguity_app/screens/labs/lab_page.dart';
+import 'package:sanguity_app/screens/labs/value.dart';
+import 'package:sanguity_app/screens/records_around.dart';
+import 'package:sanguity_app/screens/timeline/record_page.dart';
 
 import 'fake_asker.dart';
+import 'fake_labs.dart' show FakeLabs;
 import 'fake_records.dart';
 import 'small_phone.dart';
 import 'timeline_app.dart';
@@ -43,7 +49,7 @@ void main() {
       for (final said in ['December 2026', 'October 2026', 'Dec 9', 'Dr. Avery Lin · Internal medicine', 'Dec 2']) {
         expect(there(said), isTrue, reason: said);
       }
-      expect(find.textContaining('2 out of range'), findsOneWidget);
+      expect(find.text('2 outside range'), findsOneWidget);
       expect(find.textContaining('not shown in this version'), findsNothing);
       await openTimeline(tester, clinic());
       final later = find.textContaining('not shown in this version');
@@ -61,12 +67,12 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets("the chips are Everything and the engine's kinds; one asks for its own", (tester) async {
+    testWidgets("the chips are All and the engine's kinds; one asks for its own", (tester) async {
       final records = clinic();
       await openTimeline(tester, records);
       final chips = tester.widgetList<ChoiceChip>(find.byType(ChoiceChip)).map((chip) => (chip.label as Text).data);
       final kinds = (answered('clinic.list')['counts'] as Map)['kinds'] as List;
-      expect(chips, ['Everything', for (final kind in kinds) (kind as Map)['label']]);
+      expect(chips, ['All', for (final kind in kinds) (kind as Map)['label']]);
       await tester.tapOn(find.widgetWithText(ChoiceChip, 'Letters & docs'));
       expect([there('After-visit letter'), there('1 lab result')], [true, false]);
       expect(records.asked.last.$1, 'GET timeline?kind=letter');
@@ -81,11 +87,43 @@ void main() {
       expect(there('After-visit letter'), isTrue);
     });
 
+    testWidgets('what is outside its range is said with its sign, over the line under the title', (tester) async {
+      const under = 'CBC w/o diff, Vitamin D, 25-hydroxy';
+      final list = answered('clinic.list');
+      recorded['flagged'] = {
+        'status': 200,
+        'answer': {
+          ...list,
+          'groups': [
+            for (final group in (list['groups'] as List).cast<Map>())
+              {
+                ...group,
+                'rows': [
+                  for (final row in (group['rows'] as List).cast<Map>())
+                    if (row['title'] == '4 lab results') row else {...row, 'flag': null, 'flag_said': null},
+                ],
+              },
+          ],
+        },
+      };
+      addTearDown(() => recorded.remove('flagged'));
+      final semantics = tester.ensureSemantics();
+      await openTimeline(tester, clinic()..shows['timeline'] = 'flagged');
+      await tester.scrollUntilVisible(find.text('4 lab results'), 200, scrollable: find.byType(Scrollable).last);
+      expect(tester.widget<FlagWord>(find.byType(FlagWord)).flag, Flag.flagged);
+      expect(
+        tester.getTopLeft(find.text('2 outside range or flagged')).dy,
+        lessThan(tester.getTopLeft(find.text(under)).dy),
+      );
+      expect(find.bySemanticsLabel(RegExp('4 lab results\n2 outside range or flagged\n$under\n')), findsOneWidget);
+      semantics.dispose();
+    });
+
     testWidgets('nothing of a kind: said so, with a way back to everything', (tester) async {
       await openTimeline(tester, clinic()..shows['timeline?kind=letter'] = 'clinic.found.nothing');
       await tester.tapOn(find.widgetWithText(ChoiceChip, 'Letters & docs'));
       expect([there('Nothing of this kind'), there('No records yet')], [true, false]);
-      await tester.tapOn(find.text('Show everything'));
+      await tester.tapOn(find.text('Show all'));
       expect(there('1 lab result'), isTrue);
     });
 
@@ -235,6 +273,16 @@ void main() {
   });
 
   group('the search', () {
+    for (final tab in ['Overview', 'Labs', 'Meds', 'More']) {
+      testWidgets('its button stands on $tab too, and leads to the field', (tester) async {
+        await openTimeline(tester, clinic());
+        await tester.tapOn(find.descendant(of: find.byType(NavigationBar), matching: find.text(tab)));
+        expect(find.byTooltip('Search').hitTestable(), findsOneWidget);
+        await tester.tapOn(find.byTooltip('Search'));
+        expect(tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus, isTrue);
+      });
+    }
+
     testWidgets('opens the Timeline with a field, asks after a pause and not at each letter', (tester) async {
       final records = clinic();
       await openTimeline(tester, records);
@@ -254,6 +302,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(records.asked.skip(before).map((ask) => ask.$1), ['GET timeline?q=iron']);
       expect([there('Iron 65 mg'), there('1 lab result')], [true, false]);
+    });
+
+    testWidgets('the keyboard that was closed stays closed as a result was looked at, until the field is tapped', (
+      tester,
+    ) async {
+      await openTimeline(tester, clinic());
+      await tester.search('iron');
+      final keys = tester.testTextInput..hide();
+      await tester.open('Iron 65 mg');
+      await tester.tapOn(find.byTooltip('Back'));
+      expect([there('Iron 65 mg'), keys.isVisible], [true, false]);
+      await tester.tapOn(find.byType(TextField));
+      expect(keys.isVisible, isTrue);
     });
 
     testWidgets("an older search's answer that comes after a newer one is dropped", (tester) async {
@@ -285,7 +346,7 @@ void main() {
       await openTimeline(tester, clinic());
       await tester.search('nothing has this');
       expect([there('Nothing found'), there('No records yet')], [true, false]);
-      await tester.tapOn(find.text('Show everything'));
+      await tester.tapOn(find.text('Show all'));
       expect([there('1 lab result'), there('Nothing found'), there('Search')], [true, false, false]);
       await tester.search('iron');
       expect(there('nothing has this'), isFalse);
@@ -293,6 +354,47 @@ void main() {
       expect([find.byType(TextField).evaluate(), there('1 lab result')], [isEmpty, true]);
       await tester.back();
       expect(there('There are no records here yet'), isTrue);
+    });
+
+    testWidgets('nothing found says where it looked, in the words of the engine; from an older one, nothing', (
+      tester,
+    ) async {
+      final said = answered('found.nothing')['none']! as String;
+      await openTimeline(tester, clinic()..shows['timeline?q=walrus'] = 'found.nothing');
+      await tester.search('walrus');
+      expect([there('Nothing found'), there(said)], [true, true]);
+    });
+
+    testWidgets("what's only among the allergies: it says where that is", (tester) async {
+      await openTimeline(tester, clinic()..shows['timeline?q=penicillin'] = 'found.allergy');
+      await tester.search('penicillin');
+      const said = 'Penicillin G is among the allergies, under More, Also saved. No record or document has it.';
+      expect(there(said), isTrue);
+    });
+
+    testWidgets('tests come first, and each opens its page; the records found are below', (tester) async {
+      await openTimeline(tester, bens()..shows['timeline?q=sugar'] = 'found.sugar');
+      world.labs = FakeLabs({1: 'ben'});
+      await tester.search('sugar');
+      expect(tester.getTopLeft(find.text('Tests')).dy, lessThan(tester.getTopLeft(row('Letter about your sugar')).dy));
+      expect(there('104 mg/dL, Feb 12, 2026'), isTrue);
+      await tester.tapOn(find.text('Glucose'));
+      expect(find.byType(LabPage), findsOneWidget);
+      await tester.back();
+      expect(there('Tests'), isTrue);
+    });
+
+    testWidgets('only tests: no "Nothing found"', (tester) async {
+      await openTimeline(tester, bens()..shows['timeline?q=glucose'] = 'found.glucose');
+      await tester.search('glucose');
+      expect([there('104 mg/dL, Feb 12, 2026'), there('Nothing found')], [true, false]);
+    });
+
+    testWidgets('the bar of Labs has the search too', (tester) async {
+      await openTimeline(tester, clinic());
+      await tester.tapOn(find.text('Labs').last);
+      await tester.tapOn(find.byTooltip('Search'));
+      expect(find.byType(TextField).hitTestable(), findsOneWidget);
     });
 
     testWidgets('what was searched for is gone once the search is closed, and is in no log', (tester) async {
@@ -312,6 +414,59 @@ void main() {
     });
   });
 
+  group("what's new", () {
+    Future<void> opens(WidgetTester tester, [String answer = 'found.added']) async {
+      await openTimeline(tester, clinic()..shows['timeline?added=4'] = answer);
+      final around = tester.state<RecordsAroundState>(find.byType(RecordsAround));
+      around.openAdded(around.context, import: 4);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets("only that import's records, under what it's called, and each opens", (tester) async {
+      await opens(tester);
+      for (final it in ["What's new", 'Health records file', '2 records', 'Chest X-ray', 'Phone visit']) {
+        expect(there(it), isTrue, reason: it);
+      }
+      await tester.tapOn(find.text('Phone visit'));
+      expect(find.byType(OneRecordPage), findsOneWidget);
+      await tester.back();
+      await tester.back();
+      expect([there("What's new"), there('May 2026')], [false, true]);
+    });
+
+    testWidgets("an engine that doesn't know of it never has the whole Timeline pass for new", (tester) async {
+      await opens(tester, 'clinic.found.iron');
+      expect([there(brokeSaid), there('Try again')], [true, true]);
+    });
+
+    testWidgets('undone meanwhile: that is said, with nothing to try again', (tester) async {
+      const gone = "What was added isn't here any more. It may have been undone.";
+      await opens(tester, 'found.added.gone');
+      expect([there(gone), there('Try again')], [true, false]);
+    });
+
+    testWidgets('an import with nothing on the Timeline says so', (tester) async {
+      await opens(tester, 'found.added.none');
+      expect([there('0 records'), there('Nothing of it is in the Timeline.')], [true, true]);
+    });
+
+    everyoneCanUse(
+      "what's new",
+      last: 'Riverbend 2026 with a very long name.zip',
+      show: (tester) async {
+        final its = answered('found.added');
+        recorded['long.added'] = {
+          'status': 200,
+          'answer': {
+            ...its,
+            'added': {...its['added']! as Map, 'title': 'Riverbend 2026 with a very long name.zip'},
+          },
+        };
+        await opens(tester, 'long.added');
+      },
+    );
+  });
+
   group('whose it is', () {
     testWidgets("an answer on its way when the profile is switched never shows under another's name", (tester) async {
       final records = clinic()
@@ -327,6 +482,37 @@ void main() {
       records.holds['timeline?kind=letter']!.complete();
       await tester.pumpAndSettle();
       expect([there("Ada's own visit"), there('After-visit letter')], [true, false]);
+    });
+
+    testWidgets('what was searched for goes with the lock; a short way away it stays', (tester) async {
+      final records = clinic();
+      await openTimeline(tester, records);
+      await tester.search('iron');
+      await tester.awayFor(const Duration(seconds: 5));
+      expect([there('iron'), there('Iron 65 mg')], [true, true]);
+      asker.answer = Asked.no;
+      await tester.awayFor(const Duration(hours: 1));
+      expect(lock.state, LockState.locked);
+      expect(find.text('iron', skipOffstage: false), findsNothing);
+      final before = records.asked.length;
+      asker.answer = Asked.yes;
+      await tester.tap(find.text('Unlock'));
+      await tester.pumpAndSettle();
+      expect([lock.state, find.byType(TextField).evaluate(), there('1 lab result')], [LockState.open, isEmpty, true]);
+      expect(records.asked.skip(before).map((ask) => ask.$1), isNot(contains('GET timeline?q=iron')));
+    });
+
+    testWidgets('locked before the search was sent: it never is', (tester) async {
+      final records = clinic();
+      await openTimeline(tester, records);
+      await tester.search('iron', waits: false);
+      asker.answer = Asked.no;
+      await tester.awayFor(const Duration(hours: 1));
+      asker.answer = Asked.yes;
+      await tester.tap(find.text('Unlock'));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(records.times('GET timeline?q=iron'), 0);
     });
 
     testWidgets('a search ends with a switch', (tester) async {
@@ -420,8 +606,16 @@ void main() {
       },
     );
     everyoneCanUse(
+      'tests that were found',
+      last: 'Letter about your sugar',
+      show: (tester) async {
+        await openTimeline(tester, bens()..shows['timeline?q=sugar'] = 'found.sugar');
+        await tester.search('sugar');
+      },
+    );
+    everyoneCanUse(
       'nothing found',
-      last: 'Show everything',
+      last: 'Show all',
       show: (tester) async {
         await openTimeline(tester, clinic());
         await tester.search('nothing has this');

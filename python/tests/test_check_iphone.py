@@ -9,6 +9,8 @@ import check_iphone   # noqa: E402
 ARM64, X86_64 = 0x0100000C, 0x01000007
 FILES, DISK, BOOT = (check_iphone.APPLE + kind for kind in ("FileTimestamp", "DiskSpace", "SystemBootTime"))
 OURS = {FILES: ["C617.1"], DISK: ["E174.1"], BOOT: ["35F9.1"]}
+WHOLE = {"CFBundleIdentifier": "com.sanguity.app", "CFBundleExecutable": "Runner", "MinimumOSVersion": "15.0",
+         "UIDeviceFamily": [1]}
 ASKS = {"NSCameraUsageDescription": "To scan", "NSFaceIDUsageDescription": "To unlock"}
 PYTHONS = ("_fstat", "_statfs", "_mach_absolute_time")
 
@@ -54,8 +56,7 @@ class App(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.app = os.path.join(folder.name, "Runner.app")
         self.write("Runner", binary(["_lstat"]))
-        self.plist("Info.plist", CFBundleIdentifier="com.sanguity.app", CFBundleExecutable="Runner",
-                   MinimumOSVersion="15.0", ITSAppUsesNonExemptEncryption=False, **ASKS)
+        self.plist("Info.plist", **WHOLE, ITSAppUsesNonExemptEncryption=False, **ASKS)
         self.plist("PrivacyInfo.xcprivacy", **privacy(OURS))
         self.framework("Python", binary(PYTHONS), OURS)
         self.framework("_json", binary(ios=(13, 0), old=True))
@@ -95,8 +96,7 @@ class App(unittest.TestCase):
         self.assertEqual(self.wrong(), [])
 
     def test_what_the_app_may_ask_for(self):
-        whole = {"CFBundleIdentifier": "com.sanguity.app", "CFBundleExecutable": "Runner", "MinimumOSVersion": "15.0",
-                 "ITSAppUsesNonExemptEncryption": False}
+        whole = {**WHOLE, "ITSAppUsesNonExemptEncryption": False}
         self.plist("Info.plist", **whole, **ASKS, NSMicrophoneUsageDescription="Why?")
         self.tells("NSMicrophoneUsageDescription")
         self.plist("Info.plist", **whole, NSFaceIDUsageDescription="To unlock")
@@ -215,9 +215,27 @@ class App(unittest.TestCase):
         self.tells("Runner", "XCTest")
 
     def test_the_answer_on_encryption(self):
-        self.plist("Info.plist", CFBundleIdentifier="com.sanguity.app", CFBundleExecutable="Runner", MinimumOSVersion="15.0",
-                   **ASKS)
+        self.plist("Info.plist", **WHOLE, **ASKS)
         self.tells("ITSAppUsesNonExemptEncryption")
+
+    def test_it_is_for_the_iphone_only(self):
+        whole = {**WHOLE, "ITSAppUsesNonExemptEncryption": False, **ASKS}
+        for families in ([1, 2], [2], []):
+            self.plist("Info.plist", **{**whole, "UIDeviceFamily": families})
+            self.tells("UIDeviceFamily", str(families))
+        self.plist("Info.plist", **{key: it for key, it in whole.items() if key != "UIDeviceFamily"})
+        self.tells("UIDeviceFamily", "None")
+        self.plist("Info.plist", **whole, **{"UISupportedInterfaceOrientations~ipad": ["UIInterfaceOrientationPortrait"]})
+        self.tells("UISupportedInterfaceOrientations~ipad")
+
+    def test_the_icons_xcode_names_for_an_ipad(self):
+        whole = {**WHOLE, "ITSAppUsesNonExemptEncryption": False, **ASKS, "CFBundleIcons~ipad": {"CFBundlePrimaryIcon": {"CFBundleIconName": "AppIcon"}}}
+        self.plist("Info.plist", **whole)
+        self.assertEqual(self.wrong(), [])
+        for key in ("CFBundleIconFiles~ipad", "UILaunchScreen~ipad"):
+            self.plist("Info.plist", **whole, **{key: []})
+            self.tells(key)
+            self.assertNotIn("CFBundleIcons~ipad", "".join(self.wrong()))
 
     def test_something_it_cannot_read_is_told(self):
         self.write("Frameworks/_json.framework/_json", binary()[:90])

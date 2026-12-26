@@ -20,6 +20,12 @@ Future<void> _down(WidgetTester tester, double by) async {
 
 final overviewPictures = <String, Future<void> Function(WidgetTester)>{
   'overview': (tester) => openOverview(tester, bookOf('bens'), names: ['Ben', 'Ada']),
+  'overview-allergies': (tester) async {
+    answers('allergic', 'bens.overview', {'allergies': answered('manyallergies.overview')['allergies']});
+    await openOverview(tester, bookOf('bens')..shows['GET overview'] = 'allergic', names: ['Ben', 'Ada', 'Zoë']);
+    await tester.ensureVisible(find.textContaining('Allergies: '));
+    await tester.pumpAndSettle();
+  },
   'overview-doses': (tester) async {
     await openOverview(tester, bookOf('bens'));
     await _down(tester, 420);
@@ -46,6 +52,16 @@ final overviewPictures = <String, Future<void> Function(WidgetTester)>{
   'overview-notice': (tester) {
     answers('bens.noticed', 'bens.overview', _notices);
     return openOverview(tester, bookOf('bens')..shows['GET overview'] = 'bens.noticed');
+  },
+  'overview-flight': (tester) => openOverview(tester, bookOf('flight')),
+  'overview-flight-doses': (tester) async {
+    await openOverview(tester, bookOf('flight'));
+    await tester.ensureVisible(find.text('Today'));
+    await tester.pumpAndSettle();
+  },
+  'overview-kept': (tester) async {
+    await openOverview(tester, bookOf('bens'));
+    await alongside(tester, kept: true);
   },
   for (final book in ['ada', 'fine', 'unsure', 'nolabs', 'notyet', 'held', 'none', 'many', 'all', 'saved'])
     'overview-$book': (tester) => openOverview(tester, bookOf(book)),

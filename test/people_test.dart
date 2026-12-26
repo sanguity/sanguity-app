@@ -10,6 +10,7 @@ import 'package:sanguity_app/screens/welcome_screen.dart';
 
 import 'fake_meds.dart' show bensMeds;
 import 'fake_more.dart';
+import 'may_be_saved.dart';
 import 'more_app.dart';
 import 'small_phone.dart';
 
@@ -54,14 +55,150 @@ void main() {
       expect([made(), world.data!.names.length], [1, 2]);
     });
 
-    testWidgets('a name the engine refuses is said, and stays', (tester) async {
+    testWidgets('a name that somebody here has is said where it is typed, and stays', (tester) async {
+      final taken = answeredMore('same.new')['detail']! as String;
       await openMore(tester);
       await tester.openProfile();
-      world.noProfile = (400, {'detail': 'There is one of that name.'});
+      world.noProfile = (409, {'detail': taken});
       await asks(tester, 'Ben');
       await tester.on('Add');
-      expect([there('There is one of that name.'), world.data!.names.length], [true, 1]);
+      expect([there(taken), world.data!.names.length], [true, 1]);
       expect(tester.widget<TextField>(field.last).controller!.text, 'Ben');
+      await tester.enterText(field.last, 'Ben B.');
+      await tester.on('Add');
+      expect(world.data!.names, ['Ben', 'Ben B.']);
+    });
+
+    testWidgets("where nobody knows if they were saved: that's said, and whoever is there now is shown", (
+      tester,
+    ) async {
+      const said = 'They may be saved. Look before you save them again.';
+      await openMore(tester);
+      await tester.tapOn(find.text('Ben').first);
+      await asks(tester, 'Ada');
+      world.noProfile = (500, {'detail': said});
+      world.data!.names.add('Ada'); // it was done
+      await tester.on('Add');
+      expect([there(said), tester.widget<TextField>(field.last).controller!.text], [true, 'Ada']);
+      await tester.on('Cancel');
+      expect([there(mayBeTyped), there("What you typed here isn't saved.")], [true, false]);
+      await tester.on('Leave');
+      await tester.tapOn(find.text('Ben').first);
+      expect(find.text('Ada'), findsOneWidget);
+    });
+  });
+
+  testWidgets('one who may be added, and then another name: it asks, and a refusal is said with it', (tester) async {
+    await openMore(tester);
+    await tester.tapOn(find.text('Ben').first);
+    await tester.on(addPersonSaid);
+    Future<void> adds(String name) async {
+      await tester.enterText(field.last, name);
+      await tester.pumpAndSettle();
+      await tester.on('Add');
+    }
+
+    world.noProfile = (500, {'detail': maybeSaid});
+    await adds('Ada');
+    await adds('Zoë');
+    expect([there('Add another person?'), made()], [true, 1]);
+    await tester.on('Cancel');
+    expect(made(), 1);
+    world.noProfile = (400, {'detail': 'There is one of that name.'});
+    await tester.on('Add');
+    await tester.on('Add another');
+    expect([made(), there('There is one of that name.\n$maybeSaid')], [2, true]);
+    await tester.on('Cancel');
+    expect([there(mayBeTyped), there(notTyped)], [true, false]);
+  });
+
+  testWidgets('a question with a field has the keyboard for it, also over a page where one was typed in', (
+    tester,
+  ) async {
+    await openMore(tester);
+    await tester.openProfile();
+    await tester.tapOn(field.first);
+    tester.testTextInput.hide();
+    await tester.on(addPersonSaid);
+    expect(tester.testTextInput.isVisible, isTrue);
+    await tester.on('Cancel');
+    expect(tester.testTextInput.isVisible, isFalse);
+  });
+
+  testWidgets('one on the way: leaving says that they may be saved', (tester) async {
+    await openMore(tester);
+    await tester.tapOn(find.text('Ben').first);
+    await tester.on(addPersonSaid);
+    await tester.enterText(field.last, 'Ada');
+    await tester.pumpAndSettle();
+    final slow = world.saying = Completer();
+    await tester.tapOn(find.text('Add'), settles: false);
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect([there(mayBeTyped), there(notTyped)], [true, false]);
+    slow.complete();
+    await tester.pumpAndSettle();
+  });
+
+  group('made, and the list with them fails', () {
+    /// Tapped twice, and it failed both times.
+    Future<void> fails(WidgetTester tester) async {
+      await openMore(tester);
+      await tester.tapOn(find.text('Ben').first);
+      await tester.on(addPersonSaid);
+      await tester.enterText(field.last, 'Ada');
+      await tester.pumpAndSettle();
+      world.made = () => world.noNames = true;
+      await tester.on('Add');
+      expect([made(), there(brokeSaid)], [1, true]);
+      await tester.on('Add');
+      expect([made(), there(brokeSaid)], [1, true]);
+      world
+        ..made = null
+        ..noNames = false;
+    }
+
+    testWidgets('another tap only reads it, until they are shown; the same name after that is another one', (
+      tester,
+    ) async {
+      await fails(tester);
+      await tester.on('Add');
+      expect(
+        [made(), world.data!.names],
+        [
+          1,
+          ['Ben', 'Ada'],
+        ],
+      );
+      expect([there('Ada'), there('Add records'), field.evaluate()], [true, true, isEmpty]);
+      await tester.tapOn(find.text('Ada').first);
+      await tester.on(addPersonSaid);
+      await tester.enterText(field.last, 'Ada');
+      await tester.pumpAndSettle();
+      await tester.on('Add');
+      expect(
+        [made(), world.data!.names],
+        [
+          2,
+          ['Ben', 'Ada', 'Ada'],
+        ],
+      );
+    });
+
+    testWidgets('gone by then: the tap after that makes them anew', (tester) async {
+      await fails(tester);
+      world.data!.names.removeLast();
+      await tester.on('Add');
+      expect([made(), field.evaluate().length], [1, 1]);
+      await tester.on('Add');
+      expect(
+        [made(), world.data!.names],
+        [
+          2,
+          ['Ben', 'Ada'],
+        ],
+      );
+      expect([there('Ada'), field.evaluate()], [true, isEmpty]);
     });
   });
 
@@ -204,7 +341,7 @@ void main() {
       await types(tester, 'Ben');
       await tester.tapOn(find.text('Remove'), settles: false);
       reminders
-        ..tap = (profile: 2)
+        ..tap = (profile: 2, at: null)
         ..tapped();
       await tester.pumpAndSettle();
       expect(find.byType(RemovePage), findsNothing);

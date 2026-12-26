@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/lock/lock.dart' show Asked;
 
+import 'fake_asker.dart';
 import 'fake_more.dart';
+import 'may_be_saved.dart';
 import 'more_app.dart';
 import 'small_phone.dart';
 
@@ -143,8 +145,18 @@ void main() {
     expect(more.sentSaid, ['PUT phone/profile {"key":"name","value":"Benedict"}']);
     expect([there('Save'), typed(tester)], [false, 'Benedict']);
     await tester.back();
-    expect(find.text('Benedict'), findsNWidgets(2)); // in the bar and in More's list
+    expect([there('Benedict'), there("Benedict's profile")], [true, true]); // in the bar and in More's list
     expect(there('Leave without saving?'), isFalse);
+  });
+
+  testWidgets('a name that somebody else here has: said at the field', (tester) async {
+    final taken = answeredMore('same.renamed')['detail']! as String;
+    final more = await open(tester);
+    more.next.add('same.renamed');
+    await tester.enterText(field.first, 'Theo');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect([there(taken), typed(tester)], [true, 'Theo']);
   });
 
   testWidgets('a name the engine refuses: why at the field, and what was typed stays', (tester) async {
@@ -158,6 +170,61 @@ void main() {
     expect(typed(tester), ' ');
     await tester.back();
     expect(there('Leave without saving?'), isTrue);
+  });
+
+  testWidgets("a name that may be saved: the engine's words, and leaving does not say that it isn't", (tester) async {
+    final more = await open(tester);
+    more.next.add((500, {'detail': maybeSaid}));
+    await tester.enterText(field.first, 'Benedict');
+    await tester.pumpAndSettle();
+    await tester.on('Save');
+    expect(there(maybeSaid), isTrue);
+    await tester.back();
+    expect([there(mayBeTyped), there('Leave without saving?')], [true, false]);
+  });
+
+  testWidgets('one that may be saved, and the form read again has it: there is nothing left to save', (tester) async {
+    final more = await open(tester);
+    more.next.add((500, {'detail': maybeSaid}));
+    more.shows[get] = 'ben.name.set';
+    await tester.enterText(field.first, 'Benedict');
+    await tester.pumpAndSettle();
+    await tester.on('Save');
+    expect([there(maybeSaid), there('Save'), typed(tester)], [false, false, 'Benedict']);
+    await tester.back();
+    expect([there(mayBeTyped), there(notTyped), there('Birth date')], [false, false, false]);
+  });
+
+  testWidgets('one that may be saved, and the next is refused: both are said', (tester) async {
+    final more = await open(tester);
+    more.next.addAll([
+      (500, {'detail': maybeSaid}),
+      'ben.name.refused',
+    ]);
+    await tester.enterText(field.first, 'Benedict');
+    await tester.pumpAndSettle();
+    await tester.on('Save');
+    await tester.enterText(field.first, ' ');
+    await tester.pumpAndSettle();
+    await tester.on('Save');
+    expect(there('$maybeSaid\n${detail('ben.name.refused')}'), isTrue);
+    await tester.back();
+    expect([there(mayBeTyped), there(notTyped)], [true, false]);
+  });
+
+  testWidgets('a name on its way: leaving says that it may be saved', (tester) async {
+    final more = await open(tester);
+    more.next.add('ben.name.set');
+    final slow = more.holds[put] = Completer();
+    await tester.enterText(field.first, 'Benedict');
+    await tester.pumpAndSettle();
+    await tester.tapOn(find.text('Save'), settles: false);
+    await tester.tap(find.byTooltip('Back').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect([there(mayBeTyped), there(notTyped)], [true, false]);
+    slow.complete();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('a birth date that is refused: why, at it; and it can be cleared', (tester) async {
@@ -181,14 +248,51 @@ void main() {
     expect(more.sent, isEmpty);
   });
 
-  testWidgets('an answer that got lost: said, and all of it is asked for anew', (tester) async {
+  testWidgets('an answer that got lost: said, and all of it is asked for anew, until that shows what was chosen', (
+    tester,
+  ) async {
     final more = await open(tester);
     more.next.add(FakeMore.lost);
-    more.shows[get] = 'ben.sex.set';
     await tester.on(sexSaid);
     await tester.on('Female');
-    expect([there(brokeSaid), there('Female')], [true, true]); // it was done all the same
+    expect([there(brokeSaid), there('Female')], [true, false]);
+    more.shows[get] = 'ben.sex.set'; // it was done all the same
+    await appIs(AppLifecycleState.paused);
+    await appIs(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect([there(brokeSaid), there('Female')], [false, true]);
     expect(more.sent.length, 1);
+  });
+
+  testWidgets('a birth date that may be cleared, and the form read again has none: nothing more is said', (
+    tester,
+  ) async {
+    final more = await open(tester, as: () => world.more.shows[get] = 'ben.birth.set');
+    more.next.add((500, {'detail': maybeSaid}));
+    more.shows[get] = 'ben.profile';
+    await tester.on('Clear');
+    expect([there(maybeSaid), there('Clear')], [false, false]);
+    expect(more.sent.length, 1);
+  });
+
+  testWidgets("refused, or lost, once the page is left: it's said over the tabs", (tester) async {
+    for (final (answer, word, said) in [
+      ('ben.range.number', 'Not saved', detail('ben.range.number')),
+      (FakeMore.lost, 'Is it saved?', brokeSaid),
+    ]) {
+      final more = await open(tester);
+      final slow = more.holds[put] = Completer();
+      more.next.add(answer);
+      await tester.on(sexSaid);
+      await tester.tap(find.text('Female').last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.back();
+      expect(there(sexSaid), isFalse);
+      slow.complete();
+      await tester.pumpAndSettle();
+      expect([there(word), there(said)], [true, true]);
+    }
   });
 
   group('own ranges', () {
@@ -235,6 +339,56 @@ void main() {
       expect([for (var n = 0; n < 6; n++) typed(tester, n)], ['Magnesium', 'mg/dL', '', '', '1.6x', '2.4']);
       await tester.back();
       expect(there('Leave without saving?'), isTrue);
+    });
+
+    testWidgets("one that may be saved: leaving it does not say that it isn't", (tester) async {
+      final more = await open(tester);
+      more.next.add((500, {'detail': maybeSaid}));
+      await tester.on('Add a range');
+      await type(tester, {'Lab': 'Magnesium', 'Unit': 'mg/dL', 'Low': '1.6', 'High': '2.4'});
+      await tester.on('Save');
+      expect(there(maybeSaid), isTrue);
+      await tester.back();
+      expect([there(mayBeTyped), there('Leave without saving?')], [true, false]);
+    });
+
+    testWidgets('one that may be saved, and the next is refused: both are said', (tester) async {
+      final more = await open(tester);
+      more.next.addAll([
+        (500, {'detail': maybeSaid}),
+        'ben.range.number',
+      ]);
+      await tester.on('Add a range');
+      await type(tester, {'Lab': 'Magnesium', 'Unit': 'mg/dL', 'Low': '1.6', 'High': '2.4'});
+      await tester.on('Save');
+      await tester.on('Save');
+      expect([there(maybeSaid), there(detail('ben.range.number'))], [true, true]);
+      await tester.back();
+      expect([there(mayBeTyped), there(notTyped)], [true, false]);
+    });
+
+    testWidgets('one on its way, and one refused after one that may be saved, once the page is left', (tester) async {
+      final more = await open(tester);
+      more.next.addAll([
+        (500, {'detail': maybeSaid}),
+        'ben.range.number',
+      ]);
+      await tester.on('Add a range');
+      await type(tester, {'Lab': 'Magnesium', 'Unit': 'mg/dL', 'Low': '1.6', 'High': '2.4'});
+      await tester.on('Save');
+      final slow = more.holds[put] = Completer();
+      await tester.tapOn(find.text('Save'), settles: false);
+      await tester.tap(find.byTooltip('Back').last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect([there(mayBeTyped), there(notTyped)], [true, false]);
+      await tester.reads(find.text('Leave'));
+      await tester.tap(find.text('Leave'));
+      await tester.pump(const Duration(milliseconds: 400));
+      slow.complete();
+      await tester.pumpAndSettle();
+      await tester.back();
+      expect([there('Is it saved?'), there('Not saved')], [true, false]);
     });
 
     testWidgets('a comma for the decimals is read, on a keyboard that has it', (tester) async {
@@ -317,6 +471,27 @@ void main() {
       ]);
     });
 
+    testWidgets("refused once its page is left: it's said on the page behind it", (tester) async {
+      final more = await open(tester);
+      final slow = more.holds[put] = Completer();
+      more.next.add('ben.range.number');
+      await tester.on('Add a range');
+      await type(tester, {'Lab': 'Magnesium', 'Unit': 'mg/dL', 'Low': '1.6x', 'High': '2.4'});
+      await tester.ensureVisible(find.text('Save'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Back').last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.reads(find.text('Leave'));
+      await tester.tap(find.text('Leave'));
+      await tester.pumpAndSettle();
+      slow.complete();
+      await tester.pumpAndSettle();
+      expect([there('Not saved'), there(detail('ben.range.number')), there('Add a range')], [true, true, true]);
+    });
+
     testWidgets('one is removed, once they say so', (tester) async {
       final more = await open(tester, as: () => world.more.shows[get] = 'ben.range.more');
       final field = (answeredMore('ben.range.more')['fields'] as List).last as Map;
@@ -353,7 +528,7 @@ void main() {
     );
     more.shows['2 $get'] = 'long.profile';
     final waits = more.holds[get] = Completer();
-    await tester.tapOn(find.widgetWithText(ListTile, 'Ben'), settles: false);
+    await tester.tapOn(find.widgetWithText(ListTile, "Ben's profile"), settles: false);
     await tester.pump(const Duration(seconds: 1));
     await tester.binding.handlePopRoute();
     await tester.pump(const Duration(seconds: 1));
@@ -361,7 +536,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.tapOn(find.widgetWithText(ListTile, 'Ada'), settles: false);
     await tester.pump(const Duration(seconds: 1));
-    await tester.tapOn(find.widgetWithText(ListTile, 'Ada'), settles: false);
+    await tester.tapOn(find.widgetWithText(ListTile, "Ada's profile"), settles: false);
     await tester.pump(const Duration(seconds: 1));
     waits.complete();
     await tester.pumpAndSettle();
@@ -371,7 +546,7 @@ void main() {
   testWidgets("one that comes behind the lock isn't shown, and is asked for once it's open", (tester) async {
     final more = await openMore(tester);
     final waits = more.holds[get] = Completer();
-    await tester.tapOn(find.widgetWithText(ListTile, 'Ben'), settles: false);
+    await tester.tapOn(find.widgetWithText(ListTile, "Ben's profile"), settles: false);
     await tester.pump(const Duration(seconds: 1));
     final asked = more.asked.where((it) => it == get).length;
     await tester.locks();

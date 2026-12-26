@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/lock/lock.dart' show LockState;
 import 'package:sanguity_app/reminders.dart';
+import 'package:sanguity_app/screens/meds/dose_rows.dart';
 import 'package:sanguity_app/screens/reminders.dart';
 
 import 'fake_asker.dart';
@@ -9,6 +10,7 @@ import 'fake_meds.dart';
 import 'fake_records.dart' show clinic;
 import 'fake_reminder_phone.dart';
 import 'meds_app.dart';
+import 'small_phone.dart';
 import 'timeline_app.dart' as timeline show openTimeline;
 
 // What Medications have to do with the phone's reminders: the whole app, with the engine's answers and a phone played here.
@@ -74,17 +76,17 @@ void main() {
       final meds = planned()..next.addAll(['plan.resumed', 'plan.on', 'plan.changed', 'plan.changed']);
       await openMeds(tester, meds, reminders: phone);
       await tester.tapOn(find.text('Metformin 500 mg').last);
-      await tester.tapOn(called('Pause: '));
+      await tester.tapOn(called('Pause '));
       await tester.later();
       expect(question, findsNothing);
       await tester.tapOn(find.byType(Switch));
       expect([question.evaluate().length, phone.asked], [1, 0]);
       await tester.tapAt(const Offset(5, 5)); // beside it, so the phone asks nothing yet
       await tester.later();
-      await tester.tapOn(called('Change: '));
+      await tester.tapOn(called('Change Metformin'));
       await tester.tapOn(find.text('Save')); // with it off
       expect(question, findsNothing);
-      await tester.tapOn(called('Change: '));
+      await tester.tapOn(called('Change Metformin'));
       await tester.tapOn(find.text('Remind me').last);
       await tester.tapOn(find.text('Save'));
       expect(question, findsOneWidget);
@@ -93,6 +95,63 @@ void main() {
       semantics.dispose();
     },
   );
+
+  testWidgets('that the phone shows none is only said to who has doses to be reminded of', (tester) async {
+    final phone = FakeReminderPhone()..answer = Allowed.notAsked;
+    final meds = bensMeds()
+      ..shows['2 GET medications'] = 'none.list'
+      ..shows['GET overview'] = 'bens.overview'
+      ..shows['2 GET overview'] = 'none.overview';
+    await openMeds(tester, meds, names: ['Ben', 'Ada'], reminders: phone);
+    world.reminders = (200, answerOf([due('a', '2099-01-01T08:00:00Z')]));
+    phone.clock();
+    await tester.pumpAndSettle();
+    for (final tab in ['Meds', 'Overview']) {
+      await tester.tap(find.text(tab).last);
+      await tester.pumpAndSettle();
+      expect(find.text(notAskedSaid), findsOneWidget, reason: tab);
+    }
+    await showPerson(tester, 'Ben', 'Ada');
+    for (final tab in ['Meds', 'Overview']) {
+      await tester.tap(find.text(tab).last);
+      await tester.pumpAndSettle();
+      expect(find.text(notAskedSaid, skipOffstage: false), findsNothing, reason: tab);
+    }
+  });
+
+  group('a reminder tapped, with notes above the list and large letters on a small phone:', () {
+    for (final (what, at, row) in [
+      ('its dose is in sight', DateTime(2026, 12, 11, 18), '6:00 PM'),
+      ('the phone does not say which: the last that has come', null, '8:00 AM'),
+    ]) {
+      testWidgets(what, (tester) async {
+        smallPhone(tester, text: 2);
+        final phone = FakeReminderPhone(), meds = planned()..next.add('plan.changed');
+        await openMeds(tester, meds, reminders: phone, now: () => DateTime(2026, 12, 11, 9));
+        await tester.tapOn(find.text('Metformin 500 mg').last);
+        await tester.tapOn(called('Change Metformin'));
+        meds.shows['GET medications'] = 'since.list'; // both of its doses are open
+        await tester.tapOn(find.text('Save'));
+        await tester.tapOn(find.byTooltip('Back'));
+        final said = find.text(answered('plan.changed')['done_said'] as String);
+        final dose = find.descendant(
+          of: find.byType(TodayCard),
+          matching: find.textContaining(RegExp('^${row.split(' ').first}')),
+        );
+        expect([said.hitTestable().evaluate().length, dose.last.hitTestable().evaluate()], [1, isEmpty]);
+        for (final from in ['Labs', 'Meds']) {
+          await tester.tap(find.text(from).last);
+          await tester.pumpAndSettle();
+          phone
+            ..tap = (profile: 1, at: at)
+            ..tapped();
+          await tester.pumpAndSettle();
+          expect(called('Mark taken: Metformin 500 mg, 1 tablet at $row').hitTestable(), findsOneWidget);
+          expect(dose.last.hitTestable(), findsOneWidget);
+        }
+      });
+    }
+  });
 
   testWidgets("above today's doses: what could not be worked out, and that the phone shows none; until neither is so", (
     tester,

@@ -393,6 +393,7 @@ def test_the_engine_reads_a_document():
     for name in ("page.jpg", "papers.pdf", "big.jpg"):
         pages, began = [], time.monotonic()
         end = asks("read_handed", name, most=1 << 20, on_message=pages.append)
+        pages = [p for p in pages if "page" in p]   # (how many a PDF has comes before the first, alone)
         assert end.get("state") == "read" and pages[0]["seen"] and "Hemoglobin" in pages[0]["text"], f"{name}: {end}, {len(pages)} pages"
         took.append(f"{name} {time.monotonic() - began:.1f} s")
     png = bytearray()

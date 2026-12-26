@@ -27,6 +27,9 @@ class Kinds(unittest.TestCase):
             for n in tree.body:
                 if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "_NEVER":
                     never = endings(n)
+            # (_PAPERS names what's told apart as a paper where it wasn't read: nothing reads by it)
+            papers = [n for n in tree.body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "_PAPERS"]
+            tree.body = [n for n in tree.body if n not in papers]
             for ending in endings(tree):
                 named.setdefault(ending, set()).add(os.path.basename(path))
         self.assertIn(".jpg", never)

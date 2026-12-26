@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/phone/phone.dart';
@@ -9,6 +11,13 @@ const shortSaid = 'Use at least 12 characters. A few unrelated words are easy to
 const unreadableSaid =
     "The password kept on this phone can't be read, and backups need it. Turn it off, then add one again.";
 
+/// What the engine answered about backups that lack something, by name (scripts/make_backup_answers.py).
+final recordedBackups = (jsonDecode(File('testdata/backup.json').readAsStringSync()) as Map)
+    .cast<String, Map<String, dynamic>>();
+
+/// What it says that one lacks: "gone" has a file missing, "both" also some that are damaged.
+String lacksOf(String name) => (recordedBackups['$name.made']!['answer'] as Map)['said'] as String;
+
 /// The engine's backups, as its routes_phone.py and phone_backup.py treat them, and the phone's save sheet.
 mixin FakeBackups on FakePhone {
   /// The password kept, and whether it can't be read; whether it asks for a backup; the day of the last one saved, and the
@@ -16,6 +25,10 @@ mixin FakeBackups on FakePhone {
   String? password;
   bool passwordUnreadable = false, asks = false;
   String? savedDay, offered;
+
+  /// What each new file lacks, and what the last one saved lacks, in the engine's words. An [older] engine says neither.
+  Object? lacks, savedLacks;
+  bool older = false;
 
   /// The day it is to the engine.
   String today = '2026-12-23';
@@ -54,7 +67,12 @@ mixin FakeBackups on FakePhone {
     return super.saveFile(path, name);
   }
 
-  Map<String, Object?> get _backupStatus => {'password': password != null, 'saved': savedDay, 'ask': asks};
+  Map<String, Object?> get _backupStatus => {
+    'password': password != null,
+    'saved': savedDay,
+    'ask': asks,
+    if (!older) 'lacks_said': savedLacks,
+  };
 
   Future<(int, Object?)> answerBackup(String what, Object? asked) async {
     backupLog.add((what, asked));
@@ -84,12 +102,13 @@ mixin FakeBackups on FakePhone {
         return (200, _backupStatus);
       case 'POST ':
         if (passwordUnreadable) return unreadable;
-        return (200, {'name': offered = 'Sanguity-backup-$today.sanguity'});
+        return (200, {'name': offered = 'Sanguity-backup-$today.sanguity', 'said': ?older ? null : lacks});
       case 'POST /done':
         final done = asked as Map;
         if (offered != null && done['name'] == offered) {
           if (done['saved'] == true) {
             savedDay = today;
+            savedLacks = lacks;
             asks = false;
           }
           offered = null;

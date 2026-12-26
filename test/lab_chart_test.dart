@@ -7,8 +7,10 @@ import 'package:sanguity_app/labs.dart';
 import 'package:sanguity_app/look.dart';
 import 'package:sanguity_app/screens/labs/chart.dart';
 import 'package:sanguity_app/screens/labs/value.dart';
+import 'package:sanguity_app/screens/whole.dart';
 
 import 'fake_labs.dart';
+import 'labs_app.dart' show asSaid;
 import 'small_phone.dart';
 
 const look = Look.light;
@@ -71,7 +73,7 @@ void main() {
 
   /// What a touch shows: value, flag, day.
   List<String> shown(WidgetTester tester) => [
-    for (final text in tester.renderObjectList<RenderParagraph>(find.byType(RichText))) text.text.toPlainText(),
+    for (final text in tester.renderObjectList<RenderParagraph>(find.byType(RichText))) asSaid(text.text.toPlainText()),
   ];
 
   testWidgets('a line through every point; a flagged one is of another colour, and of another shape for each flag', (
@@ -194,7 +196,7 @@ void main() {
     expect([shapes(look.crit, PaintingStyle.stroke).length, shapes(look.crit, PaintingStyle.fill).length], [1, 0]);
     await tester.tapAt(at(tester, chart, 0));
     await tester.pump();
-    expect(shown(tester), containsAllInOrder(['130 mg/L', 'High', 'Mar 1, 2027', 'Dated ahead']));
+    expect(shown(tester), containsAllInOrder(['130 mg/L', 'High', 'Mar 1, 2027', 'Dated after today']));
   });
 
   testWidgets('a tap shows the nearest value, its flag and its day over the chart, read out, and nothing moves', (
@@ -210,7 +212,7 @@ void main() {
     expect(shown(tester), containsAllInOrder(['11.5 mg/L', 'Low', 'Aug 4, 2026']));
     expect(find.byType(FlagWord), findsOneWidget);
     expect(
-      tester.getSemantics(find.text('11.5 mg/L', findRichText: true)),
+      tester.getSemantics(find.text(whole('11.5 mg/L'), findRichText: true)),
       isSemantics(isLiveRegion: true, label: '11.5 mg/L\nLow\nAug 4, 2026'),
     );
     await tester.tapAt(at(tester, chart, 0));

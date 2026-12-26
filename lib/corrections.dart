@@ -12,18 +12,22 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'engine/answer.dart';
+import 'may_save.dart';
 import 'records.dart';
 
 /// What came of one.
 class Sent {
-  const Sent.done([this.undo]) : said = null, isKnown = true;
-  const Sent.not(String this.said, {this.isKnown = true}) : undo = null;
+  const Sent.done({this.undo, this.notes = const []}) : said = null, isKnown = true;
+  const Sent.not(String this.said, {this.isKnown = true}) : undo = null, notes = const [];
 
   /// Why it isn't saved; null: it is.
   final String? said;
 
   /// What takes it back. null also where the answer with it got lost.
   final int? undo;
+
+  /// What became of the schedules and doses set for a medication, by the engine; also lost with the answer.
+  final List<String> notes;
   bool get done => said == null;
 
   /// Whether it's certain; if not, it may be saved although [said] is all there is of it.
@@ -33,14 +37,27 @@ class Sent {
 /// What's said over the tab, as the page it's about is closed.
 class ListNote {
   /// The record with this [title] is hidden.
-  ListNote.hidden(String title, {required int this.event, required this.undo})
+  ListNote.hidden(String title, {required int this.event, required Sent sent})
     : word = 'Hidden',
-      // Without [undo], as that answer got lost, it can only be brought back from the list
-      more = undo == null ? '“$title”. To bring it back, open More, then Changes you made.' : '“$title”';
+      undo = sent.undo,
+      more = [
+        // First: a schedule that stopped matters more than the title, and there may be room for little
+        ...sent.notes,
+        // Without [undo], as that answer got lost, it can only be brought back from the list
+        sent.undo == null ? '“$title”. To bring it back, open More, then Changes you made.' : '“$title”',
+      ].join('\n');
+
+  /// What became of a schedule by something that's done, in [Sent.notes].
+  ListNote.done(this.word, Sent sent) : more = sent.notes.join('\n'), event = null, undo = null;
 
   /// A correction that isn't [Sent.done].
-  ListNote.not(Sent sent)
-    : word = sent.isKnown ? 'Not saved' : 'Is it saved?',
+  ListNote.not(Sent sent, {bool undoes = false})
+    : word = switch ((undoes, sent.isKnown)) {
+        (false, true) => 'Not saved',
+        (false, false) => 'Is it saved?',
+        (true, true) => 'Not undone',
+        (true, false) => 'Is it undone?',
+      },
       more = sent.said!,
       event = null,
       undo = null;
@@ -52,7 +69,7 @@ class ListNote {
   final String more;
 
   /// All of it, for a screen reader.
-  String get said => ['$word: $more', ?wrong].join('\n');
+  String get said => [word.endsWith('?') ? '$word $more' : '$word: $more', ?wrong].join('\n');
 
   /// The record that was hidden, and what brings it back; null where that isn't known.
   final int? event, undo;
@@ -70,9 +87,11 @@ typedef _IsDone = bool Function(RecordWords? now, Set<int> before);
 
 class Corrections extends ChangeNotifier {
   /// [_changed] has everything that shows records ask for them again.
-  Corrections(this._records, this._changed);
+  /// [_tellLate] is told what came of something once the person's tabs are gone, for when they're there again.
+  Corrections(this._records, this._changed, this._tellLate);
   final Records _records;
   final void Function() _changed;
+  final void Function(String said) _tellLate;
 
   /// Until the person leaves the tab.
   final notes = <ListNote>[];
@@ -95,7 +114,7 @@ class Corrections extends ChangeNotifier {
   Future<Sent?> undoEdit(RecordWords it, Edit edit, Future<void> Function() shows) => _send(
     it,
     'undo ${edit.id}',
-    () => _none(_records.undoEdit(edit.id)),
+    () => _records.undoEdit(edit.id),
     (now, _) => now != null && !now.edits.any((one) => one.id == edit.id),
     shows,
   );
@@ -112,7 +131,7 @@ class Corrections extends ChangeNotifier {
   Future<Sent?> undoSame(RecordWords it, int link, Future<void> Function() shows, {String? ref}) => _send(
     it,
     'undo same $link',
-    () => _none(_records.undoSame(link)),
+    () => _records.undoSame(link),
     (now, _) =>
         now != null &&
         (ref == null ? !now.same.any((one) => one.id == link) : now.possible.any((one) => one.ref == ref)),
@@ -128,8 +147,8 @@ class Corrections extends ChangeNotifier {
     () => _records.hide(it.id),
     (now, _) => now == null,
     shows,
-    done: (undo) {
-      notes.add(ListNote.hidden(it.title, event: it.id, undo: undo));
+    done: (sent) {
+      notes.add(ListNote.hidden(it.title, event: it.id, sent: sent));
       close();
     },
   );
@@ -140,7 +159,7 @@ class Corrections extends ChangeNotifier {
       note.event!,
       'unhide ${note.undo}',
       const {},
-      () => _none(_records.undoEdit(note.undo!)),
+      () => _records.undoEdit(note.undo!),
       (now, _) => now != null,
       () async {},
     );
@@ -149,6 +168,7 @@ class Corrections extends ChangeNotifier {
     final (failed, now) = sent.done ? (null, null) : await _look(note.event!);
     if (sent.done || now != null) {
       notes.remove(note);
+      if (sent.notes.isNotEmpty) notes.add(ListNote.done('Shown again', sent));
     } else {
       note
         ..word = failed == null ? 'Still hidden' : 'Is it hidden?'
@@ -157,8 +177,21 @@ class Corrections extends ChangeNotifier {
     _tell();
   }
 
-  /// What came of something whose page is closed already.
-  void tell(Sent sent) => _note(ListNote.not(sent));
+  /// What came of something whose page is closed already. [undoes]: it was to take something back.
+  void tell(Sent sent, {bool undoes = false}) {
+    if (!sent.done) return _note(ListNote.not(sent, undoes: undoes));
+    if (sent.notes.isNotEmpty) _note(ListNote.done(undoes ? 'Undone' : 'Saved', sent));
+  }
+
+  /// Why something wasn't done whose page is closed already.
+  /// [mayBe]: what was sent for the same before it.
+  void notDone(Failure failure, {bool undoes = false, MaySave? mayBe}) => tell(
+    Sent.not(
+      mayBe?.and(failure.said).join('\n') ?? failure.said,
+      isKnown: failure.notDone && !(mayBe?.isUnknown ?? false),
+    ),
+    undoes: undoes,
+  );
 
   void close(ListNote note) {
     if (!takes) return;
@@ -192,15 +225,11 @@ class Corrections extends ChangeNotifier {
   static bool _hasNew(RecordWords? now, Set<int> before) =>
       now != null && now.edits.any((edit) => !before.contains(edit.id));
   static Set<int> _editsOf(RecordWords? it) => {for (final edit in it?.edits ?? const <Edit>[]) edit.id};
-  static Future<int?> _none(Future<void> asked) async {
-    await asked;
-    return null;
-  }
 
   Future<Sent?> _send(
     RecordWords it,
     String what,
-    Future<int?> Function() ask,
+    Future<Corrected> Function() ask,
     _IsDone isDone,
     Future<void> Function() shows,
   ) => _ask(it.id, what, _editsOf(it), ask, isDone, shows);
@@ -209,10 +238,10 @@ class Corrections extends ChangeNotifier {
     int event,
     String what,
     Set<int> before,
-    Future<int?> Function() ask,
+    Future<Corrected> Function() ask,
     _IsDone isDone,
     Future<void> Function() shows, {
-    void Function(int? undo)? done,
+    void Function(Sent sent)? done,
   }) async {
     if (!takes) return null;
     _busy = true;
@@ -220,7 +249,7 @@ class Corrections extends ChangeNotifier {
     try {
       final sent = await _sendOnce(event, what, before, ask, isDone);
       if (_disposed) return sent; // the person's records are gone from the screen
-      if (sent.done) done?.call(sent.undo);
+      if (sent.done) done?.call(sent);
       _changed(); // also after a no: then what was shown wasn't what's there
       await shows();
       return sent;
@@ -230,7 +259,13 @@ class Corrections extends ChangeNotifier {
     }
   }
 
-  Future<Sent> _sendOnce(int event, String what, Set<int> before, Future<int?> Function() ask, _IsDone isDone) async {
+  Future<Sent> _sendOnce(
+    int event,
+    String what,
+    Set<int> before,
+    Future<Corrected> Function() ask,
+    _IsDone isDone,
+  ) async {
     if (_lost[event] case final lost?) {
       final (failed, now) = await _look(event);
       if (failed != null) return Sent.not(failed, isKnown: false);
@@ -239,10 +274,11 @@ class Corrections extends ChangeNotifier {
       before = _editsOf(now);
     }
     try {
-      return Sent.done(await ask());
+      final (:undo, :notes) = await ask();
+      return Sent.done(undo: undo, notes: notes);
     } catch (error) {
       final failure = Failure(error);
-      if (failure.refused) return Sent.not(failure.said);
+      if (failure.notDone) return Sent.not(failure.said);
       final (failed, now) = await _look(event);
       if (failed == null && isDone(now, before)) return const Sent.done();
       if (failed != null) _lost[event] = (what: what, isDone: isDone, before: before);
@@ -261,6 +297,7 @@ class Corrections extends ChangeNotifier {
   }
 
   void _note(ListNote note) {
+    if (_disposed) return _tellLate(note.said); // another person's tabs are there, or none
     notes.add(note);
     _tell();
   }

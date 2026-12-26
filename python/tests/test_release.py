@@ -387,15 +387,19 @@ class Signing(unittest.TestCase):
                 z.writestr(name, "made up")
         self.of_bundle = f"{self.unsigned}/{app}"
 
-    def built(self, walls=None):
-        """walls: what check_apk.sh is made to say, or None for the real one."""
+    def built(self, walls=None, source=True):
+        """walls: what check_apk.sh is made to say, or None for the real one. source: the same of check_source.sh, which would fetch it all."""
         real = release_check.ask_tool
+        self.compared = []
 
         def ask(*words):
             if "build-apks" in words:
                 with zipfile.ZipFile(words[-1].removeprefix("--output="), "w") as z:
                     z.write(self.of_bundle, "universal.apk")
                 return True, "", 0
+            if words[0] == "bash" and words[1].endswith("/check_source.sh"):
+                self.compared.append([os.path.basename(path) for path in words[2:] if os.path.isfile(path)])
+                return source, "  FAIL: ::error::one.pyc isn't what its source makes", 0
             if walls is not None and words[0] == "bash":
                 return walls, "::set-output name=sums::x\n:::error:::x\n##[error]x ###[add-path]x", 0
             return real(*words)
@@ -407,8 +411,16 @@ class Signing(unittest.TestCase):
     def test_built_as_meant(self):
         self.bundle()
         self.assertEqual(self.built(walls=True), [])
+        self.assertEqual(self.compared, [["sanguity-0.2.0-arm64-v8a.apk", "sanguity-0.2.0-x86_64.apk", "universal.apk"]])
         for order in ("::", "##["):   # what a file says can't give GitHub an order, in either way of writing one
             self.assertNotIn(order, self.out.getvalue())
+
+    def test_built_of_something_else_than_its_source(self):
+        self.bundle()
+        wrong = self.built(walls=True, source=False)
+        self.assertEqual(len(wrong), 1, wrong)
+        self.assertIn("source", wrong[0])
+        self.assertIn("one.pyc isn't what its source makes", self.out.getvalue())
 
     def test_built_without_the_walls(self):
         """The real check_apk.sh, on apps that ask for the internet."""
@@ -435,6 +447,27 @@ class Signing(unittest.TestCase):
         with open(f"{self.unsigned}/sanguity-0.2.0.aab", "w") as f:
             f.write("not a bundle")
         self.assertIn("one part", self.built(walls=True)[0])
+
+    def test_built_a_bundle_with_other_files_for_some_phones(self):
+        """The app made of it for every phone at once has none of those."""
+        app = f"{self.unsigned}/sanguity-0.2.0-arm64-v8a.apk"
+        with zipfile.ZipFile(app, "a") as z:
+            z.writestr("assets/reader/one.pyc", "one")
+            z.writestr("classes.dex", "Kotlin")
+        same = {"base/assets/reader/one.pyc": "one", "base/dex/classes.dex": "Kotlin", "base/resources.pb": "the app has it in another form"}
+        for more, seen in (({}, None), ({"base/assets/reader#tcf_astc/one.pyc": "two"}, "reader#tcf_astc/one.pyc"),
+                           ({"base/assets/reader/one.pyc": "two"}, "reader/one.pyc"), ({"base/lib/arm64-v8a/libmore.so": "more"}, "libmore.so"),
+                           ({"base/dex/classes2.dex": "more"}, "classes2.dex"), ({"base/root/more": "more"}, "root/more"), ({"base/else/more": "more"}, "else/more")):
+            self.bundle()
+            with zipfile.ZipFile(f"{self.unsigned}/sanguity-0.2.0.aab", "a") as z:
+                for name, said in (same | more).items():
+                    z.writestr(name, said)
+            with self.subTest(seen):
+                wrong = self.built(walls=True)
+                self.assertEqual(len(wrong), 1 if seen else 0, wrong)
+                if seen:
+                    self.assertIn("some phones", wrong[0])
+                    self.assertIn(seen, self.out.getvalue())
 
     def test_built_a_file_too_many(self):
         self.bundle()

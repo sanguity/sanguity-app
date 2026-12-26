@@ -20,6 +20,7 @@ import 'changes.dart';
 import 'engine/answer.dart';
 import 'engine/engine.dart';
 import 'jpeg.dart';
+import 'may_save.dart';
 import 'opening.dart' show Profile;
 import 'phone/phone.dart';
 import 'when.dart';
@@ -47,12 +48,18 @@ enum _Lost {
 String _overSaid(int over) =>
     "A scan holds $mostPages pages. ${over == 1 ? "The last one wasn't" : "The last $over weren't"} added. "
     'Save this one, then scan the rest.';
+
+/// The engine's words for pages that are a document already, whichever Save made it one. (Should it ever say it otherwise, what
+/// may be saved stays that.)
+const hereAlreadySaid = "This scan is here already, so it wasn't saved again.";
 const notMovedSaid = "Your phone couldn't get the pages ready, so nothing was saved. Try again.";
 
 /// One page, as it's seen now.
 class ScannedPage {
   ScannedPage._(this._file, this.look);
   File _file;
+  int _as = _made++; // another one once it's turned
+  static int _made = 0;
   JpegLook look;
 
   /// The JPEG.
@@ -85,6 +92,21 @@ class Scan extends ChangeNotifier {
 
   /// Why the last thing didn't work.
   String? get said => _said;
+
+  /// What was sent and may be saved, by its pages as they were.
+  final mayBe = MaySave();
+
+  /// Whether the engine said that these pages, as they are now, are in the records already.
+  bool get isHere => _pages.isNotEmpty && _here == _as;
+  String? _here;
+
+  /// Whether it has pages that aren't saved, or that nobody knows it of.
+  bool get isUnsaved => _pages.isNotEmpty && !isHere;
+
+  /// Whether these pages are others than those that may be saved, or in another order. The engine takes them for another
+  /// document then; with another title or day alone it knows them again.
+  bool get isAnother => mayBe.isAnother(_as);
+  String get _as => [for (final page in _pages) page._as].join(' ');
 
   /// What it was saved as. [document] is its number, and null when that got lost.
   String? get title => _title;
@@ -183,6 +205,7 @@ class Scan extends ChangeNotifier {
       _delete(page._file);
     }
     _said = its.length > room ? _overSaid(its.length - room) : null;
+    if (_here != null) _in._keepNote();
     notifyListeners();
   }
 
@@ -195,6 +218,7 @@ class Scan extends ChangeNotifier {
       final before = page._file;
       page
         ..look = lookOf(jpeg)
+        .._as = ScannedPage._made++
         .._file = now;
       _delete(before);
     } catch (_) {
@@ -220,6 +244,7 @@ class Scan extends ChangeNotifier {
     if (_step != ScanStep.pages) return;
     _said = null;
     what();
+    if (_here != null) _in._keepNote();
     notifyListeners();
   }
 
@@ -229,6 +254,8 @@ class Scan extends ChangeNotifier {
     _step = ScanStep.saving;
     _said = null;
     notifyListeners();
+    final as = _as;
+    mayBe.sends();
     var refused = false;
     await _in._givingUp; // or the engine would take these away for the ones before
     try {
@@ -248,16 +275,28 @@ class Scan extends ChangeNotifier {
       _step = ScanStep.pages;
     } catch (error) {
       final failure = Failure(error);
+      mayBe.ended(as, failure);
+      if (failure.said == hereAlreadySaid) {
+        _here = as;
+        mayBe.known(as);
+      }
       if (!failure.refused && !_in._scan.existsSync()) {
         _title = title.trim().isEmpty ? null : title;
         _step = ScanStep.saved;
       } else {
-        _said = failure.said;
         _step = ScanStep.pages;
-        refused = failure.refused || failure.status == 507; // the engine's no for a full phone
+        refused = failure.notDone;
+        if (refused) {
+          _said = failure.said;
+        } else {
+          _in._changes.told(); // the lists may have it
+        }
       }
     }
+    mayBe.ends();
+    if (_step == ScanStep.saved) mayBe.known();
     if (_in._ended) return; // the screen is gone, and the next one's start says what became of them
+    _in._keepNote(); // before the pages are taken back: by their folder alone the next start would say that they're gone
     if (refused) _takeBack();
     if (_step == ScanStep.saved) {
       _over = true;
@@ -309,6 +348,7 @@ class Scan extends ChangeNotifier {
       _in._givingUp = _engine.post('/api/phone/scan/done', const <String, Object?>{}).then((_) {}, onError: (_) {});
     }
     if (identical(_in._now, this)) _in._now = null;
+    _in._keepNote();
   }
 }
 
@@ -338,15 +378,30 @@ class Scanning extends ChangeNotifier {
   /// They've read it.
   void saidLost() {
     _lost = null;
-    _delete(_note);
+    _keepNote();
   }
+
+  /// What the next start has to say. That a scan may be saved comes first: whatever became of its pages, to look is right.
+  void _keepNote() {
+    if (_ended) return;
+    final now = _now, mayBe = now != null && !now._over && now.mayBe.isUnknown;
+    final isHere = now != null && !now._over && now.isHere;
+    if ((mayBe ? _Lost.maybeSaved : _lost)?.name ?? (isHere ? _here : null) case final what?) {
+      try {
+        _note.writeAsStringSync(what, flush: true);
+      } catch (_) {} // then it's only said in this run
+    } else {
+      _delete(_note);
+    }
+  }
+
+  /// In the note's place: the pages that are left are in the records, so that they're gone is nothing to say.
+  static const _here = 'here';
 
   void _lose(_Lost what) {
     if (_ended) return;
     _lost = what;
-    try {
-      _note.writeAsStringSync(what.name, flush: true);
-    } catch (_) {} // then it's only said in this run
+    _keepNote();
     notifyListeners();
   }
 
@@ -363,7 +418,10 @@ class Scanning extends ChangeNotifier {
   }
 
   /// Whether there are pages that aren't saved, or may be on the phone's own scanner.
-  bool get hasPages => (_now?._pages.isNotEmpty ?? false) || inScanner;
+  bool get hasPages => (_now?.isUnsaved ?? false) || inScanner;
+
+  /// Whether those of a scan can be in the records though nobody said that they are.
+  bool get mayBeSaved => _now?.mayBe.holds ?? false;
 
   /// Whether the phone's own scanner is open over the app.
   bool get inScanner => _now?._inScanner ?? false;
@@ -376,14 +434,17 @@ class Scanning extends ChangeNotifier {
 
   /// Once, as the app starts, before the engine does.
   void begin() {
+    var areHere = false;
+    try {
+      final note = _note.readAsStringSync();
+      _lost = _Lost.values.asNameMap()[note];
+      areHere = note == _here;
+    } catch (_) {} // there's none
+    if (areHere) _delete(_note);
     if (_has(_scan)) {
       _lose(_Lost.maybeSaved);
-    } else if (_has(_files)) {
+    } else if (_has(_files) && _lost != _Lost.maybeSaved && !areHere) {
       _lose(_Lost.gone);
-    } else {
-      try {
-        _lost = _Lost.values.asNameMap()[_note.readAsStringSync()];
-      } catch (_) {} // there's none
     }
     _clear();
     _clearPhotos();
