@@ -306,6 +306,8 @@ backup_tapped() {
   ! asks_pin || return 0
   place "$backup_said" || return 1
   at=$y
+  sleep 1   # Android may still be folding the two together: it's tapped once it stands still
+  look && place "$backup_said" && [ "$y" = "$at" ] || return 1
   if place '"Sanguity: a dose is due' && [ $((y - at)) -lt 150 ] && [ $((at - y)) -lt 150 ]; then   # line by line
     place 'id/expand_button"' || { x=945 y=$((at - 78)); }
   else
