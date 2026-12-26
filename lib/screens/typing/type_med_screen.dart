@@ -134,7 +134,7 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
     kit.intake.changed();
     if (!isHere(this)) return tellLate([savedSaid, ...done.notes].join('\n'));
     // One that's over by today has no schedule to add
-    final today = kit.changes.day.split(' ').first, ends = (_stop ?? '9999').compareTo(today);
+    final ends = (_stop ?? '9999').compareTo(_today);
     final said = ends <= 0 ? savedSaid : savedMedSaid;
     kit.note.clear();
     leave();
@@ -153,9 +153,12 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
 
   String? _wrongWith(String field) => _wrong?.field == field ? _wrong!.said : null;
 
+  /// By the phone's clock.
+  String get _today => kit.changes.day.split(' ').first;
+
   Future<DateTime?> _date(String? now) => chooseDay(
     context,
-    now == null ? DateTime.now() : When(now).day,
+    When(now ?? _today).day,
     first: DateTime(1900),
     last: DateTime(2200, 12, 31), // as far as the calendar goes; the engine says what it takes
   );
@@ -166,7 +169,7 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
   }
 
   Future<void> _chooseStop() async {
-    final day = await _date(_stop ?? _start);
+    final day = await _date(_stop);
     if (day != null && mounted) _typed('stop', () => _stop = isoDay(day));
   }
 

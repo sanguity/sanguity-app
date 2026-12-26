@@ -521,6 +521,16 @@ void main() {
       });
     }
 
+    testWidgets('Until opens on today, never on the day it starts', (tester) async {
+      final fresh = answered('plan.lines')['new'] as Map, was = fresh['from'];
+      addTearDown(() => fresh['from'] = was);
+      fresh['from'] = '2025-11-07';
+      await openForm(tester, planned(), isNew: true);
+      await tester.tapOn(find.text('Until (optional)'));
+      final asked = tester.widget<DatePickerDialog>(find.byType(DatePickerDialog)).initialDate;
+      expect(asked, DateTime(2026, 12, 11)); // the engine's day
+    });
+
     testWidgets('another time starts at the next full hour', (tester) async {
       await openForm(tester, planned(), isNew: true);
       final before = DateTime.now();

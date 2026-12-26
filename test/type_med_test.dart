@@ -684,6 +684,27 @@ void main() {
       expect(find.textContaining('1890'), findsOneWidget);
     });
 
+    for (final (has, opens) in [(null, 'today'), ('2025-12-01', 'the day it has')]) {
+      testWidgets('Stopped opens on $opens, never on the day it started', (tester) async {
+        final page = recorded['meds.page.1']!, fields = ((page['answer'] as Map)['own'] as Map)['fields'] as Map;
+        final start = fields['start'], stop = fields['stop'];
+        addTearDown(
+          () => fields
+            ..['start'] = start
+            ..['stop'] = stop,
+        );
+        fields
+          ..['start'] = '2025-11-07'
+          ..['stop'] = has ?? '';
+        await its(tester);
+        await tester.on('Change');
+        await tester.on('Stopped');
+        final now = DateTime.now(), today = DateTime(now.year, now.month, now.day);
+        final asked = tester.widget<DatePickerDialog>(find.byType(DatePickerDialog)).initialDate;
+        expect(asked, has == null ? today : DateTime(2025, 12));
+      });
+    }
+
     testWidgets("a strength that's only a part of the one in its name is shown", (tester) async {
       final page = recorded['meds.page.1']!, was = page['answer'];
       addTearDown(() => page['answer'] = was);

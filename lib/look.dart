@@ -362,6 +362,8 @@ class Look {
         contentTextStyle: body,
         barrierColor: scrim,
       ),
+      // The picked day fits beside the calendar's pen, with the largest letters it takes too
+      datePickerTheme: DatePickerThemeData(headerHeadlineStyle: _text(24, bold, ink, height: 1.2, spacing: -.02)),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: raised,
         modalBarrierColor: scrim,

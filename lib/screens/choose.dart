@@ -7,8 +7,18 @@ import 'whole.dart';
 /// "A".
 const _largest = 1.3;
 
+/// The picked day at the top of Flutter's calendar as the app writes one: by itself it leaves out the year.
+class _WithYear extends GregorianCalendarDelegate {
+  const _WithYear();
+
+  @override
+  String formatMediumDate(DateTime date, MaterialLocalizations localizations) => localizations.formatShortDate(date);
+}
+
 /// Asks for a day; null: none was chosen. It opens on [from], or on the nearest there is: a file can have any. With larger
 /// letters than fit the calendar it's typed.
+///
+/// [from] is the day the field has, or today where it has none, never another field's: OK alone would take that one.
 Future<DateTime?> chooseDay(BuildContext context, DateTime from, {required DateTime first, required DateTime last}) =>
     showDatePicker(
       context: context,
@@ -19,6 +29,7 @@ Future<DateTime?> chooseDay(BuildContext context, DateTime from, {required DateT
           : from,
       firstDate: first,
       lastDate: last,
+      calendarDelegate: const _WithYear(),
       initialEntryMode: MediaQuery.textScalerOf(context).scale(10) > _largest * 10
           ? DatePickerEntryMode.inputOnly
           : DatePickerEntryMode.calendar,
