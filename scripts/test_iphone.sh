@@ -210,13 +210,21 @@ bad_moments() {
     fi
     rm -f "$disk"/filler*
     if [ "$want" = all ]; then return; fi
-    dd if=/dev/zero of="$disk/filler-room" bs=1048576 count="$want" 2>/dev/null || fail "there aren't even $want MB of room"
-    sync
-    taken most 1048576 || fail "the disk won't be filled"
-    taken rest 4096 || fail "the disk won't be filled to its end"
-    rm "$disk/filler-room"
-    sync
-    taken more 1048576 $((want + 2)) || fail "more than $want MB of room are left"
+    # A Mac may free some of its own only once the disk is full, so more is left than was put aside: it's then filled anew
+    local go; for go in 1 2 3 4 5; do
+      dd if=/dev/zero of="$disk/filler-room" bs=1048576 count="$want" 2>/dev/null || fail "there aren't even $want MB of room"
+      sync
+      taken most 1048576 || fail "the disk won't be filled"
+      taken rest 4096 || fail "the disk won't be filled to its end"
+      rm "$disk/filler-room"
+      sync
+      ! taken more 1048576 $((want + 2)) || break
+      [ $go -lt 5 ] || fail "more than $want MB of room are left"
+      echo "More than $want MB of room were left: filled anew"
+      rm -f "$disk"/filler*
+      sync
+      sleep 3
+    done
     went=0   # (with no room at all not even that file is there)
     if [ -e "$disk/filler-more" ]; then went=$(($(wc -c < "$disk/filler-more") / 1024)); fi
     rm -f "$disk/filler-more"
