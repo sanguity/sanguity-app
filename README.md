@@ -262,6 +262,10 @@ the file sheets by a copy to and from the app's folder, and the lock's prompt by
 itself is in the pictures the script takes of the app as it is (`iphone-app-run`): it asks for the passcode, stays locked after
 another app, and opens for a simulated face. Nothing checks those pictures: look at them.
 
+The pictures for the stores are made from the app as it is, with made-up records, on both simulated phones:
+`gh workflow run store-pictures.yml --ref <branch>`, then the run's `store-pictures`. Look at each before a store gets it.
+`scripts/store_pictures.sh` takes them and `scripts/store_records.py` has the records.
+
 ## Releasing it
 
 A tag has GitHub build, check and sign the Android app, and leave it as a draft: [docs/releasing.md](docs/releasing.md).

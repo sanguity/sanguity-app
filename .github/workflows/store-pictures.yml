@@ -1,0 +1,89 @@
+# The pictures for the App Store and Google Play, made anew from the app as it is. Started by hand only: no check waits for it
+name: Store pictures
+on:
+  workflow_dispatch:
+  push:   # for one run, until this file is on main and can be started by hand
+    branches: [store-pictures]
+permissions:
+  contents: read
+concurrency:
+  group: store-pictures-${{ github.ref }}
+env:   # as in check.yml
+  FLUTTER_VERSION: 3.50.3
+  FLUTTER_COMMIT: 493b58a7f990b9f69491a0116208c713946ece77
+jobs:
+  iphone:
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - &flutter
+        name: Install Flutter
+        run: |
+          git clone -q -c advice.detachedHead=false --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = "$FLUTTER_COMMIT"
+          export PATH="$RUNNER_TEMP/flutter/bin:$PATH"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          flutter --disable-analytics
+          flutter config --enable-swift-package-manager
+          flutter --version
+          flutter pub get --enforce-lockfile
+      - run: bash scripts/fetch_engine.sh
+      - run: bash scripts/package_python.sh iOS
+      - run: bash scripts/store_pictures.sh build iphone
+      - run: bash scripts/store_pictures.sh take iphone
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: {name: store-taken-iphone, path: out/, retention-days: 7}
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - name: Make room
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+      - *flutter
+      - run: bash scripts/fetch_engine.sh
+      - run: bash scripts/package_python.sh Android
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/tesseract
+          key: tesseract-${{ hashFiles('scripts/build_tesseract.sh') }}
+      - run: bash scripts/build_tesseract.sh Android
+      - run: bash scripts/store_pictures.sh build android
+      - name: Allow the emulator's hardware help
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel   # 1080 x 1920, the shape Google asks for
+          ram-size: 4096M
+          disk-size: 8G
+          emulator-build: 16740729   # a newer one dies after a test
+          script: bash scripts/store_pictures.sh take android
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: {name: store-taken-android, path: out/, retention-days: 7}
+  pictures:
+    needs: [iphone, android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with: {version: 0.13.13}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: {pattern: store-taken-*, path: taken}
+      - run: >-
+          uv run --no-project --python 3.14 --with pillow==13.0.0 python scripts/finish_store_pictures.py
+          taken/store-taken-iphone/pictures taken/store-taken-android/pictures store-pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: store-pictures, path: store-pictures/, if-no-files-found: error}
