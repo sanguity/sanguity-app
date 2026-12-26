@@ -55,6 +55,9 @@ import 'screens/welcome_screen.dart';
 import 'told.dart';
 import 'typing.dart' show TypingNote;
 
+/// How Android's side names what it copies of a picked file, in the cache, until all of it is there (PhoneFiles.kt).
+const pickedPart = 'sanguity-picked';
+
 void main() async {
   if (kReleaseMode) logAllThatBreaks(); // else Flutter's own words help who builds it
   WidgetsFlutterBinding.ensureInitialized();
@@ -178,6 +181,8 @@ class _SanguityAppState extends State<SanguityApp> {
     // which deletes it too. The engine may still be reading it for that screen: its restore then ends as it would or is
     // refused, and the records that are here stay as they were
     _deleteCopy();
+    // In a process that's new only: in one that was kept, an earlier screen's can still be on its way
+    if (widget.newProcess) _deleteParts();
     _adding.begin();
     DocumentCopy.deleteLeft(widget.folder);
     Export.deleteLeft(widget.folder);
@@ -706,5 +711,17 @@ class _SanguityAppState extends State<SanguityApp> {
     try {
       File(_copy).deleteSync();
     } catch (_) {} // the engine has, there was none, or the phone won't
+  }
+
+  /// What an ended run had copied by then of a file that was picked. (The iPhone's side does so by itself.)
+  void _deleteParts() {
+    try {
+      for (final it in Directory(widget.cache).listSync(followLinks: false)) {
+        if (it is! File || !it.uri.pathSegments.last.startsWith(pickedPart)) continue;
+        try {
+          it.deleteSync();
+        } catch (_) {} // the phone won't, and the next may go
+      }
+    } catch (_) {} // there's no such folder
   }
 }
