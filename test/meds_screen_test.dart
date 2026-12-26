@@ -19,6 +19,7 @@ final longName = answered('long.page')['name'] as String;
 
 void main() {
   FakeMeds shows(String list) => FakeMeds({'GET medications': list});
+  FakeMeds unheard() => shows('idle.unheard.list')..has(page: 'idle.unheard', lines: 'idle.unsure.schedule');
   Object? sent(FakeMeds meds, String what) => (meds.changes.last.body as Map)[what];
   Map<String, Object?> row(String list, int index) =>
       ((answered(list)['today'] as List)[index] as Map).cast<String, Object?>();
@@ -126,6 +127,17 @@ void main() {
       await openMeds(tester, meds);
       expect(find.widgetWithText(Note, named), findsOneWidget);
       await tester.tapOn(find.widgetWithText(ListTile, 'Fictinsulin 100 units/mL'));
+      expect(find.widgetWithText(Warned, said), findsOneWidget);
+    });
+
+    testWidgets("where a watch's data can't be read, the list says so first, and so does its page", (tester) async {
+      await openMeds(tester, unheard());
+      final [lost, named] = (answered('idle.unheard.list')['unsure_said'] as List).cast<String>();
+      expect(lost, contains('a dose logged on a watch may not show here'));
+      expect([for (final note in tester.widgetList<Note>(find.byType(Note))) note.text], [lost, named]);
+      await tester.tapOn(find.widgetWithText(ListTile, 'Fictinsulin 100 units/mL'));
+      final said = answered('idle.unheard')['unsure_said'] as String;
+      expect(said, startsWith(lost));
       expect(find.widgetWithText(Warned, said), findsOneWidget);
     });
 
@@ -764,6 +776,11 @@ void main() {
     'after a flight from a zone with a long name',
     last: 'Ended',
     show: (tester) => openMeds(tester, shows('far.list')),
+  );
+  everyoneCanUse(
+    "a watch's data that can't be read",
+    last: 'Add a medication',
+    show: (tester) => openMeds(tester, unheard()),
   );
   everyoneCanUse('no medications', last: 'No medications yet', show: (tester) => openMeds(tester, shows('none.list')));
   everyoneCanUse('it fails', last: 'Try again', show: (tester) => openMeds(tester, FakeMeds({})));

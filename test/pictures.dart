@@ -258,6 +258,13 @@ void main() {
       addTearDown(() => meds_book.recorded.remove('one.list'));
       await meds(tester, FakeMeds({'GET medications': 'one.list'}));
     },
+    // What a watch sent can't be read: said on the list, and on a medication's page
+    'meds-unheard': (tester) => meds(tester, FakeMeds({'GET medications': 'idle.unheard.list'})),
+    'meds-unheard-page': (tester) async {
+      final has = FakeMeds({'GET medications': 'idle.unheard.list'});
+      await meds(tester, has..has(page: 'idle.unheard', lines: 'idle.unsure.schedule'));
+      await tester.tapOn(find.widgetWithText(ListTile, 'Fictinsulin 100 units/mL'));
+    },
     'meds-paused': (tester) async {
       await meds(tester, FakeMeds({'GET medications': 'rules.list'}));
       await tester.ensureVisible(find.text('Pausatine 5 mg').last);

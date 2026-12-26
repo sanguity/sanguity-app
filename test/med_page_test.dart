@@ -1615,6 +1615,16 @@ void main() {
     show: (tester) => openPage(tester, bensMeds(), 'Lisinopril 10 mg'),
   );
   everyoneCanUse(
+    "the page of one where a watch's data can't be read",
+    last: 'In the records',
+    show: (tester) async {
+      final meds = FakeMeds({'GET medications': 'idle.unheard.list'})
+        ..has(page: 'idle.unheard', lines: 'idle.unsure.schedule');
+      await openPage(tester, meds, 'Fictinsulin 100 units/mL');
+      expect(find.text(answered('idle.unheard')['unsure_said'] as String), findsOneWidget);
+    },
+  );
+  everyoneCanUse(
     "a schedule's form, with an amount refused",
     last: 'Save',
     show: (tester) async {

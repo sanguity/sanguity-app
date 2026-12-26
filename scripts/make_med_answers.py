@@ -28,7 +28,7 @@ elif found != wanted:
 sys.path.insert(0, os.path.join(ENGINE, "tests"))
 
 import test_phone_meds as made   # noqa: E402  (first: it sets phone mode's environment)
-from server import db as dbm, med_log, med_reminders, medications, phone, phone_backup, phone_meds   # noqa: E402
+from server import db as dbm, med_log, med_reminders, medications, phone, phone_backup, phone_meds, watch_store   # noqa: E402
 
 TABLET, TWO = {"amount": 1, "unit": "tablet"}, {"amount": 2, "unit": "tablets"}
 LONG = "Bartholomewazine-Featherstonehaughide hydrochloride extended-release 12.5 mg/100 mg film-coated tablet"
@@ -300,7 +300,8 @@ def many():
 
 
 def idle():
-    """Those whose schedule gives no dose today: no button, also with one logged from its page; and what the records don't settle."""
+    """Those whose schedule gives no dose today: no button, also with one logged from its page; what the records don't settle, and
+    what's said where a watch's data can't be read."""
     pid = made.profile("Ben")
     here = {"src": "Maple Grove Clinic"}
     made.bring(pid, made.listed(made.med("Pausol 5 mg", "2026-01-01", "One"), made.med("Weeklol 5 mg", "2026-01-01", "One"), made.med("Anytol 5 mg", "2026-01-01", "One"),
@@ -321,6 +322,15 @@ def idle():
     out = b.ask("logged", "POST", "doses", {"dose": dose["id"], "state": "taken", "seen": dose["seen"]})
     b.list("list.logged")
     b.undo("undone", out["logged_id"])
+    db = dbm.connect()
+    (brought,), = db.execute("SELECT id FROM imports WHERE profile_id=?", (pid,)).fetchall()
+    with dbm.transaction(db):
+        watch_store.save_import(db, pid, {"metrics": [{"id": "steps", "name": "Steps", "unit": "steps", "pts": [["2026-12-10", 4000]]}]}, import_id=brought)
+    db.close()
+    for path in (watch_store.own_path(pid), watch_store.layer_path(pid, brought)):   # both that have it, cut short
+        os.truncate(path, os.path.getsize(path) // 2)
+    b.list("unheard.list")
+    b.ask("unheard", "GET", unsure)
 
 
 def shown_since():
