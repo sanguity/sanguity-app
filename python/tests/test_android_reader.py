@@ -1,7 +1,7 @@
 """Android's reader as the engine asks for it (phone_host/android_reader.py), with a library made up here in the place of the
 app's; and what the reader's process does (reader_start.py), with the check's own jobs before it
 (scripts/reader_check/reader_hello.py). The rest needs a phone: scripts/test_android_reader.sh."""
-import errno, importlib._bootstrap_external, importlib.util, io, json, os, re, socket, struct, subprocess, sys, tempfile, time, unittest, zipfile
+import builtins, errno, importlib._bootstrap_external, importlib.util, io, json, os, re, socket, struct, subprocess, sys, tempfile, time, unittest, zipfile
 from unittest import mock
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -14,6 +14,7 @@ from phone import Phone   # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "scripts"))
 import pack_reader   # noqa: E402
+import test_seal   # noqa: E402
 
 CHECK = os.path.join(os.path.dirname(HERE), "scripts", "reader_check")
 
@@ -183,7 +184,11 @@ class Packing(unittest.TestCase):
 
 
 class Hello(unittest.TestCase):
-    """The reader's start in a process of its own, as in the copy of the app the check is run on."""
+    """The reader's start in a process of its own, as in the copy of the app the check is run on: sealed too, where that can be built."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.SEAL = test_seal.instead(test_seal.built(cls.enterClassContext(tempfile.TemporaryDirectory())) if test_seal.CAN else None)
 
     def run_it(self, job, before="", person=b"", **env):
         with tempfile.TemporaryFile() as f, tempfile.TemporaryFile() as files:
@@ -192,7 +197,7 @@ class Hello(unittest.TestCase):
             files.write(person or job)
             files.flush()
             reading, writing = os.pipe()
-            code = f"import sys; sys.path[:0] = [{HERE!r}, {HERE + '/engine'!r}]\n{before}\n" \
+            code = f"import sys; sys.path[:0] = [{HERE!r}, {HERE + '/engine'!r}]\n{self.SEAL}\n{before}\n" \
                    f"import reader_start; sys.modules['reader_start_app'] = reader_start\n" \
                    f"sys.path.append({CHECK!r}); import reader_hello; reader_hello.main({f.fileno()}, {files.fileno()}, {writing})"
             done = subprocess.run([sys.executable, "-B", "-c", code], pass_fds=(f.fileno(), files.fileno(), writing), capture_output=True, timeout=60,
@@ -341,6 +346,22 @@ threading.Thread(target=wall, daemon=True).start()
     def setUp(self):
         self.enterContext(mock.patch.dict(os.environ, SANGUITY_APP_HOME="/not/there"))
         self.enterContext(mock.patch.object(sys, "path", [*sys.path, CHECK]))
+
+    def test_it_imports_nothing_the_apps_python_may_not_find_yet(self):
+        """The app's Python can be asked before it knows where all of its own library is. Until the engine is there, what it has as it
+        starts has to do."""
+        class Waits(Exception):
+            pass
+        asked, its = [], builtins.__import__
+
+        def seen(name, *more, **how):
+            asked.append(name)
+            return its(name, *more, **how)
+        with open(os.path.join(CHECK, "reader_check.py"), encoding="utf-8") as f:
+            source = f.read()
+        with mock.patch("time.sleep", side_effect=Waits), mock.patch.object(builtins, "__import__", seen), self.assertRaises(Waits):
+            exec(source, {})   # with no name, as ReaderCheck.java runs it
+        self.assertEqual(asked, ["os", "sys", "time"])
 
     def test_what_phones_answered_is_right(self):
         self.walled_off()

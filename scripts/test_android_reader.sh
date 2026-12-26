@@ -77,7 +77,7 @@ kill_when_asked() {
 kill_when_asked & killing=$!
 limit=600 adb shell am instrument -w $app.check/.ReaderCheck | tr -d '\r' | tee "$said" || fail "the check didn't end"
 kill "$killing" 2>/dev/null || true
-for test in hello time_zone more_of_the_engine wall own_place few_processes a_new_one_each_time overlapping stopped killed a_file_is_added eyes the_engine_reads_a_document second_job_refused ends_by_itself; do
+for test in hello time_zone more_of_the_engine wall sealed lives_on broken own_place few_processes a_new_one_each_time overlapping stopped killed a_file_is_added eyes the_engine_reads_a_document second_job_refused ends_by_itself; do
   grep -q "^ok test_$test" "$said" || fail "test_$test"
 done
 ! grep -q '^FAIL' "$said" || fail "see the lines above"
@@ -90,6 +90,10 @@ mine=$(sed -n "s/.*the app's own process: //p" "$said")
 [ -n "$mine" ] || fail "the check didn't say which process the app's own was"
 ! awk '{print $2}' <<<"$opened" | grep -qx "$mine" || fail "the app itself opened a picture"
 echo "Pictures were opened in $(wc -l <<<"$opened") processes, none of them the app's own" | tee -a "$summary"
+# What the reader's seal (cpp/seal.c) refused to Android's own code and the engine's, in the readers that were watched: system calls
+# by their numbers, 41 a socket and 310 a look into a process. Android 9's Linux can't say
+refused=$(sed -nE 's/.* type=1326 .* syscall=([0-9]+) .*/\1/p' "$log" | sort -n | uniq -c | awk '{print "- call " $2 ", " $1 " times"}')
+{ echo; echo "Refused by the reader's seal, and lived with:"; echo "${refused:-- nothing that the log has}"; } | tee -a "$summary"
 no_crash
 # a_file_is_added's and the papers' (testdata/papers/): the released app read them, and the app and its reader both ran
 lacks "$log" -iE 'ada test|hemoglobin|labs\.csv|hematocrit|ferritin|example laboratory|page is turned|the second page' || fail "the phone's log has something of a person's file"

@@ -157,6 +157,14 @@ GitHub never shows a secret again, not even to you: it isn't one of the two copi
    - Download the `arm64-v8a` one, install it on a phone over the version before, and see that the records are still there.
    - Write what's new, at the top of the notes, in place of the words in brackets.
 8. **Publish release**, when you're content. Or delete the draft, and nobody has seen it.
+9. Once people have it, put its commit (all 40 characters) in `scripts/last_build.txt` and raise the number after `+` in `pubspec.yaml`,
+   both in one pull request. **Check** then has each later version go over this one (`scripts/test_android_update.sh`).
+   - **When the new version keeps its records another way** (the engine's schema number is higher): no update so far has tried that. The
+     check counts rows, so it may stop although nothing is lost: look at each difference. And the older app then has to refuse the new
+     one's backup, so that step of the script has to change.
+   - **Only one version back is tried.** Some people skip versions, so once a second one is out, try the update from the one before it too.
+   - **The older version is built again with the Flutter of today.** After a new Flutter it isn't quite the app people have, and it may
+     not build at all. If only that stops the check, it says nothing against the new version.
 
 ## When it stops
 

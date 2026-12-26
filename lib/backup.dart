@@ -112,6 +112,7 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
 
   late bool _away; // hidden, and not back in front since
   int _leaves = 0;
+  int _outOfFront = 0; // how often it was no longer in front, hidden or not
   Future<Duration?>? _leftAt; // the first time since the phone was asked for the password
 
   BackupStep get step => _step;
@@ -231,13 +232,15 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> showPassword() => _alone(() async {
     final before = _leaves;
     _leftAt = null;
-    if (!await _lock.askAgain() || before != _leaves && !await _isBackSoon()) return;
-    final leaves = _leaves;
+    if (!await _lock.askAgain()) return;
+    await _sheet.untilOpen(); // the yes can come while the phone's prompt is still in front
+    if (_disposed || before != _leaves && !await _isBackSoon()) return;
+    final outOfFront = _outOfFront;
     final password = switch (await _engine.get(_passwordPath)) {
       {'password': final String password} => password,
       _ => throw EngineRefused(200, brokeSaid),
     };
-    if (!_away && leaves == _leaves) _step = ShowsPassword(password);
+    if (_sheet.isOpen && outOfFront == _outOfFront) _step = ShowsPassword(password);
   });
 
   /// "Stop waiting": the backup counts as not saved, whatever the phone says after this.
@@ -254,6 +257,11 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final wasAway = _away;
+    if (state != AppLifecycleState.resumed) {
+      // Not only once it's hidden: the app switcher shows it as it is, and a quick return comes before that
+      _outOfFront++;
+      if (_step is ShowsPassword) _show(AtHome());
+    }
     if (_isAway(state)) {
       _away = true;
       if (!wasAway) _left();
@@ -270,7 +278,6 @@ class Backup extends ChangeNotifier with WidgetsBindingObserver {
   void _left() {
     _leaves++;
     _leftAt ??= _lock.clock();
-    if (_step is ShowsPassword) _show(AtHome());
   }
 
   /// Nothing while something else goes on: a second tap. What goes wrong is [said].

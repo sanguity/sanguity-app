@@ -3,10 +3,11 @@ on:
   pull_request:
   push:
     branches: [main]
-  workflow_dispatch:   # only the simulated Android phones, the reader's too, of another Android. The one with 16 KB pages always has the same
+  workflow_dispatch:   # only the simulated Android phones, the reader's too, of another Android. The one with 16 KB pages always has the same.
+    # Of the iPhone's only the bad moments
     inputs:
       api-level: {description: "Android's API level: 28 is Android 9, the oldest the app is for, 37.0 is Android 17", default: '28'}
-      only: {description: 'Which of them', type: choice, options: [all, the one with 16 KB pages], default: all}
+      only: {description: 'Which of them', type: choice, options: [all, the reader's filter on arm64, the one with 16 KB pages, from one version to the next, the app ended at bad moments, the app ended at bad moments on an iPhone, how long the biggest files take], default: all}
 permissions:
   contents: read
 concurrency:
@@ -59,7 +60,27 @@ jobs:
       - run: uv run --no-project --python 3.14 --with-requirements python/requirements.txt python scripts/samples.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: {name: samples, path: build/samples/, if-no-files-found: error}
+  # What the reader of a person's files gives up (seal.c), by the numbers most phones have for it: the simulated ones here are x86_64
+  arm64:
+    if: ${{ !inputs.only || inputs.only == 'all' || inputs.only == 'the reader''s filter on arm64' }}
+    needs: samples
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - *uv
+      - run: bash scripts/fetch_engine.sh
+      - *samples
+      - name: The tests aren't left out for want of anything
+        run: test "$(uname -m)" = aarch64 && cc --version
+      - name: Try the filter, and read files with it
+        run: |
+          for test in test_seal test_reading; do
+            uv run --no-project --python 3.14 --with-requirements python/requirements.txt python -m unittest discover -s python/tests -p "$test.py" -v
+          done
   android:
+    if: ${{ !inputs.only || inputs.only == 'all' || inputs.only == 'the one with 16 KB pages' || inputs.only == 'from one version to the next' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -80,7 +101,8 @@ jobs:
         run: bash scripts/build_tesseract.sh Android
       # What Gradle downloads is kept from main's last run: Maven Central turns GitHub's machines away now and then (429).
       # Only main fills it, so no pull request leaves anything for another. A release doesn't use it
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - &gradle-kept
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: gradle
         with:
           path: ~/.gradle/caches/modules-2
@@ -134,7 +156,7 @@ jobs:
           path: build/tesseract
           key: ${{ steps.tesseract.outputs.cache-primary-key }}
   android-run:   # on a machine of its own: the builds and the emulator don't fit on one's disk
-    if: inputs.only != 'the one with 16 KB pages'
+    if: ${{ !inputs.only || inputs.only == 'all' }}
     needs: [android, samples]
     runs-on: ubuntu-latest
     timeout-minutes: 100
@@ -175,8 +197,79 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: {name: android-run, path: out/}
+  android-moments-run:
+    if: ${{ !inputs.only || inputs.only == 'all' || inputs.only == 'the app ended at bad moments' }}
+    needs: samples   # it builds an app of its own
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - name: Make room
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+      - *flutter
+      - run: bash scripts/fetch_engine.sh
+      - run: bash scripts/package_python.sh Android
+      - *gradle-kept
+      - *tesseract-kept
+      - *tesseract
+      - *samples
+      - *hardware
+      - name: End it at bad moments, and fill the phone, on a simulated phone in flight mode
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ inputs.api-level || 35 }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          ram-size: 4096M
+          disk-size: 8G
+          emulator-build: 16740729   # a newer one dies after a test
+          script: bash scripts/test_android_moments.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: {name: android-moments-run, path: out/}
+  measure:   # by hand only. The files are made here, up to 1000 MB once unpacked, and never leave this machine
+    if: inputs.only == 'how long the biggest files take'
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - name: Make room
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+      - *flutter
+      - *uv
+      - run: bash scripts/fetch_engine.sh
+      - run: |
+          for made in samples big_samples; do
+            uv run --no-project --python 3.14 --with-requirements python/requirements.txt python scripts/$made.py
+          done
+      - name: Let this build take files beyond the engine's limits, to see what a phone does with them
+        run: |
+          sed -i -E 's/^var\("UPLOAD_MAX_(FILE|TOTAL)_MB", [0-9]+ if PHONE/var("UPLOAD_MAX_\1_MB", 4096 if PHONE/' python/engine/server/config.py
+          [ "$(grep -c ' 4096 if PHONE' python/engine/server/config.py)" = 2 ]
+      - run: bash scripts/package_python.sh Android
+      - *gradle-kept
+      - *tesseract-kept
+      - *tesseract
+      - *hardware
+      - name: Measure it on a simulated phone, in flight mode
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ inputs.api-level || 35 }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          ram-size: 4096M
+          disk-size: 14G
+          emulator-build: 16740729   # a newer one dies after a test
+          script: bash scripts/test_android_measure.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: {name: measure, path: out/}
   android-backup-run:
-    if: inputs.only != 'the one with 16 KB pages'
+    if: ${{ !inputs.only || inputs.only == 'all' }}
     needs: android
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -225,10 +318,60 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: {name: android-reminders-run, path: out/}
+  android-update-run:
+    if: ${{ !inputs.only || inputs.only == 'all' || inputs.only == 'from one version to the next' }}
+    needs: [android, samples]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - name: Make room
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+      # Built once for each version people had, and kept from main's last run
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: last
+        with:
+          path: last/app.apk
+          key: last-build-${{ env.FLUTTER_VERSION }}-${{ hashFiles('scripts/last_build.txt', 'scripts/build_last.sh') }}
+      - *flutter
+      - if: steps.last.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/modules-2
+          key: gradle-${{ env.FLUTTER_VERSION }}-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties', 'pubspec.lock') }}
+          restore-keys: gradle-
+      - if: steps.last.outputs.cache-hit != 'true'
+        name: Build the last version people had, from its own source
+        run: bash scripts/build_last.sh last/app.apk
+      # No pull request leaves anything for another. What a run by hand keeps is only for its own branch
+      - if: github.event_name != 'pull_request' && steps.last.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: last/app.apk
+          key: ${{ steps.last.outputs.cache-primary-key }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: {name: android-apks, path: apks}
+      - *samples
+      - *hardware
+      - name: From that version to this one, and a month on, on a simulated phone in flight mode
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          ram-size: 4096M
+          disk-size: 8G
+          emulator-build: 16740729   # a newer one dies after a test
+          script: bash scripts/test_android_update.sh last/app.apk apks/app-x86_64-release.apk
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: {name: android-update-run, path: out/}
   # The app that's released, on a phone whose memory pages have 16 KB, as newer ones have. Not for each pull request: that the
   # libraries fit such pages is looked at in every build (scripts/check_inside.py)
   android-pages-run:
-    if: github.event_name != 'pull_request'
+    if: ${{ github.event_name == 'push' || inputs.only == 'all' || inputs.only == 'the one with 16 KB pages' }}
     needs: [android, samples]
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -254,7 +397,7 @@ jobs:
         if: always()
         with: {name: android-pages-run, path: out/}
   android-reader-run:
-    if: inputs.only != 'the one with 16 KB pages'
+    if: ${{ !inputs.only || inputs.only == 'all' }}
     needs: android
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -283,7 +426,7 @@ jobs:
         if: always()
         with: {name: android-reader-run, path: out/}
   iphone:
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name != 'workflow_dispatch' || inputs.only == 'the app ended at bad moments on an iPhone'
     needs: samples
     runs-on: macos-26
     timeout-minutes: 120
@@ -294,6 +437,7 @@ jobs:
       - run: bash scripts/fetch_engine.sh
       - run: bash scripts/package_python.sh iOS
       - name: No archive without the script
+        if: github.event_name != 'workflow_dispatch'
         run: |
           source scripts/env.sh
           if flutter build ipa --release --no-codesign > "$RUNNER_TEMP/alone.txt" 2>&1; then
@@ -301,9 +445,10 @@ jobs:
           fi
           grep 'run bash scripts/archive_iphone.sh instead' "$RUNNER_TEMP/alone.txt" || { tail -40 "$RUNNER_TEMP/alone.txt"; exit 1; }
       - name: Build it for a real iPhone, unsigned, and look at what's in it
+        if: github.event_name != 'workflow_dispatch'
         run: bash scripts/archive_iphone.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+        if: always() && github.event_name != 'workflow_dispatch'
         with:   # no phone opens it before it's signed
           name: iphone-app-unsigned
           path: build/ios/archive/Runner.xcarchive/Products/Applications
@@ -316,7 +461,7 @@ jobs:
       - name: Its list of licences has all that's in it
         run: python3 scripts/licences.py --check build/ios/iphonesimulator/Runner.app
       - name: Run it on a simulated iPhone
-        run: bash scripts/test_iphone.sh
+        run: bash scripts/test_iphone.sh ${{ github.event_name == 'workflow_dispatch' && 'moments' || '' }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: {name: iphone-run, path: out/}

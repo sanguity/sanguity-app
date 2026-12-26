@@ -1,11 +1,26 @@
 """Run inside the app, in the engine's own Python (ReaderCheck.java): asks for walled-off readers as the engine does, and leaves
 in `said` a line for each check. The records are there: scripts/test_android_reader.sh made a profile first."""
-import asyncio, base64, json, os, platform, select, shutil, socket, struct, sys, tempfile, time, types
-
-import reader_hello
-from phone_host import android_reader, eyes
+import os, sys, time
 
 HOME = os.path.join(os.environ["SANGUITY_APP_HOME"], "sanguity")
+IN_THE_APP = "__name__" not in globals()   # as ReaderCheck.java runs it. python/tests/test_android_reader.py imports it
+
+
+def wait_for_the_engine():
+    until = time.monotonic() + 90
+    while not os.path.exists(os.path.join(HOME, "data", "sanguity.db")) or "server.main" not in sys.modules:
+        assert time.monotonic() < until, "the engine wasn't there after 90 s"
+        time.sleep(0.2)
+
+
+if IN_THE_APP:   # before any other import: until then the app's Python may not know where all of its own library is
+    wait_for_the_engine()
+
+import asyncio, base64, json, platform, select, shutil, socket, struct, tempfile, types   # noqa: E402
+
+import reader_hello   # noqa: E402
+from phone_host import android_reader, eyes   # noqa: E402
+
 PACKAGE = "com.sanguity.app"
 PAPERS = f"/data/data/{PACKAGE}/cache/reader-check-papers"   # ReaderCheck.java puts them there
 MOST_MB = 500   # of memory, for the biggest picture that's read
@@ -51,7 +66,7 @@ class Reading:
 
 def hello(**job):
     """A whole hello, and the seconds until its first word and its answer."""
-    r = Reading(**job)
+    r = Reading(**{"watched": "doors" not in job, **job})
     try:
         up, first = r.frame(30), time.monotonic() - r.asked
         assert up == (b"u", None), f"it began with {up}"
@@ -167,6 +182,51 @@ def walled_off(inside, here, net):
     assert refused == {"EACCES"}, f"what refused the network or the app's own socket wasn't the wall: {refused}"
     app = {got for what, got in net.items() if what.startswith("network")}
     assert app and app <= {"EACCES", "EPERM"}, f"it wasn't Android that refused the app itself the network: {app}"
+
+
+def test_sealed():
+    """What the reader's own seal (cpp/seal.c) refuses from before the job and the person's file are looked at: tried before it and
+    after. "older" is a thread that was there before it was sealed, "newer" one that came after."""
+    said = hello(doors=True)[0]["doors"]
+    lines.extend(f"     {what}: {said['before'][what]} before it's sealed, {got} after" for what, got in said["after"].items())
+    lines.append(f"     threads have this many filters: {said['threads']}")
+    n = sealed(said)
+    return f"{n} ways out refused, in every thread"
+
+
+def sealed(said):
+    """Fails unless it's the seal that shut each door, and in every thread; how many. SIGSYS: Android ends every app for that call."""
+    before, after = said["before"], said["after"]
+    refused = {what for what, got in before.items() if got in ("EACCES", "EPERM", "SIGSYS")}   # before it was sealed
+    mine = {"socket: local", "socketpair", "connect", "sendto", "sendmsg", "bind", "fork", "a program", "exec", "ptrace"}
+    assert mine <= set(before) - refused, f"refused before it was sealed: {sorted(mine & refused)}"
+    wrong = {what: got for what, got in after.items() if got not in ("SIGSYS", "ENOSYS" if what in reader_hello.UNSEEN else "EPERM")}
+    assert not wrong and set(after) == set(before), f"not refused by the seal: {wrong}"
+    for who in ("older", "newer"):
+        assert len(said[who]) > 15 and set(said[who].values()) == {"EPERM"}, f"not in the {who} thread: {said[who]}"
+    assert len(said["threads"]) < 2, f"not every thread has as many filters: {said['threads']}"
+    return len(after)
+
+
+def test_lives_on():
+    """Android's own threads in a sealed reader, kept busy."""
+    said, _, took = hello(stirred=20)
+    return f"still there after {took:.0f} s" + ("" if said["watched"] else ". What's refused isn't in the phone's log: its Linux can't")
+
+
+def test_broken():
+    """A file that breaks the reader: the app knows at once, and the next one starts. Android's crash handler can't write anything
+    down, as that takes a socket and a process."""
+    r = Reading(crash=True, watched=True)
+    try:
+        assert r.frame(30) == (b"u", None)
+        at = time.monotonic()
+        assert r.frame(20) is None, "it went on"
+        took = time.monotonic() - at
+    finally:
+        r.done()
+    hello()
+    return f"gone after {took:.1f} s"
 
 
 def test_a_new_one_each_time():
@@ -341,17 +401,10 @@ def test_the_engine_reads_a_document():
     return ", ".join(took)
 
 
-def wait_for_the_engine():
-    until = time.monotonic() + 90
-    while not os.path.exists(os.path.join(HOME, "data", "sanguity.db")) or "server.main" not in sys.modules:
-        assert time.monotonic() < until, "the engine wasn't there after 90 s"
-        time.sleep(0.2)
-
-
-if "__name__" not in globals():   # as ReaderCheck.java runs it. python/tests/test_android_reader.py imports it
-    wait_for_the_engine()
-    for test in (test_hello, test_time_zone, test_more_of_the_engine, test_wall, test_own_place, test_few_processes, test_a_new_one_each_time,
-                 test_overlapping, test_stopped, test_killed, test_a_file_is_added, test_eyes, test_the_engine_reads_a_document):
+if IN_THE_APP:
+    for test in (test_hello, test_time_zone, test_more_of_the_engine, test_wall, test_sealed, test_lives_on, test_broken, test_own_place,
+                 test_few_processes, test_a_new_one_each_time, test_overlapping, test_stopped, test_killed, test_a_file_is_added, test_eyes,
+                 test_the_engine_reads_a_document):
         try:
             lines.append(f"ok {test.__name__}: {test()}")
         except Exception as e:

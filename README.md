@@ -37,7 +37,9 @@ On Android, a person's files are read in a process of its own that Android walls
 network, a new one for each job (`android/app/src/main/kotlin/com/sanguity/app/Reader.kt`). The engine's Python asks for it
 (`python/phone_host/android_reader.py`), and `python/reader_start.py` is where it starts. Its Python lies loose in the app's
 package, put there by the build (`scripts/pack_reader.py`), and it goes by the phone's time zone as well.
-If it can't start, nothing is read. An iPhone allows no other process, so there it's a thread of the engine's
+Before it looks at a file, the process gives up for good what reading never needs: making a connection, starting another
+process or program, and getting into another process (`android/app/src/main/cpp/seal.c`). If it can't start, or can't give that
+up, nothing is read. An iPhone allows no other process, so there it's a thread of the engine's
 (`python/phone_host/reading.py`).
 
 A paper is scanned with the camera (`lib/scanning.dart`, `lib/screens/scan_screen.dart`, `lib/screens/pages_screen.dart`). On
@@ -195,6 +197,9 @@ bash scripts/test_android_backup.sh build/app/outputs/flutter-apk/app-x86_64-rel
 bash scripts/test_android_reminders.sh build/app/outputs/flutter-apk/app-x86_64-release.apk   # the same, and restarts it
 bash scripts/test_android_reader.sh build/app/outputs/flutter-apk/app-x86_64-release.apk   # or an app bundle
 bash scripts/test_android_pages.sh build/app/outputs/flutter-apk/app-x86_64-release.apk    # an emulator with 16 KB pages
+bash scripts/build_last.sh build/last.apk
+bash scripts/test_android_update.sh build/last.apk build/app/outputs/flutter-apk/app-x86_64-release.apk   # from the last version to this one
+bash scripts/test_android_moments.sh                                                       # fills the phone, too
 bash scripts/test_iphone.sh                                                                # on a Mac
 ```
 
@@ -208,9 +213,21 @@ example:
 Both phones add the engine's own made-up samples and ten years of made-up records (`integration_test/add_test.dart`): each
 review has to be the one a computer gave in the same run. What it took is in the run's summary.
 
+On both phones the app is also ended at bad moments, as a phone ends one, and the phone filled (`integration_test/moments.dart`,
+`scripts/moments.sh`): while files are unpacked and read, at the review, while they're saved and undone, while a page is scanned
+and its words are read. Each time the records have to be whole or as before, with nothing plain left on the phone.
+The iPhone's alone: `gh workflow run check.yml --ref <branch> -f only='the app ended at bad moments on an iPhone'`.
+
+How long a phone takes over far bigger files than those, and how much memory, is measured by hand, on Android:
+`gh workflow run check.yml --ref <branch> -f api-level=35 -f only='how long the biggest files take'`. The files are made there
+(`scripts/big_samples.py`), up to an Apple Health export of 1000 MB.
+
 `test_android_reader.sh` tries the wall around the reader, from inside it, in the release app: its check is a package of its
 own that Android runs inside the app (`scripts/reader_check/`), and the jobs it asks for are put only in the copy it
-installs. GitHub runs it on the app bundle too, installed in several packages as Google Play does. It has the reader read the
+installs. What the process gives up is tried before and after, and the run's summary says what Android's own code asked for of it.
+As the simulated phones aren't arm64, `python/tests/test_seal.py` tries the same on an arm64 computer of GitHub's, and reads the
+samples there; by hand with `-f only="the reader's filter on arm64"`.
+GitHub runs it on the app bundle too, installed in several packages as Google Play does. It has the reader read the
 made-up papers in `testdata/papers/` too, and files made to break it (`scripts/reader_check/papers.py`), with no more memory than
 the engine leaves it; on the iPhone `integration_test/phone_test.dart` does. All three scripts run on another Android with the
 line above.
@@ -223,6 +240,11 @@ with Android's save sheet open, takes the phone to another time zone, puts the c
 the app without opening it. On the iPhone only the phone's own side is tried, in `phone_test.dart`: that a reminder comes at
 its moment, or in another time zone where that's over, and that it's taken away. Tapping one there, and the question for
 leave, are for people.
+
+`test_android_update.sh` gives the last version people had (`scripts/last_build.txt`) records, a schedule, a password and a backup,
+puts this version over it and looks for all of it; then the older one over this one, which Android refuses, a month in which
+nobody opens the app, and backups of a later version in the older app. GitHub runs only that with
+`-f only='from one version to the next'`.
 
 On the iPhone nothing can tap the system's own screens, so two parts of the app are replaced there, in the tests' code only:
 the file sheets by a copy to and from the app's folder, and the lock's prompt by a yes. (`timeline_test.dart`,

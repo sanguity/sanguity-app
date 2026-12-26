@@ -26,9 +26,9 @@ def fetched(to):
         subprocess.run(["git", "-C", to, *args], check=True, stdin=subprocess.DEVNULL)
 
 
-def zipped(name, folder, more=None):
+def zipped(name, folder, more=None, to=OUT):
     """The files of a folder as a zip, the same each time; more: {path in it: text}."""
-    with zipfile.ZipFile(os.path.join(OUT, name), "w", zipfile.ZIP_DEFLATED) as z:
+    with zipfile.ZipFile(os.path.join(to, name), "w", zipfile.ZIP_DEFLATED) as z:
         for rel, text in (more or {}).items():
             z.writestr(zipfile.ZipInfo(rel, STAMP), text)
         for top, folders, files in os.walk(folder):

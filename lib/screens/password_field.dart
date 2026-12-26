@@ -5,7 +5,7 @@ import '../lucide.dart';
 
 /// Where a backup's password is typed, in an AutofillGroup. The keyboard doesn't correct, suggest or learn it. The phone's
 /// password manager may keep it and fill it in. It's hidden, and then can't be copied, until its button is tapped, and
-/// hidden again once the app is left.
+/// hidden again once the app is no longer in front.
 class PasswordField extends StatefulWidget {
   const PasswordField({
     super.key,
@@ -42,7 +42,8 @@ class _PasswordFieldState extends State<PasswordField> {
   @override
   void initState() {
     super.initState();
-    _leaving = AppLifecycleListener(onHide: () => setState(() => _hidden = true));
+    // As soon as it isn't in front: the app switcher shows it as it is, and a quick return comes before it's hidden
+    _leaving = AppLifecycleListener(onInactive: () => setState(() => _hidden = true));
   }
 
   @override
