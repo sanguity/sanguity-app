@@ -153,5 +153,6 @@ void main() {
       }
       await tester.all(look.name);
     }
+    debugPrint('Store: over');
   }, timeout: const Timeout(Duration(minutes: 20)));
 }

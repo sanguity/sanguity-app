@@ -2,7 +2,8 @@
 # The pictures for the stores: the app as it is, with a made-up person's records (scripts/store_records.py), in the steps of
 # integration_test/store_pictures_test.dart. In two parts, for either phone:
 #   bash scripts/store_pictures.sh build iphone|android   the app with those steps, after scripts/package_python.sh
-#   bash scripts/store_pictures.sh take iphone|android    on the simulated phone: the pictures, as they are, in out/pictures/
+#   bash scripts/store_pictures.sh take iphone|android    on the simulated phone: the pictures, as they are, in out/<phone>/
+# The iPhone's are of two, which take's third word tells apart: large, 6.9 inches, as nothing said, and medium, 6.3
 # scripts/finish_store_pictures.py then looks at them, and makes them what the stores take. Not for a phone or a Mac of your own:
 # any copy of the app goes, with its records, and the clock, the time zone and the status bar stay changed.
 #
@@ -10,7 +11,7 @@
 # the app hides itself from the list of recent apps alone, so a picture of it in front can be taken by whoever holds the phone.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-do=${1:-} on=${2:-}
+do=${1:-} on=${2:-} size=${3:-large}
 case $on in iphone) store=$PWD/build/store ;; android) store=/data/local/tmp/store ;; *) echo "Usage: $0 build|take iphone|android" >&2; exit 2 ;; esac
 test=integration_test/store_pictures_test.dart
 
@@ -25,8 +26,10 @@ if [ "$do" = build ]; then
   exit
 fi
 [ "$do" = take ] || { echo "Usage: $0 build|take iphone|android" >&2; exit 2; }
-rm -rf build/store out/pictures
-mkdir -p build/store out/pictures
+case $size in large) model='Pro Max' ;; medium) model=Pro ;; *) echo "large or medium" >&2; exit 2 ;; esac
+[ "$on" = android ] && taken=out/android || taken=out/iphone-$size
+rm -rf build/store "$taken"
+mkdir -p build/store "$taken"
 
 if [ "$on" = android ]; then
   # shellcheck source=scripts/android.sh
@@ -36,14 +39,14 @@ if [ "$on" = android ]; then
   day=$(TZ=$zone date +%F)
   adb shell settings put global auto_time 0
   clock_is 09:30   # so that what was due at 8 is taken, and the rest still to come
-  # The status bar in Android's own demo mode, which is for pictures: the time, a full battery and Wi-Fi, no notifications
+  # The status bar in Android's own demo mode, which is for pictures: the time and a full battery, no notifications. No Wi-Fi: this
+  # Android draws it twice then
   demo() { adb shell am broadcast -a com.android.systemui.demo -e command "$@" >/dev/null; }
   adb shell settings put global sysui_demo_allowed 1
   demo enter
   demo clock -e hhmm 0941
   demo battery -e level 100 -e plugged false
-  demo network -e airplane hide -e mobile hide
-  demo network -e wifi show -e level 4 -e fully true
+  demo network -e airplane hide -e mobile hide -e wifi hide
   demo notifications -e visible false
   shot() { adb exec-out screencap -p > "$1"; }
   looks() { adb shell cmd uimode night "$([ "$1" = dark ] && echo yes || echo no)" >/dev/null; }
@@ -56,12 +59,12 @@ if [ "$on" = android ]; then
   limit=300 adb install -r build/app/outputs/flutter-apk/app-debug.apk >/dev/null
   tap_icon
 else
-  log=out/iphone-log.txt
+  log=out/iphone-$size-log.txt
   phone=$(xcrun simctl list devices available -j | python3 -c "
 import json, re, sys
 phones = [([int(n) for n in re.findall(r'\d+', runtime.split('.')[-1])], d['name'], d['udid'])
           for runtime, devices in json.load(sys.stdin)['devices'].items() if '.iOS-' in runtime
-          for d in devices if re.fullmatch(r'iPhone \d+ Pro Max', d['name'])]
+          for d in devices if re.fullmatch(r'iPhone \d+ $model', d['name'])]
 ios, name, udid = max(phones)
 print(name, 'with iOS', '.'.join(map(str, ios)), file=sys.stderr)
 print(udid)")
@@ -84,14 +87,14 @@ for zone in '''Pacific/Pago_Pago Pacific/Honolulu America/Anchorage America/Los_
   xcrun simctl boot "$phone"
   xcrun simctl bootstatus "$phone" >/dev/null
   xcrun simctl status_bar "$phone" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 \
-    --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
+    --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100
   shot() { xcrun simctl io "$phone" screenshot --type=png --mask=ignored "$1" >/dev/null 2>&1; }
   looks() { xcrun simctl ui "$phone" appearance "$1"; }
   did() { touch "$store/$1.done"; }
   said() { LC_ALL=C sed -nE 's/^.* flutter: //p' "$log"; }
-  fail() { echo "FAIL: $*" >&2; shot out/failed.png || true; said | tail -60 >&2; exit 1; }
+  fail() { echo "FAIL: $*" >&2; shot out/failed-$size.png || true; said | tail -60 >&2; exit 1; }
   (exec xcrun simctl spawn "$phone" log stream --style compact --predicate 'process == "Runner"') > "$log" 2>&1 & logging=$!
-  trap 'kill "$logging" 2>/dev/null || true' EXIT
+  trap 'kill "$logging" 2>/dev/null || true; xcrun simctl shutdown "$phone" || true' EXIT
   python3 scripts/store_records.py "$(TZ=$zone date +%F)"
   for _ in {1..120}; do [ ! -s "$log" ] || break; sleep 0.5; done
   xcrun simctl uninstall "$phone" com.sanguity.app 2>/dev/null || true
@@ -101,14 +104,16 @@ for zone in '''Pacific/Pago_Pago Pacific/Honolulu America/Anchorage America/Los_
 fi
 
 done_with=" " end=$((SECONDS + 1200))
-until said | grep -F 'All tests passed!' >/dev/null; do
+# (Not until Flutter says that the test passed: a simulated iPhone may turn on what a screen reader needs meanwhile, which Flutter
+# takes for something the test left on)
+until said | grep -xF 'Store: over' >/dev/null; do
   [ $SECONDS -lt $end ] || fail "it took over 20 minutes"
   if said | grep -F 'Some tests failed' >/dev/null; then said | tail -60 >&2; fail "it stopped on the way: see above"; fi
   for name in $(said | sed -nE 's/^Store: ([a-z-]+)$/\1/p'); do
     [[ $done_with != *" $name "* ]] || continue
     case $name in
       look-*) looks "${name#look-}" ;;
-      *) shot "out/pictures/$name.png" || fail "no picture: $name" ;;
+      *) shot "$taken/$name.png" || fail "no picture: $name" ;;
     esac
     did "$name"
     done_with+="$name "
