@@ -228,6 +228,15 @@ class App(unittest.TestCase):
         self.plist("Info.plist", **whole, **{"UISupportedInterfaceOrientations~ipad": ["UIInterfaceOrientationPortrait"]})
         self.tells("UISupportedInterfaceOrientations~ipad")
 
+    def test_the_icons_xcode_names_for_an_ipad(self):
+        whole = {**WHOLE, "ITSAppUsesNonExemptEncryption": False, **ASKS, "CFBundleIcons~ipad": {"CFBundlePrimaryIcon": {"CFBundleIconName": "AppIcon"}}}
+        self.plist("Info.plist", **whole)
+        self.assertEqual(self.wrong(), [])
+        for key in ("CFBundleIconFiles~ipad", "UILaunchScreen~ipad"):
+            self.plist("Info.plist", **whole, **{key: []})
+            self.tells(key)
+            self.assertNotIn("CFBundleIcons~ipad", "".join(self.wrong()))
+
     def test_something_it_cannot_read_is_told(self):
         self.write("Frameworks/_json.framework/_json", binary()[:90])
         self.tells("_json", "read")
