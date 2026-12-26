@@ -65,6 +65,7 @@ if [ "$on" = android ]; then
   adb push build/store/*.zip $store/ >/dev/null
   adb shell "chmod a+r $store/*.zip"
   limit=300 adb install -r build/app/outputs/flutter-apk/app-debug.apk >/dev/null
+  adb shell pm grant $app android.permission.POST_NOTIFICATIONS   # so that it needn't ask for reminders
   tap_icon
 else
   log=out/iphone-$size-log.txt

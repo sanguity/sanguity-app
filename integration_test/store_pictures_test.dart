@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sanguity_app/reminders.dart';
 import 'package:sanguity_app/screens/labs/lab_page.dart';
 import 'package:sanguity_app/screens/overview_screen.dart';
 
@@ -17,7 +18,7 @@ import 'around.dart';
 const store = String.fromEnvironment('STORE');
 const person = 'Maya', lab = 'Hemoglobin';
 
-/// What's taken when. Reminders are off: a simulated phone would ask whether to allow them.
+/// What's taken when.
 const schedules = {
   'Lisinopril 10 mg': ('08:00', 'tablet'),
   'Vitamin D3 1,000 IU': ('08:00', 'capsule'),
@@ -95,6 +96,10 @@ void main() {
     WidgetsApp.debugAllowBannerOverride =
         false; // Flutter's own mark of a debug build, which the app a person gets isn't
     addTearDown(() => WidgetsApp.debugAllowBannerOverride = true);
+    // Leave for reminders without the phone's question: on Android the script gave it, an iPhone gives it for quiet ones
+    const reminders = RealReminderPhone();
+    if (Platform.isIOS) await reminders.ask(quietly: true);
+    expect(await reminders.allowed(), Allowed.yes);
     final documents = await startApp(tester, SaysYes());
     await tester.shown(find.text('Who are these records for?'), seconds: 180);
     await tester.typeIn(find.byType(TextField), person);
@@ -134,6 +139,13 @@ void main() {
     final today = (await ask(engine.get(medications)))['today']! as List<Object?>;
     for (final dose in today.cast<Map<String, Object?>>().where((dose) => dose['at'] == '08:00')) {
       await engine.post('/api/profiles/$profile/phone/doses', {'dose': dose['id'], 'state': 'taken', 'at': '08:04'});
+    }
+
+    // Only now, so that none comes for a dose that was taken
+    for (final medication in now.where((medication) => medication['name'] != whenNeeded)) {
+      final schedule = '$medications/${medication['key']}/schedule';
+      final line = ((await ask(engine.get(schedule)))['lines']! as List<Object?>).single! as Map<String, Object?>;
+      await engine.patch('$schedule/${line['id']}', {'on': true});
     }
 
     // Or the Overview says that there's none, as it should
