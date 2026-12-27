@@ -7,10 +7,10 @@ One event loop, in a thread of its own, does all of it, so nothing here needs a 
 hands the work over. An answer goes to the port its request came from, or, once a new screen has a new port, nowhere. One
 that can't be sent, or is too big, is answered with an error in its place: the screen would wait for ever.
 """
-import asyncio, contextlib, json, logging, threading
+import asyncio, contextlib, json, logging, threading, time
 from collections.abc import Callable
 
-from . import BROKE_SAID, FAILED_SAID, NO_SPACE_SAID, raised, zone
+from . import BROKE_SAID, FAILED_SAID, NO_SPACE_SAID, raised, times, zone
 from .frames import pack, unpack
 from .inside import STOP_SECONDS
 from .opening import Opening, no_space
@@ -92,8 +92,10 @@ class Host:
         except BaseException as e:   # SystemExit too
             log.error("The engine wasn't loaded: %s", raised(e))
             all_news = [{"event": "failed", "said": NO_SPACE_SAID if no_space(e) else FAILED_SAID}]
+        times.mark("says loaded")
         for news in all_news:
             self._tell(self._port, news)
+        self._tell(self._port, times.news())
 
     def _move(self, port):
         new, self._port = port != self._port, port
@@ -122,6 +124,11 @@ class Host:
             if not self._opening or not all(isinstance(x, str) for x in asked):
                 raise ValueError("not a request, or too early for one")
             method, path, query, kind = asked
+            self._count = getattr(self, "_count", 0) + 1
+            step = "/".join(path.split("/")[:6]) if self._count <= 25 else None
+            if step:
+                times.mark(f"{method} {step} begins")
+            cpu = time.process_time()
             once = head.get("once")
             if once is not None and not isinstance(once, str):   # left out, the request could be done twice
                 raise ValueError("not a request")
@@ -130,6 +137,9 @@ class Host:
                 kind, said = "application/json", json.dumps(said).encode()
             else:
                 status, kind, said = await self._opening.ask(method, path, query, body, kind, once)
+            if step:
+                times.mark(f"{method} {step} done", f"cpu {time.process_time() - cpu:.2f}")
+                self._tell(port, times.news())
         except BaseException as e:   # a CancelledError of the engine's own too: someone waits for an answer
             if self._ending:
                 raise

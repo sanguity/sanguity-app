@@ -2,6 +2,8 @@
 bridge. The app sets SANGUITY_APP_PORT (the bridge's port), SANGUITY_APP_HOME (its private folder: everything is kept in
 sanguity/ there) and TZ (the phone's time zone, by its name, for the engine's days). The bridge runs the file `start`, which
 runs this one as __main__."""
+import time
+_began = int(time.time() * 1000)
 import dart_bridge
 import _interpreters, sys, threading
 
@@ -46,6 +48,10 @@ sys.addaudithook(no_network)
 _interpreters.create = lambda *_, **__: no_network("cpython.PyInterpreterState_New", ())
 
 import contextlib, functools, logging, os, platform, queue, types   # noqa: E402
+from phone_host import times   # noqa: E402
+times.marks.append(["main.py begins", _began])
+times.mark("its first imports done")
+times.watch_imports()
 
 sessions = queue.SimpleQueue()   # each new screen's ports, by label. Dart's thread only leaves them here
 dart_bridge.add_session_restart_handler(sessions.put)
@@ -107,6 +113,9 @@ def load(home, engine):
         os.makedirs(os.path.join(home, FOLDERS[name]), mode=0o700, exist_ok=True)
     if engine not in sys.path:
         sys.path.insert(0, engine)
+    times.facts.append("at first: " + times.where())
+    times.mark("engine load begins", "speed " + times.speed())
+    cpu = time.process_time(), time.thread_time()
     try:
         from server import crypto, main, ocr, phone, phone_backup, phone_documents, phone_words, sandbox
         from phone_host import eyes
@@ -116,7 +125,11 @@ def load(home, engine):
         sandbox.reader = reader_for_this_phone()
         if eyes.IPHONE:   # Android's are given in its reader only (reader_start.py), which alone may open a person's file
             eyes.give(ocr)
+        times.mark("engine imported", f"cpu {time.process_time() - cpu[0]:.2f}, this thread {time.thread_time() - cpu[1]:.2f}")
         say_versions()
+        times.imports_done()
+        times.facts.append("then: " + times.where())
+        times.mark("speed again", times.speed())
     except Exception:
         unpack_again()
         raise
@@ -153,6 +166,7 @@ def listen(host, port):
 def set_up(port):
     """The host, started, with the screen on port."""
     keep_the_log_quiet()
+    times.mark("log set up")
     import phone_host
     from phone_host import zone
     from phone_host.host import Host
@@ -162,6 +176,7 @@ def set_up(port):
     os.environ.update({name: os.path.join(home, path) for name, path in (FOLDERS | FILES).items()}, SANGUITY_PHONE="1")
     host = Host(port, dart_bridge.send_bytes, functools.partial(load, home, engine), commit(engine))
     listen(host, port)
+    times.mark("host starts")
     host.start()
     return host
 

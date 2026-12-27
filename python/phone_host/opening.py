@@ -32,6 +32,7 @@ from collections.abc import Callable
 
 from . import (BROKE_SAID, DAMAGED_SAID, FAILED_SAID, NEWER_RECORDS_SAID, NO_KEY_SAID, NO_ROOM_SAID, NO_SPACE_SAID,
                NOT_RESTORED_SAID, OPEN_RECORDS_SAID, RESTORE_BUSY_SAID, raised)
+from . import times
 from .inside import STOP_SECONDS, Inside, stopping
 
 log = logging.getLogger(__name__)
@@ -195,9 +196,12 @@ class Opening:
         self._up = False
         self._there = self._look()
         try:
+            times.mark("before_start begins")
             await asyncio.to_thread(self._engine.before_start, keys)
+            times.mark("before_start done")
             self._inside = Inside(self._engine.app)
             await self._inside.start()
+            times.mark("engine started")
             self._up = True
         finally:
             self._there = None

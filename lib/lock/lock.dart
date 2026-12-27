@@ -11,6 +11,7 @@ import 'package:flutter/widgets.dart' hide LockState; // of a keyboard's Caps Lo
 import 'package:local_auth/local_auth.dart';
 
 import '../phone/phone.dart' show PhoneFailed;
+import '../times.dart';
 
 const couldntSaid = "Your phone couldn't check that it's you. Try again.";
 const didntAnswerSaid = "Your phone didn't answer. Close Sanguity, then open it again.";
@@ -302,6 +303,7 @@ class Lock extends ChangeNotifier with WidgetsBindingObserver {
     _asking = true;
     _slow = false;
     _notBlankForLong();
+    mark('fingerprint asked');
     final prompt = Future.sync(_asker.ask);
     _over = prompt.then((_) {}, onError: (_) {});
     try {
@@ -382,6 +384,7 @@ class Lock extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _show(LockState state) {
+    mark('lock ${state.name}');
     _state = state;
     _changed();
     _tell();

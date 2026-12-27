@@ -189,6 +189,7 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
                 "takeSent" -> adding.takeSent(call.argument<Number>("most")!!.toLong(), result)
                 "stopCopying" -> adding.stopCopying(result)
                 "timeZone" -> result.success(TimeZone.getDefault().id)
+                "startedAt" -> result.success(System.currentTimeMillis() - SystemClock.elapsedRealtime() + android.os.Process.getStartElapsedRealtime())
                 "sinceStart" -> result.success(SystemClock.elapsedRealtime())
                 "about" -> {
                     val version = packageManager.getPackageInfo(packageName, 0).versionName

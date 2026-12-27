@@ -20,7 +20,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.sanguity.app"
+        applicationId = "com.sanguity.app.timing"
         minSdk = 28 // Android 9
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

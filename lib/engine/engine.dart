@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import '../log.dart';
 import '../running.dart';
+import '../times.dart';
 import 'as_written.dart';
 import 'frames.dart';
 
@@ -317,6 +318,8 @@ class Engine {
     } on FormatException {
       return; // no telling whose it is
     }
+    if (head['event'] == 'times') return takeTimes(head);
+    if (head['event'] != null) mark('app hears ${head['event']}');
     switch (head) {
       case {'event': 'loaded', 'records': final bool records, 'restored': final bool restored, 'open': final bool open}:
         final zone = head['zone'];

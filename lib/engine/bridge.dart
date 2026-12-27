@@ -13,6 +13,7 @@ import 'package:serious_python/serious_python.dart';
 import '../log.dart';
 import '../phone/phone.dart' show RealPhone;
 import '../running.dart';
+import '../times.dart';
 import 'engine.dart';
 import 'frames.dart';
 
@@ -149,8 +150,11 @@ class _PhonePython implements Python {
   /// With the phone's time zone, for the engine's days. A later one is handed over by [Engine.checkZone].
   @override
   Future<String?> start() async {
+    mark('Python is started: unpacked if need be');
     final zone = await const RealPhone().timeZone();
-    return SeriousPython.run(
+    await SeriousPython.prepareApp();
+    mark('unpacked');
+    final said = await SeriousPython.run(
       appFileName: 'start',
       environmentVariables: {
         'SANGUITY_APP_PORT': '${_bridge.port}',
@@ -158,6 +162,8 @@ class _PhonePython implements Python {
         'TZ': ?zone,
       },
     );
+    mark("Python's thread is up");
+    return said;
   }
 
   @override

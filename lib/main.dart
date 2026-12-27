@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kReleaseMode;
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:path_provider/path_provider.dart';
 import 'package:serious_python/bridge.dart';
@@ -52,6 +53,7 @@ import 'screens/timeline/timeline_screen.dart';
 import 'screens/typing/type_form.dart' show TypeKit;
 import 'screens/typing/type_sheet.dart' show TypeKind;
 import 'screens/welcome_screen.dart';
+import 'times.dart';
 import 'told.dart';
 import 'typing.dart' show TypingNote;
 
@@ -59,10 +61,14 @@ import 'typing.dart' show TypingNote;
 const pickedPart = 'sanguity-picked';
 
 void main() async {
+  mark("the app's Dart begins");
   if (kReleaseMode) logAllThatBreaks(); // else Flutter's own words help who builds it
   WidgetsFlutterBinding.ensureInitialized();
+  unawaited(const MethodChannel('sanguity/phone').invokeMethod<int>('startedAt').then((at) => mark('Android starts the app', at)));
+  WidgetsBinding.instance.addPostFrameCallback((_) => mark('first frame drawn'));
   const phone = RealPhone();
   final folder = await _path(getApplicationSupportDirectory), cache = await _path(getTemporaryDirectory);
+  mark('folders known');
   final lock = Lock(PhoneAsker(), phone.sinceStart, File('$folder/lock.json'));
   runApp(
     SanguityApp(
@@ -206,11 +212,19 @@ class _SanguityAppState extends State<SanguityApp> {
       ..addListener(_remind)
       ..onZone = _changes.zoned
       ..begin();
+    Timer.periodic(const Duration(seconds: 1), (every) {
+      final there = widget.lock.state == LockState.open && (_opening.stage is Home || _opening.stage is Welcome);
+      if (!there || ++_calm < 5) return;
+      every.cancel();
+      final at = _pages.navigator?.context;
+      if (at != null && _opening.stage is Home) unawaited(showTimes(at));
+    });
     _reminders.addListener(_openTapped);
     _scanning.addListener(_openTapped);
     widget.lock.addListener(_openTapped);
   }
 
+  int _calm = 0;
   bool _wasOpen = false; // the lock
 
   /// Once it isn't open the engine drops the pages of documents it keeps in memory; the screens do so with their own.

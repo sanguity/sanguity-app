@@ -24,6 +24,7 @@ import 'engine/engine.dart';
 import 'lock/lock.dart';
 import 'log.dart';
 import 'phone/phone.dart';
+import 'times.dart';
 
 const busySaid = 'Sanguity is still busy with your records. Wait a moment, then try again.';
 
@@ -149,7 +150,9 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Once, as the app starts. It starts the lock too, and doesn't wait for it.
   Future<void> begin() => _alone(() async {
+    mark('asks for the key');
     _unasked = await _phone.readKeys() is KeyNone;
+    mark('has the key');
     if (_disposed) return;
     unawaited(_lock.start(needed: !_unasked));
     await _openAnew();
@@ -419,6 +422,7 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
     try {
       await engine.loaded; // it can take a minute, so the key is read after it
       final read = _read = await _phone.readKeys();
+      mark('has the key again');
       final loaded = _loaded = await engine.loaded; // it may have said it again
       if (!loaded.records && (!loaded.restored || read is KeyNone)) return _show(Welcome());
       switch (read) {
@@ -582,6 +586,7 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
     }
     if (stage is CouldntOpen) logHere("couldn't open"); // the error itself was logged where it was caught
     _stage = stage;
+    mark('stage ${switch (stage) { Home() => 'records open', Welcome() => 'welcome', StillOpening() => 'opening', _ => 'other' }}');
     notifyListeners();
   }
 

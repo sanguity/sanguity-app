@@ -11,6 +11,7 @@ import '../engine/engine.dart';
 import '../icon.dart';
 import '../labs.dart' show Labs;
 import '../lock/lock.dart';
+import '../times.dart';
 import '../look.dart';
 import '../lucide.dart';
 import '../opening.dart' show Profile;
@@ -350,6 +351,8 @@ class _ShownOverview extends Shown<Overview> {
   /// something else was, a row or "Try again", also once that had gone meanwhile.
   @override
   void put(Overview? now, Failure? broken) {
+    mark('Overview has its answer');
+    WidgetsBinding.instance.addPostFrameCallback((_) => mark('Overview drawn'));
     final stayed = this.now != null && now != null && now.sameBesideDoses(this.now!);
     _doses.putShort(now?.doses, moved: _hadSome && !stayed);
     _hadSome |= now != null || broken != null;
