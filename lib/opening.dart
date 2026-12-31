@@ -2,9 +2,9 @@
 /// the app makes a key, keeps one, or has a backup brought back.
 ///
 /// Records sealed with a key the phone doesn't hold are lost for good, so:
-///   - A key is made only once a person taps Start, where the phone says that it has none, and the engine that there are
-///     no records. A backup that waits without its key isn't one: the person has the file. It's kept before the engine
-///     gets it.
+///   - A key is made only once a person has given a first name, where the phone says that it has none, and the engine that
+///     there are no records. A backup that waits without its key isn't one: the person has the file. It's kept before the
+///     engine gets it.
 ///   - The first profile is made only after the key was read back from the phone, and is the one the engine has.
 ///   - "Can't be read" is never taken for "there's none", and what keeping a key came to is never guessed: it's read again.
 ///   - A backup is brought back only where there are no records, or none that can be opened; or where the person said, on

@@ -125,9 +125,7 @@ echo "Android $(adb shell getprop ro.build.version.release | tr -d '\r')"
 step "A profile, and the lock at the next opening"
 tap_icon
 until_so 90 "the welcome" ask_welcome
-type_in 1 $name
-until_so 30 "the name in the field" says "$name"
-press '"Start"'
+start_as $name
 at_home "just made"
 to_backups
 until_so 30 "\"Backup: none yet\"" mentions '"Backup: none yet"'

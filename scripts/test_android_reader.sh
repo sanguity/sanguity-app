@@ -61,11 +61,8 @@ in_zone America/St_Johns   # half an hour off the full ones, so neither UTC nor 
 
 # Records for the reader to be kept from
 tap_icon
-until_so 120 "the welcome" says "Welcome to Sanguity" "Who are these records for?"
-until_so 30 "the name's field" tap 'class="android.widget.EditText"'
-adb shell input text Ben
-until_so 30 "the name in the field" says Ben
-until_so 30 "the Start button" tap '"Start"'
+until_so 120 "the welcome" ask_welcome
+start_as Ben
 until_so 90 "the profile" says "There are no records here yet" Ben
 
 # The check asks for its reader to be killed: the app itself can't

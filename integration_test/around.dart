@@ -15,6 +15,7 @@ import 'package:sanguity_app/main.dart';
 import 'package:sanguity_app/phone/phone.dart';
 import 'package:sanguity_app/screens/adding/add_sheet.dart' show AddSheet;
 import 'package:sanguity_app/screens/frame.dart' show FootBar, PersonButton;
+import 'package:sanguity_app/screens/restore_screen.dart' show schedulesComeBackSaid;
 import 'package:sanguity_app/screens/today_screen.dart';
 import 'package:sanguity_app/screens/records_screen.dart';
 
@@ -249,6 +250,23 @@ extension OnThePhone on WidgetTester {
       if (has()) return;
     }
     fail('What was typed never landed in the field');
+  }
+
+  /// From the first page of an app without records, once it's there: the first person, by this name.
+  Future<void> startsAs(String name, {int seconds = 90}) async {
+    await shown(find.text('Get started'), seconds: seconds);
+    await tapOn('Get started');
+    await typeIn(find.byType(TextField), name);
+    await tapOn('Go on');
+  }
+
+  /// From the first page, once it's there: the backup that's picked next ([backupFile]). The page before the picker says first
+  /// what comes back with it.
+  Future<void> bringsBack() async {
+    await shown(find.text('Get started'), seconds: 90);
+    await tapOn('I have a backup');
+    await shown(find.text(schedulesComeBackSaid));
+    await tapOn('Choose the file');
   }
 
   /// Ticks a dose, by the button that does it, until [done] is there. Whether it's more than two hours ahead depends on when this
