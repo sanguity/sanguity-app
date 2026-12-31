@@ -157,6 +157,24 @@ class Today {
     return its.where((row) => row.state == null).firstOrNull ?? its.firstOrNull;
   }
 
+  /// How many of those with a time are done with: taken, or skipped on purpose. The engine leaves both out of what's still
+  /// open, and says in [weekSaid] which was which.
+  int get done => timed.where((row) => row.state != null).length;
+
+  /// Whether the time of [row] has gone by on the phone's clock and nothing is logged of it.
+  bool isPast(TimedDose row, DateTime now) =>
+      row.state == null && isoDay(now) == day && row.at.compareTo(isoTime(.fromDateTime(now))) < 0;
+
+  /// When the next open one is [isPast]; null: none will be on this day.
+  DateTime? nextPast(DateTime now) {
+    if (isoDay(now) != day) return null;
+    final time = isoTime(.fromDateTime(now));
+    final next = timed.where((row) => row.state == null && row.at.compareTo(time) >= 0).firstOrNull;
+    if (next == null) return null;
+    final [hour, minute] = [...next.at.split(':').map(int.parse)];
+    return DateTime(now.year, now.month, now.day, hour, minute + 1);
+  }
+
   /// The row a dose was tapped on, as it is now.
   TodaysDose? row(String id) => _rows.where((row) => row.id == id).firstOrNull;
 
@@ -197,6 +215,18 @@ class TodayInShort {
 
   /// That lines of a schedule can't be read, so that doses may be missing here.
   final String? damagedSaid;
+
+  /// Whether nothing of the day is left to take: every dose with a time is done with. Never where doses may be missing here, and
+  /// not where a medication without a time has nothing logged, unless it's one that's only taken when it's needed.
+  bool get isAllDone =>
+      isWhole &&
+      damagedSaid == null &&
+      today.timed.isNotEmpty &&
+      today.done == today.timed.length &&
+      !today.untimed.any((row) => row.doSaid != null && row.logged.isEmpty && row.atSaid != _asNeededSaid);
+
+  /// The engine's words for one of those. (Should it ever say it otherwise, the day isn't said to be done.)
+  static const _asNeededSaid = 'As needed';
 
   /// Whether there's anything to show of it.
   bool get saysSomething =>

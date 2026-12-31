@@ -79,6 +79,9 @@ class Look {
   final Color hero, heroDeep;
   static const onHero = Color(0xFFFFFFFF);
 
+  /// On that card too: smaller words, the edge of an empty tick, and lines with what's left of a ring, which say nothing alone.
+  static const onHeroSoft = Color(0xD9FFFFFF), heroEdge = Color(0xB3FFFFFF), heroLine = Color(0x2EFFFFFF);
+
   /// Of a card, which in the dark stands out by its ground alone.
   final List<BoxShadow> shadow;
 
@@ -289,6 +292,51 @@ class Look {
   /// Of a part of a page.
   TextStyle get smallHeading => _text(19, _strong, ink, height: 1.3, spacing: -.01);
   static const _strong = FontWeight(650);
+
+  /// The medicine card's own, in the headings' font.
+  TextStyle get heroHeading =>
+      _text(27, FontWeight.w600, onHero, height: 1.15, spacing: -.01).copyWith(fontFamily: _headline.fontFamily);
+
+  /// The figures in that card's ring.
+  TextStyle get heroFigures =>
+      _text(18, _strong, onHero, height: 1.2).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+
+  /// What's on the medicine card has its colours from this: nothing there is red.
+  ThemeData heroTheme(BuildContext context) {
+    final its = Theme.of(context), words = its.textTheme;
+    final body = words.bodyMedium!.copyWith(color: onHero), button = words.labelLarge!.copyWith(color: onHero);
+    return its.copyWith(
+      colorScheme: its.colorScheme.copyWith(
+        primary: onHero,
+        onPrimary: hero,
+        error: onHero,
+        onSurface: onHero,
+        onSurfaceVariant: onHeroSoft,
+        outline: heroEdge,
+      ),
+      textTheme: words.copyWith(
+        bodyLarge: body,
+        bodyMedium: body,
+        bodySmall: words.bodySmall!.copyWith(color: onHeroSoft),
+        labelLarge: button,
+      ),
+      listTileTheme: its.listTileTheme.copyWith(
+        titleTextStyle: its.listTileTheme.titleTextStyle!.copyWith(color: onHero, fontWeight: FontWeight.w600),
+      ),
+      iconTheme: its.iconTheme.copyWith(color: onHero),
+      dividerTheme: its.dividerTheme.copyWith(color: heroLine),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(foregroundColor: onHero).merge(its.textButtonTheme.style),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(64, 48),
+          foregroundColor: onHero,
+          side: const BorderSide(color: heroEdge),
+        ).merge(its.outlinedButtonTheme.style),
+      ),
+    );
+  }
 
   /// The one a lab's page is about.
   TextStyle largeValue(TextScaler scaler) {

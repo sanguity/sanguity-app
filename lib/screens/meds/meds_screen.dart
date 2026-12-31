@@ -287,22 +287,7 @@ class Warned extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = Look.of(context), style = Theme.of(context).textTheme.bodySmall!.copyWith(color: look.warn);
-    final line = Look.lineOf(context, style);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 6,
-      children: [
-        // Beside the first line, and as large as its letters
-        SizedBox(
-          height: line,
-          child: IconTheme.merge(
-            data: IconThemeData(size: line * 0.8),
-            child: LucideIcon(Lucide.triangleAlert, color: look.warn),
-          ),
-        ),
-        Flexible(child: Whole(said, style: style)),
-      ],
-    );
+    return IconBeside(Lucide.triangleAlert, style: style, child: Whole(said, style: style));
   }
 }
 
