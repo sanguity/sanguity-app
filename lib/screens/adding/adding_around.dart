@@ -206,11 +206,13 @@ class AddingAroundState extends State<AddingAround> {
       (_) => Notice(
         title: it.title == null || said == null ? null : '${it.title!}$whose',
         about: Text(
-          said ??
-              'Sanguity stopped while it was reading ${it.title ?? 'a file'}${whose.replaceFirst(',', '')}. Nothing was saved.',
+          it.isAdded
+              ? "Sanguity closed while it was adding this. ${said ?? 'It was added'}. In ${it.profile.name}'s records now. To take them out again, $toAddedSaid."
+              : said ??
+                    'Sanguity stopped while it was reading ${it.title ?? 'a file'}${whose.replaceFirst(',', '')}. Nothing was saved.',
         ),
-        does: 'Pick it again',
-        then: () => again = true,
+        does: it.isAdded ? null : 'Pick it again',
+        then: it.isAdded ? null : () => again = true,
       ),
     );
     if (closed) _intake.saidCutShort(it);

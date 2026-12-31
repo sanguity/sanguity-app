@@ -82,7 +82,15 @@ class _AddPageState extends State<AddPage> {
   @override
   void initState() {
     super.initState();
-    _one.shows();
+    _one.shows(() => mounted && (_route?.isCurrent ?? false));
+  }
+
+  ModalRoute<Object?>? _route;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _route = ModalRoute.of(context);
   }
 
   void _close([VoidCallback? then]) {
@@ -127,7 +135,8 @@ class _AddPageState extends State<AddPage> {
         return _page('Not there', [Heading(_one.title), Broken(broken, tryAgain: () => unawaited(_one.again()))]);
       }
       return switch (step) {
-        AddStep.reading => _reading(),
+        AddStep.reading => _underWay('Reading'),
+        AddStep.saving when _one.isGoingIn => _underWay('Adding'),
         AddStep.review || AddStep.saving => _review(step),
         AddStep.keep => _paper(
           'keep',
@@ -179,21 +188,27 @@ class _AddPageState extends State<AddPage> {
     child: WithFoot(foot: foot, isMiddle: isMiddle, place: place, children: parts),
   );
 
-  Widget _reading() => _page(
-    'Reading ${_one.title}',
+  /// It's read, or added without a tap: nothing to do but to stop the reading.
+  Widget _underWay(String does) => _page(
+    '$does ${_one.title}',
     [
       const Align(alignment: AlignmentDirectional.centerStart, child: IconBox(LucideIcon(Lucide.fileText))),
-      Heading('Reading ${_one.title}'),
+      Heading('$does ${_one.title}'),
       const ExcludeSemantics(child: LinearProgressIndicator()), // that it's read was said as the page came
-      const Text("Nothing is added yet. You'll see what's in it first."),
+      Text(
+        _one.goesIn || _one.isGoingIn
+            ? "It goes into ${widget.profile.name}'s records once it's read. You can take it back."
+            : "Nothing is added yet. You'll see what's in it first.",
+      ),
       if (_one.isSlow) const Said('Still reading. A big file can take several minutes.'),
       if (_one.line case final line?) Said(line),
     ],
     foot: [
-      OutlinedButton(
-        onPressed: _one.stopping ? null : () => unawaited(_one.stop()),
-        child: Text(_one.stopping ? 'Stopping…' : 'Stop'),
-      ),
+      if (_one.step == AddStep.reading)
+        OutlinedButton(
+          onPressed: _one.stopping ? null : () => unawaited(_one.stop()),
+          child: Text(_one.stopping ? 'Stopping…' : 'Stop'),
+        ),
     ],
     isMiddle: true,
   );

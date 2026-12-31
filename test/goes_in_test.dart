@@ -1,0 +1,405 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/widgets.dart' show AppLifecycleState;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' hide LockState;
+import 'package:sanguity_app/intake.dart';
+import 'package:sanguity_app/lock/lock.dart';
+
+import 'adding_app.dart';
+import 'fake_adding.dart';
+import 'fake_asker.dart' show appIs;
+import 'small_phone.dart';
+import 'ways.dart';
+
+/// A file that needs no answer goes in by itself, and by itself only then.
+const goesIn = "It goes into Ben's records once it's read. You can take it back.";
+const nothingYet = "Nothing is added yet. You'll see what's in it first.";
+const add = 'POST jobs/1/add', review = 'GET jobs/1/review';
+
+void main() {
+  setUpAll(realLetters);
+  int sent() => adding.all(add).length;
+  File note() => File('${folder.path}/reading.json');
+
+  /// Picked, and being read.
+  Future<void> picks(WidgetTester tester, {List<String> names = const ['Ben']}) async {
+    await openAdding(tester, names: names, says: FakeAdding({add: 'one.review.saved'}));
+    await tester.pickFile(['labs.csv']);
+    expect(find.text('Reading labs.csv'), findsOneWidget);
+  }
+
+  Future<void> isRead(WidgetTester tester, [Object as = 'one.review']) async {
+    adding.says[review] = as;
+    await tester.nextLook();
+  }
+
+  testWidgets('read, it is added without a tap, as the very one that was read, and once', (tester) async {
+    await picks(tester);
+    expect([find.text(goesIn).evaluate().length, find.text(nothingYet).evaluate()], [1, isEmpty]);
+    await isRead(tester);
+    expect(adding.all(add).single.body, {'mark': answered('one.review')['mark']});
+    expect(find.text('1 record added'), findsOneWidget);
+    await tester.nextLook();
+    await tester.awayFor(const Duration(seconds: 5));
+    expect(sent(), 1);
+  });
+
+  testWidgets("while it's added the page says so, with nothing to tap that could be meant for something else", (
+    tester,
+  ) async {
+    await picks(tester);
+    final late = adding.holds[add] = Completer();
+    await isRead(tester);
+    expect(find.text('Adding labs.csv'), findsOneWidget);
+    expect(find.text(goesIn), findsOneWidget);
+    for (final said in ['Check before adding', 'Stop', 'Add 1 record', "Don't add"]) {
+      expect(find.text(said), findsNothing, reason: said);
+    }
+    late.complete();
+    await tester.moves();
+    expect(find.text('1 record added'), findsOneWidget);
+  });
+
+  testWidgets('one that says something to look at stops at the check', (tester) async {
+    await picks(tester);
+    await isRead(tester, 'partly.review');
+    expect([sent(), find.text('Check before adding').evaluate().length], [0, 1]);
+  });
+
+  testWidgets('what only the app has a reason to stop for says that first', (tester) async {
+    Map<String, Object?> group(String name, {bool ahead = false}) => {
+      'name': name,
+      'n': 1,
+      'rows': [
+        {'what': 'Flu vaccine', 'value': null, 'day': '2028-01-01', 'ahead': ahead},
+      ],
+      'more': 0,
+    };
+    for (final (why, other) in <(String, Map<String, Object?>)>[
+      (
+        'Something here is dated after today. Check the days before you add it.',
+        {
+          'groups': [group('Lab results'), group('Vaccines', ahead: true)],
+        },
+      ),
+      (
+        'There are notes about how this file was read. Look at them before you add it.',
+        {
+          'notes': [
+            {'open': false, 'read': true, 'said': 'A value was kept as text.'},
+            {'open': false, 'read': true, 'said': 'Another too.'},
+          ],
+        },
+      ),
+      (
+        'This brings more than records. Look at it before you add it.',
+        {
+          'groups': [group('Lab results'), group('About Ben')],
+        },
+      ),
+    ]) {
+      await picks(tester);
+      await isRead(tester, but('one.review', other));
+      expect([sent(), find.text(why).evaluate().length], [0, 1], reason: why);
+      expect(tester.getTopLeft(find.text(why)).dy, lessThan(tester.getTopLeft(find.text('Lab results')).dy));
+      // It's open, not a tap away
+      if (other['groups'] != null) expect(find.text('Flu vaccine'), findsWidgets, reason: why);
+      if (other['notes'] != null) expect(find.text('Another too.'), findsOneWidget);
+    }
+  });
+
+  group('nobody looks at its page as it was read, so it waits to be checked:', () {
+    Future<void> waits(WidgetTester tester) async {
+      expect(sent(), 0);
+      await tester.later();
+      expect([find.text(notHereSaid).evaluate().length, sent()], [1, 0]);
+      await tester.pushes('Add 1 record');
+      expect([sent(), find.text('1 record added').evaluate().length], [1, 1]);
+    }
+
+    testWidgets('they had gone back', (tester) async {
+      await picks(tester);
+      await tester.back();
+      await isRead(tester);
+      await tester.pushes('Ready to check: labs.csv');
+      await waits(tester);
+    });
+
+    testWidgets("another person's records show by then", (tester) async {
+      await picks(tester, names: ['Ben', 'Ada']);
+      await tester.back();
+      await tester.choose('Ada');
+      await isRead(tester);
+      expect([sent(), find.textContaining('labs.csv').evaluate()], [0, isEmpty]);
+      await tester.choose('Ben');
+      await tester.pushes('Ready to check: labs.csv');
+      await waits(tester);
+      expect(adding.all(add).single.profile, '1');
+    });
+
+    testWidgets('something else came over it', (tester) async {
+      await picks(tester);
+      world.send(['ada.pdf']);
+      await tester.moves();
+      expect(find.text("Add to Ben's records?"), findsOneWidget);
+      await isRead(tester);
+      expect(sent(), 0);
+      await tester.pushes("Don't add");
+      await tester.pumpAndSettle();
+      await waits(tester);
+    });
+
+    testWidgets('the phone had something else in front', (tester) async {
+      await picks(tester);
+      await appIs(AppLifecycleState.inactive);
+      await isRead(tester);
+      expect(sent(), 0);
+      await appIs(AppLifecycleState.resumed);
+      await tester.moves();
+      await waits(tester);
+    });
+  });
+
+  testWidgets('locked as it was read: nothing is sent behind the lock, and once it opens it is asked for anew', (
+    tester,
+  ) async {
+    await picks(tester);
+    final late = adding.holds[review] = Completer();
+    adding.says[review] = 'one.review';
+    await tester.pump(const Duration(seconds: 1));
+    asker.answer = null;
+    await tester.awayFor(const Duration(hours: 1));
+    late.complete();
+    adding.holds.clear();
+    await tester.nextLook();
+    expect(sent(), 0);
+    asker.answer = Asked.yes;
+    await tester.tap(find.text('Unlock'));
+    await tester.moves();
+    expect([sent(), find.text('1 record added').evaluate().length], [1, 1]);
+  });
+
+  testWidgets('locked while it is added: what came of it is said once it opens, and it is added once', (tester) async {
+    await picks(tester);
+    final late = adding.holds[add] = Completer();
+    await isRead(tester);
+    asker.answer = null;
+    await tester.awayFor(const Duration(hours: 1));
+    adding.says[review] = 'one.review.saved';
+    late.complete();
+    await tester.moves();
+    expect(find.text('1 record added', skipOffstage: false), findsNothing);
+    asker.answer = Asked.yes;
+    await tester.tap(find.text('Unlock'));
+    await tester.moves();
+    expect([sent(), find.text('1 record added').evaluate().length], [1, 1]);
+  });
+
+  testWidgets("one they tried to stop doesn't go in, though that didn't work", (tester) async {
+    await picks(tester);
+    adding.says['POST stop'] = FakeAdding.lost;
+    await tester.pushes('Stop');
+    expect([find.text(nothingYet).evaluate().length, find.text(goesIn).evaluate()], [1, isEmpty]);
+    await isRead(tester);
+    expect([sent(), find.text('Add 1 record').evaluate().length], [0, 1]);
+  });
+
+  testWidgets('one stopped as it was read is thrown away', (tester) async {
+    await picks(tester);
+    adding.says
+      ..[review] = 'one.review'
+      ..['POST jobs/1/discard'] = 'mychart.discard'
+      ..['POST stop'] = (200, {'stopped': false});
+    await tester.pushes('Stop');
+    await tester.pumpAndSettle();
+    expect([sent(), adding.all('POST jobs/1/discard').length, find.text(stoppedSaid).evaluate().length], [0, 1, 1]);
+  });
+
+  testWidgets('one that waits from an earlier opening is checked', (tester) async {
+    final waits = ((recorded['mychart.jobs.waiting']!['answer'] as List).single as Map).cast<String, Object?>();
+    await openAdding(
+      tester,
+      says: FakeAdding({
+        'GET jobs?state=preview': (
+          200,
+          [
+            {...waits, 'id': 1},
+          ],
+        ),
+        review: 'one.review',
+      }),
+    );
+    await tester.pushes('Ready to check: MyChart.zip');
+    await tester.later();
+    expect([sent(), isOnScreen('Add 1 record')], [0, true]);
+  });
+
+  testWidgets("one that's read again after it was checked is checked again", (tester) async {
+    await openAdding(tester);
+    await tester.toReview('columns.answered');
+    expect(sent(), 0);
+    adding.says[add] = adding.says[review] = 'mychart.reading';
+    await tester.pushes('Read the spreadsheet');
+    expect([find.text(nothingYet).evaluate().length, find.text(goesIn).evaluate()], [1, isEmpty]);
+    await isRead(tester);
+    expect([sent(), isOnScreen('Add 1 record')], [1, true]); // (the one that had it read)
+  });
+
+  group("a save that didn't work stops at the check, says why, and isn't tried again by itself:", () {
+    testWidgets('something changed since it was read', (tester) async {
+      await picks(tester);
+      // (what's there now needs no answer either)
+      adding.says[add] = (
+        409,
+        {'detail': "This isn't the review you saw. Look at it again.", 'review': answered('mychart.more')},
+      );
+      await isRead(tester);
+      expect([sent(), find.text(changedSinceReadSaid).evaluate().length], [1, 1]);
+      adding.says[review] = 'mychart.more';
+      await tester.nextLook();
+      await tester.awayFor(const Duration(seconds: 5));
+      expect(sent(), 1);
+      expect(find.text('Check before adding'), findsOneWidget);
+    });
+
+    testWidgets("the phone's full", (tester) async {
+      await picks(tester);
+      adding.says[add] = (507, {'detail': 'The phone is full.'});
+      await isRead(tester);
+      expect([sent(), find.text('The phone is full.').evaluate().length], [1, 1]);
+      await tester.later();
+      adding.says[add] = 'one.review.saved';
+      await tester.pushes('Add 1 record');
+      expect([sent(), find.text('1 record added').evaluate().length], [2, 1]);
+    });
+
+    testWidgets('the answer was lost, and it was not added', (tester) async {
+      await picks(tester);
+      adding.says[add] = FakeAdding.lost;
+      await isRead(tester);
+      expect([sent(), find.text(notAddedSaid).evaluate().length], [1, 1]);
+    });
+
+    testWidgets('the answer was lost, and it was: then it says so', (tester) async {
+      await picks(tester);
+      adding.says[add] = () {
+        adding.says[review] = 'one.review.saved';
+        return FakeAdding.lost;
+      };
+      await isRead(tester);
+      expect([sent(), find.text('1 record added').evaluate().length], [1, 1]);
+    });
+  });
+
+  testWidgets('sent by another app: whose it is, is asked, and the page says whose records it goes into', (
+    tester,
+  ) async {
+    await openAdding(tester, names: ['Ben', 'Ada'], says: FakeAdding({add: 'one.review.saved'}));
+    await tester.sends(['labs.csv']);
+    expect(adding.all('POST phone/add'), isEmpty);
+    await tester.pushes('Ada');
+    expect(find.text("It goes into Ada's records once it's read. You can take it back."), findsOneWidget);
+    await isRead(tester);
+    expect([adding.all(add).single.profile, find.text('1 record added').evaluate().length], ['2', 1]);
+    expect(find.textContaining("In Ada's records now."), findsOneWidget);
+  });
+
+  testWidgets("left while it's added: a line says that it was, and leads to its page", (tester) async {
+    await picks(tester);
+    final late = adding.holds[add] = Completer();
+    await isRead(tester);
+    await tester.back();
+    expect(find.text('Adding labs.csv'), findsOneWidget);
+    late.complete();
+    await tester.moves();
+    await tester.pushes('Added: labs.csv');
+    await tester.pumpAndSettle();
+    expect([sent(), find.text('1 record added').evaluate().length], [1, 1]);
+  });
+
+  group('the app ended while it was added:', () {
+    Future<void> ends(WidgetTester tester, {List<String> names = const ['Ben']}) async {
+      await picks(tester, names: names);
+      adding.holds[add] = Completer();
+      await isRead(tester);
+      expect(jsonDecode(note().readAsStringSync()), hasLength(1)); // for the next opening to look
+      adding.holds.clear();
+    }
+
+    Map<String, Object?> job(String state) => {
+      ...answered('failed.interrupted.job'),
+      'id': 1,
+      'state': state,
+      'title': 'labs.csv',
+    };
+
+    testWidgets('it was: the next opening says so until it was read, and to whom', (tester) async {
+      await ends(tester, names: ['Ben', 'Ada']);
+      adding.says
+        ..['GET jobs/1'] = (200, job('done'))
+        ..[review] = 'one.review.saved';
+      for (var i = 0; i < 2; i++) {
+        await openAgain(tester);
+        await tester.pumpAndSettle();
+        expect(find.text('labs.csv, for Ben'), findsOneWidget);
+        expect(find.textContaining('1 record added.'), findsOneWidget);
+        expect(find.text('Pick it again'), findsNothing); // it would be there twice
+      }
+      await tester.pushes('OK');
+      await tester.pumpAndSettle();
+      expect(note().existsSync(), isFalse);
+      await openAgain(tester);
+      await tester.pumpAndSettle();
+      expect([find.textContaining('1 record added.').evaluate(), sent()], [isEmpty, 1]);
+    });
+
+    testWidgets("it wasn't: it waits to be checked, and isn't added by itself", (tester) async {
+      await ends(tester);
+      final waits = job('preview');
+      adding.says
+        ..['GET jobs/1'] = (200, waits)
+        ..['GET jobs?state=preview'] = (200, [waits])
+        ..[review] = 'one.review';
+      await openAgain(tester);
+      await tester.pushes('Ready to check: labs.csv');
+      await tester.later();
+      expect([sent(), isOnScreen('Add 1 record')], [1, true]);
+    });
+
+    testWidgets("the engine still saves it, as only the screen was closed: that's a line, and then that it was", (
+      tester,
+    ) async {
+      await ends(tester);
+      adding.says
+        ..['GET jobs/1'] = (200, job('running'))
+        ..[review] = 'mychart.review.add';
+      await openAgain(tester);
+      expect(find.text('Adding labs.csv'), findsOneWidget);
+      expect(jsonDecode(note().readAsStringSync()), hasLength(1)); // it can end once more
+      adding.says[review] = 'one.review.saved';
+      await tester.nextLook();
+      expect(find.text('Added: labs.csv'), findsOneWidget);
+      expect(note().existsSync(), isFalse);
+    });
+  });
+
+  for (final brightness in Brightness.values) {
+    testWidgets('the page while a file is read fits a small phone with large letters, ${brightness.name}', (
+      tester,
+    ) async {
+      smallPhone(tester, brightness: brightness, text: 2);
+      await picks(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.text('Stop').hitTestable(), findsOneWidget);
+      final semantics = tester.ensureSemantics();
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      semantics.dispose();
+    });
+  }
+}
+
+bool isOnScreen(String said) => find.text(said).hitTestable().evaluate().length == 1;

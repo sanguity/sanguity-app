@@ -44,15 +44,33 @@ class _ReviewBodyState extends State<ReviewBody> {
   final _must = <String, bool>{};
 
   void _turn(String name) => setState(() {
-    final open = _open ??= {?widget.one.review!.groups.firstOrNull?.name};
+    final open = _open ??= _first(widget.one.review!);
     if (!open.remove(name)) open.add(name);
   });
 
+  /// Those that are open to begin with: the first, and what's to be looked at.
+  static Set<String> _first(Review it) => {
+    ?it.groups.firstOrNull?.name,
+    for (final group in it.groups)
+      if (Review.isMore(group) || group.rows.any((row) => row.ahead)) group.name,
+  };
+
+  /// Why it wasn't added by itself, where the engine says nothing of that.
+  static List<String> _whys(Review it) => [
+    if (it.asks.isEmpty &&
+        !it.hasUnknown &&
+        it.left == null &&
+        it.said == null &&
+        !it.notes.any((note) => note.open || note.unread)) ...[
+      if (it.hasAhead) 'Something here is dated after today. Check the days before you add it.',
+      if (it.isNoted) 'There are notes about how this file was read. Look at them before you add it.',
+      if (it.hasMore) 'This brings more than records. Look at it before you add it.',
+    ],
+  ];
+
   @override
   Widget build(BuildContext context) {
-    final it = widget.one.review!,
-        open = _open ?? {?it.groups.firstOrNull?.name},
-        small = Theme.of(context).textTheme.bodySmall;
+    final it = widget.one.review!, open = _open ?? _first(it), small = Theme.of(context).textTheme.bodySmall;
     final days = switch ((it.from?.said(context), it.to?.said(context))) {
       (final from?, final to?) => from == to ? ', $from' : ', $from to $to',
       (final day?, _) || (_, final day?) => ', $day',
@@ -78,6 +96,7 @@ class _ReviewBodyState extends State<ReviewBody> {
         if (it.left case final left?) Note(left),
         if (it.said case final said? when widget.saysWhy) Note(said, key: widget.why),
         if (it.hasUnknown) const Note(cantAskSaid),
+        for (final why in _whys(it)) Note(why),
         ...unreadIn(it), // before anything is answered
         ..._asks(it, must: true),
         ...toLookAt(it), // (whose records the files say they are is among them)
@@ -85,7 +104,7 @@ class _ReviewBodyState extends State<ReviewBody> {
           _GroupCard(group, isOpen: open.contains(group.name), turn: () => _turn(group.name)),
         if (it.later case final later?) Whole(later, style: small),
         ..._asks(it, must: false),
-        NotesOf(it, hasCards: false),
+        NotesOf(it, hasCards: false, isOpen: _whys(it).isNotEmpty),
       ],
     );
   }
@@ -147,18 +166,21 @@ const noticedSaid = 'Noticed while reading these files';
 /// What there's to say of it besides its records. What the reader noticed is told apart from the app's own words, as it can
 /// have a file's words in it. What needs no look is folded, where there's more than one of it.
 class NotesOf extends StatefulWidget {
-  const NotesOf(this.it, {super.key, this.hasCards = true});
+  const NotesOf(this.it, {super.key, this.hasCards = true, this.isOpen = false});
   final Review it;
 
   /// Whether what stands over the records is here too: [unreadIn] and [toLookAt].
   final bool hasCards;
+
+  /// Whether those that are folded are open to begin with.
+  final bool isOpen;
 
   @override
   State<NotesOf> createState() => _NotesOfState();
 }
 
 class _NotesOfState extends State<NotesOf> {
-  bool _isOpen = false;
+  late bool _isOpen = widget.isOpen;
 
   @override
   Widget build(BuildContext context) {
