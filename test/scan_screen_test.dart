@@ -171,6 +171,67 @@ void main() {
     expect(find.byType(PagesScreen), findsNothing);
   });
 
+  group("allowed in the phone's settings meanwhile, it looks again by itself:", () {
+    testWidgets('the camera is there', (tester) async {
+      await openAdding(tester, as: () => cameras.fails = CameraOff());
+      await tester.scans();
+      cameras.fails = null;
+      await tester.goesAway(const Duration(seconds: 20));
+      expect([find.byType(ScanScreen).evaluate().length, cameras.on], [1, 1]);
+    });
+
+    testWidgets('only once it is unlocked', (tester) async {
+      await openAdding(tester, as: () => cameras.fails = CameraOff());
+      await tester.scans();
+      cameras.fails = null;
+      asker.answer = Asked.no;
+      await tester.goesAway(const Duration(minutes: 3));
+      expect([find.byType(ScanScreen, skipOffstage: false).evaluate(), cameras.on], [isEmpty, 0]);
+      asker.answer = Asked.yes;
+      await tester.tap(find.text('Unlock'));
+      await tester.moves();
+      expect([find.byType(ScanScreen).evaluate().length, cameras.on], [1, 1]);
+    });
+
+    testWidgets('for the page that was to be taken again', (tester) async {
+      await openAdding(tester);
+      await tester.hasPages(2);
+      final before = numbers(tester);
+      cameras.fails = CameraOff();
+      await tester.pressed('Take again, page 1');
+      expect(find.text(cameraOffSaid), findsOneWidget);
+      cameras.fails = null;
+      await tester.goesAway(const Duration(seconds: 20));
+      await tester.takes();
+      expect(find.byType(ScanScreen), findsNothing);
+      expect(
+        [numbers(tester).length, numbers(tester).first == before.first, numbers(tester).last],
+        [2, false, before.last],
+      );
+    });
+
+    testWidgets('still not allowed: it says so as before, and asks once for each return', (tester) async {
+      await openAdding(tester, as: () => cameras.fails = CameraOff());
+      await tester.scans();
+      final asked = cameras.made.length;
+      await tester.goesAway(const Duration(seconds: 20));
+      expect([find.text(cameraOffSaid).evaluate().length, cameras.made.length - asked], [1, 1]);
+      // Only covered by something of the phone's, as its own question about the camera
+      await appIs(AppLifecycleState.inactive);
+      await appIs(AppLifecycleState.resumed);
+      await tester.moves();
+      expect(cameras.made.length - asked, 1);
+    });
+
+    testWidgets('not for a camera that broke, which no setting mends', (tester) async {
+      await openAdding(tester, as: () => cameras.fails = PhoneFailed(cameraSaid));
+      await tester.scans();
+      final asked = cameras.made.length;
+      await tester.goesAway(const Duration(seconds: 20));
+      expect([find.text(cameraSaid).evaluate().length, cameras.made.length], [1, asked]);
+    });
+  });
+
   testWidgets('the camera taken away once there are pages: they stay, and can be saved', (tester) async {
     await openAdding(tester);
     await tester.hasPages(1);

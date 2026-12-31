@@ -215,13 +215,14 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
     final isHere = widget.lock.state == LockState.open && (ModalRoute.of(context)?.isCurrent ?? true);
     setState(() => _noQuestion = broken);
     if (now == null || !isHere) return;
-    final removing = now.removing;
+    final removing = now.removing, name = now.name ?? widget.profile.name;
     unawaited(
       RecordPage.push(
         context,
         profile: widget.profile,
         page: (profile) => RemovePage(
           profile: profile,
+          name: name,
           said: removing.said,
           backupSaid: removing.backup,
           confirm: removing.confirm,

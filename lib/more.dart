@@ -109,7 +109,18 @@ class ProfilePage {
 
   /// That some of it can't be read.
   final String? unread;
+
+  /// The name the engine has by now; null: it isn't among the [fields].
+  String? get name => fields.whereType<WordsField>().where((it) => it.key == 'name').firstOrNull?.value;
 }
+
+/// What Python's strip takes off, which isn't quite what Dart's trim does.
+const _space = r'[\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]';
+final _around = RegExp('^$_space+|$_space+\$');
+
+/// Whether the engine takes what was [typed] for the [name] of whom to remove: exactly, but for spaces around it
+/// (delete_profile in its main.py). It judges it once more all the same.
+bool isNameOf(String name, String typed) => typed.replaceAll(_around, '') == name;
 
 /// Something the person changed, with what takes it back.
 class ChangeRow {

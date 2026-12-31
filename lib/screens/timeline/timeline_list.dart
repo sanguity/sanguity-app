@@ -12,16 +12,51 @@ import '../whole.dart';
 import 'card.dart';
 import 'shown_list.dart';
 
-/// Everything, or one of the kinds the person has.
-class KindChips extends StatelessWidget {
+/// Everything, or one of the kinds the person has. The chosen one is brought into sight: as the page opens, as it's chosen,
+/// and where the chips or their size change. Else they stay where they were scrolled to.
+class KindChips extends StatefulWidget {
   const KindChips(this.list, this.choose, {super.key});
   final ShownList list;
   final void Function(Kind? kind) choose;
 
   @override
+  State<KindChips> createState() => _KindChipsState();
+}
+
+class _KindChipsState extends State<KindChips> {
+  final _chips = <Kind?, GlobalKey>{};
+  Object? _shown; // what it was last brought into sight for
+
+  void _toChosen({required bool moves}) {
+    final chip = _chips[widget.list.kind]?.currentContext;
+    if (!mounted || chip == null) return;
+    // Only the chips' own row: where these stand in a page, that stays where it is
+    final row = Scrollable.of(chip).position, its = chip.findRenderObject()! as RenderBox;
+    final fits = its.size.width <= row.viewportDimension;
+    unawaited(
+      row.ensureVisible(
+        its,
+        alignment: fits ? .5 : 0,
+        duration: moves && !MediaQuery.disableAnimationsOf(context) ? const Duration(milliseconds: 250) : Duration.zero,
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final kinds = list.kinds;
+    final list = widget.list, kinds = list.kinds;
     if (kinds.isEmpty) return const SizedBox.shrink();
+    final now = (
+      list.kind,
+      kinds.map((it) => it.label).join('\n'),
+      MediaQuery.textScalerOf(context),
+      MediaQuery.sizeOf(context).width,
+    );
+    if (now != _shown) {
+      final moves = _shown != null;
+      _shown = now;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _toChosen(moves: moves));
+    }
     final look = Look.of(context), style = Theme.of(context).textTheme.labelLarge!;
     return SingleChildScrollView(
       key: const PageStorageKey('kinds'),
@@ -32,10 +67,11 @@ class KindChips extends StatelessWidget {
         children: [
           for (final (kind, label) in [(null, 'All'), for (final it in kinds) (it.kind, it.label)])
             ChoiceChip(
+              key: _chips[kind] ??= GlobalKey(),
               label: Text(label),
               selected: kind == list.kind,
               onSelected: (_) {
-                if (kind != list.kind) choose(kind);
+                if (kind != list.kind) widget.choose(kind);
               },
               showCheckmark: false,
               shape: const StadiumBorder(),
