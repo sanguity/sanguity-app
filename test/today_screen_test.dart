@@ -9,6 +9,7 @@ import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/lucide.dart';
 import 'package:sanguity_app/meds.dart' show Meds, TodayInShort;
 import 'package:sanguity_app/overview.dart';
+import 'package:sanguity_app/phone/phone.dart' show stillCopyingSaid;
 import 'package:sanguity_app/reminders.dart' show Allowed;
 import 'package:sanguity_app/screens/adding/add_sheet.dart';
 import 'package:sanguity_app/screens/backup_screen.dart';
@@ -47,7 +48,7 @@ void main() {
   final backupSaid = (answered('bens.overview')['backup'] as Map)['said'] as String;
   final newSaid = (answered('bens.overview')['new'] as Map)['said'] as String;
 
-  /// All that's said on the Overview, in the order a screen reader goes.
+  /// The greeting in the bar, and all that's said on Today, in the order a screen reader goes.
   List<String> heard(WidgetTester tester) {
     final all = <String>[];
     bool look(SemanticsNode node) {
@@ -59,6 +60,7 @@ void main() {
       return true;
     }
 
+    look(tester.getSemantics(find.text(tester.widget<Text>(find.textContaining(RegExp('^Good '))).data!)));
     look(tester.getSemantics(find.byType(TodayScreen)));
     return all;
   }
@@ -105,8 +107,8 @@ void main() {
         'Good morning, Ben',
         'A first thing to know, whole.',
         'And a second.',
-        '1 of 3 done today',
         yourMedicinesSaid,
+        '1 of 3 logged today',
         'Undo: Lisinopril',
         'Mark taken: $morning',
         'This week: 2 of 14',
@@ -241,11 +243,10 @@ void main() {
       expect(there('5 more in Labs.'), isTrue);
     });
 
-    testWidgets('a backup made is a small line; one to make is a warning with the way there', (tester) async {
+    testWidgets('of backups only that one is due, with the way there: a day it was made is on Backups', (tester) async {
       await openOverview(tester, bookOf('saved'));
       final line = find.text((answered('saved.overview')['backup'] as Map)['said'] as String);
-      expect(line, findsOneWidget);
-      expect(find.ancestor(of: line, matching: find.byType(InkWell)), findsNothing);
+      expect(line, findsNothing);
       await openOverview(tester, bookOf('bens'));
       expect(find.widgetWithText(Note, backupSaid), findsOneWidget);
       await tester.tapOn(find.text('Make a backup'));
@@ -271,7 +272,13 @@ void main() {
         as: () => world.reminders = (200, answerOf([due('a', '2099-01-01T08:00:00Z')], notices: [lost])),
       );
       double top(String said) => tester.getTopLeft(find.text(said)).dy;
-      final order = [top(lost), top(notAskedSaid), top(yourMedicinesSaid), top(said('bens', 'outside_said')), top(backupSaid)];
+      final order = [
+        top(lost),
+        top(notAskedSaid),
+        top(yourMedicinesSaid),
+        top(said('bens', 'outside_said')),
+        top(backupSaid),
+      ];
       expect(order, [...order]..sort());
       expect(there(blockedSaid), isFalse); // nobody has said no
       await tester.tapOn(find.text('Allow reminders'));
@@ -351,22 +358,28 @@ void main() {
       'doses': {...doses, 'damaged': line},
     });
     double top(Finder it) => tester.getTopLeft(it).dy;
-    await openOverview(tester, bookOf('bens')..shows['GET overview'] = 'two damaged', now: () => DateTime(2026, 12, 11, 9));
-    final greeting = find.text('Good morning, Ben');
+    await openOverview(
+      tester,
+      bookOf('bens')..shows['GET overview'] = 'two damaged',
+      now: () => DateTime(2026, 12, 11, 9),
+    );
+    final greeting = find.text('Good morning, Ben'); // it's in the bar
     final order = [
+      top(greeting),
       top(find.text(lost)),
       top(find.text((line! as Map)['said'] as String)),
-      top(greeting),
       top(find.text('Something else.')),
       top(theCard),
     ];
     expect(order, [...order]..sort());
+    double under() => top(find.byType(Note).first) - tester.getTopLeft(theList).dy;
+    expect(under(), lessThan(16)); // nothing on the page is above it
     recorded['all damaged'] = {
       'status': 409,
       'answer': {'detail': lost, 'damaged': true},
     };
     await openOverview(tester, FakeMeds({'GET overview': 'all damaged'}), now: () => DateTime(2026, 12, 11, 9));
-    expect(top(find.text(lost)), lessThan(top(greeting)));
+    expect(top(find.text(lost)) - tester.getTopLeft(theList).dy, lessThan(60));
   });
 
   group("a schedule's line that can't be read", () {
@@ -378,10 +391,7 @@ void main() {
       expect([there('Lisinopril 10 mg'), there('Metformin 500 mg'), there('Mark taken')], [true, true, true]);
       expect(tester.getTopLeft(find.text(damaged('damaged'))).dy, lessThan(tester.getTopLeft(theCard).dy));
       await tester.tapOn(find.text('All medications'));
-      expect(
-        tester.widget<TodayScreen>(find.byType(TodayScreen, skipOffstage: false)).place.spot,
-        RecordsPage.meds,
-      );
+      expect(tester.widget<TodayScreen>(find.byType(TodayScreen, skipOffstage: false)).place.spot, RecordsPage.meds);
       expect(find.widgetWithText(Note, damaged('damaged')), findsOneWidget); // there too
       expect(find.text('Taking now'), findsOneWidget);
     });
@@ -398,7 +408,10 @@ void main() {
     testWidgets('one card, with what the engine says and the three ways of "+"', (tester) async {
       await openOverview(tester, bookOf('none'));
       await alongside(tester);
-      expect([there(said('none', 'headline')), there(bringInSaid), there('A file')], [true, false, false]); // no way, no words
+      expect(
+        [there(said('none', 'headline')), there(bringInSaid), there('A file')],
+        [true, false, false],
+      ); // no way, no words
       final ways = <AddWay>[];
       await alongside(tester, add: ways.add);
       double top(String said) => tester.getTopLeft(find.text(said)).dy;
@@ -414,6 +427,20 @@ void main() {
       await openOverview(tester, bookOf('none'));
       await tester.tapOn(find.text('Type it in'));
       expect([find.byType(TypeSheet).evaluate().length, find.byType(AddSheet).evaluate()], [1, isEmpty]);
+    });
+
+    testWidgets('a second tap on "A file" opens nothing more', (tester) async {
+      await openOverview(tester, bookOf('none'));
+      world.adding = Completer();
+      final before = world.mosts.length;
+      final file = find.text('A file');
+      await tester.tapOn(file, settles: false);
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.tap(file);
+      await tester.pumpAndSettle();
+      expect([world.mosts.length - before, there(stillCopyingSaid)], [1, false]);
+      world.adding!.complete();
+      await tester.pumpAndSettle();
     });
 
     testWidgets('only there: not where there is a visit, or medications', (tester) async {
@@ -1374,7 +1401,7 @@ void main() {
 
   everyoneCanUse(
     'The Overview, after a flight',
-    last: (answered('flight.overview')['backup'] as Map)['said'] as String,
+    last: 'All labs',
     show: (tester) => openOverview(tester, bookOf('flight')),
   );
 

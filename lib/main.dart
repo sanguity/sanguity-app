@@ -464,6 +464,7 @@ class _SanguityAppState extends State<SanguityApp> {
         child: Builder(
           builder: (context) => Frame(
             place: _place,
+            now: widget.now,
             last: _last,
             profiles: profiles,
             lock: widget.lock,

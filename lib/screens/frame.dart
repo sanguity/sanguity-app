@@ -15,6 +15,7 @@ import '../motion.dart';
 import '../opening.dart' show Profile;
 import '../person_colours.dart';
 import '../records.dart' show Kind;
+import 'greeting.dart';
 import 'over.dart';
 import 'page.dart';
 import 'person_sheet.dart';
@@ -272,6 +273,7 @@ class Frame extends StatelessWidget {
     this.addPerson,
     this.openTheirs,
     this.around,
+    this.now = DateTime.now,
     required this.screen,
   });
   final Place place;
@@ -292,6 +294,9 @@ class Frame extends StatelessWidget {
 
   /// What's around all of a person's parts, and goes with them.
   final Widget Function(Profile profile, Widget parts)? around;
+
+  /// The phone's clock.
+  final DateTime Function() now;
 
   /// One part, for the profile that shows.
   final Widget Function(Spot spot, Profile profile) screen;
@@ -350,6 +355,7 @@ class Frame extends StatelessWidget {
                       shown: shown,
                       isOneOfSeveral: profiles.length > 1,
                       place: place,
+                      now: now,
                       openPerson: () => unawaited(_openPerson(context)),
                     ),
                   Expanded(
@@ -870,13 +876,14 @@ class _EdgeSwipeState extends State<EdgeSwipe> {
   );
 }
 
-/// The bar of a tab or of a page of Records: what it is, and whose records these are.
+/// The bar of a tab or of a page of Records: what it is, or on Today a greeting, and whose records these are.
 class _Top extends StatelessWidget {
   const _Top({
     required this.spot,
     required this.shown,
     required this.isOneOfSeveral,
     required this.place,
+    required this.now,
     required this.openPerson,
   });
   final Spot spot;
@@ -885,15 +892,11 @@ class _Top extends StatelessWidget {
   /// Whether there are others on the phone: two can have the same initial, so the name stands there too.
   final bool isOneOfSeveral;
   final Place place;
+  final DateTime Function() now;
   final VoidCallback openPerson;
 
   @override
   Widget build(BuildContext context) {
-    final styles = Theme.of(context).textTheme, isToday = spot == FrameTab.today;
-    // (for the eye only: the initial says it)
-    Widget name(TextStyle? style) => ExcludeSemantics(
-      child: Text(shown.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
-    );
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(spot is FrameTab ? Look.edge : 4, 4, Look.edge - 4, 4),
       child: Row(
@@ -905,9 +908,21 @@ class _Top extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (!isToday) Heading(place.heading, small: spot is! FrameTab),
-                  // Today greets them by it, but that scrolls away
-                  if (isOneOfSeveral) name(isToday ? styles.titleMedium : styles.bodySmall),
+                  if (spot == FrameTab.today)
+                    Greeting(shown.name, now: now, beside: PersonButton.wide - 4)
+                  else ...[
+                    Heading(place.heading, small: spot is! FrameTab),
+                    if (isOneOfSeveral)
+                      // (for the eye only: the initial says it)
+                      ExcludeSemantics(
+                        child: Text(
+                          shown.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                  ],
                 ],
               ),
             ),
@@ -925,6 +940,7 @@ class PersonButton extends StatelessWidget {
   const PersonButton(this.profile, {super.key, required this.open});
   final Profile profile;
   final VoidCallback open;
+  static const wide = 48.0;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -935,7 +951,10 @@ class PersonButton extends StatelessWidget {
     child: InkResponse(
       onTap: open,
       radius: 28,
-      child: SizedBox.square(dimension: 48, child: Center(child: Avatar(profile, wide: 40))),
+      child: SizedBox.square(
+        dimension: wide,
+        child: Center(child: Avatar(profile, wide: 40)),
+      ),
     ),
   );
 }

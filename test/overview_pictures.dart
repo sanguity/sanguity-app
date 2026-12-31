@@ -20,7 +20,12 @@ Future<void> _down(WidgetTester tester, double by) async {
 }
 
 /// Today at that hour of Ben's day, with his doses logged so.
-Future<FakeMeds> _today(WidgetTester tester, List<String?> states, int hour, {List<String> names = const ['Ben']}) async {
+Future<FakeMeds> _today(
+  WidgetTester tester,
+  List<String?> states,
+  int hour, {
+  List<String> names = const ['Ben'],
+}) async {
   dosesAre('pictured', timedAs(states));
   final has = bookOf('bens')..shows['GET overview'] = 'pictured';
   await openOverview(tester, has, now: () => DateTime(2026, 12, 11, hour), names: names);
@@ -49,6 +54,18 @@ final todayPictures = <String, Future<void> Function(WidgetTester)>{
     final has = await _today(tester, ['taken', null, null], 9);
     has.next.add(FakeMeds.lost);
     await tester.tapOn(called('Mark taken: Metformin 500 mg, 1 tablet at 8:00'));
+  },
+  'today-undone': (tester) async {
+    final has = await _today(tester, ['taken', 'taken', null], 9);
+    dosesAre('open again', timedAs(['taken', null, null]));
+    answers('open again.undone', 'bens.undone', {
+      'today': timedAs(['taken', null, null]),
+    });
+    has.next.add(() {
+      has.shows['GET overview'] = 'open again';
+      return 'open again.undone';
+    });
+    await tester.tapOn(called('Undo: Metformin 500 mg, 1 tablet at 8:00'));
   },
   'today-empty': (tester) => openOverview(tester, bookOf('none'), now: () => DateTime(2026, 12, 11, 9)),
   'today-three': (tester) => _today(tester, ['taken', null, null], 7, names: ['Ben', 'Ada', _third]),

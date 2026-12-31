@@ -850,10 +850,7 @@ void main() {
 
   testWidgets('a field that is on no route over the tabs fails', (tester) async {
     await openAdaAndBen(tester);
-    expect(
-      () => OpenPages.holdsUnsaved(tester.element(find.byType(TodayScreen)), 'name', true),
-      throwsAssertionError,
-    );
+    expect(() => OpenPages.holdsUnsaved(tester.element(find.byType(TodayScreen)), 'name', true), throwsAssertionError);
     expect(() => OpenPages.holdsUnsaved(tester.element(find.byType(Navigator)), 'name', true), throwsAssertionError);
   });
 
@@ -1539,7 +1536,7 @@ void main() {
       reminders.tap = (profile: 2, at: null);
       await open(tester);
       shows('Ben', 'Today');
-      expect(find.text('Ada'), findsNothing);
+      expect(find.textContaining('Ada'), findsNothing);
     });
 
     testWidgets('a tap waits until the app is unlocked', (tester) async {
@@ -1548,7 +1545,7 @@ void main() {
       await open(tester);
       expect(find.text('Unlock'), findsOneWidget);
       expect(find.text('Today').hitTestable(), findsNothing);
-      expect(find.text('Ada', skipOffstage: false), findsWidgets); // under the lock all is as it was
+      expect(find.textContaining('Ada', skipOffstage: false), findsWidgets); // under the lock all is as it was
       asker.answer = Asked.yes;
       await tap(tester, 'Unlock');
       shows('Ben', 'Today');

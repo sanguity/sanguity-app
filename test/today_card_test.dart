@@ -1,16 +1,19 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
 import 'package:sanguity_app/icon.dart';
 import 'package:sanguity_app/look.dart';
+import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/lucide.dart';
 import 'package:sanguity_app/meds.dart';
 import 'package:sanguity_app/screens/meds/dose_rows.dart' show TodayCard, pastSaid, savingSaid;
 import 'package:sanguity_app/screens/meds/today_card.dart';
-import 'package:sanguity_app/screens/today_screen.dart';
+import 'package:sanguity_app/screens/frame.dart' show FootBar, PersonButton;
+import 'package:sanguity_app/screens/greeting.dart';
 
 import 'fake_meds.dart';
 import 'meds_app.dart' show isTicked;
@@ -28,7 +31,7 @@ void main() {
   Finder box(String what) => called('$what: $second');
   Finder inCard(Finder what) => find.descendant(of: card, matching: what);
   bool counts(int done, int all) =>
-      find.bySemanticsLabel('$done of $all done today').evaluate().length == 1 && there('$done/$all');
+      find.bySemanticsLabel('$done of $all logged today').evaluate().length == 1 && there('$done/$all');
   DateTime at(int hour, [int minute = 0]) => DateTime(2026, 12, 11, hour, minute);
 
   /// Its Today, with what [dosesAre] of that name.
@@ -61,7 +64,9 @@ void main() {
   group('the greeting', () {
     test('goes by the hour', () {
       expect(
-        [for (final hour in [0, 3, 4, 11, 12, 16, 17, 23]) greetingAt(hour)],
+        [
+          for (final hour in [0, 3, 4, 11, 12, 16, 17, 23]) greetingAt(hour),
+        ],
         [
           for (final (said, times) in [('evening', 2), ('morning', 2), ('afternoon', 2), ('evening', 2)])
             for (var i = 0; i < times; i++) 'Good $said',
@@ -84,24 +89,26 @@ void main() {
       expect(there('Good evening, Ben'), isTrue);
     });
 
-    testWidgets('has the name alone for one person; with several the bar keeps it, as the greeting scrolls away', (
-      tester,
-    ) async {
-      final semantics = tester.ensureSemantics();
-      await openOverview(tester, bookOf('bens'), now: () => at(9));
-      expect(find.textContaining('Ben'), findsOneWidget);
-      await openOverview(tester, bookOf('bens'), names: ['Ben', 'Ada', 'Zoë'], now: () => at(9));
-      expect([there('Good morning, Ben'), there('Ben')], [true, true]);
-      final at0 = tester.state<ScrollableState>(theList).position;
-      at0.jumpTo(at0.maxScrollExtent);
-      await tester.pumpAndSettle();
-      expect([find.text('Good morning, Ben').hitTestable().evaluate(), find.text('Ben').hitTestable().evaluate().length], [
-        isEmpty,
-        1,
-      ]);
+    testWidgets('stands in the bar beside the initial, and stays there as the page is scrolled', (tester) async {
+      for (final names in [
+        ['Ben'],
+        ['Ben', 'Ada', 'Zoë'],
+      ]) {
+        await openOverview(tester, bookOf('bens'), names: names, now: () => at(9));
+        expect(find.textContaining('Ben'), findsOneWidget); // the name is nowhere else
+        final greeting = tester.getRect(find.text('Good morning, Ben')),
+            initial = tester.getRect(find.byType(PersonButton));
+        expect(
+          [greeting.overlaps(initial), greeting.center.dy],
+          [false, moreOrLessEquals(initial.center.dy, epsilon: 24)],
+        );
+        final page = tester.state<ScrollableState>(theList).position;
+        page.jumpTo(page.maxScrollExtent);
+        await tester.pumpAndSettle();
+        expect(tester.getRect(find.text('Good morning, Ben').hitTestable()), greeting);
+      }
       await tester.choose('Zoë');
-      expect([there('Good morning, Zoë'), there('Zoë'), find.textContaining('Ben').evaluate()], [true, true, isEmpty]);
-      semantics.dispose();
+      expect([there('Good morning, Zoë'), find.textContaining('Ben').evaluate()], [true, isEmpty]);
     });
   });
 
@@ -126,15 +133,21 @@ void main() {
       dosesAre('needed', const [], untimed: [untimedAs('As needed', 'Mint drops', does: 'Log a dose')]);
       await opens(tester, 'needed');
       expect([there(yourMedicinesSaid), there('Mint drops'), there('Log a dose')], [true, true, true]);
-      expect(find.bySemanticsLabel(RegExp('done today')), findsNothing);
+      expect(find.bySemanticsLabel(RegExp('logged today')), findsNothing);
       expect(there(allDoneSaid), isFalse);
     });
 
     testWidgets("none on a day of so many that only some are here, and that isn't said to be done", (tester) async {
       await openOverview(tester, bookOf('many'));
-      expect([find.bySemanticsLabel(RegExp('done today')).evaluate(), there(yourMedicinesSaid)], [isEmpty, true]);
+      expect([find.bySemanticsLabel(RegExp('logged today')).evaluate(), there(yourMedicinesSaid)], [isEmpty, true]);
       final doses = (answered('many.overview')['doses']! as Map).cast<String, Object?>();
-      expect(TodayInShort({...doses, 'today': timedAs(['taken', 'taken', 'taken'])}).isAllDone, isFalse);
+      expect(
+        TodayInShort({
+          ...doses,
+          'today': timedAs(['taken', 'taken', 'taken']),
+        }).isAllDone,
+        isFalse,
+      );
     });
 
     testWidgets('no medicines at all: no card', (tester) async {
@@ -157,7 +170,11 @@ void main() {
       dosesAre('overdue', timedAs(['taken', null, 'taken']));
       for (final hour in [7, 12, 23]) {
         await opens(tester, 'overdue', now: () => at(hour));
-        expect([there(allDoneSaid), counts(2, 3), box('Mark taken').evaluate().length], [false, true, 1], reason: '$hour');
+        expect(
+          [there(allDoneSaid), counts(2, 3), box('Mark taken').evaluate().length],
+          [false, true, 1],
+          reason: '$hour',
+        );
         expect(there(pastSaid), hour > 8, reason: '$hour');
       }
     });
@@ -201,6 +218,30 @@ void main() {
     testWidgets("not by a clock whose day isn't the engine's", (tester) async {
       await opens(tester, 'bens.overview', now: () => DateTime(2026, 12, 12, 9));
       expect(there(pastSaid), isFalse);
+    });
+
+    testWidgets('is said beside whatever else is said there: that it was undone, or not saved', (tester) async {
+      dosesAre('both', timedAs(['taken', 'taken', null]));
+      dosesAre('back', timedAs(['taken', null, null]));
+      final has = await opens(tester, 'both', now: () => at(9));
+      expect(there(pastSaid), isFalse);
+      final undone = answered('bens.undone')['logged_said']! as String;
+      answers('back.undone', 'bens.undone', {
+        'today': timedAs(['taken', null, null]),
+      });
+      has.next.add(() {
+        has.shows['GET overview'] = 'back';
+        return 'back.undone';
+      });
+      await tester.tap(box('Undo'));
+      await tester.pumpAndSettle();
+      expect([there(undone), there(pastSaid)], [true, true]);
+      await moment(tester);
+      has.next.add(FakeMeds.lost);
+      await tester.tap(box('Mark taken'));
+      await tester.pumpAndSettle();
+      expect([there(brokeSaid), there(pastSaid)], [true, true]);
+      await moment(tester);
     });
 
     testWidgets('logging it moves no other row', (tester) async {
@@ -249,7 +290,92 @@ void main() {
       has.holdsChanges!.complete();
       await tester.pumpAndSettle();
       expect(tester.getSemantics(box('Undo')), isTicked(true));
-      expect([counts(2, 3), felt], [true, [light]]);
+      expect(
+        [counts(2, 3), felt],
+        [
+          true,
+          [light],
+        ],
+      );
+      await moment(tester);
+      semantics.dispose();
+    });
+
+    testWidgets('fills once it is saved, before the eyes of whoever tapped', (tester) async {
+      dosesAre('two', timedAs(['taken', 'taken', null]));
+      final has = await opens(tester, 'bens.overview');
+      has
+        ..holdsChanges = Completer()
+        ..next.add(() {
+          has.shows['GET overview'] = 'two';
+          return 'two.done';
+        });
+      double filled() => tester
+          .widget<ScaleTransition>(
+            find.descendant(of: inCard(find.byType(AnimatedScale)).at(1), matching: find.byType(ScaleTransition)),
+          )
+          .scale
+          .value;
+      expect(filled(), 0);
+      await tester.tap(box('Mark taken'));
+      await tester.pump(const Duration(seconds: 1));
+      expect([filled(), inCard(find.byType(CircularProgressIndicator)).evaluate().length], [0, 1]);
+      has.holdsChanges!.complete();
+      final seen = <double>{};
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        seen.add(filled());
+      }
+      expect(seen.where((it) => it > 0 && it < 1), isNotEmpty);
+      expect(seen.last, 1);
+      await tester.pumpAndSettle();
+      await moment(tester);
+    });
+
+    testWidgets('of an open row is one button for a screen reader, with all it says; of a logged one its tick alone', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final has = await opens(tester, 'bens.overview', now: () => at(9));
+      List<SemanticsNode> nodes(String word) {
+        final all = <SemanticsNode>[];
+        void look(SemanticsNode node) {
+          if (!node.isMergedIntoParent && node.label.contains(word)) all.add(node);
+          node.visitChildren((child) {
+            look(child);
+            return true;
+          });
+        }
+
+        look(tester.getSemantics(theList));
+        return all;
+      }
+
+      final open = nodes('Metformin 500 mg, 1 tablet at 8:00');
+      expect([for (final it in open) it.label.split(':').first], ['Mark taken', startsWith('More for ')]);
+      expect(open.first.label, endsWith('\n$pastSaid'));
+      expect(open.first, isTicked(false));
+      expect(open.first.childrenCount, 0);
+      // All of the row but its "…"
+      final words = tester.getRect(find.text('Metformin 500 mg').first);
+      expect(tester.getRect(box('Mark taken')).expandToInclude(words), tester.getRect(box('Mark taken')));
+      expect(nodes('Metformin 500 mg').where((it) => it.label.startsWith('Metformin')), isEmpty);
+      expect(nodes(pastSaid), hasLength(1));
+
+      final logged = nodes('Lisinopril');
+      expect(
+        [for (final it in logged) (it.label.split('\n').first.split(',').first, it.getSemanticsData().hasAction(.tap))],
+        [('Undo: Lisinopril 10 mg', true), ('Lisinopril 10 mg', false), ('More for Lisinopril 10 mg', true)],
+      );
+
+      dosesAre('two', timedAs(['taken', 'taken', null]));
+      has.next.add(() {
+        has.shows['GET overview'] = 'two';
+        return 'two.done';
+      });
+      tester.semantics.tap(find.semantics.byLabel(RegExp('^Mark taken: Metformin 500 mg, 1 tablet at 8:00')));
+      await tester.pumpAndSettle();
+      expect([has.changes.length, counts(2, 3)], [1, true]);
       await moment(tester);
       semantics.dispose();
     });
@@ -261,7 +387,10 @@ void main() {
       await tester.pumpAndSettle();
       expect([counts(1, 3), box('Mark taken').evaluate().length, felt], [true, 1, isEmpty]);
       expect(tester.widget<Text>(find.text(brokeSaid)).style!.color, Look.onHero);
-      expect(inCard(find.byWidgetPredicate((it) => it is LucideIcon && it.icon == Lucide.triangleAlert)), findsOneWidget);
+      expect(
+        inCard(find.byWidgetPredicate((it) => it is LucideIcon && it.icon == Lucide.triangleAlert)),
+        findsOneWidget,
+      );
       // Nothing on the card is red
       final reds = {Look.light.crit, Look.dark.crit};
       expect(
@@ -282,7 +411,14 @@ void main() {
       });
       await tester.tap(box('Mark taken'));
       await tester.pumpAndSettle();
-      expect([there(allDoneSaid), counts(3, 3), felt], [true, true, [longer]]);
+      expect(
+        [there(allDoneSaid), counts(3, 3), felt],
+        [
+          true,
+          true,
+          [longer],
+        ],
+      );
       await moment(tester);
       has.next.add(() {
         has.shows['GET overview'] = 'left';
@@ -290,7 +426,72 @@ void main() {
       });
       await tester.tap(box('Undo'));
       await tester.pumpAndSettle();
-      expect([there(allDoneSaid), counts(2, 3), felt], [false, true, [longer]]);
+      expect(
+        [there(allDoneSaid), counts(2, 3), felt],
+        [
+          false,
+          true,
+          [longer],
+        ],
+      );
+      await moment(tester);
+    });
+
+    testWidgets('one as needed, once that is everything, is felt as any other', (tester) async {
+      final felt = feels(tester);
+      DoseRow drops(List<DoseRow> logged) => untimedAs('As needed', 'Mint drops', does: 'Log a dose', logged: logged);
+      dosesAre('left', timedAs(['taken', null, 'taken']), untimed: [drops([])]);
+      dosesAre('none left', timedAs(['taken', 'taken', 'taken']), untimed: [drops([])]);
+      dosesAre(
+        'more',
+        timedAs(['taken', 'taken', 'taken']),
+        untimed: [
+          drops([
+            {'id': 7, 'said': 'Taken · 9:00 AM'},
+          ]),
+        ],
+      );
+      final has = await opens(tester, 'left');
+      for (final (what, next) in [(box('Mark taken'), 'none left'), (find.text('Log a dose'), 'more')]) {
+        has.next.add(() {
+          has.shows['GET overview'] = next;
+          return '$next.done';
+        });
+        await tester.tapOn(what);
+        await tester.pumpAndSettle();
+        await moment(tester);
+      }
+      expect(
+        [there('Taken · 9:00 AM'), there(allDoneSaid), felt],
+        [
+          true,
+          true,
+          [longer, light],
+        ],
+      );
+    });
+
+    testWidgets('saved once the app is locked is not felt', (tester) async {
+      final felt = feels(tester);
+      dosesAre('two', timedAs(['taken', 'taken', null]));
+      final has = await opens(tester, 'bens.overview');
+      has
+        ..holdsChanges = Completer()
+        ..next.add(() {
+          has.shows['GET overview'] = 'two';
+          return 'two.done';
+        });
+      await tester.tap(box('Mark taken'));
+      await tester.pump();
+      await tester.locks();
+      expect(lock.state, isNot(LockState.open));
+      has.holdsChanges!.complete();
+      await tester.pumpAndSettle();
+      expect([has.changes.length, felt], [1, isEmpty]);
+      asker.answer = Asked.yes;
+      await tester.tap(find.text('Unlock'));
+      await tester.pumpAndSettle();
+      expect([counts(2, 3), felt], [true, isEmpty]);
       await moment(tester);
     });
 
@@ -358,15 +559,12 @@ void main() {
       tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(reduceMotion: true);
       addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
       await opens(tester, 'bens.overview');
-      expect(
-        [
-          for (final one in tester.widgetList<ImplicitlyAnimatedWidget>(
-            inCard(find.byWidgetPredicate((it) => it is AnimatedScale || it is TweenAnimationBuilder)),
-          ))
-            one.duration,
-        ],
-        everyElement(Duration.zero),
-      );
+      expect([
+        for (final one in tester.widgetList<ImplicitlyAnimatedWidget>(
+          inCard(find.byWidgetPredicate((it) => it is AnimatedScale || it is TweenAnimationBuilder)),
+        ))
+          one.duration,
+      ], everyElement(Duration.zero));
     });
   });
 
@@ -388,9 +586,14 @@ void main() {
       'full',
       timedAs(['skipped', null, null]),
       untimed: [
-        untimedAs('As needed', 'Mint drops', does: 'Log a dose', logged: [
-          {'id': 7, 'said': 'Taken · 9:00 AM · 2 drops'},
-        ]),
+        untimedAs(
+          'As needed',
+          'Mint drops',
+          does: 'Log a dose',
+          logged: [
+            {'id': 7, 'said': 'Taken · 9:00 AM · 2 drops'},
+          ],
+        ),
         untimedAs('Not today', 'Oat syrup', does: null),
       ],
     );
@@ -413,6 +616,22 @@ void main() {
 
   group('in the letters of the app', () {
     setUpAll(realLetters);
+    testWidgets(
+      'the greeting is of two lines at most, and leaves the page its room, however long the name and large the text',
+      (tester) async {
+        const long = 'Bartholomew-Featherstonehaugh Wolfeschlegelsteinhausenberger the Younger of Quorvelin';
+        smallPhone(tester, text: 2);
+        for (final name in ['Ben', long]) {
+          await openOverview(tester, bookOf('bens'), names: [name, 'Ada'], now: () => at(14));
+          final it = find.text('Good afternoon, $name');
+          final drawn = tester.renderObject<RenderParagraph>(find.descendant(of: it, matching: find.byType(RichText)));
+          expect([drawn.maxLines, drawn.didExceedMaxLines], [2, name == long]);
+          final page = tester.getTopLeft(theList).dy, foot = tester.getTopLeft(find.byType(FootBar)).dy;
+          expect(foot - page, greaterThan(640 * .6), reason: name);
+        }
+      },
+    );
+
     for (final text in [1.0, 2.0]) {
       testWidgets('no word is torn, text at ${text * 100}%', (tester) async {
         smallPhone(tester, text: text);

@@ -211,9 +211,9 @@ class Look {
       _more(context, said, style, edges) <= 1;
 
   /// How many times as wide as that room it is; 0 where it's shorter by far.
-  static double _more(BuildContext context, String said, TextStyle style, int edges) {
+  static double _more(BuildContext context, String said, TextStyle style, int edges, {double beside = 0}) {
     final scaler = MediaQuery.textScalerOf(context);
-    final room = math.min(MediaQuery.sizeOf(context).width, widest) - edges * edge;
+    final room = math.min(MediaQuery.sizeOf(context).width, widest) - edges * edge - beside;
     if (said.length * scaler.scale(style.fontSize!) < room) return 0; // no letter is wider than it's high
     final line = TextPainter(
       text: TextSpan(text: said, style: style),
@@ -229,11 +229,14 @@ class Look {
   /// large letters on a narrow phone; never smaller than the headings below it.
   ///
   /// It's in one font: a letter that Source Serif lacks would be drawn from another, in the middle of a name.
-  static TextStyle headlineOf(BuildContext context, String said) {
+  ///
+  /// [beside]: how much narrower than the page its place is.
+  static TextStyle headlineOf(BuildContext context, String said, {double beside = 0}) {
     final look = of(context), scaler = MediaQuery.textScalerOf(context);
     final its = _lacking.hasMatch(said) ? look._plainHeadline : Theme.of(context).textTheme.headlineSmall!;
     final size = its.fontSize! * _held(its.fontSize!, scaler), style = its.copyWith(fontSize: size);
-    final most = [for (final word in said.split(_breaks)) _more(context, word, style, 2)].reduce(math.max);
+    final most = [for (final word in said.split(_breaks)) _more(context, word, style, 2, beside: beside)]
+        .reduce(math.max);
     final less = (size / math.max(1, most)).floorToDouble();
     return most <= 1 ? style : style.copyWith(fontSize: math.max(look.smallHeading.fontSize!, less));
   }

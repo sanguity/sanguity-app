@@ -287,7 +287,11 @@ class Warned extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = Look.of(context), style = Theme.of(context).textTheme.bodySmall!.copyWith(color: look.warn);
-    return IconBeside(Lucide.triangleAlert, style: style, child: Whole(said, style: style));
+    return IconBeside(
+      Lucide.triangleAlert,
+      style: style,
+      child: Whole(said, style: style),
+    );
   }
 }
 

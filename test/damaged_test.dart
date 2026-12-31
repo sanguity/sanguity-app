@@ -246,7 +246,10 @@ void main() {
           [true],
         ],
       );
-      expect([greets('Zoë').evaluate().isNotEmpty, find.textContaining('Ben', skipOffstage: false).evaluate()], [true, isEmpty]);
+      expect(
+        [greets('Zoë').evaluate().isNotEmpty, find.textContaining('Ben', skipOffstage: false).evaluate()],
+        [true, isEmpty],
+      );
       expect(tester.place.spot, FrameTab.today);
     });
 

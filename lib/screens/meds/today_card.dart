@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/semantics.dart' show OrdinalSortKey;
 import 'package:material_ui/material_ui.dart';
 
 import '../../doses.dart';
@@ -62,9 +63,7 @@ class MedicineCard extends StatelessWidget {
                   if (today.weekSaid case final said?)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(10, 8, 14, 8),
-                      child: Builder(
-                        builder: (context) => Whole(said, style: Theme.of(context).textTheme.bodySmall),
-                      ),
+                      child: Builder(builder: (context) => Whole(said, style: Theme.of(context).textTheme.bodySmall)),
                     ),
                   if (short.moreSaid case final said?)
                     Align(
@@ -91,29 +90,35 @@ class _Head extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final today = short.today, said = short.isAllDone ? allDoneSaid : yourMedicinesSaid;
-    return MediaQuery.withClampedTextScaling(
-      maxScaleFactor: Look.largest,
-      child: LayoutBuilder(
-        builder: (context, space) {
-          final style = Look.of(context).heroHeading, scaler = MediaQuery.textScalerOf(context);
-          final words = Semantics(
-            header: true,
-            liveRegion: short.isAllDone, // it comes with the last tick
-            child: Text(said, style: style),
-          );
-          if (today.timed.isEmpty || !short.isWhole) return words;
-          final ring = _Ring(today.done, today.timed.length), wide = _Ring.wideIn(scaler);
-          final widest = [for (final word in said.split(' ')) _wide(word, style, scaler)].reduce(math.max);
-          return widest > space.maxWidth - wide - _gap
-              ? Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 12, children: [ring, words])
-              : Row(
-                  spacing: _gap,
-                  children: [
-                    ring,
-                    Expanded(child: words),
-                  ],
-                );
-        },
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      child: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: Look.largest,
+        child: LayoutBuilder(
+          builder: (context, space) {
+            final style = Look.of(context).heroHeading, scaler = MediaQuery.textScalerOf(context);
+            // Read first, though the ring stands before it
+            final words = Semantics(
+              sortKey: const OrdinalSortKey(0),
+              header: true,
+              liveRegion: short.isAllDone, // it comes with the last tick
+              child: Text(said, style: style),
+            );
+            if (today.timed.isEmpty || !short.isWhole) return words;
+            final ring = _Ring(today.done, today.timed.length), wide = _Ring.wideIn(scaler);
+            final widest = [for (final word in said.split(' ')) _wide(word, style, scaler)].reduce(math.max);
+            return widest > space.maxWidth - wide - _gap
+                ? Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 12, children: [ring, words])
+                : Row(
+                    spacing: _gap,
+                    children: [
+                      ring,
+                      Expanded(child: words),
+                    ],
+                  );
+          },
+        ),
       ),
     );
   }
@@ -142,7 +147,8 @@ class _Ring extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     container: true,
-    label: '$done of $all done today',
+    sortKey: const OrdinalSortKey(1),
+    label: '$done of $all logged today',
     excludeSemantics: true,
     child: TweenAnimationBuilder<double>(
       tween: Tween(end: done / all),

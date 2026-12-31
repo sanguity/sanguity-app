@@ -91,7 +91,9 @@ class TimedRow extends StatelessWidget {
       saves: saves,
       isRound: isOnHero,
       // What a tap does comes first; the row's words follow in the text beside it
-      label: !logged
+      label: !logged && isOnHero
+          ? null // the row is the button
+          : !logged
           ? 'Mark taken: ${row.what}'
           : id != null
           ? 'Undo: ${row.what}'
@@ -104,6 +106,7 @@ class TimedRow extends StatelessWidget {
           ? () => doses.undo(row, id)
           : null,
     );
+    final before = row.beforeSaid ?? row.thereSaid, news = doses.saidAt(row.id);
     final words = Padding(
       padding: const EdgeInsets.only(top: 2, bottom: 6),
       child: _Words(
@@ -112,8 +115,8 @@ class TimedRow extends StatelessWidget {
         saves: saves,
         state: row.said,
         room: logged ? null : _dots(['Taken', row.atSaid, row.amountSaid]),
-        before: row.beforeSaid ?? row.thereSaid,
-        news: doses.saidAt(row.id),
+        before: before,
+        news: news,
         warns: isOnHero && doses.failedAt(row.id),
         isPast: isPast,
       ),
@@ -131,18 +134,35 @@ class TimedRow extends StatelessWidget {
             Expanded(
               child: Placed(
                 row.id,
-                // Only to log it: what's logged is taken back by its tick alone, never by a tap beside it
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  excludeFromSemantics: true, // the tick is the button
+                // Only to log it: what's logged is taken back by its tick alone, never by a tap beside it. So an open one is
+                // one button for a screen reader too, and says all that's in it
+                child: Semantics(
+                  container: !logged,
+                  excludeSemantics: !logged,
+                  button: logged ? null : true,
+                  enabled: logged ? null : !saves,
+                  checked: logged ? null : false,
+                  liveRegion: logged ? null : saves || news != null,
+                  label: logged
+                      ? null
+                      : [
+                          'Mark taken: ${row.what}',
+                          ?before,
+                          if (saves) savingSaid else ...[if (isPast) pastSaid, ?news],
+                        ].join('\n'),
                   onTap: saves || logged ? null : log,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 4,
-                    children: [
-                      box,
-                      Expanded(child: words),
-                    ],
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    excludeFromSemantics: true,
+                    onTap: saves || logged ? null : log,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 4,
+                      children: [
+                        box,
+                        Expanded(child: words),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -247,7 +267,7 @@ class _Words extends StatelessWidget {
   /// Whether [news] has the sign: something wasn't done.
   final bool warns;
 
-  /// Whether [pastSaid] stands there while there's no [news].
+  /// Whether [pastSaid] stands there, over any [news].
   final bool isPast;
 
   @override
@@ -260,11 +280,11 @@ class _Words extends StatelessWidget {
       ],
     );
     Widget saving(Widget line) => saves ? over(line, const _Said(savingSaid)) : line;
-    final said = switch (news) {
-      final news? => _Said(news, warns: warns),
-      _ when isPast => const _Said(pastSaid, icon: Lucide.history, isNews: false),
-      _ => null,
-    };
+    final past = isPast ? const _Said(pastSaid, icon: Lucide.history, isNews: false) : null;
+    final its = news == null ? null : _Said(news!, warns: warns);
+    final said = past == null || its == null
+        ? past ?? its
+        : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [past, its]);
     final words = Whole(when, style: styles.bodySmall);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -306,9 +326,7 @@ class _Said extends StatelessWidget {
     return Semantics(
       container: true,
       liveRegion: isNews,
-      child: icon == null
-          ? words
-          : IconBeside(icon!, style: style, child: words),
+      child: icon == null ? words : IconBeside(icon!, style: style, child: words),
     );
   }
 }
@@ -356,17 +374,19 @@ class _Box extends StatelessWidget {
 
   /// Whether it's the medicine card's, which fills as it's ticked.
   final bool isRound;
-  final String label;
+
+  /// null: what's around it says it all to a screen reader.
+  final String? label;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final look = Theme.of(context).colorScheme, taken = state == 'taken' || state == 'late';
+    final look = Theme.of(context).colorScheme, isSaid = label != null, taken = state == 'taken' || state == 'late';
     return Semantics(
-      container: true,
-      button: onTap != null,
-      enabled: onTap != null,
-      checked: taken,
+      container: isSaid,
+      button: isSaid ? onTap != null : null,
+      enabled: isSaid ? onTap != null : null,
+      checked: isSaid ? taken : null,
       label: label,
       child: InkResponse(
         onTap: onTap,
@@ -374,10 +394,10 @@ class _Box extends StatelessWidget {
         child: SizedBox.square(
           dimension: 48,
           child: Center(
-            child: saves
-                ? const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
-                : isRound
-                ? _Tick(state)
+            child: isRound
+                ? _Tick(state, saves: saves)
+                : saves
+                ? const _Spins()
                 : Container(
                     width: 28,
                     height: 28,
@@ -406,15 +426,24 @@ class _Box extends StatelessWidget {
   }
 }
 
-/// A round one, that fills from its middle.
+class _Spins extends StatelessWidget {
+  const _Spins();
+
+  @override
+  Widget build(BuildContext context) =>
+      const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.5));
+}
+
+/// A round one, that fills from its middle once it's saved. It stays there meanwhile, or it would come full.
 class _Tick extends StatelessWidget {
-  const _Tick(this.state);
+  const _Tick(this.state, {required this.saves});
   final String? state;
+  final bool saves;
   static const _wide = 32.0;
 
   @override
   Widget build(BuildContext context) {
-    final look = Theme.of(context).colorScheme, taken = state == 'taken' || state == 'late';
+    final look = Theme.of(context).colorScheme, taken = !saves && (state == 'taken' || state == 'late');
     return Container(
       width: _wide,
       height: _wide,
@@ -426,12 +455,15 @@ class _Tick extends StatelessWidget {
         alignment: Alignment.center,
         clipBehavior: Clip.none,
         children: [
-          if (state == 'skipped')
+          if (saves)
+            const _Spins()
+          else if (state == 'skipped')
             IconTheme.merge(
               data: const IconThemeData(size: 18),
               child: LucideIcon(Lucide.minus, color: look.onSurface),
             ),
           AnimatedScale(
+            key: const ValueKey('fills'),
             scale: taken ? 1 : 0,
             duration: Motion.of(context, Motion.quick),
             curve: Motion.curve,

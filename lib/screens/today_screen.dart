@@ -39,14 +39,7 @@ const keptSaid =
     'the records on this phone, which may be newer than the backup. Do it only if you want the backup instead: then '
     'install Sanguity again and bring the backup back.';
 
-/// How somebody is greeted at that [hour] of the phone's clock.
-String greetingAt(int hour) => switch (hour) {
-  >= 4 && < 12 => 'Good morning',
-  >= 12 && < 17 => 'Good afternoon',
-  _ => 'Good evening',
-};
-
-/// Today: a greeting, the day's medicines, and what else is to know first, all of it as the engine has it (overview.dart).
+/// Today: the day's medicines, and what else is to know first, all of it as the engine has it (overview.dart).
 ///
 /// What's new from a file stays so until the person has had it before them for a moment and then leaves, or taps it. The
 /// engine is told then, once, of the profile it was shown for.
@@ -86,6 +79,9 @@ class TodayScreen extends StatefulWidget {
 
   /// The phone's clock.
   final DateTime Function() now;
+
+  /// What the engine says first there, of everybody.
+  static const headline = ValueKey('headline');
 
   @override
   State<TodayScreen> createState() => _TodayScreenState();
@@ -127,14 +123,14 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
     _wait();
   }
 
-  /// Until the greeting is another one, or a dose's time has gone by.
+  /// Until a dose's time has gone by, or the day.
   void _wait() {
     _clock?.cancel();
     final now = widget.now();
     final next = [
-      for (final hour in const [4, 12, 17, 24]) DateTime(now.year, now.month, now.day, hour),
+      DateTime(now.year, now.month, now.day + 1),
       ?_doses.short?.today.nextPast(now),
-    ].where((it) => it.isAfter(now)).reduce((one, other) => one.isBefore(other) ? one : other);
+    ].reduce((one, other) => one.isBefore(other) ? one : other);
     _clock = Timer(next.difference(now) + const Duration(seconds: 1), _drawAnew);
   }
 
@@ -144,9 +140,9 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
   }
 
   /// Felt only now, as the engine has it: not as it was tapped, and not where Today isn't what they're looking at.
-  void _logged(String state) {
+  void _logged(String state, {required bool completes}) {
     if (!_isTab || widget.lock.state != LockState.open) return;
-    if (_doses.short?.isAllDone ?? false) {
+    if (completes) {
       unawaited(Motion.done());
     } else if (state != 'skipped') {
       unawaited(Motion.tick());
@@ -296,10 +292,6 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
       if (now != null) ..._damaged(context, now),
       if (widget.kept) const Note(keptSaid),
       if (ToldNotes.any(widget.told, onlyFailed: true)) ToldNotes(widget.told, _doses.meds, onlyFailed: true),
-      MediaQuery.withClampedTextScaling(
-        maxScaleFactor: Look.largest,
-        child: Heading('${greetingAt(widget.now().hour)}, ${widget.profile.name}'),
-      ),
       if (now != null)
         ..._all(context, now)
       else if (broken == null)
@@ -352,9 +344,10 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
           openAll: () => widget.place.open(RecordsPage.meds),
         ),
       if (now.isEmpty)
-        _BringIn(now, add: widget.add)
+        _BringIn(now, key: TodayScreen.headline, add: widget.add)
       else
         Padding(
+          key: TodayScreen.headline,
           padding: const EdgeInsets.only(top: 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -379,9 +372,8 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
           ],
         ),
       if (now.nextSaid case final said?) _Card(children: [Whole(said)]),
-      if (!now.backup.asks)
-        Text(now.backup.said, style: styles.bodySmall)
-      else if (_warnsOfBackup(now))
+      // Only as one is due: what else there is to say of them is on their own page
+      if (_warnsOfBackup(now))
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 8,
@@ -393,7 +385,7 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
             ),
           ],
         )
-      else
+      else if (now.backup.asks)
         _Card(
           onTap: () => widget.place.openSettings(MorePage.backups),
           children: [Text(now.backup.said, style: styles.titleMedium)],
@@ -406,7 +398,7 @@ const bringInSaid = 'Bring in your records';
 
 /// For a person without records: what the engine says of that, and the ways to add some, those of "+".
 class _BringIn extends StatelessWidget {
-  const _BringIn(this.now, {required this.add});
+  const _BringIn(this.now, {super.key, required this.add});
   final Overview now;
   final void Function(AddWay way)? add;
 
@@ -425,10 +417,7 @@ class _BringIn extends StatelessWidget {
               if (add != null) const Heading(bringInSaid, small: true),
               Semantics(container: true, child: Whole(now.headline)),
               if (now.under case final under?)
-                Semantics(
-                  container: true,
-                  child: Whole(under, style: Theme.of(context).textTheme.bodySmall),
-                ),
+                Semantics(container: true, child: Whole(under, style: Theme.of(context).textTheme.bodySmall)),
               const SizedBox(height: 4),
             ],
           ),
