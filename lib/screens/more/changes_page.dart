@@ -88,19 +88,20 @@ class _ChangesPageState extends State<ChangesPage> {
 
   List<String> get _ids => [for (final row in _list.now?.rows ?? const <ChangeRow>[]) row.id];
 
-  /// The medications that are said to be marked by what [row] undoes. The row doesn't name its medication, but each one's page
-  /// has the version that it undoes. Where a page doesn't tell, it may be that one: what's undone is never said to stand.
+  /// The medication, of those [said] to be marked, whose mark [row] undoes. The row doesn't name it, but its page has the version
+  /// that's undone. Where none has, it may be any whose page doesn't tell: what's undone is never said to stand.
   static Future<Set<String>> _marked(ChangeRow row, Set<String> said, Meds meds) async {
-    final its = <String>{};
+    final maybe = <String>{};
     for (final key in row.isTaking ? said : const <String>{}) {
       try {
         final taking = (await meds.page(key)).taking;
-        if (taking == null || row.isOf(taking.was)) its.add(key);
+        if (row.isOf(taking?.was)) return {key};
+        if (taking == null) maybe.add(key);
       } catch (_) {
-        its.add(key);
+        maybe.add(key);
       }
     }
-    return its;
+    return maybe;
   }
 
   Future<void> _undo(ChangeRow row) async {

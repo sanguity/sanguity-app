@@ -348,6 +348,42 @@ void main() {
       }
     });
 
+    for (final isFirst in [true, false]) {
+      testWidgets("one of two whose page tells it's that one, told ${isFirst ? 'first' : 'last'}: the other's stays, "
+          "though its page can't be read", (tester) async {
+        const key = '78c50fa41383eee7', its = 'Lisinopril 10 mg', said = 'Marked “Lisinopril 10 mg” as stopped.';
+        recorded['other.page'] = {
+          ...recorded['taking.page']!,
+          'asked': 'GET medications/$key',
+          'answer': {...answered('taking.page'), 'key': key, 'name': its},
+        };
+        recorded['other.stopped'] = {
+          ...recorded['taking.stopped']!,
+          'answer': {...stopped, 'page': key, 'done_said': said},
+        };
+        addTearDown(() => recorded.removeWhere((name, _) => name.startsWith('other.')));
+        await open(tester);
+        meds.has(page: 'other.page', lines: 'taking.lines');
+        await tester.tapOn(find.byTooltip('Back'));
+        for (final marksOther in [!isFirst, isFirst]) {
+          await tester.on(marksOther ? its : name);
+          await tester.on(stop['button'] as String);
+          meds.next.add(marksOther ? 'other.stopped' : 'taking.stopped');
+          await tester.on(save);
+          await tester.tapOn(find.byTooltip('Back'));
+        }
+        final both = [find.textContaining(stopped['done_said'] as String), find.textContaining(said)];
+        expect([for (final note in both) note.evaluate().length], [1, 1]);
+        meds
+          ..has(page: 'taking.page.stopped', lines: 'taking.lines.stopped')
+          ..shows['GET medications/$key'] = FakeMeds.lost;
+        lists({'kind': 'taking', 'id': '2.${versionOf('page.stopped')}'});
+        world.more.next.add('stopped.undone');
+        await undo(tester);
+        expect([for (final note in both) note.evaluate().length], [0, 1]);
+      });
+    }
+
     testWidgets("where its page can't be read nobody can tell whose it was: it goes", (tester) async {
       await undoes(
         tester,
