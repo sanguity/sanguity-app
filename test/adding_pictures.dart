@@ -69,7 +69,7 @@ Future<void> _chart(WidgetTester tester, [Map<String, Object?> also = const {}])
   await openAdding(
     tester,
     says: FakeAdding({
-      'POST jobs/1/add': but('mychart.review.saved', {if (also['notes'] case final notes?) 'notes': notes}),
+      'POST jobs/1/add': but('mychart.review.saved', {'notes': ?also['notes']}),
     }),
   );
   await tester.pickFile();

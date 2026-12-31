@@ -196,14 +196,13 @@ void main() {
   for (final (name, review, saved) in <(String, Object, Object)>[
     ('an export', 'export.review', 'export.review.saved'),
     ('one with much left out', but('mychart.review', many), but('mychart.review.saved', {'notes': many['notes']})),
-  ])
+  ]) {
     for (final brightness in Brightness.values) {
       testWidgets('$name fits a small phone with large letters, all open, ${brightness.name}', (tester) async {
         smallPhone(tester, brightness: brightness, text: 2);
         await adds(tester, review, saved: saved);
         expect(find.text('Undo').hitTestable(), findsOneWidget);
-        if (find.textContaining('Show all').evaluate().isNotEmpty)
-          await tester.pushes(find.textContaining('Show all').evaluate().map((it) => (it.widget as Text).data!).single);
+        if (review != 'export.review') await tester.pushes('Show all 9');
         expect(find.byType(OutlinedButton).hitTestable(), findsWidgets);
         await tester.unfold('Details');
         expect(tester.takeException(), isNull);
@@ -214,4 +213,5 @@ void main() {
         semantics.dispose();
       });
     }
+  }
 }
