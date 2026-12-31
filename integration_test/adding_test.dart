@@ -1,9 +1,9 @@
 /// On a phone, with the real engine: scripts/test_android.sh and scripts/test_iphone.sh run it on simulated ones, twice.
 ///   - on a phone without the app, a made-up MyChart export (files_to_add.dart) is picked, read and added by itself, and
-///     what was left out of it is said; then a spreadsheet whose columns have to be picked, that's read again with them, and
-///     that's checked before it's added; then a file that can't be read; a photo
-///     of a letter, which is kept as a document; and a backup, which leads to the page about that and replaces nothing. A
-///     spreadsheet that needs no look goes in by itself, and is taken out again from its page
+///     what was left out of it is said. It's taken out again from its page, and picked once more. Then a spreadsheet whose
+///     columns have to be picked, that's read again with them; one that nothing is said of, which is checked all the same
+///     before it's added; a file that can't be read; a photo of a letter, which is kept as a document; and a backup, which
+///     leads to the page about that and replaces nothing
 ///   - the app is stopped, and with --dart-define=OPENED_AGAIN=true the records have to be there; both files and the
 ///     letter are undone, and they have to be gone
 /// Only the picker is a stand-in, as nothing can tap the phone's own on an iPhone.
@@ -32,7 +32,7 @@ const name = 'Zoë';
 const sheetFile = 'Quorvelin sheet.csv';
 const sheet = 'When,What,How much,Of\n2025-04-01,Ferritin,41,ng/mL\n2025-05-02,Ferritin,43,ng/mL\n';
 
-/// One with nothing to pick, and nothing to look at.
+/// One with nothing to pick, and nothing to say of it.
 const plainFile = 'Quorvelin plain.csv';
 const plain = 'Date,Test,Value,Unit\n2025-06-03,Ferritin,47,ng/mL\n';
 
@@ -52,14 +52,28 @@ void main() {
     }
   }
 
-  testWidgets('files are picked, read and added, and checked first where they have to be', (tester) async {
+  testWidgets('files are picked, read and added, and checked first unless they are an export', (tester) async {
     await startApp(tester, SaysYes());
     await tester.startsAs(name);
     await tester.shownHome(name);
 
-    CopyingPhone.toAdd = (file, base64.decode(myChart));
-    await tester.adds('A file');
-    await tester.shown(find.text('18 records added'), seconds: 180);
+    Future<void> takeOut() async {
+      await tester.tapOn('Undo');
+      await tester.shown(find.text('Taken out again'));
+      await tester.picture('adding-taken-out');
+      await tester.tapOn('Done');
+      await gone(tester, find.text('Taken out again'));
+    }
+
+    Future<void> addsExport() async {
+      CopyingPhone.toAdd = (file, base64.decode(myChart));
+      await tester.adds('A file');
+      await tester.shown(find.text('18 records added'), seconds: 180);
+    }
+
+    await addsExport();
+    await takeOut();
+    await addsExport();
     expect(find.text("3 things can't be added. See below."), findsOneWidget);
     expect(find.textContaining('“Undated order” has no date'), findsOneWidget);
     await tester.picture('adding-added');
@@ -97,13 +111,13 @@ void main() {
 
     CopyingPhone.toAdd = (plainFile, utf8.encode(plain));
     await tester.adds('A file');
-    await tester.shown(find.text('1 record added'), seconds: 180);
-    await tester.picture('adding-by-itself');
-    await tester.tapOn('Undo');
-    await tester.shown(find.text('Taken out again'));
-    await tester.picture('adding-taken-out');
-    await tester.tapOn('Done');
-    await gone(tester, find.text('Taken out again'));
+    await tester.shown(find.text('Check before adding'), seconds: 180);
+    expect(find.text('1 new record'), findsOneWidget);
+    await tester.picture('adding-review');
+    await tester.shown(on);
+    await tester.tapOn('Add 1 record');
+    await tester.shown(find.text('1 record added'));
+    await takeOut();
 
     // A TIFF that's only named as a photo of Apple's: an iPhone hands it over as it came, and it's said that it can't be read
     CopyingPhone.toAdd = (photoFile, [0x49, 0x49, 0x2A, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0]);

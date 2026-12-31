@@ -16,7 +16,7 @@ sample=build/samples/MyChart.zip
 [ -f "$sample" ] && [ -f build/samples/expected.json ] || fail "the file to add isn't there: run scripts/samples.py first"
 # of_it <what>: what a computer's review of the sample says, which the phone's has to say too
 of_it() { python3 -I -c 'import json, sys; print(json.load(open("build/samples/expected.json"))["MyChart.zip"][sys.argv[1]])' "$1"; }
-# (it goes in by itself, so what's said is said once it's added)
+# (an export goes in by itself, so what's said is said once it's added)
 found=$(of_it button | sed -E 's/^Add (.*)$/\1 added/') left=$(of_it left | sed -E "s/'/.{1,6}/g; s/\. .*//")
 
 pages=$(adb shell getconf PAGE_SIZE | tr -d '\r')

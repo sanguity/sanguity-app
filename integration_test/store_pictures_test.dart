@@ -48,7 +48,7 @@ extension on WidgetTester {
     await asks(name);
   }
 
-  /// From one of the two places to the page that says what that file brought: it needs no look, so it goes in by itself.
+  /// From one of the two places to the page that says what that file brought: an export goes in by itself.
   Future<void> picks(String file, String name) async {
     CopyingPhone.toAdd = (name, await File('$store/$file').readAsBytes());
     await adds('A file');

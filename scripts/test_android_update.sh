@@ -255,7 +255,7 @@ back
 until_so 60 "two alarms for each reminder" all_set
 
 # add <what the sender sends> <what the review says> <its button> <what's said after>
-# (a version of the app that adds by itself what needs no look goes straight to the last)
+# (a version of the app that adds an export by itself goes straight to the last with it; the one before has the check for all)
 checks() { mentions 'Check before adding' "$1"; }
 checks_or_added() { checks "$1" || mentions "$2"; }
 add() {
