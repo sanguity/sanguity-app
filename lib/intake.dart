@@ -45,6 +45,8 @@ const notAddedSaid = "That didn't work, and nothing was added. Try again.";
 const notKeptSaid = "That didn't work, and nothing was saved. Try again.";
 const notAnsweredSaid = "That didn't work, so this isn't answered. Try again.";
 const otherPickSaid = "This isn't what was picked before. Check it.";
+const notUndoneSaid = "That didn't work, so nothing was taken out. Try again.";
+const notThereSaid = "This isn't under What you added any more, so there's nothing to undo here.";
 const notReadSaid = 'Something went wrong inside the app, so nothing was read and nothing was saved. Try again.';
 
 /// How often the engine is asked how far it is, and after how long it's said that it can take long.
@@ -130,6 +132,9 @@ class OneImport extends ChangeNotifier implements Answering {
   String? _ended, _line;
   bool _isBackup = false;
   KeptAs? _kept;
+  Added? _undone;
+  bool _undoing = false;
+  String? _undoSaid; // why it wasn't undone
   String? _keepSaid; // why they weren't kept, until it's known whether they were
   bool _isSlow = false, _asksBackup = false;
   bool _stopping = false, _wasStopped = false, _discarding = false;
@@ -157,6 +162,13 @@ class OneImport extends ChangeNotifier implements Answering {
 
   /// What was added, as its review had it before; null: it isn't yet, or that was in an earlier run of the app.
   Review? get added => step == AddStep.saved ? _added : null;
+
+  /// What was added, once it was taken out again.
+  Added? get undone => _undone;
+  bool get undoing => _undoing;
+
+  /// Why it wasn't taken out again.
+  String? get notUndone => _undoSaid;
 
   /// Why nobody knows how far it is.
   Failure? get broken => _broken;
@@ -575,6 +587,49 @@ class OneImport extends ChangeNotifier implements Answering {
       );
     }
     await again(); // was it added?
+  }
+
+  /// Takes out again what this one added, and nothing else, as the engine undoes an import. What came of it is said here, or
+  /// on the tabs where the page is gone.
+  Future<void> undo() async {
+    final import = _review?.import, job = _job;
+    if (import == null || step != AddStep.saved || _undoing || _undone != null || !_in._isOpen) return;
+    _undoing = true;
+    _undoSaid = null;
+    _tell();
+    Future<Added?> look() async =>
+        (await _imports.added().timeout(_patience)).where((it) => it.id == import && it.job == job).firstOrNull;
+    Added? now;
+    String? said;
+    var wasSent = false, isSure = false; // that nothing was done
+    try {
+      now = await look();
+      if (now == null) {
+        said = notThereSaid;
+      } else if (now.undoneAt == null && !now.canUndo) {
+        said = now.notes.isEmpty ? notUndoneSaid : now.notes.join('\n');
+      } else if (now.undoneAt == null) {
+        wasSent = true;
+        now = await _imports.undo(now);
+      }
+    } catch (error) {
+      final failure = Failure(error);
+      isSure = failure.notDone;
+      said = failure.said == brokeSaid ? notUndoneSaid : failure.said;
+      try {
+        if (wasSent) now = await look(); // it may be undone all the same
+      } catch (_) {
+        if (!isSure) said = brokeSaid; // nobody knows
+      }
+    }
+    final isDone = now?.undoneAt != null;
+    if (isDone || wasSent && !isSure) _in.changed(); // it's gone, or nobody knows
+    if (_disposed) {
+      return _in.tell(profile, isDone ? ['Taken out again: $title', ...now!.notes].join('\n') : '$title: $said');
+    }
+    _undoing = false;
+    isDone ? _undone = now : _undoSaid = said;
+    _tell();
   }
 
   /// Keeps the files as documents: called [title], where it's one, of the paper's [day], and with the pictures as pages of

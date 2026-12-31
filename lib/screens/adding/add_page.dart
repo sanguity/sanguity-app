@@ -4,7 +4,7 @@ import 'package:flutter/semantics.dart' show FocusSemanticEvent;
 import 'package:material_ui/material_ui.dart';
 
 import '../../icon.dart';
-import '../../imports.dart' show KeptAs, Review, ReviewState;
+import '../../imports.dart' show Added, KeptAs, Review, ReviewState;
 import '../../intake.dart';
 import '../../look.dart';
 import '../../lucide.dart';
@@ -56,6 +56,7 @@ class _AddPageState extends State<AddPage> {
   OneImport get _one => widget.one;
 
   final _place = SamePlace();
+  final _saidAt = ScrollController(); // of what was added
   final _cards = <String, GlobalKey>{}; // the questions', by id
   final _why = GlobalKey(); // the engine's words over them
   Review? _drawn;
@@ -64,6 +65,7 @@ class _AddPageState extends State<AddPage> {
   @override
   void dispose() {
     _place.dispose();
+    _saidAt.dispose();
     super.dispose();
   }
 
@@ -144,6 +146,7 @@ class _AddPageState extends State<AddPage> {
           KeepForm(_one, now: widget.now, throwAway: _throwAwaySoon),
         ),
         AddStep.saved when _one.kept != null => _kept(_one.kept!),
+        AddStep.saved when _one.undone != null => _undone(_one.undone!),
         AddStep.saved => _saved(),
         AddStep.nothing || AddStep.failed => _over(step),
       };
@@ -269,7 +272,7 @@ class _AddPageState extends State<AddPage> {
             ),
           ],
           TextButton(
-            style: TextButton.styleFrom(minimumSize: const Size(64, 52)),
+            style: _low,
             onPressed: step == AddStep.review ? () => unawaited(_throwAway()) : null,
             child: const Text("Don't add"),
           ),
@@ -277,6 +280,29 @@ class _AddPageState extends State<AddPage> {
       ],
     );
   }
+
+  static final _low = TextButton.styleFrom(minimumSize: const Size(64, 52));
+
+  Future<void> _undo() async {
+    await _one.undo();
+    // Why it didn't work stands at the top
+    if (mounted && _one.notUndone != null && _saidAt.hasClients) _saidAt.jumpTo(0);
+  }
+
+  Widget _undone(Added it) => _page(
+    'Taken out again',
+    [
+      const Heading('Taken out again'),
+      Text(_one.title, style: Theme.of(context).textTheme.bodySmall),
+      Text("What this file brought isn't in ${widget.profile.name}'s records any more."),
+      for (final said in it.notes) Note(said),
+    ],
+    foot: _late([
+      FilledButton(onPressed: () => _close(widget.pickAnother), child: const Text('Choose another file')),
+      OutlinedButton(onPressed: _close, child: const Text('Done')),
+    ]),
+    isMiddle: true,
+  );
 
   /// Buttons that a tap meant for what was there before doesn't get.
   static List<Widget> _late(List<Widget> buttons) => [
@@ -306,6 +332,7 @@ class _AddPageState extends State<AddPage> {
           ),
         Heading(it.headline ?? 'Added'),
         Text(_one.title, style: Theme.of(context).textTheme.bodySmall),
+        if (_one.notUndone case final said?) Semantics(liveRegion: true, child: Note(said)),
         if (_one.asksBackup)
           Group(
             child: Column(
@@ -322,19 +349,29 @@ class _AddPageState extends State<AddPage> {
         ...unreadIn(it),
         ...toLookAt(it),
         ...noticedIn(it),
-        Text("In $who's records now. To take them out again, $toAddedSaid."),
+        Text(
+          "In $who's records now. To take them out again${it.import == null ? ',' : ': Undo here, or later'} $toAddedSaid.",
+        ),
         if (added != null && added.groups.isNotEmpty) KindsOf(added.groups),
         if (it.later case final later?) Whole(later, style: Theme.of(context).textTheme.bodySmall),
         DetailsOf(added, it),
       ],
       foot: _late([
-        if (it.import case final import?)
-          FilledButton(onPressed: () => _close(() => widget.seeNew(import)), child: const Text("See what's new")),
-        it.import != null
-            ? OutlinedButton(onPressed: _close, child: const Text('Done'))
-            : FilledButton(onPressed: _close, child: const Text('Done')),
+        if (it.import case final import?) ...[
+          FilledButton(
+            onPressed: _one.undoing ? null : () => _close(() => widget.seeNew(import)),
+            child: const Text("See what's new"),
+          ),
+          OutlinedButton(
+            onPressed: _one.undoing ? null : () => unawaited(_undo()),
+            child: Text(_one.undoing ? 'Undoing…' : 'Undo'),
+          ),
+          TextButton(style: _low, onPressed: _close, child: const Text('Done')),
+        ] else
+          FilledButton(onPressed: _close, child: const Text('Done')),
       ]),
       isMiddle: true,
+      place: _saidAt,
     );
   }
 
@@ -365,11 +402,7 @@ class _AddPageState extends State<AddPage> {
           FilledButton(onPressed: () => _close(widget.bringBack), child: const RoomyWords(bringBackSaid))
         else
           FilledButton(onPressed: () => _close(widget.pickAnother), child: const Text('Choose another file')),
-        TextButton(
-          style: TextButton.styleFrom(minimumSize: const Size(64, 52)),
-          onPressed: _close,
-          child: const Text('Close'),
-        ),
+        TextButton(style: _low, onPressed: _close, child: const Text('Close')),
       ],
     );
   }
