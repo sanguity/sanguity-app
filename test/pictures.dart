@@ -360,6 +360,16 @@ void main() {
       FakeMeds({'GET medications': 'rules.list'})..has(page: 'rules.page.5', lines: 'rules.lines.5'),
       'Laterol inhaler',
     ),
+    'med-stops': (tester) => med(
+      tester,
+      FakeMeds({'GET medications': 'stops.list'})..has(page: 'stops.page', lines: 'stops.lines'),
+      'Metformin 500 mg',
+    ),
+    'med-note': (tester) => med(
+      tester,
+      FakeMeds({'GET medications': 'rules.list'})..has(page: 'rules.page.6', lines: 'plan.lines'),
+      'Magnesium 200 mg',
+    ),
     'med-ended': (tester) async {
       await meds(tester, bensMeds());
       await tap(tester, 'Ended');
