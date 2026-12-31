@@ -98,4 +98,13 @@ extension Ways on WidgetTester {
     await pump(justNow);
     await pumpAndSettle();
   }
+
+  /// Every fold there is, one after the other.
+  Future<void> unfoldAll() async {
+    final titles = [for (final fold in widgetList<Fold>(find.byType(Fold))) fold.title];
+    expect(titles, isNotEmpty);
+    for (final title in titles) {
+      await unfold(title);
+    }
+  }
 }

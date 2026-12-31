@@ -1959,6 +1959,16 @@ void main() {
     },
   );
   everyoneCanUse(
+    "the page of one where a watch's data can't be read, with all of it open",
+    last: 'Stopped taking',
+    show: (tester) async {
+      final meds = FakeMeds({'GET medications': 'idle.unheard.list'})
+        ..has(page: 'idle.unheard', lines: 'idle.unsure.schedule');
+      await openPage(tester, meds, 'Fictinsulin 100 units/mL');
+      await tester.unfoldAll();
+    },
+  );
+  everyoneCanUse(
     "a schedule's form, with an amount refused",
     last: 'Save',
     show: (tester) async {
@@ -1972,6 +1982,14 @@ void main() {
     'one with a very long name',
     last: 'In the records',
     show: (tester) => openPage(tester, long(), longName),
+  );
+  everyoneCanUse(
+    'one with a very long name, with all of it open',
+    last: 'Stopped taking',
+    show: (tester) async {
+      await openPage(tester, long(), longName);
+      await tester.unfoldAll();
+    },
   );
   everyoneCanUse(
     'what was told',
