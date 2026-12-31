@@ -246,13 +246,18 @@ class TodayInShort {
 
 /// A part of a long list, and where the engine goes on.
 class Part<T> {
-  const Part(this.rows, this.next);
+  const Part(this.rows, this.next) : _isLonger = false;
+  const Part._longer(this.rows, this.next) : _isLonger = true;
   final List<T> rows;
+  final bool _isLonger;
 
   /// null: that was all.
   final Object? next;
 
-  Part<T> and(Part<T> more) => Part([...rows, ...more.rows], more.next);
+  /// Whether it's more than the engine gives at once, also where all of it is here by now.
+  bool get goesOn => _isLonger || next != null;
+
+  Part<T> and(Part<T> more) => Part._longer([...rows, ...more.rows], more.next);
 }
 
 class MedNow {

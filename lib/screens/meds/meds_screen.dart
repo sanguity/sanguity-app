@@ -194,9 +194,28 @@ class _MedsScreenState extends State<MedsScreen> {
 
   Widget get _add => OutlinedButton(onPressed: widget.add, child: const Text('Add a medication'));
 
+  Widget? _dosesOf(MedList list) => list.today.timed.isEmpty && list.today.untimed.isEmpty
+      ? null
+      : TodayCard(
+          _doses,
+          list.today,
+          key: _today,
+          isOpen: _wish != null,
+          open: _openFolds,
+          sought: switch (_sought) {
+            (:final at, :final isExact)? => switch (list.today.reminded(at, isExact: isExact)) {
+              final row? => (row.id, _dose),
+              _ => null,
+            },
+            _ => null,
+          },
+        );
+
   List<Widget> _all(MedList list) => [
     for (final said in [?list.damagedSaid, ...list.unsureSaid]) Note(said),
     if (list.dosesSaid case final said? when list.today.timed.isNotEmpty || list.today.untimed.isNotEmpty) Note(said),
+    // Above a list that goes on: what comes as one scrolls would push them down
+    if (list.now.goesOn) ?_dosesOf(list),
     if (list.now.rows.isNotEmpty)
       _Card(
         heading: 'Taking now',
@@ -212,21 +231,7 @@ class _MedsScreenState extends State<MedsScreen> {
         ],
       ),
     _add,
-    if (list.today.timed.isNotEmpty || list.today.untimed.isNotEmpty)
-      TodayCard(
-        _doses,
-        list.today,
-        key: _today,
-        isOpen: _wish != null,
-        open: _openFolds,
-        sought: switch (_sought) {
-          (:final at, :final isExact)? => switch (list.today.reminded(at, isExact: isExact)) {
-            final row? => (row.id, _dose),
-            _ => null,
-          },
-          _ => null,
-        },
-      ),
+    if (!list.now.goesOn) ?_dosesOf(list),
     if (list.ended.rows.isNotEmpty)
       _Ended(
         count: list.allEnded,

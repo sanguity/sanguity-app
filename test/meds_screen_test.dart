@@ -270,6 +270,24 @@ void main() {
       expect(find.text(brokeSaid), findsOneWidget);
     });
 
+    testWidgets("where more of what's taken now is still to come, today's doses stand above it, and stay there", (
+      tester,
+    ) async {
+      final meds = shows('many.list')..shows['GET medications?now=100'] = 'many.list.now';
+      await openMeds(tester, meds);
+      List<double> tops() => [
+        for (final it in [todaysDosesSaid, 'Taking now', 'Add a medication'])
+          tester.getTopLeft(find.text(it, skipOffstage: false)).dy,
+      ];
+      expect(tops(), [...tops()]..sort());
+      await tester.scrollUntilVisible(find.text('Currentolez 5 mg'), 3000, scrollable: find.byType(Scrollable).first);
+      expect(tops(), [...tops()]..sort()); // all of them are there now
+      await appIs(AppLifecycleState.paused);
+      await appIs(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(tops(), [...tops()]..sort());
+    });
+
     testWidgets('more than a page of them comes as one scrolls, and what failed is asked for again', (tester) async {
       final meds = shows('many.list')..shows['GET medications?now=100'] = FakeMeds.lost;
       await openMeds(tester, meds);
