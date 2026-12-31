@@ -17,6 +17,7 @@ class Fold extends StatefulWidget {
     super.key,
     this.isOpen = false,
     this.staysOpen = false,
+    this.open,
     this.under,
     this.padding = const EdgeInsets.fromLTRB(Look.edge, 0, Look.edge, Look.edge),
     required this.child,
@@ -29,6 +30,10 @@ class Fold extends StatefulWidget {
 
   /// As long as this is so it's open, as with [isOpen], and nothing closes it: something in it has to be seen.
   final bool staysOpen;
+
+  /// The titles of those that are open on the page, which keeps them: a fold made anew, as after an answer that didn't come, is
+  /// as it was then.
+  final Set<String>? open;
 
   /// A smaller line under the title, in sight all the time.
   final String? under;
@@ -44,7 +49,7 @@ class Fold extends StatefulWidget {
 }
 
 class _FoldState extends State<Fold> with SingleTickerProviderStateMixin, AutomaticKeepAliveClientMixin {
-  late bool _isOpen = widget.isOpen || widget.staysOpen;
+  late bool _isOpen = widget.isOpen || widget.staysOpen || (widget.open?.contains(widget.title) ?? false);
   late final _opens = AnimationController(vsync: this, duration: Motion.quick, value: _isOpen ? 1 : 0);
   late final _part = _opens.drive(CurveTween(curve: Motion.curve));
 
@@ -53,10 +58,19 @@ class _FoldState extends State<Fold> with SingleTickerProviderStateMixin, Automa
   bool get wantKeepAlive => true;
 
   @override
+  void initState() {
+    super.initState();
+    _keep();
+  }
+
+  void _keep() => _isOpen ? widget.open?.add(widget.title) : widget.open?.remove(widget.title);
+
+  @override
   void didUpdateWidget(Fold old) {
     super.didUpdateWidget(old);
     if (!(widget.isOpen && !old.isOpen) && !(widget.staysOpen && !old.staysOpen)) return;
     _isOpen = true;
+    _keep();
     _opens.value = 1;
   }
 
@@ -68,6 +82,7 @@ class _FoldState extends State<Fold> with SingleTickerProviderStateMixin, Automa
 
   void _turn() {
     setState(() => _isOpen = !_isOpen);
+    _keep();
     if (Motion.isOff(context)) {
       _opens.value = _isOpen ? 1 : 0;
     } else {

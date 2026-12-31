@@ -166,4 +166,41 @@ void main() {
     last: inIt,
     show: (tester) => show(tester, isOpen: true, under: 'About the test in general, and not about any result'),
   );
+
+  testWidgets('made anew, it is as it was where the page keeps which are open', (tester) async {
+    smallPhone(tester);
+    final open = <String>{};
+    Future<void> shows({bool isOpen = false, bool staysOpen = false}) async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        alone(
+          Scaffold(
+            body: Fold(
+              'What is this test?',
+              open: open,
+              isOpen: isOpen,
+              staysOpen: staysOpen,
+              child: (_) => const Text(inIt),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final its = find.text(inIt);
+    await shows();
+    expect(its, findsNothing);
+    await tester.tap(title);
+    await tester.pumpAndSettle();
+    await shows();
+    expect(its, findsOneWidget);
+    await tester.tap(title);
+    await tester.pumpAndSettle();
+    await shows();
+    expect(its, findsNothing);
+    // Opened for what's in it, it stays so too
+    await shows(isOpen: true);
+    await shows();
+    expect(its, findsOneWidget);
+  });
 }
