@@ -108,6 +108,10 @@ class Place extends ChangeNotifier {
   /// Whether the Timeline is searched. What for is only in its field.
   bool get searches => _searches;
 
+  /// The name at the top of what shows.
+  String get heading => spot == RecordsPage.timeline && _searches ? searchSaid : spot.said;
+  static const searchSaid = 'Search';
+
   /// Whether Back leaves the app.
   bool get isFirst => spot == FrameTab.today;
 
@@ -901,7 +905,7 @@ class _Top extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (isToday) name(styles.titleMedium) else Heading(spot.said, small: spot is! FrameTab),
+                  if (isToday) name(styles.titleMedium) else Heading(place.heading, small: spot is! FrameTab),
                   if (isOneOfSeveral && !isToday) name(styles.bodySmall),
                 ],
               ),
