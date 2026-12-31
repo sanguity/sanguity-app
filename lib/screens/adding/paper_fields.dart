@@ -85,7 +85,7 @@ class PapersSaved extends StatelessWidget {
       if (said case final said?) Text(said),
       if (said == null || titles.length > 1)
         for (final title in titles) Text(title),
-      Text("In $who's documents now. To take ${titles.length > 1 ? 'them' : 'it'} out again, $toAddedSaid."),
+      Text("In $who's papers now. To take ${titles.length > 1 ? 'them' : 'it'} out again, $toAddedSaid."),
     ],
   );
 }
