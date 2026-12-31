@@ -225,25 +225,6 @@ class _Fold extends StatelessWidget {
   );
 }
 
-/// By the engine's names for the groups: one of them, and more than one.
-const _words = {
-  'Lab results': ('lab result', 'lab results'),
-  'Vital signs': ('vital sign', 'vital signs'),
-  'Medications': ('medication', 'medications'),
-  'Pharmacy fills': ('pharmacy fill', 'pharmacy fills'),
-  'Visits': ('visit', 'visits'),
-  'Conditions': ('condition', 'conditions'),
-  'Allergies': ('allergy', 'allergies'),
-  'Vaccines': ('vaccine', 'vaccines'),
-  'Procedures': ('procedure', 'procedures'),
-  'Imaging and other reports': ('report', 'imaging and other reports'),
-  'Letters and notes': ('letter or note', 'letters and notes'),
-  'Messages': ('message', 'messages'),
-  'Calls and chart activity': ('call or chart entry', 'calls and chart entries'),
-  'Appointments': ('appointment', 'appointments'),
-  'Family history': ('entry of family history', 'entries of family history'),
-};
-
 /// So many kinds the line under the headline names.
 const _named = 4;
 
@@ -253,12 +234,13 @@ String _count(BuildContext context, int n) => MaterialLocalizations.of(context).
 String? _inShort(BuildContext context, List<ReviewGroup> groups) {
   final known = [
     for (final group in groups)
-      if (_words[group.name] case (final one, final many)) '${_count(context, group.n)} ${group.n == 1 ? one : many}',
+      if (recordKinds[group.name] case (final one, final many))
+        '${_count(context, group.n)} ${group.n == 1 ? one : many}',
   ];
   if (known.isEmpty) return null;
   // (what's said about the person is no record)
   final hasMore =
-      known.length > _named || groups.any((it) => !_words.containsKey(it.name) && !it.name.startsWith('About '));
+      known.length > _named || groups.any((it) => !recordKinds.containsKey(it.name) && !it.name.startsWith('About '));
   return [...known.take(_named), if (hasMore) 'and more'].join(', ');
 }
 

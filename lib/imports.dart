@@ -22,6 +22,25 @@ typedef ReviewGroup = ({String name, int n, List<ReviewRow> rows, int more});
 /// [unread]: that a whole file wasn't read. Those come before all others.
 typedef ReviewNote = ({bool open, String said, bool read, bool unread});
 
+/// The kinds of records there are, by the engine's names for their groups: one of them, and more than one.
+const recordKinds = {
+  'Lab results': ('lab result', 'lab results'),
+  'Vital signs': ('vital sign', 'vital signs'),
+  'Medications': ('medication', 'medications'),
+  'Pharmacy fills': ('pharmacy fill', 'pharmacy fills'),
+  'Visits': ('visit', 'visits'),
+  'Conditions': ('condition', 'conditions'),
+  'Allergies': ('allergy', 'allergies'),
+  'Vaccines': ('vaccine', 'vaccines'),
+  'Procedures': ('procedure', 'procedures'),
+  'Imaging and other reports': ('report', 'imaging and other reports'),
+  'Letters and notes': ('letter or note', 'letters and notes'),
+  'Messages': ('message', 'messages'),
+  'Calls and chart activity': ('call or chart entry', 'calls and chart entries'),
+  'Appointments': ('appointment', 'appointments'),
+  'Family history': ('entry of family history', 'entries of family history'),
+};
+
 /// Files that nothing can be read out of, but that can be documents: [n] of them, [pictures] of which can be pages of one,
 /// and what one would be called.
 typedef Keep = ({int n, int pictures, String title});
@@ -159,6 +178,32 @@ class Review {
   /// Whether adding it has the file read again with the answers: so far the engine can tell nothing of its records.
   bool get isReadAgain => asks.isNotEmpty && groups.isEmpty && later == null && from == null && to == null;
   final bool canAdd;
+
+  /// Whether something in it is dated after today: a slip in the file, for all anybody knows.
+  bool get hasAhead => groups.any((group) => group.rows.any((row) => row.ahead));
+
+  /// Whether who read the files noted how. Not all of that is marked as to be looked at, though it can be of what a record says:
+  /// that a value was kept as text, for one.
+  bool get isNoted => notes.any((note) => note.read);
+
+  /// Whether it brings something else than records, as an export does with what's set of a person, or a kind this version
+  /// doesn't know.
+  bool get hasMore => groups.any(isMore);
+  static bool isMore(ReviewGroup group) => !recordKinds.containsKey(group.name);
+
+  /// Whether nobody has to answer or look at anything before it's added: only then it's added without a tap.
+  bool get goesStraightIn =>
+      state == ReviewState.review &&
+      canAdd &&
+      !hasUnknown &&
+      asks.isEmpty &&
+      left == null &&
+      said == null &&
+      !isReadAgain &&
+      !notes.any((note) => note.open || note.unread) &&
+      !isNoted &&
+      !hasAhead &&
+      !hasMore;
 
   /// Whether it waits to be checked with nothing in it, to add or to answer.
   bool get isEmpty =>
