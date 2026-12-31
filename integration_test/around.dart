@@ -13,7 +13,9 @@ import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/main.dart';
 import 'package:sanguity_app/phone/phone.dart';
+import 'package:sanguity_app/screens/frame.dart' show FootBar, PersonButton;
 import 'package:sanguity_app/screens/overview_screen.dart';
+import 'package:sanguity_app/screens/records_screen.dart';
 
 /// Two backups, the first of which has no password. scripts/test_iphone.sh takes both out of the app's Documents folder, and
 /// puts them back.
@@ -154,6 +156,9 @@ Future<String> startApp(WidgetTester tester, Asker asker) async {
 /// The Overview, of this person.
 Finder onOverview(String name) => find.byWidgetPredicate((it) => it is OverviewScreen && it.profile.name == name);
 
+/// "+", at the foot.
+final plus = find.byTooltip('Add something');
+
 extension OnThePhone on WidgetTester {
   Iterable<String> get _texts =>
       widgetList<Text>(find.byWidgetPredicate((it) => it is Text)).map((text) => text.data ?? '');
@@ -286,10 +291,48 @@ extension OnThePhone on WidgetTester {
     await tapOn('Done');
   }
 
-  /// From the Overview, for the first time since the app opened.
+  /// The two places at the foot, also from a page that has them only behind it.
+  Future<void> _toFoot(String said) async {
+    final it = find.descendant(of: find.byType(FootBar), matching: find.text(said));
+    for (var i = 0; i < 3 && it.hitTestable().evaluate().isEmpty; i++) {
+      await tapOnIt(find.byTooltip('Back'));
+      await pump(const Duration(seconds: 1));
+    }
+    await tapOnIt(it);
+  }
+
+  Future<void> toToday() => _toFoot('Today');
+
+  /// Records itself: where a page of it is open still, which has a way back, a second tap leads there.
+  Future<void> toRecords() async {
+    final back = find.byTooltip('Back').hitTestable();
+    await _toFoot('Records');
+    await pump(const Duration(seconds: 1));
+    if (back.evaluate().isNotEmpty) await _toFoot('Records');
+    await pump(const Duration(seconds: 1));
+    await shown(find.byType(RecordsScreen));
+  }
+
+  /// One of the pages of Records, by its name there: Labs, Medicines, Papers.
+  Future<void> to(String page) async {
+    await toRecords();
+    await tapOn(page);
+  }
+
+  Future<void> toTimeline() async {
+    await toRecords();
+    await tapOn('See all');
+  }
+
+  /// Whose records these are, and what's behind their initial: [said] is a row of that sheet.
+  Future<void> toPerson() => tapOnIt(find.byType(PersonButton));
+  Future<void> behindInitial(String said) async {
+    await toPerson();
+    await tapOnIt(find.widgetWithText(ListTile, said));
+  }
+
   Future<void> toBackups() async {
-    await tapOn('More');
-    await tapOn('Backups');
+    await behindInitial('Backups');
     await shown(find.text('Make a backup'));
   }
 }

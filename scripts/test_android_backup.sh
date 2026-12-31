@@ -14,7 +14,7 @@ source scripts/android.sh
 name=Ben              # adb can't type an accent
 password=snorvik47quelbast83dromple   # words that no line of Android's own has
 secret=$(sed -E 's/[0-9]+/|/g' <<<"$password")
-home="There are no records here yet"   # the Overview, of records with nothing in them
+home="There are no records here yet"   # Today, of records with nothing in them
 kept=/data/data/$app/files/sanguity          # the engine's folders
 key=/data/data/$app/no_backup/data-key       # the key to them, wrapped
 
@@ -275,7 +275,8 @@ to_backups
 until_so 30 "the day of the backup it came from, $today" mentions "\"Backup: saved on $today\""
 
 step "Everything in a file"
-adb shell input keyevent KEYCODE_BACK   # to More's list
+adb shell input keyevent KEYCODE_BACK   # to Today
+press "$initial"
 press '"Export"'
 until_so 60 "the page to say who can read the file" mentions '"Export Ben[^"]*s records"' 'Anyone with this file can read'
 picture export
@@ -290,8 +291,7 @@ export_file=${BASH_REMATCH[1]}
 [ "$(adb shell "head -c 2 /sdcard/Download/$export_file")" = PK ] || fail "$export_file isn't a zip file"
 ! there "$kept/tmp/export/$export_file" || fail "the app still has its own copy of the export"
 adb shell input keyevent KEYCODE_BACK
-press '"Backups"'
-on_backups
+to_backups
 
 step "A password for the backups"
 password_is() { until_so 30 "the password's switch to be ${2:-as it was} ($1)" mentions "content-desc=\"Add a password[^>]* checked=\"$1\""; }

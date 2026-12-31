@@ -102,11 +102,11 @@ lacks() {
 on_the_screen() {
   sed -nE 's/.* text="([^"]*)".* content-desc="([^"]*)".*/\1\n\2/p' "$screen" | sed '/^$/d' | without_secret | sed 's/^/  /'
 }
-# (whose records they are stands in the bar, as a button that says what a tap on it does)
+# (whose records they are is said by the button with their initial, which also says what a tap on it does)
 says() {
   look
   local text; for text in "$@"; do
-    grep -qF -e "\"$text\"" -e "\"$text, Choose whose records to see\"" "$screen" || return 1
+    grep -qF -e "\"$text\"" -e "\"$text, whose records these are. Opens people and settings.\"" "$screen" || return 1
   done
 }
 # mentions <pattern...>: whether the screen has them all
@@ -125,7 +125,9 @@ place() {
   set -- $box
   x=$((($1 + $3) / 2)) y=$((($2 + $4) / 2))
 }
-more_tab='"More(&#10;[^"]*)?"'   # its tab at the foot, which also says where it is among the others
+initial='"[^"]+, whose records these are\. Opens people and settings\."'   # the button with it, at the top
+# foot <Today or Records>: that one of the two places at the foot. The words are elsewhere on the screen too, but take no tap there
+foot() { echo "(text|content-desc)=\"$1\"[^>]* clickable=\"true\""; }
 tap() { find_part "$@" && adb shell input tap "$x" "$y"; }
 
 # ---------------------------------------------------------------- the phone's own lock
@@ -343,9 +345,9 @@ ask_welcome() { says "Welcome to Sanguity" "I have a backup"; }
 anyone="Anyone with this file can read your records. Save it where only you can get to it."
 only_with="New backups open only with your password."
 save_button='resource-id="android:id/button1"[^>]*enabled="true"'
-# From the Overview to the page about backups
+# To the page about backups, from Today, Records or one of the pages of Records
 to_backups() {
-  press "$more_tab"
+  press "$initial"
   press '"Backups"'
   on_backups
 }
@@ -380,10 +382,18 @@ show() { [ "$(shown)" = "$1" ]; }
 # clock_is <time>: on $day, in $zone
 clock_is() { adb shell su 0 date "@$(TZ=$zone date -d "$day $1" +%s)" >/dev/null; }
 has_part() { says && grep -qE "$1" "$screen"; }
-# whose <name> <tab>: whose records show, and that this tab is the chosen one, each by itself and whatever is said after it
+# whose <name> <place>: whose records show, and that this is what shows of them: Today, or a page of Records
 whose() {
   until_so 90 "the records of $1" has_part "(text|content-desc)=\"$1\\b"
-  until_so 30 "$2 to be the chosen tab" has_part "(text|content-desc)=\"$2\\b[^>]* selected=\"true\""
+  until_so 30 "$2 to show" at_place "$2"
+}
+at_place() { look; place_shows "$1"; }
+# place_shows: as at_place, on the screen as it was at the last look. A page of Records has its name at the top; Records itself
+# has all the names, and the search
+place_shows() {
+  local tab=Records; [ "$1" != Today ] || tab=Today
+  grep -qE "(text|content-desc)=\"$tab\"[^>]* selected=\"true\"" "$screen" || return 1
+  [ "$1" = Today ] || { grep -qF "\"$1\"" "$screen" && ! grep -qF '"Search records"' "$screen"; }
 }
 close_app() {
   adb shell input keyevent KEYCODE_HOME

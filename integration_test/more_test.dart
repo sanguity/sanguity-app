@@ -23,17 +23,11 @@ const added = 'Quorvane Ada', record = 'Chest X-ray';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  /// From the tab [from] to the page of this row of More's.
-  Future<void> toMore(WidgetTester tester, Finder row) async {
-    await tester.tapOn('More');
-    await tester.tapOnIt(row);
-  }
-
   Finder row(String said) => find.widgetWithText(ListTile, said);
 
   Future<void> back(WidgetTester tester) async {
     await tester.tapOnIt(find.byTooltip('Back'));
-    await tester.shown(find.text(MoreRow.changes).hitTestable());
+    await tester.shown(find.byType(PersonButton).hitTestable());
   }
 
   /// Longer than a tap is taken for the one before it.
@@ -55,41 +49,39 @@ void main() {
       await file.delete();
 
       // Labs is there already, and shows the other unit all the same
-      await tester.tapOn('Labs');
+      await tester.to('Labs');
       await tester.shown(find.text(whole('11.4 g/dL'), findRichText: true));
-      await toMore(tester, row("Ben's profile"));
+      await tester.behindInitial("Ben's profile");
       await tester.tapOn('Lab tests');
       await tester.tapOn('mmol/L, g/L (SI)');
       await waits(tester); // the list of them has gone
       await tester.shown(row('mmol/L, g/L (SI)').hitTestable());
       await tester.picture('profile');
-      await back(tester);
-      await tester.tapOn('Labs');
+      await back(tester); // to Labs
       await tester.shown(find.text(whole('114 g/L'), findRichText: true));
 
-      await tester.tapOn('Timeline');
+      await tester.toTimeline();
       await tester.tapOn(record);
       await tester.tapOnIt(find.byTooltip('Correct this record'));
       await tester.tapOn('Hide');
       await tester.shown(find.text('Hidden')); // the Timeline's note
       await waits(tester); // the record's own page, which has its name too, has gone
       expect(find.text(record), findsNothing);
-      await toMore(tester, find.text(MoreRow.changes));
+      await tester.behindInitial(MoreRow.changes);
       await tester.shown(find.textContaining('Hid “$record”'));
       await tester.tapOn('Undo');
       await tester.shown(find.text('Undo this?'));
       await waits(tester);
       await tester.tapOnIt(find.descendant(of: find.byType(AlertDialog), matching: find.text('Undo')));
       await tester.shown(find.text("You haven't changed anything here."));
-      await back(tester);
-      await tester.tapOn('Timeline');
+      await back(tester); // to the Timeline
       await tester.shown(find.text(record));
 
       // (the phone's sheet is a copy to the app's Documents folder here)
       backupFile = 'export.zip';
       CopyingPhone.savedAs = null;
       final saved = File('${documents.path}/$backupFile');
-      await toMore(tester, find.text(MoreRow.export));
+      await tester.behindInitial(MoreRow.export);
       await tester.tapOn("Export Ben's records");
       await tester.shown(find.text(exportSavedSaid), seconds: 120);
       expect(CopyingPhone.savedAs?.endsWith('.zip'), isTrue);
@@ -99,16 +91,16 @@ void main() {
       expect(own.existsSync() && own.listSync().isNotEmpty, isFalse, reason: "the engine's own file is there still");
       await back(tester);
 
-      await tester.tapOn('Overview');
+      await tester.toToday();
       await tester.shownHome('Ben');
-      await tester.tapOnIt(find.text('Ben').first); // in the bar
+      await tester.toPerson();
       await tester.tapOn(addPersonSaid);
       await tester.typeIn(find.byType(TextField), added);
       await tester.tapOn('Add');
       await tester.shownHome(added);
       expect(find.text('Add records'), findsOneWidget);
 
-      await toMore(tester, row("$added's profile"));
+      await tester.behindInitial("$added's profile");
       await tester.tapOn('Remove $added');
       await tester.shown(find.text('To Backups'));
       await tester.typeIn(find.byType(TextField), added);
@@ -116,7 +108,7 @@ void main() {
       await tester.shownHome('Ben');
       final me = await engine.get('/api/me') as Map;
       expect((me['profiles'] as List).length, 1);
-      await tester.tapOnIt(find.text('Ben').first);
+      await tester.toPerson();
       await tester.shown(find.text(addPersonSaid));
       expect(find.text(added).evaluate().isEmpty, isTrue, reason: 'the one that was removed is listed');
     },

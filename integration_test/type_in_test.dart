@@ -29,7 +29,7 @@ void main() {
   );
 
   Future<void> begin(WidgetTester tester, String kind) async {
-    await tester.tapOnIt(find.byTooltip('Add records'));
+    await tester.tapOnIt(plus);
     await tester.tapOn('Type it in');
     await tester.tapOn(kind);
   }
@@ -85,9 +85,9 @@ void main() {
     await startApp(tester, SaysYes());
     await tester.shown(find.textContaining('Sanguity closed while you were typing something in.'), seconds: 120);
     await tester.tapOn('OK');
-    await tester.tapOn('Labs');
+    await tester.to('Labs');
     await tester.shown(find.text(lab));
-    await tester.tapOn('Meds');
+    await tester.to('Medicines');
     await tester.shown(find.textContaining(med)); // with its strength or without
   }, skip: !openedAgain);
 }

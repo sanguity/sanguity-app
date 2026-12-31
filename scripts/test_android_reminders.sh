@@ -41,7 +41,7 @@ tap_icon
 until_so 90 "the welcome" ask_welcome
 to_picker
 until_so 120 "$file to be picked" tap_file "$file"
-whose Ada Overview   # the first of them
+whose Ada Today   # the first of them
 until_so 60 "two alarms for each reminder" all_set
 echo "Reminders set: $(ahead)"
 adb shell pm grant $app android.permission.POST_NOTIFICATIONS
@@ -80,17 +80,17 @@ adb shell cmd statusbar expand-notifications
 until_so 60 "the reminder, with the name" tap '"Sanguity: a dose is due for Ben"'
 until_so 90 "Android to ask for the PIN" asks_pin
 until_so 30 "the lock without Android's prompt" cancel
-lacks "$screen" -wE "Ada|Ben|Medications|Meds" || fail "locked, and yet a screen reader gets whose it is"
+lacks "$screen" -wE "Ada|Ben|Medicines" || fail "locked, and yet a screen reader gets whose it is"
 press '"Unlock"'
 type_pin
-whose Ben Meds
+whose Ben Medicines
 picture tapped
 until_so 30 "it to be gone" show 0
 
 step "A tap while Android's save sheet is open"
-to_overview() { press '(text|content-desc)="Overview\b'; whose Ben Overview; }
+to_today() { press "$(foot Today)"; whose Ben Today; }
 screens() { adb shell dumpsys activity activities | grep -oE "ActivityRecord\{[0-9a-f]+ u0 $app/[^ ]+" | sort -u | wc -l; }
-to_overview
+to_today
 to_backups
 to_sheet
 ready_before=$(readies)
@@ -100,10 +100,10 @@ adb shell cmd statusbar expand-notifications
 until_so 60 "the reminder, over the sheet" tap '"Sanguity: a dose is due for Ben"'
 in_again() { ! asks_pin || type_pin; has_part '(text|content-desc)="Ben\b'; }   # it may have been away for a minute
 until_so 90 "the app, without the sheet" in_again
-whose Ben Meds
+whose Ben Medicines
 [ "$(screens)" = 1 ] || fail "the app has $(screens) screens, one over the other"
 [ "$(readies)" = "$ready_before" ] || fail "the app was opened a second time"
-to_overview   # and the engine answers this screen still: it makes a backup
+to_today   # and the engine answers this screen still: it makes a backup
 to_backups
 to_sheet
 adb shell input keyevent KEYCODE_BACK
@@ -115,7 +115,7 @@ adb shell am force-stop $app
 until_so 30 "no alarms, as Android forgets them with a stop" none_set
 adb shell am start -n $app/.MainActivity -a $app.OPEN.0123456789abcdef -d "sanguity:/x" >/dev/null
 type_pin
-whose Ben Overview   # as at any opening
+whose Ben Today   # as at any opening
 until_so 60 "the reminders to be set again" all_set
 
 # Nobody looks, but Android still has the app. It's past 10:00 here and past 15:00 in London, where 12:00 is over: that one was
@@ -195,7 +195,7 @@ sleep 2
 picture another-time-zone
 until_so 60 "the notice" tap '"You.{1,6}re in another time zone\. Open Sanguity, so your reminders go by the clock here\."'
 type_pin
-whose Ben Overview   # as at any opening
+whose Ben Today   # as at any opening
 until_so 60 "the reminder of a time that isn't due here to be gone" show 0
 close_app
 zone=Asia/Tokyo
@@ -212,7 +212,7 @@ in_zone America/New_York
 until_so 60 "the notice, again" told
 adb shell am start -n $app/.MainActivity >/dev/null
 type_pin
-whose Ben Overview
+whose Ben Today
 until_so 60 "the notice to be gone, without a tap on it" not_told
 until_so 60 "the reminders to be set by New York's clock" all_set
 sleep 10

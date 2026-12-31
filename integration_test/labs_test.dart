@@ -32,7 +32,7 @@ void main() {
     await tester.shownHome('Ben');
     await file.delete();
 
-    await tester.tapOn('Labs');
+    await tester.to('Labs');
     await tester.shown(find.text('Hemoglobin'));
     await tester.shown(find.text(whole('11.4 g/dL'), findRichText: true));
     expect(find.text('New'), findsWidgets);
@@ -49,9 +49,9 @@ void main() {
     await tester.shown(find.text('Hemoglobin').hitTestable());
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('New'), findsWidgets);
-    await tester.tapOn('Overview');
+    await tester.toToday();
     await tester.shownHome('Ben');
-    await tester.tapOn('Labs');
+    await tester.to('Labs');
     await tester.shown(find.text('Hemoglobin'));
     final waited = Stopwatch()..start(); // what was there is shown until the new answer comes
     while (find.text('New').evaluate().isNotEmpty && waited.elapsed.inSeconds < 30) {
