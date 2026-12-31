@@ -37,7 +37,8 @@ class ValueRow extends StatelessWidget {
 
   static const _gap = 12.0;
 
-  /// Its latest result, as a list of labs has it.
+  /// Its latest result, as a list of labs has it. The change since the one before, and what its report printed in another
+  /// unit, are on its page.
   factory ValueRow.ofLab(BuildContext context, LabRow row, {Key? key, required VoidCallback onTap}) {
     final latest = row.latest;
     return ValueRow(
@@ -45,7 +46,7 @@ class ValueRow extends StatelessWidget {
       title: row.name,
       isNew: row.isNew,
       first: [latest.value.day.said(context), if (latest.isOld) latest.ageSaid],
-      lines: [...linesOf(latest.value), ?changeOf(context, latest), ?row.beforeSaid],
+      lines: [...warnsOf(latest.value), ?row.beforeSaid],
       value: latest.value,
       also: latest.also,
       onTap: onTap,
@@ -61,7 +62,7 @@ class ValueRow extends StatelessWidget {
   /// Of [other], beside [value]: a range that isn't the same is said too.
   List<String> _linesOf(LabValue other) => [
     if (other.rangeSaid != value.rangeSaid) ?other.rangeSaid,
-    ...linesOf(other),
+    ...warnsOf(other),
   ];
 
   static List<String> _heard(LabValue value) => [value.withUnit, ?value.flagSaid];

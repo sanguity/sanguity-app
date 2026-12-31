@@ -10,9 +10,11 @@ import 'package:sanguity_app/labs.dart';
 import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/look.dart';
 import 'package:sanguity_app/lucide.dart';
+import 'package:sanguity_app/screens/labs/parts.dart';
 import 'package:sanguity_app/screens/labs/value.dart';
 import 'package:sanguity_app/screens/labs/value_row.dart';
 import 'package:sanguity_app/screens/shape.dart';
+import 'package:sanguity_app/screens/timeline/card.dart';
 import 'package:sanguity_app/screens/whole.dart';
 
 import 'fake_asker.dart';
@@ -63,35 +65,39 @@ void main() {
           'Outside range 3',
           'New 5',
           outsideSaid,
-          'CBC w/o diff',
+          'Outside range',
           'Hemoglobin',
+          'Glucose',
+          'Hemoglobin A1c',
+          'CBC w/o diff',
           'Platelets',
           'White Blood Cells',
           'Basic metabolic panel',
           'Creatinine',
-          'Glucose',
-          'Hemoglobin A1c',
           'Other',
           'Ferritin',
         ]),
       );
     });
 
-    testWidgets("a row: the value and its unit, the flag's word with its arrow, the day, the change, New", (
+    testWidgets("a row: the value and its unit, the flag's word with its arrow, the day, New; not the change", (
       tester,
     ) async {
       onAPhone(tester);
       await openLabs(tester, ['ben']);
-      for (final text in ['11.4 g/dL', 'Low', 'Nov 12, 2026', 'Down 0.1 since Aug 4, 2026', 'New']) {
+      for (final text in ['11.4 g/dL', 'Low', 'Nov 12, 2026', 'New']) {
         expect(inRow('Hemoglobin', find.text(whole(text), findRichText: true)), findsOneWidget, reason: text);
       }
+      expect(find.textContaining('Down 0.1'), findsNothing); // it's on the lab's page
       expect(inRow('Hemoglobin', icon(Lucide.arrowDown)), findsOneWidget);
       expect(inRow('Hemoglobin', find.byType(Strip)), findsOneWidget);
       final place = (rowsOf('ben.all').first['value']! as Map)['place'];
       expect(tester.widget<Strip>(inRow('Hemoglobin', find.byType(Strip))).place, place);
       expect(inRow('Glucose', icon(Lucide.arrowUp)), findsOneWidget);
       expect(inRow('Glucose', find.text('High')), findsOneWidget);
+      await tester.scrollTo(find.text('Platelets'));
       expect(inRow('Platelets', find.byType(FlagWord)), findsNothing);
+      await tester.scrollTo(find.text('Creatinine'));
       expect(inRow('Creatinine', find.text('New')), findsNothing);
       await tester.scrollUntilVisible(find.text('Ferritin'), 200, scrollable: theList);
       expect(inRow('Ferritin', find.text('last taken 3 years ago')), findsOneWidget);
@@ -104,7 +110,7 @@ void main() {
       expect(
         tester.getSemantics(called('Hemoglobin\n')),
         isSemantics(
-          label: 'Hemoglobin\n11.4 g/dL\nLow\nNov 12, 2026\nRange 11.7–15.5\nDown 0.1 since Aug 4, 2026\nNew',
+          label: 'Hemoglobin\n11.4 g/dL\nLow\nNov 12, 2026\nRange 11.7–15.5\nNew',
           isButton: true,
           hasTapAction: true,
         ),
@@ -137,7 +143,7 @@ void main() {
         expect(
           heard,
           containsAll([
-            'No range (fictional)\n<6 mg/L\nJun 1, 2026\nNo reference range\nChange not worked out since May 1, 2026',
+            'No range (fictional)\n<6 mg/L\nJun 1, 2026\nNo reference range',
             'Tie (fictional)\n12 ng/mL\nLow\n30.25 ng/mL\nMay 1, 2026\nRange 20–200',
             'Ahead (fictional)\n130 µg/dL\nHigh\nMar 1, 2027\nRange 60–120\nDated after today',
             'At least (fictional)\n75 mL/min\nFeb 10, 2026\nRange ≥ 60',
@@ -166,9 +172,117 @@ void main() {
       expect([one['key'], one['id'] == two['id']], [two['key'], false]);
       await tester.openLab(name);
       await tester.back();
-      await tester.scrollUntilVisible(find.text('Results given in words'), 200, scrollable: theList);
-      await tester.openLab(name);
+      expect(find.text(name), findsNWidgets(2)); // both are flagged
+      await tester.tapOn(find.text(name).last);
       expect(labs.times('1 labs/${one['key']}'), 2);
+    });
+  });
+
+  group('those outside their range', () {
+    /// How often each row is in the list, by its id, and how often under the first heading.
+    Future<(Map<String, int>, Set<String>)> listed(WidgetTester tester) async {
+      final at = <String, Set<int>>{}, first = <String>{};
+      final position = tester.state<ScrollableState>(theList).position;
+      await tester.allSaid(
+        each: () async {
+          for (final it in find.byWidgetPredicate((it) => it is Lined && it.key is ValueKey<String>).evaluate()) {
+            final id = ((it.widget as Lined).key! as ValueKey<String>).value;
+            final top = (it.renderObject! as RenderBox).localToGlobal(Offset.zero).dy + position.pixels;
+            (at[id] ??= {}).add(top.round());
+            if ((it.findAncestorWidgetOfExactType<LongGroup>()!.key as ValueKey?)?.value == 'outside') first.add(id);
+          }
+        },
+      );
+      return ({for (final MapEntry(:key, :value) in at.entries) key: value.length}, first);
+    }
+
+    List<String> idsOf(String list) => [for (final row in rowsOf(list)) row['id']! as String];
+
+    for (final book in ['ben', 'odd', 'chart', 'long', 'ten', 'fine', 'mixed']) {
+      testWidgets('"$book": they come first, and every row there is, is there once', (tester) async {
+        onAPhone(tester);
+        await openLabs(tester, [book]);
+        final (all, first) = await listed(tester);
+        expect(all, {for (final id in idsOf('$book.all')) id: 1});
+        expect(first, idsOf('$book.outside').toSet());
+      });
+    }
+
+    testWidgets('the rest, where it has no panels, is under a heading of its own', (tester) async {
+      onAPhone(tester);
+      await openLabs(tester, ['chart']);
+      final said = await tester.allSaid();
+      expect(said, containsAllInOrder(['Outside range', 'Two ranges', 'Other labs']));
+      await tester.pumpWidget(const SizedBox());
+      await openLabs(tester, ['fine']); // none is outside: as it was
+      final fine = await tester.allSaid();
+      expect(fine.where(['Outside range', 'Other labs'].contains), isEmpty);
+    });
+
+    Map<String, Object?> changed(String list, Map<String, Object?> its) => {...answered(list), ...its};
+
+    for (final (why, answer) in [
+      ('fails', (500, <String, Object?>{'detail': 'No.'})),
+      ('is broken', (200, <String, Object?>{'groups': 'none'})),
+      ('goes on past its first page', (200, changed('ben.outside', {'next': 200}))),
+      ('is of other records by now', (200, changed('ben.outside', {'newest': 3}))),
+      (
+        'counts otherwise',
+        (
+          200,
+          changed('ben.outside', {
+            'counts': {'all': 7, 'outside': 2, 'since': 5},
+          }),
+        ),
+      ),
+    ]) {
+      testWidgets('an answer for them that $why leaves the list as it is by panel', (tester) async {
+        onAPhone(tester);
+        await openLabs(tester, ['ben'], as: () => labs.fails['labs?show=outside'] = answer);
+        final (all, first) = await listed(tester);
+        expect(all, {for (final id in idsOf('ben.all')) id: 1});
+        expect(first, isEmpty);
+        expect(find.text('No.'), findsNothing);
+      });
+    }
+
+    testWidgets('one the list by panel has only further on is there from the start, and once', (tester) async {
+      onAPhone(tester);
+      final late = rowsOf('many.all.2');
+      const counts = {'all': 230, 'outside': 30, 'since': 0};
+      await openLabs(
+        tester,
+        ['many'],
+        as: () => labs.fails
+          ..['labs?show=all'] = (200, changed('many.all', {'counts': counts}))
+          ..['labs?show=outside'] = (
+            200,
+            changed('many.outside', {
+              'counts': counts,
+              'groups': [
+                {'name': null, 'labs': late},
+              ],
+            }),
+          ),
+      );
+      expect(find.text(late.first['name']! as String), findsOneWidget);
+      final (all, first) = await listed(tester);
+      expect(all, {
+        for (final id in [...idsOf('many.all'), ...idsOf('many.all.2')]) id: 1,
+      });
+      expect(first, {for (final row in late) row['id']});
+      expect(labs.times('1 labs?show=all&after=200'), 1); // the rest was asked for, though it adds nothing
+    });
+
+    testWidgets('they are asked for only where there are any, and only for the whole list', (tester) async {
+      onAPhone(tester);
+      await openLabs(tester, ['fine']);
+      expect(labs.times('1 labs?show=outside'), 0);
+      await tester.pumpWidget(const SizedBox());
+      await openLabs(tester, ['ben']);
+      final before = labs.times('1 labs?show=outside');
+      await tester.tapOn(find.text('New 5'));
+      expect([labs.times('1 labs?show=outside') - before, find.text('Outside range').evaluate().length], [0, 0]);
     });
   });
 
@@ -531,16 +645,26 @@ void main() {
 
   testWidgets('a second result at the same time is drawn in the row too, with its own flag', (tester) async {
     onAPhone(tester);
-    final list = jsonDecode(jsonEncode(answered('odd.all'))) as Map;
-    for (final group in list['groups'] as List) {
-      for (final row in (group as Map)['labs'] as List) {
-        if ((row as Map)['name'] != 'Tie (fictional)') continue;
-        final other = (row['also'] as List).single as Map;
-        other['flag'] = 'high';
-        other['flag_said'] = 'High';
+    Map both(String name) {
+      final list = jsonDecode(jsonEncode(answered(name))) as Map;
+      for (final group in list['groups'] as List) {
+        for (final row in (group as Map)['labs'] as List) {
+          if ((row as Map)['name'] != 'Tie (fictional)') continue;
+          final other = (row['also'] as List).single as Map;
+          other['flag'] = 'high';
+          other['flag_said'] = 'High';
+        }
       }
+      return list;
     }
-    await openLabs(tester, ['odd'], as: () => labs.fails['labs?show=all'] = (200, list));
+
+    await openLabs(
+      tester,
+      ['odd'],
+      as: () => labs.fails
+        ..['labs?show=all'] = (200, both('odd.all'))
+        ..['labs?show=outside'] = (200, both('odd.outside')),
+    );
     await tester.scrollTo(find.text('Tie (fictional)'));
     for (final said in ['12 ng/mL', 'Low', '30.25 ng/mL', 'High']) {
       expect(inRow('Tie (fictional)', find.text(whole(said), findRichText: true)), findsOneWidget, reason: said);

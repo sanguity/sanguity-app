@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:material_ui/material_ui.dart' hide LockState;
 
 import '../../changes.dart';
@@ -21,7 +22,7 @@ import 'lab_page.dart';
 import 'parts.dart';
 import 'value_row.dart';
 
-/// Labs: each lab's latest result, by panel.
+/// Labs: each lab's latest result, those outside their range first, and the others by panel.
 ///
 /// What's new stays so until the person leaves: for another tab or profile, or as the app is put away. The engine is told
 /// then, once, of the profile the list is of, and only of a list that was on the screen.
@@ -90,7 +91,7 @@ class _LabsScreenState extends State<LabsScreen> with WidgetsBindingObserver {
   void _look() => WidgetsBinding.instance.addPostFrameCallback((_) {
     final now = _list.now;
     if (!mounted || now == null || !_isTab || widget.lock.state != LockState.open) return;
-    if (ModalRoute.of(context)?.isCurrent ?? true) _shown = now.newest;
+    if (ModalRoute.of(context)?.isCurrent ?? true) _shown = now.list.newest;
   });
 
   void _moved() {
@@ -144,7 +145,7 @@ class _LabsScreenState extends State<LabsScreen> with WidgetsBindingObserver {
       listenable: _list,
       builder: (context, _) {
         final now = _list.now;
-        final isEmpty = now != null && now.groups.isEmpty && _list.show == Show.all;
+        final isEmpty = now != null && now.list.groups.isEmpty && _list.show == Show.all;
         return AsksAsScrolled(
           _list,
           child: LongPage(
@@ -178,17 +179,28 @@ class _LabsScreenState extends State<LabsScreen> with WidgetsBindingObserver {
 
   static Widget _one(Widget part) => SliverToBoxAdapter(child: part);
 
-  List<Widget> _all(LabList now, {required bool isEmpty}) => [
-    if (now.said case final said?) _one(Whole(said)),
-    if (now.noneSaid case final said?) _one(isEmpty ? Heading(said, small: true) : Whole(said)),
-    if (isEmpty) ...[_one(const Text('Lab results in the records you add show here.')), _one(const AddRecords())],
-    for (final group in now.groups) _GroupOf(group, _open),
-    if (now.goesOn) _one(RestOf(_list)),
-  ];
+  List<Widget> _all(_Listed all, {required bool isEmpty}) {
+    final (list: now, :outside) = all;
+    final first = {for (final row in outside) row.id};
+    return [
+      if (now.said case final said?) _one(Whole(said)),
+      if (now.noneSaid case final said?) _one(isEmpty ? Heading(said, small: true) : Whole(said)),
+      if (isEmpty) ...[_one(const Text('Lab results in the records you add show here.')), _one(const AddRecords())],
+      if (outside.isNotEmpty) _GroupOf(key: const ValueKey('outside'), Show.outside.said, outside, _open),
+      for (final group in now.groups)
+        if (group.rows.where((row) => !first.contains(row.id)).toList() case final rows when rows.isNotEmpty)
+          // The one group there is has no name, and here it isn't the only one
+          _GroupOf(group.name ?? (first.isEmpty ? null : 'Other labs'), rows, _open),
+      if (now.goesOn) _one(RestOf(_list)),
+    ];
+  }
 }
 
+/// A list, and the rows of it that are outside their range, which come first there. None of those: it's all by panel.
+typedef _Listed = ({LabList list, List<LabRow> outside});
+
 /// The labs that [show] lists.
-class _ShownLabs extends ShownPages<LabList> {
+class _ShownLabs extends ShownPages<_Listed> {
   _ShownLabs(super.lock, this._labs);
   final Labs _labs;
 
@@ -200,11 +212,28 @@ class _ShownLabs extends ShownPages<LabList> {
   Map<Show, int>? _counts;
 
   @override
-  Future<LabList> first() => _labs.list(show);
+  Future<_Listed> first() async {
+    final show = this.show, list = await _labs.list(show);
+    return (list: list, outside: show == Show.all ? await _outsideOf(list) : const <LabRow>[]);
+  }
+
+  /// Those the engine lists as outside, which a lab's row has the same id in. Only all of them, and of the same records as
+  /// [all]: else none, as a lab could be missing or be shown as it was.
+  Future<List<LabRow>> _outsideOf(LabList all) async {
+    if (all.counts[Show.outside] == 0) return const [];
+    try {
+      final its = await _labs.list(Show.outside);
+      if (its.goesOn || its.newest != all.newest || !mapEquals(its.counts, all.counts)) return const [];
+      return [for (final group in its.groups) ...group.rows];
+    } catch (_) {
+      return const []; // each has its flag in the list too
+    }
+  }
+
   @override
-  bool goesOn(LabList here) => here.goesOn;
+  bool goesOn(_Listed here) => here.list.goesOn;
   @override
-  Future<LabList> withNext(LabList here) => _labs.listAnd(show, here);
+  Future<_Listed> withNext(_Listed here) async => (list: await _labs.listAnd(show, here.list), outside: here.outside);
 
   void choose(Show show) {
     _show = show;
@@ -212,25 +241,27 @@ class _ShownLabs extends ShownPages<LabList> {
   }
 
   @override
-  void put(LabList? now, Failure? broken) {
-    if (now != null) _counts = now.counts;
+  void put(_Listed? now, Failure? broken) {
+    if (now != null) _counts = now.list.counts;
     if (broken != null && _counts != null) _counts = const {};
     super.put(now, broken);
   }
 }
 
-/// A card with a panel's labs, under its name.
+/// A card with some labs, under a name if they have one.
 class _GroupOf extends StatelessWidget {
-  const _GroupOf(this.group, this.open);
-  final LabGroup group;
+  const _GroupOf(this.name, this.rows, this.open, {super.key});
+  final String? name;
+  final List<LabRow> rows;
   final void Function(LabRow row) open;
 
   @override
   Widget build(BuildContext context) {
-    final name = group.name, before = name == null ? 0 : 1;
+    final name = this.name, before = name == null ? 0 : 1;
     return LongGroup(
+      key: key,
       padding: EdgeInsets.only(top: name == null ? 4 : Look.edge, bottom: 4),
-      count: group.rows.length + before,
+      count: rows.length + before,
       row: (context, index) {
         if (index < before) {
           return Padding(
@@ -238,7 +269,7 @@ class _GroupOf extends StatelessWidget {
             child: Heading(name!, small: true),
           );
         }
-        final row = group.rows[index - before];
+        final row = rows[index - before];
         return Lined(
           key: ValueKey(row.id),
           isFirst: index == before,
