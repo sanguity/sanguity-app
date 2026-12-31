@@ -1,7 +1,7 @@
 """Android's reader as the engine asks for it (phone_host/android_reader.py), with a library made up here in the place of the
 app's; and what the reader's process does (reader_start.py), with the check's own jobs before it
 (scripts/reader_check/reader_hello.py). The rest needs a phone: scripts/test_android_reader.sh."""
-import builtins, errno, importlib._bootstrap_external, importlib.util, io, json, os, re, socket, struct, subprocess, sys, tempfile, time, unittest, zipfile
+import builtins, errno, importlib._bootstrap_external, importlib.util, io, json, os, re, socket, struct, subprocess, sys, tempfile, time, types, unittest, zipfile
 from unittest import mock
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -346,6 +346,18 @@ threading.Thread(target=wall, daemon=True).start()
     def setUp(self):
         self.enterContext(mock.patch.dict(os.environ, SANGUITY_APP_HOME="/not/there"))
         self.enterContext(mock.patch.object(sys, "path", [*sys.path, CHECK]))
+
+    def test_the_engine_is_there_once_all_of_it_is_imported(self):
+        """main.py imports the engine in a thread of its own, and gives it Android's reader when that's done."""
+        import reader_check
+        sandbox = types.SimpleNamespace(reader=lambda job, files: None)
+        with (tempfile.TemporaryDirectory() as home, mock.patch.object(reader_check, "HOME", home),
+              mock.patch.dict(sys.modules, {"server.main": types.ModuleType("server.main"), "server.sandbox": sandbox})):
+            os.mkdir(os.path.join(home, "data"))
+            open(os.path.join(home, "data", "sanguity.db"), "w").close()
+            self.assertFalse(reader_check.engine_there())
+            sandbox.reader = android_reader.start
+            self.assertTrue(reader_check.engine_there())
 
     def test_it_imports_nothing_the_apps_python_may_not_find_yet(self):
         """The app's Python can be asked before it knows where all of its own library is. Until the engine is there, what it has as it
