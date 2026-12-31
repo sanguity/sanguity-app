@@ -15,7 +15,9 @@ import 'package:sanguity_app/screens/welcome_screen.dart' show lookAroundSaid;
 
 import 'around_app.dart';
 import 'fake_asker.dart';
+import 'fake_documents.dart';
 import 'fake_example.dart';
+import 'fake_more.dart';
 import 'fake_reminder_phone.dart';
 import 'small_phone.dart';
 import 'ways.dart';
@@ -173,6 +175,53 @@ void main() {
       await leadsToTheSheet(tester, () => tap(tester, find.text(addPersonSaid)));
     });
 
+    testWidgets('a copy of a made-up paper', (tester) async {
+      world.documents = FakeDocuments(['ben']);
+      await tester.looksAround();
+      await tester.goes('Papers');
+      await tester.reads(find.text('Quorvane visit notes'));
+      await tap(tester, find.text('Quorvane visit notes'));
+      final save = find.textContaining('Save a copy (');
+      await tester.reads(save);
+      await leadsToTheSheet(tester, () => tap(tester, save));
+      expect(world.documents!.asked.where((it) => it.contains('copy')), isEmpty);
+    });
+
+    testWidgets('units, which are for everybody on the phone; the rest of the profile can be changed', (tester) async {
+      world.more = FakeMore('ben');
+      await tester.looksAround();
+      await tester.goes('Ways');
+      await tap(tester, find.text("$exampleName's profile"));
+      for (final field in (answeredMore('ben.profile')['fields'] as List).cast<Map>()) {
+        if (!(field['key'] as String).startsWith('units.')) continue;
+        final its = find.byKey(ValueKey(field['key'] as String));
+        await tester.reads(its);
+        await leadsToTheSheet(
+          tester,
+          () => tap(tester, find.descendant(of: its, matching: find.byType(InkWell)).first),
+        );
+      }
+      expect(world.more.sent, isEmpty);
+    });
+
+    testWidgets('"Remind me" on a schedule, and in the form of one', (tester) async {
+      await tester.looksAround();
+      await tester.goes('Medicines');
+      world.meds!.has(page: 'ben.metformin', lines: 'ben.metformin.schedule'); // its is off
+      await tap(tester, find.text('Metformin 500 mg').last);
+      final sent = world.meds!.changes.length;
+      bool isOn() => tester.widget<Switch>(find.byType(Switch).first).value;
+      await leadsToTheSheet(tester, () => tap(tester, find.byType(Switch).first));
+      expect([isOn(), world.meds!.changes.length], [false, sent]);
+      await tap(tester, find.textContaining(RegExp('^Add (a|another) schedule')));
+      final remind = find.widgetWithText(SwitchListTile, 'Remind me');
+      await tester.reads(remind);
+      expect(tester.widget<SwitchListTile>(remind).value, isFalse); // also where a person's own starts with it on
+      await leadsToTheSheet(tester, () => tap(tester, remind));
+      expect(tester.widget<SwitchListTile>(remind).value, isFalse);
+      expect([find.text('Continue').evaluate(), reminders.asked], [isEmpty, 0]);
+    });
+
     testWidgets('a tapped old notification', (tester) async {
       await tester.looksAround();
       for (final profile in [1, 7, null]) {
@@ -214,18 +263,6 @@ void main() {
     expect(reminders.last, ['a']); // (and a person's own are)
   });
 
-
-  testWidgets('"Remind me" turned on for one of them asks for no leave', (tester) async {
-    await tester.looksAround();
-    await tester.goes('Medicines');
-    world.meds!
-      ..has(page: 'ben.metformin', lines: 'ben.metformin.schedule') // its is off
-      ..next.add('plan.added');
-    await tap(tester, find.text('Metformin 500 mg').last);
-    await tap(tester, find.byType(Switch).first);
-    expect(world.meds!.changes.last.body, {'on': true});
-    expect([find.text('Continue').evaluate(), reminders.asked], [isEmpty, 0]);
-  });
 
   testWidgets('locked while they are made: nothing shows over the lock, and they are there behind it', (tester) async {
     playsExample(world, reads: 8);

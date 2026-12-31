@@ -18,8 +18,8 @@ their key isn't there. It alone makes a key, keeps one, or has a backup brought 
 
 "Look around first", on that welcome, shows the app full: `lib/example.dart` has made-up records, of one person called Example, that
 the engine takes in as it does any file. A band over every page says that they're made up, and has the one tap that removes them
-(`lib/screens/made_up.dart`). As long as they're there nothing of a person's own is added, nothing is saved from the app, and
-nobody is reminded.
+(`lib/screens/made_up.dart`). As long as they're there nothing of a person's own is added, nothing is saved from the app,
+nobody is reminded, and the units, which are the phone's, stay as they are.
 
 `lib/backup.dart` makes a backup: one file, saved where the person wants it, that opens on its own, or only with a password
 if they add one. What a file lacks is said before it's saved. It says at its top when a backup counts as saved, and how long

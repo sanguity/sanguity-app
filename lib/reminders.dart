@@ -211,9 +211,8 @@ class Reminders extends ChangeNotifier with WidgetsBindingObserver {
   /// or takes away medications or people: they're set again.
   void changed() => unawaited(_setAgain());
 
-  /// Whether the person can still be asked for leave to show them: not where nobody is reminded of anything.
+  /// Whether the person can still be asked for leave to show them.
   Future<bool> get canAsk async {
-    if (_engine == null) return false;
     await _look();
     return _allowed == Allowed.notAsked;
   }
