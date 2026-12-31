@@ -12,6 +12,7 @@ import 'fake_reminder_phone.dart';
 import 'meds_app.dart';
 import 'small_phone.dart';
 import 'timeline_app.dart' as timeline show openTimeline;
+import 'ways.dart';
 
 // What Medications have to do with the phone's reminders: the whole app, with the engine's answers and a phone played here.
 
@@ -106,15 +107,13 @@ void main() {
     world.reminders = (200, answerOf([due('a', '2099-01-01T08:00:00Z')]));
     phone.clock();
     await tester.pumpAndSettle();
-    for (final tab in ['Meds', 'Overview']) {
-      await tester.tap(find.text(tab).last);
-      await tester.pumpAndSettle();
+    for (final tab in ['Medicines', 'Today']) {
+      await tester.goes(tab);
       expect(find.text(notAskedSaid), findsOneWidget, reason: tab);
     }
-    await showPerson(tester, 'Ben', 'Ada');
-    for (final tab in ['Meds', 'Overview']) {
-      await tester.tap(find.text(tab).last);
-      await tester.pumpAndSettle();
+    await showPerson(tester, 'Ada');
+    for (final tab in ['Medicines', 'Today']) {
+      await tester.goes(tab);
       expect(find.text(notAskedSaid, skipOffstage: false), findsNothing, reason: tab);
     }
   });
@@ -139,9 +138,8 @@ void main() {
           matching: find.textContaining(RegExp('^${row.split(' ').first}')),
         );
         expect([said.hitTestable().evaluate().length, dose.last.hitTestable().evaluate()], [1, isEmpty]);
-        for (final from in ['Labs', 'Meds']) {
-          await tester.tap(find.text(from).last);
-          await tester.pumpAndSettle();
+        for (final from in ['Labs', 'Medicines']) {
+          await tester.goes(from);
           phone
             ..tap = (profile: 1, at: at)
             ..tapped();
@@ -163,7 +161,7 @@ void main() {
     phone.clock();
     await tester.pumpAndSettle();
     final said = [
-      for (final it in [reads, blockedSaid, 'Today']) tester.getTopLeft(find.text(it)).dy,
+      for (final it in [reads, blockedSaid, 'Today']) tester.getTopLeft(above(it)).dy,
     ];
     expect(said, [...said]..sort());
     await tester.tapOn(find.text("Open the phone's settings"));

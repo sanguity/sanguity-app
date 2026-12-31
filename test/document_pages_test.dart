@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
+import 'package:sanguity_app/screens/documents/document_page.dart';
 import 'package:sanguity_app/page_picture.dart';
 
 import 'documents_app.dart';
@@ -392,7 +393,10 @@ void main() {
     // The page's own words, and those under it
     expect(find.text("That document isn't here any more.", skipOffstage: false), findsNWidgets(2));
     expect(find.text('Counting the pages…', skipOffstage: false), findsNothing);
-    expect(find.text('Try again', skipOffstage: false), findsNothing);
+    expect(
+      find.descendant(of: find.byType(DocumentPage), matching: find.text('Try again', skipOffstage: false)),
+      findsNothing,
+    );
   });
 
   group('larger', () {

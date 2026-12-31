@@ -37,7 +37,7 @@ const savedMedSaid = 'Saved. To be reminded of it, add a schedule.';
 const unsureLateSaid = "What you typed may be saved. Look whether it's there before you type it again.";
 const unsureMedSaid = "That didn't work. It may be saved. Look in Medications before you save it again.";
 const undoneUnsureSaid =
-    "What you typed may still be in the records: its Undo wasn't answered. Look in More, then What you added.";
+    "What you typed may still be in the records: its Undo wasn't answered. Tap the initial at the top, then What you added.";
 
 /// Once the page of what was typed, or of its undo, is left, of what nobody knows: the engine's own words, if it had some.
 String lateSaid(String said, {bool undoes = false}) => said == brokeSaid || said == unsureSaid || said == unsureMedSaid

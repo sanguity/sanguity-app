@@ -8,6 +8,7 @@ import 'package:sanguity_app/screens/scan_screen.dart';
 import 'adding_app.dart';
 import 'fake_asker.dart';
 import 'fake_scans.dart';
+import 'ways.dart';
 
 // The whole app, for the tests of scanning a page.
 
@@ -28,11 +29,11 @@ Finder saying(String label) =>
 extension ScanTaps on WidgetTester {
   /// "+", "Scan a page".
   Future<void> scans() async {
-    await tap(find.byTooltip('Add records'));
+    await tap(plus);
     await pumpAndSettle();
-    await ensureVisible(find.text('Scan a page'));
+    await ensureVisible(find.text('A paper'));
     await pumpAndSettle();
-    await tap(find.text('Scan a page'));
+    await tap(find.text('A paper'));
     await moves();
   }
 

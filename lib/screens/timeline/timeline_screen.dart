@@ -16,30 +16,21 @@ import '../search_field.dart';
 import 'shown_list.dart';
 import 'timeline_list.dart';
 
-/// At the top of every tab: opens the Timeline with a field to search in.
+/// At the top of the Timeline: a field to search in.
 class SearchButton extends StatelessWidget {
   const SearchButton(this.place, {super.key});
   final Place place;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: place,
-    builder: (context, _) => place.searches && place.tab == FrameTab.timeline
-        ? const SizedBox.shrink()
-        : IconButton(
-            onPressed: place.search,
-            tooltip: 'Search',
-            icon: const LucideIcon(Lucide.search),
-            style: IconButton.styleFrom(
-              minimumSize: const Size.square(48),
-              shape: const RoundedRectangleBorder(borderRadius: Look.corner),
-              side: BorderSide(color: Look.of(context).field),
-            ),
-          ),
+  Widget build(BuildContext context) => IconButton(
+    onPressed: place.search,
+    tooltip: 'Search',
+    icon: const LucideIcon(Lucide.search),
+    style: IconButton.styleFrom(minimumSize: const Size.square(48)),
   );
 }
 
-/// The Timeline tab: everything by month, newest first, and the search over it.
+/// The Timeline: everything by month, newest first, or one kind of it, and the search over it.
 class TimelineScreen extends StatefulWidget {
   const TimelineScreen({super.key, required this.place, required this.lock, required this.changes});
   final Place place;
@@ -67,7 +58,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
     widget.changes.addListener(_again);
     widget.place.addListener(_moved);
     widget.lock.addListener(_locks);
-    unawaited(_all.again());
+    unawaited(_all.look(kind: widget.place.takeList()?.kind));
   }
 
   @override
@@ -95,7 +86,8 @@ class _TimelineScreenState extends State<TimelineScreen> {
 
   void _moved() {
     final searches = widget.place.searches;
-    if (searches && widget.place.tab == FrameTab.timeline) _field.requestFocus();
+    if (widget.place.takeList() case (:final kind)? when kind != _all.kind) unawaited(_all.look(kind: kind));
+    if (searches && widget.place.spot == RecordsPage.timeline) _field.requestFocus();
     if (searches == _searches) return;
     setState(() => _searches = searches);
     if (!searches) {
@@ -122,14 +114,9 @@ class _TimelineScreenState extends State<TimelineScreen> {
 
   void _open(RecordRow row) => _around.open(context, id: row.id, title: row.title);
 
-  void _everything() {
-    widget.place.endSearch();
-    if (_all.kind != null) unawaited(_all.look());
-  }
-
   @override
   Widget build(BuildContext context) => Named(
-    FrameTab.timeline.said,
+    RecordsPage.timeline.said,
     child: IndexedStack(
       index: _searches ? 1 : 0,
       sizing: StackFit.expand,
@@ -201,5 +188,5 @@ class _TimelineScreenState extends State<TimelineScreen> {
     ],
   );
 
-  Widget _back() => OutlinedButton(onPressed: _everything, child: const Text('Show all'));
+  Widget _back() => OutlinedButton(onPressed: widget.place.openTimeline, child: const Text('Show all'));
 }

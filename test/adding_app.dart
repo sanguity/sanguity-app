@@ -12,6 +12,7 @@ import 'fake_scans.dart';
 import 'fake_world.dart';
 import 'small_phone.dart';
 import 'timeline_app.dart';
+import 'ways.dart';
 
 export 'timeline_app.dart' show Taps, asker, called, lock, world;
 
@@ -81,7 +82,7 @@ extension AddTaps on WidgetTester {
   /// "+", "A file", and what's chosen there.
   Future<void> pickFile([List<String> names = const ['MyChart.zip']]) async {
     world.toAdd = names;
-    await tap(find.byTooltip('Add records'));
+    await tap(plus);
     await pumpAndSettle();
     await tap(find.text('A file'));
     await moves();

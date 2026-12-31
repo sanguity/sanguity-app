@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show ListTile;
 import 'package:sanguity_app/icon.dart';
 import 'package:sanguity_app/lucide.dart';
+import 'package:sanguity_app/screens/frame.dart' show RecordsPage;
 import 'package:sanguity_app/screens/more/also.dart';
 import 'package:sanguity_app/screens/page.dart';
 
@@ -9,47 +10,50 @@ import 'fake_more.dart';
 import 'more_app.dart';
 import 'small_phone.dart';
 
-/// "Also saved", below More's list: what's kept that the app has no page for.
+/// The allergies, the conditions and what else is kept that the app has no list for: on Records, and on its page.
 void main() {
   final all = answeredMore('ben.also');
+  Future<void> open(
+    WidgetTester tester, {
+    String book = 'ben',
+    List<String> names = const ['Ben'],
+    void Function()? as,
+  }) async {
+    await openMore(tester, book: book, names: names, as: as, goes: false);
+    await tester.goes('Records');
+  }
+
+  final row = RecordsPage.alsoSaved.said;
   final kinds = [for (final one in all['kinds'] as List) (one as Map)['said'] as String];
 
   testWidgets('each kind and how many, and that a backup has them', (tester) async {
-    await openMore(tester);
-    await tester.on('Also saved');
+    await open(tester);
+    await tester.on(row);
     expect([there('Riverbend Anemia'), for (final one in kinds) there(one)], everyElement(isTrue));
     expect(there(all['said'] as String), isTrue);
   });
 
   testWidgets("nothing at all where there's nothing", (tester) async {
-    await openMore(tester, book: 'none');
-    expect([there('About Sanguity'), there('Also saved')], [true, false]);
+    await open(tester, book: 'none');
+    expect([there('Search records'), there('Also saved'), there(row)], [true, false, false]);
   });
 
   testWidgets("what couldn't be read is said above it", (tester) async {
-    await openMore(tester, as: () => world.more.shows['GET phone/also'] = 'ben.also.unread');
+    await open(tester, as: () => world.more.shows['GET phone/also'] = 'ben.also.unread');
     final said = (recordedMore['ben.also.unread']!['answer'] as Map)['unread'] as String;
-    expect([there(said), there('Also saved')], [true, true]);
-    expect(tester.getTopLeft(find.text(said)).dy, lessThan(tester.getTopLeft(find.text('Also saved')).dy));
+    expect([there(said), there(row)], [true, true]);
+    expect(tester.getTopLeft(find.text(said)).dy, lessThan(tester.getTopLeft(find.text(row)).dy));
   });
 
   testWidgets('it follows the person, and a change', (tester) async {
-    final more = await openMore(
-      tester,
-      names: ['Ben', 'Ada'],
-      as: () => world.more.shows['2 GET phone/also'] = 'none.also',
-    );
-    await tester.tapOn(find.text('Ben').first);
-    await tester.on('Ada');
-    expect(there('Also saved'), isFalse);
-    await tester.tapOn(find.text('Ada').first);
-    await tester.on('Ben');
-    expect(there('Also saved'), isTrue);
-    more.shows['GET phone/also'] = 'none.also';
-    await tester.openProfile();
-    await tester.back();
+    await open(tester, names: ['Ben', 'Ada'], as: () => world.more.shows['2 GET phone/also'] = 'none.also');
+    await tester.choose('Ada');
+    expect(there(row), isFalse);
+    await tester.choose('Ben');
+    expect(there(row), isTrue);
+    world.more.shows['GET phone/also'] = 'none.also';
     await tester.locksAndOpens();
-    expect(there('Also saved'), isFalse);
+    expect(there(row), isFalse);
   });
 
   group('with the names of the allergies and conditions', () {
@@ -62,14 +66,16 @@ void main() {
             matching: what,
           );
 
-    testWidgets('More has a row that says there is an allergy, with the sign; its page names it first', (tester) async {
-      await openMore(
+    testWidgets('Records has a row that says there is an allergy, with the sign; its page names it first', (
+      tester,
+    ) async {
+      await open(
         tester,
         as: () =>
             alsoSays(allergies: [('Penicillin', 'Noted May 4, 2019')], conditions: [('Fictional rhinitis', null)]),
       );
       expect([there('1 allergy'), sign.evaluate().length, there('1 claim')], [true, 1, false]);
-      await tester.on('Also saved');
+      await tester.on(row);
       final order = [
         for (final said in ['Allergies', 'Penicillin', noteOfAllergies, 'Conditions', 'Fictional rhinitis', '1 claim'])
           tester.getTopLeft(onPage(find.text(said))).dy,
@@ -83,8 +89,8 @@ void main() {
     testWidgets('with an allergy its reaction, how bad it is and since when, as far as the records say', (
       tester,
     ) async {
-      await openMore(tester, as: () => world.more.shows['GET phone/also'] = 'named.also');
-      await tester.on('Also saved');
+      await open(tester, as: () => world.more.shows['GET phone/also'] = 'named.also');
+      await tester.on(row);
       final order = [
         for (final said in ['Latex', 'Penicillin G', 'Hives', 'Moderate', 'Noted 2010', noteOfAllergies])
           tester.getTopLeft(within('Allergies', find.text(said), all: said == noteOfAllergies)).dy,
@@ -93,62 +99,62 @@ void main() {
     });
 
     testWidgets('two are two; without one the row has no sign, and the page no such part', (tester) async {
-      await openMore(tester, as: () => alsoSays(allergies: [('Penicillin', null), ('Peanuts', null)]));
+      await open(tester, as: () => alsoSays(allergies: [('Penicillin', null), ('Peanuts', null)]));
       expect(there('2 allergies'), isTrue);
-      await openMore(tester, as: () => alsoSays(conditions: [('Fictional rhinitis', null)]));
+      await open(tester, as: () => alsoSays(conditions: [('Fictional rhinitis', null)]));
       expect([saidIn('allerg'), sign.evaluate()], [false, isEmpty]);
-      await tester.on('Also saved');
+      await tester.on(row);
       expect([there('Fictional rhinitis'), there('Allergies'), there(noteOfAllergies)], [true, false, false]);
     });
 
     const except = 'In the record\'s own words: “No known drug allergies except penicillin”.';
 
-    testWidgets('neither has a name or a sentence: More shows the kinds, and there is no row', (tester) async {
-      await openMore(tester, as: alsoSays);
+    testWidgets('neither has a name or a sentence: Records shows the kinds, and there is no row', (tester) async {
+      await open(tester, as: alsoSays);
       expect([there('Also saved'), there('1 claim'), there(all['said'] as String)], everyElement(isTrue));
-      expect([sign.evaluate(), find.widgetWithText(ListTile, 'Also saved').evaluate()], everyElement(isEmpty));
+      expect([sign.evaluate(), find.widgetWithText(ListTile, row).evaluate()], everyElement(isEmpty));
     });
 
     testWidgets("nothing can be told of either: how many there are is said, as the engine says it", (tester) async {
-      await openMore(tester, as: () => alsoSays(allergies: null, conditions: null, counts: ['2 allergies']));
+      await open(tester, as: () => alsoSays(allergies: null, conditions: null, counts: ['2 allergies']));
       expect([there('2 allergies'), there('1 claim')], [true, true]);
     });
 
     testWidgets('that none are known is the sentence itself, without the sign or a note of them', (tester) async {
       const none = 'No known allergies (as recorded by Clinic A).';
-      await openMore(tester, as: () => alsoSays(allergiesSaid: none, noneKnown: true));
+      await open(tester, as: () => alsoSays(allergiesSaid: none, noneKnown: true));
       expect([there(none), sign.evaluate()], [true, isEmpty]);
-      await tester.on('Also saved');
+      await tester.on(row);
       expect(within('Allergies', find.text(none)), findsOneWidget);
       expect([onPage(sign).evaluate(), there(noteOfAllergies)], [isEmpty, false]);
     });
 
     testWidgets('a name has the sign, whatever is said of none known', (tester) async {
-      await openMore(
+      await open(
         tester,
         as: () => alsoSays(allergies: [('Peanuts', null)], allergiesSaid: 'No known allergies.', noneKnown: true),
       );
       expect(sign, findsOneWidget);
-      await tester.on('Also saved');
+      await tester.on(row);
       expect(within('Allergies', sign), findsOneWidget);
     });
 
     testWidgets('kinds are shown as they come, also one the app never heard of', (tester) async {
       const back = '2 allergies and conditions taken back or without a name';
-      await openMore(
+      await open(
         tester,
         as: () => alsoSays(allergies: [('Peanuts', null)], counts: [back]),
       );
-      await tester.on('Also saved');
+      await tester.on(row);
       expect(onPage(find.text(back)), findsOneWidget);
     });
 
     testWidgets('a sentence about allergies without a name stands under them, with the sign and the note', (
       tester,
     ) async {
-      await openMore(tester, as: () => alsoSays(allergiesSaid: except, others: false));
+      await open(tester, as: () => alsoSays(allergiesSaid: except, others: false));
       expect([there(except), sign.evaluate().length], [true, 1]);
-      await tester.on('Also saved');
+      await tester.on(row);
       expect(within('Allergies', find.text(except)), findsOneWidget);
       expect(within('Allergies', sign), findsOneWidget);
       expect(there(noteOfAllergies), isTrue);
@@ -156,40 +162,40 @@ void main() {
       expect(there(all['said'] as String), isFalse); // it's said of the other kinds, and there's none
     });
 
-    testWidgets('beside names a sentence stands too, on More and on the page', (tester) async {
+    testWidgets('beside names a sentence stands too, on Records and on the page', (tester) async {
       const past = 'Recorded as resolved or inactive: Latex.', ended = 'Recorded as not current: Old cough (resolved).';
-      await openMore(
+      await open(
         tester,
         as: () => alsoSays(allergies: [('Peanuts', null)], allergiesSaid: past, conditionsSaid: ended),
       );
       expect([saidIn('1 allergy'), saidIn(past)], [true, true]);
-      await tester.on('Also saved');
+      await tester.on(row);
       expect(within('Allergies', find.text('Peanuts')), findsOneWidget);
       expect(within('Allergies', find.text(past)), findsOneWidget);
       expect(within('Conditions', find.text(ended)), findsOneWidget);
     });
 
     testWidgets("where one list can't be told, the other is shown", (tester) async {
-      await openMore(tester, as: () => alsoSays(allergies: null, conditions: [('Fictional rhinitis', null)]));
-      await tester.on('Also saved');
+      await open(tester, as: () => alsoSays(allergies: null, conditions: [('Fictional rhinitis', null)]));
+      await tester.on(row);
       expect([there('Fictional rhinitis'), there('Allergies')], [true, false]);
-      await openMore(tester, as: () => alsoSays(allergies: [('Penicillin', null)], conditions: null));
+      await open(tester, as: () => alsoSays(allergies: [('Penicillin', null)], conditions: null));
       expect([saidIn('1 allergy'), sign.evaluate().length], [true, 1]);
-      await tester.on('Also saved');
+      await tester.on(row);
       expect([there('Penicillin'), there('Conditions')], [true, false]);
     });
 
     testWidgets('an empty sentence is none', (tester) async {
-      await openMore(
+      await open(
         tester,
         as: () => alsoSays(allergiesSaid: ' ', conditionsSaid: ''),
       );
-      expect([find.widgetWithText(ListTile, 'Also saved').evaluate(), sign.evaluate()], [isEmpty, isEmpty]);
+      expect([find.widgetWithText(ListTile, row).evaluate(), sign.evaluate()], [isEmpty, isEmpty]);
     });
 
     testWidgets("an allergy that's gone meanwhile isn't there after a change", (tester) async {
-      await openMore(tester, as: () => alsoSays(allergies: [('Penicillin', null)]));
-      await tester.on('Also saved');
+      await open(tester, as: () => alsoSays(allergies: [('Penicillin', null)]));
+      await tester.on(row);
       world.more.shows['GET phone/also'] = 'none.also';
       await tester.locksAndOpens();
       expect([there('Penicillin'), there('Nothing else is saved.')], [false, true]);
@@ -199,7 +205,7 @@ void main() {
       'the page',
       last: all['said'] as String,
       show: (tester) async {
-        await openMore(
+        await open(
           tester,
           as: () => alsoSays(
             allergies: [('Penicillin', 'Noted May 4, 2019'), ('Sulfamethoxazole with trimethoprim, by mouth', null)],
@@ -207,19 +213,19 @@ void main() {
             conditions: [('Fictional rhinitis', 'Began Jan 2, 2020')],
           ),
         );
-        await tester.on('Also saved');
+        await tester.on(row);
       },
     );
   });
 
   testWidgets("records that can't be read are told of before the list", (tester) async {
-    await openMore(tester, as: () => world.more.shows['GET phone/also'] = 'ben.damaged');
-    expect(tester.getTopLeft(find.byType(Damaged)).dy, lessThan(tester.getTopLeft(find.text('Documents')).dy));
+    await open(tester, as: () => world.more.shows['GET phone/also'] = 'ben.damaged');
+    expect(tester.getTopLeft(find.byType(Damaged)).dy, lessThan(tester.getTopLeft(find.text('Search records')).dy));
   });
 
   everyoneCanUse(
     'Also saved',
     last: all['said'] as String,
-    show: (tester) => openMore(tester, as: alsoSays),
+    show: (tester) => open(tester, as: alsoSays),
   );
 }

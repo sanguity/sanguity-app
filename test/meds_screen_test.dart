@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
+import 'package:sanguity_app/screens/meds/meds_screen.dart' show MedsScreen;
 import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/screens/meds/dose_rows.dart';
 import 'package:sanguity_app/screens/meds/meds_screen.dart' show Warned;
@@ -14,6 +15,7 @@ import 'fake_asker.dart';
 import 'fake_meds.dart';
 import 'meds_app.dart';
 import 'small_phone.dart';
+import 'ways.dart';
 
 const morning = 'Metformin 500 mg, 1 tablet at 8:00 AM', evening = 'Metformin 500 mg, 1 tablet at 6:00 PM';
 final longName = answered('long.page')['name'] as String;
@@ -29,25 +31,25 @@ void main() {
     testWidgets('while it waits, nothing that could be taken for an answer', (tester) async {
       final meds = bensMeds()..holds = Completer();
       await openMeds(tester, meds, settles: false);
-      expect(find.byType(GreyShape), findsOneWidget);
+      expect(find.descendant(of: find.byType(MedsScreen), matching: find.byType(GreyShape)), findsOneWidget);
       expect(find.textContaining('No medications'), findsNothing);
       meds.holds!.complete();
       await tester.pumpAndSettle();
-      expect(find.text('Today'), findsOneWidget);
+      expect(above('Today'), findsOneWidget);
     });
 
     testWidgets('no medications: a sentence and what to do, and no card', (tester) async {
       await openMeds(tester, shows('none.list'));
       expect(find.text('No medications yet'), findsOneWidget);
       for (final heading in ['Today', 'Taking now', 'Ended']) {
-        expect(find.text(heading), findsNothing);
+        expect(above(heading), findsNothing);
       }
     });
 
     testWidgets('only what ended: no empty cards beside it', (tester) async {
       await openMeds(tester, shows('onlyended.list'));
       expect([find.text('Ended').evaluate().length, find.text('Taking now').evaluate()], [1, isEmpty]);
-      expect(find.text('Today'), findsNothing);
+      expect(above('Today'), findsNothing);
     });
 
     testWidgets("the engine's words for each dose and medication; what ended is folded", (tester) async {
@@ -235,7 +237,7 @@ void main() {
       expect([find.text(brokeSaid).evaluate().length, find.textContaining('No medications').evaluate()], [1, isEmpty]);
       meds.shows['GET medications'] = 'ben.list';
       await tester.tapOn(find.text('Try again'));
-      expect([find.text('Today').evaluate().length, find.text(brokeSaid).evaluate()], [1, isEmpty]);
+      expect([above('Today').evaluate().length, find.text(brokeSaid).evaluate()], [1, isEmpty]);
     });
 
     testWidgets("an answer that isn't as the app knows it is a fault, not an empty list", (tester) async {
@@ -650,7 +652,7 @@ void main() {
         return FakeMeds.lost;
       });
       await tester.tapOn(called('Mark taken: $morning'));
-      expect([find.text(brokeSaid).evaluate().length, find.text('Today').evaluate()], [1, isEmpty]);
+      expect([find.text(brokeSaid).evaluate().length, above('Today').evaluate()], [1, isEmpty]);
     });
   });
 

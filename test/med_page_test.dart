@@ -29,6 +29,7 @@ import 'may_be_saved.dart';
 import 'meds_app.dart';
 import 'small_phone.dart';
 import 'zone.dart';
+import 'ways.dart';
 
 String done(String name) => answered(name)['done_said'] as String;
 String refused(String name) => answered(name)['detail'] as String;
@@ -546,8 +547,8 @@ void main() {
       meds.holdsChanges = null;
       await tester.pumpAndSettle();
       expect(find.text(scheduleSavedSaid), findsOneWidget);
-      await tester.tapOn(find.text('Labs'));
-      await tester.tapOn(find.text('Meds'));
+      await tester.goes('Labs');
+      await tester.goes('Medicines');
       expect(find.byType(ToldNotes), findsNothing);
     });
 
@@ -565,8 +566,8 @@ void main() {
       await tester.tapOn(find.text('Save'));
       await tester.tapOn(find.byTooltip('Back'));
       expect(find.text(more).hitTestable(), findsOneWidget);
-      await tester.tapOn(find.text('Labs'));
-      await tester.tapOn(find.text('Meds'));
+      await tester.goes('Labs');
+      await tester.goes('Medicines');
       expect(find.text(more).hitTestable(), findsOneWidget);
       await tester.tapOn(find.text('OK'));
       expect(find.byType(ToldNotes), findsNothing);
@@ -1650,14 +1651,14 @@ void main() {
       await tester.tap(find.byTooltip('Back'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      await showPerson(tester, 'Ada', 'Ben');
+      await showPerson(tester, 'Ben');
       hold();
       await tester.pumpAndSettle();
       expect(
         [find.text('No medications yet').evaluate().length, find.textContaining('Not logged').evaluate()],
         [1, isEmpty],
       );
-      await showPerson(tester, 'Ben', 'Ada');
+      await showPerson(tester, 'Ada');
       await tester.pumpAndSettle();
       final note = find.byType(ToldNotes);
       expect(find.descendant(of: note, matching: find.text(refused('ben.page.unseen'))), findsOneWidget);

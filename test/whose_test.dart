@@ -12,6 +12,7 @@ import 'adding_app.dart';
 import 'fake_meds.dart' show bensMeds;
 import 'fake_more.dart' show answeredMore;
 import 'small_phone.dart';
+import 'ways.dart';
 
 const whose = 'Whose records are these?';
 
@@ -186,15 +187,11 @@ void main() {
 
   testWidgets('picked for one, they stay hers whatever the tabs show meanwhile', (tester) async {
     await openAdding(tester, names: ['Ben', 'Ada']);
-    await tester.tap(find.text('Ben').first);
-    await tester.pumpAndSettle();
-    await tester.pushes('Ada');
+    await tester.choose('Ada');
     await tester.pumpAndSettle();
     final up = world.adding = Completer<void>();
     await tester.pickFile();
-    await tester.tap(find.text('Ada').first);
-    await tester.pumpAndSettle();
-    await tester.pushes('Ben');
+    await tester.choose('Ben');
     up.complete();
     await tester.moves();
     expect(sent().single.$1, '2');
@@ -219,7 +216,7 @@ void main() {
 
   testWidgets('it waits while something is typed on a page', (tester) async {
     await openAdding(tester, as: () => world.meds = bensMeds());
-    await tester.tap(find.text('Meds'));
+    await tester.go('Medicines');
     await tester.pumpAndSettle();
     await tester.tapOn(find.text('Metformin 500 mg').last);
     await tester.tapOn(find.text('Change'));
@@ -273,9 +270,7 @@ void main() {
     world.copying.value = false;
     await tester.moves();
     expect(find.text(stoppedSaid), findsOneWidget);
-    await tester.tap(find.text('Ben').first);
-    await tester.pumpAndSettle();
-    await tester.pushes('Ada');
+    await tester.choose('Ada');
     await tester.moves();
     expect(find.text(stoppedSaid), findsNothing);
   });

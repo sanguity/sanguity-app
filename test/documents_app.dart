@@ -9,6 +9,7 @@ import 'package:sanguity_app/phone/phone.dart';
 import 'fake_asker.dart';
 import 'fake_documents.dart';
 import 'fake_world.dart';
+import 'ways.dart';
 
 // The whole app on its Documents, for the tests of what's there.
 
@@ -40,9 +41,7 @@ Future<void> openDocuments(
   as?.call();
   await tester.pumpWidget(SanguityApp(open: world.engine, phone: world, lock: lock, folder: '/app', cache: '/nowhere'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('More'));
-  await tester.pumpAndSettle();
-  await tester.tap(find.text('Documents'));
+  await tester.go('Papers');
   settles ? await tester.pumpAndSettle() : await tester.pump(const Duration(milliseconds: 400));
 }
 

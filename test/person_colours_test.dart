@@ -8,6 +8,7 @@ import 'package:sanguity_app/screens/frame.dart';
 
 import 'fake_meds.dart' show bensMeds;
 import 'meds_app.dart';
+import 'ways.dart';
 
 void main() {
   late File file;
@@ -75,8 +76,8 @@ void main() {
                     .decoration!
                 as BoxDecoration)
             .color!;
-    expect(of(find.byType(Frame)), Look.light.people[0]);
-    await tester.tapOn(find.text('Mia'));
+    expect(of(find.byType(PersonButton)), Look.light.people[0]);
+    await tester.goes('Ways');
     expect(
       [
         for (final name in ['Mia', 'Max']) of(find.widgetWithText(ListTile, name)),
@@ -84,6 +85,6 @@ void main() {
       [Look.light.people[0], Look.light.people[1]],
     );
     await tester.tapOn(find.text('Max'));
-    expect(of(find.byType(Frame)), Look.light.people[1]);
+    expect(of(find.byType(PersonButton)), Look.light.people[1]);
   });
 }

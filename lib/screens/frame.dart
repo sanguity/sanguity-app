@@ -1,49 +1,78 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/gestures.dart' show HorizontalDragGestureRecognizer;
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide LockState;
 
 import '../icon.dart';
 import '../last_profile.dart';
+import '../lock/lock.dart';
 import '../look.dart';
 import '../lucide.dart';
 import '../meds.dart' show Med;
 import '../motion.dart';
 import '../opening.dart' show Profile;
 import '../person_colours.dart';
+import '../records.dart' show Kind;
 import 'over.dart';
 import 'page.dart';
+import 'person_sheet.dart';
 import 'question.dart';
 import 'record_notes.dart';
+import 'timeline/timeline_screen.dart' show SearchButton;
 
-enum FrameTab {
-  overview('Overview', Lucide.layoutGrid),
-  labs('Labs', Lucide.testTubeDiagonal),
-  meds('Meds', Lucide.pill),
-  timeline('Timeline', Lucide.chartGantt),
-  more('More', Lucide.ellipsis);
-
-  const FrameTab(this.said, this.icon);
-  final String said;
-  final Lucide icon;
+/// What can stand in the frame, one at a time.
+sealed class Spot {
+  String get said;
 }
 
-enum MorePage {
-  added('What you added', Lucide.fileUp),
+/// The two places at the foot.
+enum FrameTab implements Spot {
+  today('Today'),
+  records('Records');
+
+  const FrameTab(this.said);
+  @override
+  final String said;
+}
+
+/// What's opened from Records, with a way back there.
+enum RecordsPage implements Spot {
+  labs('Labs'),
+  meds('Medicines'),
+  timeline('Timeline'),
+  documents('Papers'),
+  alsoSaved('Allergies and conditions');
+
+  const RecordsPage(this.said);
+  @override
+  final String said;
+}
+
+/// What's behind a person's initial and is the app's own, or needs what's around the frame. It has no bar at the foot.
+enum MorePage implements Spot {
   backups('Backups', Lucide.archive),
   lock('Lock', Lucide.lock),
+  added('What you added', Lucide.fileUp),
   about('About Sanguity', Lucide.info);
 
   const MorePage(this.said, this.icon);
+  @override
   final String said;
   final Lucide icon;
 }
 
-/// The way to what takes something out of the records again.
-const inMoreSaid = 'More, then What you added';
+/// What each lies over: a page over Records, and Records over Today.
+final _order = <Spot>[...FrameTab.values, ...RecordsPage.values, ...MorePage.values];
 
-/// The pages under More that are one person's, over the tabs, by what they're called.
+/// The way to what takes something out of the records again.
+const toAddedSaid = 'tap the initial at the top, then What you added';
+
+/// The pages behind a person's initial that are that person's, over the frame.
+enum PersonPage { changes, export, profile }
+
+/// What two of those are called.
 abstract final class MoreRow {
   static const changes = 'Changes you made', export = 'Export';
 }
@@ -53,54 +82,121 @@ typedef Reminded = ({DateTime at, bool isExact});
 
 /// Where in the frame a person is. Kept outside it, as the way to a backup takes the frame's place and then gives it back.
 class Place extends ChangeNotifier {
-  FrameTab _tab = FrameTab.overview;
-  MorePage? _page;
+  FrameTab _tab = FrameTab.today;
+  RecordsPage? _page;
+  MorePage? _settings;
 
   bool _searches = false;
+  RecordsPage? _searchedFrom;
 
   FrameTab get tab => _tab;
+
+  /// The one that's open in Records, whichever tab shows. null is Records itself.
+  RecordsPage? get page => _page;
+
+  /// The one of the app's own that's open over both tabs, if any.
+  MorePage? get settings => _settings;
+
+  /// What shows.
+  Spot get spot =>
+      _settings ??
+      switch (_tab) {
+        FrameTab.today => FrameTab.today,
+        FrameTab.records => _page ?? FrameTab.records,
+      };
 
   /// Whether the Timeline is searched. What for is only in its field.
   bool get searches => _searches;
 
-  /// The one open under More, whichever tab shows. null is More's own list.
-  MorePage? get page => _page;
-
   /// Whether Back leaves the app.
-  bool get isFirst => _tab == FrameTab.overview;
+  bool get isFirst => spot == FrameTab.today;
 
-  /// How far each tab was scrolled.
+  /// How far each part was scrolled.
   PageStorageBucket get scrolled => _scrolled;
   PageStorageBucket _scrolled = PageStorageBucket();
 
   /// As at an opening: for other records than before.
   void startAfresh() {
-    _tab = FrameTab.overview;
+    _tab = FrameTab.today;
     _page = null;
+    _settings = null;
     _med = null;
     _dose = null;
-    _searches = false;
+    forAnother();
+  }
+
+  /// Another person's records come into the same place: nothing of how the one before left it is there for them, nor for
+  /// that one later.
+  void forAnother() {
+    _endSearch();
+    _list = null;
+    _toAllergies = false;
     _scrolled = PageStorageBucket();
     notifyListeners();
   }
 
-  /// A tap on a tab. On More's while it shows: back to its list; on the Timeline's: its search ends.
+  /// A tap on a tab. On that of Records while a page of it shows: back to Records itself.
   void show(FrameTab tab) {
-    if (tab == _tab) {
+    if (tab == _tab && _settings == null && tab == FrameTab.records) {
       _page = null;
       _searches = false;
     }
+    _settings = null;
     _tab = tab;
     notifyListeners();
+  }
+
+  /// In Records; null: Records itself.
+  void open(RecordsPage? page) {
+    _searches = false;
+    _settings = null;
+    _tab = FrameTab.records;
+    _page = page;
+    notifyListeners();
+  }
+
+  void openSettings(MorePage page) {
+    _settings = page;
+    notifyListeners();
+  }
+
+  /// The kind the Timeline is to show once it's there, or with null all of them.
+  ({Kind? kind})? _list;
+
+  /// The Timeline, of one [kind] or of all.
+  void openTimeline({Kind? kind}) {
+    _list = (kind: kind);
+    open(RecordsPage.timeline);
+  }
+
+  /// That kind: told once.
+  ({Kind? kind})? takeList() {
+    final list = _list;
+    _list = null;
+    return list;
+  }
+
+  bool _toAllergies = false;
+
+  /// The page with the allergies, and those in sight.
+  void openAllergies() {
+    _toAllergies = true;
+    open(RecordsPage.alsoSaved);
+  }
+
+  /// Whether they're to be brought into sight: told once.
+  bool takeAllergies() {
+    final it = _toAllergies;
+    _toAllergies = false;
+    return it;
   }
 
   /// A medication whose page Medications opens once it shows, whose it is, and what's said of it there.
   (int, ({Med med, String said}))? _med;
 
   void openMed(Profile profile, Med med, {required String said}) {
-    _tab = FrameTab.meds;
     _med = (profile.person, (med: med, said: said));
-    notifyListeners();
+    open(RecordsPage.meds);
   }
 
   /// That medication, if it's this person's: told once.
@@ -114,9 +210,8 @@ class Place extends ChangeNotifier {
   (int, Reminded)? _dose;
 
   void showDose(Profile profile, Reminded dose) {
-    _tab = FrameTab.meds;
     _dose = (profile.person, dose);
-    notifyListeners();
+    open(RecordsPage.meds);
   }
 
   /// That one, if it's this person's: told once.
@@ -126,85 +221,110 @@ class Place extends ChangeNotifier {
     return dose?.$1 == profile.person ? dose!.$2 : null;
   }
 
-  /// Under More; null: its list.
-  void open(MorePage? page) {
-    _tab = FrameTab.more;
-    _page = page;
-    notifyListeners();
-  }
-
+  /// The Timeline with its field. It goes back to where it was opened from.
   void search() {
-    _tab = FrameTab.timeline;
+    if (!_searches) _searchedFrom = _tab == FrameTab.records ? _page : null;
+    open(RecordsPage.timeline);
     _searches = true;
     notifyListeners();
   }
 
   void endSearch() {
     if (!_searches) return;
-    _searches = false;
+    _endSearch();
     notifyListeners();
   }
 
-  /// From a page of More to its list, from the search to the Timeline, from any other tab to the Overview.
+  void _endSearch() {
+    if (_searches) _page = _searchedFrom;
+    _searches = false;
+  }
+
+  /// From one of the app's own pages to where it was opened, from the search to where that was, from a page of Records to
+  /// Records, from Records to Today.
   void back() {
-    if (_tab == FrameTab.timeline && _searches) {
-      _searches = false;
-    } else if (_tab == FrameTab.more && _page != null) {
+    if (_settings != null) {
+      _settings = null;
+    } else if (_tab == FrameTab.records && _searches) {
+      _endSearch();
+    } else if (_tab == FrameTab.records && _page != null) {
       _page = null;
     } else {
-      _tab = FrameTab.overview;
+      _tab = FrameTab.today;
     }
     notifyListeners();
   }
 }
 
-/// What's around every screen with records: whose they are at the top, the tabs at the foot.
+/// What's around every screen with records: whose they are at the top, the two places and "+" at the foot.
 class Frame extends StatelessWidget {
   const Frame({
     super.key,
     required this.place,
     required this.last,
+    required this.lock,
     required this.profiles,
-    this.actions = const [],
+    this.add,
     this.addPerson,
+    this.openTheirs,
     this.around,
     required this.screen,
   });
   final Place place;
   final LastProfile last;
+  final Lock lock;
 
   /// At least one.
   final List<Profile> profiles;
 
-  /// At the end of the bar at the top: where the search and "+" go once they do something.
-  final List<Widget> actions;
+  /// What "+" does. null: nothing just now.
+  final VoidCallback? add;
 
   /// The way to another person, at the end of the list of them. null: there's none, and no button for it.
   final VoidCallback? addPerson;
 
-  /// What's around all of a person's tabs, and goes with them.
-  final Widget Function(Profile profile, Widget tabs)? around;
+  /// Opens one of the pages that are this person's. null: there's none, and no button for them.
+  final void Function(PersonPage page, Profile profile)? openTheirs;
 
-  /// A tab's own part, for the profile that shows.
-  final Widget Function(FrameTab tab, Profile profile) screen;
+  /// What's around all of a person's parts, and goes with them.
+  final Widget Function(Profile profile, Widget parts)? around;
 
-  /// Whose tabs show.
+  /// One part, for the profile that shows.
+  final Widget Function(Spot spot, Profile profile) screen;
+
+  /// Whose records show.
   static Profile whose(List<Profile> profiles, LastProfile last) =>
       profiles.firstWhere((profile) => profile.id == last.id, orElse: () => profiles.first);
 
-  Widget _around(Profile profile, Widget tabs) => around?.call(profile, tabs) ?? tabs;
+  Widget _around(Profile profile, Widget parts) => around?.call(profile, parts) ?? parts;
 
-  void _choose(int id) {
-    if (id != whose(profiles, last).id) place.endSearch(); // it's the one person's
-    last.choose(id);
+  Future<void> _openPerson(BuildContext context) async {
+    final shown = whose(profiles, last);
+    final what = await openSheet<Object>(
+      context,
+      settings: OpenPages.everyone,
+      until: lock,
+      ground: Look.of(context).page,
+      builder: (_) => PersonSheet(profiles, shown, lock: lock, adds: addPerson != null, hasTheirs: openTheirs != null),
+    );
+    switch (what) {
+      case final int id:
+        if (id != shown.id) place.forAnother();
+        last.choose(id);
+      case PersonSheet.another:
+        addPerson?.call();
+      case final MorePage page:
+        place.openSettings(page);
+      case final PersonPage page:
+        openTheirs?.call(page, shown);
+    }
   }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([place, last]),
     builder: (context, _) {
-      final shown = whose(profiles, last);
-      final look = Look.of(context), tab = place.tab;
+      final shown = whose(profiles, last), spot = place.spot;
       return PopScope(
         canPop: place.isFirst,
         onPopInvokedWithResult: (popped, _) {
@@ -212,24 +332,30 @@ class Frame extends StatelessWidget {
         },
         child: Scaffold(
           body: EdgeSwipe(
-            isOn: () => place.tab == FrameTab.more && place.page != null, // More's own pages are no routes
+            isOn: () => place.spot is! FrameTab, // these pages are no routes
             swiped: place.back,
             child: SafeArea(
-              bottom: false,
+              bottom: spot is MorePage, // else the bar at the foot sees to it
               child: Column(
                 children: [
-                  if (tab == FrameTab.more && place.page != null)
-                    BackBar(place.back, profile: place.page == MorePage.added ? shown : null) // whose they are
+                  if (spot is MorePage)
+                    BackBar(place.back, profile: spot == MorePage.added ? shown : null) // whose they are
                   else
-                    _Top(profiles: profiles, shown: shown, choose: _choose, addPerson: addPerson, actions: actions),
+                    _Top(
+                      spot: spot,
+                      shown: shown,
+                      isOneOfSeveral: profiles.length > 1,
+                      place: place,
+                      openPerson: () => unawaited(_openPerson(context)),
+                    ),
                   Expanded(
                     child: PageStorage(
                       bucket: place.scrolled,
-                      // The key is the person's, for what's kept of a tab as for how far it was scrolled: whatever one
-                      // person's tabs hold, or still wait for, is gone once another's show
+                      // The key is the person's, for what's kept of a part as for how far it was scrolled: whatever one
+                      // person's parts hold, or still wait for, is gone once another's show
                       child: KeyedSubtree(
                         key: PageStorageKey(shown.person),
-                        child: _around(shown, _Tabs(tab: tab, screen: (tab) => screen(tab, shown))),
+                        child: _around(shown, _Spots(spot: spot, screen: (spot) => screen(spot, shown))),
                       ),
                     ),
                   ),
@@ -237,59 +363,117 @@ class Frame extends StatelessWidget {
               ),
             ),
           ),
-          bottomNavigationBar: DecoratedBox(
-            position: DecorationPosition.foreground,
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: look.ring)),
-            ),
-            child: MediaQuery.withClampedTextScaling(
-              maxScaleFactor: 1.1, // more, and "Overview" doesn't fit a small phone; each has its icon, and is read out
-              child: NavigationBar(
-                selectedIndex: tab.index,
-                onDestinationSelected: (index) => place.show(FrameTab.values[index]),
-                destinations: [
-                  for (final tab in FrameTab.values) NavigationDestination(icon: LucideIcon(tab.icon), label: tab.said),
-                ],
-              ),
-            ),
-          ),
+          bottomNavigationBar: spot is MorePage ? null : FootBar(place, add),
         ),
       );
     },
   );
 }
 
-/// One tab's part at a time. Each is made when it first shows, and then stays as it was left.
-class _Tabs extends StatefulWidget {
-  const _Tabs({required this.tab, required this.screen});
-  final FrameTab tab;
-  final Widget Function(FrameTab tab) screen;
+/// One part at a time. Each is made when it first shows, and then stays as it was left; but the app's own pages go once
+/// they're closed. A page slides over what it was opened from, and the two tabs fade.
+class _Spots extends StatefulWidget {
+  const _Spots({required this.spot, required this.screen});
+  final Spot spot;
+  final Widget Function(Spot spot) screen;
 
   @override
-  State<_Tabs> createState() => _TabsState();
+  State<_Spots> createState() => _SpotsState();
 }
 
-class _TabsState extends State<_Tabs> {
-  final _made = <FrameTab>{};
+class _SpotsState extends State<_Spots> with SingleTickerProviderStateMixin {
+  final _made = <Spot>{};
+  late final _moves = AnimationController(vsync: this, value: 1)
+    ..addStatusListener((status) {
+      if (status == AnimationStatus.completed && _from != null) setState(() => _from = null);
+    });
+  Spot? _from; // still on its way out
+
+  @override
+  void didUpdateWidget(_Spots old) {
+    super.didUpdateWidget(old);
+    if (widget.spot == old.spot) return;
+    final time = Motion.of(context, _slides(old.spot, widget.spot) ? Motion.page : Motion.quick);
+    _from = time == Duration.zero ? null : old.spot;
+    _moves.duration = time;
+    time == Duration.zero ? _moves.value = 1 : _moves.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _moves.dispose();
+    super.dispose();
+  }
+
+  static bool _slides(Spot one, Spot other) => (one is FrameTab) != (other is FrameTab);
+
+  /// Where a part is on its way, and how much of it is seen.
+  (Animation<Offset>, Animation<double>) _way(Spot spot) {
+    const still = AlwaysStoppedAnimation(Offset.zero), whole = kAlwaysCompleteAnimation;
+    final from = _from, comes = spot != from;
+    if (from == null || comes && spot != widget.spot) return (still, whole);
+    final isOver = _order.indexOf(spot) > _order.indexOf(comes ? from : widget.spot);
+    final along = _moves.drive(CurveTween(curve: Motion.curve));
+    if (_slides(from, widget.spot)) {
+      final away = isOver ? const Offset(1, 0) : const Offset(-.22, 0);
+      return (along.drive(Tween(begin: comes ? away : Offset.zero, end: comes ? Offset.zero : away)), whole);
+    }
+    return (still, isOver ? along.drive(Tween(begin: comes ? 0 : 1, end: comes ? 1 : 0)) : whole);
+  }
+
+  /// In the same place of the tree whatever moves, so that it stays as it was left.
+  Widget _part(Spot spot, Color page) {
+    final isHere = spot == widget.spot;
+    final (at, seen) = _way(spot);
+    return Offstage(
+      key: ValueKey(spot),
+      offstage: !isHere && spot != _from,
+      child: TickerMode(
+        enabled: isHere,
+        // What isn't there any more isn't read out, tapped or typed in, also while it still goes
+        child: ExcludeFocus(
+          excluding: !isHere,
+          child: IgnorePointer(
+            ignoring: !isHere,
+            child: ExcludeSemantics(
+              excluding: !isHere,
+              child: SlideTransition(
+                position: at,
+                textDirection: Directionality.of(context),
+                child: FadeTransition(
+                  opacity: seen,
+                  child: ColoredBox(color: page, child: widget.screen(spot)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    _made.add(widget.tab);
-    return IndexedStack(
-      index: widget.tab.index,
-      sizing: StackFit.expand,
-      children: [for (final tab in FrameTab.values) _made.contains(tab) ? widget.screen(tab) : const SizedBox.shrink()],
+    final page = Look.of(context).page;
+    _made
+      ..removeWhere((spot) => spot is MorePage && spot != _from)
+      ..add(widget.spot);
+    return ClipRect(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          for (final spot in _order)
+            if (_made.contains(spot)) _part(spot, page),
+        ],
+      ),
     );
   }
 }
 
 /// A name in a bar at the top, on one line.
 class _Whose extends StatelessWidget {
-  const _Whose(this.profile, {this.chooses = false});
+  const _Whose(this.profile);
   final Profile profile;
-
-  /// Whether a tap leads to the others.
-  final bool chooses;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -302,12 +486,11 @@ class _Whose extends StatelessWidget {
         Flexible(
           child: Text(
             profile.name,
-            maxLines: 1, // the list of profiles has all of it
+            maxLines: 1, // the sheet behind the initial has all of it
             overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.titleMedium,
           ),
         ),
-        if (chooses) const LucideIcon(Lucide.chevronDown),
       ],
     ),
   );
@@ -683,53 +866,168 @@ class _EdgeSwipeState extends State<EdgeSwipe> {
   );
 }
 
+/// The bar of a tab or of a page of Records: what it is, and whose records these are.
 class _Top extends StatelessWidget {
   const _Top({
-    required this.profiles,
+    required this.spot,
     required this.shown,
-    required this.choose,
-    required this.addPerson,
-    required this.actions,
+    required this.isOneOfSeveral,
+    required this.place,
+    required this.openPerson,
   });
-  final List<Profile> profiles;
+  final Spot spot;
   final Profile shown;
-  final void Function(int id) choose;
-  final VoidCallback? addPerson;
-  final List<Widget> actions;
 
-  Future<void> _ask(BuildContext context) async {
-    final what = await openSheet<Object>(
-      context,
-      settings: OpenPages.everyone,
-      builder: (context) => _Profiles(profiles, shown, adds: addPerson != null),
-    );
-    if (what is int) choose(what);
-    if (what == _Profiles.another) addPerson?.call();
-  }
+  /// Whether there are others on the phone: two can have the same initial, so the name stands there too.
+  final bool isOneOfSeveral;
+  final Place place;
+  final VoidCallback openPerson;
 
   @override
   Widget build(BuildContext context) {
-    // Also for one: the bar cuts a long name, and the list has all of it
-    final who = _Whose(shown, chooses: true);
+    final styles = Theme.of(context).textTheme, isToday = spot == FrameTab.today;
+    // (for the eye only: the initial says it)
+    Widget name(TextStyle? style) => ExcludeSemantics(
+      child: Text(shown.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+    );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(Look.edge - 4, 4, Look.edge, 4),
+      padding: EdgeInsetsDirectional.fromSTEB(spot is FrameTab ? Look.edge : 4, 4, Look.edge - 4, 4),
       child: Row(
-        spacing: 8,
         children: [
+          if (spot is! FrameTab) BackArrow(place.back),
           Expanded(
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: MergeSemantics(
-                child: Semantics(
-                  button: true,
-                  hint: 'Choose whose records to see',
-                  child: InkWell(onTap: () => _ask(context), borderRadius: Look.corner, child: who),
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: Look.largest,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (isToday) name(styles.titleMedium) else Heading(spot.said, small: spot is! FrameTab),
+                  if (isOneOfSeveral && !isToday) name(styles.bodySmall),
+                ],
+              ),
+            ),
+          ),
+          if (spot == RecordsPage.timeline && !place.searches) SearchButton(place),
+          PersonButton(shown, open: openPerson),
+        ],
+      ),
+    );
+  }
+}
+
+/// A person's initial: whose records these are, and the way to the other people and to what's the app's own.
+class PersonButton extends StatelessWidget {
+  const PersonButton(this.profile, {super.key, required this.open});
+  final Profile profile;
+  final VoidCallback open;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: '${profile.name}, whose records these are. Opens people and settings.',
+    onTap: open,
+    excludeSemantics: true,
+    child: InkResponse(
+      onTap: open,
+      radius: 28,
+      child: SizedBox.square(dimension: 48, child: Center(child: Avatar(profile, wide: 40))),
+    ),
+  );
+}
+
+/// The two places, and "+" between them. It floats at the foot, and what's in the frame ends above it. It's gone while
+/// there's a keyboard.
+class FootBar extends StatelessWidget {
+  const FootBar(this.place, this.add, {super.key});
+  final Place place;
+
+  /// null: not just now.
+  final VoidCallback? add;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.viewInsetsOf(context).bottom > 0) return const SizedBox.shrink();
+    final look = Look.of(context);
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(Look.edge, 0, Look.edge, 12),
+      child: Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Center(
+          heightFactor: 1,
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              color: look.surface,
+              shadows: look.shadow,
+              shape: StadiumBorder(side: BorderSide(color: look.ring)),
+            ),
+            child: Material(
+              type: MaterialType.transparency,
+              child: Padding(
+                padding: const EdgeInsets.all(6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 6,
+                  children: [
+                    Flexible(child: _Side(place, FrameTab.today)),
+                    IconButton.filled(
+                      onPressed: add,
+                      tooltip: 'Add something',
+                      icon: LucideIcon(Lucide.plus, color: look.onFill),
+                      style: IconButton.styleFrom(minimumSize: const Size.square(56), shape: const CircleBorder()),
+                    ),
+                    Flexible(child: _Side(place, FrameTab.records)),
+                  ],
                 ),
               ),
             ),
           ),
-          ...actions,
-        ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One of the two.
+class _Side extends StatelessWidget {
+  const _Side(this.place, this.tab);
+  final Place place;
+  final FrameTab tab;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = Look.of(context), isOn = place.tab == tab;
+    return Semantics(
+      button: true,
+      selected: isOn,
+      child: Material(
+        color: isOn ? look.selected : look.surface,
+        shape: const StadiumBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => place.show(tab),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 112, minHeight: 52),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Center(
+                widthFactor: 1,
+                heightFactor: 1,
+                // As large as there's room for beside the other two
+                child: MediaQuery.withClampedTextScaling(
+                  maxScaleFactor: Look.largest,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      tab.said,
+                      style: Theme.of(context).textTheme.labelLarge!.copyWith(color: isOn ? look.ink : look.muted),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -737,63 +1035,17 @@ class _Top extends StatelessWidget {
 
 const addPersonSaid = 'Add another person';
 
-/// The sheet with all of them. It ends with the number of the one that's tapped, or with [another].
-class _Profiles extends StatelessWidget {
-  const _Profiles(this.profiles, this.shown, {required this.adds});
-  static const another = 'another';
-  final List<Profile> profiles;
-  final Profile shown;
-
-  /// Whether another one can be added.
-  final bool adds;
-
-  @override
-  Widget build(BuildContext context) => Named(
-    'Whose records?',
-    child: SingleChildScrollView(
-      child: SafeArea(
-        top: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(Look.edge, 0, Look.edge, 8),
-              child: Heading('Whose records?', small: true),
-            ),
-            for (final profile in profiles)
-              ListTile(
-                leading: Avatar(profile),
-                title: Text(profile.name),
-                selected: profile == shown,
-                trailing: profile == shown ? const LucideIcon(Lucide.check) : null,
-                onTap: () => Navigator.pop(context, profile.id),
-              ),
-            if (adds)
-              ListTile(
-                leading: const SizedBox(
-                  width: Look.avatar,
-                  child: Center(child: LucideIcon(Lucide.plus)),
-                ),
-                title: const Text(addPersonSaid),
-                onTap: () => Navigator.pop(context, another),
-              ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
 /// The first letter of a name in the person's colour, for the eye only.
 class Avatar extends StatelessWidget {
-  const Avatar(this.profile, {super.key});
+  const Avatar(this.profile, {super.key, this.wide = Look.avatar});
   final Profile profile;
+  final double wide;
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
     child: Container(
-      width: Look.avatar,
-      height: Look.avatar,
+      width: wide,
+      height: wide,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
@@ -805,22 +1057,5 @@ class Avatar extends StatelessWidget {
         style: Theme.of(context).textTheme.labelLarge!.copyWith(color: Look.onBrand),
       ),
     ),
-  );
-}
-
-/// In the place of a screen that isn't made yet.
-class NothingYet extends StatelessWidget {
-  const NothingYet(this.what, {super.key});
-  final String what;
-
-  @override
-  Widget build(BuildContext context) => TabBody(
-    what,
-    children: [
-      Heading(what),
-      const Text(
-        'Nothing here yet. This is an early version of Sanguity to try out, and this screen is still to come.',
-      ),
-    ],
   );
 }

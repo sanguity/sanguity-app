@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
 import 'package:sanguity_app/labs.dart' show Flag;
 import 'package:sanguity_app/lock/lock.dart';
+import 'package:sanguity_app/screens/frame.dart' show FrameTab;
 import 'package:sanguity_app/screens/labs/lab_page.dart';
 import 'package:sanguity_app/screens/labs/value.dart';
 import 'package:sanguity_app/screens/records_around.dart';
@@ -16,6 +17,7 @@ import 'fake_labs.dart' show FakeLabs;
 import 'fake_records.dart';
 import 'small_phone.dart';
 import 'timeline_app.dart';
+import 'ways.dart';
 
 void main() {
   bool there(String text) => find.text(text).evaluate().isNotEmpty;
@@ -80,9 +82,9 @@ void main() {
       final row = find.ancestor(of: find.byType(ChoiceChip).first, matching: find.byType(Scrollable)).first;
       final moved = tester.state<ScrollableState>(row).position.pixels;
       expect(moved, greaterThan(0));
-      await tester.tap(find.text('Labs').last); // the tab
+      await tester.go('Labs'); // the tab
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Timeline'));
+      await tester.go('Timeline');
       await tester.pumpAndSettle();
       expect(tester.state<ScrollableState>(row).position.pixels, moved);
       expect(there('After-visit letter'), isTrue);
@@ -274,22 +276,12 @@ void main() {
   });
 
   group('the search', () {
-    for (final tab in ['Overview', 'Labs', 'Meds', 'More']) {
-      testWidgets('its button stands on $tab too, and leads to the field', (tester) async {
-        await openTimeline(tester, clinic());
-        await tester.tapOn(find.descendant(of: find.byType(NavigationBar), matching: find.text(tab)));
-        expect(find.byTooltip('Search').hitTestable(), findsOneWidget);
-        await tester.tapOn(find.byTooltip('Search'));
-        expect(tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus, isTrue);
-      });
-    }
-
     testWidgets('opens the Timeline with a field, asks after a pause and not at each letter', (tester) async {
       final records = clinic();
       await openTimeline(tester, records);
-      await tester.tap(find.text('Overview'));
+      await tester.go('Records');
       await tester.pumpAndSettle();
-      await tester.tapOn(find.byTooltip('Search'));
+      await tester.tapOn(find.text('Search records'));
       expect(find.byType(TextField), findsOneWidget);
       expect(tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus, isTrue);
       expect(find.byType(ChoiceChip).hitTestable(), findsNothing); // it goes over every kind
@@ -354,7 +346,7 @@ void main() {
       await tester.back();
       expect([find.byType(TextField).evaluate(), there('1 lab result')], [isEmpty, true]);
       await tester.back();
-      expect(there('There are no records here yet'), isTrue);
+      expect(tester.place.spot, FrameTab.records);
     });
 
     testWidgets('nothing found says where it looked, in the words of the engine; from an older one, nothing', (
@@ -389,13 +381,6 @@ void main() {
       await openTimeline(tester, bens()..shows['timeline?q=glucose'] = 'found.glucose');
       await tester.search('glucose');
       expect([there('104 mg/dL, Feb 12, 2026'), there('Nothing found')], [true, false]);
-    });
-
-    testWidgets('the bar of Labs has the search too', (tester) async {
-      await openTimeline(tester, clinic());
-      await tester.tapOn(find.text('Labs').last);
-      await tester.tapOn(find.byTooltip('Search'));
-      expect(find.byType(TextField).hitTestable(), findsOneWidget);
     });
 
     testWidgets('what was searched for is gone once the search is closed, and is in no log', (tester) async {
@@ -476,10 +461,7 @@ void main() {
         ..holds['timeline?kind=letter'] = Completer();
       await openTimeline(tester, records, names: ['Ben', 'Ada']);
       await tester.tapOn(find.widgetWithText(ChoiceChip, 'Letters & docs'), settles: false);
-      await tester.tap(find.text('Ben'));
-      await tester.moves();
-      await tester.tap(find.text('Ada'));
-      await tester.moves();
+      await tester.choose('Ada');
       records.holds['timeline?kind=letter']!.complete();
       await tester.pumpAndSettle();
       expect([there("Ada's own visit"), there('After-visit letter')], [true, false]);
@@ -520,8 +502,7 @@ void main() {
       final records = clinic()..shows['2 timeline'] = 'ada.list';
       await openTimeline(tester, records, names: ['Ben', 'Ada']);
       await tester.search('iron');
-      await tester.tapOn(find.text('Ben'));
-      await tester.tapOn(find.text('Ada'));
+      await tester.choose('Ada');
       expect([find.byType(TextField).evaluate(), there('Iron 65 mg')], [isEmpty, false]);
       expect(there("Ada's own visit"), isTrue);
     });

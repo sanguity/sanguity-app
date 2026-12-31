@@ -15,6 +15,7 @@ import 'fake_more.dart';
 import 'may_be_saved.dart';
 import 'small_phone.dart';
 import 'typing_app.dart';
+import 'ways.dart';
 
 // "Stopped taking" of a medication that a file brought, and "Started again".
 
@@ -39,7 +40,7 @@ void main() {
   Future<void> open(WidgetTester tester, {String then = '', List<String> names = const ['Ben']}) async {
     await openTyping(tester, names: names);
     has(then);
-    await tester.on('Meds');
+    await tester.goes('Medicines');
     if (then == 'stopped' && !there(name)) await tester.on('Ended');
     await tester.on(name);
   }
@@ -111,7 +112,7 @@ void main() {
     meds
       ..shows['GET medications'] = 'meds.list.1'
       ..has(page: 'meds.page.1', lines: 'meds.schedule.1');
-    await tester.on('Meds');
+    await tester.goes('Medicines');
     await tester.on(answered('meds.page.1')['name'] as String);
     expect([there('Change'), there('Stopped taking'), there('Started again')], [true, false, false]);
   });
@@ -264,7 +265,7 @@ void main() {
       await tester.on(its['save'] as String);
       await tester.tapOn(find.byTooltip('Back'));
       expect(find.byType(ToldNotes), findsOneWidget);
-      await tester.on('More');
+      await tester.goes('Ways');
       await tester.on(MoreRow.changes);
       await tester.on('Undo');
       await tester.pump(const Duration(seconds: 1));
@@ -281,7 +282,7 @@ void main() {
         await tester.tapOn(find.byTooltip('Back'));
       }
       expect(world.more.sent, hasLength(1));
-      await tester.on('Meds');
+      await tester.goes('Medicines');
     }
 
     for (final (what, isStop) in [('stopped', true), ('started again', false)]) {
@@ -329,14 +330,14 @@ void main() {
         ..playsUndo = true
         ..shows['GET phone/changes'] = 'mixed'
         ..next.add('stopped.undone');
-      await tester.on('More');
+      await tester.goes('Ways');
       await tester.on(MoreRow.changes);
       await tester.on('Undo');
       await tester.pump(const Duration(seconds: 1));
       await tester.on('Undo');
       await tester.tapOn(find.byTooltip('Back'));
       expect(world.more.sent, hasLength(1));
-      await tester.on('Meds');
+      await tester.goes('Medicines');
       expect(find.byType(ToldNotes), findsOneWidget);
     });
   });

@@ -8,6 +8,7 @@ import 'fake_asker.dart';
 import 'fake_documents.dart';
 import 'fake_world.dart';
 import 'labs_app.dart' show labsForEveryone;
+import 'ways.dart';
 
 void main() {
   Finder chip(String said) => find.widgetWithText(ChoiceChip, said);
@@ -140,11 +141,8 @@ void main() {
     await tester.look('form');
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Ben').first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Ada').last);
-    await tester.pumpAndSettle();
-    await tester.tapThe(find.text('Documents'));
+    await tester.choose('Ada');
+    await tester.goes('Papers');
     expect([there("Ada's own letter"), there('Consent form'), there('form')], [true, false, false]);
   });
 

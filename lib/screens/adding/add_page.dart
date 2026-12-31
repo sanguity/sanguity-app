@@ -300,7 +300,7 @@ class _AddPageState extends State<AddPage> {
         ...unreadIn(it),
         ...toLookAt(it),
         if (it.later case final later?) Whole(later, style: Theme.of(context).textTheme.bodySmall),
-        Text("In $who's records now. To take them out again: $inMoreSaid."),
+        Text("In $who's records now. To take them out again, $toAddedSaid."),
         NotesOf(it, hasCards: false),
       ],
       foot: [

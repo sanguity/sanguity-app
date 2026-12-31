@@ -23,7 +23,7 @@ import 'form.dart' show showAt;
 import 'med_page.dart';
 import 'told.dart';
 
-/// The Medications tab: today's doses, what's taken now, and what ended.
+/// Medications: today's doses, what's taken now, and what ended.
 class MedsScreen extends StatefulWidget {
   const MedsScreen({
     super.key,
@@ -91,9 +91,9 @@ class _MedsScreenState extends State<MedsScreen> {
     setState(() {}); // for what was told
   }
 
-  /// To another tab, perhaps.
+  /// To another place, perhaps.
   void _moved() {
-    if (widget.place.tab == FrameTab.meds) return;
+    if (widget.place.spot == RecordsPage.meds) return;
     setState(_told.left);
   }
 
@@ -158,7 +158,7 @@ class _MedsScreenState extends State<MedsScreen> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([_doses, widget.reminders]),
     builder: (context, _) => TabBody(
-      'Medications',
+      RecordsPage.meds.said,
       children: [
         if (_told.all.isNotEmpty) ToldNotes(_told, _meds, key: _notes),
         if (widget.reminders.saysSomethingFor(widget.profile.id))

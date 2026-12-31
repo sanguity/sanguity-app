@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/lock/lock.dart';
-import 'package:sanguity_app/opening.dart' show Profile;
 import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/screens/more_screen.dart';
 
@@ -16,25 +15,20 @@ const minute = Duration(minutes: 1), quarter = Duration(minutes: 15);
 void main() {
   late FakeAsker asker;
   late Lock lock;
-  late Place place;
 
-  /// More, with [page] open; null is its list.
-  Future<void> show(WidgetTester tester, {MorePage? page = MorePage.lock, File? settings, bool hasLock = true}) async {
+  /// This one of them.
+  Future<void> show(WidgetTester tester, {MorePage page = MorePage.lock, File? settings, bool hasLock = true}) async {
     await appIs(AppLifecycleState.resumed);
     asker = FakeAsker()..hasLock = hasLock;
     lock = newLock(asker, null, settings);
     await lock.start(needed: false);
-    place = Place();
-    addTearDown(place.dispose);
-    page == null ? place.show(FrameTab.more) : place.open(page);
     await tester.pumpWidget(
       alone(
         Scaffold(
           body: MoreScreen(
-            place: place,
+            page,
+            key: UniqueKey(),
             lock: lock,
-            profile: const Profile(1, 'Ben'),
-            around: (list) => list,
             added: const Text('What was added'),
             backup: const Text('The part about backups'),
             about: const Text('The page about the app'),
@@ -61,40 +55,24 @@ void main() {
   Duration? shown(WidgetTester tester) =>
       tester.widget<RadioGroup<Duration>>(find.byType(RadioGroup<Duration>)).groupValue;
 
-  testWidgets('the list: each opens its page', (tester) async {
-    for (final (said, has) in [
-      ('What you added', 'What was added'),
-      ('Backups', 'The part about backups'),
-      ('Lock', 'Lock again after'),
-      ('About Sanguity', 'The page about the app'),
+  testWidgets('each has its name and its part', (tester) async {
+    for (final (page, has) in [
+      (MorePage.added, 'What was added'),
+      (MorePage.backups, 'The part about backups'),
+      (MorePage.lock, 'Lock again after'),
+      (MorePage.about, 'The page about the app'),
     ]) {
-      await show(tester, page: null);
-      expect([find.text('More').evaluate().length, find.text(has).evaluate()], [1, isEmpty]);
-      await tester.tap(find.text(said));
-      await tester.pumpAndSettle();
-      expect([find.text(has).evaluate().length, find.text('More').evaluate()], [1, isEmpty], reason: said);
+      await show(tester, page: page);
+      expect([find.text(page.said).evaluate().length, find.text(has).evaluate().length], [1, 1], reason: page.said);
     }
   });
 
-  testWidgets('the list, from the top', (tester) async {
-    await show(tester, page: null);
-    double top(String said) => tester.getTopLeft(find.text(said)).dy;
-    const all = [
-      'Documents', 'What you added', "Ben's profile", 'Changes you made', 'Export', 'Backups', 'Lock', 'About Sanguity',
-    ];
-    expect(find.byType(ListTile), findsNWidgets(all.length));
-    expect([...all]..sort((a, b) => top(a).compareTo(top(b))), all);
-  });
-
-  testWidgets('the lock: four choices, with the one there is, which the list says too', (tester) async {
+  testWidgets('the lock: four choices, with the one there is', (tester) async {
     await show(tester);
     for (final text in ['Lock again after', ...lockAfterSaid.values]) {
       expect(find.text(text), findsOneWidget, reason: text);
     }
     expect([find.text(noLockSaid).evaluate(), shown(tester)], [isEmpty, minute]);
-    place.back();
-    await tester.pumpAndSettle();
-    expect(find.text('Lock again after: 1 minute'), findsOneWidget);
   });
 
   testWidgets('a phone with no screen lock: the page about the lock says so', (tester) async {
@@ -137,7 +115,6 @@ void main() {
     expect([shown(tester), lock.after], [minute, minute]);
   });
 
-  everyoneCanUse('More', last: 'About Sanguity', show: (tester) => show(tester, page: null));
   everyoneCanUse('the lock', last: '15 minutes', show: (tester) => show(tester, hasLock: false));
   everyoneCanUse(
     'a choice that cannot be kept',

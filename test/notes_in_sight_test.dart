@@ -9,6 +9,7 @@ import 'fake_adding.dart' as adding;
 import 'fake_records.dart';
 import 'small_phone.dart';
 import 'timeline_app.dart';
+import 'ways.dart';
 
 /// [said], the first there is of what's told, is in sight to its last line.
 void expectWhole(WidgetTester tester, String said) {
@@ -103,7 +104,7 @@ void main() {
     });
     smallPhone(tester, text: 2);
     await app.openAdding(tester, says: says);
-    await tester.tapOn(find.text('More'));
+    await tester.goes('Ways');
     await tester.tapOn(find.text('What you added'));
     await tester.tapOn(find.text('Sanguity-export.zip'));
     await tester.tapOn(find.text('Undo'));

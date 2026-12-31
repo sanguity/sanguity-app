@@ -15,6 +15,7 @@ import 'labs_app.dart' show Taps;
 import 'meds_app.dart' as meds hide Taps;
 import 'more_app.dart' as more show openMore;
 import 'typing_app.dart' as typing hide Taps;
+import 'ways.dart';
 
 // A text of the records can have characters in it that nobody sees and that turn the letters after them round. What's drawn is
 // the text as it's written, and what goes back to the engine is the text as it came.
@@ -229,7 +230,7 @@ void main() {
       typing.meds
         ..shows['GET medications'] = 'meds.list.1'
         ..has(page: 'meds.page.1', lines: 'meds.schedule.1');
-      await tester.on('Meds');
+      await tester.goes('Medicines');
       await tester.tapOn(find.text('Fictionamide 10 mg').last);
       await tester.on('Change');
       expect(typing.textOf(tester, 'Name'), 'Fictionamide');

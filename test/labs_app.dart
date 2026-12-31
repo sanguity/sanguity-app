@@ -12,6 +12,7 @@ import 'fake_asker.dart';
 import 'fake_labs.dart';
 import 'fake_world.dart';
 import 'small_phone.dart';
+import 'ways.dart';
 
 // The whole app on its Labs, for the tests of what's there.
 
@@ -39,11 +40,9 @@ Future<void> openLabs(WidgetTester tester, List<String> books, {bool settles = t
     SanguityApp(open: () => engine = world.engine(), phone: world, lock: lock, folder: '/app', cache: '/nowhere'),
   );
   await tester.pumpAndSettle();
-  await tester.tap(tab('Labs'));
+  await tester.go('Labs');
   settles ? await tester.pumpAndSettle() : await tester.pump(const Duration(milliseconds: 300));
 }
-
-Finder tab(String said) => find.descendant(of: find.byType(NavigationBar), matching: find.text(said));
 
 /// By what a screen reader calls it.
 Finder called(String label) => find.bySemanticsLabel(RegExp('^${RegExp.escape(label)}'));
@@ -81,16 +80,6 @@ extension Taps on WidgetTester {
     await appIs(AppLifecycleState.paused);
     world.now += const Duration(hours: 1);
     await appIs(AppLifecycleState.resumed);
-    await pump(const Duration(seconds: 1));
-  }
-
-  /// Another profile, whatever still loads.
-  Future<void> choose(String from, String to) async {
-    await tap(find.text(from));
-    await pump();
-    await pump(const Duration(seconds: 1));
-    await tap(find.text(to).last);
-    await pump();
     await pump(const Duration(seconds: 1));
   }
 

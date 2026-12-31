@@ -2,38 +2,50 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/last_profile.dart';
+import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/look.dart';
 import 'package:sanguity_app/opening.dart' show Profile;
 import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/screens/page.dart';
 
-import 'fake_asker.dart' show appIs, noFile;
+import 'fake_asker.dart';
 import 'small_phone.dart';
+import 'ways.dart';
 
 const long = 'Bartholomew-Featherstonehaugh Wolfeschlegelsteinhausenberger';
 const three = [Profile(3, 'Ada'), Profile(1, 'Ben'), Profile(8, long)];
-const hint = 'Choose whose records to see';
+String saysWhose(String name) => '$name, whose records these are. Opens people and settings.';
+
+/// "labs", "today".
+String nameOf(Spot spot) => (spot as Enum).name;
 
 void main() {
   late Place place;
   late LastProfile last;
+  late Lock lock;
+  var added = 0;
+  final theirs = <String>[];
   final toPhone = <MethodCall>[];
 
   /// Each tab is as [body] has it, or says whose tab it is.
   Future<void> show(
     WidgetTester tester, {
     List<Profile> profiles = three,
-    List<Widget> actions = const [],
     VoidCallback? addPerson,
-    Widget Function(FrameTab, Profile)? body,
+    Widget Function(Spot, Profile)? body,
   }) async {
     place = Place();
     last = LastProfile(noFile);
     addTearDown(place.dispose);
     addTearDown(last.dispose);
     toPhone.clear();
+    added = 0;
+    theirs.clear();
+    await appIs(AppLifecycleState.resumed);
+    lock = newLock();
+    await lock.start(needed: false);
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
       toPhone.add(call);
       return null;
@@ -45,16 +57,16 @@ void main() {
           place: place,
           last: last,
           profiles: profiles,
-          actions: actions,
+          lock: lock,
+          add: () => added++,
+          openTheirs: (page, profile) => theirs.add('${profile.name} ${page.name}'),
           addPerson: addPerson,
-          screen: body ?? (tab, profile) => TabBody(tab.said, children: [Text("${profile.name}'s ${tab.name}")]),
+          screen: body ?? (spot, profile) => TabBody(spot.said, children: [Text("${profile.name}'s ${nameOf(spot)}")]),
         ),
       ),
     );
     await tester.pumpAndSettle();
   }
-
-  Finder tab(String said) => find.descendant(of: find.byType(NavigationBar), matching: find.text(said));
 
   Future<void> tap(WidgetTester tester, Finder what) async {
     await tester.tap(what);
@@ -66,41 +78,78 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// To a part, as the screens' own ways do.
+  Future<void> goTo(WidgetTester tester, Spot spot) async {
+    switch (spot) {
+      case FrameTab.today:
+        place.show(FrameTab.today);
+      case FrameTab.records:
+        place.open(null);
+      case final RecordsPage page:
+        place.open(page);
+      case final MorePage page:
+        place.openSettings(page);
+    }
+    await tester.pumpAndSettle();
+  }
+
+  final everySpot = <Spot>[...FrameTab.values, ...RecordsPage.values, ...MorePage.values];
+
   int left() => toPhone.where((call) => call.method == 'SystemNavigator.pop').length;
 
   test('the long name is 60 letters', () => expect(long, hasLength(60)));
 
-  testWidgets('five tabs, the Overview first; each shows its own part', (tester) async {
+  testWidgets('two places, Today first; each page of Records and each behind the initial shows its own part', (
+    tester,
+  ) async {
     await show(tester);
-    expect(find.text("Ada's overview"), findsOneWidget);
-    for (final (said, has) in [
-      ('Labs', 'labs'),
-      ('Meds', 'meds'),
-      ('Timeline', 'timeline'),
-      ('More', 'more'),
-      ('Overview', 'overview'),
-    ]) {
-      await tap(tester, tab(said));
+    expect(find.text("Ada's today"), findsOneWidget);
+    await tap(tester, foot('Records'));
+    expect(find.text("Ada's records"), findsOneWidget);
+    for (final spot in everySpot) {
+      await goTo(tester, spot);
       expect(find.textContaining("Ada's "), findsOneWidget);
-      expect(find.text("Ada's $has"), findsOneWidget);
+      expect(find.text("Ada's ${nameOf(spot)}"), findsOneWidget);
     }
   });
 
-  testWidgets('Back: from a tab to the Overview, then out; from a page of More to its list first', (tester) async {
+  testWidgets('"+" is between them, and does what it does', (tester) async {
     await show(tester);
-    await tap(tester, tab('Labs'));
-    await tap(tester, tab('Timeline'));
-    await back(tester);
-    expect([find.text("Ada's overview").evaluate().length, left()], [1, 0]);
+    await tap(tester, plus);
+    expect(added, 1);
+    final at = [foot('Today'), plus, foot('Records')].map((it) => tester.getCenter(it).dx).toList();
+    expect(at, [...at]..sort());
+  });
+
+  testWidgets('Back: from a page to Records, from Records to Today, then out', (tester) async {
+    await show(tester);
+    for (final page in RecordsPage.values) {
+      await goTo(tester, page);
+      await back(tester);
+      expect([place.spot, left()], [FrameTab.records, 0], reason: page.said);
+      await back(tester);
+      expect([place.spot, find.text("Ada's today").evaluate().length, left()], [FrameTab.today, 1, 0]);
+    }
     await back(tester);
     expect(left(), 1);
+  });
 
-    place.open(MorePage.lock);
-    await tester.pumpAndSettle();
-    await back(tester);
-    expect([place.tab, place.page, left()], [FrameTab.more, null, 1]);
-    await back(tester);
-    expect([place.tab, left()], [FrameTab.overview, 1]);
+  testWidgets('Back: from a search to where it was opened, and from one of the app\'s own pages too', (tester) async {
+    await show(tester);
+    for (final from in <Spot>[FrameTab.records, RecordsPage.timeline, RecordsPage.labs]) {
+      await goTo(tester, from);
+      place.search();
+      await tester.pumpAndSettle();
+      expect([place.spot, place.searches], [RecordsPage.timeline, true]);
+      await back(tester);
+      expect([place.spot, place.searches, left()], [from, false, 0]);
+    }
+    for (final from in <Spot>[...FrameTab.values, ...RecordsPage.values]) {
+      await goTo(tester, from);
+      await goTo(tester, MorePage.backups);
+      await back(tester);
+      expect([place.spot, left()], [from, 0]);
+    }
   });
 
   testWidgets('the phone is told whether Back stays in the app', (tester) async {
@@ -108,46 +157,131 @@ void main() {
     await show(tester);
     Object? staysHere() =>
         toPhone.lastWhere((call) => call.method == 'SystemNavigator.setFrameworkHandlesBack').arguments;
-    await tap(tester, tab('Labs'));
-    expect(staysHere(), isTrue);
-    await tap(tester, tab('Overview'));
-    expect(staysHere(), isFalse);
+    for (final spot in everySpot.skip(1)) {
+      await goTo(tester, spot);
+      expect(staysHere(), isTrue, reason: spot.said);
+      place.startAfresh();
+      await tester.pumpAndSettle();
+      expect(staysHere(), isFalse);
+    }
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
-  testWidgets("a page of More has a way back in the profile's place, also after another tab; More again is its list", (
+  testWidgets("one of the app's own pages has a way back in the initial's place, and no bar at the foot", (
     tester,
   ) async {
     await show(tester);
-    place.open(MorePage.about);
-    await tester.pumpAndSettle();
-    expect([find.byTooltip('Back').evaluate().length, find.text('Ada').evaluate()], [1, isEmpty]);
-    await tap(tester, tab('Labs'));
-    expect([find.byTooltip('Back').evaluate(), find.text('Ada').evaluate().length], [isEmpty, 1]);
-    await tap(tester, tab('More'));
-    expect(place.page, MorePage.about);
-    await tap(tester, tab('More'));
-    expect([place.tab, place.page], [FrameTab.more, null]);
-    place.open(MorePage.about);
-    await tester.pumpAndSettle();
+    await goTo(tester, RecordsPage.labs);
+    for (final page in MorePage.values) {
+      await goTo(tester, page);
+      expect(
+        [
+          find.byTooltip('Back').evaluate().length,
+          find.byType(PersonButton).evaluate(),
+          find.byType(FootBar).evaluate(),
+        ],
+        [1, isEmpty, isEmpty],
+      );
+      expect(find.text('Ada').evaluate().length, page == MorePage.added ? 1 : 0); // what they added is theirs
+      await tap(tester, find.byTooltip('Back'));
+      expect([place.spot, find.byType(FootBar).evaluate().length], [RecordsPage.labs, 1]);
+    }
+  });
+
+  testWidgets('Records comes back with the page that was open; a second tap leads to Records itself', (tester) async {
+    await show(tester);
+    await goTo(tester, RecordsPage.meds);
+    await tap(tester, foot('Today'));
+    expect(place.spot, FrameTab.today);
+    await tap(tester, foot('Records'));
+    expect(find.text("Ada's meds"), findsOneWidget);
+    await tap(tester, foot('Records'));
+    expect(find.text("Ada's records"), findsOneWidget);
+    await goTo(tester, RecordsPage.meds);
     await tap(tester, find.byTooltip('Back'));
-    expect([place.tab, place.page], [FrameTab.more, null]);
+    expect(place.spot, FrameTab.records);
+  });
+
+  testWidgets('there is no bar at the foot while there is a keyboard', (tester) async {
+    await show(tester);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 900);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    expect([foot('Today').evaluate(), plus.evaluate()], [isEmpty, isEmpty]);
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    expect(foot('Today'), findsOneWidget);
+  });
+
+  testWidgets('a page comes over Records at once where the phone asks for less motion, and slides otherwise', (
+    tester,
+  ) async {
+    await show(tester);
+    await tap(tester, foot('Records'));
+    place.open(RecordsPage.labs);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    final onItsWay = tester.getCenter(find.text("Ada's labs")).dx;
+    await tester.pumpAndSettle();
+    final middle = tester.getCenter(find.text("Ada's labs")).dx;
+    expect(onItsWay, greaterThan(middle + 1));
+    for (final its in const [
+      FakeAccessibilityFeatures(disableAnimations: true),
+      FakeAccessibilityFeatures(reduceMotion: true),
+    ]) {
+      tester.platformDispatcher.accessibilityFeaturesTestValue = its;
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      await tester.pumpAndSettle();
+      for (final (spot, name) in [
+        (null, 'records'),
+        (RecordsPage.labs, 'labs'),
+        (null, 'records'),
+        (RecordsPage.meds, 'meds'),
+      ]) {
+        place.open(spot);
+        await tester.pump();
+        final at = tester.getCenter(find.text("Ada's $name"));
+        expect([at.dx, find.textContaining("Ada's ").evaluate().length], [closeTo(middle, 0.5), 1]);
+        await tester.pump(const Duration(milliseconds: 60));
+        expect(tester.getCenter(find.text("Ada's $name")), at);
+      }
+    }
+  });
+
+  testWidgets('what is on its way out takes no tap', (tester) async {
+    final taps = <String>[];
+    await show(
+      tester,
+      body: (spot, _) => SizedBox.expand(
+        child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => taps.add(nameOf(spot))),
+      ),
+    );
+    await goTo(tester, RecordsPage.labs);
+    place.back();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tapAt(const Offset(600, 300));
+    await tester.pumpAndSettle();
+    expect(taps, isNot(contains('labs')));
   });
 
   testWidgets('a tab is as it was left: what was typed, and how far it was scrolled', (tester) async {
-    Widget body(FrameTab tab, Profile _) => TabBody(
+    Widget body(Spot tab, Profile _) => TabBody(
       tab.said,
-      children: [if (tab == FrameTab.labs) const TextField(), for (var i = 0; i < 40; i++) Text('${tab.name} $i')],
+      children: [
+        if (tab == RecordsPage.labs) const TextField(),
+        for (var i = 0; i < 40; i++) Text('${nameOf(tab)} $i'),
+      ],
     );
     await show(tester, body: body);
-    await tap(tester, tab('Labs'));
+    await goTo(tester, RecordsPage.labs);
     await tester.enterText(find.byType(TextField), 'iron');
     await tester.drag(find.text('labs 8'), const Offset(0, -300));
     await tester.pumpAndSettle();
     final at = tester.getTopLeft(find.text('labs 15'));
-    await tap(tester, tab('Meds'));
+    await goTo(tester, RecordsPage.meds);
     expect(tester.getTopLeft(find.text('meds 0')).dy, lessThan(200));
     expect(tester.testTextInput.isVisible, isFalse); // the field that isn't there any more has no keyboard
-    await tap(tester, tab('Labs'));
+    await goTo(tester, RecordsPage.labs);
     expect(tester.getTopLeft(find.text('labs 15')), at);
     expect(find.text('iron', skipOffstage: false), findsOneWidget);
 
@@ -195,7 +329,7 @@ void main() {
     expect([at(find.byType(Scrollable).first), at(kept)], [0, was]);
   });
 
-  testWidgets('a screen reader hears each tab, which one shows, and its page as it comes', (tester) async {
+  testWidgets('a screen reader hears both places, which one shows, and its page as it comes', (tester) async {
     final semantics = tester.ensureSemantics();
     await show(tester);
     int page(String name) => find.semantics
@@ -205,49 +339,26 @@ void main() {
         .evaluate()
         .single
         .id;
-    final first = page('Overview');
-    for (final (index, said) in ['Overview', 'Labs', 'Meds', 'Timeline', 'More'].indexed) {
-      final its = find.semantics.byLabel('$said\nTab ${index + 1} of 5');
-      expect(its, isSemantics(isButton: true, isSelected: index == 0, hasTapAction: true), reason: said);
+    final first = page('Today');
+    void says(String on) {
+      for (final said in ['Today', 'Records']) {
+        final its = find.semantics.byPredicate((node) => node.label == said && node.flagsCollection.isButton);
+        expect(its, isSemantics(isButton: true, isSelected: said == on, hasTapAction: true), reason: said);
+      }
     }
-    tester.semantics.tap(find.semantics.byLabel('Labs\nTab 2 of 5'));
+
+    says('Today');
+    expect(find.semantics.byPredicate((node) => node.tooltip == 'Add something'), isSemantics(isButton: true));
+    tester.semantics.tap(
+      find.semantics.byPredicate((node) => node.label == 'Records' && node.flagsCollection.isButton),
+    );
     await tester.pumpAndSettle();
-    expect(find.semantics.byLabel('Labs\nTab 2 of 5'), isSemantics(isSelected: true));
-    expect(find.semantics.byLabel('Overview\nTab 1 of 5'), isSemantics(isSelected: false));
-    expect(page('Labs'), isNot(first));
-    expect(find.semantics.byLabel("Ada's overview"), findsNothing); // what isn't seen isn't read
-    semantics.dispose();
-  });
-
-  testWidgets('one profile: the list has them too, and the way to another person', (tester) async {
-    final semantics = tester.ensureSemantics();
-    var asked = 0;
-    await show(tester, profiles: [three.first], addPerson: () => asked++);
-    expect(find.semantics.byHint(hint), isSemantics(label: 'Ada', isButton: true, hasTapAction: true));
-    await tap(tester, find.text('Ada'));
-    expect([find.text('Whose records?'), find.text(addPersonSaid)], everyElement(findsOneWidget));
-    await tap(tester, find.text('Ada').last);
-    expect([find.text("Ada's overview").evaluate().length, asked], [1, 0]);
-    await tap(tester, find.text('Ada'));
-    await tap(tester, find.text(addPersonSaid));
-    expect([asked, find.text('Whose records?').evaluate(), last.id], [1, isEmpty, three.first.id]);
-    semantics.dispose();
-  });
-
-  testWidgets('three profiles: the first; another is chosen from the list, and every tab is theirs', (tester) async {
-    final semantics = tester.ensureSemantics();
-    await show(tester);
-    await tap(tester, tab('Labs'));
-    expect(find.semantics.byHint(hint), isSemantics(label: 'Ada', isButton: true, hasTapAction: true));
-    await tap(tester, find.text('Ada'));
-    expect(find.text('Whose records?'), findsOneWidget);
-    for (final Profile(:name) in three) {
-      expect(find.semantics.byLabel(name), isSemantics(isSelected: name == 'Ada', hasTapAction: true), reason: name);
-    }
-    await tap(tester, find.text('Ben'));
-    expect([find.text("Ben's labs").evaluate().length, last.id, place.tab], [1, 1, FrameTab.labs]);
-    await tap(tester, tab('Overview'));
-    expect(find.text("Ben's overview"), findsOneWidget);
+    says('Records');
+    expect(page('Records'), isNot(first));
+    await goTo(tester, RecordsPage.labs);
+    says('Records');
+    page('Labs');
+    expect(find.semantics.byLabel("Ada's today"), findsNothing); // what isn't seen isn't read
     semantics.dispose();
   });
 
@@ -258,17 +369,17 @@ void main() {
     await show(
       tester,
       profiles: three.take(2).toList(),
-      body: (tab, profile) => tab == FrameTab.labs
+      body: (tab, profile) => tab == RecordsPage.labs
           ? _Loads(profile.name, (name) => (answers[name] = Completer()).future)
           : TabBody(tab.said, children: const []),
     );
     Future<void> switchTo(String name) async {
-      await tap(tester, find.byType(Avatar));
+      await tap(tester, find.byType(PersonButton));
       await tap(tester, find.widgetWithText(ListTile, name));
     }
 
     double scrolled() => tester.state<ScrollableState>(find.byType(Scrollable).first).position.pixels;
-    await tap(tester, tab('Labs'));
+    await goTo(tester, RecordsPage.labs);
     await tester.enterText(find.byType(TextField), 'iron');
     await tester.pumpAndSettle();
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -200));
@@ -287,6 +398,7 @@ void main() {
     await tester.enterText(find.byType(TextField), 'zinc');
 
     await switchTo('Ada');
+    expect(scrolled(), 0); // nor is it as she left it
     expect(find.textContaining(RegExp("Ben's result|zinc|iron"), skipOffstage: false), findsNothing);
     answers['Ada']!.complete("Ada's result");
     await tester.pumpAndSettle();
@@ -296,12 +408,12 @@ void main() {
   testWidgets('the same number, but another person: nothing of the tabs before', (tester) async {
     final answers = [Completer<String>(), Completer<String>()];
     var asked = 0;
-    Widget body(FrameTab tab, Profile profile) => _Loads(profile.name, (_) => answers[asked++].future);
+    Widget body(Spot tab, Profile profile) => _Loads(profile.name, (_) => answers[asked++].future);
     await show(tester, profiles: const [Profile(1, 'Ada', person: 1)], body: body);
     answers[0].complete("Ada's result");
     await tester.pumpAndSettle();
     Future<void> now(Profile profile) async {
-      await tester.pumpWidget(alone(Frame(place: place, last: last, profiles: [profile], screen: body)));
+      await tester.pumpWidget(alone(Frame(place: place, last: last, lock: lock, profiles: [profile], screen: body)));
       await tester.pumpAndSettle();
     }
 
@@ -317,43 +429,43 @@ void main() {
     final made = <String>[];
     await show(
       tester,
-      body: (tab, profile) => _Loads('${profile.name} ${tab.name}', (what) {
+      body: (tab, profile) => _Loads('${profile.name} ${nameOf(tab)}', (what) {
         made.add(what);
         return Future.value('');
       }),
     );
-    expect(made, ['Ada overview']);
-    await tap(tester, tab('Labs'));
-    await tap(tester, tab('Overview'));
-    await tap(tester, tab('Labs'));
-    expect(made, ['Ada overview', 'Ada labs']);
+    expect(made, ['Ada today']);
+    await goTo(tester, RecordsPage.labs);
+    await goTo(tester, FrameTab.today);
+    await goTo(tester, RecordsPage.labs);
+    expect(made, ['Ada today', 'Ada labs']);
     last.choose(1);
     await tester.pumpAndSettle();
     expect(made.skip(2), ['Ben labs']);
   });
 
-  testWidgets('afresh, for other records: the Overview, and no tab is scrolled', (tester) async {
+  testWidgets('afresh, for other records: Today, and no tab is scrolled', (tester) async {
     await show(
       tester,
-      body: (tab, _) => TabBody(tab.said, children: [for (var i = 0; i < 40; i++) Text('${tab.name} $i')]),
+      body: (tab, _) => TabBody(tab.said, children: [for (var i = 0; i < 40; i++) Text('${nameOf(tab)} $i')]),
     );
-    await tap(tester, tab('Labs'));
+    await goTo(tester, RecordsPage.labs);
     await tester.drag(find.text('labs 8'), const Offset(0, -300));
     await tester.pumpAndSettle();
     final frame = tester.widget(find.byType(Frame));
     await tester.pumpWidget(alone(const Text('Choose your backup')));
     place
-      ..open(MorePage.lock)
+      ..openSettings(MorePage.lock)
       ..startAfresh();
-    expect([place.tab, place.page], [FrameTab.overview, null]);
+    expect([place.spot, place.page], [FrameTab.today, null]);
     await tester.pumpWidget(alone(frame));
-    await tap(tester, tab('Labs'));
+    await goTo(tester, RecordsPage.labs);
     expect(tester.getTopLeft(find.text('labs 0')).dy, inInclusiveRange(0, 200));
   });
 
   /// A page about one lab of [whose], over Labs.
   Future<void> openLab(WidgetTester tester, [Profile whose = const Profile(3, 'Ada')]) async {
-    place.show(FrameTab.labs);
+    place.open(RecordsPage.labs);
     await tester.pumpAndSettle();
     unawaited(
       RecordPage.open(
@@ -374,15 +486,15 @@ void main() {
     for (final goBack in [() => tap(tester, find.byTooltip('Back')), () => back(tester)]) {
       await openLab(tester);
       expect([find.text('Ada').evaluate().length, find.text('Of 3, Ada').evaluate().length], [1, 1]);
-      expect(find.byType(NavigationBar), findsNothing);
-      expect(find.semantics.byHint(hint), findsNothing); // another is chosen from the tabs
+      expect(find.byType(FootBar), findsNothing);
+      expect(find.byType(PersonButton), findsNothing); // another is chosen from the two places
       expect(
         find.semantics.byPredicate((node) => node.label == 'Ferritin' && node.flagsCollection.namesRoute),
         findsOneWidget,
       );
       await goBack();
       expect([find.text('Ferritin').evaluate(), find.text("Ada's labs").evaluate().length], [isEmpty, 1]);
-      expect([place.tab, left()], [FrameTab.labs, 0]);
+      expect([place.spot, left()], [RecordsPage.labs, 0]);
     }
     semantics.dispose();
   });
@@ -395,68 +507,80 @@ void main() {
     expect([find.text('Ferritin').evaluate(), find.text("Ada's labs").evaluate().length], [isEmpty, 1]);
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
-  testWidgets("a page of More's: an iPhone's swipe from the edge goes back to the list, one from elsewhere doesn't", (
+  testWidgets("an iPhone's swipe from the edge goes back from what's no route, one from elsewhere doesn't", (
     tester,
   ) async {
     await show(tester);
-    for (final page in MorePage.values) {
-      place.open(page);
-      await tester.pumpAndSettle();
+    for (final (from, to) in <(Spot, Spot)>[
+      for (final page in RecordsPage.values) (page, FrameTab.records),
+      for (final page in MorePage.values) (page, FrameTab.records),
+    ]) {
+      await goTo(tester, FrameTab.records);
+      await goTo(tester, from);
       await tester.dragFrom(const Offset(120, 300), const Offset(500, 0));
       await tester.pumpAndSettle();
-      expect(place.page, page);
+      expect(place.spot, from);
       await tester.dragFrom(const Offset(5, 300), const Offset(500, 0));
       await tester.pumpAndSettle();
-      expect([place.tab, place.page], [FrameTab.more, null], reason: page.said);
+      expect(place.spot, to, reason: from.said);
     }
     await tester.dragFrom(const Offset(5, 300), const Offset(500, 0));
     await tester.pumpAndSettle();
-    expect(place.tab, FrameTab.more); // its list is a tab
+    expect(place.spot, FrameTab.records); // it's one of the two places
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
-  testWidgets('the list closed without choosing: the same one', (tester) async {
-    await show(tester);
-    await tap(tester, find.text('Ada'));
-    await tester.tapAt(const Offset(20, 60));
+  testWidgets("over a page of Records, an iPhone's swipe with something unsaved asks, and both stay", (tester) async {
+    final pages = OpenPages();
+    place = Place();
+    last = LastProfile(noFile);
+    addTearDown(place.dispose);
+    addTearDown(last.dispose);
+    await appIs(AppLifecycleState.resumed);
+    lock = newLock();
+    await lock.start(needed: false);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: Look.light.theme,
+        navigatorObservers: [pages],
+        builder: (context, child) => SwipeAsks(pages: pages, child: child!),
+        home: Frame(
+          place: place,
+          last: last,
+          lock: lock,
+          profiles: three,
+          screen: (spot, _) => TabBody(spot.said, children: const []),
+        ),
+      ),
+    );
+    await openLab(tester);
+    OpenPages.holdsUnsaved(tester.element(find.textContaining('Of 3')), 'it', true);
     await tester.pumpAndSettle();
-    expect([find.text('Whose records?').evaluate(), last.id], [isEmpty, null]);
-    expect(find.text("Ada's overview"), findsOneWidget);
-  });
+    await tester.dragFrom(const Offset(5, 300), const Offset(600, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Leave without saving?'), findsOneWidget);
+    await tap(tester, find.text('Cancel'));
+    expect([find.textContaining('Of 3').evaluate().length, place.spot], [1, RecordsPage.labs]);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   testWidgets("the last one isn't there any more: the first", (tester) async {
     await show(tester);
     last.choose(99);
     await tester.pumpAndSettle();
-    expect(find.text("Ada's overview"), findsOneWidget);
+    expect(find.text("Ada's today"), findsOneWidget);
   });
 
-  testWidgets('at the end of the top there is only what is given', (tester) async {
-    await show(tester);
-    expect(find.descendant(of: find.byType(Frame), matching: find.byType(IconButton)), findsNothing);
-    await show(tester, actions: [const TextButton(onPressed: null, child: Text('Find'))]);
-    expect(tester.getCenter(find.text('Find')).dx, greaterThan(tester.getCenter(find.text('Ada')).dx));
-  });
-
-  for (final tab in FrameTab.values) {
+  for (final spot in everySpot) {
     everyoneCanUse(
-      'three profiles, the long name, ${tab.said}',
-      last: "$long's ${tab.name}",
+      'three profiles, the long name, ${spot.said}',
+      last: "$long's ${nameOf(spot)}",
       cut: long,
       show: (tester) async {
         await show(tester);
         last.choose(8);
-        place.show(tab);
+        await goTo(tester, spot);
       },
     );
   }
-  everyoneCanUse(
-    'the list of profiles',
-    last: long,
-    show: (tester) async {
-      await show(tester);
-      await tap(tester, find.text('Ada'));
-    },
-  );
   everyoneCanUse(
     "a record's page, the long name",
     last: 'Of 8, $long',
@@ -466,27 +590,41 @@ void main() {
       await openLab(tester, three.last);
     },
   );
-  everyoneCanUse(
-    'a tab with nothing yet',
-    last: 'Medications',
-    show: (tester) => show(tester, body: (_, _) => const NothingYet('Medications')),
-  );
-
   group('with the real letters', () {
     setUpAll(realLetters);
-    for (final text in [1.0, 2.0]) {
-      testWidgets("on a small phone each tab's name is on one line, text at ${text * 100}%", (tester) async {
-        smallPhone(tester, text: text);
-        await show(tester);
-        for (final each in FrameTab.values) {
-          place.show(each);
-          await tester.pumpAndSettle();
-          for (final said in FrameTab.values.map((it) => it.said)) {
-            expect(tester.getSize(tab(said)).height, lessThan(20), reason: said);
-          }
+    for (final wide in [320.0, 360.0, 412.0]) {
+      for (final text in [1.0, 2.0, 3.0]) {
+        for (final spot in <Spot>[...FrameTab.values, ...RecordsPage.values]) {
+          testWidgets('the bar covers nothing of ${spot.said}, $wide wide, text at ${text * 100}%', (tester) async {
+            smallPhone(tester, text: text);
+            tester.view.physicalSize = Size(wide, 640);
+            tester.view.padding = const FakeViewPadding(top: 24, bottom: 34);
+            await show(
+              tester,
+              body: (spot, _) => TabBody(
+                spot.said,
+                children: [
+                  for (var i = 0; i < 30; i++) Text('Line $i'),
+                  FilledButton(onPressed: () {}, child: const Text('The last')),
+                ],
+              ),
+            );
+            await goTo(tester, spot);
+            await tester.drag(find.byType(TabBody), const Offset(0, -9000));
+            await tester.pumpAndSettle();
+            final bar = tester.getRect(plus), button = tester.getRect(find.byType(FilledButton));
+            expect(button.bottom, lessThan(bar.top));
+            expect(tester.getRect(find.byType(TabBody)).bottom, lessThanOrEqualTo(bar.top));
+            expect(find.text('The last').hitTestable(), findsOneWidget);
+            for (final said in ['Today', 'Records']) {
+              final its = tester.getRect(foot(said));
+              expect([its.height, its.left, its.right], [lessThan(40), greaterThan(16), lessThan(wide - 16)]);
+            }
+            expect(bar.bottom, lessThanOrEqualTo(640 - 34));
+            expect([torn(tester), tester.takeException()], [isEmpty, null]);
+          });
         }
-        expect(Look.light.theme.textTheme.bodyMedium!.fontFamily, 'Inter');
-      });
+      }
     }
   });
 }

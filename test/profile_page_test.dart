@@ -121,9 +121,9 @@ void main() {
   });
 
   testWidgets('another unit: Labs is asked for anew', (tester) async {
-    await openMore(tester);
-    await tester.tapOn(tab('Labs'));
-    await tester.tapOn(tab('More'));
+    await openMore(tester, goes: false);
+    await tester.goes('Labs');
+    await tester.goes('Ways');
     await tester.openProfile();
     world.more.next.add('ben.units.set');
     final asked = world.labs!.asked.length;
@@ -145,7 +145,9 @@ void main() {
     expect(more.sentSaid, ['PUT phone/profile {"key":"name","value":"Benedict"}']);
     expect([there('Save'), typed(tester)], [false, 'Benedict']);
     await tester.back();
-    expect([there('Benedict'), there("Benedict's profile")], [true, true]); // in the bar and in More's list
+    expect(find.semantics.byLabel(RegExp('^Benedict, ')), findsOne); // in the bar
+    await tester.goes('Ways');
+    expect([there('Benedict'), there("Benedict's profile")], [true, true]);
     expect(there('Leave without saving?'), isFalse);
   });
 
@@ -531,10 +533,10 @@ void main() {
     await tester.tapOn(find.widgetWithText(ListTile, "Ben's profile"), settles: false);
     await tester.pump(const Duration(seconds: 1));
     await tester.binding.handlePopRoute();
+    await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    await tester.tapOn(find.text('Ben').first, settles: false); // (still turning, so nothing settles)
-    await tester.pump(const Duration(seconds: 1));
-    await tester.tapOn(find.widgetWithText(ListTile, 'Ada'), settles: false);
+    await tester.choose('Ada'); // (still turning, so nothing settles)
+    await tester.go('Ways');
     await tester.pump(const Duration(seconds: 1));
     await tester.tapOn(find.widgetWithText(ListTile, "Ada's profile"), settles: false);
     await tester.pump(const Duration(seconds: 1));

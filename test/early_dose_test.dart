@@ -13,6 +13,7 @@ import 'fake_meds.dart';
 import 'fake_reminder_phone.dart';
 import 'meds_app.dart';
 import 'small_phone.dart';
+import 'ways.dart';
 
 // A tap on the list of today's doses that isn't what it seems: on one for later, and on a row that has just moved.
 
@@ -108,11 +109,11 @@ void main() {
       await openMeds(tester, meds, names: ['Ben', 'Ada']);
       final hold = meds.holdsChanges = Completer<void>();
       await tester.tapOn(called('Mark taken: $evening'), settles: false);
-      await showPerson(tester, 'Ben', 'Ada');
+      await showPerson(tester, 'Ada');
       hold.complete();
       await tester.pumpAndSettle();
       expect([find.byType(Question).evaluate(), find.text(forLaterSaid).evaluate()], [isEmpty, isEmpty]);
-      await showPerson(tester, 'Ada', 'Ben');
+      await showPerson(tester, 'Ben');
       await tester.pumpAndSettle();
       expect(find.descendant(of: find.byType(ToldNotes), matching: find.text(forLaterSaid)), findsOneWidget);
     });
@@ -122,7 +123,7 @@ void main() {
         ..shows['GET overview'] = 'bens.overview'
         ..next.add('bens.evening.early');
       await openMeds(tester, meds);
-      await tester.tap(find.text('Overview'));
+      await tester.go('Today');
       await tester.pumpAndSettle();
       await tester.tapOn(called('Mark taken: $evening'));
       expect(find.text(asksSaid), findsOneWidget);
@@ -198,7 +199,8 @@ void main() {
   });
 
   group('two doses for later are ticked one right after the other:', () {
-    const late = 'Metformin 500 mg, 1 tablet at 9:00 PM', asksLate = 'This dose is for 9:00\u00a0PM. Did you take it now?';
+    const late = 'Metformin 500 mg, 1 tablet at 9:00 PM',
+        asksLate = 'This dose is for 9:00\u00a0PM. Did you take it now?';
     Future<FakeMeds> tickBoth(WidgetTester tester) async {
       smallPhone(tester);
       tester.view.physicalSize = const Size(390, 1600);

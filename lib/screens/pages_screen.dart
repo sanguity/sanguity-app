@@ -104,7 +104,7 @@ class _PagesScreenState extends State<PagesScreen> {
       title: many == 1 ? 'Throw this page away?' : 'Throw these $many pages away?',
       about: [
         if (_scan.mayBe.holds)
-          "This scan may be saved. Look under More, then Documents, before you scan the paper again."
+          "This scan may be saved. Look in Records, under Papers, before you scan the paper again."
         else
           many == 1 ? "It isn't saved yet." : "They aren't saved yet.",
       ],
@@ -163,7 +163,7 @@ class _PagesScreenState extends State<PagesScreen> {
   }
 
   Future<void> _save() async {
-    if (_scan.isAnother && !await asksToSaveAgain(context, 'under More, then Documents,')) return;
+    if (_scan.isAnother && !await asksToSaveAgain(context, 'in Records, under Papers,')) return;
     if (mounted) await _scan.save(title: _title.text, day: _day);
   }
 

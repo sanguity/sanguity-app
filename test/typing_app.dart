@@ -16,6 +16,7 @@ import 'fake_world.dart';
 import 'small_phone.dart';
 import 'timeline_app.dart' as app;
 import 'timeline_app.dart' show Taps;
+import 'ways.dart';
 
 export 'adding_app.dart' show folder, openAgain, world;
 export 'timeline_app.dart' show Taps, asker, called, lock;
@@ -59,7 +60,7 @@ bool there(String said) => find.text(said).evaluate().isNotEmpty;
 extension TypingTaps on WidgetTester {
   /// "+", "Type it in", and which.
   Future<void> toType(String kind) async {
-    await tapOn(find.byTooltip('Add records'));
+    await tapOn(plus);
     await tapOn(find.text('Type it in'));
     await tapOn(find.text(kind));
   }

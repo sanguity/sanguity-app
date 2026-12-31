@@ -1,38 +1,26 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../icon.dart';
 import '../lock/lock.dart';
 import '../look.dart';
-import '../lucide.dart';
-import '../opening.dart' show Profile;
 import '../phone/phone.dart' show PhoneFailed;
 import 'frame.dart';
 import 'page.dart';
-import 'records_around.dart';
 
-/// What the other tabs have no place for: a list, or the page chosen from it.
+/// One of the app's own pages behind a person's initial.
 class MoreScreen extends StatelessWidget {
-  const MoreScreen({
+  const MoreScreen(
+    this.page, {
     super.key,
-    required this.place,
     required this.lock,
-    required this.profile,
     required this.added,
-    required this.around,
     required this.backup,
     required this.about,
   });
-  final Place place;
+  final MorePage page;
   final Lock lock;
-
-  /// Whose tabs these are.
-  final Profile profile;
 
   /// The part about what was added before.
   final Widget added;
-
-  /// The list, with what there's to say of their records over and below it.
-  final Widget Function(Widget list) around;
 
   /// The part about backups.
   final Widget backup;
@@ -42,61 +30,19 @@ class MoreScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([place, lock]),
-    builder: (context, _) {
-      final page = place.page;
-      final name = page?.said ?? FrameTab.more.said;
-      return TabBody(
-        key: ValueKey(page), // another page to a screen reader, and scrolled by itself
-        name,
-        children: [
-          Heading(name),
-          ...switch (page) {
-            null => [around(_list(context))],
-            MorePage.added => [added],
-            MorePage.backups => [backup],
-            MorePage.lock => [if (!lock.phoneHasLock) const Note(noLockSaid), _LockAfter(lock)],
-            MorePage.about => [about],
-          },
-        ],
-      );
-    },
-  );
-
-  Widget _list(BuildContext context) {
-    // The app's own, in the tab
-    Widget own(MorePage page, {String? under}) => _row(page.icon, page.said, () => place.open(page), under: under);
-    // About the person whose tabs these are, over the tabs
-    final theirs = RecordsAround.of;
-    final rows = [
-      _row(Lucide.files, 'Documents', () => theirs(context).openDocuments(context)),
-      own(MorePage.added),
-      _row(Lucide.user, "${profile.name}'s profile", () => theirs(context).openProfile(context)),
-      _row(Lucide.history, MoreRow.changes, () => theirs(context).openChanges(context)),
-      _row(Lucide.upload, MoreRow.export, () => theirs(context).openExport(context)),
-      own(MorePage.backups),
-      own(MorePage.lock, under: '$afterSaid: ${lockAfterSaid[lock.after]}'),
-      own(MorePage.about),
-    ];
-    return Group(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Column(
-        children: [
-          for (final (index, row) in rows.indexed) ...[
-            if (index > 0) const Divider(indent: Look.edge, endIndent: Look.edge),
-            row,
-          ],
-        ],
-      ),
-    );
-  }
-
-  static Widget _row(Lucide icon, String said, VoidCallback open, {String? under}) => ListTile(
-    leading: LucideIcon(icon),
-    title: Text(said),
-    subtitle: under == null ? null : Text(under),
-    trailing: const LucideIcon(Lucide.arrowRight),
-    onTap: open,
+    listenable: lock,
+    builder: (context, _) => TabBody(
+      page.said,
+      children: [
+        Heading(page.said),
+        ...switch (page) {
+          MorePage.added => [added],
+          MorePage.backups => [backup],
+          MorePage.lock => [if (!lock.phoneHasLock) const Note(noLockSaid), _LockAfter(lock)],
+          MorePage.about => [about],
+        },
+      ],
+    ),
   );
 }
 

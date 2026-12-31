@@ -9,6 +9,7 @@ import 'fake_records.dart';
 import 'fake_reminder_phone.dart';
 import 'fake_world.dart';
 import 'small_phone.dart';
+import 'ways.dart';
 
 // The whole app on its Timeline, for the tests of what's there.
 
@@ -16,12 +17,13 @@ late World world;
 late FakeAsker asker;
 late Lock lock;
 
-/// The app opened, with these people's [records], on the Timeline.
+/// The app opened, with these people's [records], on the Timeline; without [goes] where it opened.
 Future<void> openTimeline(
   WidgetTester tester,
   FakeRecords records, {
   List<String> names = const ['Ben'],
   bool settles = true,
+  bool goes = true,
 }) async {
   await tester.pumpWidget(const SizedBox()); // another one's app goes first
   await appIs(AppLifecycleState.resumed);
@@ -43,7 +45,8 @@ Future<void> openTimeline(
     ),
   );
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Timeline'));
+  if (!goes) return;
+  tester.place.openTimeline();
   settles ? await tester.pumpAndSettle() : await tester.pump(const Duration(milliseconds: 300));
 }
 

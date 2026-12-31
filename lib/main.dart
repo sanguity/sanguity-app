@@ -9,6 +9,7 @@ import 'package:serious_python/bridge.dart';
 import 'adding.dart';
 import 'changes.dart';
 import 'document_copy.dart';
+import 'documents.dart';
 import 'engine/bridge.dart';
 import 'engine/engine.dart';
 import 'export.dart';
@@ -26,13 +27,13 @@ import 'phone/phone.dart';
 import 'reminders.dart';
 import 'scanning.dart';
 import 'screens/about_screen.dart';
-import 'screens/adding/add_sheet.dart';
 import 'screens/adding/added_files.dart';
 import 'screens/adding/adding_around.dart';
 import 'screens/adding/lines.dart';
 import 'screens/adding/page_photo.dart' show forgetPhotos;
 import 'screens/backup_screen.dart';
 import 'screens/couldnt_open_screen.dart';
+import 'screens/documents/documents_page.dart';
 import 'screens/doses_around.dart';
 import 'screens/frame.dart';
 import 'screens/labs/labs_screen.dart';
@@ -47,6 +48,7 @@ import 'screens/overview_screen.dart';
 import 'screens/page.dart';
 import 'screens/question.dart';
 import 'screens/records_around.dart';
+import 'screens/records_screen.dart';
 import 'screens/replace_page.dart';
 import 'screens/restore_screen.dart';
 import 'screens/timeline/timeline_screen.dart';
@@ -247,11 +249,11 @@ class _SanguityAppState extends State<SanguityApp> {
 
   Engine? _saidDamaged; // the one that was open as that was said
 
-  /// That some records can't be read, once for each opening. The Overview says so itself, so this is for where a tap on a
+  /// That some records can't be read, once for each opening. Today says so itself, so this is for where a tap on a
   /// reminder led past it.
   void _sayDamaged() {
     if (_opening.stage case Home(:final damaged?) when _saidDamaged != _opening.engine) {
-      if (_place.tab == FrameTab.overview) return;
+      if (_place.spot == FrameTab.today) return;
       _saidDamaged = _opening.engine;
       unawaited(
         openDialog<void>(
@@ -288,13 +290,14 @@ class _SanguityAppState extends State<SanguityApp> {
     _reminders.dropTap();
     if (!_has(tap) || !await _pages.closeAll() || !mounted || !_has(tap)) return;
     if (tap.profile case final id?) {
-      _last.choose(id);
       if (_opening.stage case Home(:final profiles)) {
+        if (Frame.whose(profiles, _last).id != id) _place.forAnother();
+        _last.choose(id);
         final dose = (at: tap.at ?? widget.now(), isExact: tap.at != null);
         _place.showDose(profiles.firstWhere((profile) => profile.id == id), dose);
       }
     } else {
-      _place.open(MorePage.backups);
+      _place.openSettings(MorePage.backups);
     }
     if (failed != null) unawaited(_say(failed));
     _sayDamaged();
@@ -346,7 +349,7 @@ class _SanguityAppState extends State<SanguityApp> {
     final (what, how) = scanned && scanMayBe
         ? (
             'The pages you scanned may not have been saved',
-            "Their page had to close. Look under More, then Documents: if they aren't there, scan the paper again.",
+            "Their page had to close. Look in Records, under Papers: if they aren't there, scan the paper again.",
           )
         : scanned
         ? ("The pages you scanned weren't saved", 'Their page had to close. If you still need them, scan them again.')
@@ -463,9 +466,11 @@ class _SanguityAppState extends State<SanguityApp> {
             place: _place,
             last: _last,
             profiles: profiles,
-            actions: [SearchButton(_place), const AddButton()],
+            lock: widget.lock,
+            add: () => unawaited(AddingAround.of(context).add()),
             addPerson: () => unawaited(AddingAround.of(context).addPerson()),
-            around: (profile, tabs) => RecordsAround(
+            openTheirs: (page, profile) => _around[profile.person]?.currentState?.openTheirs(page),
+            around: (profile, parts) => RecordsAround(
               key: _around.putIfAbsent(profile.person, GlobalKey.new),
               engine: _opening.engine!,
               profile: profile,
@@ -491,11 +496,11 @@ class _SanguityAppState extends State<SanguityApp> {
                 changes: _changes,
                 reminders: _reminders,
                 told: _toldOf(profile),
-                child: AddingLines(intake: _intake, profile: profile, child: tabs),
+                child: AddingLines(intake: _intake, profile: profile, child: parts),
               ),
             ),
-            screen: (tab, profile) => switch (tab) {
-              FrameTab.overview => Builder(
+            screen: (spot, profile) => switch (spot) {
+              FrameTab.today => Builder(
                 builder: (context) => OverviewScreen(
                   engine: _opening.engine!,
                   profile: profile,
@@ -510,7 +515,13 @@ class _SanguityAppState extends State<SanguityApp> {
                   add: () => unawaited(AddingAround.of(context).add()),
                 ),
               ),
-              FrameTab.meds => MedsScreen(
+              FrameTab.records => RecordsScreen(
+                place: _place,
+                more: More(_opening.engine!, profile.id),
+                lock: widget.lock,
+                changes: _changes,
+              ),
+              RecordsPage.meds => MedsScreen(
                 profile: profile,
                 changes: _changes,
                 told: _toldOf(profile),
@@ -520,7 +531,7 @@ class _SanguityAppState extends State<SanguityApp> {
                 change: AddingAround.of(context).changeMed,
                 take: AddingAround.of(context).takeMed,
               ),
-              FrameTab.labs => LabsScreen(
+              RecordsPage.labs => LabsScreen(
                 engine: _opening.engine!,
                 profile: profile,
                 place: _place,
@@ -528,17 +539,23 @@ class _SanguityAppState extends State<SanguityApp> {
                 changes: _changes,
                 phone: widget.phone,
               ),
-              FrameTab.timeline => TimelineScreen(place: _place, lock: widget.lock, changes: _changes),
-              FrameTab.more => MoreScreen(
+              RecordsPage.timeline => TimelineScreen(place: _place, lock: widget.lock, changes: _changes),
+              RecordsPage.documents => DocumentsPage(
                 place: _place,
+                documents: Documents(_opening.engine!, profile.id),
                 lock: widget.lock,
-                profile: profile,
-                around: (list) => AlsoSavedPart(
-                  more: More(_opening.engine!, profile.id),
-                  lock: widget.lock,
-                  changes: _changes,
-                  list: list,
-                ),
+                changes: _changes,
+                add: () => unawaited(AddingAround.of(context).add()),
+              ),
+              RecordsPage.alsoSaved => AlsoPage(
+                more: More(_opening.engine!, profile.id),
+                lock: widget.lock,
+                changes: _changes,
+                place: _place,
+              ),
+              final MorePage page => MoreScreen(
+                page,
+                lock: widget.lock,
                 added: AddedFiles(
                   engine: _opening.engine!,
                   profile: profile,
@@ -565,7 +582,7 @@ class _SanguityAppState extends State<SanguityApp> {
   };
 
   Future<void> _openBackups() async {
-    if (await _pages.closeAll()) _place.open(MorePage.backups);
+    if (await _pages.closeAll()) _place.openSettings(MorePage.backups);
   }
 
   /// Removes them, and says what the engine does of it over whatever is there then: the next person, or the first opening.

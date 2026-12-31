@@ -20,6 +20,7 @@ import 'fake_scans.dart';
 import 'may_be_saved.dart';
 import 'scan_app.dart';
 import 'small_phone.dart';
+import 'ways.dart';
 
 /// Opened again after it ended with a page that wasn't saved: the notice of that is up.
 Future<Directory> _left(WidgetTester tester) async {
@@ -34,10 +35,10 @@ Future<Directory> _left(WidgetTester tester) async {
 void main() {
   testWidgets('nothing asks for the camera before "Scan a page" is tapped', (tester) async {
     await openAdding(tester);
-    await tester.tap(find.byTooltip('Add records'));
+    await tester.tap(plus);
     await tester.pumpAndSettle();
     expect(cameras.made, isEmpty);
-    await tester.tap(find.text('Scan a page'));
+    await tester.tap(find.text('A paper'));
     await tester.moves();
     expect(cameras.on, 1);
     expect(find.text('Hold the page inside the frame'), findsOneWidget);
@@ -77,7 +78,7 @@ void main() {
     expect(find.descendant(of: find.byType(DocumentPage), matching: find.text('Referral letter')), findsWidgets);
     expect(find.text(recordedScans['unreadable']!['answer']['words_said'] as String), findsOneWidget);
     await tester.back();
-    expect(find.text('Overview'), findsWidgets);
+    expect(find.text('Today'), findsWidgets);
   });
 
   testWidgets('five pages: one again, turned, deleted and moved, by the names a screen reader has for them', (
@@ -262,7 +263,7 @@ void main() {
       ..tap = (profile: 1, at: null)
       ..tapped();
     await tester.pumpAndSettle();
-    expect(tester.widget<Frame>(find.byType(Frame)).place.tab, FrameTab.meds);
+    expect(tester.place.spot, RecordsPage.meds);
     expect(find.text(goneSaid), findsOneWidget);
     expect(note.existsSync(), isTrue);
     await tester.tapAt(const Offset(5, 5));
@@ -447,7 +448,7 @@ void main() {
       up.complete(null);
       await tester.pumpAndSettle();
       expect(find.byType(PagesScreen), findsNothing);
-      expect(tester.widget<Frame>(find.byType(Frame)).place.tab, FrameTab.meds);
+      expect(tester.place.spot, RecordsPage.meds);
       expect(find.byType(AlertDialog), findsNothing);
     });
 

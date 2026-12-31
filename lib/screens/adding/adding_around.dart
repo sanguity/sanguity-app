@@ -220,7 +220,7 @@ class AddingAroundState extends State<AddingAround> {
   /// The tabs show this person, unless a page of somebody's is open over them.
   void _show(Profile profile) {
     if (widget.pages.top.value != null || profile.person == _shown.person) return;
-    widget.place.endSearch();
+    widget.place.forAnother();
     widget.last.choose(profile.id);
   }
 
@@ -276,17 +276,15 @@ class AddingAroundState extends State<AddingAround> {
     return made;
   }
 
-  /// Asks for a name, and shows that person's empty Overview.
+  /// Asks for a name, and shows that person's empty Today.
   Future<void> addPerson() async {
     if (_asks) return;
     _asks = true;
     try {
       final made = await _makeSomeone(title: addPersonSaid);
       if (made == null || !mounted || !await widget.pages.closeAll() || !mounted) return;
-      widget.place.endSearch();
+      widget.place.startAfresh();
       widget.last.choose(made.id);
-      widget.place.open(null);
-      widget.place.show(FrameTab.overview);
     } finally {
       _asks = false;
       if (mounted) _soon();
@@ -305,18 +303,23 @@ class AddingAroundState extends State<AddingAround> {
     _ => null,
   };
 
-  /// "+". [fromPage]: asked for on a page over the tabs.
-  Future<void> add({bool fromPage = false}) async {
+  /// "+".
+  Future<void> add() async {
     final profile = _shown;
-    final what = await openSheet<AddWay>(context, builder: (_) => AddSheet(profile));
+    final what = await openSheet<AddWay>(
+      context,
+      until: widget.lock,
+      ground: Look.of(context).page,
+      builder: (_) => AddSheet(profile),
+    );
     if (!mounted) return;
     switch (what) {
       case AddWay.file:
-        pick(profile, fromPage: fromPage);
+        pick(profile);
       case AddWay.scan:
         _scan(profile);
       case AddWay.type:
-        final kind = await openSheet<TypeKind>(context, builder: (_) => TypeSheet(profile));
+        final kind = await openSheet<TypeKind>(context, until: widget.lock, builder: (_) => TypeSheet(profile));
         if (kind != null && mounted) type(kind, profile);
       case null:
     }
@@ -429,7 +432,7 @@ class AddingAroundState extends State<AddingAround> {
           seeNew: (import) => _inRecords(profile, (around, context) => around.openAdded(context, import: import)),
           openDocument: (id, title) => _openDocument(profile, id, title),
           bringBack: widget.bringBack,
-          makeBackup: () => _go(profile, () => widget.place.open(MorePage.backups)),
+          makeBackup: () => _go(profile, () => widget.place.openSettings(MorePage.backups)),
         ),
       ).whenComplete(() {
         _opened.remove(one);
