@@ -1,8 +1,12 @@
 /// Files on their way into a person's records, from the tap to what came of it.
 ///
 ///   - Each lot goes to the one person it was picked for, and stays theirs whatever shows meanwhile.
-///   - Nothing is added before the person has seen what's in it. What's sent then is the mark of the very review they saw, and
-///     a review that has just come takes no tap for a moment, as that tap can be of what was there before it.
+///   - An export that needs no answer and no look ([Review.goesStraightIn]) is added by itself as it's read, with the
+///     mark of that very review: once, and only while the app is in front, open, and the page of this import shows, which has
+///     said so. That page then says what of the file wasn't added: the review it was added by is kept for it. If the app ended
+///     meanwhile, the next opening says so by what the engine has of it.
+///   - Nothing else is added before the person has seen what's in it. What's sent then is the mark of the very review they saw,
+///     and a review that has just come takes no tap for a moment, as that tap can be of what was there before it.
 ///   - An answer that got lost says nothing of whether it was added, so the review is asked for before anything else.
 ///   - A look that failed is followed by another. Only after several in a row it's said that nobody knows.
 ///   - An answer that comes once the app was locked isn't shown: it's asked for again. Only the import's number is taken.
@@ -12,8 +16,10 @@
 ///     the engine lets go of one once its question is another one.
 ///   - A review that changed by anything but their own answer takes no answers for that moment either, and says that it
 ///     changed until the next one comes.
-///   - While a file is read there's a note of it on the phone, for the next opening to say that the app stopped meanwhile. It
-///     has numbers only, as it can be read by anyone who gets at the app's folder.
+///   - While a file is read, or added by itself, there's a note of it on the phone, for the next opening to say that the app
+///     stopped meanwhile, or that it was added. What was taken out again since isn't said to be there: neither then, nor by a
+///     line that was left, nor by the page it leads to, which waits for the engine's list. The note has numbers
+///     only, as it can be read by anyone who gets at the app's folder.
 library;
 
 import 'dart:async';
@@ -21,6 +27,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 
 import 'adding.dart';
 import 'changes.dart';
@@ -33,6 +40,8 @@ import 'meds.dart' show Meds;
 import 'opening.dart';
 
 const changedSaid = 'This changed while you were looking. Check it again.';
+const changedSinceReadSaid = 'This changed just after it was read, so nothing is added yet. Check it first.';
+const notHereSaid = "This was read while you weren't looking, so nothing is added yet. Check it first.";
 const stoppedSaid = 'You stopped it. Nothing was saved.';
 const cantStopSaid = "It's being saved, so it can't be stopped now.";
 const notStoppedSaid = "That didn't work, so it's still being read. Try again.";
@@ -40,6 +49,9 @@ const notAddedSaid = "That didn't work, and nothing was added. Try again.";
 const notKeptSaid = "That didn't work, and nothing was saved. Try again.";
 const notAnsweredSaid = "That didn't work, so this isn't answered. Try again.";
 const otherPickSaid = "This isn't what was picked before. Check it.";
+const notUndoneSaid = "That didn't work, so nothing was taken out. Try again.";
+const leftOutSaid = 'Not all of it could be added, or something needs a look.';
+const notThereSaid = "This isn't under What you added any more, so there's nothing to undo here.";
 const notReadSaid = 'Something went wrong inside the app, so nothing was read and nothing was saved. Try again.';
 
 /// How often the engine is asked how far it is, and after how long it's said that it can take long.
@@ -118,15 +130,19 @@ class OneImport extends ChangeNotifier implements Answering {
   int? _job;
   final bool _isRead; // it came from the engine's list of those to check, so it was read before
 
-  Review? _review;
+  Review? _review, _added; // the last one, and the one that was to be added
   Failure? _broken;
   int _failed = 0; // looks in a row
   String? _sent, _sentSaid; // the mark of what was to be added, and why that didn't work, until it's known what came of it
   String? _ended, _line;
   bool _isBackup = false;
   KeptAs? _kept;
+  bool _toKeep = false; // as a document
+  Added? _undone;
+  bool _undoing = false;
+  String? _undoSaid; // why it wasn't undone
   String? _keepSaid; // why they weren't kept, until it's known whether they were
-  bool _isSlow = false, _asksBackup = false;
+  bool _isSlow = false;
   bool _stopping = false, _wasStopped = false, _discarding = false;
   bool _sending = false; // to be added
   bool _unsure = false; // whether it was added
@@ -134,6 +150,10 @@ class OneImport extends ChangeNotifier implements Answering {
   bool _waits = false; // nor takes answers, as it's another one by something else than an answer
   int _openedAt = 0; // which opening of the lock the review is from
   bool _shows = false;
+  bool _isThere = true; // of what's added: whether it still is, as far as anybody here knows
+  bool Function()? _inSight; // whether its page is what's on the screen
+  bool _checks = false; // it's for the person to check: it was at that already, or they tried to stop it
+  bool _byItself = false; // it goes in, or went, without a tap
   final _given = <String, Object?>{}; // answers by question that the engine may not have yet, the first one first
   final _unheard = <String, (Object?, String)>{}; // those nobody knows of, and what's said if the next review hasn't them
   final _known = <String, Object?>{}; // what's picked by question, as last told, also of those that left a long list
@@ -146,6 +166,22 @@ class OneImport extends ChangeNotifier implements Answering {
 
   /// As last told; null: not yet.
   Review? get review => _review;
+
+  /// What was added, as its review had it before; null: it isn't yet, or that was in an earlier run of the app.
+  Review? get added => step == AddStep.saved ? _added : null;
+
+  /// Whether nobody here knows what kinds of records came.
+  bool get isBlind => step == AddStep.saved && _added == null && !_toKeep;
+
+  /// What was added, once it was taken out again.
+  Added? get undone => _undone;
+  bool get undoing => _undoing;
+
+  /// Whether what was added is known to be still there: a line leads to it long after.
+  bool get isThere => _isThere;
+
+  /// Why it wasn't taken out again.
+  String? get notUndone => _undoSaid;
 
   /// Why nobody knows how far it is.
   Failure? get broken => _broken;
@@ -166,9 +202,6 @@ class OneImport extends ChangeNotifier implements Answering {
 
   /// Whether it ended because the person stopped it.
   bool get wasStopped => _wasStopped && step != AddStep.saved;
-
-  /// Whether the engine asks for a backup, now that these records are here.
-  bool get asksBackup => _asksBackup;
 
   AddStep get step {
     if (_ended != null) return AddStep.failed;
@@ -192,6 +225,14 @@ class OneImport extends ChangeNotifier implements Answering {
     AddStep.saved || AddStep.nothing || AddStep.failed => true,
     _ => false,
   };
+
+  /// Whether it's added by itself once it's read, unless there's something to look at.
+  bool get goesIn => !_isRead && !_checks;
+
+  /// Whether it's being added so.
+  bool get isGoingIn => _byItself && step == AddStep.saving;
+
+  bool get _isInFront => WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
 
   /// Whether the button adds it.
   bool get takes => canAnswer && _review!.canAdd && !_review!.hasUnknown && !_held && !_answering && _given.isEmpty;
@@ -221,9 +262,11 @@ class OneImport extends ChangeNotifier implements Answering {
   @override
   String? wrongWith(Ask ask) => _wrong[ask.id];
 
-  /// Its page is there.
-  void shows() {
+  /// Its page is there, and is what's on the screen as long as [inSight] says so.
+  void shows(bool Function() inSight) {
     _shows = true;
+    _inSight = inSight;
+    if (step == AddStep.saved) _isThere = false; // it can have been undone since
     unawaited(again());
   }
 
@@ -255,8 +298,9 @@ class OneImport extends ChangeNotifier implements Answering {
     if (_job == null) _end(_stopping ? stoppedSaid : said);
   }
 
-  /// Asks how far it is.
+  /// Asks how far it is, or once it's added, whether it's still there.
   Future<void> again() async {
+    if (step == AddStep.saved) return _lookThere();
     final job = _job;
     if (job == null || _ended != null || _kept != null || _sending || _answering || _disposed || !_in._isOpen) return;
     // (what waited behind the lock goes to a review that's from after it)
@@ -295,6 +339,36 @@ class OneImport extends ChangeNotifier implements Answering {
     return false;
   }
 
+  /// Asks whether it was undone in What you added.
+  Future<void> _lookThere() async {
+    final job = _job;
+    if (job == null || _undoing || _undone != null || _disposed || !_in._isOpen) return;
+    // (of several documents the engine's list knows only one by this number)
+    final isOne = _kept == null || _kept!.docs.length == 1;
+    final mine = ++_asked, opened = _in._opened;
+    Added? out;
+    Failure? broken;
+    try {
+      if (isOne) out = _undoneOf(await _imports.added().timeout(_patience), job, _review?.import);
+    } catch (error) {
+      broken = Failure(error);
+    }
+    if (!_isStill(mine, opened) || _undoing || _undone != null) return;
+    if (broken != null) {
+      if (_isThere) return; // it was, a moment ago
+      _broken = broken;
+      return _tell();
+    }
+    // (one that a notice leads to has its page asked)
+    if (out != null && !_shows) return _in._cut.any((it) => it.one == this) ? null : _in._remove(this);
+    if (_isThere && out == null) return;
+    _broken = null;
+    _isThere = true;
+    _undone = out;
+    _undoSaid = null;
+    _tell();
+  }
+
   /// Whether an answer still counts: no later one was asked for, and the app wasn't locked meanwhile.
   bool _isStill(int mine, int opened) => !_disposed && mine == _asked && _in._isOpen && opened == _in._opened;
 
@@ -317,7 +391,7 @@ class OneImport extends ChangeNotifier implements Answering {
     final sent = _sent, sentSaid = _sentSaid;
     if (now.state != ReviewState.saving) _sent = _sentSaid = null;
     if (now.state == ReviewState.review) {
-      if (sent != null) line ??= now.mark == sent ? sentSaid ?? notAddedSaid : isOurs ? null : changedSaid; // it wasn't added
+      if (sent != null) line ??= now.mark == sent ? sentSaid ?? notAddedSaid : isOurs ? null : _changedSaid; // it wasn't added
       if (now.mark != before?.mark) {
         final wasRead = !_waits; // else what it said stays
         _line = line ?? (before?.state != ReviewState.review ? null : !isOurs ? changedSaid : wasRead ? null : _line);
@@ -346,12 +420,23 @@ class OneImport extends ChangeNotifier implements Answering {
       _keepSaid = null;
       if (step == AddStep.keep) _line = said;
     }
+    if (step != AddStep.reading) {
+      final goes = goesIn && now.goesStraightIn;
+      _checks = true; // whatever comes of it, it isn't tried again by itself
+      if (goes && _shows && (_inSight?.call() ?? false) && _isInFront) {
+        _byItself = true;
+        return unawaited(_add(now));
+      }
+      if (goes) _line = notHereSaid;
+    }
     if (step == AddStep.reading || step == AddStep.saving) {
       _next = Timer(_isSlow ? _later : _soon, () => unawaited(again()));
     }
     _tell();
-    if (now.state == ReviewState.saved && before?.state != ReviewState.saved) _in._saved(this);
+    if (now.state == ReviewState.saved && before?.state != ReviewState.saved) _in.changed();
   }
+
+  String get _changedSaid => _byItself ? changedSinceReadSaid : changedSaid;
 
   /// Whether an answer that nobody knew of isn't in this review. It's said at its question.
   bool _saysLost(Review now) {
@@ -406,7 +491,7 @@ class OneImport extends ChangeNotifier implements Answering {
   /// Ends the reading.
   Future<void> stop() async {
     if (_stopping || step != AddStep.reading) return;
-    _stopping = _wasStopped = true;
+    _stopping = _wasStopped = _checks = true;
     _line = null;
     _tell();
     // Between two of its readings, and before it has its turn, there may be nothing to stop: so until it's over
@@ -507,6 +592,12 @@ class OneImport extends ChangeNotifier implements Answering {
   Future<void> save() async {
     final it = _review;
     if (it == null || !takes) return;
+    _byItself = false;
+    await _add(it);
+  }
+
+  Future<void> _add(Review it) async {
+    _added = it;
     _sending = _unsure = true;
     _line = null;
     _next?.cancel();
@@ -534,16 +625,60 @@ class OneImport extends ChangeNotifier implements Answering {
             ? null
             : now.mark == it.mark
             ? failure.said
-            : changedSaid,
+            : _changedSaid,
       );
     }
     await again(); // was it added?
+  }
+
+  /// Takes out again what this one added, and nothing else, as the engine undoes an import. What came of it is said here, or
+  /// on the tabs where the page is gone.
+  Future<void> undo() async {
+    final import = _review?.import, job = _job;
+    if (import == null || step != AddStep.saved || _undoing || _undone != null || !_in._isOpen) return;
+    _undoing = true;
+    _undoSaid = null;
+    _tell();
+    Future<Added?> look() async =>
+        (await _imports.added().timeout(_patience)).where((it) => it.id == import && it.job == job).firstOrNull;
+    Added? now;
+    String? said;
+    var wasSent = false, isSure = false; // that nothing was done
+    try {
+      now = await look();
+      if (now == null) {
+        said = notThereSaid;
+      } else if (now.undoneAt == null && !now.canUndo) {
+        said = now.notes.isEmpty ? notUndoneSaid : now.notes.join('\n');
+      } else if (now.undoneAt == null) {
+        wasSent = true;
+        now = await _imports.undo(now);
+      }
+    } catch (error) {
+      final failure = Failure(error);
+      isSure = failure.notDone;
+      said = failure.said == brokeSaid ? notUndoneSaid : failure.said;
+      try {
+        if (wasSent) now = await look(); // it may be undone all the same
+      } catch (_) {
+        if (!isSure) said = brokeSaid; // nobody knows
+      }
+    }
+    final isDone = now?.undoneAt != null;
+    if (isDone || wasSent && !isSure) _in.changed(); // it's gone, or nobody knows
+    if (_disposed) {
+      return _in.tell(profile, isDone ? ['Taken out again: $title', ...now!.notes].join('\n') : '$title: $said');
+    }
+    _undoing = false;
+    isDone ? _undone = now : _undoSaid = said;
+    _tell();
   }
 
   /// Keeps the files as documents: called [title], where it's one, of the paper's [day], and with the pictures as pages of
   /// [one].
   Future<void> keep({required String? title, required String? day, required bool one}) async {
     if (!takesKeep) return;
+    _toKeep = true;
     _sending = _unsure = true;
     _line = null;
     _next?.cancel();
@@ -563,7 +698,7 @@ class OneImport extends ChangeNotifier implements Answering {
     _unsure = false;
     _kept = kept;
     _tell();
-    _in._saved(this);
+    _in.changed();
   }
 
   /// Throws it away: whether it's gone. [because]: what's then said of it; else it goes without a word.
@@ -606,9 +741,9 @@ class OneImport extends ChangeNotifier implements Answering {
   }
 }
 
-/// A reading that a stop of the app cut short, to be said once.
+/// A reading that a stop of the app cut short, or what was added by itself meanwhile, to be said once.
 class CutShort {
-  CutShort._(this.profile, this.title, this.said, this._noted);
+  CutShort._(this.profile, this.title, this.said, this._noted, {this.isAdded = false, this.one});
   final Profile profile;
 
   /// The file's name, where the engine still has it.
@@ -616,6 +751,12 @@ class CutShort {
 
   /// The engine's words; null: it doesn't know of it.
   final String? said;
+
+  /// Whether it's among the records.
+  final bool isAdded;
+
+  /// What was added, for its page to say what came and what didn't.
+  final OneImport? one;
   final Json _noted;
 }
 
@@ -671,10 +812,11 @@ class Intake extends ChangeNotifier {
   /// What's to be said once.
   CutShort? get cutShort => _isOpen ? _cut.firstOrNull : null;
 
-  /// It's on the screen.
-  void saidCutShort(CutShort it) {
+  /// The person has read it. [isAll]: there's no more to say of it, so it needs no line on the tabs either.
+  void saidCutShort(CutShort it, {bool isAll = true}) {
     _cut.remove(it);
     _before.remove(it._noted);
+    if (it.one case final one? when isAll) _remove(one);
     _told();
   }
 
@@ -803,6 +945,8 @@ class Intake extends ChangeNotifier {
   /// The page of one is closed: what's over needs no line on the tabs any more.
   void left(OneImport one) {
     one._shows = false;
+    one._inSight = null;
+    if (!one._isThere) return; // nobody has seen yet what came of it
     if (!one.isOver || !_all.contains(one)) return;
     // "Nothing new" would wait at the engine for ever, and nobody can add it. One that was discarded there, as a stop does,
     // has no headline
@@ -837,10 +981,7 @@ class Intake extends ChangeNotifier {
       _drop((one) => !there.contains(one.profile.person));
       if (_engine != _opening.engine) {
         // Python goes on with them, whichever engine asks
-        _before.addAll([
-          for (final one in _all)
-            if (one.step == AddStep.reading) one._noted,
-        ]);
+        _before.addAll(_underWay);
         _drop((_) => true);
         _cut.clear();
         _gone.clear();
@@ -868,7 +1009,8 @@ class Intake extends ChangeNotifier {
     if (!_isOpen) return;
     if (_looksAt case final profile?) unawaited(look(profile));
     for (final one in [..._all]) {
-      if (!one.isOver && (one._review != null || !one._isRead || one._shows)) unawaited(one.again());
+      final isAsked = one._review != null || !one._isRead || one._shows;
+      if (one.step == AddStep.saved || !one.isOver && isAsked) unawaited(one.again());
     }
   }
 
@@ -876,19 +1018,6 @@ class Intake extends ChangeNotifier {
   void changed() {
     _changes.told();
     _brought.tell();
-  }
-
-  void _saved(OneImport one) {
-    changed();
-    unawaited(_askBackup(one));
-  }
-
-  Future<void> _askBackup(OneImport one) async {
-    try {
-      final status = await _engine!.get('/api/phone/backup');
-      one._asksBackup = status is Map && status['ask'] == true;
-      one._tell();
-    } catch (_) {} // the Overview asks for one too
   }
 
   void _told() {
@@ -901,12 +1030,14 @@ class Intake extends ChangeNotifier {
 
   String _noted = '[]'; // as it's kept
 
+  /// Of those that nobody has to do anything for.
+  List<Json> get _underWay => [
+    for (final one in _all)
+      if (one.step == AddStep.reading || one.isGoingIn) one._noted,
+  ];
+
   void _keepNote() {
-    final now = jsonEncode([
-      ..._before,
-      for (final one in _all)
-        if (one.step == AddStep.reading) one._noted,
-    ]);
+    final now = jsonEncode([..._before, ..._underWay]);
     if (now == _noted) return;
     _noted = now;
     try {
@@ -959,12 +1090,21 @@ class Intake extends ChangeNotifier {
       final imports = Imports(engine, profile.id);
       final since = DateTime.fromMillisecondsSinceEpoch((noted['at'] as int) * 1000);
       Job? job;
+      Review? saved;
       String? said;
       try {
         final id = noted['job'] as int? ?? await _ofLate(imports, since);
         if (id != null) {
           job = await imports.job(id);
           if (job.state == 'failed') said = (await imports.review(id)).said;
+          if (job.state == 'done') {
+            saved = await imports.review(id);
+            if (_undoneOf(await imports.added(), id, saved.import) != null) {
+              _before.remove(noted); // there's nothing to say
+              continue;
+            }
+            said = saved.headline;
+          }
         }
       } catch (error) {
         if (!Failure(error).refused) {
@@ -978,10 +1118,16 @@ class Intake extends ChangeNotifier {
         case 'queued' || 'running' || 'preview':
           _before.remove(noted);
           if (_all.any((one) => one._job == job!.id)) break;
-          final one = _one(engine, profile, job!, since: since);
+          final one = _one(engine, profile, job!, since: since).._byItself = true;
           _all.add(one);
           if (!one._isRead) unawaited(one.again());
-        case 'done' || 'discarded':
+        case 'done':
+          OneImport? one;
+          if (saved?.state == ReviewState.saved && !_all.any((one) => one._job == job!.id)) {
+            _all.add(one = _one(engine, profile, job!, since: since).._put(saved!));
+          }
+          _cut.add(CutShort._(profile, job?.title, said, noted, isAdded: true, one: one));
+        case 'discarded':
           _before.remove(noted);
         case null when !_ended.contains(noted) && DateTime.now().difference(since) < _takesIn:
           // The engine is still at taking it in, and has no number for it yet
@@ -1007,6 +1153,13 @@ class Intake extends ChangeNotifier {
     _brought.dispose();
     super.dispose();
   }
+}
+
+/// The import that [job] made, if it was undone. The engine gives the number of one that's undone to another one again, and of
+/// one whose own entry can't be read it knows only the number.
+Added? _undoneOf(List<Added> all, int job, int? import) {
+  final its = all.where((it) => it.job == job || it.job == null && it.id == import && it.undoneAt != null);
+  return its.any((it) => it.undoneAt == null) ? null : its.firstOrNull;
 }
 
 int _seconds(DateTime at) => at.millisecondsSinceEpoch ~/ 1000;

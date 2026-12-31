@@ -26,7 +26,7 @@ void main() {
     expect(noted(), [
       {'profile': 1, 'job': 1, 'at': isA<int>()},
     ]);
-    adding.says['GET jobs/1/review'] = 'mychart.review';
+    adding.says['GET jobs/1/review'] = stops('mychart.review');
     await tester.nextLook();
     expect(note().existsSync(), isFalse);
   });

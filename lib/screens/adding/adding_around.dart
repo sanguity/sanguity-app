@@ -28,6 +28,7 @@ import '../typing/type_sheet.dart';
 import '../typing/type_visit_screen.dart';
 import 'add_page.dart';
 import 'add_sheet.dart';
+import 'review.dart' show ifAllergiesCame;
 import 'whose.dart';
 
 /// Around the frame: asks what has to be asked of files on their way in, one thing at a time, and opens their pages. Behind
@@ -201,22 +202,29 @@ class AddingAroundState extends State<AddingAround> {
 
   Future<void> _sayCutShort(CutShort it) async {
     final said = it.said, whose = widget.profiles.length > 1 ? ', for ${it.profile.name}' : '';
+    final left = it.one?.review?.notes.any((note) => note.open) ?? false;
     var again = false;
     final closed = await _tell(
       (_) => Notice(
         title: it.title == null || said == null ? null : '${it.title!}$whose',
         about: Text(
-          said ??
-              'Sanguity stopped while it was reading ${it.title ?? 'a file'}${whose.replaceFirst(',', '')}. Nothing was saved.',
+          it.isAdded
+              ? "Sanguity closed while it was adding this. ${said ?? 'It was added'}. In ${it.profile.name}'s records now. ${left ? '$leftOutSaid ' : ''}$ifAllergiesCame To take them out again, $toAddedSaid."
+              : said ??
+                    'Sanguity stopped while it was reading ${it.title ?? 'a file'}${whose.replaceFirst(',', '')}. Nothing was saved.',
         ),
-        does: 'Pick it again',
-        then: () => again = true,
+        does: !it.isAdded
+            ? 'Pick it again'
+            : it.one != null
+            ? 'See it'
+            : null,
+        then: it.isAdded && it.one == null ? null : () => again = true,
       ),
     );
-    if (closed) _intake.saidCutShort(it);
+    if (closed) _intake.saidCutShort(it, isAll: !left && !again);
     if (!again || !mounted) return;
     _show(it.profile);
-    pick(it.profile);
+    it.one != null ? open(it.one!) : pick(it.profile);
   }
 
   /// The tabs show this person, unless a page of somebody's is open over them.
@@ -443,18 +451,12 @@ class AddingAroundState extends State<AddingAround> {
           seeNew: (import) => _inRecords(profile, (around, context) => around.openAdded(context, import: import)),
           openDocument: (id, title) => _openDocument(profile, id, title),
           bringBack: widget.bringBack,
-          makeBackup: () => _go(profile, () => widget.place.openSettings(MorePage.backups)),
         ),
       ).whenComplete(() {
         _opened.remove(one);
         _intake.left(one);
       }),
     );
-  }
-
-  void _go(Profile profile, VoidCallback where) {
-    _show(profile);
-    where();
   }
 
   @override

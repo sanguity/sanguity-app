@@ -4,7 +4,7 @@ import 'package:flutter/semantics.dart' show FocusSemanticEvent;
 import 'package:material_ui/material_ui.dart';
 
 import '../../icon.dart';
-import '../../imports.dart' show KeptAs, Review, ReviewState;
+import '../../imports.dart' show Added, KeptAs, Review, ReviewState;
 import '../../intake.dart';
 import '../../look.dart';
 import '../../lucide.dart';
@@ -33,7 +33,6 @@ class AddPage extends StatefulWidget {
     required this.seeNew,
     required this.openDocument,
     required this.bringBack,
-    required this.makeBackup,
   });
   final OneImport one;
   final Profile profile;
@@ -42,7 +41,7 @@ class AddPage extends StatefulWidget {
   final DateTime Function() now;
 
   /// Each once this page is closed: [bringBack] leads to the page about a backup in the place of what's here.
-  final VoidCallback pickAnother, bringBack, makeBackup;
+  final VoidCallback pickAnother, bringBack;
 
   /// To what this one brought, by the number it has once it's saved.
   final void Function(int import) seeNew;
@@ -56,6 +55,7 @@ class _AddPageState extends State<AddPage> {
   OneImport get _one => widget.one;
 
   final _place = SamePlace();
+  final _saidAt = ScrollController(); // of what was added
   final _cards = <String, GlobalKey>{}; // the questions', by id
   final _why = GlobalKey(); // the engine's words over them
   Review? _drawn;
@@ -64,6 +64,7 @@ class _AddPageState extends State<AddPage> {
   @override
   void dispose() {
     _place.dispose();
+    _saidAt.dispose();
     super.dispose();
   }
 
@@ -82,7 +83,15 @@ class _AddPageState extends State<AddPage> {
   @override
   void initState() {
     super.initState();
-    _one.shows();
+    _one.shows(() => mounted && (_route?.isCurrent ?? false));
+  }
+
+  ModalRoute<Object?>? _route;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _route = ModalRoute.of(context);
   }
 
   void _close([VoidCallback? then]) {
@@ -124,16 +133,19 @@ class _AddPageState extends State<AddPage> {
     builder: (context, _) {
       final step = _one.step;
       if (_one.broken case final broken?) {
-        return _page('Not there', [Heading(_one.title), Broken(broken, tryAgain: () => unawaited(_one.again()))]);
+        return _page(_one.title, [Heading(_one.title), Broken(broken, tryAgain: () => unawaited(_one.again()))]);
       }
       return switch (step) {
-        AddStep.reading => _reading(),
+        AddStep.reading => _underWay('Reading'),
+        AddStep.saving when _one.isGoingIn => _underWay('Adding'),
         AddStep.review || AddStep.saving => _review(step),
         AddStep.keep => _paper(
           'keep',
           'Keep as a document',
           KeepForm(_one, now: widget.now, throwAway: _throwAwaySoon),
         ),
+        AddStep.saved when !_one.isThere => _page(_one.title, const [GreyShape(lines: 4)]),
+        AddStep.saved when _one.undone != null => _undone(_one.undone!),
         AddStep.saved when _one.kept != null => _kept(_one.kept!),
         AddStep.saved => _saved(),
         AddStep.nothing || AddStep.failed => _over(step),
@@ -179,21 +191,27 @@ class _AddPageState extends State<AddPage> {
     child: WithFoot(foot: foot, isMiddle: isMiddle, place: place, children: parts),
   );
 
-  Widget _reading() => _page(
-    'Reading ${_one.title}',
+  /// It's read, or added without a tap: nothing to do but to stop the reading.
+  Widget _underWay(String does) => _page(
+    '$does ${_one.title}',
     [
       const Align(alignment: AlignmentDirectional.centerStart, child: IconBox(LucideIcon(Lucide.fileText))),
-      Heading('Reading ${_one.title}'),
+      Heading('$does ${_one.title}'),
       const ExcludeSemantics(child: LinearProgressIndicator()), // that it's read was said as the page came
-      const Text("Nothing is added yet. You'll see what's in it first."),
+      Text(
+        _one.goesIn || _one.isGoingIn
+            ? "A health export goes straight into ${widget.profile.name}'s records, and you can take it back. Anything else, you check first."
+            : "Nothing is added yet. You'll see what's in it first.",
+      ),
       if (_one.isSlow) const Said('Still reading. A big file can take several minutes.'),
       if (_one.line case final line?) Said(line),
     ],
     foot: [
-      OutlinedButton(
-        onPressed: _one.stopping ? null : () => unawaited(_one.stop()),
-        child: Text(_one.stopping ? 'Stopping…' : 'Stop'),
-      ),
+      if (_one.step == AddStep.reading)
+        OutlinedButton(
+          onPressed: _one.stopping ? null : () => unawaited(_one.stop()),
+          child: Text(_one.stopping ? 'Stopping…' : 'Stop'),
+        ),
     ],
     isMiddle: true,
   );
@@ -254,7 +272,7 @@ class _AddPageState extends State<AddPage> {
             ),
           ],
           TextButton(
-            style: TextButton.styleFrom(minimumSize: const Size(64, 52)),
+            style: _low,
             onPressed: step == AddStep.review ? () => unawaited(_throwAway()) : null,
             child: const Text("Don't add"),
           ),
@@ -263,15 +281,42 @@ class _AddPageState extends State<AddPage> {
     );
   }
 
+  static final _low = TextButton.styleFrom(minimumSize: const Size(64, 52));
+
+  Future<void> _undo() async {
+    await _one.undo();
+    // Why it didn't work stands at the top
+    if (mounted && _one.notUndone != null && _saidAt.hasClients) _saidAt.jumpTo(0);
+  }
+
+  Widget _undone(Added it) => _page(
+    'Taken out again',
+    [
+      const Heading('Taken out again'),
+      Text(_one.title, style: Theme.of(context).textTheme.bodySmall),
+      Text("What this file brought isn't in ${widget.profile.name}'s records any more."),
+      for (final said in it.notes) Note(said),
+    ],
+    foot: _late([
+      FilledButton(onPressed: () => _close(widget.pickAnother), child: const Text('Choose another file')),
+      OutlinedButton(onPressed: _close, child: const Text('Done')),
+    ]),
+    isMiddle: true,
+  );
+
+  /// Buttons that a tap meant for what was there before doesn't get.
+  static List<Widget> _late(List<Widget> buttons) => [
+    Late(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: buttons),
+    ),
+  ];
+
   Widget _saved() {
-    final it = _one.review!, look = Look.of(context), who = widget.profile.name;
-    // With large letters what asks for a backup is still in sight: without the sign over the heading, and the button before why
-    final isLarge = _isLarge;
-    final makes = OutlinedButton(onPressed: () => _close(widget.makeBackup), child: const RoomyWords('Make a backup'));
+    final it = _one.review!, added = _one.added, look = Look.of(context), who = widget.profile.name;
     return _page(
       'Added',
       [
-        if (!isLarge)
+        if (!_isLarge) // what came is then in sight
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: DecoratedBox(
@@ -284,33 +329,34 @@ class _AddPageState extends State<AddPage> {
           ),
         Heading(it.headline ?? 'Added'),
         Text(_one.title, style: Theme.of(context).textTheme.bodySmall),
-        if (_one.asksBackup)
-          Group(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 8,
-              children: [
-                const Heading('Make a backup now?', small: true),
-                if (isLarge) makes,
-                const Text("These records are only on this phone. If it's lost, so are they."),
-                if (!isLarge) makes,
-              ],
-            ),
-          ),
+        if (_one.notUndone case final said?) Semantics(liveRegion: true, child: Note(said)),
         ...unreadIn(it),
         ...toLookAt(it),
+        Text("In $who's records now."),
+        ...ownNotes(added, it),
+        LeftOut(added, it),
+        if (_one.isBlind) const Text(ifAllergiesCame),
+        if (added != null && added.groups.isNotEmpty) KindsOf(added.groups),
         if (it.later case final later?) Whole(later, style: Theme.of(context).textTheme.bodySmall),
-        Text("In $who's records now. To take them out again, $toAddedSaid."),
-        NotesOf(it, hasCards: false),
+        Text("To take them out again${it.import == null ? ',' : ': Undo here, or later'} $toAddedSaid."),
+        DetailsOf(added, it),
       ],
-      foot: [
-        if (it.import case final import?)
-          FilledButton(onPressed: () => _close(() => widget.seeNew(import)), child: const Text("See what's new")),
-        it.import != null
-            ? OutlinedButton(onPressed: _close, child: const Text('Done'))
-            : FilledButton(onPressed: _close, child: const Text('Done')),
-      ],
+      foot: _late([
+        if (it.import case final import?) ...[
+          FilledButton(
+            onPressed: _one.undoing ? null : () => _close(() => widget.seeNew(import)),
+            child: const Text("See what's new"),
+          ),
+          OutlinedButton(
+            onPressed: _one.undoing ? null : () => unawaited(_undo()),
+            child: Text(_one.undoing ? 'Undoing…' : 'Undo'),
+          ),
+          TextButton(style: _low, onPressed: _close, child: const Text('Done')),
+        ] else
+          FilledButton(onPressed: _close, child: const Text('Done')),
+      ]),
       isMiddle: true,
+      place: _saidAt,
     );
   }
 
@@ -341,11 +387,7 @@ class _AddPageState extends State<AddPage> {
           FilledButton(onPressed: () => _close(widget.bringBack), child: const RoomyWords(bringBackSaid))
         else
           FilledButton(onPressed: () => _close(widget.pickAnother), child: const Text('Choose another file')),
-        TextButton(
-          style: TextButton.styleFrom(minimumSize: const Size(64, 52)),
-          onPressed: _close,
-          child: const Text('Close'),
-        ),
+        TextButton(style: _low, onPressed: _close, child: const Text('Close')),
       ],
     );
   }

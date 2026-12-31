@@ -609,9 +609,11 @@ void main() {
       await tester.pickFile();
       await tester.back();
       add.adding.says['POST phone/add'] = (202, {'id': 2});
-      add.adding.says['GET jobs/2/review'] = 'mychart.more';
+      add.adding.says['GET jobs/2/review'] = 'mychart.reading';
       await tester.pickFile(['An Apple Health export with a long name.zip']);
       await tester.back();
+      add.adding.says['GET jobs/2/review'] = 'mychart.more';
+      await tester.nextLook();
     },
     'add-review': adding,
     'add-review-lower': (tester) async {
@@ -638,7 +640,14 @@ void main() {
       await tester.pumpAndSettle();
     },
     'add-review-ahead': (tester) => adding(tester, 'partly.review'),
-    'add-review-long': (tester) => adding(tester, 'long.review'),
+    'add-review-long': (tester) => adding(
+      tester,
+      but('long.review', {
+        'notes': [
+          {'open': true, 'read': true, 'said': '“Undated order” has no date, so it can\'t be added.'},
+        ],
+      }),
+    ),
     'ask-columns': (tester) => adding(tester, 'columns.review'),
     'ask-columns-twice': (tester) async {
       await adding(tester, 'columns.twice');
@@ -728,7 +737,6 @@ void main() {
     'add-saved': (tester) async {
       await adding(tester);
       add.adding.says['POST jobs/1/add'] = 'mychart.review.saved';
-      add.world.asks = true;
       await tap(tester, 'Add 18 records');
     },
     'add-cut-short': (tester) async {
@@ -928,7 +936,7 @@ void main() {
       (const Size(390, 844), 1.0),
       (const Size(360, 640), 1.0),
       (const Size(360, 640), 2.0),
-      if (labsPictures.containsKey(name)) (const Size(412, 915), 1.0),
+      if (labsPictures.containsKey(name) || name.startsWith('straight')) (const Size(412, 915), 1.0),
       if (framePictures.containsKey(name) ||
           todayPictures.containsKey(name) ||
           name.startsWith(RegExp('med|welcome'))) ...[

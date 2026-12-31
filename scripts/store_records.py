@@ -2,7 +2,7 @@
 and no doctor, as any name could be a real one's. Every day in them is counted back from the day they're for, so that the
 latest results are always some days old, whenever this runs. Only Python's own library:
     python3 scripts/store_records.py 2026-12-26
-Leaves in build/store/ first.zip, and second.zip, which is only looked at before it would be added."""
+Leaves in build/store/ first.zip, and second.zip, which is taken out again once it was added."""
 import datetime, io, json, os, sys, zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

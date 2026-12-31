@@ -95,7 +95,8 @@ extension AddTaps on WidgetTester {
   }
 
   /// A file as far as its review, which takes taps by then.
-  Future<void> toReview([Object review = 'mychart.review']) async {
+  Future<void> toReview([Object? as]) async {
+    final review = as ?? stops('mychart.review');
     adding.says['GET jobs/1/review'] = review;
     await pickFile();
     await later();
