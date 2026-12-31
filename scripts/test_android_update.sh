@@ -126,14 +126,24 @@ the_lab() {
   further_down "the lab result" '"Ferritin&#10;41 ng/mL'
 }
 # the_dose <"Undo" or "Mark taken">: today's dose is on Medicines, with that to do. The last version has the day's doses on the
-# page itself; where they're under a line that opens them, that's tapped, once
+# page itself; where they're under a line that opens them, that's tapped for as long as they aren't open
 the_dose() {
-  local opened=
+  local line_was=
   until_so 60 "today's dose, with \"$1\"" dose_there "$1"
 }
+# A screen reader isn't told in what's read here whether the line is open. But an open one has the dose right under it. So it's
+# closed where there'd be room for that on the screen, or where the page doesn't go further down; else what's below comes up first
 dose_there() {
   mentions "\"$1: $dose" && return
-  if [ -z "$opened" ] && tap "\"Today.{1,6}s doses(&#10;[^\"]*)?\""; then opened=yes; sleep 1; fi
+  place "\"Today.{1,6}s doses(&#10;[^\"]*)?\"" || return 1
+  if [ "$y" -lt 1000 ] || [ "$y" = "$line_was" ]; then
+    line_was=
+    adb shell input tap "$x" "$y"
+  else
+    line_was=$y
+    adb shell input swipe 500 1500 500 900 300
+  fi
+  sleep 1
   return 1
 }
 # all_of_it: the document, the lab, today's dose and the schedule's line, as this version shows them
