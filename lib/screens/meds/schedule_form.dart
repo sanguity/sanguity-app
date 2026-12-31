@@ -67,6 +67,9 @@ class _Time extends _Amount {
   _Time(this.at, super.amount, super.unit);
   String at;
 
+  /// Where it is on the page.
+  final place = GlobalKey();
+
   @override
   Json get now => {'at': at, ...super.now};
 }
@@ -209,7 +212,11 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
 
   Future<void> _addTime() async {
     final at = await chooseTime(context, nextHour(DateTime.now()));
-    if (at != null && mounted) changed(() => _times.add(_Time(isoTime(at), '', _times.last.unit.sends)));
+    if (at == null || !mounted) return;
+    // It starts as the one above is now, and is its own from then on
+    final above = _times.last, time = _Time(isoTime(at), above.amount.text, above.unit.sends);
+    changed(() => _times.add(time));
+    showAt(time.place); // an amount that nobody typed has to be seen
   }
 
   Future<void> _changeTime(_Time time) async {
@@ -272,7 +279,7 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
             const Heading('Times of day, each with its amount', small: true),
             for (final (index, time) in _times.indexed)
               Column(
-                key: ObjectKey(time),
+                key: time.place,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: 8,
                 children: [

@@ -430,6 +430,7 @@ void main() {
     }
 
     Finder field(int index) => find.byType(TextField).at(index);
+    String textIn(WidgetTester tester, int index) => tester.widget<TextField>(field(index)).controller!.text;
     Map<String, Object?> sent(FakeMeds meds) => (meds.changes.last.body as Map).cast<String, Object?>();
     const adds = 'POST medications/c18f8cceb7aa87da/schedule';
 
@@ -612,6 +613,36 @@ void main() {
       await tester.tapOn(find.text('Until (optional)'));
       final asked = tester.widget<DatePickerDialog>(find.byType(DatePickerDialog)).initialDate;
       expect(asked, DateTime(2026, 12, 11)); // the engine's day
+    });
+
+    testWidgets('another time has the amount and the unit of the one above, in sight and to be changed', (
+      tester,
+    ) async {
+      smallPhone(tester, text: 2);
+      final meds = planned()..next.add('plan.added');
+      await openForm(tester, meds, isNew: true);
+      Future<void> another() async {
+        await tester.tapOn(find.text('Add another time'));
+        await tester.tapOn(find.text('OK'));
+      }
+
+      await tester.enterText(field(0), '2,5');
+      await tester.enterText(field(1), 'drops');
+      await another();
+      expect([textIn(tester, 2), textIn(tester, 3)], ['2,5', 'drops']); // as it was typed: the engine reads it
+      expect(field(2).hitTestable(), findsOneWidget);
+      await tester.enterText(field(2), '1');
+      await another();
+      expect(textIn(tester, 4), '1');
+      // Each is its own from then on
+      await tester.enterText(field(0), '7');
+      expect([textIn(tester, 2), textIn(tester, 4)], ['1', '1']);
+      // One that's cleared stays so, and there's nothing for the next to take over
+      await tester.enterText(field(4), '');
+      await another();
+      expect([textIn(tester, 0), textIn(tester, 2), textIn(tester, 4), textIn(tester, 6)], ['7', '1', '', '']);
+      await tester.tapOn(find.text('Save'));
+      expect([for (final time in sent(meds)['times'] as List) (time as Map)['amount']], ['7', '1', '', '']);
     });
 
     testWidgets('another time starts at the next full hour', (tester) async {
