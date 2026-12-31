@@ -133,7 +133,7 @@ class _AddPageState extends State<AddPage> {
     builder: (context, _) {
       final step = _one.step;
       if (_one.broken case final broken?) {
-        return _page('Not there', [Heading(_one.title), Broken(broken, tryAgain: () => unawaited(_one.again()))]);
+        return _page(_one.title, [Heading(_one.title), Broken(broken, tryAgain: () => unawaited(_one.again()))]);
       }
       return switch (step) {
         AddStep.reading => _underWay('Reading'),

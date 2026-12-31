@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/intake.dart';
 import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/screens/adding/review.dart';
+import 'package:sanguity_app/screens/page.dart';
 
 import 'adding_app.dart';
 import 'fake_adding.dart';
@@ -569,6 +570,8 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.textContaining('records now'), findsNothing);
           adding.says[list] = 'mychart.imports';
+          // A screen reader hears which file's page it is
+          expect(tester.widget<Named>(find.byType(Named).last).name, 'labs.csv');
           await tester.pushes('Try again');
           await tester.pumpAndSettle();
           expect(find.textContaining("In Ben's records now."), findsOneWidget);
