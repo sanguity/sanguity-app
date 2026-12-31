@@ -8,6 +8,7 @@ import 'package:sanguity_app/screens/records_screen.dart';
 
 import '../integration_test/around.dart' as phone;
 import 'fake_records.dart';
+import 'overview_app.dart' show bookOf, openOverview;
 import 'timeline_app.dart' show openTimeline;
 import 'ways.dart' as ways;
 
@@ -42,6 +43,17 @@ void main() {
     placeOf(tester).open(page);
     await tester.pumpAndSettle();
   }
+
+  testWidgets('what the tests on a phone wait for is there of anybody, and the name once, in the greeting', (
+    tester,
+  ) async {
+    for (final book in ['none', 'saved', 'flight', 'many']) {
+      await openOverview(tester, bookOf(book), names: ['Zoë 🌻', 'Ada']);
+      await phone.OnThePhone(tester).shownHome('Zoë 🌻');
+      expect([phone.greets('Zoë 🌻').evaluate().length, find.textContaining('Zoë 🌻').evaluate().length], [1, 1]);
+      expect(phone.greets('Zoë'), findsNothing);
+    }
+  });
 
   testWidgets('from Today, as a page over it closes', (tester) async {
     await opens(tester, null);
@@ -101,6 +113,6 @@ void main() {
     await phone.OnThePhone(tester).toPerson();
     await phone.OnThePhone(tester).tapOn('Ada');
     await phone.OnThePhone(tester).toToday();
-    expect(find.text('Ada'), findsOneWidget);
+    expect(phone.greets('Ada'), findsOneWidget);
   }, variant: both);
 }

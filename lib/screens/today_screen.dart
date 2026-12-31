@@ -13,18 +13,20 @@ import '../labs.dart' show Labs;
 import '../lock/lock.dart';
 import '../look.dart';
 import '../lucide.dart';
+import '../motion.dart';
 import '../opening.dart' show Profile;
 import '../overview.dart';
 import '../phone/phone.dart';
 import '../reminders.dart';
 import '../shown.dart';
 import '../told.dart';
+import 'adding/add_sheet.dart';
 import 'doses_around.dart';
 import 'frame.dart';
 import 'labs/lab_page.dart';
 import 'labs/parts.dart' show Lined;
 import 'labs/value_row.dart';
-import 'meds/dose_rows.dart';
+import 'meds/today_card.dart';
 import 'meds/told.dart';
 import 'page.dart';
 import 'records_around.dart';
@@ -37,12 +39,12 @@ const keptSaid =
     'the records on this phone, which may be newer than the backup. Do it only if you want the backup instead: then '
     'install Sanguity again and bring the backup back.';
 
-/// The Overview: what's to know first, all of it as the engine has it (overview.dart).
+/// Today: the day's medicines, and what else is to know first, all of it as the engine has it (overview.dart).
 ///
 /// What's new from a file stays so until the person has had it before them for a moment and then leaves, or taps it. The
 /// engine is told then, once, of the profile it was shown for.
-class OverviewScreen extends StatefulWidget {
-  const OverviewScreen({
+class TodayScreen extends StatefulWidget {
+  const TodayScreen({
     super.key,
     required this.engine,
     required this.profile,
@@ -55,6 +57,7 @@ class OverviewScreen extends StatefulWidget {
     this.kept = false,
     this.openAdded,
     this.add,
+    this.now = DateTime.now,
   });
   final Engine engine;
   final Profile profile;
@@ -71,14 +74,20 @@ class OverviewScreen extends StatefulWidget {
   /// To what came with an import. null: there's no such page, and the card of what's new isn't a button.
   final void Function(News news)? openAdded;
 
-  /// The way to add records. null: there's none, and no button for it.
-  final VoidCallback? add;
+  /// Adds records in one of the ways. null: there are none, and no buttons for them.
+  final void Function(AddWay way)? add;
+
+  /// The phone's clock.
+  final DateTime Function() now;
+
+  /// What the engine says first there, of everybody.
+  static const headline = ValueKey('headline');
 
   @override
-  State<OverviewScreen> createState() => _OverviewScreenState();
+  State<TodayScreen> createState() => _TodayScreenState();
 }
 
-class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObserver {
+class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
   late final _overviews = Overviews(widget.engine, widget.profile.id);
   late final _labs = Labs(widget.engine, widget.profile.id);
   late final _doses = DosesAround.of(context);
@@ -91,6 +100,7 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
   ({Timer timer, int import})? _looking; // since that import is on the screen
   int? _seen; // its import, until that's told
   Overview? _toldOf;
+  Timer? _clock;
 
   bool get _isTab => widget.place.spot == FrameTab.today;
 
@@ -104,9 +114,39 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
     widget.place.addListener(_moved);
     widget.lock.addListener(_look);
     _now.addListener(_look);
-    _doses.shownBy.add(_ask);
+    _doses
+      ..addListener(_wait)
+      ..shownBy.add(_ask)
+      ..loggedBy.add(_logged);
     _day = widget.changes.day;
     unawaited(_now.again());
+    _wait();
+  }
+
+  /// Until a dose's time has gone by, or the day.
+  void _wait() {
+    _clock?.cancel();
+    final now = widget.now();
+    final next = [
+      DateTime(now.year, now.month, now.day + 1),
+      ?_doses.short?.today.nextPast(now),
+    ].reduce((one, other) => one.isBefore(other) ? one : other);
+    _clock = Timer(next.difference(now) + const Duration(seconds: 1), _drawAnew);
+  }
+
+  void _drawAnew() {
+    _wait();
+    setState(() {});
+  }
+
+  /// Felt only now, as the engine has it: not as it was tapped, and not where Today isn't what they're looking at.
+  void _logged(String state, {required bool completes}) {
+    if (!_isTab || widget.lock.state != LockState.open) return;
+    if (completes) {
+      unawaited(Motion.done());
+    } else if (state != 'skipped') {
+      unawaited(Motion.tick());
+    }
   }
 
   @override
@@ -124,7 +164,11 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
     widget.told.removeListener(_ask);
     widget.place.removeListener(_moved);
     widget.lock.removeListener(_look);
-    _doses.shownBy.remove(_ask);
+    _clock?.cancel();
+    _doses
+      ..removeListener(_wait)
+      ..shownBy.remove(_ask)
+      ..loggedBy.remove(_logged);
     _now.dispose();
     super.dispose();
   }
@@ -171,7 +215,10 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) => _look();
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _look();
+    if (state == AppLifecycleState.resumed) _drawAnew(); // the clock went on meanwhile
+  }
 
   /// Once it's drawn: whether what's new is on the screen, and if so, whether it still is in a moment.
   void _look() => WidgetsBinding.instance
@@ -231,58 +278,101 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
       },
       child: ListenableBuilder(
         listenable: Listenable.merge([_now, _doses, widget.lock, widget.told, widget.reminders]),
-        builder: (context, _) => TabBody(
-          FrameTab.today.said,
-          refresh: _again,
-          children: [
-            if (widget.kept) const Note(keptSaid),
-            if (ToldNotes.any(widget.told, onlyFailed: true)) ToldNotes(widget.told, _doses.meds, onlyFailed: true),
-            ...switch ((_now.now, _now.broken)) {
-              (final now?, _) => _all(context, now),
-              (_, final broken?) => [Broken(broken, tryAgain: _tryAgain)],
-              _ => [Comes(_now, lines: 5)],
-            },
-            if (!widget.lock.phoneHasLock) const Note(noLockSaid),
-          ],
-        ),
+        builder: (context, _) => TabBody(FrameTab.today.said, refresh: _again, children: _parts(context)),
       ),
     ),
   );
 
-  /// Whether that a backup is asked for stands under the headline, below what's outside its range: not for a person
-  /// without records, as it's of the whole phone.
+  /// What's damaged is said before anything else.
+  List<Widget> _parts(BuildContext context) {
+    final now = _now.now, broken = now == null ? _now.broken : null, isDamaged = broken?.damaged ?? false;
+    final failure = broken == null ? null : Broken(broken, tryAgain: _tryAgain);
+    return [
+      if (isDamaged) ?failure,
+      if (now != null) ..._damaged(context, now),
+      if (widget.kept) const Note(keptSaid),
+      if (ToldNotes.any(widget.told, onlyFailed: true)) ToldNotes(widget.told, _doses.meds, onlyFailed: true),
+      if (now != null)
+        ..._all(context, now)
+      else if (broken == null)
+        Comes(_now, lines: 5)
+      else if (!isDamaged)
+        ?failure,
+      if (!widget.lock.phoneHasLock) const Note(noLockSaid),
+    ];
+  }
+
+  /// Whether that a backup is asked for is a warning: not for a person without records, as it's of the whole phone.
   static bool _warnsOfBackup(Overview now) => now.backup.asks && !now.isEmpty;
+
+  /// Of the records, and of the doses: lines that can't be read.
+  List<Widget> _damaged(BuildContext context, Overview now) => [
+    for (final (:id, :said, doses: _) in now.notices)
+      if (id == Overview.damagedNotice)
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Note(said),
+            if (WaysOn.maybeOf(context) case final ways?) _To(saveWhatCanSaid, () => ways.save(context)),
+          ],
+        ),
+    if (_doses.short?.damagedSaid case final said?)
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Note(said),
+          // Whichever medication's it is: its row there says so, and its page has the line
+          _To('All medications', () => widget.place.open(RecordsPage.meds)),
+        ],
+      ),
+  ];
 
   List<Widget> _all(BuildContext context, Overview now) {
     final styles = Theme.of(context).textTheme, doses = _doses.short;
     return [
       for (final (:id, :said, :doses) in now.notices)
-        if (id == Overview.damagedNotice)
-          Column(
+        if (id != Overview.damagedNotice) Note([said, ?doses].join('\n\n')),
+      // Before the doses: one can be missed today
+      if (widget.reminders.saysSomethingFor(widget.profile.id))
+        ReminderNotes(widget.reminders, profile: widget.profile.id),
+      if (doses != null && doses.saysSomething)
+        MedicineCard(
+          _doses,
+          doses,
+          key: const ValueKey('doses'),
+          now: widget.now(),
+          openAll: () => widget.place.open(RecordsPage.meds),
+        ),
+      if (now.isEmpty)
+        _BringIn(now, key: TodayScreen.headline, add: widget.add)
+      else
+        Padding(
+          key: TodayScreen.headline,
+          padding: const EdgeInsets.only(top: 8),
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 2,
             children: [
-              Note(said),
-              if (WaysOn.maybeOf(context) case final ways?) _To(saveWhatCanSaid, () => ways.save(context)),
+              Heading(now.headline, small: true),
+              if (now.under case final under?) Whole(under, style: styles.bodySmall),
             ],
-          )
-        else
-          Note([said, ?doses].join('\n\n')),
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 4,
-        children: [
-          MediaQuery.withClampedTextScaling(maxScaleFactor: Look.largest, child: Heading(now.headline)),
-          if (now.under case final under?) Whole(under),
-        ],
-      ),
-      if (widget.add case final add? when now.isEmpty) FilledButton(onPressed: add, child: const Text('Add records')),
+          ),
+        ),
       if (now.outside.isNotEmpty || now.outsideNotes.isNotEmpty)
         _OutsideCard(now, open: _open, all: () => widget.place.open(RecordsPage.labs)),
       if (now.allergiesSaid case final said?)
         _Card(warns: true, onTap: widget.place.openAllergies, children: [Whole(said)]),
-      // Before the backup: a dose can be missed today
-      if (widget.reminders.saysSomethingFor(widget.profile.id))
-        ReminderNotes(widget.reminders, profile: widget.profile.id),
+      if (now.news case final news?)
+        _Card(
+          key: _news,
+          onTap: widget.openAdded == null ? null : () => _openAdded(news),
+          children: [
+            Text(news.said, style: styles.titleMedium),
+            Text(news.under, style: styles.bodySmall),
+          ],
+        ),
+      if (now.nextSaid case final said?) _Card(children: [Whole(said)]),
+      // Only as one is due: what else there is to say of them is on their own page
       if (_warnsOfBackup(now))
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -294,45 +384,55 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
               child: const Text('Make a backup'),
             ),
           ],
-        ),
-      if (doses?.damagedSaid case final said?)
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Note(said),
-            // Whichever medication's it is: its row there says so, and its page has the line
-            _To('All medications', () => widget.place.open(RecordsPage.meds)),
-          ],
-        ),
-      if (doses != null && doses.saysSomething)
-        TodayCard(
-          _doses,
-          doses.today,
-          after: [
-            if (doses.noneSaid case final said?)
-              Padding(padding: const EdgeInsets.fromLTRB(10, 8, 12, 8), child: Whole(said)),
-            if (doses.moreSaid case final said?) _To(said, () => widget.place.open(RecordsPage.meds)),
-          ],
-        ),
-      if (now.news case final news?)
-        _Card(
-          key: _news,
-          onTap: widget.openAdded == null ? null : () => _openAdded(news),
-          children: [
-            Text(news.said, style: styles.titleMedium),
-            Text(news.under, style: styles.bodySmall),
-          ],
-        ),
-      if (now.nextSaid case final said?) _Card(children: [Whole(said)]),
-      if (!now.backup.asks)
-        Text(now.backup.said, style: styles.bodySmall)
-      else if (!_warnsOfBackup(now))
+        )
+      else if (now.backup.asks)
         _Card(
           onTap: () => widget.place.openSettings(MorePage.backups),
           children: [Text(now.backup.said, style: styles.titleMedium)],
         ),
     ];
   }
+}
+
+const bringInSaid = 'Bring in your records';
+
+/// For a person without records: what the engine says of that, and the ways to add some, those of "+".
+class _BringIn extends StatelessWidget {
+  const _BringIn(this.now, {super.key, required this.add});
+  final Overview now;
+  final void Function(AddWay way)? add;
+
+  @override
+  Widget build(BuildContext context) => Group(
+    padding: const EdgeInsets.symmetric(vertical: Look.edge),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Look.edge),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 6,
+            children: [
+              if (add != null) const Heading(bringInSaid, small: true),
+              Semantics(container: true, child: Whole(now.headline)),
+              if (now.under case final under?)
+                Semantics(container: true, child: Whole(under, style: Theme.of(context).textTheme.bodySmall)),
+              const SizedBox(height: 4),
+            ],
+          ),
+        ),
+        if (add case final add?)
+          for (final (index, way) in AddWay.values.indexed) ...[
+            if (index > 0) const Divider(indent: Look.edge, endIndent: Look.edge),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: AddWayRow(way, onTap: () => add(way)),
+            ),
+          ],
+      ],
+    ),
+  );
 }
 
 class _ShownOverview extends Shown<Overview> {

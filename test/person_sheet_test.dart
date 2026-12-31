@@ -97,7 +97,10 @@ void main() {
     await openMore(tester, names: _people);
     await tester.tapAt(const Offset(20, 20));
     await tester.pumpAndSettle();
-    expect([find.byType(PersonSheet).evaluate(), there('Ada'), tester.place.spot], [isEmpty, true, FrameTab.today]);
+    expect(
+      [find.byType(PersonSheet).evaluate(), greets('Ada').evaluate().isNotEmpty, tester.place.spot],
+      [isEmpty, true, FrameTab.today],
+    );
   });
 
   testWidgets('another person while a page of Records is open: nothing of the first one, there or on the way', (

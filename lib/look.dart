@@ -79,6 +79,9 @@ class Look {
   final Color hero, heroDeep;
   static const onHero = Color(0xFFFFFFFF);
 
+  /// On that card too: smaller words, the edge of an empty tick, and lines with what's left of a ring, which say nothing alone.
+  static const onHeroSoft = Color(0xD9FFFFFF), heroEdge = Color(0xB3FFFFFF), heroLine = Color(0x2EFFFFFF);
+
   /// Of a card, which in the dark stands out by its ground alone.
   final List<BoxShadow> shadow;
 
@@ -208,9 +211,9 @@ class Look {
       _more(context, said, style, edges) <= 1;
 
   /// How many times as wide as that room it is; 0 where it's shorter by far.
-  static double _more(BuildContext context, String said, TextStyle style, int edges) {
+  static double _more(BuildContext context, String said, TextStyle style, int edges, {double beside = 0}) {
     final scaler = MediaQuery.textScalerOf(context);
-    final room = math.min(MediaQuery.sizeOf(context).width, widest) - edges * edge;
+    final room = math.min(MediaQuery.sizeOf(context).width, widest) - edges * edge - beside;
     if (said.length * scaler.scale(style.fontSize!) < room) return 0; // no letter is wider than it's high
     final line = TextPainter(
       text: TextSpan(text: said, style: style),
@@ -226,11 +229,14 @@ class Look {
   /// large letters on a narrow phone; never smaller than the headings below it.
   ///
   /// It's in one font: a letter that Source Serif lacks would be drawn from another, in the middle of a name.
-  static TextStyle headlineOf(BuildContext context, String said) {
+  ///
+  /// [beside]: how much narrower than the page its place is.
+  static TextStyle headlineOf(BuildContext context, String said, {double beside = 0}) {
     final look = of(context), scaler = MediaQuery.textScalerOf(context);
     final its = _lacking.hasMatch(said) ? look._plainHeadline : Theme.of(context).textTheme.headlineSmall!;
     final size = its.fontSize! * _held(its.fontSize!, scaler), style = its.copyWith(fontSize: size);
-    final most = [for (final word in said.split(_breaks)) _more(context, word, style, 2)].reduce(math.max);
+    final most = [for (final word in said.split(_breaks)) _more(context, word, style, 2, beside: beside)]
+        .reduce(math.max);
     final less = (size / math.max(1, most)).floorToDouble();
     return most <= 1 ? style : style.copyWith(fontSize: math.max(look.smallHeading.fontSize!, less));
   }
@@ -289,6 +295,51 @@ class Look {
   /// Of a part of a page.
   TextStyle get smallHeading => _text(19, _strong, ink, height: 1.3, spacing: -.01);
   static const _strong = FontWeight(650);
+
+  /// The medicine card's own, in the headings' font.
+  TextStyle get heroHeading =>
+      _text(27, FontWeight.w600, onHero, height: 1.15, spacing: -.01).copyWith(fontFamily: _headline.fontFamily);
+
+  /// The figures in that card's ring.
+  TextStyle get heroFigures =>
+      _text(18, _strong, onHero, height: 1.2).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+
+  /// What's on the medicine card has its colours from this: nothing there is red.
+  ThemeData heroTheme(BuildContext context) {
+    final its = Theme.of(context), words = its.textTheme;
+    final body = words.bodyMedium!.copyWith(color: onHero), button = words.labelLarge!.copyWith(color: onHero);
+    return its.copyWith(
+      colorScheme: its.colorScheme.copyWith(
+        primary: onHero,
+        onPrimary: hero,
+        error: onHero,
+        onSurface: onHero,
+        onSurfaceVariant: onHeroSoft,
+        outline: heroEdge,
+      ),
+      textTheme: words.copyWith(
+        bodyLarge: body,
+        bodyMedium: body,
+        bodySmall: words.bodySmall!.copyWith(color: onHeroSoft),
+        labelLarge: button,
+      ),
+      listTileTheme: its.listTileTheme.copyWith(
+        titleTextStyle: its.listTileTheme.titleTextStyle!.copyWith(color: onHero, fontWeight: FontWeight.w600),
+      ),
+      iconTheme: its.iconTheme.copyWith(color: onHero),
+      dividerTheme: its.dividerTheme.copyWith(color: heroLine),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(foregroundColor: onHero).merge(its.textButtonTheme.style),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(64, 48),
+          foregroundColor: onHero,
+          side: const BorderSide(color: heroEdge),
+        ).merge(its.outlinedButtonTheme.style),
+      ),
+    );
+  }
 
   /// The one a lab's page is about.
   TextStyle largeValue(TextScaler scaler) {

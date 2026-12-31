@@ -100,6 +100,10 @@ class Doses extends ChangeNotifier {
   /// answer can have got lost.
   final shownBy = <VoidCallback>{};
 
+  /// Told once the engine has said that a dose is logged, and as what: "taken", "late" or "skipped"; and whether that was
+  /// all of the day, which it wasn't before.
+  final loggedBy = <void Function(String state, {required bool completes})>{};
+
   Meds get meds => _meds;
 
   /// The row as it is now, on either tab, of the day last heard of.
@@ -133,6 +137,9 @@ class Doses extends ChangeNotifier {
 
   /// What there's to say at the row.
   String? saidAt(String row) => _said[row]?.said;
+
+  /// Whether that's of something that wasn't done, or maybe not.
+  bool failedAt(String row) => _said[row]?.failed ?? false;
 
   /// Asks for it all again. It's done once the answer is there that comes after this.
   Future<void> ask() async {
@@ -362,8 +369,14 @@ class Doses extends ChangeNotifier {
     _lost.remove(row);
     (_logged[key] ??= {}).add(done.id);
     _told.done();
+    final wasAll = _short?.isAllDone ?? false;
     _take(done.today);
     if (tap.at != null) _say(tap.dose, done.said); // else the row itself says all of it
+    if (_disposed) return;
+    final completes = !wasAll && (_short?.isAllDone ?? false);
+    for (final tell in [...loggedBy]) {
+      tell(tap.state, completes: completes);
+    }
   }
 
   void _take(Today today) {

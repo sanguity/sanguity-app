@@ -44,7 +44,7 @@ import 'screens/more/profile_page.dart' show ProfileWays;
 import 'screens/more_screen.dart';
 import 'screens/no_key_screen.dart';
 import 'screens/over.dart';
-import 'screens/overview_screen.dart';
+import 'screens/today_screen.dart';
 import 'screens/page.dart';
 import 'screens/question.dart';
 import 'screens/records_around.dart';
@@ -464,6 +464,7 @@ class _SanguityAppState extends State<SanguityApp> {
         child: Builder(
           builder: (context) => Frame(
             place: _place,
+            now: widget.now,
             last: _last,
             profiles: profiles,
             lock: widget.lock,
@@ -501,7 +502,7 @@ class _SanguityAppState extends State<SanguityApp> {
             ),
             screen: (spot, profile) => switch (spot) {
               FrameTab.today => Builder(
-                builder: (context) => OverviewScreen(
+                builder: (context) => TodayScreen(
                   engine: _opening.engine!,
                   profile: profile,
                   place: _place,
@@ -512,7 +513,8 @@ class _SanguityAppState extends State<SanguityApp> {
                   reminders: _reminders,
                   kept: kept,
                   openAdded: (news) => RecordsAround.of(context).openAdded(context, import: news.import),
-                  add: () => unawaited(AddingAround.of(context).add()),
+                  add: (way) => unawaited(AddingAround.of(context).add(way)),
+                  now: widget.now,
                 ),
               ),
               FrameTab.records => RecordsScreen(

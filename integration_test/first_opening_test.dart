@@ -11,7 +11,7 @@ import 'package:material_ui/material_ui.dart' hide Size;
 import 'package:sanguity_app/main.dart' as app;
 import 'package:sanguity_app/phone/phone.dart';
 
-import 'around.dart' show OnThePhone, onOverview;
+import 'around.dart' show OnThePhone, greets, onOverview;
 
 /// Runs [code] in the engine's own Python, as if it were the engine's: 0 once it's done, -1 if it broke. Nothing in the app does
 /// this. Python and the app are in one process, on Android with Python in a library of its own.
@@ -96,7 +96,7 @@ void main() {
     await shown('There are no records here yet', const Duration(seconds: 30));
     expect(find.byType(TextField), findsNothing); // so the name is the profile's, not the field's
     expect(onOverview('Zoë 🌻'), findsOneWidget);
-    expect(find.text('Zoë 🌻'), findsOneWidget);
+    expect([greets('Zoë 🌻'), find.textContaining('Zoë 🌻')], everyElement(findsOneWidget)); // whole, and nowhere else
   });
 
   // After the test above, whose Python is still there. A test's build has leave for the network on Android too, so what's refused

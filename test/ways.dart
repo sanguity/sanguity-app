@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show ListTile, Text;
+import 'package:sanguity_app/screens/adding/add_sheet.dart' show AddSheet;
 import 'package:sanguity_app/screens/frame.dart';
 
 /// The ways through the app, for the tests of what's at their end.
@@ -15,6 +16,18 @@ Finder above(String said) => find.byElementPredicate(
   },
   description: '"$said" above the foot',
 );
+
+/// The greeting on Today, with somebody's name.
+Finder greets(String name) => find.byElementPredicate(
+  (it) => switch (it.widget) {
+    final Text text => RegExp('^Good (morning|afternoon|evening), ${RegExp.escape(name)}\$').hasMatch(text.data ?? ''),
+    _ => false,
+  },
+  description: 'the greeting of $name',
+);
+
+/// One of the ways in the sheet of "+": Today has the same ones where there are no records.
+Finder way(String said) => find.descendant(of: find.byType(AddSheet), matching: find.text(said));
 
 Finder get plus => find.byTooltip('Add something');
 

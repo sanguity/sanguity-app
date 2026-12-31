@@ -7,7 +7,7 @@ import 'package:sanguity_app/engine/answer.dart';
 import 'package:sanguity_app/opening.dart' show Profile;
 import 'package:sanguity_app/records.dart';
 import 'package:sanguity_app/screens/frame.dart';
-import 'package:sanguity_app/screens/overview_screen.dart';
+import 'package:sanguity_app/screens/today_screen.dart';
 import 'package:sanguity_app/screens/records_around.dart';
 import 'package:sanguity_app/screens/timeline/record_page.dart';
 import 'package:sanguity_app/screens/timeline/timeline_screen.dart';
@@ -26,7 +26,7 @@ void main() {
     await openTimeline(tester, records);
     await tester.go('Today');
     await tester.pumpAndSettle();
-    final home = tester.element(find.byType(OverviewScreen));
+    final home = tester.element(find.byType(TodayScreen));
     RecordsAround.of(home).open(home, id: visit, title: 'Office visit');
     await tester.pumpAndSettle();
     await tester.correct('Hide');

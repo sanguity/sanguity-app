@@ -108,7 +108,7 @@ final typingPictures = <String, Future<void> Function(WidgetTester)>{
     await openTyping(tester);
     typing.holds['form'] = Completer();
     await tester.tapOn(find.byTooltip('Add records'));
-    await tester.tapOn(find.text('Type it in'));
+    await tester.tapOn(way('Type it in'));
     await tester.tap(find.text('Lab results'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));

@@ -29,8 +29,7 @@ void main() {
   );
 
   Future<void> begin(WidgetTester tester, String kind) async {
-    await tester.tapOnIt(plus);
-    await tester.tapOn('Type it in');
+    await tester.adds('Type it in');
     await tester.tapOn(kind);
   }
 

@@ -1073,7 +1073,7 @@ void main() {
       await tester.moves();
       late.complete();
       await tester.moves();
-      expect(find.text('A file'), findsOneWidget);
+      expect(way('A file'), findsOneWidget);
     });
 
     testWidgets('a question in a way this version does not know: it is said, and nothing can be added', (tester) async {
@@ -1295,9 +1295,10 @@ void main() {
     );
     everyoneCanUse(
       'the sheet of "+"',
-      last: 'A file',
+      last: 'Type it in',
       show: (tester) async {
         await openAdding(tester, names: ['Bartholomew-Featherstonehaugh Wolfeschlegelsteinhausenberger']);
+        await tester.goes('Records'); // Today has the same ways, as it's empty
         await tester.tap(plus);
       },
       cut: 'Bartholomew-Featherstonehaugh Wolfeschlegelsteinhausenberger',

@@ -87,7 +87,7 @@ void main() {
     await tester.tap(find.text('Add records'));
     await tester.pumpAndSettle();
     expect(there("Add to Ben's records"), isTrue);
-    await tester.tap(find.text('Type it in'));
+    await tester.tap(way('Type it in'));
     await tester.pumpAndSettle();
     expect(there('A medication'), isTrue);
   });

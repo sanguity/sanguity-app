@@ -13,8 +13,9 @@ import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/main.dart';
 import 'package:sanguity_app/phone/phone.dart';
+import 'package:sanguity_app/screens/adding/add_sheet.dart' show AddSheet;
 import 'package:sanguity_app/screens/frame.dart' show FootBar, PersonButton;
-import 'package:sanguity_app/screens/overview_screen.dart';
+import 'package:sanguity_app/screens/today_screen.dart';
 import 'package:sanguity_app/screens/records_screen.dart';
 
 /// Two backups, the first of which has no password. scripts/test_iphone.sh takes both out of the app's Documents folder, and
@@ -154,7 +155,11 @@ Future<String> startApp(WidgetTester tester, Asker asker) async {
 }
 
 /// The Overview, of this person.
-Finder onOverview(String name) => find.byWidgetPredicate((it) => it is OverviewScreen && it.profile.name == name);
+Finder onOverview(String name) => find.byWidgetPredicate((it) => it is TodayScreen && it.profile.name == name);
+
+/// The greeting on Today with that name, which is the only place there that has it.
+Finder greets(String name) =>
+    find.textContaining(RegExp('^Good (morning|afternoon|evening), ${RegExp.escape(name)}\$'));
 
 /// "+", at the foot.
 final plus = find.byTooltip('Add something');
@@ -267,14 +272,9 @@ extension OnThePhone on WidgetTester {
   }
 
   Future<void> shownHome(String name) async {
-    // (what's said of backups comes with whatever else the engine says there)
-    await shown(
-      find.descendant(
-        of: onOverview(name),
-        matching: find.textContaining(RegExp('^(Backup:|Last backup |No backup yet|New records )')),
-      ),
-      seconds: 120,
-    );
+    // (the greeting is there before any answer; the engine's own headline comes with whatever else it says there)
+    await shown(find.descendant(of: onOverview(name), matching: find.byKey(TodayScreen.headline)), seconds: 120);
+    expect(greets(name), findsOneWidget);
     await pump(const Duration(seconds: 1)); // the page over it may still be going
     expect(find.descendant(of: onOverview(name), matching: find.byType(Text)), findsWidgets);
     // Not findsNothing, which says what's in a field
@@ -321,6 +321,12 @@ extension OnThePhone on WidgetTester {
       }
       await pump(const Duration(milliseconds: 100));
     }
+  }
+
+  /// "+", and one of the ways in its sheet, by its name: Today has the same ones where there are no records.
+  Future<void> adds(String way) async {
+    await tapOnIt(plus);
+    await tapOnIt(find.descendant(of: find.byType(AddSheet), matching: find.text(way)));
   }
 
   Future<void> toToday() => _toFoot('Today');

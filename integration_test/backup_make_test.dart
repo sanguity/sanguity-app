@@ -34,9 +34,9 @@ void main() {
     await tester.typeIn(find.byType(TextField), 'Zoë 🌻');
     await tester.tapOn('Start');
     await tester.shownHome('Zoë 🌻');
-    expect(find.text('Backup: none yet'), findsOneWidget);
     expect(asker.asked, 0); // there was no key
     await tester.toBackups();
+    await tester.shown(find.text('Backup: none yet'));
 
     /// One tap, as the sheet is a copy here. The page [says] first who can open it: where it doesn't know, a tap only makes it
     /// say so.

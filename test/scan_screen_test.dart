@@ -38,7 +38,7 @@ void main() {
     await tester.tap(plus);
     await tester.pumpAndSettle();
     expect(cameras.made, isEmpty);
-    await tester.tap(find.text('A paper'));
+    await tester.tap(way('A paper'));
     await tester.moves();
     expect(cameras.on, 1);
     expect(find.text('Hold the page inside the frame'), findsOneWidget);

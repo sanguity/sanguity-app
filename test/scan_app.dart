@@ -31,9 +31,9 @@ extension ScanTaps on WidgetTester {
   Future<void> scans() async {
     await tap(plus);
     await pumpAndSettle();
-    await ensureVisible(find.text('A paper'));
+    await ensureVisible(way('A paper'));
     await pumpAndSettle();
-    await tap(find.text('A paper'));
+    await tap(way('A paper'));
     await moves();
   }
 

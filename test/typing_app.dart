@@ -61,7 +61,7 @@ extension TypingTaps on WidgetTester {
   /// "+", "Type it in", and which.
   Future<void> toType(String kind) async {
     await tapOn(plus);
-    await tapOn(find.text('Type it in'));
+    await tapOn(way('Type it in'));
     await tapOn(find.text(kind));
   }
 

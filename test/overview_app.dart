@@ -5,9 +5,10 @@ import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/main.dart';
 import 'package:sanguity_app/phone/phone.dart';
 import 'package:sanguity_app/reminders.dart' show ReminderPhone, Reminders;
+import 'package:sanguity_app/screens/adding/add_sheet.dart' show AddWay;
 import 'package:sanguity_app/screens/doses_around.dart';
 import 'package:sanguity_app/screens/frame.dart';
-import 'package:sanguity_app/screens/overview_screen.dart';
+import 'package:sanguity_app/screens/today_screen.dart';
 
 import 'fake_asker.dart';
 import 'fake_labs.dart' show FakeLabs;
@@ -68,9 +69,9 @@ Future<void> alongside(
   WidgetTester tester, {
   bool kept = false,
   void Function(int import)? openAdded,
-  VoidCallback? add,
+  void Function(AddWay way)? add,
 }) async {
-  final it = tester.widget<OverviewScreen>(find.byType(OverviewScreen));
+  final it = tester.widget<TodayScreen>(find.byType(TodayScreen));
   final place = Place(), changes = Changes(), engine = app.world.engine(), reminders = Reminders(FakeReminderPhone());
   addTearDown(engine.close);
   await engine.open((app.world.keys as KeyThere).keys);
@@ -83,7 +84,7 @@ Future<void> alongside(
           changes: changes,
           reminders: reminders,
           told: it.told,
-          child: OverviewScreen(
+          child: TodayScreen(
             engine: engine,
             profile: it.profile,
             place: place,
@@ -110,3 +111,47 @@ void answers(String name, String like, Map<String, Object?> its) => recorded[nam
   'status': 200,
   'answer': {...answered(like), ...its},
 };
+
+typedef DoseRow = Map<String, Object?>;
+
+/// Ben's timed doses, each logged as one of these or not at all: his Lisinopril and Metformin at 8:00 AM, and Metformin at 6:00 PM.
+List<DoseRow> timedAs(List<String?> states, {String like = 'bens.overview'}) {
+  final rows = (answered(like)['doses']! as Map)['today']! as List;
+  return [
+    for (final (index, state) in states.indexed)
+      {
+        ...(rows[index] as Map).cast<String, Object?>(),
+        'state': state,
+        'said': switch (state) {
+          'taken' => 'Taken · 8:06 AM · 1 tablet',
+          'late' => 'Taken late · 12:00 PM · 1 tablet',
+          'skipped' => 'Skipped · 12:00 PM · 1 tablet',
+          _ => null,
+        },
+        'logged_id': state == null ? null : 90 + index,
+      },
+  ];
+}
+
+DoseRow untimedAs(String at, String name, {String? does = 'Mark taken', List<DoseRow> logged = const []}) => {
+  'id': '2026-12-11.$name',
+  'at_said': at,
+  'amount_said': null,
+  'key': name,
+  'name': name,
+  'logged': logged,
+  'do_said': does,
+  'seen': const <int>[],
+};
+
+/// What the engine says of those, under the [name]: of the Overview, and of a dose just logged.
+void dosesAre(String name, List<DoseRow> timed, {List<DoseRow>? untimed, Map<String, Object?> also = const {}}) {
+  final doses = {
+    ...(answered('bens.overview')['doses']! as Map).cast<String, Object?>(),
+    'today': timed,
+    'any_time': ?untimed,
+    ...also,
+  };
+  answers(name, 'bens.overview', {'doses': doses});
+  answers('$name.done', 'bens.taken', {'today': timed, 'any_time': doses['any_time']});
+}

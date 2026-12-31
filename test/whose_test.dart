@@ -44,7 +44,7 @@ void main() {
     expect(sent().single.$1, '2');
     await tester.back();
     expect(find.text('Reading MyChart.zip and 1 more'), findsOneWidget);
-    expect(find.text('Ben'), findsNothing);
+    expect([greets('Ada').evaluate().length, find.textContaining('Ben').evaluate()], [1, isEmpty]);
   });
 
   testWidgets('each lot is asked about, one after the other', (tester) async {
@@ -142,7 +142,7 @@ void main() {
       expect(world.data!.names, ['Ben', 'Ada', 'Zoë']);
       expect(sent().single.$1, '3');
       await tester.back();
-      expect(find.text('Zoë'), findsWidgets);
+      expect(greets('Zoë'), findsOneWidget);
     });
 
     testWidgets('a name that somebody here has: said there, and the files wait for another one', (tester) async {

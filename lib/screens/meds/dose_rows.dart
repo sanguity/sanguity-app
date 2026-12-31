@@ -7,6 +7,7 @@ import '../../icon.dart';
 import '../../look.dart';
 import '../../lucide.dart';
 import '../../meds.dart';
+import '../../motion.dart';
 import '../../when.dart';
 import '../choose.dart';
 import '../over.dart';
@@ -14,7 +15,8 @@ import '../page.dart';
 import '../steady.dart';
 import '../whole.dart';
 
-/// Today's doses: those with a time, each with a box to tick, and then the medications without one.
+/// Today's doses on Medicines: those with a time, each with a box to tick, and then the medications without one. The card for
+/// them on Today is MedicineCard.
 class TodayCard extends StatelessWidget {
   const TodayCard(this.doses, this.today, {super.key, this.after = const [], this.sought});
   final Doses doses;
@@ -36,14 +38,14 @@ class TodayCard extends StatelessWidget {
         children: [
           const Padding(padding: EdgeInsets.fromLTRB(10, 0, 12, 4), child: Heading('Today', small: true)),
           for (final (index, row) in today.timed.indexed) ...[
-            if (index > 0) const _Line(),
+            if (index > 0) const DoseLine(),
             // Not around the row: it would be made anew as another one is sought
             if (sought case (final id, final key) when id == row.id) SizedBox.shrink(key: key),
-            _TimedRow(doses, row, key: ValueKey(row.id)),
+            TimedRow(doses, row, key: ValueKey(row.id)),
           ],
           for (final (index, row) in today.untimed.indexed) ...[
-            if (index > 0 || today.timed.isNotEmpty) const _Line(),
-            _UntimedRow(doses, row, key: ValueKey(row.id)),
+            if (index > 0 || today.timed.isNotEmpty) const DoseLine(),
+            UntimedRow(doses, row, key: ValueKey(row.id)),
           ],
           if (today.weekSaid case final said?)
             Padding(
@@ -57,61 +59,114 @@ class TodayCard extends StatelessWidget {
   );
 }
 
-class _Line extends StatelessWidget {
-  const _Line();
+/// Between two of them.
+class DoseLine extends StatelessWidget {
+  const DoseLine({super.key});
 
   @override
   Widget build(BuildContext context) => const Divider(indent: 10, endIndent: 12);
 }
 
-class _TimedRow extends StatelessWidget {
-  const _TimedRow(this.doses, this.row, {super.key});
+/// Said of a dose whose time has gone by, and no more than that: whether it was taken, nobody has said.
+const pastSaid = 'Past its time, not logged yet';
+
+class TimedRow extends StatelessWidget {
+  const TimedRow(this.doses, this.row, {super.key, this.isPast = false}) : isOnHero = false;
+
+  /// On the medicine card: with a round tick that fills, and its words are a place for the tap too.
+  const TimedRow.onHero(this.doses, this.row, {super.key, required this.isPast}) : isOnHero = true;
   final Doses doses;
   final TimedDose row;
+  final bool isOnHero;
+
+  /// Whether to say [pastSaid].
+  final bool isPast;
 
   @override
   Widget build(BuildContext context) {
     final saves = doses.saves(row.id), logged = row.state != null, id = row.loggedId;
+    void log() => doses.log(row, 'taken');
+    final box = _Box(
+      state: row.state,
+      saves: saves,
+      isRound: isOnHero,
+      // What a tap does comes first; the row's words follow in the text beside it
+      label: !logged && isOnHero
+          ? null // the row is the button
+          : !logged
+          ? 'Mark taken: ${row.what}'
+          : id != null
+          ? 'Undo: ${row.what}'
+          : row.what,
+      onTap: saves
+          ? null
+          : !logged
+          ? log
+          : id != null
+          ? () => doses.undo(row, id)
+          : null,
+    );
+    final before = row.beforeSaid ?? row.thereSaid, news = doses.saidAt(row.id);
+    final words = Padding(
+      padding: const EdgeInsets.only(top: 2, bottom: 6),
+      child: _Words(
+        name: row.name,
+        when: _dots([row.atSaid, row.amountSaid]),
+        saves: saves,
+        state: row.said,
+        room: logged ? null : _dots(['Taken', row.atSaid, row.amountSaid]),
+        before: before,
+        news: news,
+        warns: isOnHero && doses.failedAt(row.id),
+        isPast: isPast,
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Placed(
-            row.id,
-            child: _Box(
-              state: row.state,
-              saves: saves,
-              // What a tap does comes first; the row's words follow in the text beside it
-              label: !logged
-                  ? 'Mark taken: ${row.what}'
-                  : id != null
-                  ? 'Undo: ${row.what}'
-                  : row.what,
-              onTap: saves
-                  ? null
-                  : !logged
-                  ? () => doses.log(row, 'taken')
-                  : id != null
-                  ? () => doses.undo(row, id)
-                  : null,
-            ),
-          ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.only(top: 2, bottom: 6),
-              child: _Words(
-                name: row.name,
-                when: _dots([row.atSaid, row.amountSaid]),
-                saves: saves,
-                state: row.said,
-                room: logged ? null : _dots(['Taken', row.atSaid, row.amountSaid]),
-                before: row.beforeSaid ?? row.thereSaid,
-                news: doses.saidAt(row.id),
+          if (!isOnHero) ...[
+            Placed(row.id, child: box),
+            const SizedBox(width: 4),
+            Expanded(child: words),
+          ] else
+            Expanded(
+              child: Placed(
+                row.id,
+                // Only to log it: what's logged is taken back by its tick alone, never by a tap beside it. So an open one is
+                // one button for a screen reader too, and says all that's in it
+                child: Semantics(
+                  container: !logged,
+                  excludeSemantics: !logged,
+                  button: logged ? null : true,
+                  enabled: logged ? null : !saves,
+                  checked: logged ? null : false,
+                  liveRegion: logged ? null : saves || news != null,
+                  label: logged
+                      ? null
+                      : [
+                          'Mark taken: ${row.what}',
+                          ?before,
+                          if (saves) savingSaid else ...[if (isPast) pastSaid, ?news],
+                        ].join('\n'),
+                  onTap: saves || logged ? null : log,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    excludeFromSemantics: true,
+                    onTap: saves || logged ? null : log,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 4,
+                      children: [
+                        box,
+                        Expanded(child: words),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
-          ),
           if (!logged || id != null)
             _More(row.what, saves ? null : () => _more(context, doses, row, row.what, logged ? id : null)),
         ],
@@ -124,10 +179,11 @@ const savingSaid = 'Saving…';
 
 String _dots(List<String?> parts) => [for (final part in parts) ?part].join(' · ');
 
-class _UntimedRow extends StatelessWidget {
-  const _UntimedRow(this.doses, this.row, {super.key});
+class UntimedRow extends StatelessWidget {
+  const UntimedRow(this.doses, this.row, {super.key, this.isOnHero = false});
   final Doses doses;
   final UntimedDose row;
+  final bool isOnHero;
 
   @override
   Widget build(BuildContext context) {
@@ -158,7 +214,7 @@ class _UntimedRow extends StatelessWidget {
                         ),
                     ],
                   ),
-                if (doses.saidAt(row.id) case final said?) _Said(said),
+                if (doses.saidAt(row.id) case final said?) _Said(said, warns: isOnHero && doses.failedAt(row.id)),
                 if (row.doSaid case final does?)
                   Padding(
                     padding: const EdgeInsets.only(top: 6),
@@ -189,6 +245,8 @@ class _Words extends StatelessWidget {
     this.room,
     this.before,
     this.news,
+    this.warns = false,
+    this.isPast = false,
   });
   final String name, when;
 
@@ -206,16 +264,27 @@ class _Words extends StatelessWidget {
   /// What's said of it for another time zone, and what came of the last tap.
   final String? before, news;
 
+  /// Whether [news] has the sign: something wasn't done.
+  final bool warns;
+
+  /// Whether [pastSaid] stands there, over any [news].
+  final bool isPast;
+
   @override
   Widget build(BuildContext context) {
     final styles = Theme.of(context).textTheme;
-    Widget over(Widget line, String? said) => Stack(
+    Widget over(Widget line, Widget? said) => Stack(
       children: [
         Visibility(visible: false, maintainSize: true, maintainAnimation: true, maintainState: true, child: line),
-        if (said != null) _Said(said),
+        ?said,
       ],
     );
-    Widget saving(Widget line) => saves ? over(line, savingSaid) : line;
+    Widget saving(Widget line) => saves ? over(line, const _Said(savingSaid)) : line;
+    final past = isPast ? const _Said(pastSaid, icon: Lucide.history, isNews: false) : null;
+    final its = news == null ? null : _Said(news!, warns: warns);
+    final said = past == null || its == null
+        ? past ?? its
+        : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [past, its]);
     final words = Whole(when, style: styles.bodySmall);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -232,42 +301,92 @@ class _Words extends StatelessWidget {
         if (state case final state?) saving(_Said(state)),
         if (before case final before?) _Said(before),
         if (room case final room?)
-          over(Whole(room, style: styles.bodySmall), saves ? savingSaid : news)
-        else if (news case final news?)
-          _Said(news),
+          over(Whole(room, style: styles.bodySmall), saves ? const _Said(savingSaid) : said)
+        else
+          ?said,
       ],
     );
   }
 }
 
-/// News of a row, read out as it comes.
+/// News of a row, read out as it comes; or, not [isNews], what's so by itself. What [warns], or has an [icon], stands out by
+/// that and by its colour, which is never red.
 class _Said extends StatelessWidget {
-  const _Said(this.text);
+  const _Said(this.text, {bool warns = false, Lucide? icon, this.isNews = true})
+    : icon = warns ? Lucide.triangleAlert : icon;
   final String text;
+  final Lucide? icon;
+  final bool isNews;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    liveRegion: true,
-    child: Whole(text, style: Theme.of(context).textTheme.bodySmall!.copyWith(color: Look.of(context).ink2)),
-  );
+  Widget build(BuildContext context) {
+    final its = Theme.of(context), colours = its.colorScheme;
+    final colour = icon == null ? colours.onSurfaceVariant : colours.onSurface;
+    final style = its.textTheme.bodySmall!.copyWith(color: colour), words = Whole(text, style: style);
+    return Semantics(
+      container: true,
+      liveRegion: isNews,
+      child: icon == null ? words : IconBeside(icon!, style: style, child: words),
+    );
+  }
+}
+
+/// An icon beside the first line of words, and as large as its letters.
+class IconBeside extends StatelessWidget {
+  const IconBeside(this.icon, {super.key, required this.style, required this.child});
+  final Lucide icon;
+
+  /// The words', whose colour the icon has too.
+  final TextStyle style;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final line = Look.lineOf(context, style);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 6,
+      children: [
+        SizedBox(
+          height: line.floorToDouble(), // (so the row is no higher than the words by themselves)
+          child: IconTheme.merge(
+            data: IconThemeData(size: line * 0.8),
+            child: LucideIcon(icon, color: style.color),
+          ),
+        ),
+        Flexible(child: child),
+      ],
+    );
+  }
 }
 
 /// The box of a dose: empty, ticked once it's taken, with a dash if it was skipped. While it's being saved it's neither.
 class _Box extends StatelessWidget {
-  const _Box({required this.state, required this.saves, required this.label, required this.onTap});
+  const _Box({
+    required this.state,
+    required this.saves,
+    this.isRound = false,
+    required this.label,
+    required this.onTap,
+  });
   final String? state;
   final bool saves;
-  final String label;
+
+  /// Whether it's the medicine card's, which fills as it's ticked.
+  final bool isRound;
+
+  /// null: what's around it says it all to a screen reader.
+  final String? label;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final look = Look.of(context), taken = state == 'taken' || state == 'late';
+    final look = Theme.of(context).colorScheme, isSaid = label != null, taken = state == 'taken' || state == 'late';
     return Semantics(
-      container: true,
-      button: onTap != null,
-      enabled: onTap != null,
-      checked: taken,
+      container: isSaid,
+      button: isSaid ? onTap != null : null,
+      enabled: isSaid ? onTap != null : null,
+      checked: isSaid ? taken : null,
       label: label,
       child: InkResponse(
         onTap: onTap,
@@ -275,31 +394,95 @@ class _Box extends StatelessWidget {
         child: SizedBox.square(
           dimension: 48,
           child: Center(
-            child: saves
-                ? const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
+            child: isRound
+                ? _Tick(state, saves: saves)
+                : saves
+                ? const _Spins()
                 : Container(
                     width: 28,
                     height: 28,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: taken ? look.fill : null,
-                      border: taken ? null : Border.all(color: look.field, width: 2),
+                      color: taken ? look.primary : null,
+                      border: taken ? null : Border.all(color: look.outline, width: 2),
                       borderRadius: Look.boxCorner,
                     ),
                     child: switch (state) {
                       null => null,
                       'skipped' => IconTheme.merge(
                         data: const IconThemeData(size: 18),
-                        child: LucideIcon(Lucide.minus, color: look.ink),
+                        child: LucideIcon(Lucide.minus, color: look.onSurface),
                       ),
                       _ => IconTheme.merge(
                         data: const IconThemeData(size: 18),
-                        child: LucideIcon(Lucide.check, color: look.onFill),
+                        child: LucideIcon(Lucide.check, color: look.onPrimary),
                       ),
                     },
                   ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _Spins extends StatelessWidget {
+  const _Spins();
+
+  @override
+  Widget build(BuildContext context) =>
+      const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.5));
+}
+
+/// A round one, that fills from its middle once it's saved. It stays there meanwhile, or it would come full.
+class _Tick extends StatelessWidget {
+  const _Tick(this.state, {required this.saves});
+  final String? state;
+  final bool saves;
+  static const _wide = 32.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = Theme.of(context).colorScheme, taken = !saves && (state == 'taken' || state == 'late');
+    return Container(
+      width: _wide,
+      height: _wide,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: look.outline, width: 2),
+      ),
+      child: Stack(
+        alignment: Alignment.center,
+        clipBehavior: Clip.none,
+        children: [
+          if (saves)
+            const _Spins()
+          else if (state == 'skipped')
+            IconTheme.merge(
+              data: const IconThemeData(size: 18),
+              child: LucideIcon(Lucide.minus, color: look.onSurface),
+            ),
+          AnimatedScale(
+            key: const ValueKey('fills'),
+            scale: taken ? 1 : 0,
+            duration: Motion.of(context, Motion.quick),
+            curve: Motion.curve,
+            child: OverflowBox(
+              maxWidth: _wide,
+              maxHeight: _wide,
+              child: Container(
+                width: _wide,
+                height: _wide,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(shape: BoxShape.circle, color: look.primary),
+                child: IconTheme.merge(
+                  data: const IconThemeData(size: 18),
+                  child: LucideIcon(Lucide.check, color: look.onPrimary),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -320,7 +503,8 @@ class _More extends StatelessWidget {
 /// The other things that can be said of a dose. [undo] is what's logged of it already.
 Future<void> _more(BuildContext context, Doses doses, TodaysDose row, String what, int? undo) async {
   final pages = Navigator.of(context); // the row can be gone before it's chosen
-  final chosen = await openSheet<String>(context, builder: (context) => _Choices(what, logged: undo != null));
+  // From there it has the page's colours, not those of the card it's opened from
+  final chosen = await openSheet<String>(pages.context, builder: (context) => _Choices(what, logged: undo != null));
   if (chosen == null || doses.isGone(row, undoes: undo != null)) return;
   if (undo != null) return doses.undo(row, undo, meant: true);
   if (chosen != 'at') return doses.log(row, chosen, meant: true);

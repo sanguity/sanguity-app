@@ -84,7 +84,7 @@ extension AddTaps on WidgetTester {
     world.toAdd = names;
     await tap(plus);
     await pumpAndSettle();
-    await tap(find.text('A file'));
+    await tap(way('A file'));
     await moves();
   }
 

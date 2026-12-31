@@ -246,7 +246,10 @@ void main() {
           [true],
         ],
       );
-      expect([there('Zoë'), find.text('Ben', skipOffstage: false).evaluate()], [true, isEmpty]);
+      expect(
+        [greets('Zoë').evaluate().isNotEmpty, find.textContaining('Ben', skipOffstage: false).evaluate()],
+        [true, isEmpty],
+      );
       expect(tester.place.spot, FrameTab.today);
     });
 
@@ -351,7 +354,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'three spoons');
       await tester.on('Open the backup');
       await isSure(tester);
-      expect(there('Zoë'), isTrue);
+      expect(greets('Zoë').evaluate().isNotEmpty, isTrue);
     });
 
     testWidgets("what can be read is saved first, of each person", (tester) async {
@@ -374,7 +377,7 @@ void main() {
       await tester.on(replace);
       await isSure(tester);
       expect(
-        [world.replaces, there('Zoë')],
+        [world.replaces, greets('Zoë').evaluate().isNotEmpty],
         [
           [true],
           true,
@@ -387,7 +390,7 @@ void main() {
       await tester.on(bring);
       await tester.back();
       await tester.on('Try again');
-      expect([there('Ben'), world.replaces], [true, isEmpty]);
+      expect([greets('Ben').evaluate().isNotEmpty, world.replaces], [true, isEmpty]);
     });
 
     testWidgets('from Backups, where nothing is damaged: a backup of what is here first, not what can still be read', (
@@ -405,7 +408,7 @@ void main() {
       await tester.on(replace);
       await isSure(tester);
       expect(
-        [there('Zoë'), world.replaces],
+        [greets('Zoë').evaluate().isNotEmpty, world.replaces],
         [
           true,
           [true],

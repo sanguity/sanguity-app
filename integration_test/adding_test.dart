@@ -54,8 +54,7 @@ void main() {
     await tester.shownHome(name);
 
     CopyingPhone.toAdd = (file, base64.decode(myChart));
-    await tester.tapOnIt(plus);
-    await tester.tapOn('A file');
+    await tester.adds('A file');
     await tester.shown(find.text('Check before adding'), seconds: 180);
     expect(find.text('18 new records'), findsOneWidget);
     await tester.picture('adding-review');
@@ -69,8 +68,7 @@ void main() {
     await tester.picture('adding-timeline');
 
     CopyingPhone.toAdd = (sheetFile, utf8.encode(sheet));
-    await tester.tapOnIt(plus);
-    await tester.tapOn('A file');
+    await tester.adds('A file');
     await tester.shown(find.text('4 questions first'), seconds: 180);
     await tester.picture('adding-questions');
     for (final (asks, said) in [
@@ -95,15 +93,13 @@ void main() {
 
     // A TIFF that's only named as a photo of Apple's: an iPhone hands it over as it came, and it's said that it can't be read
     CopyingPhone.toAdd = (photoFile, [0x49, 0x49, 0x2A, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-    await tester.tapOnIt(plus);
-    await tester.tapOn('A file');
+    await tester.adds('A file');
     await tester.shown(find.textContaining("Sanguity couldn't tell what"), seconds: 180);
     await tester.tapOn('Close');
     await gone(tester, find.text('Close'));
 
     CopyingPhone.toAdd = (letterFile, base64.decode(letter));
-    await tester.tapOnIt(plus);
-    await tester.tapOn('A file');
+    await tester.adds('A file');
     await tester.shown(find.text('Keep it as a document?'), seconds: 180);
     expect(find.text("Sanguity can't read results out of this file. You can keep it as a document."), findsOneWidget);
     expect(find.widgetWithText(TextField, letterTitle), findsOneWidget);
@@ -115,8 +111,7 @@ void main() {
     await gone(tester, find.text('See it'));
 
     CopyingPhone.toAdd = ('Quorvelin.sanguity', base64.decode(labsBackup));
-    await tester.tapOnIt(plus);
-    await tester.tapOn('A file');
+    await tester.adds('A file');
     await tester.shown(
       find.text('This is a Sanguity backup. Bringing it back replaces everything on this phone.'),
       seconds: 180,

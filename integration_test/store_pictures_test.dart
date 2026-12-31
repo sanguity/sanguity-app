@@ -9,7 +9,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sanguity_app/reminders.dart';
 import 'package:sanguity_app/screens/labs/lab_page.dart';
-import 'package:sanguity_app/screens/overview_screen.dart';
+import 'package:sanguity_app/screens/today_screen.dart';
 
 import 'adds.dart' show ask;
 import 'around.dart';
@@ -51,8 +51,7 @@ extension on WidgetTester {
   /// From one of the two places to the review of that file.
   Future<void> picks(String file, String name) async {
     CopyingPhone.toAdd = (name, await File('$store/$file').readAsBytes());
-    await tapOnIt(plus);
-    await tapOn('A file');
+    await adds('A file');
     await shown(find.text('Check before adding'), seconds: 180);
     await shown(find.textContaining(RegExp(r'^\d+ new records$')), seconds: 180);
   }
@@ -108,7 +107,7 @@ void main() {
     await tester.shown(find.text('Done'), seconds: 300);
     await tester.tapOn('Done');
 
-    final profile = tester.widget<OverviewScreen>(onOverview(person)).profile.id;
+    final profile = tester.widget<TodayScreen>(onOverview(person)).profile.id;
     final medications = '/api/profiles/$profile/phone/medications';
     final now = ((await ask(engine.get(medications)))['now']! as List<Object?>).cast<Map<String, Object?>>();
     for (final medication in now) {
