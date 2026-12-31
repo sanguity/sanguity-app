@@ -41,10 +41,9 @@ const recordKinds = {
   'Family history': ('entry of family history', 'entries of family history'),
 };
 
-/// The engine's titles of the files that are one person's export as a portal, a phone or Sanguity makes it. What their reader
-/// notes is of single records, and whose they are is the engine's own to say. Of any other kind, as a spreadsheet, a reader's
-/// note can be all that says that two people are in it, or that a result was cancelled. python/tests/test_titles.py holds
-/// them to the engine's.
+/// The engine's titles of the files that are one person's export as a portal, a phone or Sanguity makes it: the only ones that
+/// are added without a look. Of any other kind, as a spreadsheet, whose they are may stand where the engine can't tell, so the
+/// person looks each time. python/tests/test_titles.py holds them to the engine's.
 const exportTitles = {
   'MyChart export',
   'Health summary',
@@ -204,18 +203,18 @@ class Review {
   bool get hasMore => groups.any(isMore);
   static bool isMore(ReviewGroup group) => !recordKinds.containsKey(group.name);
 
-  /// Whether it's added without a tap: nobody has to answer anything, say whose it is, or look at what it does besides adding
-  /// records, and every file of it was read. In an export what was [left] out, and what the reader noticed, stops nothing: the
-  /// page after says it.
+  /// Whether it's added without a tap: an export of which nobody has to answer anything, say whose it is, or look at what it
+  /// does besides adding records, and every file of it was read. What was [left] out, and what the reader noticed, stops
+  /// nothing: the page after says it.
   bool get goesStraightIn =>
+      isExport &&
       state == ReviewState.review &&
       canAdd &&
       !hasUnknown &&
       asks.isEmpty &&
       said == null &&
       !isReadAgain &&
-      (isExport || left == null) &&
-      !notes.any((note) => note.unread || note.open && !(note.read && isExport)) &&
+      !notes.any((note) => note.unread || note.open && !note.read) &&
       !hasAhead &&
       !hasMore;
 

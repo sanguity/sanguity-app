@@ -175,7 +175,7 @@ void main() {
     await openAdding(tester);
     adding.says['POST jobs/1/add'] = but('one.review.saved', {'import': null});
     await tester.pickFile();
-    adding.says['GET jobs/1/review'] = but('one.review', {'groups': <Object>[]});
+    adding.says['GET jobs/1/review'] = 'health.review'; // an export goes in by itself
     await tester.nextLook();
     await tester.pumpAndSettle();
     expect(find.text('1 record added'), findsOneWidget);

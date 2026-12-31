@@ -47,8 +47,13 @@ Future<void> _undo(WidgetTester tester, String title) async {
   await tester.pumpAndSettle();
 }
 
-/// A plain spreadsheet that's being read, as far as [review].
-Future<void> _reads(WidgetTester tester, [Object? review, String said = '1 record added']) async {
+/// A file that's being read, as far as [review].
+Future<void> _reads(
+  WidgetTester tester, [
+  Object? review,
+  String said = '1 record added',
+  String file = 'Lab results.csv',
+]) async {
   await openAdding(
     tester,
     says: FakeAdding({
@@ -57,12 +62,16 @@ Future<void> _reads(WidgetTester tester, [Object? review, String said = '1 recor
       'POST imports/1/undo?at=1798307049': 'mychart.undo',
     }),
   );
-  await tester.pickFile(['Lab results.csv']);
+  await tester.pickFile([file]);
   if (review == null) return;
   adding.says['GET jobs/1/review'] = review;
   await tester.nextLook();
   await tester.later();
 }
+
+/// An export of lab results alone, that goes in by itself.
+Future<void> _labs(WidgetTester tester) =>
+    _reads(tester, but('long.review', {'title': 'MyChart export'}), '5 records added', 'MyChart labs.zip');
 
 /// A hospital's export that goes in by itself, of which things were left out.
 Future<void> _chart(WidgetTester tester, [Map<String, Object?> also = const {}]) async {
@@ -184,15 +193,16 @@ final addingPictures = <String, Future<void> Function(WidgetTester)>{
       ],
     }),
   ),
-  'straight-saved': (tester) => _reads(tester, 'long.review', '5 records added'),
+  'straight-plain': (tester) => _reads(tester, 'one.review'),
+  'straight-saved': _labs,
   'straight-details': (tester) async {
-    await _reads(tester, 'long.review', '5 records added');
+    await _labs(tester);
     await tester.unfold('Details');
     await tester.ensureVisible(find.text('Details'));
     await tester.pumpAndSettle();
   },
   'straight-undone': (tester) async {
-    await _reads(tester, 'one.review');
+    await _labs(tester);
     await tester.pushes('Undo');
     await tester.pumpAndSettle();
   },

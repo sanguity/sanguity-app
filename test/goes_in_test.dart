@@ -28,11 +28,11 @@ void main() {
   /// Picked, and being read.
   Future<void> picks(WidgetTester tester, {List<String> names = const ['Ben']}) async {
     await openAdding(tester, names: names, says: FakeAdding({add: 'one.review.saved'}));
-    await tester.pickFile(['labs.csv']);
-    expect(find.text('Reading labs.csv'), findsOneWidget);
+    await tester.pickFile(['export.zip']);
+    expect(find.text('Reading export.zip'), findsOneWidget);
   }
 
-  Future<void> isRead(WidgetTester tester, [Object as = 'one.review']) async {
+  Future<void> isRead(WidgetTester tester, [Object as = 'health.review']) async {
     adding.says[review] = as;
     await tester.nextLook();
   }
@@ -41,7 +41,7 @@ void main() {
     await picks(tester);
     expect([find.text(goesIn).evaluate().length, find.text(nothingYet).evaluate()], [1, isEmpty]);
     await isRead(tester);
-    expect(adding.all(add).single.body, {'mark': answered('one.review')['mark']});
+    expect(adding.all(add).single.body, {'mark': answered('health.review')['mark']});
     expect(find.text('1 record added'), findsOneWidget);
     await tester.nextLook();
     await tester.awayFor(const Duration(seconds: 5));
@@ -54,7 +54,7 @@ void main() {
     await picks(tester);
     final late = adding.holds[add] = Completer();
     await isRead(tester);
-    expect(find.text('Adding labs.csv'), findsOneWidget);
+    expect(find.text('Adding export.zip'), findsOneWidget);
     expect(find.text(goesIn), findsOneWidget);
     for (final said in ['Check before adding', 'Stop', 'Add 1 record', "Don't add"]) {
       expect(find.text(said), findsNothing, reason: said);
@@ -105,7 +105,7 @@ void main() {
       ),
     ]) {
       await picks(tester);
-      await isRead(tester, but('one.review', other));
+      await isRead(tester, but('one.review', {'title': 'MyChart export', ...other}));
       expect([sent(), find.text(why).evaluate().length], [0, 1], reason: why);
       expect(tester.getTopLeft(find.text(why)).dy, lessThan(tester.getTopLeft(find.text('Lab results')).dy));
       if (other['left'] case final String left) {
@@ -113,6 +113,22 @@ void main() {
       }
       // It's open, not a tap away
       if (other['groups'] != null) expect(find.text('Flu vaccine'), findsWidgets, reason: why);
+    }
+  });
+
+  testWidgets('any other file stops though there is nothing to say of it: that is the ordinary check', (tester) async {
+    for (final title in ['Lab results spreadsheet', 'Lab report', 'Payments spreadsheet', 'Something new']) {
+      await picks(tester);
+      await isRead(tester, but('one.review', {'title': title}));
+      expect([sent(), find.text('Check before adding').evaluate().length], [0, 1], reason: title);
+      // Nothing is said of why
+      expect(find.byType(Note), findsNothing, reason: title);
+      expect(find.text(leftHeadingSaid), findsNothing, reason: title);
+      await tester.later();
+      await tester.awayFor(const Duration(seconds: 5));
+      expect(sent(), 0);
+      await tester.pushes('Add 1 record');
+      expect([sent(), find.text('1 record added').evaluate().length], [1, 1]);
     }
   });
 
@@ -188,7 +204,7 @@ void main() {
       await picks(tester);
       await tester.back();
       await isRead(tester);
-      await tester.pushes('Ready to check: labs.csv');
+      await tester.pushes('Ready to check: export.zip');
       await waits(tester);
     });
 
@@ -197,9 +213,9 @@ void main() {
       await tester.back();
       await tester.choose('Ada');
       await isRead(tester);
-      expect([sent(), find.textContaining('labs.csv').evaluate()], [0, isEmpty]);
+      expect([sent(), find.textContaining('export.zip').evaluate()], [0, isEmpty]);
       await tester.choose('Ben');
-      await tester.pushes('Ready to check: labs.csv');
+      await tester.pushes('Ready to check: export.zip');
       await waits(tester);
       expect(adding.all(add).single.profile, '1');
     });
@@ -277,7 +293,7 @@ void main() {
       await picks(tester);
       await tester.back();
       await isRead(tester, 'mychart.review');
-      expect([sent(), find.text('Ready to check: labs.csv').evaluate().length], [0, 1]);
+      expect([sent(), find.text('Ready to check: export.zip').evaluate().length], [0, 1]);
     });
   });
 
@@ -286,7 +302,7 @@ void main() {
   ) async {
     await picks(tester);
     final late = adding.holds[review] = Completer();
-    adding.says[review] = 'one.review';
+    adding.says[review] = 'health.review';
     await tester.pump(const Duration(seconds: 1));
     asker.answer = null;
     await tester.awayFor(const Duration(hours: 1));
@@ -328,7 +344,7 @@ void main() {
   testWidgets('one stopped as it was read is thrown away', (tester) async {
     await picks(tester);
     adding.says
-      ..[review] = 'one.review'
+      ..[review] = 'health.review'
       ..['POST jobs/1/discard'] = 'mychart.discard'
       ..['POST stop'] = (200, {'stopped': false});
     await tester.pushes('Stop');
@@ -372,11 +388,11 @@ void main() {
       // (what's there now needs no answer either)
       adding.says[add] = (
         409,
-        {'detail': "This isn't the review you saw. Look at it again.", 'review': answered('mychart.more')},
+        {'detail': "This isn't the review you saw. Look at it again.", 'review': answered('mychart.review')},
       );
       await isRead(tester);
       expect([sent(), find.text(changedSinceReadSaid).evaluate().length], [1, 1]);
-      adding.says[review] = 'mychart.more';
+      adding.says[review] = 'mychart.review';
       await tester.nextLook();
       await tester.awayFor(const Duration(seconds: 5));
       expect(sent(), 1);
@@ -416,7 +432,7 @@ void main() {
     tester,
   ) async {
     await openAdding(tester, names: ['Ben', 'Ada'], says: FakeAdding({add: 'one.review.saved'}));
-    await tester.sends(['labs.csv']);
+    await tester.sends(['export.zip']);
     expect(adding.all('POST phone/add'), isEmpty);
     await tester.pushes('Ada');
     expect(find.text("It goes into Ada's records once it's read. You can take it back."), findsOneWidget);
@@ -430,11 +446,11 @@ void main() {
     final late = adding.holds[add] = Completer();
     await isRead(tester);
     await tester.back();
-    expect(find.text('Adding labs.csv'), findsOneWidget);
+    expect(find.text('Adding export.zip'), findsOneWidget);
     adding.says[review] = 'one.review.saved';
     late.complete();
     await tester.moves();
-    await tester.pushes('Added: labs.csv');
+    await tester.pushes('Added: export.zip');
     await tester.pumpAndSettle();
     expect([sent(), find.text('1 record added').evaluate().length], [1, 1]);
   });
@@ -452,7 +468,7 @@ void main() {
       ...answered('failed.interrupted.job'),
       'id': 1,
       'state': state,
-      'title': 'labs.csv',
+      'title': 'export.zip',
     };
 
     testWidgets('it was: the next opening says so until it was read, and to whom', (tester) async {
@@ -463,14 +479,14 @@ void main() {
       for (var i = 0; i < 2; i++) {
         await openAgain(tester);
         await tester.pumpAndSettle();
-        expect(find.text('labs.csv, for Ben'), findsOneWidget);
+        expect(find.text('export.zip, for Ben'), findsOneWidget);
         expect(find.textContaining('1 record added.'), findsOneWidget);
         expect(find.textContaining(ifAllergiesCame), findsOneWidget); // nobody here knows
         expect(find.text('Pick it again'), findsNothing); // it would be there twice
       }
       await tester.pushes('OK');
       await tester.pumpAndSettle();
-      expect(find.text('Added: labs.csv'), findsNothing); // there was nothing more to say
+      expect(find.text('Added: export.zip'), findsNothing); // there was nothing more to say
       expect(note().existsSync(), isFalse);
       await openAgain(tester);
       await tester.pumpAndSettle();
@@ -496,7 +512,7 @@ void main() {
       expect(note().existsSync(), isFalse);
       await tester.pushes('Done');
       await tester.pumpAndSettle();
-      expect(find.textContaining('labs.csv'), findsNothing);
+      expect(find.textContaining('export.zip'), findsNothing);
     });
 
     testWidgets('closed without a look at that, a line still leads to it', (tester) async {
@@ -508,7 +524,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pushes('OK');
       await tester.pumpAndSettle();
-      await tester.pushes('Added: labs.csv');
+      await tester.pushes('Added: export.zip');
       await tester.pumpAndSettle();
       expect(find.text(notesOf('mychart.review.saved').first), findsOneWidget);
     });
@@ -527,7 +543,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.pushes('OK');
         await tester.pumpAndSettle();
-        expect(find.text('Added: labs.csv'), findsOneWidget);
+        expect(find.text('Added: export.zip'), findsOneWidget);
       }
 
       testWidgets('there is no notice of it, and no line', (tester) async {
@@ -538,7 +554,7 @@ void main() {
           ..[list] = 'mychart.imports.undone';
         await openAgain(tester);
         await tester.pumpAndSettle();
-        expect(find.textContaining('labs.csv'), findsNothing);
+        expect(find.textContaining('export.zip'), findsNothing);
         expect(find.textContaining('records now'), findsNothing);
         expect(note().existsSync(), isFalse);
       });
@@ -551,25 +567,25 @@ void main() {
           ..[list] = FakeAdding.lost;
         await openAgain(tester);
         await tester.pumpAndSettle();
-        expect(find.textContaining('labs.csv'), findsNothing);
+        expect(find.textContaining('export.zip'), findsNothing);
         expect(jsonDecode(note().readAsStringSync()), hasLength(1));
         adding.says[list] = 'mychart.imports';
         await tester.nextLook();
         await tester.pumpAndSettle();
-        expect(find.text('labs.csv'), findsOneWidget);
+        expect(find.text('export.zip'), findsOneWidget);
       });
 
       testWidgets('its line goes', (tester) async {
         await hasLine(tester);
         adding.says[list] = 'mychart.imports.undone';
         await tester.awayFor(const Duration(seconds: 1));
-        expect(find.textContaining('labs.csv'), findsNothing);
+        expect(find.textContaining('export.zip'), findsNothing);
       });
 
       testWidgets("opened from its line, it doesn't say they're in the records", (tester) async {
         await hasLine(tester);
         adding.says[list] = 'mychart.imports.undone'; // and nobody told
-        await tester.pushes('Added: labs.csv');
+        await tester.pushes('Added: export.zip');
         await tester.pumpAndSettle();
         expect(find.textContaining('records now'), findsNothing);
         expect(find.text('Taken out again'), findsOneWidget);
@@ -580,12 +596,12 @@ void main() {
         (tester) async {
           await hasLine(tester);
           adding.says[list] = FakeAdding.lost;
-          await tester.pushes('Added: labs.csv');
+          await tester.pushes('Added: export.zip');
           await tester.pumpAndSettle();
           expect(find.textContaining('records now'), findsNothing);
           adding.says[list] = 'mychart.imports';
           // A screen reader hears which file's page it is
-          expect(tester.widget<Named>(find.byType(Named).last).name, 'labs.csv');
+          expect(tester.widget<Named>(find.byType(Named).last).name, 'export.zip');
           await tester.pushes('Try again');
           await tester.pumpAndSettle();
           expect(find.textContaining("In Ben's records now."), findsOneWidget);
@@ -599,9 +615,9 @@ void main() {
       adding.says
         ..['GET jobs/1'] = (200, waits)
         ..['GET jobs?state=preview'] = (200, [waits])
-        ..[review] = 'one.review';
+        ..[review] = 'health.review';
       await openAgain(tester);
-      await tester.pushes('Ready to check: labs.csv');
+      await tester.pushes('Ready to check: export.zip');
       await tester.later();
       expect([sent(), isOnScreen('Add 1 record')], [1, true]);
     });
@@ -614,11 +630,11 @@ void main() {
         ..['GET jobs/1'] = (200, job('running'))
         ..[review] = 'mychart.review.add';
       await openAgain(tester);
-      expect(find.text('Adding labs.csv'), findsOneWidget);
+      expect(find.text('Adding export.zip'), findsOneWidget);
       expect(jsonDecode(note().readAsStringSync()), hasLength(1)); // it can end once more
       adding.says[review] = 'one.review.saved';
       await tester.nextLook();
-      expect(find.text('Added: labs.csv'), findsOneWidget);
+      expect(find.text('Added: export.zip'), findsOneWidget);
       expect(note().existsSync(), isFalse);
     });
   });

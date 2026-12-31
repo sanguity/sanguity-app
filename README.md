@@ -24,9 +24,9 @@ the password is on the screen's side.
 and once. Another app may say anything of what it sends, so on both phones only the bytes are copied, up to a limit.
 `testdata/kinds.json` has the kinds of files other apps can send: those the engine reads, which a test compares.
 
-`lib/intake.dart` takes them from there into one person's records: read, checked by the person where there's something to
-answer or to look at, added. It says at its top by which rules, such as that only what was on the screen is added, or what
-needs no look. `lib/imports.dart` asks the engine, whose words the screens (`lib/screens/adding/`) show.
+`lib/intake.dart` takes them from there into one person's records: read, checked by the person, added. Only an export that
+has nothing to answer or to look at goes in without the check. It says at its top by which rules, such as that else only what
+was on the screen is added. `lib/imports.dart` asks the engine, whose words the screens (`lib/screens/adding/`) show.
 
 What's typed in (`lib/typing.dart`, `lib/screens/typing/`) is read by the engine as it's typed. It says in words what would be
 saved, with its flag, and only that is saved. The last unit and range are said as a hint and never filled in. A form stays

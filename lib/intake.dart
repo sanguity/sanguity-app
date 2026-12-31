@@ -1,10 +1,10 @@
 /// Files on their way into a person's records, from the tap to what came of it.
 ///
 ///   - Each lot goes to the one person it was picked for, and stays theirs whatever shows meanwhile.
-///   - What needs no answer and no look ([Review.goesStraightIn]) is added by itself as it's read, with the mark of that very
-///     review: once, and only while the app is in front, open, and the page of this import shows, which has said so. That page
-///     then says what of the file wasn't added: the review it was added by is kept for it. If the app ended meanwhile, the next
-///     opening says so by what the engine has of it.
+///   - An export that needs no answer and no look ([Review.goesStraightIn]) is added by itself as it's read, with the
+///     mark of that very review: once, and only while the app is in front, open, and the page of this import shows, which has
+///     said so. That page then says what of the file wasn't added: the review it was added by is kept for it. If the app ended
+///     meanwhile, the next opening says so by what the engine has of it.
 ///   - Nothing else is added before the person has seen what's in it. What's sent then is the mark of the very review they saw,
 ///     and a review that has just come takes no tap for a moment, as that tap can be of what was there before it.
 ///   - An answer that got lost says nothing of whether it was added, so the review is asked for before anything else.
@@ -18,7 +18,8 @@
 ///     changed until the next one comes.
 ///   - While a file is read, or added by itself, there's a note of it on the phone, for the next opening to say that the app
 ///     stopped meanwhile, or that it was added. What was taken out again since isn't said to be there: neither then, nor by a
-///     line that was left, nor by the page it leads to, which waits for the engine's list. The note has numbers only, as it can be read by anyone who gets at the app's folder.
+///     line that was left, nor by the page it leads to, which waits for the engine's list. The note has numbers
+///     only, as it can be read by anyone who gets at the app's folder.
 library;
 
 import 'dart:async';
@@ -1008,7 +1009,8 @@ class Intake extends ChangeNotifier {
     if (!_isOpen) return;
     if (_looksAt case final profile?) unawaited(look(profile));
     for (final one in [..._all]) {
-      if (one.step == AddStep.saved || !one.isOver && (one._review != null || !one._isRead || one._shows)) unawaited(one.again());
+      final isAsked = one._review != null || !one._isRead || one._shows;
+      if (one.step == AddStep.saved || !one.isOver && isAsked) unawaited(one.again());
     }
   }
 

@@ -5,7 +5,12 @@ import 'fake_adding.dart';
 
 /// Which files need no answer and no look: the only ones that are added by themselves.
 void main() {
-  Map<String, Object?> plain([Map<String, Object?> other = const {}]) => {...answered('one.review'), ...other};
+  // An export with nothing to say
+  Map<String, Object?> plain([Map<String, Object?> other = const {}]) => {
+    ...answered('one.review'),
+    'title': 'MyChart export',
+    ...other,
+  };
   Map<String, Object?> group(String name, {bool ahead = false}) => {
     'name': name,
     'n': 1,
@@ -24,7 +29,6 @@ void main() {
 
   test('one with nothing to look at', () {
     expect(Review(plain()).goesStraightIn, isTrue);
-    expect(Review(answered('long.review')).goesStraightIn, isTrue);
   });
 
   test("what the engine says that isn't to be looked at stops nothing", () {
@@ -45,7 +49,7 @@ void main() {
     }
   });
 
-  test('what was left out, or is to be looked at, stops nothing in an export of a health record or a phone, and all others', () {
+  test('only an export of a health record or a phone goes in, and what was left out of it stops nothing', () {
     const exports = {
       'MyChart export',
       'Health summary',
@@ -56,6 +60,7 @@ void main() {
     };
     expect(exportTitles, exports);
     for (final other in <Map<String, Object?>>[
+      {},
       {'left': "3 things can't be added. See below."},
       {
         'notes': [note(open: true, read: true)],
@@ -191,7 +196,7 @@ void main() {
           if (its['answer'] case {'mark': String _} && final Map<Object?, Object?> it)
             if (Review(it.cast()).goesStraightIn) key,
       },
-      {'mychart.review', 'mychart.more', 'health.review', 'one.review', 'long.review'},
+      {'mychart.review', 'health.review'},
     );
   });
 }
