@@ -244,7 +244,7 @@ void main() {
       await tester.on('Save');
       expect([there(againAsked), typing.all('med').length], [true, 1]);
       expect(
-        there('The first one may be saved. Look in Medications before you save it again, or there may be two.'),
+        there('The first one may be saved. Look in Medicines before you save it again, or there may be two.'),
         isTrue,
       );
       await tester.on('Cancel');

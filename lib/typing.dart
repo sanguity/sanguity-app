@@ -35,7 +35,7 @@ const unsureSaid =
 const savedSaid = 'What you typed is saved.';
 const savedMedSaid = 'Saved. To be reminded of it, add a schedule.';
 const unsureLateSaid = "What you typed may be saved. Look whether it's there before you type it again.";
-const unsureMedSaid = "That didn't work. It may be saved. Look in Medications before you save it again.";
+const unsureMedSaid = "That didn't work. It may be saved. Look in Medicines before you save it again.";
 const undoneUnsureSaid =
     "What you typed may still be in the records: its Undo wasn't answered. Tap the initial at the top, then What you added.";
 

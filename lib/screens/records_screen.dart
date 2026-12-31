@@ -107,7 +107,7 @@ class _RecordsScreenState extends State<RecordsScreen> {
   List<Widget> _list() {
     final now = _latest.now;
     if (_latest.broken case final broken?) return [Broken(broken, tryAgain: _again)];
-    if (now == null) return const [GreyShape(lines: 4)];
+    if (now == null) return [Comes(_latest, lines: 4)];
     final rows = [for (final month in now.months) ...month.rows].take(RecordsScreen.latest);
     final all = OutlinedButton(onPressed: widget.place.openTimeline, child: const Text('See all'));
     if (rows.isEmpty) return now.hasLater ? [all] : const [Heading('No records yet', small: true), AddRecords()];

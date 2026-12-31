@@ -56,7 +56,7 @@ class PageBody extends StatelessWidget {
   );
 }
 
-/// A tab's part of the frame, or a page of More's. How far it was scrolled is kept while something else has the frame's
+/// A tab's part of the frame, or one of the app's own pages. How far it was scrolled is kept while something else has the frame's
 /// place. Anything in it that scrolls by itself, such as a sideways row, needs a PageStorageKey of its own for that:
 /// those without one all share one place, which isn't the page's.
 class TabBody extends StatelessWidget {
