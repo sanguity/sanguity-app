@@ -6,8 +6,10 @@ import '../changes.dart';
 import '../corrections.dart';
 import '../documents.dart';
 import '../engine/engine.dart';
+import '../intake.dart';
 import '../labs.dart' show Labs;
 import '../lock/lock.dart';
+import '../meds.dart' show Meds;
 import '../more.dart';
 import '../opening.dart' show Profile;
 import '../phone/phone.dart';
@@ -36,7 +38,7 @@ class RecordsAround extends StatefulWidget {
     required this.place,
     required this.lock,
     required this.changes,
-    required this.tellLate,
+    required this.intake,
     required this.phone,
     required this.folder,
     required this.told,
@@ -49,8 +51,8 @@ class RecordsAround extends StatefulWidget {
   final Lock lock;
   final Changes changes;
 
-  /// Keeps something to be said to this person until their tabs are there again.
-  final void Function(String said) tellLate;
+  /// It keeps what's to be said to this person until their tabs are there again.
+  final Intake intake;
   final Phone phone;
 
   /// The app's own folder on the phone.
@@ -88,7 +90,8 @@ class RecordsAroundState extends State<RecordsAround> implements RecordsHere {
     records = Records(widget.engine, widget.profile.id);
     documents = Documents(widget.engine, widget.profile.id);
     more = More(widget.engine, widget.profile.id);
-    corrections = Corrections(records, widget.changes.told, widget.tellLate);
+    final RecordsAround(:intake, :profile) = widget;
+    corrections = Corrections(records, widget.changes.told, (said) => intake.tell(profile, said));
     widget.place.addListener(_moved);
   }
 
@@ -194,6 +197,8 @@ class RecordsAroundState extends State<RecordsAround> implements RecordsHere {
         lock: widget.lock,
         changes: widget.changes,
         told: widget.told,
+        meds: Meds(widget.engine, widget.profile.id),
+        intake: widget.intake,
       ),
     ),
   );

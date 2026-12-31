@@ -5,8 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../changes.dart';
 import '../../corrections.dart';
 import '../../doses.dart' show Held;
+import '../../intake.dart';
 import '../../lock/lock.dart';
 import '../../look.dart';
+import '../../meds.dart' show Meds;
 import '../../more.dart';
 import '../../opening.dart' show Profile;
 import '../../told.dart';
@@ -28,6 +30,8 @@ class ChangesPage extends StatefulWidget {
     required this.lock,
     required this.changes,
     required this.told,
+    required this.meds,
+    required this.intake,
   });
   final Profile profile;
   final More more;
@@ -39,6 +43,10 @@ class ChangesPage extends StatefulWidget {
 
   /// What Medications says of this person's.
   final ToldList told;
+  final Meds meds;
+
+  /// It has what the tabs say of this person's.
+  final Intake intake;
 
   @override
   State<ChangesPage> createState() => _ChangesPageState();
@@ -80,6 +88,22 @@ class _ChangesPageState extends State<ChangesPage> {
 
   List<String> get _ids => [for (final row in _list.now?.rows ?? const <ChangeRow>[]) row.id];
 
+  /// The medication, of those [said] to be marked, whose mark [row] undoes. The row doesn't name it, but its page has the version
+  /// that's undone. Where none has, it may be any whose page doesn't tell: what's undone is never said to stand.
+  static Future<Set<String>> _marked(ChangeRow row, Set<String> said, Meds meds) async {
+    final maybe = <String>{};
+    for (final key in row.isTaking ? said : const <String>{}) {
+      try {
+        final taking = (await meds.page(key)).taking;
+        if (row.isOf(taking?.was)) return {key};
+        if (taking == null) maybe.add(key);
+      } catch (_) {
+        maybe.add(key);
+      }
+    }
+    return maybe;
+  }
+
   Future<void> _undo(ChangeRow row) async {
     if (_asks || _undoing != null || _held.holds(_list)) return;
     _asks = true;
@@ -97,15 +121,20 @@ class _ChangesPageState extends State<ChangesPage> {
       _wrong = null;
       _notes = const [];
     });
-    final ChangesPage(:changes, :corrections, :told) = widget;
+    final ChangesPage(:profile, :more, :changes, :corrections, :told, :meds, :intake) = widget;
+    // Before the undo, which makes it another version
+    final marked = await _marked(row, {...told.takings, ...intake.takingsOf(profile)}, meds);
     Failure? broken;
     var notes = const <String>[];
     try {
-      notes = await widget.more.undo(row);
+      notes = await more.undo(row);
     } catch (error) {
       broken = Failure(error);
     }
-    if (row.isTaking && (broken == null || !broken.notDone || broken.isGone)) told.takingUndone();
+    if (marked.isNotEmpty && (broken == null || !broken.notDone || broken.isGone)) {
+      told.takingUndone(marked);
+      intake.takingUndone(profile, marked);
+    }
     // Gone, or nobody knows, or it was already: all that shows records asks again, this list too
     if (broken == null || !broken.refused || broken.isGone) changes.told();
     if (!isHere(this)) {

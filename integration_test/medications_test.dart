@@ -65,7 +65,8 @@ void main() {
     await tester.tapOnIt(find.descendant(of: find.byType(Dialog), matching: find.text('PM')));
     await tester.tapOnIt(find.descendant(of: find.byType(Dialog), matching: find.text('OK')));
     await tester.shown(find.text('Time 2'));
-    await tester.typeIn(find.byType(TextField).at(2), '1'); // its unit is the first one's
+    // Its amount and its unit are the first one's
+    expect(tester.widget<TextField>(find.byType(TextField).at(2)).controller!.text, '1');
     await tester.tapOn('Save');
     await tester.shown(find.text('Schedule saved.'));
     if (asks) {
