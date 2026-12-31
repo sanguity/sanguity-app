@@ -445,18 +445,12 @@ class AddingAroundState extends State<AddingAround> {
           seeNew: (import) => _inRecords(profile, (around, context) => around.openAdded(context, import: import)),
           openDocument: (id, title) => _openDocument(profile, id, title),
           bringBack: widget.bringBack,
-          makeBackup: () => _go(profile, () => widget.place.openSettings(MorePage.backups)),
         ),
       ).whenComplete(() {
         _opened.remove(one);
         _intake.left(one);
       }),
     );
-  }
-
-  void _go(Profile profile, VoidCallback where) {
-    _show(profile);
-    where();
   }
 
   @override

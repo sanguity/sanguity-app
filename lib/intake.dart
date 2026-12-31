@@ -136,7 +136,7 @@ class OneImport extends ChangeNotifier implements Answering {
   bool _undoing = false;
   String? _undoSaid; // why it wasn't undone
   String? _keepSaid; // why they weren't kept, until it's known whether they were
-  bool _isSlow = false, _asksBackup = false;
+  bool _isSlow = false;
   bool _stopping = false, _wasStopped = false, _discarding = false;
   bool _sending = false; // to be added
   bool _unsure = false; // whether it was added
@@ -189,9 +189,6 @@ class OneImport extends ChangeNotifier implements Answering {
 
   /// Whether it ended because the person stopped it.
   bool get wasStopped => _wasStopped && step != AddStep.saved;
-
-  /// Whether the engine asks for a backup, now that these records are here.
-  bool get asksBackup => _asksBackup;
 
   AddStep get step {
     if (_ended != null) return AddStep.failed;
@@ -391,7 +388,7 @@ class OneImport extends ChangeNotifier implements Answering {
       _next = Timer(_isSlow ? _later : _soon, () => unawaited(again()));
     }
     _tell();
-    if (now.state == ReviewState.saved && before?.state != ReviewState.saved) _in._saved(this);
+    if (now.state == ReviewState.saved && before?.state != ReviewState.saved) _in.changed();
   }
 
   String get _changedSaid => _byItself ? changedSinceReadSaid : changedSaid;
@@ -655,7 +652,7 @@ class OneImport extends ChangeNotifier implements Answering {
     _unsure = false;
     _kept = kept;
     _tell();
-    _in._saved(this);
+    _in.changed();
   }
 
   /// Throws it away: whether it's gone. [because]: what's then said of it; else it goes without a word.
@@ -969,19 +966,6 @@ class Intake extends ChangeNotifier {
   void changed() {
     _changes.told();
     _brought.tell();
-  }
-
-  void _saved(OneImport one) {
-    changed();
-    unawaited(_askBackup(one));
-  }
-
-  Future<void> _askBackup(OneImport one) async {
-    try {
-      final status = await _engine!.get('/api/phone/backup');
-      one._asksBackup = status is Map && status['ask'] == true;
-      one._tell();
-    } catch (_) {} // the Overview asks for one too
   }
 
   void _told() {

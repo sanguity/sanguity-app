@@ -15,12 +15,14 @@ import 'package:sanguity_app/screens/page.dart' show Group, Note;
 
 import 'adding_app.dart';
 import 'fake_adding.dart';
+import 'fake_meds.dart' as overview show answered;
 import 'fake_records.dart' as timeline;
+import 'overview_app.dart' show bookOf;
 import 'small_phone.dart';
 import 'ways.dart';
 
 const minute = Duration(minutes: 1);
-const nothingYet = "Nothing is added yet. You'll see what's in it first.";
+const goesIn = "It goes into Ben's records once it's read. You can take it back.";
 const stillReading = 'Still reading. A big file can take several minutes.';
 
 /// Whether a button can be tapped.
@@ -58,7 +60,7 @@ void main() {
     await openAdding(tester);
     await tester.pickFile();
     expect(find.text('Reading MyChart.zip'), findsOneWidget);
-    expect(find.text(nothingYet), findsOneWidget);
+    expect(find.text(goesIn), findsOneWidget);
     expect(filesAreThere(), isFalse); // the engine has them
     final sent = adding.all('POST phone/add').single;
     expect(
@@ -87,15 +89,14 @@ void main() {
 
     final lists = world.log.where((step) => step.contains('/phone/medications')).length;
     adding.says['GET jobs/1/review'] = 'mychart.review.saved';
-    world
-      ..asks = true
-      ..records = timeline.clinic();
+    world.records = timeline.clinic();
     world.records!.shows['timeline?added=1'] = 'found.added';
     await tester.nextLook();
     await tester.pumpAndSettle();
     expect([find.text('18 records added').evaluate().length, find.text('MyChart.zip').evaluate().length], [1, 1]);
     expect(find.textContaining("In Ben's records now."), findsOneWidget);
     expect(lists, 0); // no tab of them was open, and none is asked for that nobody sees
+    await tester.later();
     await tester.pushes("See what's new");
     await tester.pumpAndSettle();
     expect(find.text('18 records added'), findsNothing);
@@ -126,30 +127,34 @@ void main() {
     expect(world.remindersAsked, before + 1);
   });
 
-  testWidgets('a backup is offered where the engine asks for one, and opens the page about them', (tester) async {
+  testWidgets('a backup is asked for on Today, and not over what was just added', (tester) async {
     await openAdding(tester);
     await tester.toReview();
     adding.says['POST jobs/1/add'] = 'mychart.review.saved';
-    world.asks = true;
+    world
+      ..asks = true
+      ..meds = bookOf('bens');
     await tester.pushes('Add 18 records');
     await tester.pumpAndSettle();
+    expect(find.textContaining('backup'), findsNothing);
+    await tester.later();
+    await tester.pushes('Done');
+    await tester.pumpAndSettle();
+    expect(find.text((overview.answered('bens.overview')['backup'] as Map)['said'] as String), findsOneWidget);
     await tester.pushes('Make a backup');
     await tester.pumpAndSettle();
     expect(find.text('Backups'), findsOneWidget);
   });
 
-  testWidgets('with large letters too the backup is asked for in sight', (tester) async {
+  testWidgets('with large letters too what came is in sight', (tester) async {
     smallPhone(tester, text: 2);
     await openAdding(tester);
-    world.asks = true;
     await tester.toReview('mychart.review');
     adding.says['POST jobs/1/add'] = 'mychart.review.saved';
     await tester.pushes('Add 18 records');
     await tester.pumpAndSettle();
     final foot = tester.getTopLeft(find.byType(Foot)).dy;
-    for (final said in ['18 records added', 'Make a backup now?', 'Make a backup']) {
-      expect(tester.getBottomLeft(find.text(said)).dy, lessThan(foot), reason: said);
-    }
+    expect(tester.getBottomLeft(find.text('18 records added')).dy, lessThan(foot));
     expect(find.textContaining("In Ben's records now."), findsOneWidget);
   });
 
@@ -168,12 +173,12 @@ void main() {
     tester,
   ) async {
     await openAdding(tester);
-    await tester.toReview(but('one.review', {'groups': <Object>[]}));
     adding.says['POST jobs/1/add'] = but('one.review.saved', {'import': null});
-    await tester.pushes('Add 1 record');
+    await tester.toReview(but('one.review', {'groups': <Object>[]}));
     await tester.pumpAndSettle();
+    expect(find.text('1 record added'), findsOneWidget);
     expect(find.text("See what's new"), findsNothing);
-    expect(find.text('Make a backup now?'), findsNothing);
+    await tester.later();
     await tester.pushes('Done');
     expect(find.text('There are no records here yet'), findsOneWidget);
   });
@@ -196,7 +201,7 @@ void main() {
       await tester.pickFile();
       await tester.back();
       expect(find.text('Reading MyChart.zip'), findsOneWidget);
-      expect(find.text(nothingYet), findsNothing);
+      expect(find.text(goesIn), findsNothing);
       adding.says['GET jobs/1/review'] = 'mychart.review';
       await tester.nextLook();
       final semantics = tester.ensureSemantics();
@@ -286,7 +291,7 @@ void main() {
       expect(find.text('Try again'), findsOneWidget);
       adding.says['GET jobs/1/review'] = 'mychart.reading';
       await tester.nextLook();
-      expect(find.text(nothingYet), findsOneWidget);
+      expect(find.text(goesIn), findsOneWidget);
       adding.says['GET jobs/1/review'] = (500, {'detail': 'Damaged.', 'damaged': true});
       await tester.nextLook();
       expect(find.text('Damaged.'), findsOneWidget);
@@ -1243,7 +1248,13 @@ void main() {
         }),
         'Add 18 records',
       ),
-      ('long texts', 'long.review', 'Add 5 records'),
+      (
+        'long texts',
+        but('long.review', {
+          'notes': [note(0)], // else there's nothing to check
+        }),
+        'Add 5 records',
+      ),
       (
         'the longest texts',
         but('mychart.review', {
@@ -1289,7 +1300,6 @@ void main() {
         await openAdding(tester);
         await tester.toReview();
         adding.says['POST jobs/1/add'] = 'mychart.review.saved';
-        world.asks = true;
         await tester.pushes('Add 18 records');
       },
     );

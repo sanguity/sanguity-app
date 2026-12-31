@@ -33,7 +33,6 @@ class AddPage extends StatefulWidget {
     required this.seeNew,
     required this.openDocument,
     required this.bringBack,
-    required this.makeBackup,
   });
   final OneImport one;
   final Profile profile;
@@ -42,7 +41,7 @@ class AddPage extends StatefulWidget {
   final DateTime Function() now;
 
   /// Each once this page is closed: [bringBack] leads to the page about a backup in the place of what's here.
-  final VoidCallback pickAnother, bringBack, makeBackup;
+  final VoidCallback pickAnother, bringBack;
 
   /// To what this one brought, by the number it has once it's saved.
   final void Function(int import) seeNew;
@@ -313,13 +312,10 @@ class _AddPageState extends State<AddPage> {
 
   Widget _saved() {
     final it = _one.review!, added = _one.added, look = Look.of(context), who = widget.profile.name;
-    // With large letters what asks for a backup is still in sight: without the sign over the heading, and the button before why
-    final isLarge = _isLarge;
-    final makes = OutlinedButton(onPressed: () => _close(widget.makeBackup), child: const RoomyWords('Make a backup'));
     return _page(
       'Added',
       [
-        if (!isLarge)
+        if (!_isLarge) // what came is then in sight
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: DecoratedBox(
@@ -333,19 +329,6 @@ class _AddPageState extends State<AddPage> {
         Heading(it.headline ?? 'Added'),
         Text(_one.title, style: Theme.of(context).textTheme.bodySmall),
         if (_one.notUndone case final said?) Semantics(liveRegion: true, child: Note(said)),
-        if (_one.asksBackup)
-          Group(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 8,
-              children: [
-                const Heading('Make a backup now?', small: true),
-                if (isLarge) makes,
-                const Text("These records are only on this phone. If it's lost, so are they."),
-                if (!isLarge) makes,
-              ],
-            ),
-          ),
         ...unreadIn(it),
         ...toLookAt(it),
         ...noticedIn(it),
