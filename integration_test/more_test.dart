@@ -11,6 +11,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sanguity_app/export.dart';
+import 'package:sanguity_app/opening.dart' show removedSaid;
 import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/screens/whole.dart';
 
@@ -113,6 +114,8 @@ void main() {
       await tester.shown(find.text('To Backups'));
       await tester.typeIn(find.byType(TextField), added);
       await tester.tapOn('Remove');
+      await tester.shown(find.text(removedSaid(added)));
+      await tester.tapOn('OK');
       await tester.shownHome('Ben');
       final me = await engine.get('/api/me') as Map;
       expect((me['profiles'] as List).length, 1);

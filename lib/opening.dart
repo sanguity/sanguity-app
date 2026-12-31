@@ -27,6 +27,9 @@ import 'phone/phone.dart';
 
 const busySaid = 'Sanguity is still busy with your records. Wait a moment, then try again.';
 
+/// In the engine's own words for it (COPY_SAID in its phone_damage.py), which it says only where there's more to say.
+String removedSaid(String name) => '$name is removed from this phone.';
+
 /// Someone whose records are kept, by the engine's number for them.
 class Profile {
   const Profile(this.id, this.name, {int? person}) : person = person ?? id;
@@ -196,8 +199,8 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
     return profiles.where((profile) => profile.id == id).firstOrNull;
   });
 
-  /// From [Home]: removes this one with all that's theirs, once the engine has judged the [name] typed. Returns what it says
-  /// of it, if anything. Throws [EngineRefused] or [EngineFailed] where they're still there; where that can't be told, or
+  /// From [Home]: removes this one with all that's theirs, once the engine has judged the [name] typed. Returns what's to
+  /// be said of it: the engine's words, or that they're gone; null where nobody knows that. Throws [EngineRefused] or [EngineFailed] where they're still there; where that can't be told, or
   /// nobody is left, the stage says so. [EngineRefused.why] is "busy" while something else goes on, and nothing was done.
   Future<String?> removeProfile(Profile profile, String name) async {
     if (_busy) throw EngineRefused(409, busySaid, 'busy');
@@ -220,11 +223,11 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
         left = await _profiles();
       } on EngineFailed catch (e) {
         _show(_couldnt(e));
-        return said;
+        return said ?? (failure == null ? removedSaid(profile.name) : null);
       }
       if (left.any((it) => it.id == profile.id)) throw failure ?? EngineRefused(500, brokeSaid);
       await _showProfiles(left);
-      return said;
+      return said ?? removedSaid(profile.name);
     });
   }
 

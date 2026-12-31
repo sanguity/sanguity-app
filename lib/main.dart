@@ -567,7 +567,8 @@ class _SanguityAppState extends State<SanguityApp> {
     if (await _pages.closeAll()) _place.open(MorePage.backups);
   }
 
-  /// Removes them, and says what the engine does of it over whatever is there then: the next person, or the first opening.
+  /// Removes them, and says so, or what the engine does of it, over whatever is there
+  /// then: the next person, or the first opening.
   Future<void> _removePerson(Profile profile, String name) async {
     final said = await _opening.removeProfile(profile, name);
     _changes.told();

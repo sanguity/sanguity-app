@@ -254,6 +254,8 @@ void main() {
   });
 
   group('removing somebody', () {
+    const isGone = 'Ben is removed from this phone.';
+
     Future<Object?> removes(String name, {int at = 0}) async {
       Object? came = 'waits';
       final whom = (opening.stage as Home).profiles[at];
@@ -275,7 +277,7 @@ void main() {
     test('the last one: as at the first opening', () async {
       holds(['Ben']);
       await opens();
-      expect(await removes('Ben'), isNull);
+      expect(await removes('Ben'), isGone);
       expect(opening.stage, isA<Welcome>());
     });
 
@@ -293,7 +295,7 @@ void main() {
         world
           ..noRemoving = (500, {'detail': brokeSaid})
           ..removesAnyway = gone;
-        expect(await removes('Ben'), gone ? isNull : isA<EngineRefused>());
+        expect(await removes('Ben'), gone ? isGone : isA<EngineRefused>());
         expect(opening.stage, home([if (!gone) 'Ben', 'Zoë']));
       });
     }
@@ -302,7 +304,7 @@ void main() {
       holds(['Ben', 'Zoë']);
       await opens();
       world.data!.remove(0);
-      expect(await removes('Ben'), isNull);
+      expect(await removes('Ben'), isGone);
       expect(opening.stage, home(['Zoë']));
     });
 
@@ -310,9 +312,19 @@ void main() {
       holds(['Ben', 'Zoë']);
       await opens();
       world.noNamesOnce = true;
-      await removes('Ben');
+      expect(await removes('Ben'), isGone); // the engine said that it's done
       expect(opening.stage, couldnt(brokeSaid));
       expect(await triesAgain(), home(['Zoë']));
+    });
+
+    test('nor whether it is done: nothing is called removed', () async {
+      holds(['Ben', 'Zoë']);
+      await opens();
+      world
+        ..noRemoving = (500, {'detail': brokeSaid})
+        ..noNamesOnce = true;
+      expect(await removes('Ben'), isNull);
+      expect(opening.stage, couldnt(brokeSaid));
     });
 
     test('while something else goes on it says so, and nothing is asked', () async {
