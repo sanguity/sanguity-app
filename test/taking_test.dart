@@ -532,6 +532,40 @@ void main() {
       expect(meds.changes, hasLength(1));
     });
 
+    testWidgets("where it can't be asked for after a lost answer, nothing says that nothing was sent", (tester) async {
+      await form(tester);
+      meds.next.addAll([FakeMeds.lost, 'taking.stopped']);
+      await tester.on(save);
+      meds.shows[page] = FakeMeds.lost;
+      await tester.on(save);
+      expect(meds.changes, hasLength(1));
+      expect(find.textContaining('nothing was sent'), findsNothing);
+      expect(there("That didn't work, and it may be saved already. Tap “$save” again to find out."), isTrue);
+      meds.shows[page] = 'taking.page';
+      await tester.on(save);
+      expect({for (final ask in meds.changes) ask.once}, hasLength(1));
+      expect(there(doneSaid), isTrue);
+    });
+
+    testWidgets('and so over the tabs, where the form was left while it was asked for', (tester) async {
+      await form(tester);
+      meds.next.add(FakeMeds.lost);
+      await tester.on(save);
+      meds
+        ..shows[page] = FakeMeds.lost
+        ..readingsOf = page
+        ..readings = [];
+      await tester.tapOn(find.text(save), settles: false);
+      final [reading] = meds.readings!;
+      meds.readings = null;
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pump(const Duration(milliseconds: 400));
+      reading.complete();
+      await tester.pumpAndSettle();
+      await tester.tapOn(find.byTooltip('Back'));
+      expect([there(unsureLateSaid), find.textContaining('nothing was sent').evaluate()], [true, isEmpty]);
+    });
+
     testWidgets('the form left while the day is asked for: with typed words nothing is sent; with none it is said', (
       tester,
     ) async {
