@@ -77,9 +77,10 @@ Labs (`lib/labs.dart`, `lib/screens/labs/`) shows what the engine says of a pers
 and what a chart has are all the engine's, and no screen works one out. The tests go by the engine's own recorded answers in
 `testdata/labs.json`, which `scripts/make_lab_answers.py` makes.
 
-Today (`lib/overview.dart`, `lib/screens/overview_screen.dart`) is what a person sees first, and the engine's as well:
-what's on it, in which order and in which words. A dose ticked there is the same as one ticked under Medicines, as both
-share one `lib/doses.dart` (`lib/screens/doses_around.dart`).
+Today (`lib/overview.dart`, `lib/screens/today_screen.dart`) is what a person sees first, and the engine's as well:
+what's on it and in which words. The app itself adds the greeting, by the phone's clock, and in the medicine card
+(`lib/screens/meds/today_card.dart`) how many of the day's doses are logged and which one's time has gone by. A dose ticked there
+is the same as one ticked under Medicines, as both share one `lib/doses.dart` (`lib/screens/doses_around.dart`).
 
 Records (`lib/screens/records_screen.dart`) has the search, the latest records, and the ways to Labs, Medicines, Visits, which is
 the Timeline with its visits, Papers, and the allergies and conditions. Each is a page with a way back.
