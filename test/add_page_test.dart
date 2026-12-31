@@ -635,18 +635,28 @@ void main() {
   });
 
   group('several files', () {
+    testWidgets("a file that wasn't read stands before all, where nothing else at the top tells of it", (tester) async {
+      await openAdding(tester);
+      await tester.toReview(but('mixed.review', {'left': null}));
+      final letter = notesOf('mixed.review').first;
+      expect(tester.getTopLeft(find.text(letter)).dy, lessThan(tester.getTopLeft(find.text('Lab results')).dy));
+    });
+
     testWidgets('are named while they are read; from then on it is called what was read', (tester) async {
       await openAdding(tester);
       await tester.pickFile(['My labs.csv', 'A summary.xml', 'notes.txt', 'letter.jpg']);
       expect(find.text('Reading My labs.csv and 3 more'), findsOneWidget);
-      final [letter, spreadsheet, text, whose, _] = notesOf('mixed.review');
+      final [letter, spreadsheet, text, whose, leftOut] = notesOf('mixed.review');
       adding.says['GET jobs/1/review'] = 'mixed.review';
       await tester.nextLook();
       expect(find.textContaining('My labs.csv and'), findsNothing);
       expect(find.textContaining(RegExp('^Health summary, ')), findsOneWidget);
       double top(String it) => tester.getTopLeft(find.text(it)).dy;
       final tops = [
-        for (final said in [letter, spreadsheet, text, whose, 'Lab results']) top(said),
+        // That there's something that can't be added is said at the top, and what it is comes after what will be
+        for (final said in [answered('mixed.review')['left'] as String, whose, 'Lab results', letter, spreadsheet, text])
+          top(said),
+        top(leftOut),
       ];
       expect(tops, [...tops]..sort());
       expect(find.text('Noticed while reading these files'), findsNWidgets(2)); // of what wasn't read, and of the rest
@@ -662,7 +672,7 @@ void main() {
     });
   });
 
-  testWidgets("a file that wasn't read, in the reader's words: over all else, once, and still once it's saved", (
+  testWidgets("a file that wasn't read, in the reader's words: under what's added, and once it's saved over all else", (
     tester,
   ) async {
     final [unread, whose, other, ...] = notesOf('damaged.review');
@@ -671,9 +681,10 @@ void main() {
     double top(String it) => tester.getTopLeft(find.text(it)).dy;
     expect(find.text(unread), findsOneWidget);
     expect([
-      top(unread) < top(whose),
+      top(answered('damaged.review')['left'] as String) < top(whose),
       top(whose) < top('Lab results'),
-      top('Lab results') < top(other),
+      top('Lab results') < top(unread),
+      top(unread) < top(other),
     ], everyElement(isTrue));
     adding.says['POST jobs/1/add'] = 'damaged.review.saved';
     await tester.pushes('Add 15 records');
@@ -681,16 +692,17 @@ void main() {
     expect([find.text(unread).evaluate().length, top(unread) < top(other)], [1, true]);
   });
 
-  testWidgets("a second file of a kind, and one from a zip: both stand over what's asked and found", (tester) async {
+  testWidgets("a second file of a kind, and one from a zip: a line at the top tells of them, and they stand under what's found", (tester) async {
     final [zipped, second, other, ...] = notesOf('second.review');
     expect(second, endsWith('Sanguity reads one file of this kind from an export.'));
     await openAdding(tester);
     await tester.toReview('second.review');
     double top(String it) => tester.getTopLeft(find.text(it)).dy;
     expect([
+      top(answered('second.review')['left'] as String) < top('Lab results'),
+      top('Lab results') < top(zipped),
       top(zipped) < top(second),
-      top(second) < top('Lab results'),
-      top('Lab results') < top(other),
+      top(second) < top(other),
     ], everyElement(isTrue));
   });
 
