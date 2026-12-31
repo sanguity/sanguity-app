@@ -8,6 +8,7 @@ import '../documents.dart';
 import '../engine/engine.dart';
 import '../labs.dart' show Labs;
 import '../lock/lock.dart';
+import '../meds.dart' show Meds;
 import '../more.dart';
 import '../opening.dart' show Profile;
 import '../phone/phone.dart';
@@ -194,6 +195,7 @@ class RecordsAroundState extends State<RecordsAround> implements RecordsHere {
         lock: widget.lock,
         changes: widget.changes,
         told: widget.told,
+        meds: Meds(widget.engine, widget.profile.id),
       ),
     ),
   );

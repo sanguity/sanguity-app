@@ -132,6 +132,10 @@ class ChangeRow {
   /// Whether it's that a medication was marked as stopped, or as started again.
   final bool isTaking;
 
+  /// Whether it's the last such mark of the medication whose page has [was] (Taking.was): the engine's name for what's undone
+  /// ends with that version, which no other medication has.
+  bool isOf(Object? was) => isTaking && was is String && was.isNotEmpty && (_undo?.endsWith('.$was') ?? false);
+
   /// Whether this version knows how to.
   bool get canUndo => _undo != null;
 
