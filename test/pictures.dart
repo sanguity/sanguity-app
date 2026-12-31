@@ -18,6 +18,8 @@ import 'package:sanguity_app/opening.dart' show Profile;
 import 'package:sanguity_app/phone/phone.dart';
 import 'package:sanguity_app/reminders.dart';
 import 'package:sanguity_app/screens/frame.dart';
+import 'package:sanguity_app/screens/meds/dose_rows.dart' show todaysDosesSaid;
+import 'package:sanguity_app/screens/meds/med_page.dart' show aboutSaid;
 import 'package:sanguity_app/screens/records_around.dart';
 import 'package:sanguity_app/screens/timeline/timeline_screen.dart';
 
@@ -121,8 +123,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// The Medications tab, with these answers of the engine.
-  Future<void> meds(WidgetTester tester, FakeMeds has, {Allowed allowed = Allowed.yes}) async {
+  /// The Medications tab, with these answers of the engine; with the day's doses there if it [unfolds].
+  Future<void> meds(WidgetTester tester, FakeMeds has, {Allowed allowed = Allowed.yes, bool unfolds = false}) async {
     await open(
       tester,
       allowed: allowed,
@@ -142,6 +144,7 @@ void main() {
     );
     await tester.go('Medicines');
     await tester.pumpAndSettle();
+    if (unfolds) await tester.unfold(todaysDosesSaid);
   }
 
   /// The page of one, and what's tapped there.
@@ -151,6 +154,10 @@ void main() {
       await tap(tester, what);
     }
   }
+
+  /// The engine's [n]th answer about a medication of the person's own.
+  FakeMeds owns(int n) =>
+      FakeMeds({'GET medications': 'meds.list.$n'})..has(page: 'meds.page.$n', lines: 'meds.schedule.$n');
 
   /// "Log a dose" on Dec 11, left open or with one logged; and then it's the next day.
   Future<void> overnight(WidgetTester tester, {required bool logs}) async {
@@ -218,6 +225,8 @@ void main() {
   final office = idOf('clinic.list', 'Office visit');
   final screens = <String, Future<void> Function(WidgetTester)>{
     'meds': (tester) => meds(tester, bensMeds()),
+    'meds-doses': (tester) => meds(tester, bensMeds(), unfolds: true),
+    'meds-many': (tester) => meds(tester, FakeMeds({'GET medications': 'many.list'})),
     'meds-lower': (tester) async {
       await meds(tester, bensMeds());
       await tap(tester, 'Ended');
@@ -226,23 +235,28 @@ void main() {
     },
     'meds-saving': (tester) async {
       final has = bensMeds();
-      await meds(tester, has);
+      await meds(tester, has, unfolds: true);
       has.holds = Completer();
       await tapLabel(tester, '^Mark taken: Metformin.*8:00');
     },
     'meds-refused': (tester) async {
-      await meds(tester, bensMeds()..next.add('ben.evening.unseen'));
+      await meds(tester, bensMeds()..next.add('ben.evening.unseen'), unfolds: true);
       await tapLabel(tester, '^Mark taken: Metformin.*6:00');
+      await tester.pumpAndSettle();
+    },
+    'meds-not-saved': (tester) async {
+      await meds(tester, bensMeds()..next.add(FakeMeds.lost), unfolds: true);
+      await tapLabel(tester, '^Mark taken: Metformin.*8:00');
       await tester.pumpAndSettle();
     },
     // The evening's dose ticked in the morning
     'meds-early': (tester) async {
-      await meds(tester, bensMeds()..next.add('ben.evening.early'));
+      await meds(tester, bensMeds()..next.add('ben.evening.early'), unfolds: true);
       await tapLabel(tester, '^Mark taken: Metformin.*6:00');
       await tester.pumpAndSettle();
     },
     'meds-more': (tester) async {
-      await meds(tester, bensMeds());
+      await meds(tester, bensMeds(), unfolds: true);
       await tapLabel(tester, '^More for Metformin.*8:00');
       await tester.pumpAndSettle();
     },
@@ -258,7 +272,7 @@ void main() {
         },
       };
       addTearDown(() => meds_book.recorded.remove('one.list'));
-      await meds(tester, FakeMeds({'GET medications': 'one.list'}));
+      await meds(tester, FakeMeds({'GET medications': 'one.list'}), unfolds: true);
     },
     // What a watch sent can't be read: said on the list, and on a medication's page
     'meds-unheard': (tester) => meds(tester, FakeMeds({'GET medications': 'idle.unheard.list'})),
@@ -272,8 +286,8 @@ void main() {
       await tester.ensureVisible(find.text('Pausatine 5 mg').last);
       await tester.pumpAndSettle();
     },
-    'meds-flight': (tester) => meds(tester, FakeMeds({'GET medications': 'flight.list'})),
-    'meds-night-flight': (tester) => meds(tester, FakeMeds({'GET medications': 'berlin.list'})),
+    'meds-flight': (tester) => meds(tester, FakeMeds({'GET medications': 'flight.list'}), unfolds: true),
+    'meds-night-flight': (tester) => meds(tester, FakeMeds({'GET medications': 'berlin.list'}), unfolds: true),
     'med-fills': (tester) async {
       final has = FakeMeds({'GET medications': 'many.list'})..has(page: 'many.page', lines: 'many.lines');
       await med(tester, has, 'Currentolaa 5 mg');
@@ -282,7 +296,7 @@ void main() {
     },
     'med-fills-open': (tester) async {
       final has = FakeMeds({'GET medications': 'many.list'})..has(page: 'many.page', lines: 'many.lines');
-      await med(tester, has, 'Currentolaa 5 mg', ['More pharmacy fills']);
+      await med(tester, has, 'Currentolaa 5 mg', ['Pharmacy fills']);
       await tester.ensureVisible(find.text('Pharmacy fills'));
       await tester.pumpAndSettle();
     },
@@ -290,13 +304,13 @@ void main() {
       tester,
       FakeMeds({'GET medications': 'taking.list'})..has(page: 'taking.page', lines: 'taking.lines'),
       'Metformin 500 mg',
-      ['Stopped taking'],
+      [aboutSaid, 'Stopped taking'],
     ),
     // Its answer lost, and then the day can't be checked
     'med-stopping-unsure': (tester) async {
       final has = FakeMeds({'GET medications': 'taking.list'})..has(page: 'taking.page', lines: 'taking.lines');
       has.next.add(FakeMeds.lost);
-      await med(tester, has, 'Metformin 500 mg', ['Stopped taking', 'Mark as stopped']);
+      await med(tester, has, 'Metformin 500 mg', [aboutSaid, 'Stopped taking', 'Mark as stopped']);
       has.shows['GET medications/c18f8cceb7aa87da'] = FakeMeds.lost;
       await tap(tester, 'Mark as stopped');
     },
@@ -304,7 +318,7 @@ void main() {
       tester,
       FakeMeds({'GET medications': 'plan.list'})..has(page: 'plan.page.added', lines: 'plan.lines.added'),
       'Metformin 500 mg',
-      ['Stopped taking'],
+      [aboutSaid, 'Stopped taking'],
     ),
     'med-stopped': (tester) => med(
       tester,
@@ -315,19 +329,42 @@ void main() {
       tester,
       FakeMeds({'GET medications': 'taking.list'})..has(page: 'taking.page.stopped', lines: 'taking.lines.stopped'),
       'Metformin 500 mg',
-      ['Started again'],
+      [aboutSaid, 'Started again'],
     ),
     'med-ran-out': (tester) => med(
       tester,
       FakeMeds({'GET medications': 'ranout.list'})..has(page: 'ranout.page', lines: 'ranout.lines'),
       'Fictionamide 10 mg tablet',
     ),
-    'meds-flight-far': (tester) => meds(tester, FakeMeds({'GET medications': 'far.list'})),
+    'meds-flight-far': (tester) => meds(tester, FakeMeds({'GET medications': 'far.list'}), unfolds: true),
     'meds-long': (tester) => meds(tester, FakeMeds({'GET medications': 'long.list'})),
     'meds-none': (tester) => meds(tester, FakeMeds({'GET medications': 'none.list'})),
     'meds-broken': (tester) => meds(tester, FakeMeds({})),
     'meds-told': (tester) => overnight(tester, logs: true),
     'med': (tester) => med(tester, bensMeds(), 'Lisinopril 10 mg'),
+    'med-folds': (tester) async {
+      await med(tester, bensMeds(), 'Lisinopril 10 mg', ['Doses logged', aboutSaid]);
+      await tester.ensureVisible(find.text('Doses logged'));
+      await tester.pumpAndSettle();
+    },
+    'med-own': (tester) => med(tester, owns(6), 'Otheramide 10 mg'),
+    'med-own-about': (tester) => med(tester, owns(6), 'Otheramide 10 mg', [aboutSaid]),
+    'med-own-stays': (tester) => med(tester, owns(7), 'Otheramide 10 mg', [aboutSaid, 'Remove']),
+    'med-unsure': (tester) => med(
+      tester,
+      FakeMeds({'GET medications': 'idle.list'})..has(page: 'idle.unsure', lines: 'idle.unsure.schedule'),
+      'Fictinsulin 100 units/mL',
+    ),
+    'med-later': (tester) => med(
+      tester,
+      FakeMeds({'GET medications': 'rules.list'})..has(page: 'rules.page.5', lines: 'rules.lines.5'),
+      'Laterol inhaler',
+    ),
+    'med-ended': (tester) async {
+      await meds(tester, bensMeds());
+      await tap(tester, 'Ended');
+      await tap(tester, 'Amoxicillin 500 mg');
+    },
     'med-schedule': (tester) async {
       await med(tester, bensMeds(), 'Lisinopril 10 mg');
       await tester.ensureVisible(find.text('Add another schedule'));
@@ -860,7 +897,7 @@ void main() {
       (const Size(390, 844), 1.0),
       (const Size(360, 640), 1.0),
       (const Size(360, 640), 2.0),
-      if (framePictures.containsKey(name) || todayPictures.containsKey(name)) ...[
+      if (framePictures.containsKey(name) || todayPictures.containsKey(name) || name.startsWith('med')) ...[
         (const Size(412, 915), 1.0),
         (const Size(412, 915), 2.0),
       ],
