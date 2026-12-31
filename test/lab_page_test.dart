@@ -318,6 +318,82 @@ void main() {
     expect(tester.getTopLeft(find.text('Glucose')), where);
   });
 
+  group('two results, with one more flagged one', () {
+    /// The page of [of], under a longer and longer name: where the other flagged one's word ends, and whether the gauge is
+    /// there and over it.
+    Future<List<({double end, bool isDrawn, bool isUnder})>> under(
+      WidgetTester tester,
+      double text, {
+      required bool atOnce,
+    }) async {
+      smallPhone(tester, text: text);
+      final all = <({double end, bool isDrawn, bool isUnder})>[];
+      for (var words = 1; words < 14; words += 2) {
+        final page =
+            jsonDecode(jsonEncode(answered(atOnce ? 'odd.Tie (fictional)' : 'odd.Two numbers (fictional)'))) as Map;
+        page['name'] = List.filled(words, 'antibodies').join(' ');
+        if (atOnce) {
+          ((page['also'] as List).single as Map)
+            ..['flag'] = 'high'
+            ..['flag_said'] = 'High';
+        }
+        await openLabs(tester, ['odd'], as: () => labs.fails['labs/'] = (200, page));
+        await tester.openLab(atOnce ? 'Tie (fictional)' : 'Two numbers (fictional)');
+        final word = find.byType(FlagWord).at(atOnce ? 1 : 0), gauge = find.byType(Gauge);
+        final isDrawn = gauge.evaluate().isNotEmpty, end = tester.getRect(word).bottom;
+        all.add((
+          end: end,
+          isDrawn: isDrawn,
+          isUnder: isDrawn && tester.getRect(word).top > tester.getRect(gauge).bottom,
+        ));
+        if (atOnce) {
+          final day = tester.getTopLeft(find.text('May 1, 2026 · csv-labs').first).dy;
+          expect(tester.getTopLeft(word).dy > day, isDrawn, reason: '$words words');
+          if (!isDrawn) {
+            // Right under the leading one, and each still with its range
+            final [lead, other] = [
+              for (final at in [0, 1]) tester.getRect(find.byType(ValueWords).at(at)),
+            ];
+            expect(other.top - lead.bottom, lessThan(60));
+            final ranges = find.text('Range 20–200');
+            expect(tester.getTopLeft(ranges.at(0)).dy, inExclusiveRange(other.top, day));
+            expect(tester.getTopLeft(ranges.at(1)).dy, greaterThan(day));
+          }
+        }
+        await tester.pumpWidget(const SizedBox());
+      }
+      return all;
+    }
+
+    for (final atOnce in [true, false]) {
+      final what = atOnce ? 'at one time' : 'of one day';
+      testWidgets("$what: the leading one's own lines and gauge are over the other", (tester) async {
+        final all = await under(tester, 1, atOnce: atOnce);
+        expect(all.map((it) => it.isUnder), everyElement(isTrue));
+        expect(all.map((it) => it.end), everyElement(lessThan(640)));
+      });
+
+      testWidgets('$what, with large text: without the gauge where the other one would be off the first screen', (
+        tester,
+      ) async {
+        final all = await under(tester, 2, atOnce: atOnce);
+        expect(all.map((it) => it.isDrawn).toSet(), {true, false}); // both are met on the way
+        expect(all.where((it) => it.isDrawn).map((it) => it.isUnder), everyElement(isTrue));
+        expect(all.where((it) => it.isDrawn).map((it) => it.end), everyElement(lessThan(640)));
+        expect(all.firstWhere((it) => !it.isDrawn).end, lessThan(640));
+      });
+    }
+
+    testWidgets('one at the same time that is not flagged is under them, whatever room there is', (tester) async {
+      smallPhone(tester, text: 2);
+      await openPage(tester, 'odd', 'Tie (fictional)');
+      expect(
+        tester.getTopLeft(find.byType(ValueWords).at(1)).dy,
+        greaterThan(tester.getRect(find.byType(Gauge)).bottom),
+      );
+    });
+  });
+
   group('two results of one day', () {
     for (final name in {
       for (final it in rowsOf('odd.all'))
@@ -349,7 +425,10 @@ void main() {
     testWidgets('at one time: both, each with its flag', (tester) async {
       onAPhone(tester);
       await openPage(tester, 'odd', 'Tie (fictional)');
-      expect(await tester.allSaid(), containsAllInOrder(['12 ng/mL', 'Low', '30.25 ng/mL', 'May 1, 2026 · csv-labs']));
+      expect(
+        await tester.allSaid(),
+        containsAllInOrder(['12 ng/mL', 'Low', 'May 1, 2026 · csv-labs', 'Range 20–200', '30.25 ng/mL']),
+      );
     });
   });
 
@@ -721,7 +800,7 @@ void main() {
     await tester.openLab('Tie (fictional)');
     expect(
       await tester.allSaid(),
-      containsAllInOrder(['12 ng/mL', 'Low', '30.25 ng/mL', 'High', 'May 1, 2026 · csv-labs']),
+      containsAllInOrder(['12 ng/mL', 'Low', 'May 1, 2026 · csv-labs', '30.25 ng/mL', 'High']),
     );
   });
 

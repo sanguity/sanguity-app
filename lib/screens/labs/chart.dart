@@ -152,14 +152,8 @@ class _LabChartState extends State<LabChart> with SingleTickerProviderStateMixin
       if (point.said.length > (longest?.said.length ?? 0)) longest = point;
       if (point.flag != null && point.said.length > (longestFlagged?.said.length ?? 0)) longestFlagged = point;
     }
-    final scaler = MediaQuery.textScalerOf(context), small = Theme.of(context).textTheme.bodySmall!;
-    Size sizeOf(InlineSpan text) {
-      final painter = TextPainter(text: text, textDirection: TextDirection.ltr, textScaler: scaler)
-        ..layout(maxWidth: width);
-      final size = painter.size;
-      painter.dispose();
-      return size;
-    }
+    final small = Theme.of(context).textTheme.bodySmall!;
+    Size sizeOf(InlineSpan text) => wordsIn(context, text, wide: width);
 
     double beside(Size one, Size other) => one.width + _Readout.gap + other.width <= width
         ? math.max(one.height, other.height)

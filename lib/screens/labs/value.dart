@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../icon.dart';
@@ -15,6 +17,19 @@ Lucide iconOf(Flag flag) => switch (flag) {
   Flag.flagged => Lucide.triangleAlert,
 };
 
+/// How large words are as they're drawn on a page [wide], in the person's size of text or at the [most] so much larger.
+Size wordsIn(BuildContext context, InlineSpan words, {double wide = double.infinity, double? most}) {
+  final scaler = MediaQuery.textScalerOf(context);
+  final painter = TextPainter(
+    text: words,
+    textDirection: TextDirection.ltr,
+    textScaler: most == null ? scaler : scaler.clamp(maxScaleFactor: most),
+  )..layout(maxWidth: wide);
+  final size = painter.size;
+  painter.dispose();
+  return size;
+}
+
 /// "↓ Low"
 class FlagWord extends StatelessWidget {
   const FlagWord(this.flag, this.said, {super.key});
@@ -29,14 +44,8 @@ class FlagWord extends StatelessWidget {
 
   /// On one line.
   static Size sizeIn(BuildContext context, String said) {
-    final painter = TextPainter(
-      text: TextSpan(text: said, style: styleIn(context)),
-      textDirection: TextDirection.ltr,
-      textScaler: MediaQuery.textScalerOf(context),
-    )..layout();
-    final size = Size(iconIn(context) + gap + painter.width.ceilToDouble(), painter.height);
-    painter.dispose();
-    return size;
+    final words = wordsIn(context, TextSpan(text: said, style: styleIn(context)));
+    return Size(iconIn(context) + gap + words.width.ceilToDouble(), math.max(iconIn(context), words.height));
   }
 
   @override
@@ -99,14 +108,7 @@ class ValueWords extends StatelessWidget {
   static double _unitWide(BuildContext context, String unit) {
     final after = unitAfter(unit);
     if (!after.startsWith('\u00a0')) return 0;
-    final painter = TextPainter(
-      text: TextSpan(text: after, style: Theme.of(context).textTheme.bodySmall),
-      textDirection: TextDirection.ltr,
-      textScaler: MediaQuery.textScalerOf(context),
-    )..layout();
-    final width = painter.width.ceilToDouble();
-    painter.dispose();
-    return width;
+    return wordsIn(context, TextSpan(text: after, style: Theme.of(context).textTheme.bodySmall)).width.ceilToDouble();
   }
 
   @override
@@ -136,10 +138,11 @@ class Gauge extends StatelessWidget {
   const Gauge(this.place, {super.key, required this.isFlagged});
   final double place;
   final bool isFlagged;
+  static const high = 24.0;
 
   @override
   Widget build(BuildContext context) => CustomPaint(
-    size: const Size(double.infinity, 24),
+    size: const Size(double.infinity, high),
     painter: _StripPainter(place, Look.of(context), isFlagged: isFlagged, line: 4, range: 12, end: Look.gaugeEnd),
   );
 }

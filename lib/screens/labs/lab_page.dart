@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart' hide LockState;
 
@@ -118,16 +119,22 @@ class _LabPageState extends State<LabPage> {
         title: name,
         child: AsksAsScrolled(
           _lab,
-          child: LongPage(
-            parts: [
-              // The value is what leads, and a long name in the largest letters would push a flagged one off the screen
-              _one(MediaQuery.withClampedTextScaling(maxScaleFactor: Look.largest, child: Heading(name, small: true))),
-              ...switch ((now, _lab.broken)) {
-                (final now?, _) => _all(now),
-                (_, final broken?) => [_one(broken.isGone ? _Gone(broken.said) : Broken(broken, tryAgain: _tryAgain))],
-                _ => [_one(Comes(_lab))],
-              },
-            ],
+          child: LayoutBuilder(
+            builder: (context, page) => LongPage(
+              parts: [
+                // The value is what leads, and a long name in the largest letters would push a flagged one off the screen
+                _one(
+                  MediaQuery.withClampedTextScaling(maxScaleFactor: Look.largest, child: Heading(name, small: true)),
+                ),
+                ...switch ((now, _lab.broken)) {
+                  (final now?, _) => _all(now, page),
+                  (_, final broken?) => [
+                    _one(broken.isGone ? _Gone(broken.said) : Broken(broken, tryAgain: _tryAgain)),
+                  ],
+                  _ => [_one(Comes(_lab))],
+                },
+              ],
+            ),
           ),
         ),
       );
@@ -138,8 +145,8 @@ class _LabPageState extends State<LabPage> {
 
   static Widget _one(Widget part) => SliverToBoxAdapter(child: part);
 
-  List<Widget> _all(Lab now) => [
-    _one(_Top(now)),
+  List<Widget> _all(Lab now, BoxConstraints page) => [
+    _one(_Top(now, page)),
     if (now.chart case final chart?)
       _one(
         _ChartCard(
@@ -236,11 +243,33 @@ class _Gone extends StatelessWidget {
   );
 }
 
-/// What leads, and right under it the other result the engine gives with it, as large where it's flagged. Long words would
-/// push that far down, so a flagged one of the same day is then over them.
+/// What leads, with all of its own, and under it the other results the engine gives with it, large where they're flagged. A
+/// flagged one is on the first screen: where there's no room for that, the gauge is left out, and one at the same time comes
+/// right under the leading value. Long words would push it further down still, so one of the same day is then over them.
 class _Top extends StatelessWidget {
-  const _Top(this.lab);
+  const _Top(this.lab, this.page);
   final Lab lab;
+
+  /// What there is for the page below its bar.
+  final BoxConstraints page;
+  static const _gap = 12.0;
+
+  /// Whether another flagged one would be off the first screen, under all that the leading one has.
+  bool _isTight(BuildContext context) {
+    final beside = lab.beside?.value, wide = math.min(page.maxWidth, Look.widest + 2 * Look.edge) - 2 * Look.edge;
+    if (beside?.flag == null && lab.latest.also.every((other) => other.flag == null)) return false;
+    final ends = _LatestWords.endsOf(context, lab.latest, wide);
+    final last = beside?.flag == null
+        ? ends.flagged!
+        : ends.all + 2 * _gap + 1 + _LatestWords.highOf(context, beside!, wide); // (a line between them)
+    final name = wordsIn(
+      context,
+      TextSpan(text: whole(lab.name), style: Look.of(context).smallHeading),
+      wide: wide,
+      most: Look.largest,
+    );
+    return LongPage.top + name.height + Look.gap + last > page.maxHeight - 8; // not right at the edge
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -254,10 +283,10 @@ class _Top extends StatelessWidget {
     final other = beside == null ? null : _LatestWords(beside, isLarge: beside.value.flag != null);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 12,
+      spacing: _gap,
       children: [
         if (isOver) ...[?other, const Divider()],
-        _LatestWords(lab.latest, leads: true),
+        _LatestWords(lab.latest, leads: true, isTight: !isOver && _isTight(context)),
         if (!isOver && other != null) ...[const Divider(), other],
         if (lab.recordedSaid case final said?) Whole(said, style: Theme.of(context).textTheme.bodySmall),
       ],
@@ -266,42 +295,103 @@ class _Top extends StatelessWidget {
 }
 
 class _LatestWords extends StatelessWidget {
-  const _LatestWords(this.it, {this.isLarge = true, this.leads = false});
+  const _LatestWords(this.it, {this.isLarge = true, this.leads = false, this.isTight = false});
   final Latest it;
   final bool isLarge;
 
   /// Whether the page is about this one.
   final bool leads;
 
+  /// Whether there's no room for all of its own over another flagged one: then its gauge is left out, and those at its time
+  /// are right under the value.
+  final bool isTight;
+  static const _gap = 12.0;
+
+  /// What's said of it over its gauge, and under that.
+  static List<String> _over(BuildContext context, Latest it) => [
+    [it.value.day.said(context), ?it.fromSaid].join(' · '),
+    if (it.isOld) it.ageSaid,
+    ...ValueRow.warnsOf(it.value),
+    ?changeOf(context, it),
+  ];
+  static List<String> _under(LabValue value) => [?value.rangeSaid, ?value.reportedSaid];
+
+  /// Of another at the same time.
+  static List<String> _ofOther(LabValue other) => [?other.rangeSaid, ...ValueRow.linesOf(other)];
+
+  static const _space = 2.0, _overGauge = 10.0;
+
   @override
   Widget build(BuildContext context) {
     final small = Theme.of(context).textTheme.bodySmall!, value = it.value;
+    List<Widget> others({required bool areFlagged}) => [
+      for (final other in it.also)
+        if ((other.flag != null) == areFlagged) ...[
+          _flagged(other, isLarge: isLarge && other.flag != null),
+          for (final line in _ofOther(other)) Whole(line, style: small),
+        ],
+    ];
     return MergeSemantics(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 2,
+        spacing: _space,
         children: [
           _flagged(value, isLarge: isLarge, leads: leads),
-          for (final other in it.also) ...[
-            _flagged(other, isLarge: isLarge && other.flag != null),
-            for (final line in [?other.rangeSaid, ...ValueRow.linesOf(other)]) Whole(line, style: small),
-          ],
-          for (final line in [
-            [value.day.said(context), ?it.fromSaid].join(' · '),
-            if (it.isOld) it.ageSaid,
-            ...ValueRow.warnsOf(value),
-            ?changeOf(context, it),
-          ])
-            Whole(line, style: small),
-          if (value.place case final place? when leads)
+          if (isTight) ...others(areFlagged: true),
+          for (final line in _over(context, it)) Whole(line, style: small),
+          if (value.place case final place? when leads && !isTight)
             Padding(
-              padding: const EdgeInsets.only(top: 10, bottom: 2),
+              padding: const EdgeInsets.only(top: _overGauge),
               child: Gauge(place, isFlagged: value.flag != null),
             ),
-          for (final line in [?value.rangeSaid, ?value.reportedSaid]) Whole(line, style: small),
+          for (final line in _under(value)) Whole(line, style: small),
+          if (!isTight) ...others(areFlagged: true),
+          ...others(areFlagged: false),
         ],
       ),
     );
+  }
+
+  /// How far down its parts end on a page [wide], where it leads and all of its own is over the others: the word of the last
+  /// flagged one at its time, if any, and all of it.
+  static ({double? flagged, double all}) endsOf(BuildContext context, Latest it, double wide) {
+    final small = Theme.of(context).textTheme.bodySmall!;
+    double lines(List<String> all) => all.fold(
+      0,
+      (high, line) =>
+          high +
+          _space +
+          wordsIn(
+            context,
+            TextSpan(text: whole(line), style: small),
+            wide: wide,
+          ).height,
+    );
+    var high = highOf(context, it.value, wide, leads: true) + lines(_over(context, it)) + lines(_under(it.value));
+    if (it.value.place != null) high += _space + _overGauge + Gauge.high;
+    double? flagged;
+    for (final areFlagged in [true, false]) {
+      for (final other in it.also.where((other) => (other.flag != null) == areFlagged)) {
+        high += _space + highOf(context, other, wide, isLarge: areFlagged);
+        if (areFlagged) flagged = high;
+        high += lines(_ofOther(other));
+      }
+    }
+    return (flagged: flagged, all: high);
+  }
+
+  /// Of a value with its flag.
+  static double highOf(BuildContext context, LabValue value, double wide, {bool isLarge = true, bool leads = false}) {
+    final isShort = !isLong(value);
+    final words = wordsIn(
+      context,
+      ValueWords.spanOf(context, value, isLarge: isShort && isLarge, leads: isShort && leads),
+      wide: wide,
+    );
+    final flag = value.flagSaid == null ? Size.zero : FlagWord.sizeIn(context, value.flagSaid!);
+    return isShort && words.width + _gap + flag.width <= wide
+        ? math.max(words.height, flag.height)
+        : words.height + flag.height;
   }
 
   /// Long words are of the usual size, with their flag before them: after them it could be screens away.
@@ -314,7 +404,7 @@ class _LatestWords extends StatelessWidget {
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [?flag, ValueWords(value)]);
     }
     return Wrap(
-      spacing: 12,
+      spacing: _gap,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         ValueWords(value, isLarge: isLarge, leads: leads),
