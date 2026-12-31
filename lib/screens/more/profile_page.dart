@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/semantics.dart' show FocusSemanticEvent;
 import 'package:material_ui/material_ui.dart' hide LockState;
 
 import '../../changes.dart';
@@ -16,7 +17,7 @@ import '../adding/add_sheet.dart' show SheetBody;
 import '../came_field.dart';
 import '../choose.dart';
 import '../frame.dart';
-import '../meds/form.dart' show isHere, showAt;
+import '../meds/form.dart' show isHere;
 import '../over.dart';
 import '../page.dart';
 import '../shape.dart';
@@ -111,7 +112,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
   void _settle() {
     final now = _form.now;
     if (now == null || identical(now, _seen)) return;
-    if (_seen == null && widget.toRanges) showAt(_ranges);
+    if (_seen == null && widget.toRanges) unawaited(_showRanges());
     _seen = now;
     now.fields.forEach(_settleOne);
   }
@@ -147,6 +148,26 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
       _form.now?.fields.forEach(_settleOne); // it can have been read again by now
     });
     return failure == null;
+  }
+
+  /// Scrolls to them, and leads a screen reader there: once the page has come in, as that's when it reads the page's name.
+  Future<void> _showRanges() async {
+    await WidgetsBinding.instance.endOfFrame;
+    final at = _ranges.currentContext;
+    if (at == null || !at.mounted) return;
+    await Scrollable.ensureVisible(at, alignment: .3);
+    if (!at.mounted) return;
+    if (ModalRoute.of(at)?.animation case final comes? when !comes.isCompleted) {
+      final there = Completer<void>();
+      void look(AnimationStatus status) {
+        if (!status.isAnimating && !there.isCompleted) there.complete();
+      }
+
+      comes.addStatusListener(look);
+      await there.future;
+      comes.removeStatusListener(look);
+    }
+    if (at.mounted && isHere(this)) at.findRenderObject()?.sendSemanticsEvent(const FocusSemanticEvent());
   }
 
   Future<void> _chooseFrom(ChoiceField field) async {

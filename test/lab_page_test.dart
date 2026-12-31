@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
@@ -635,6 +636,27 @@ void main() {
       await tester.back();
       expect(tester.widget<LabPage>(find.byType(LabPage)).name, 'Hemoglobin');
       expect(find.text('Your own ranges').hitTestable(), findsOneWidget);
+    });
+
+    testWidgets("a screen reader is led to their heading once the page is there, not to the page's own", (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics(), read = <int>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockDecodedMessageHandler<Object?>(SystemChannels.accessibility, (message) async {
+        if (message case {'type': 'focus', 'nodeId': final int id}) read.add(id);
+        return null;
+      });
+      addTearDown(() => messenger.setMockDecodedMessageHandler<Object?>(SystemChannels.accessibility, null));
+      await openThem(tester);
+      await tester.tapOn(find.text('Your own ranges'), settles: false);
+      expect(read, isEmpty); // the page is still coming, and is said first
+      await tester.pumpAndSettle();
+      expect(read, [tester.getSemantics(find.text(ranges)).id]);
+      engine.onZone!(); // another answer leads nowhere
+      await tester.pumpAndSettle();
+      expect(read, hasLength(1));
+      semantics.dispose();
     });
 
     testWidgets('one that was added has this lab asked for again', (tester) async {
