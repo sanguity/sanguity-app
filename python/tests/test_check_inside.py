@@ -274,12 +274,23 @@ class Inside(unittest.TestCase):
                 self.assertEqual(self.wrong(), [])
 
     def test_four_letters_in_machine_code(self):
-        """"f.tv" comes about by chance in a part of machine code; the few names that short that there are don't pass, nor does a whole address."""
-        for said, good in ((b"f.tv", True), (b"t.co", False), (b"https://f.tv/", False), (b"ff.tv", False)):
+        """"f.tv" comes about by chance in a part of machine code, and so does "t.co", which there is; a whole address doesn't pass."""
+        for said, good in ((b"f.tv", True), (b"t.co", True), (b"https://f.tv/", False), (b"ff.tv", False)):
             with self.subTest(said=said):
                 self.app = App()
                 self.app.files["lib/arm64-v8a/libapp.so"] = library(words=b"\x01\x9f" + said + b"\x02\xe3")
                 self.assertEqual(self.wrong(), []) if good else self.finds("libapp.so", said.decode())
+
+    def test_a_short_name_that_is_a_text(self):
+        """Alone, at the start, in the middle and at the end of one, as Dart keeps them; and anywhere in compiled C."""
+        for text in (b"t.co", b"t.co/a", b"see t.co now", b"at t.co", long(b"t.co/", 200)):
+            with self.subTest(text=text):
+                self.app = App()
+                self.app.files["lib/arm64-v8a/libapp.so"] = library(words=dart(b"a", text, b"b"))
+                self.finds("libapp.so", "t.co")
+        self.app = App()
+        self.app.files["lib/arm64-v8a/libreader.so"] = library(words=b"\0t.co\0")
+        self.finds("libreader.so", "t.co")
 
     def test_what_the_cameras_parts_say(self):
         """Only these pages of theirs, and only as they say them."""
