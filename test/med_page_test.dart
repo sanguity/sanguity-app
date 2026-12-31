@@ -662,9 +662,7 @@ void main() {
       expect(asked, DateTime(2026, 12, 11)); // the engine's day
     });
 
-    testWidgets('another time has the amount and the unit of the one above, in sight and to be changed', (
-      tester,
-    ) async {
+    testWidgets('another time has the amount and the unit of the one above, to be changed', (tester) async {
       smallPhone(tester, text: 2);
       final meds = planned()..next.add('plan.added');
       await openForm(tester, meds, isNew: true);
@@ -677,7 +675,6 @@ void main() {
       await tester.enterText(field(1), 'drops');
       await another();
       expect([textIn(tester, 2), textIn(tester, 3)], ['2,5', 'drops']); // as it was typed: the engine reads it
-      expect(field(2).hitTestable(), findsOneWidget);
       await tester.enterText(field(2), '1');
       await another();
       expect(textIn(tester, 4), '1');
@@ -690,6 +687,21 @@ void main() {
       expect([textIn(tester, 0), textIn(tester, 2), textIn(tester, 4), textIn(tester, 6)], ['7', '1', '', '']);
       await tester.tapOn(find.text('Save'));
       expect([for (final time in sent(meds)['times'] as List) (time as Map)['amount']], ['7', '1', '', '']);
+    });
+
+    testWidgets('another time is scrolled to, as nobody typed its amount', (tester) async {
+      smallPhone(tester, text: 2);
+      await openForm(tester, planned(), isNew: true);
+      // Tapped at the bottom of the screen, where the new time comes in its place
+      final adds = find.text('Add another time');
+      await Scrollable.ensureVisible(tester.element(adds), alignment: 1);
+      await tester.pumpAndSettle();
+      final below = tester.getTopLeft(adds).dy;
+      await tester.tap(adds);
+      await tester.pumpAndSettle();
+      await tester.tapOn(find.text('OK'));
+      expect(field(2).hitTestable(), findsOneWidget);
+      expect(tester.getTopLeft(find.text('Time 2')).dy, lessThan(below));
     });
 
     testWidgets('an amount taken over from the time above goes as its unit is another; one that was typed stays', (
