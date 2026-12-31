@@ -4,16 +4,18 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../engine/answer.dart';
 import '../../look.dart';
+import '../../more.dart' show isNameOf;
 import '../../opening.dart' show Profile;
 import '../frame.dart';
 import '../meds/form.dart' show isHere;
 import '../page.dart';
 
-/// Asks before somebody is removed with all that's theirs. The engine judges the name that's typed.
+/// Asks before somebody is removed with all that's theirs. The button waits for their name, and the engine judges it again.
 class RemovePage extends StatefulWidget {
   const RemovePage({
     super.key,
     required this.profile,
+    required this.name,
     required this.said,
     required this.backupSaid,
     required this.confirm,
@@ -22,6 +24,9 @@ class RemovePage extends StatefulWidget {
     required this.toBackups,
   });
   final Profile profile;
+
+  /// Theirs as the engine has it by now, which is what's to be typed.
+  final String name;
 
   /// The engine's words: what goes, when a backup was saved, and what the name is typed for.
   final String said, backupSaid, confirm;
@@ -42,6 +47,8 @@ class _RemovePageState extends State<RemovePage> {
   bool _removing = false;
   Failure? _broken;
 
+  bool get _isTheirs => isNameOf(widget.name, _name.text);
+
   @override
   void dispose() {
     _name.dispose();
@@ -49,7 +56,7 @@ class _RemovePageState extends State<RemovePage> {
   }
 
   Future<void> _remove() async {
-    if (_removing || _name.text.isEmpty) return;
+    if (_removing || !_isTheirs) return;
     setState(() {
       _removing = true;
       _broken = null;
@@ -106,13 +113,16 @@ class _RemovePageState extends State<RemovePage> {
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
                 labelText: 'Name',
+                // Else nothing says why the button waits
+                helperText: 'Type it exactly as above, with capitals and accents.',
+                helperMaxLines: 20,
                 errorText: broken == null || broken.damaged ? null : broken.said,
                 errorMaxLines: 20,
               ),
             ),
             FilledButton(
               style: takesAway(context),
-              onPressed: _removing || _name.text.isEmpty ? null : () => unawaited(_remove()),
+              onPressed: _removing || !_isTheirs ? null : () => unawaited(_remove()),
               child: Text(_removing ? 'Removing…' : 'Remove'),
             ),
             if (broken != null && broken.damaged) Damaged(broken.said),

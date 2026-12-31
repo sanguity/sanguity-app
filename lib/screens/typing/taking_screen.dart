@@ -78,6 +78,12 @@ class _TakingScreenState extends TypeState<TakingScreen> {
   /// The same sent again is saved once, so that's the way to find out.
   late final _unsure = "That didn't work, and it may be saved already. Tap “${_taking.save}” again to find out.";
 
+  /// The same once the form was left; null where nothing is unsure.
+  String? get _lateUnsure => switch (mayBe.said) {
+    null => null,
+    final said => lateSaid(said == _unsure ? brokeSaid : said),
+  };
+
   @override
   TypeKit get kit => widget.kit;
   @override
@@ -147,17 +153,20 @@ class _TakingScreenState extends TypeState<TakingScreen> {
       now = await _read();
     } catch (error) {
       final failure = Failure(error);
+      // Where an earlier one may be saved that's said still, with how to find out: "nothing was sent" would deny it
       final said = failure.refused
           ? failure.said
+          : mayBe.isUnknown
+          ? null
           : "The day couldn't be checked, so nothing was sent. Tap “${_taking.save}” to try again.";
       if (!isHere(this)) {
-        if (!isGivenUp) tellLate(said);
+        if (!isGivenUp) tellLate([if (!failure.isFinal) ?_lateUnsure, ?said].join('\n'));
         return false;
       }
       setState(() {
         _isDamage = failure.damaged;
         _isFinal = failure.isFinal;
-        _wrong = (field: null, said: said);
+        _wrong = said == null ? null : (field: null, said: said);
       });
       showAt(_wrongAt);
       return false;
@@ -198,12 +207,7 @@ class _TakingScreenState extends TypeState<TakingScreen> {
       // It can be there, or was changed since: what's behind this page is asked for anew
       if (!failure.refused || failure.isFinal) kit.intake.changed();
       if (!isHere(this)) {
-        return tellLate(
-          [
-            if (mayBe.said case final said? when !failure.isFinal) lateSaid(said == _unsure ? brokeSaid : said),
-            if (failure.notDone) failure.said,
-          ].join('\n'),
-        );
+        return tellLate([if (!failure.isFinal) ?_lateUnsure, if (failure.notDone) failure.said].join('\n'));
       }
       final field = failure.refused && _places.containsKey(failure.field) ? failure.field : null;
       setState(() {
@@ -216,7 +220,7 @@ class _TakingScreenState extends TypeState<TakingScreen> {
     }
     mayBe.ended(as, null);
     kit.intake.changed();
-    if (!isHere(this)) return tellLate([done.said, ...done.notes].join('\n'));
+    if (!isHere(this)) return kit.intake.tell(profile, [done.said, ...done.notes].join('\n'), taking: done.page);
     kit.note.clear();
     leave();
     saved(done, isOver: form['can'] == 'stop' && '${form['day']}'.compareTo(done.day) < 0);

@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../changes.dart';
 import '../../doses.dart' show Held;
 import '../../engine/as_written.dart';
+import '../../icon.dart';
 import '../../look.dart';
+import '../../lucide.dart';
 import '../../meds.dart';
 import '../../opening.dart' show Profile;
 import '../../reminders.dart';
@@ -23,6 +25,9 @@ import 'form.dart' show areTheySure, isHere, showAt;
 import 'meds_screen.dart' show Warned, divided;
 import 'schedule_form.dart';
 import 'told.dart';
+
+/// So many of a pharmacy's fills are there at first: with years of them, what's below the list would be far away.
+const _fillsAtFirst = 3;
 
 const removedSaid = 'This medication is removed.';
 
@@ -103,6 +108,7 @@ class _MedPageBodyState extends State<MedPageBody> {
   Schedule? _schedule;
   Failure? _broken;
   final _rows = <MedRows, Part<MedRow>>{};
+  bool _showsFills = false; // all of them, as long as the page is there
   int _asked = 0;
 
   int? _saving; // the line whose change is on its way
@@ -515,6 +521,8 @@ class _MedPageBodyState extends State<MedPageBody> {
   List<Widget> _list(MedRows kind, String heading, [String? about]) {
     final list = _rows[kind]!;
     if (list.rows.isEmpty) return const [];
+    final folds = kind == MedRows.fills && list.rows.length > _fillsAtFirst, isOpen = !folds || _showsFills;
+    final first = folds ? _fillsAtFirst : list.rows.length;
     return [
       Heading(heading, small: true),
       if (about != null) Whole(about),
@@ -524,10 +532,15 @@ class _MedPageBodyState extends State<MedPageBody> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ...divided([
-              for (final row in list.rows)
+              for (final row in list.rows.take(first))
                 _Row(row, undo: kind == MedRows.log && row.id != null ? () => _undo(row) : null),
+              if (folds)
+                _Rest('More pharmacy fills', isOpen: isOpen, toggle: () => setState(() => _showsFills = !_showsFills)),
+              if (isOpen)
+                for (final row in list.rows.skip(first)) _Row(row),
             ]),
-            if (list.next != null) _ShowMore('Show more: $heading', () => _showMore(kind), key: ValueKey(list.next)),
+            if (isOpen && list.next != null)
+              _ShowMore('Show more: $heading', () => _showMore(kind), key: ValueKey(list.next)),
           ],
         ),
       ),
@@ -634,6 +647,27 @@ class _Row extends StatelessWidget {
             child: Text('Undo', semanticsLabel: 'Undo: ${row.said}'),
           ),
       ],
+    ),
+  );
+}
+
+/// Opens the rest of a list below it, and closes it again.
+class _Rest extends StatelessWidget {
+  const _Rest(this.said, {required this.isOpen, required this.toggle});
+  final String said;
+  final bool isOpen;
+  final VoidCallback toggle;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Semantics(
+      button: true,
+      expanded: isOpen,
+      child: ListTile(
+        title: Text(said),
+        trailing: RotatedBox(quarterTurns: isOpen ? 2 : 0, child: const LucideIcon(Lucide.chevronDown)),
+        onTap: toggle,
+      ),
     ),
   );
 }

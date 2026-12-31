@@ -831,6 +831,10 @@ void main() {
           'asks': [ask('a', must: false), ask('b', must: true), ask('c', must: false), ask('d', must: true)],
         },
       );
+      // What's to be added stands between them, and those that can wait come after it
+      double top(Finder it) => tester.getTopLeft(it).dy;
+      expect(top(card('The question d')), lessThan(top(find.text('Lab results'))));
+      expect(top(card('The question a')), greaterThan(top(find.text('Lab results'))));
       List<String> order() => [for (final it in tester.widgetList<AskCard>(find.byType(AskCard))) it.ask.id];
       expect(order(), ['b', 'd', 'a', 'c']);
       // This answer has the file read again, so the others needn't wait for one

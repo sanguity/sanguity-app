@@ -79,6 +79,9 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
   /// Whether why it stopped is asked: where it did, or where that was known without the day.
   bool get _hasReason => _stop != null || _dayOf('stop') == null && _dayOf('reason') != null;
 
+  /// Whether the end is a day that hasn't come yet, so that nothing here calls it over.
+  bool get _isAhead => (_stop ?? '').compareTo(_today) > 0;
+
   Map<String, String> get _now => {
     for (final MapEntry(:key, :value) in _texts.entries)
       // (a reason that was typed before the end was taken away again is none)
@@ -213,14 +216,14 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
                 key: _keys['stop'],
                 wrong: _wrongWith('stop'),
                 child: Chosen(
-                  label: 'Stopped',
+                  label: _isAhead ? 'Stops' : 'Stopped',
                   value: _stop == null ? 'No end date' : When(_stop!).said(context),
                   choose: () => unawaited(_chooseStop()),
                   clear: _stop == null ? null : () => _typed('stop', () => _stop = null),
                   clears: 'No end date',
                 ),
               ),
-              if (_hasReason) _field('reason', 'Why it stopped'),
+              if (_hasReason) _field('reason', _isAhead ? 'Why it stops' : 'Why it stopped'),
               _field('route', 'Route', help: routeHelp),
               _field('prescriber', 'Prescribed by'),
               _field('note', 'Note', isLong: true),

@@ -372,6 +372,50 @@ void main() {
     expect([typing.all('med').single.body['stop'], typing.all('med').single.body['reason']], ['', '']);
   });
 
+  testWidgets('an end that is still to come is not said to be over, nor is why', (tester) async {
+    await open(tester);
+    await tester.toType('A medication');
+    final today = DateTime.now();
+    Future<void> ends(int days) async {
+      await tester.on(there('Stops') ? 'Stops' : 'Stopped');
+      final types = find.byTooltip('Switch to input');
+      if (types.evaluate().isNotEmpty) await tester.tapOn(types);
+      final day = DateTime(today.year, today.month, today.day + days);
+      final its = find.descendant(of: find.byType(Dialog), matching: find.byType(TextField));
+      await tester.enterText(its, '${day.month}/${day.day}/${day.year}');
+      await tester.tapOn(find.text('OK'));
+    }
+
+    const over = ['Stopped', 'Why it stopped'], ahead = ['Stops', 'Why it stops'];
+    List<bool> are(List<String> labels) => [for (final label in labels) there(label)];
+    await ends(1);
+    expect(
+      [are(ahead), are(over)],
+      [
+        [true, true],
+        [false, false],
+      ],
+    );
+    await tester.type('Why it stops', 'A course of ten days');
+    await ends(0); // one that ends today is over, as once it's saved
+    expect(
+      [are(ahead), are(over)],
+      [
+        [false, false],
+        [true, true],
+      ],
+    );
+    expect(textOf(tester, 'Why it stopped'), 'A course of ten days');
+    await tester.on('No end date');
+    expect(
+      [are(ahead), there('Stopped')],
+      [
+        [false, false],
+        true,
+      ],
+    );
+  });
+
   group('one that is there', () {
     final changed = recordedTyping['meds.changed']!['body'] as Map;
 

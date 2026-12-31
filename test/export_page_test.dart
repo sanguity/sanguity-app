@@ -56,6 +56,18 @@ void main() {
     );
   });
 
+  testWidgets('how it is opened on another phone, and what of it without the app, is said on the page', (tester) async {
+    await open(tester);
+    for (final said in [
+      'To open it on another phone',
+      'Install Sanguity there, make a person, tap Add records and choose this file. Choose the zip file itself, not one of '
+          'the files in it.',
+      'Without Sanguity, any documents, photos and added files in it can be opened on a computer.',
+    ]) {
+      expect(there(said), isTrue, reason: said);
+    }
+  });
+
   for (final (what, answer) in [
     ("can't be asked", FakeMore.lost),
     ('is damaged', (409, {'detail': 'They are damaged.', 'damaged': true})),

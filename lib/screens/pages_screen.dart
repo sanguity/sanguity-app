@@ -51,13 +51,15 @@ class PagesScreen extends StatefulWidget {
   State<PagesScreen> createState() => _PagesScreenState();
 }
 
-class _PagesScreenState extends State<PagesScreen> {
+class _PagesScreenState extends State<PagesScreen> with WidgetsBindingObserver {
   final _title = TextEditingController();
   final _scroll = ScrollController();
   String _told = ''; // what went wrong with the scan, as it was last drawn
   DateTime? _day;
   bool _scans = false; // the camera is open
   PhoneFailed? _why; // it can't be
+  ScannedPage? _again; // the page it was to take anew
+  bool _looksAgain = false; // the app was left while the camera wasn't allowed
   String? _settings; // why those didn't open
 
   Scan get _scan => widget.scan;
@@ -67,6 +69,8 @@ class _PagesScreenState extends State<PagesScreen> {
   void initState() {
     super.initState();
     _scan.addListener(_changed);
+    widget.lock.addListener(_lookAgain);
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_takes());
     });
@@ -74,11 +78,34 @@ class _PagesScreenState extends State<PagesScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.lock.removeListener(_lookAgain);
     _scan.removeListener(_changed);
     _title.dispose();
     _scroll.dispose();
     forgetPhotos();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // (not at "inactive": so the app is while the phone itself asks about the camera, and a no there would be asked again)
+    if (state == AppLifecycleState.resumed) {
+      _lookAgain();
+    } else if (state != AppLifecycleState.inactive && _why is CameraOff) {
+      _looksAgain = true;
+    }
+  }
+
+  /// The camera can have been allowed in the phone's settings meanwhile. Once for each return, in front and unlocked.
+  void _lookAgain() {
+    final isThere =
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed && widget.lock.state == LockState.open;
+    if (!_looksAgain || !isThere) return;
+    _looksAgain = false;
+    final again = _again;
+    if (_why is! CameraOff || _scan.step != ScanStep.pages || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    if (again == null || _scan.pages.contains(again)) unawaited(_takes(again: again));
   }
 
   void _changed() {
@@ -119,6 +146,7 @@ class _PagesScreenState extends State<PagesScreen> {
     setState(() {
       _scans = true;
       _why = null;
+      _again = again;
       _settings = null;
     });
     PhoneFailed? why;

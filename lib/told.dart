@@ -91,11 +91,16 @@ class ToldList extends ChangeNotifier {
     if (all.length != before) notifyListeners();
   }
 
-  /// That one was marked as stopped, or as started again, was undone, or may have been. What Changes has doesn't name the
-  /// medication for the app, so it's what was said of any.
-  void takingUndone() {
+  /// The medications that are said to be marked as stopped, or as started again.
+  Set<String> get takings => {
+    for (final told in all)
+      if (told.isTaking) told.med.key,
+  };
+
+  /// That these were marked so was undone, or may have been.
+  void takingUndone(Set<String> keys) {
     final before = all.length;
-    all.removeWhere((told) => told.isTaking);
+    all.removeWhere((told) => told.isTaking && keys.contains(told.med.key));
     if (all.length != before) notifyListeners();
   }
 

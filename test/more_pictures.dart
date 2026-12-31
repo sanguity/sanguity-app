@@ -179,6 +179,14 @@ final morePictures = <String, Future<void> Function(WidgetTester)>{
     await tester.pumpAndSettle();
     await _down(tester, 2000);
   },
+  'more-removed': (tester) async {
+    await openMore(tester);
+    await tester.openProfile();
+    await tester.on('Remove Ben');
+    await tester.enterText(find.byType(TextField).last, 'Ben');
+    await tester.pumpAndSettle();
+    await tester.on('Remove');
+  },
   'more-remove-long': (tester) async {
     await openMore(tester, book: 'long', names: [_long]);
     await tester.openProfile(_long);
