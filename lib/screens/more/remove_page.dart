@@ -113,8 +113,9 @@ class _RemovePageState extends State<RemovePage> {
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
                 labelText: 'Name',
-                helperText: 'Capital letters count.', // else nothing says why the button waits
-                helperMaxLines: 5,
+                // Else nothing says why the button waits
+                helperText: 'Type it exactly as above, with capitals and accents.',
+                helperMaxLines: 20,
                 errorText: broken == null || broken.damaged ? null : broken.said,
                 errorMaxLines: 20,
               ),

@@ -239,7 +239,7 @@ void main() {
       (tester) async {
         await openMore(tester, names: ['Ben', 'Ada']);
         await asks(tester);
-        expect(there('Capital letters count.'), isTrue);
+        expect(there('Type it exactly as above, with capitals and accents.'), isTrue);
         for (final (typed, takes) in [
           ('Bern', false),
           ('ben', false),
