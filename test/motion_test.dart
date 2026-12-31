@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,6 +8,8 @@ import 'package:sanguity_app/motion.dart';
 import 'package:sanguity_app/opening.dart' show Profile;
 import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/screens/shape.dart';
+
+import 'look_test.dart' show contrast;
 
 const ben = Profile(1, 'Ben');
 
@@ -182,6 +186,17 @@ void main() {
       await tester.pumpAndSettle();
     });
 
+    testWidgets('on Android it comes from the far side, and the one under it goes a good fifth aside', (tester) async {
+      await show(tester, const Align(alignment: Alignment.topLeft, child: Text('Under')));
+      open();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1));
+      expect([left(tester), under(tester)], [closeTo(800, 40), closeTo(0, 10)]); // of a screen 800 wide
+      await tester.pump(const Duration(milliseconds: 415)); // (it's off the stage at the end)
+      expect([left(tester), under(tester)], [closeTo(0, 2), closeTo(-.22 * 800, 2)]);
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('turned back halfway, it goes on from where it is', (tester) async {
       await show(tester, const Text('Under'));
       open();
@@ -248,6 +263,33 @@ void main() {
   });
 
   group('the shape of a page that is still loading', () {
+    for (final look in [Look.light, Look.dark]) {
+      for (final hasCard in [true, false]) {
+        testWidgets('is seen all the time, ${look.brightness.name}${hasCard ? ', in a card' : ''}', (tester) async {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: look.theme,
+              home: Scaffold(body: GreyShape(hasCard: hasCard)),
+            ),
+          );
+          final shape = find.byType(GreyShape);
+          final fade = find.descendant(of: shape, matching: find.byType(FadeTransition));
+          final bar = tester.widget<Container>(find.descendant(of: shape, matching: find.byType(Container)).first);
+          final grey = (bar.decoration! as BoxDecoration).color!;
+          var least = 1.0;
+          for (var i = 0; i < 100; i++) {
+            least = math.min(least, tester.widget<FadeTransition>(fade).opacity.value);
+            await tester.pump(const Duration(milliseconds: 20));
+          }
+          expect(least, inInclusiveRange(.75, .8)); // the breath's lowest
+          // (a card fades with its bars, to the page behind it)
+          Color faded(Color colour) => Color.alphaBlend(colour.withValues(alpha: least), look.page);
+          final ground = hasCard ? faded(look.surface) : look.page;
+          expect(contrast(faded(grey), ground), greaterThanOrEqualTo(1.3));
+        });
+      }
+    }
+
     for (final hasCard in [true, false]) {
       testWidgets('says so once, and moves${hasCard ? ', in a card' : ''}', (tester) async {
         final semantics = tester.ensureSemantics();
