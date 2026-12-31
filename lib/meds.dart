@@ -427,6 +427,9 @@ class Taking {
 /// What was said of that, and what it made of the schedule; [page] is the key of the medication's page now, and [day] the engine's.
 typedef TakingDone = ({String page, String said, List<String> notes, String day});
 
+/// What the person changed of a medication, and what the records list there.
+typedef MedChange = ({String label, String said, String listed});
+
 class MedPage {
   MedPage(Json it)
     : name = it['name'] as String,
@@ -467,7 +470,7 @@ class MedPage {
   final List<({String label, String said})> facts;
 
   /// What the person changed, beside what the records list.
-  final List<({String label, String said, String listed})> change;
+  final List<MedChange> change;
   final List<String> again;
   final Supply? supply;
 

@@ -395,6 +395,8 @@ class _MedPageBodyState extends State<MedPageBody> {
     if (page.unsureSaid case final said?) Warned(said, isSmall: false),
     if (page.sinceSaid != null || page.found != null) _When(page),
     if (_noteOf(page) case final note?) _Fact(noteSaid, [note]),
+    for (final it in page.change)
+      if (_isNote(it)) _Fact(it.label, [it.said, if (_saysSomething(it.listed)) _inRecords(it.listed)]),
     if (page.own case final own?) _way('Change', () => _changeOwn(own)),
     if (page.today != null) FilledButton(onPressed: _isOnOwn ? null : _log, child: const Text('Log a dose')),
     if (schedule.lines.isNotEmpty || schedule.fresh != null) ...[
@@ -581,14 +583,24 @@ class _About extends StatelessWidget {
         Text(page.kindSaid, style: Theme.of(context).textTheme.bodySmall),
         for (final fact in page.facts)
           if (!_isAbove(fact.said) && fact != note) _Fact(fact.label, [fact.said]),
-        for (final it in page.change) _Fact(it.label, [it.said, 'In the records: ${it.listed}']),
+        for (final it in page.change)
+          if (!_isNote(it)) _Fact(it.label, [it.said, _inRecords(it.listed)]),
         if (page.again.isNotEmpty) _Fact('Started again', page.again),
       ],
     );
   }
 }
 
+/// The engine's name for the note too (FIELDS in its phone_meds.py).
 const noteSaid = 'Note';
+
+/// Whether it's the person's note on a medication the records brought. The answer says only by its label what a change is of.
+bool _isNote(MedChange it) => it.label == noteSaid;
+
+/// The engine says "None" where the records have nothing there.
+bool _saysSomething(String listed) => listed.isNotEmpty && listed != 'None';
+
+String _inRecords(String listed) => 'In the records: $listed';
 
 /// Without what a text field lets through and the engine's words don't have.
 String _plain(String text) => asWritten(text).trim().replaceAll(RegExp(r'\s+'), ' ');

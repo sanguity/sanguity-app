@@ -359,6 +359,35 @@ void main() {
       }
     });
 
+    testWidgets("the person's note on one the records brought is at the top too, with the records' own", (
+      tester,
+    ) async {
+      addTearDown(() => recorded.remove('noted'));
+      for (final listed in ['None', 'Take with food']) {
+        recorded['noted'] = {
+          ...recorded['ben.metformin']!,
+          'answer': {
+            ...answered('ben.metformin'),
+            'change': [
+              {'label': 'Route', 'said': 'Oral', 'listed': 'None'},
+              {'label': 'Note', 'said': 'Makes me dizzy', 'listed': listed},
+            ],
+          },
+        };
+        await tester.pumpWidget(const SizedBox());
+        await openPage(tester, bensMeds()..shows['GET medications/c18f8cceb7aa87da'] = 'noted', 'Metformin 500 mg');
+        final note = find.text('Makes me dizzy'), records = find.text('In the records: Take with food');
+        double top(Finder it) => tester.getTopLeft(it).dy;
+        expect(top(note), lessThan(top(find.text('Log a dose'))));
+        expect(records, listed == 'None' ? findsNothing : findsOneWidget);
+        if (listed != 'None') expect(top(records), greaterThan(top(note)));
+        expect([find.text('Oral').evaluate(), find.text('In the records: None').evaluate()], [isEmpty, isEmpty]);
+        await tester.unfold(aboutSaid);
+        expect([note.evaluate().length, find.text('Note').evaluate().length], [1, 1]);
+        expect([find.text('Oral').evaluate().length, find.text('In the records: None').evaluate().length], [1, 1]);
+      }
+    });
+
     testWidgets('a logged dose is taken out of the log only once it is meant', (tester) async {
       final meds = bensMeds()..next.add('ben.undone');
       await openPage(tester, meds, 'Metformin 500 mg', unfolds: ['Doses logged']);
