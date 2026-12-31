@@ -52,7 +52,7 @@ ADDRESS = re.compile(rb"(?:(?i:https?|wss?)|(?<![a-zA-Z0-9+.-])(?!file:|content:
                      rb"|(?<![\w.$/@:-])(?:[a-z0-9-]+\.)+(?:" + ENDINGS + rb")(?:(?!\.?[\w$-])|(?=[\x00-\x7f][\x80-\xff]))"
                      rb"|(?<![\w.-])\d{1,3}(?:\.\d{1,3}){3}(?![\w.-])")
 # Four letters of machine code look like "f.tv" by chance: with ten million bytes of it, about once a build. So a name that short is only one
-# of these, which there are. A whole address, "https://f.tv", is found whatever its length
+# of these, which there are, and in Dart's part only as a text (is_text). A whole address, "https://f.tv", is found whatever its length
 SHORT = {"t.co", "g.co", "x.ai", "t.me", "m.me", "j.mp"}
 WIDE = re.compile(rb"(?:[!-~]\0){6,}")   # text with two bytes to a letter
 
@@ -221,6 +221,17 @@ def texts(name, data):
     return data
 
 
+def is_text(data, start, end):
+    """Whether so short a name in Dart's part is a text, or in one, and not four bytes of its code or tables that look like it. Before
+    a text is its length, doubled and with 0x80; one that has more than the name has some readable letters beside it."""
+    first, last = start, end
+    while first and 32 <= data[first - 1] < 127:
+        first -= 1
+    while last < len(data) and 32 <= data[last] < 127:
+        last += 1
+    return data[start - 1:start] == bytes([128 + 2 * (end - start)]) or last - first >= end - start + 2
+
+
 def addresses(part, data):
     """The strange ones. Nothing ends a text in Dart's part: the next one's length follows, and if that takes two bytes, the first can be
     any letter or sign. The second has 0x80. So one more letter than a known address is none, before such a byte."""
@@ -229,8 +240,10 @@ def addresses(part, data):
         said = it[0].decode()
         if part == "Dart" and said[:-1] in KNOWN[part] and data[it.end():it.end() + 1] >= b"\x80":
             said = said[:-1]
-        if part in ("Dart", "C") and len(said) == 4 and said not in SHORT:
-            continue
+        if part in ("Dart", "C") and len(said) == 4:
+            if said not in SHORT or part == "Dart" and not is_text(data, *it.span()):
+                continue
+            said += f" ({data[max(0, it.start() - 12):it.end() + 12]})"   # to see whether it's one after all
         found.add(said)
     wide = b"\n".join(it.replace(b"\0", b"") for it in WIDE.findall(data))
     return sorted((found | {it.decode() for it in ADDRESS.findall(wide)}) - KNOWN[part])
