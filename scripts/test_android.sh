@@ -464,24 +464,22 @@ until_so 30 "the name's field" tap 'class="android.widget.EditText"'
 adb shell input text Ada
 until_so 30 "the name in the field" says "Ada"
 until_so 30 "the Add button" tap '"Add"'
-until_so 120 "what's in the file" mentions '1 new record' 'Ferritin' 'Ada'
-adb exec-out screencap -p > $out/sent-review.png
+# (it needs no look, so it goes in by itself, and can be taken out again there)
+until_so 120 "that it was added to Ada's" mentions '1 record added' 'In Ada.{1,6}s records now'
+adb exec-out screencap -p > $out/sent-by-itself.png
 no_lot "the files are on the phone still, once the engine has them"
 sleep 2   # until then a tap is taken for one that was meant for what was there before
-until_so 30 "\"Don't add\"" turn_down
-until_so 30 "the question before it's turned down" mentions '"Stop adding"'
-sleep 2   # what loses something takes no tap in the question's first second
-until_so 30 "\"Stop adding\"" tap '"Stop adding"'
+until_so 30 "Undo" tap '"Undo"'
+until_so 60 "that it was taken out again" mentions 'Taken out again'
+sleep 2
+until_so 30 "Done" tap '"Done"'
 until_so 30 "Ada's records" mentions "\"$home\"" '"Ada, whose records these are\.'
 send labs   # each lot is asked about, and nobody is chosen beforehand
 until_so 60 "the question, with two people" mentions 'Whose records are these' "$name" Ada 'Someone new'
 takes_answer
 adb exec-out screencap -p > $out/sent-whose.png
 until_so 30 "$name" tap "\"$name\""
-until_so 120 "what's in the file" mentions '1 new record' 'Ferritin' "$name"
-sleep 2
-until_so 30 "the button that adds it" tap '"Add 1 record"'
-until_so 60 "that it was added" mentions '1 record added'
+until_so 120 "that it was added to $name's" mentions '1 record added' "In $name.{1,6}s records now"
 adb exec-out screencap -p > $out/sent-added.png
 
 lacks <(grep -aE " flutter *: |sanguity\.app" "$log") -i quorvelin || fail "the app logged the file's name"

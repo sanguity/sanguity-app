@@ -255,15 +255,21 @@ back
 until_so 60 "two alarms for each reminder" all_set
 
 # add <what the sender sends> <what the review says> <its button> <what's said after>
+# (a version of the app that adds by itself what needs no look goes straight to the last)
+checks() { mentions 'Check before adding' "$1"; }
+checks_or_added() { checks "$1" || mentions "$2"; }
 add() {
   adb shell am start -f 0x18000000 -n com.sanguity.sender/.Sender --es how "$1"
   until_so 60 "the question whose records these are" mentions "Add to $name.{1,6}s records" 'Sent by another app:'
   sleep 2   # a tap just as it comes is taken for one that was meant for what was there before
   press '"Add"'
-  until_so 180 "what's in the file" mentions 'Check before adding' "$2"
-  sleep 2
-  press "$3"
+  until_so 180 "what's in the file" checks_or_added "$2" "$4"
+  if checks "$2"; then
+    sleep 2
+    press "$3"
+  fi
   until_so 120 "that it was added" mentions "$4"
+  sleep 2   # as above
   press '"Done"'
 }
 step "A lab result and a document, from another app's files"

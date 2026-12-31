@@ -48,12 +48,11 @@ extension on WidgetTester {
     await asks(name);
   }
 
-  /// From one of the two places to the review of that file.
+  /// From one of the two places to the page that says what that file brought: it needs no look, so it goes in by itself.
   Future<void> picks(String file, String name) async {
     CopyingPhone.toAdd = (name, await File('$store/$file').readAsBytes());
     await adds('A file');
-    await shown(find.text('Check before adding'), seconds: 180);
-    await shown(find.textContaining(RegExp(r'^\d+ new records$')), seconds: 180);
+    await shown(find.textContaining(RegExp(r'^\d+ records added$')), seconds: 300);
   }
 
   Future<void> back() => tapOnIt(find.byTooltip('Back'));
@@ -80,8 +79,9 @@ extension on WidgetTester {
     await toToday();
     await picks('second.zip', 'Allergy clinic.zip');
     await take('adding-$look');
-    await tapOn("Don't add");
-    await tapOn('Stop adding');
+    await tapOn('Undo'); // the next look has the same records
+    await shown(find.text('Taken out again'));
+    await tapOn('Done');
   }
 }
 
@@ -103,8 +103,6 @@ void main() {
     await tester.shownHome(person);
 
     await tester.picks('first.zip', 'Family practice.zip');
-    await tester.tapOnIt(find.textContaining(RegExp(r'^Add \d+ records$')));
-    await tester.shown(find.text('Done'), seconds: 300);
     await tester.tapOn('Done');
 
     final profile = tester.widget<TodayScreen>(onOverview(person)).profile.id;
