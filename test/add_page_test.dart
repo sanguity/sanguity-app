@@ -22,7 +22,7 @@ import 'small_phone.dart';
 import 'ways.dart';
 
 const minute = Duration(minutes: 1);
-const goesIn = "It goes into Ben's records once it's read. You can take it back.";
+const goesIn = "A health export goes straight into Ben's records, and you can take it back. Anything else, you check first.";
 const stillReading = 'Still reading. A big file can take several minutes.';
 
 /// Whether a button can be tapped.

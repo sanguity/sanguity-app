@@ -200,7 +200,7 @@ class _AddPageState extends State<AddPage> {
       const ExcludeSemantics(child: LinearProgressIndicator()), // that it's read was said as the page came
       Text(
         _one.goesIn || _one.isGoingIn
-            ? "It goes into ${widget.profile.name}'s records once it's read. You can take it back."
+            ? "A health export goes straight into ${widget.profile.name}'s records, and you can take it back. Anything else, you check first."
             : "Nothing is added yet. You'll see what's in it first.",
       ),
       if (_one.isSlow) const Said('Still reading. A big file can take several minutes.'),
