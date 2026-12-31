@@ -33,8 +33,7 @@ void main() {
     await tester.shownHome('Ben');
 
     if (Platform.isAndroid) {
-      await tester.tapOnIt(plus);
-      await tester.tapOn('A paper');
+      await tester.adds('A paper');
       debugPrint('Allow: the camera');
       final takes = find.descendant(
         of: find.byType(ScanScreen),
@@ -47,8 +46,7 @@ void main() {
       await tester.savesAs(photo);
     }
     CopyingPhone.toScan = [await File(const String.fromEnvironment('PAGE')).readAsBytes()];
-    await tester.tapOnIt(plus);
-    await tester.tapOn('A paper');
+    await tester.adds('A paper');
     await tester.savesAs(title, picture: 'scan-page');
 
     await tester.to('Papers');

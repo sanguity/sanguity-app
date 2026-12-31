@@ -49,8 +49,7 @@ void main() {
       await tester.tapOn('Start');
       await tester.shownHome(name);
 
-      await tester.tapOnIt(plus);
-      await tester.tapOn('Type it in');
+      await tester.adds('Type it in');
       await tester.tapOn('Lab results');
       await tester.tapOn('Day');
       await tester.tapOn('OK'); // today
@@ -68,8 +67,7 @@ void main() {
       await tester.tapOn('Done');
 
       CopyingPhone.toScan = [await File(const String.fromEnvironment('PAGE')).readAsBytes()];
-      await tester.tapOnIt(plus);
-      await tester.tapOn('A paper');
+      await tester.adds('A paper');
       await tester.savesAs(letter);
       await tester.toTimeline();
       await tester.tapOnIt(find.byTooltip('Search'));
@@ -80,8 +78,7 @@ void main() {
       await tester.tapOnIt(find.byTooltip('Close search'));
 
       CopyingPhone.toAdd = (export, await File('$samples/Ten years.zip').readAsBytes());
-      await tester.tapOnIt(plus);
-      await tester.tapOn('A file');
+      await tester.adds('A file');
       await tester.shown(find.text('Check before adding'), seconds: 600);
       await tester.picture('together-review');
       await tester.tapOnIt(find.textContaining(RegExp(r'^Add [\d,]+ records$')));

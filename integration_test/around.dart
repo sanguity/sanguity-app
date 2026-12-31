@@ -13,8 +13,9 @@ import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/main.dart';
 import 'package:sanguity_app/phone/phone.dart';
+import 'package:sanguity_app/screens/adding/add_sheet.dart' show AddSheet;
 import 'package:sanguity_app/screens/frame.dart' show FootBar, PersonButton;
-import 'package:sanguity_app/screens/overview_screen.dart';
+import 'package:sanguity_app/screens/today_screen.dart';
 import 'package:sanguity_app/screens/records_screen.dart';
 
 /// Two backups, the first of which has no password. scripts/test_iphone.sh takes both out of the app's Documents folder, and
@@ -154,7 +155,7 @@ Future<String> startApp(WidgetTester tester, Asker asker) async {
 }
 
 /// The Overview, of this person.
-Finder onOverview(String name) => find.byWidgetPredicate((it) => it is OverviewScreen && it.profile.name == name);
+Finder onOverview(String name) => find.byWidgetPredicate((it) => it is TodayScreen && it.profile.name == name);
 
 /// "+", at the foot.
 final plus = find.byTooltip('Add something');
@@ -299,6 +300,12 @@ extension OnThePhone on WidgetTester {
       await pump(const Duration(seconds: 1));
     }
     await tapOnIt(it);
+  }
+
+  /// "+", and one of the ways in its sheet, by its name: Today has the same ones where there are no records.
+  Future<void> adds(String way) async {
+    await tapOnIt(plus);
+    await tapOnIt(find.descendant(of: find.byType(AddSheet), matching: find.text(way)));
   }
 
   Future<void> toToday() => _toFoot('Today');

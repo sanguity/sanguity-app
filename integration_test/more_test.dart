@@ -98,7 +98,7 @@ void main() {
       await tester.typeIn(find.byType(TextField), added);
       await tester.tapOn('Add');
       await tester.shownHome(added);
-      expect(find.text('Add records'), findsOneWidget);
+      expect(find.text('Bring in your records'), findsOneWidget);
 
       await tester.behindInitial("$added's profile");
       await tester.tapOn('Remove $added');
