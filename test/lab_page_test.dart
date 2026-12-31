@@ -67,6 +67,25 @@ void main() {
     await tester.scrollTo(find.text(about));
   });
 
+  testWidgets('with that line open, nothing of it is seen behind the lock, nor once the records are others', (
+    tester,
+  ) async {
+    onAPhone(tester);
+    await openPage(tester, 'ben', 'Hemoglobin');
+    await openAbout(tester);
+    final about = find.text((answered('ben.Hemoglobin')['about']! as Map)['said'] as String);
+    await tester.locks();
+    expect(about.hitTestable(), findsNothing);
+    asker.answer = Asked.yes;
+    await tester.tap(find.text('Unlock'));
+    await tester.pumpAndSettle();
+    expect(about.hitTestable(), findsOneWidget); // as it was left
+    labs.fails['labs/'] = (200, answered('odd.Virus antibody (fictional)'));
+    engine.onZone!();
+    await tester.pumpAndSettle();
+    expect([about.evaluate().length, find.text('What is this test?').evaluate().length], [0, 0]);
+  });
+
   testWidgets('a change since earlier the same day says that, and no day', (tester) async {
     onAPhone(tester);
     await openPage(tester, 'chart', 'One day');

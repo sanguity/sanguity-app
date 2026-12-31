@@ -29,7 +29,7 @@ final labsPictures = <String, Future<void> Function(WidgetTester)>{
   },
   'labs-outside': (tester) async {
     await openLabs(tester, ['ben']);
-    await tester.tapOn(called('Outside range'));
+    await tester.tapOn(find.text('Outside range 3'));
   },
   'labs-nothing-new': (tester) async {
     await openLabs(tester, ['fine']);
@@ -68,6 +68,9 @@ final labsPictures = <String, Future<void> Function(WidgetTester)>{
   for (final (name, book, its) in [
     ('beside', 'odd', 'Number, words (fictional)'),
     ('beside-flagged', 'odd', 'Flagged words, number (fictional)'),
+    ('tie', 'odd', 'Tie (fictional)'),
+    ('no-range', 'odd', 'No range (fictional)'),
+    ('words', 'odd', 'Virus antibody (fictional)'),
     ('ahead', 'odd', 'Ahead (fictional)'),
     ('two-ranges', 'chart', 'Two ranges'),
     ('three-flags', 'chart', 'Three flags'),
