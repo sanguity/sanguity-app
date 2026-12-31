@@ -49,7 +49,7 @@ void main() {
       await tester.tapOn('Start');
       await tester.shownHome(name);
 
-      await tester.tapOnIt(find.byTooltip('Add records'));
+      await tester.tapOnIt(plus);
       await tester.tapOn('Type it in');
       await tester.tapOn('Lab results');
       await tester.tapOn('Day');
@@ -68,10 +68,10 @@ void main() {
       await tester.tapOn('Done');
 
       CopyingPhone.toScan = [await File(const String.fromEnvironment('PAGE')).readAsBytes()];
-      await tester.tapOnIt(find.byTooltip('Add records'));
-      await tester.tapOn('Scan a page');
+      await tester.tapOnIt(plus);
+      await tester.tapOn('A paper');
       await tester.savesAs(letter);
-      await tester.tapOn('Timeline');
+      await tester.toTimeline();
       await tester.tapOnIt(find.byTooltip('Search'));
       final waited = Stopwatch()..start(); // the engine reads its words by itself
       while (!await tester.finds(scanned)) {
@@ -80,7 +80,7 @@ void main() {
       await tester.tapOnIt(find.byTooltip('Close search'));
 
       CopyingPhone.toAdd = (export, await File('$samples/Ten years.zip').readAsBytes());
-      await tester.tapOnIt(find.byTooltip('Add records'));
+      await tester.tapOnIt(plus);
       await tester.tapOn('A file');
       await tester.shown(find.text('Check before adding'), seconds: 600);
       await tester.picture('together-review');
@@ -104,7 +104,7 @@ void main() {
       await tester.picture('together-lab');
       await tester.tapOnIt(find.byTooltip('Back'));
 
-      await tester.tapOn('Timeline');
+      await tester.toTimeline();
       await tester.tapOnIt(find.byTooltip('Search'));
       for (final (index, one) in [typed, scanned, ...exported].indexed) {
         expect(await tester.finds(one), isTrue, reason: 'number ${index + 1} is not found');
@@ -112,8 +112,7 @@ void main() {
       await tester.picture('together-found');
       await tester.tapOnIt(find.byTooltip('Close search'));
 
-      await tester.tapOn('More');
-      await tester.tapOn('What you added');
+      await tester.behindInitial('What you added');
       await tester.tapOn(export);
       await tester.tapOn('Undo');
       await tester.tapOnIt(find.descendant(of: find.byType(AlertDialog), matching: find.text('Undo')));
@@ -121,12 +120,12 @@ void main() {
       await tester.picture('together-undone');
       await tester.tapOnIt(find.byTooltip('Back'));
 
-      await tester.tapOn('Labs');
+      await tester.to('Labs');
       await tester.shown(find.text('${Show.all.said} 2')); // only the typed ones
       expect(await tester.opensShared(), 1, reason: 'the chart has more than the typed result');
       await tester.tapOnIt(find.byTooltip('Back'));
 
-      await tester.tapOn('Timeline');
+      await tester.toTimeline();
       await tester.tapOnIt(find.byTooltip('Search'));
       for (final (index, one) in exported.indexed) {
         expect(await tester.finds(one), isFalse, reason: "number ${index + 1} of the export's is still found");
@@ -167,7 +166,7 @@ extension on WidgetTester {
 
   /// Opens the lab both have, under Labs, where the typed result is the latest; how many results its chart has.
   Future<int> opensShared() async {
-    await tapOn('Labs');
+    await to('Labs');
     await tapOn(shared);
     await shown(find.byType(LabChart));
     await shown(find.textContaining('Typed in'));

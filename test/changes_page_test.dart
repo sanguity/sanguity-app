@@ -148,9 +148,8 @@ void main() {
       await tester.tap(find.byTooltip('Back').last);
       await tester.pumpAndSettle();
       expect(there('Changed'), isFalse);
-      if (names case [final his, final hers]) {
-        await tester.tapOn(find.text(his).first);
-        await tester.on(hers);
+      if (names case [_, final hers]) {
+        await tester.choose(hers);
       }
       slow.complete();
       await tester.pumpAndSettle();
@@ -169,14 +168,11 @@ void main() {
       testWidgets("waits for that person where another one's records are there by then: $word", (tester) async {
         await leaves(tester, answer, names: ['Ben', 'Ada']);
         expect(there(word), isFalse);
-        await tester.tapOn(find.text('Ada').first);
-        await tester.on('Ben');
+        await tester.choose('Ben');
         expect(find.text(word), findsOneWidget);
         await tester.on('OK');
-        await tester.tapOn(find.text('Ben').first);
-        await tester.on('Ada');
-        await tester.tapOn(find.text('Ada').first);
-        await tester.on('Ben');
+        await tester.choose('Ada');
+        await tester.choose('Ben');
         expect(there(word), isFalse);
       });
     }

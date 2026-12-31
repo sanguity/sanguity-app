@@ -9,6 +9,7 @@ import '../icon.dart';
 import '../look.dart';
 import '../lucide.dart';
 import '../phone/phone.dart';
+import 'over.dart';
 import 'page.dart';
 import 'question.dart';
 
@@ -83,8 +84,8 @@ class _AboutScreenState extends State<AboutScreen> {
   }
 
   void _report() => unawaited(
-    showDialog<void>(
-      context: context,
+    openDialog<void>(
+      context,
       builder: (_) => _Problem(
         phone: widget.phone,
         details: switch (_about) {

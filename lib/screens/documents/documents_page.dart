@@ -7,7 +7,6 @@ import '../../documents.dart';
 import '../../engine/answer.dart';
 import '../../lock/lock.dart';
 import '../../look.dart';
-import '../../opening.dart' show Profile;
 import '../../shown.dart';
 import '../dated_row.dart';
 import '../frame.dart';
@@ -23,13 +22,13 @@ import 'reading_words.dart';
 class DocumentsPage extends StatefulWidget {
   const DocumentsPage({
     super.key,
-    required this.profile,
+    required this.place,
     required this.documents,
     required this.lock,
     required this.changes,
     this.add,
   });
-  final Profile profile;
+  final Place place;
   final Documents documents;
   final Lock lock;
   final Changes changes;
@@ -44,7 +43,8 @@ class DocumentsPage extends StatefulWidget {
 class _DocumentsPageState extends State<DocumentsPage> {
   static const _all = ''; // among the kinds
   late final _list = _ShownDocuments(widget.lock, widget.documents);
-  late final _reading = ReadingWords(widget.lock, widget.documents);
+  late final _reading = ReadingWords(widget.lock, widget.documents, isSeen: () => _isHere);
+  late bool _isHere = widget.place.spot == RecordsPage.documents;
   final _words = TextEditingController(), _scroll = ScrollController();
   Timer? _soon;
 
@@ -53,6 +53,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
     super.initState();
     widget.changes.addListener(_again);
     widget.lock.addListener(_locks);
+    widget.place.addListener(_moved);
     unawaited(_list.again());
     unawaited(_reading.again());
   }
@@ -61,12 +62,21 @@ class _DocumentsPageState extends State<DocumentsPage> {
   void dispose() {
     widget.changes.removeListener(_again);
     widget.lock.removeListener(_locks);
+    widget.place.removeListener(_moved);
     _soon?.cancel();
     _list.dispose();
     _reading.dispose();
     _words.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+
+  /// As they come back to it: the words of a scan may have been read meanwhile.
+  void _moved() {
+    final isHere = widget.place.spot == RecordsPage.documents;
+    if (isHere == _isHere) return;
+    _isHere = isHere;
+    if (isHere) _again();
   }
 
   void _again() {
@@ -98,9 +108,8 @@ class _DocumentsPageState extends State<DocumentsPage> {
   }
 
   @override
-  Widget build(BuildContext context) => RecordPage(
-    profile: widget.profile,
-    title: 'Documents',
+  Widget build(BuildContext context) => Named(
+    RecordsPage.documents.said,
     child: ListenableBuilder(
       listenable: Listenable.merge([_list, _reading]),
       builder: (context, _) {
@@ -109,9 +118,9 @@ class _DocumentsPageState extends State<DocumentsPage> {
         return AsksAsScrolled(
           _list,
           child: LongPage(
+            key: const PageStorageKey('documents'),
             controller: _scroll,
             parts: [
-              _one(const Heading('Documents')),
               if (!hasNone)
                 _one(
                   SearchField(
@@ -124,7 +133,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
               if (!hasNone && _list.kinds.isNotEmpty)
                 _one(
                   Choices(
-                    'kinds of documents',
+                    'kinds of papers',
                     of: {
                       _all: 'All',
                       for (final it in _list.kinds) it.kind: now == null ? it.said : '${it.said} ${it.n}',

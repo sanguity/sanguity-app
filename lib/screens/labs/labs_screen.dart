@@ -21,7 +21,7 @@ import 'lab_page.dart';
 import 'parts.dart';
 import 'value_row.dart';
 
-/// The Labs tab: each lab's latest result, by panel.
+/// Labs: each lab's latest result, by panel.
 ///
 /// What's new stays so until the person leaves: for another tab or profile, or as the app is put away. The engine is told
 /// then, once, of the profile the list is of, and only of a list that was on the screen.
@@ -54,7 +54,7 @@ class _LabsScreenState extends State<LabsScreen> with WidgetsBindingObserver {
   late bool _isHere;
   bool _toldMeanwhile = false;
 
-  bool get _isTab => widget.place.tab == FrameTab.labs;
+  bool get _isTab => widget.place.spot == RecordsPage.labs;
 
   @override
   void initState() {
@@ -139,7 +139,7 @@ class _LabsScreenState extends State<LabsScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) => Named(
-    FrameTab.labs.said,
+    RecordsPage.labs.said,
     child: ListenableBuilder(
       listenable: _list,
       builder: (context, _) {

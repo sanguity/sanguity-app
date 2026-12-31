@@ -24,6 +24,7 @@ import 'fake_phone.dart';
 import 'fake_reminder_phone.dart';
 import 'fake_world.dart';
 import 'small_phone.dart';
+import 'ways.dart';
 
 /// A folder with two files, of which the phone won't delete the first.
 class _Stuck extends Fake implements Directory {
@@ -164,7 +165,9 @@ void main() {
 
   testWidgets('a new phone says what comes back with a backup, over its button', (tester) async {
     await open(tester);
-    final said = tester.getRect(find.text('With a backup, schedules and reminders come back as they were when it was made.'));
+    final said = tester.getRect(
+      find.text('With a backup, schedules and reminders come back as they were when it was made.'),
+    );
     // Nearer to its button than to Start. By what's drawn: a tap reaches a little further
     Rect button(Type its) =>
         tester.getRect(find.descendant(of: find.byType(its), matching: find.byType(Material)).first);
@@ -255,11 +258,14 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('a new screen where the process was kept: gone too. The engine may be reading it for an earlier screen: '
-        'that restore ends as it would or is refused, and the records here stay as they were', (tester) async {
-      await open(tester, folder: folder);
-      expect([find.text('I have a backup').evaluate().length, copy.existsSync()], [1, false]);
-    });
+    testWidgets(
+      'a new screen where the process was kept: gone too. The engine may be reading it for an earlier screen: '
+      'that restore ends as it would or is refused, and the records here stay as they were',
+      (tester) async {
+        await open(tester, folder: folder);
+        expect([find.text('I have a backup').evaluate().length, copy.existsSync()], [1, false]);
+      },
+    );
 
     for (final (what, noMe, stands) in [
       ('Welcome, with nobody left', null, find.text('I have a backup')),
@@ -538,7 +544,7 @@ void main() {
       ..keys = KeyThere([key]);
     await open(tester, folder: folder.path);
     expect([whose('Ada').evaluate().length, whose('Ben').evaluate()], [1, isEmpty]);
-    await tester.tap(find.text('Ada').first);
+    await tester.tap(find.byType(PersonButton));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ben'));
     await tester.pumpAndSettle();
@@ -555,7 +561,7 @@ void main() {
       ..keys = KeyThere([key])
       ..password = 'three blue spoons';
     await open(tester);
-    await tap(tester, 'More');
+    await tester.goes('Ways');
     await tap(tester, 'Backups');
     await tap(tester, 'Make a backup');
     expect([find.text('Backups').evaluate().length, find.textContaining('Saved on Dec 23').evaluate().length], [1, 1]);
@@ -570,7 +576,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('three blue spoons', skipOffstage: false), findsNothing);
     expect(find.text('Backups'), findsOneWidget);
-    await tap(tester, 'Overview');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     expect(whose('Ben'), findsOneWidget);
   });
 
@@ -676,11 +683,11 @@ void main() {
     await openAdaAndBen(tester);
     final overview = tester.element(find.byType(OverviewScreen));
     await openLab(tester);
-    tester.widget<Frame>(find.byType(Frame, skipOffstage: false)).place.show(FrameTab.labs);
+    tester.widget<Frame>(find.byType(Frame, skipOffstage: false)).place.open(RecordsPage.labs);
     world.keys = KeyThere([other]);
     await openAnew(tester, Kept(other, ['Cleo', 'Dora']));
     expect([lab.evaluate(), whose('Cleo').evaluate().length], [isEmpty, 1]);
-    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 0);
+    expect(tester.place.spot, FrameTab.today);
     expect(tester.element(find.byType(OverviewScreen)), isNot(overview));
     expect(find.textContaining('Ada', skipOffstage: false), findsNothing);
   });
@@ -880,7 +887,7 @@ void main() {
   ]) {
     testWidgets('the list of profiles is open, and $what: it ${stays ? 'stays' : 'closes'}', (tester) async {
       await openAdaAndBen(tester);
-      await tester.tap(find.text('Ada').first);
+      await tester.tap(find.byType(PersonButton));
       await tester.pumpAndSettle();
       await openAnew(tester, Kept(key, names, ids: ids));
       expect(find.text('Whose records?'), stays ? findsOneWidget : findsNothing);
@@ -921,18 +928,10 @@ void main() {
 
   for (final (what, there, opens) in <(String, String, Future<void> Function(WidgetTester))>[
     (
-      'the list of profiles',
-      'Whose records?',
-      (tester) async {
-        await tester.tap(find.text('Ada').first);
-        await tester.pumpAndSettle();
-      },
-    ),
-    (
       "More's page about the lock",
       'Lock again after',
       (tester) async {
-        await tap(tester, 'More');
+        await tester.goes('Ways');
         await tap(tester, 'Lock');
       },
     ),
@@ -941,7 +940,7 @@ void main() {
       'the licenses',
       'Powered by Flutter',
       (tester) async {
-        await tap(tester, 'More');
+        await tester.goes('Ways');
         await tap(tester, 'About Sanguity');
         await tester.ensureVisible(find.text('Licenses of its parts'));
         await tester.pumpAndSettle();
@@ -958,7 +957,7 @@ void main() {
       'a question',
       'Turn off the password?',
       (tester) async {
-        await tap(tester, 'More');
+        await tester.goes('Ways');
         await tap(tester, 'Backups');
         await tester.ensureVisible(find.byType(Switch));
         await tester.pumpAndSettle();
@@ -1177,7 +1176,8 @@ void main() {
     await tap(tester, 'Make a backup');
     expect(find.textContaining('Saved on Dec 23, 2026'), findsOneWidget);
     expect(world.savedFrom.single, '/app/sanguity/tmp/backup/Sanguity-backup-2026-12-23.sanguity');
-    await tap(tester, 'Overview');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     expect(whose('Ben'), findsOneWidget);
   });
 
@@ -1226,7 +1226,7 @@ void main() {
     expect(toldOf(tester), ['Welcome to Sanguity']);
     await tester.enterText(find.byType(TextField), 'Zoë');
     await tap(tester, 'Start');
-    expect(toldOf(tester), ['Overview']);
+    expect(toldOf(tester), ['Today']);
     semantics.dispose();
   });
 
@@ -1287,39 +1287,53 @@ void main() {
     });
   }
 
-  testWidgets('a file from another app, while it is locked: taken from the phone once it is open, and not named before', (
-    tester,
-  ) async {
-    world
-      ..data = Kept(key, ['Zoë'])
-      ..keys = KeyThere([key])
-      ..send(['MyChart.zip']);
-    asker.answer = Asked.no;
-    await open(tester);
-    expect([lock.state, world.unsent.length], [LockState.locked, 1]);
-    expect(find.textContaining('MyChart', findRichText: true, skipOffstage: false), findsNothing);
-    asker.answer = Asked.yes;
-    await tap(tester, 'Unlock');
-    expect([world.unsent, world.mosts], [isEmpty, [2 << 30]]);
-  });
+  testWidgets(
+    'a file from another app, while it is locked: taken from the phone once it is open, and not named before',
+    (tester) async {
+      world
+        ..data = Kept(key, ['Zoë'])
+        ..keys = KeyThere([key])
+        ..send(['MyChart.zip']);
+      asker.answer = Asked.no;
+      await open(tester);
+      expect([lock.state, world.unsent.length], [LockState.locked, 1]);
+      expect(find.textContaining('MyChart', findRichText: true, skipOffstage: false), findsNothing);
+      asker.answer = Asked.yes;
+      await tap(tester, 'Unlock');
+      expect(
+        [world.unsent, world.mosts],
+        [
+          isEmpty,
+          [2 << 30],
+        ],
+      );
+    },
+  );
 
-  testWidgets('back to the app by a file from another one, in a new time zone: the zone is the first that Python gets', (
-    tester,
-  ) async {
-    world
-      ..data = Kept(key, ['Ben'])
-      ..keys = KeyThere([key]);
-    await open(tester);
-    world
-      ..zone = 'Asia/Tokyo'
-      ..log.clear()
-      ..send(['visits.zip']);
-    await away(tester);
-    expect(world.log.first, 'zone Asia/Tokyo');
-    expect(world.log.where((it) => it.startsWith('zone') || it.startsWith('/host/') || it == 'engine'), hasLength(1));
-    expect([world.unsent, world.mosts], [isEmpty, [2 << 30]]);
-    expect(whose('Ben'), findsOneWidget);
-  });
+  testWidgets(
+    'back to the app by a file from another one, in a new time zone: the zone is the first that Python gets',
+    (tester) async {
+      world
+        ..data = Kept(key, ['Ben'])
+        ..keys = KeyThere([key]);
+      await open(tester);
+      world
+        ..zone = 'Asia/Tokyo'
+        ..log.clear()
+        ..send(['visits.zip']);
+      await away(tester);
+      expect(world.log.first, 'zone Asia/Tokyo');
+      expect(world.log.where((it) => it.startsWith('zone') || it.startsWith('/host/') || it == 'engine'), hasLength(1));
+      expect(
+        [world.unsent, world.mosts],
+        [
+          isEmpty,
+          [2 << 30],
+        ],
+      );
+      expect(whose('Ben'), findsOneWidget);
+    },
+  );
 
   group('a reminder', () {
     const far = '2099-12-12T01:00:00Z';
@@ -1548,7 +1562,7 @@ void main() {
       await taps(tester, (profile: 2, at: null));
       await appIs(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
-      expect(find.text('Today', skipOffstage: false), findsNothing);
+      expect(find.byType(MedsScreen, skipOffstage: false), findsNothing);
       asker.answer = Asked.yes;
       await tap(tester, 'Unlock');
       shows('Ben', 'Today');
@@ -1556,7 +1570,7 @@ void main() {
 
     testWidgets('a tap for someone who is not there: the app stays as it is, then and later', (tester) async {
       await open(tester);
-      await tester.tap(find.text('Ada').first); // the list of profiles
+      await tester.tap(find.byType(PersonButton)); // the list of profiles
       await tester.pumpAndSettle();
       await taps(tester, (profile: 3, at: null));
       await tap(tester, 'Whose records?'); // open still
@@ -1632,7 +1646,7 @@ void main() {
 
     testWidgets('and what has nothing unsaved closes without a question', (tester) async {
       await open(tester);
-      await tester.tap(find.text('Ada').first); // the list of profiles
+      await tester.tap(find.byType(PersonButton)); // the list of profiles
       await tester.pumpAndSettle();
       expect(find.text('Whose records?'), findsOneWidget);
       await taps(tester, (profile: 2, at: null));

@@ -10,7 +10,8 @@ import '../whole.dart';
 import 'asks.dart';
 
 /// Said under the allergies a file would bring: what's added is found under Medications, Labs and so on, but these aren't.
-const whereAllergiesAre = "Once added, they're under More, then Also saved. Keep your own note of them too.";
+const whereAllergiesAre =
+    "Once added, they're in Records, under Allergies and conditions. Keep your own note of them too.";
 
 /// What a file would bring, in the engine's words. Any of them can come out of the file: they're plain text here. First which
 /// files weren't read, and what has to be answered or looked at before it's added; then the records, and under them the

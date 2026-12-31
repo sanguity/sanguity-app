@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'fake_typing.dart';
 import 'typing_app.dart';
+import 'ways.dart';
 
 // What pictures.dart shows of typing something in.
 
@@ -98,7 +99,7 @@ Future<void> _own(WidgetTester tester, {int n = 1, List<String> names = const ['
   meds
     ..shows['GET medications'] = 'meds.list.$n'
     ..has(page: 'meds.page.$n', lines: 'meds.schedule.$n');
-  await tester.on('Meds');
+  await tester.goes('Medicines');
   await tester.on((recordedTyping['meds.page.$n']!['answer'] as Map)['name'] as String);
 }
 
@@ -114,11 +115,11 @@ final typingPictures = <String, Future<void> Function(WidgetTester)>{
   },
   'typing-add': (tester) async {
     await openTyping(tester, names: [_long]);
-    await tester.tapOn(find.byTooltip('Add records'));
+    await tester.tapOn(plus);
   },
   'typing-what': (tester) async {
     await openTyping(tester);
-    await tester.tapOn(find.byTooltip('Add records'));
+    await tester.tapOn(plus);
     await tester.on('Type it in');
   },
   'typing-labs': _labs,
@@ -333,12 +334,12 @@ final typingPictures = <String, Future<void> Function(WidgetTester)>{
   },
   'typing-meds-none': (tester) async {
     await openTyping(tester);
-    await tester.on('Meds');
+    await tester.goes('Medicines');
   },
   'typing-meds-one': (tester) async {
     await openTyping(tester);
     meds.shows['GET medications'] = 'meds.list.1';
-    await tester.on('Meds');
+    await tester.goes('Medicines');
   },
   'typing-gone': (tester) async {
     await openTyping(tester, names: [_long, 'Ben']);

@@ -12,6 +12,7 @@ import '../adding/add_sheet.dart' show SheetBody;
 import '../came_field.dart';
 import '../frame.dart';
 import '../meds/form.dart';
+import '../over.dart';
 import '../page.dart';
 import '../question.dart';
 import '../whole.dart';
@@ -147,11 +148,8 @@ class _RangePageState extends FormOnPage<RangePage> {
   }
 
   Future<void> _chooseLab() async {
-    final lab = await showModalBottomSheet<({String name, String unit})>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
+    final lab = await openSheet<({String name, String unit})>(
+      context,
       builder: (context) => SheetBody(
         'Labs in these records',
         children: [

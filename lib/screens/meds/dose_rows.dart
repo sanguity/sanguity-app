@@ -9,6 +9,7 @@ import '../../lucide.dart';
 import '../../meds.dart';
 import '../../when.dart';
 import '../choose.dart';
+import '../over.dart';
 import '../page.dart';
 import '../steady.dart';
 import '../whole.dart';
@@ -319,13 +320,7 @@ class _More extends StatelessWidget {
 /// The other things that can be said of a dose. [undo] is what's logged of it already.
 Future<void> _more(BuildContext context, Doses doses, TodaysDose row, String what, int? undo) async {
   final pages = Navigator.of(context); // the row can be gone before it's chosen
-  final chosen = await showModalBottomSheet<String>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    builder: (context) => _Choices(what, logged: undo != null),
-  );
+  final chosen = await openSheet<String>(context, builder: (context) => _Choices(what, logged: undo != null));
   if (chosen == null || doses.isGone(row, undoes: undo != null)) return;
   if (undo != null) return doses.undo(row, undo, meant: true);
   if (chosen != 'at') return doses.log(row, chosen, meant: true);

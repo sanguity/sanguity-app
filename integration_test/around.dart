@@ -13,7 +13,9 @@ import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/main.dart';
 import 'package:sanguity_app/phone/phone.dart';
+import 'package:sanguity_app/screens/frame.dart' show FootBar, PersonButton;
 import 'package:sanguity_app/screens/overview_screen.dart';
+import 'package:sanguity_app/screens/records_screen.dart';
 
 /// Two backups, the first of which has no password. scripts/test_iphone.sh takes both out of the app's Documents folder, and
 /// puts them back.
@@ -154,6 +156,9 @@ Future<String> startApp(WidgetTester tester, Asker asker) async {
 /// The Overview, of this person.
 Finder onOverview(String name) => find.byWidgetPredicate((it) => it is OverviewScreen && it.profile.name == name);
 
+/// "+", at the foot.
+final plus = find.byTooltip('Add something');
+
 extension OnThePhone on WidgetTester {
   Iterable<String> get _texts =>
       widgetList<Text>(find.byWidgetPredicate((it) => it is Text)).map((text) => text.data ?? '');
@@ -286,10 +291,80 @@ extension OnThePhone on WidgetTester {
     await tapOn('Done');
   }
 
-  /// From the Overview, for the first time since the app opened.
+  /// The two places at the foot, also from a page that has them only behind it.
+  Future<void> _toFoot(String said) async {
+    final it = find.descendant(of: find.byType(FootBar), matching: find.text(said)), back = find.byTooltip('Back');
+    for (var i = 0; i < 4; i++) {
+      final isThere = await _whichever({it: '"$said" at the foot', back: 'a way back'}) == it;
+      await tapOnIt(isThere ? it : back);
+      if (isThere) return;
+    }
+    fail('Four ways back, and still no "$said" at the foot');
+  }
+
+  /// The first of these that takes a tap, once the same one has taken it for a second and stayed in its place: a page that's
+  /// closing still covers what's under it, and has a way back that's about to go.
+  Future<Finder> _whichever(Map<Finder, String> ways) async {
+    final waited = Stopwatch()..start();
+    (Finder, Offset)? was;
+    for (var still = 0; ;) {
+      final it = ways.keys.where((way) => way.hitTestable().evaluate().isNotEmpty).firstOrNull;
+      final now = it == null ? null : (it, getCenter(it.hitTestable().first));
+      still = now != null && now == was ? still + 1 : 0;
+      if (it != null && still >= 10) return it;
+      was = now;
+      if (waited.elapsed.inSeconds >= 60) {
+        final said =
+            'After 60 s none of these takes a tap and stays in its place: ${ways.values.join(', ')}. '
+            'On the screen: ${_texts.join(' | ')}';
+        fail(said.replaceAll(password, '(the password)'));
+      }
+      await pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  Future<void> toToday() => _toFoot('Today');
+
+  /// Records itself: where a page of it is open still, which has a way back, a second tap leads there.
+  Future<void> toRecords() async {
+    final itself = find.byType(RecordsScreen), ways = {itself: 'Records', find.byTooltip('Back'): 'a way back'};
+    await _toFoot('Records');
+    if (await _whichever(ways) == itself) return;
+    await _toFoot('Records');
+    if (await _whichever(ways) != itself) fail('Records tapped twice, and a page of it still shows');
+  }
+
+  /// One of the pages of Records, by its name there: Labs, Medicines, Papers.
+  Future<void> to(String page) async {
+    await toRecords();
+    await tapOn(page);
+    await _leftRecords();
+  }
+
+  /// Until Records itself is out of sight: its latest have the same words as the page that comes over it.
+  Future<void> _leftRecords() async {
+    final waited = Stopwatch()..start();
+    while (find.byType(RecordsScreen).evaluate().isNotEmpty) {
+      if (waited.elapsed.inSeconds >= 60) fail('60 s after a tap Records itself shows still');
+      await pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  Future<void> toTimeline() async {
+    await toRecords();
+    await tapOn('See all');
+    await _leftRecords();
+  }
+
+  /// Whose records these are, and what's behind their initial: [said] is a row of that sheet.
+  Future<void> toPerson() => tapOnIt(find.byType(PersonButton));
+  Future<void> behindInitial(String said) async {
+    await toPerson();
+    await tapOnIt(find.widgetWithText(ListTile, said));
+  }
+
   Future<void> toBackups() async {
-    await tapOn('More');
-    await tapOn('Backups');
+    await behindInitial('Backups');
     await shown(find.text('Make a backup'));
   }
 }

@@ -31,7 +31,7 @@ void main() {
     }
 
     for (final (where, go) in [
-      ('from the name in the bar', (WidgetTester tester) => tester.tapOn(find.text('Ben').first)),
+      ('from the list of people', (WidgetTester tester) async {}),
       ('from the profile', (WidgetTester tester) => tester.openProfile()),
     ]) {
       testWidgets('$where: a name, then their empty Overview, with the way to add records', (tester) async {
@@ -74,7 +74,6 @@ void main() {
     ) async {
       const said = 'They may be saved. Look before you save them again.';
       await openMore(tester);
-      await tester.tapOn(find.text('Ben').first);
       await asks(tester, 'Ada');
       world.noProfile = (500, {'detail': said});
       world.data!.names.add('Ada'); // it was done
@@ -83,14 +82,13 @@ void main() {
       await tester.on('Cancel');
       expect([there(mayBeTyped), there("What you typed here isn't saved.")], [true, false]);
       await tester.on('Leave');
-      await tester.tapOn(find.text('Ben').first);
+      await tester.goes('Ways');
       expect(find.text('Ada'), findsOneWidget);
     });
   });
 
   testWidgets('one who may be added, and then another name: it asks, and a refusal is said with it', (tester) async {
     await openMore(tester);
-    await tester.tapOn(find.text('Ben').first);
     await tester.on(addPersonSaid);
     Future<void> adds(String name) async {
       await tester.enterText(field.last, name);
@@ -127,7 +125,6 @@ void main() {
 
   testWidgets('one on the way: leaving says that they may be saved', (tester) async {
     await openMore(tester);
-    await tester.tapOn(find.text('Ben').first);
     await tester.on(addPersonSaid);
     await tester.enterText(field.last, 'Ada');
     await tester.pumpAndSettle();
@@ -144,7 +141,6 @@ void main() {
     /// Tapped twice, and it failed both times.
     Future<void> fails(WidgetTester tester) async {
       await openMore(tester);
-      await tester.tapOn(find.text('Ben').first);
       await tester.on(addPersonSaid);
       await tester.enterText(field.last, 'Ada');
       await tester.pumpAndSettle();
@@ -171,7 +167,7 @@ void main() {
         ],
       );
       expect([there('Ada'), there('Add records'), field.evaluate()], [true, true, isEmpty]);
-      await tester.tapOn(find.text('Ada').first);
+      await tester.goes('Ways');
       await tester.on(addPersonSaid);
       await tester.enterText(field.last, 'Ada');
       await tester.pumpAndSettle();
@@ -285,11 +281,10 @@ void main() {
       final folder = Directory.systemTemp.createTempSync('sanguity-app-test-');
       addTearDown(() => folder.deleteSync(recursive: true));
       await openMore(tester, names: ['Ben', 'Ada'], folder: folder.path);
-      await tester.tapOn(find.text('Ben').first);
       await tester.on('Ben'); // chosen, and so kept for the next opening
       expect(File('${folder.path}/profile.json').existsSync(), isTrue);
-      await tester.tapOn(tab('Labs'));
-      await tester.tapOn(tab('More'));
+      await tester.goes('Labs');
+      await tester.goes('Ways');
       await asks(tester);
       await types(tester, 'Ben');
       final asked = world.remindersAsked;
@@ -304,7 +299,7 @@ void main() {
       expect(find.byType(RecordPage, skipOffstage: false), findsNothing);
       expect(find.text('Ben', skipOffstage: false), findsNothing);
       expect(bar('Ada'), findsOneWidget);
-      expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, FrameTab.overview.index);
+      expect(tester.place.spot, FrameTab.today);
       expect(File('${folder.path}/profile.json').existsSync(), isFalse);
       expect(world.remindersAsked, greaterThan(asked));
       expect(there("What you typed wasn't saved"), isFalse);

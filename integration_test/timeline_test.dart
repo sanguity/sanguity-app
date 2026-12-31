@@ -48,7 +48,7 @@ void main() {
     await tester.shownHome('Ben');
     await file.delete();
 
-    await tester.tapOn('Timeline');
+    await tester.toTimeline();
     await tester.shown(find.text('Chest X-ray'));
     await tester.tapOnIt(find.byTooltip('Search'));
     await tester.typeIn(find.byType(TextField), searched);
@@ -73,7 +73,7 @@ void main() {
   testWidgets('opened again after it was stopped, the record has the name it was left with', (tester) async {
     await startApp(tester, SaysYes());
     await tester.shownHome('Ben');
-    await tester.tapOn('Timeline');
+    await tester.toTimeline();
     await tester.shown(find.text(second));
     expect(find.text(record), findsNothing);
     await tester.tapOn(second);

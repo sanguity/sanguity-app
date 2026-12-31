@@ -1,4 +1,4 @@
-/// What More's pages show of one person, as the engine tells of it, and what they ask of it. Every sentence and order here is
+/// What's behind a person's initial, and what else is kept of them, as the engine tells of it. Every sentence and order here is
 /// the engine's (server/routes_phone_more.py there): nothing is counted, compared or judged on this side.
 library;
 

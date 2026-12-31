@@ -15,6 +15,7 @@ import 'fake_more.dart';
 import 'may_be_saved.dart';
 import 'small_phone.dart';
 import 'typing_app.dart';
+import 'ways.dart';
 
 // "Stopped taking" of a medication that a file brought, and "Started again".
 
@@ -39,7 +40,7 @@ void main() {
   Future<void> open(WidgetTester tester, {String then = '', List<String> names = const ['Ben']}) async {
     await openTyping(tester, names: names);
     has(then);
-    await tester.on('Meds');
+    await tester.goes('Medicines');
     if (then == 'stopped' && !there(name)) await tester.on('Ended');
     await tester.on(name);
   }
@@ -111,7 +112,7 @@ void main() {
     meds
       ..shows['GET medications'] = 'meds.list.1'
       ..has(page: 'meds.page.1', lines: 'meds.schedule.1');
-    await tester.on('Meds');
+    await tester.goes('Medicines');
     await tester.on(answered('meds.page.1')['name'] as String);
     expect([there('Change'), there('Stopped taking'), there('Started again')], [true, false, false]);
   });
@@ -272,7 +273,7 @@ void main() {
 
     /// To the Undo in Changes, and back to Medications. [leaves]: Changes is left before its answer.
     Future<void> undo(WidgetTester tester, {String? leaves}) async {
-      await tester.on('More');
+      await tester.goes('Ways');
       await tester.on(MoreRow.changes);
       await tester.on('Undo');
       await tester.pump(const Duration(seconds: 1));
@@ -289,7 +290,7 @@ void main() {
         await tester.tapOn(find.byTooltip('Back'));
       }
       expect(world.more.sent, hasLength(1));
-      await tester.on('Meds');
+      await tester.goes('Medicines');
     }
 
     /// Marked so, and then to the Undo of it, which is answered with [answer]; or, with a [version], of another's.

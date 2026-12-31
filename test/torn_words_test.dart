@@ -9,6 +9,7 @@ import 'labs_app.dart' as labs show openLabs;
 import 'meds_app.dart';
 import 'overview_app.dart' show bookOf, openOverview;
 import 'small_phone.dart';
+import 'ways.dart';
 
 // With letters twice as large, on the narrowest phone.
 
@@ -45,7 +46,7 @@ void main() {
     },
     'More': (tester) async {
       await openMeds(tester, bensMeds());
-      await tester.tap(find.text('More'));
+      await tester.go('Ways');
       await tester.pumpAndSettle();
     },
     'Labs': (tester) => labs.openLabs(tester, ['ben']),

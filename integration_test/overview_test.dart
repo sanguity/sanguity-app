@@ -45,7 +45,7 @@ void main() {
 
     const what = 'Metformin 500 mg, 1 tablet at 8:00';
     await tester.ticks(called('Mark taken: $what'), done: called('Undo: $what'));
-    await tester.tapOn('Meds');
+    await tester.to('Medicines');
     await tester.shown(find.text('Taking now'));
     await tester.shown(called('Undo: $what'));
     expect(called('Mark taken: $what'), findsNothing);

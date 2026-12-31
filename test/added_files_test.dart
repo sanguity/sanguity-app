@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart' show ListTile;
 import 'adding_app.dart';
 import 'fake_adding.dart';
 import 'small_phone.dart';
+import 'ways.dart';
 
 void main() {
   FakeAdding has(String list, {String review = 'mychart.review.saved'}) =>
@@ -13,7 +14,7 @@ void main() {
 
   /// More, "What you added", and the one with this name.
   Future<void> openList(WidgetTester tester, [String? then]) async {
-    await tester.tap(find.text('More'));
+    await tester.go('Ways');
     await tester.pumpAndSettle();
     await tester.pushes('What you added');
     await tester.pumpAndSettle();

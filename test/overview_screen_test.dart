@@ -31,6 +31,7 @@ import 'meds_app.dart' show isTicked;
 import 'more_app.dart' show alsoSays;
 import 'overview_app.dart';
 import 'small_phone.dart';
+import 'ways.dart';
 
 void main() {
   bool there(String said) => find.text(said).evaluate().isNotEmpty;
@@ -54,11 +55,6 @@ void main() {
 
     look(tester.getSemantics(find.byType(OverviewScreen)));
     return all;
-  }
-
-  Future<void> onTab(WidgetTester tester, String name) async {
-    await tester.tap(tab(name));
-    await tester.pumpAndSettle();
   }
 
   /// Longer than what's new has to be before them, or than what takes no tap for a moment.
@@ -129,7 +125,7 @@ void main() {
     testWidgets("Ada's: only what the engine has of her, and no empty card", (tester) async {
       await openOverview(tester, bookOf('ada'));
       expect(there("Ada's own marker"), isTrue);
-      expect([there('Today'), some('Next up')], [false, false]);
+      expect([above('Today').evaluate().isNotEmpty, some('Next up')], [false, false]);
       expect(there('1 lab result'), isTrue);
     });
 
@@ -157,7 +153,7 @@ void main() {
         await opens(tester);
         final said = find.text(allergies);
         double top(Finder what) => tester.getTopLeft(what).dy;
-        expect([top(find.text('All labs')) < top(said), top(said) < top(find.text('Today'))], [true, true]);
+        expect([top(find.text('All labs')) < top(said), top(said) < top(above('Today'))], [true, true]);
         expect(
           find.descendant(
             of: find.ancestor(of: said, matching: find.byType(Group)),
@@ -193,7 +189,11 @@ void main() {
       for (final (book, notes) in [('fine', false), ('unranged', true), ('held', false)]) {
         await openOverview(tester, bookOf(book));
         // ("All labs" is where a note says why there is none)
-        expect([there(said(book, 'headline')), there('All labs'), there('Today')], [true, notes, false], reason: book);
+        expect(
+          [there(said(book, 'headline')), there('All labs'), above('Today').evaluate().isNotEmpty],
+          [true, notes, false],
+          reason: book,
+        );
         expect(find.byType(ValueRow), findsNothing);
       }
     });
@@ -208,14 +208,14 @@ void main() {
 
     testWidgets('a medication that starts later: said, with no dose to tick', (tester) async {
       await openOverview(tester, bookOf('notyet'));
-      expect([there('Today'), some('starts Jan 4, 2027')], [true, true]);
+      expect([above('Today').evaluate().isNotEmpty, some('starts Jan 4, 2027')], [true, true]);
       expect(find.byTooltip('More'), findsNothing);
     });
 
     testWidgets('no records: the headline and what comes here', (tester) async {
       await openOverview(tester, bookOf('none'));
       expect([there(said('none', 'headline')), there(said('none', 'under'))], [true, true]);
-      expect([there('Today'), there('All labs')], [false, false]);
+      expect([above('Today').evaluate().isNotEmpty, there('All labs')], [false, false]);
     });
 
     testWidgets('fourteen labs outside: each of them, and that there are more', (tester) async {
@@ -257,7 +257,7 @@ void main() {
         reminders: phone,
         as: () => world.reminders = (200, answerOf([due('a', '2099-01-01T08:00:00Z')], notices: [lost])),
       );
-      double top(String said) => tester.getTopLeft(find.text(said)).dy;
+      double top(String said) => tester.getTopLeft(above(said)).dy;
       final order = [top(said('bens', 'outside_said')), top(lost), top(notAskedSaid), top(backupSaid), top('Today')];
       expect(order, [...order]..sort());
       expect(there(blockedSaid), isFalse); // nobody has said no
@@ -285,7 +285,7 @@ void main() {
       ].indexed) {
         answers('odd$index', 'bens.overview', its);
         await openOverview(tester, FakeMeds({'GET overview': 'odd$index'}));
-        expect([there(brokeSaid), there('Today')], [true, false], reason: '$its');
+        expect([there(brokeSaid), above('Today').evaluate().isNotEmpty], [true, false], reason: '$its');
       }
     });
 
@@ -296,10 +296,10 @@ void main() {
         'answer': {'detail': 'It went wrong.'},
       };
       await openOverview(tester, has);
-      expect([there('It went wrong.'), there('Today')], [true, false]);
+      expect([there('It went wrong.'), above('Today').evaluate().isNotEmpty], [true, false]);
       has.shows['GET overview'] = 'bens.overview';
       await tester.tapOn(find.text('Try again'));
-      expect([there('It went wrong.'), there('Today')], [false, true]);
+      expect([there('It went wrong.'), above('Today').evaluate().isNotEmpty], [false, true]);
     });
 
     testWidgets('records a backup did not replace: said first, only then', (tester) async {
@@ -331,9 +331,12 @@ void main() {
       await openOverview(tester, bookOf('damaged'));
       expect(find.widgetWithText(Note, damaged('damaged')), findsOneWidget);
       expect([there('Lisinopril 10 mg'), there('Metformin 500 mg'), there('Mark taken')], [true, true, true]);
-      expect(tester.getTopLeft(find.text(damaged('damaged'))).dy, lessThan(tester.getTopLeft(find.text('Today')).dy));
+      expect(tester.getTopLeft(find.text(damaged('damaged'))).dy, lessThan(tester.getTopLeft(above('Today')).dy));
       await tester.tapOn(find.text('All medications'));
-      expect(tester.widget<OverviewScreen>(find.byType(OverviewScreen, skipOffstage: false)).place.tab, FrameTab.meds);
+      expect(
+        tester.widget<OverviewScreen>(find.byType(OverviewScreen, skipOffstage: false)).place.spot,
+        RecordsPage.meds,
+      );
       expect(find.widgetWithText(Note, damaged('damaged')), findsOneWidget); // there too
       expect(find.text('Taking now'), findsOneWidget);
     });
@@ -385,7 +388,7 @@ void main() {
     for (final MapEntry(:key, :value) in missing.entries) {
       recorded['without'] = {'status': 200, 'answer': value};
       await openOverview(tester, FakeMeds({'GET overview': 'without'}));
-      expect([there(brokeSaid), there('Today')], [true, false], reason: key);
+      expect([there(brokeSaid), above('Today').evaluate().isNotEmpty], [true, false], reason: key);
     }
   });
 
@@ -398,13 +401,13 @@ void main() {
       await tester.back();
       expect(there(said('bens', 'headline')), isTrue);
       await tester.tapOn(find.text('All labs'));
-      expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, FrameTab.labs.index);
+      expect(tester.place.spot, RecordsPage.labs);
     });
 
     testWidgets('more doses than have room lead to Medications', (tester) async {
       await openOverview(tester, bookOf('many'));
       await tester.tapOn(find.text('5 more on Medications'));
-      expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, FrameTab.meds.index);
+      expect(tester.place.spot, RecordsPage.meds);
     });
   });
 
@@ -421,8 +424,8 @@ void main() {
     testWidgets('ticked here: logged once, ticked on Medications too, and undone there is undone here', (tester) async {
       final semantics = tester.ensureSemantics(), has = bookOf('bens');
       await openOverview(tester, has);
-      await onTab(tester, 'Meds');
-      await onTab(tester, 'Overview');
+      await tester.goes('Medicines');
+      await tester.goes('Today');
       await moment(tester);
       has.next.add(() {
         taken(has);
@@ -432,7 +435,7 @@ void main() {
       expect(tester.getSemantics(box('Undo')), isTicked(true));
       expect(has.changes.map((it) => it.what), ['POST doses']);
       has.holds = Completer(); // nothing more is answered
-      await tester.tap(tab('Meds'));
+      await tester.go('Medicines');
       await tester.pump();
       expect(tester.getSemantics(box('Undo')), isTicked(true));
       has.holds!.complete();
@@ -444,8 +447,9 @@ void main() {
       });
       await tester.tapOn(box('Undo'));
       has.holds = Completer();
-      await tester.tap(tab('Overview'));
+      await tester.go('Today');
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500)); // the other one is gone by then
       expect(tester.getSemantics(box('Mark taken')), isTicked(false));
       has.holds!.complete();
       await tester.pumpAndSettle();
@@ -623,8 +627,8 @@ void main() {
       has
         ..readingsOf = 'GET overview'
         ..readings = [];
-      await onTab(tester, 'Overview');
-      await onTab(tester, 'Meds');
+      await tester.goes('Today');
+      await tester.goes('Medicines');
       await moment(tester);
       await act();
       expect(box(then), findsOneWidget);
@@ -639,7 +643,7 @@ void main() {
       has.readings = null;
       await tester.pumpAndSettle();
       expect(box(then), findsOneWidget);
-      await onTab(tester, 'Overview');
+      await tester.goes('Today');
       expect(box(then), findsOneWidget);
     }
 
@@ -662,7 +666,7 @@ void main() {
     testWidgets("an answer from before one was logged on its medication's page", (tester) async {
       final has = withPage();
       await openOverview(tester, has);
-      await onTab(tester, 'Meds');
+      await tester.goes('Medicines');
       await late(tester, has, () => logThere(tester, has), then: 'Undo');
     });
 
@@ -670,7 +674,7 @@ void main() {
       final has = withPage();
       taken(has);
       await openOverview(tester, has);
-      await onTab(tester, 'Meds');
+      await tester.goes('Medicines');
       await late(tester, has, () async {
         await openPage(tester);
         has.next.add(() {
@@ -686,7 +690,7 @@ void main() {
     testWidgets("an answer from before a note's Undo", (tester) async {
       final has = withPage();
       await openOverview(tester, has);
-      await onTab(tester, 'Meds');
+      await tester.goes('Medicines');
       await logThere(tester, has);
       await late(tester, has, () async {
         has.next.add(() {
@@ -702,16 +706,16 @@ void main() {
       final records = clinic()
         ..then('clinic.hide', {'records/$visit': 'clinic.record.hidden', 'timeline': 'clinic.list.hidden'});
       await openOverview(tester, has, as: () => world.records = records);
-      await onTab(tester, 'Meds');
+      await tester.goes('Medicines');
       await late(tester, has, () async {
-        await onTab(tester, 'Timeline');
+        await tester.goes('Timeline');
         await tester.scrollTo(find.text('Office visit'));
         await tester.tapOn(find.text('Office visit').first);
         taken(has);
         await tester.tapOn(find.byTooltip('Correct this record'));
         await tester.tapOn(find.text('Hide').last);
         await moment(tester);
-        await onTab(tester, 'Meds');
+        await tester.goes('Medicines');
       }, then: 'Undo');
     });
 
@@ -838,12 +842,12 @@ void main() {
     testWidgets("an old answer that comes late doesn't untick what was ticked on Medications", (tester) async {
       final has = bookOf('bens');
       await openOverview(tester, has);
-      await onTab(tester, 'Meds');
+      await tester.goes('Medicines');
       has
         ..readingsOf = 'GET overview'
         ..readings = [];
-      await onTab(tester, 'Overview');
-      await onTab(tester, 'Meds');
+      await tester.goes('Today');
+      await tester.goes('Medicines');
       await moment(tester);
       has.next.add(() {
         taken(has);
@@ -865,12 +869,12 @@ void main() {
     testWidgets("what the Overview's answer has of the doses is on Medications at once", (tester) async {
       final has = bookOf('bens');
       await openOverview(tester, has);
-      await onTab(tester, 'Meds');
+      await tester.goes('Medicines');
       has
         ..shows['GET overview'] = 'bens.overview.taken'
         ..shows['GET medications'] = FakeMeds.lost;
-      await onTab(tester, 'Overview');
-      await tester.tap(tab('Meds'));
+      await tester.goes('Today');
+      await tester.go('Medicines');
       await tester.pump();
       expect(box('Undo'), findsOneWidget);
     });
@@ -971,11 +975,11 @@ void main() {
       await moment(tester);
       expect(has.seen, isEmpty);
       has.shows['GET overview'] = 'bens.overview.seen';
-      await onTab(tester, 'Meds');
+      await tester.goes('Medicines');
       expect(has.seen, ['1: 3']);
-      await onTab(tester, 'Overview');
+      await tester.goes('Today');
       expect(there(newSaid), isFalse);
-      await onTab(tester, 'Meds');
+      await tester.goes('Medicines');
       expect(has.seen, ['1: 3']);
     });
 
@@ -984,11 +988,11 @@ void main() {
       await openOverview(tester, has);
       await moment(tester);
       expect(find.text(newSaid).hitTestable(), findsNothing);
-      await onTab(tester, 'Meds');
-      await onTab(tester, 'Overview');
+      await tester.goes('Medicines');
+      await tester.goes('Today');
       await toTheEnd(tester);
       await tester.pump(const Duration(milliseconds: 300));
-      await tester.tap(tab('Meds'));
+      await tester.go('Medicines');
       await moment(tester);
       expect(has.seen, isEmpty);
     });
@@ -1004,7 +1008,7 @@ void main() {
       await tester.binding.handlePopRoute();
       await soon();
       await soon();
-      await tester.tap(tab('Labs'));
+      await tester.go('Labs');
       await tester.pumpAndSettle();
       expect(has.seen, isEmpty);
 
@@ -1017,7 +1021,7 @@ void main() {
       await soon();
       await soon();
       expect(lock.state, LockState.open);
-      await tester.tap(tab('Labs'));
+      await tester.go('Labs');
       await tester.pumpAndSettle();
       expect(has.seen, isEmpty);
     });
@@ -1028,15 +1032,15 @@ void main() {
       await openOverview(tester, has);
       await moment(tester);
       has.holdsChanges = Completer();
-      await onTab(tester, 'Labs');
+      await tester.goes('Labs');
       final asked = has.times('GET overview');
-      await onTab(tester, 'Overview');
+      await tester.goes('Today');
       await appIs(AppLifecycleState.inactive);
       await appIs(AppLifecycleState.resumed);
       await tester.pump();
       await moment(tester); // what was there still is, until the answer comes
       expect([there('1 lab result'), has.times('GET overview')], [true, asked]);
-      await onTab(tester, 'Labs');
+      await tester.goes('Labs');
       expect(has.seen, ['1: 4']);
       has.holdsChanges!.complete();
       await tester.pumpAndSettle();
@@ -1062,10 +1066,10 @@ void main() {
       final has = bookOf('ada')..shows['2 GET overview'] = 'fine.overview';
       await openOverview(tester, has, names: ['Ada', 'Ben']);
       await moment(tester);
-      await tester.choose('Ada', 'Ben');
+      await tester.choose('Ben');
       expect(has.seen, ['1: 4']);
       await moment(tester);
-      await onTab(tester, 'Labs');
+      await tester.goes('Labs');
       expect(has.seen, ['1: 4', '2: 5']);
     });
 
@@ -1074,12 +1078,12 @@ void main() {
       final has = bookOf('ada')..seenFails = true;
       await openOverview(tester, has);
       await moment(tester);
-      await onTab(tester, 'Labs');
+      await tester.goes('Labs');
       has.seenFails = false;
-      await onTab(tester, 'Overview');
+      await tester.goes('Today');
       expect(there('1 lab result'), isTrue);
       await moment(tester);
-      await onTab(tester, 'Labs');
+      await tester.goes('Labs');
       expect(has.seen, ['1: 4', '1: 4']);
     });
 
@@ -1101,7 +1105,7 @@ void main() {
         await tester.pump();
         expect(there('New: another'), isTrue);
         await tester.pump(Duration(milliseconds: stays));
-        await onTab(tester, 'Labs');
+        await tester.goes('Labs');
         expect(has.seen, seen);
       });
     }
@@ -1150,10 +1154,10 @@ void main() {
       final has = bookOf('bens')..holds = Completer();
       await openOverview(tester, has, settles: false);
       expect(find.bySemanticsLabel('Loading'), findsOneWidget);
-      expect([shapes(), there('Today'), some('Backup')], [1, false, false]);
+      expect([shapes(), above('Today').evaluate().isNotEmpty, some('Backup')], [1, false, false]);
       has.holds!.complete();
       await tester.pumpAndSettle();
-      expect(there('Today'), isTrue);
+      expect(above('Today').evaluate().isNotEmpty, isTrue);
     });
 
     testWidgets('after Try again it is a wait after a tap, not a page that comes for the first time', (tester) async {
@@ -1163,11 +1167,11 @@ void main() {
         ..shows['GET overview'] = 'bens.overview'
         ..holds = Completer();
       await tester.tapOn(find.text('Try again'), settles: false);
-      expect([shapes(), find.byType(Waiting).evaluate().length, there('Today')], [0, 1, false]);
+      expect([shapes(), find.byType(Waiting).evaluate().length, above('Today').evaluate().isNotEmpty], [0, 1, false]);
       expect(find.bySemanticsLabel('Loading'), findsOneWidget);
       has.holds!.complete();
       await tester.pumpAndSettle();
-      expect(there('Today'), isTrue);
+      expect(above('Today').evaluate().isNotEmpty, isTrue);
     });
 
     testWidgets("a question that a newer one took the place of isn't asked again", (tester) async {
@@ -1195,7 +1199,7 @@ void main() {
         ..readingsOf = 'GET overview'
         ..readings = [];
       await openOverview(tester, has, names: ['Ada', 'Ben'], settles: false);
-      await tester.choose('Ada', 'Ben');
+      await tester.choose('Ben');
       has.readings!.first.complete();
       await tester.pump();
       await tester.pump();
@@ -1239,7 +1243,7 @@ void main() {
       now = DateTime(2026, 12, 12, 0, 0, 1);
       await tester.pump(const Duration(seconds: 31));
       await tester.pump();
-      expect([find.bySemanticsLabel('Loading').evaluate().length, there('Today')], [1, false]);
+      expect([find.bySemanticsLabel('Loading').evaluate().length, above('Today').evaluate().isNotEmpty], [1, false]);
       expect([shapes(), find.byType(Waiting).evaluate().length], [0, 1]);
       has.holds!.complete();
       await tester.pumpAndSettle();
@@ -1251,16 +1255,16 @@ void main() {
       var now = DateTime(2026, 12, 11, 23, 59, 30);
       final has = bookOf('bens');
       await openOverview(tester, has, now: () => now);
-      await onTab(tester, 'Labs');
+      await tester.goes('Labs');
       now = DateTime(2026, 12, 12, 0, 0, 1);
       await tester.pump(const Duration(seconds: 31));
       has
         ..shows['GET overview'] = 'bens.overview.newday'
         ..holds = Completer();
-      await tester.tap(tab('Overview'));
+      await tester.go('Today');
       await tester.pump();
       await tester.pump();
-      expect([there('Today'), called('Undo: Lisinopril').evaluate()], [false, isEmpty]);
+      expect([above('Today').evaluate().isNotEmpty, called('Undo: Lisinopril').evaluate()], [false, isEmpty]);
       has.holds!.complete();
       await tester.pumpAndSettle();
       expect(called('Mark taken: Lisinopril'), findsOneWidget);
@@ -1274,7 +1278,7 @@ void main() {
         ..holds = Completer();
       engine.onZone!();
       await tester.pump();
-      expect(there('Today'), isFalse);
+      expect(above('Today').evaluate().isNotEmpty, isFalse);
       has.holds!.complete();
       await tester.pumpAndSettle();
       expect(called('Mark taken: Lisinopril'), findsOneWidget);
@@ -1286,10 +1290,10 @@ void main() {
       final headline = said('fine', 'headline');
       int asked() => has.times('GET overview');
       var before = asked();
-      await onTab(tester, 'Timeline');
+      await tester.goes('Timeline');
       expect(asked(), before);
       has.holds = Completer();
-      await tester.tap(tab('Overview'));
+      await tester.go('Today');
       await tester.pump();
       expect([asked(), there(headline)], [before + 1, true]);
       has.holds!.complete();

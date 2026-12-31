@@ -17,6 +17,7 @@ import 'fake_typing.dart';
 import 'may_be_saved.dart';
 import 'small_phone.dart';
 import 'typing_app.dart';
+import 'ways.dart';
 
 void main() {
   final start = recordedTyping['meds.added']!['body'] as Map;
@@ -43,7 +44,7 @@ void main() {
     tester,
   ) async {
     await open(tester);
-    await tester.on('Meds');
+    await tester.goes('Medicines');
     await tester.on('Add a medication');
     await fill(tester);
     await chooseStart(tester);
@@ -243,7 +244,7 @@ void main() {
       await tester.on('Save');
       expect([there(againAsked), typing.all('med').length], [true, 1]);
       expect(
-        there('The first one may be saved. Look in Medications before you save it again, or there may be two.'),
+        there('The first one may be saved. Look in Medicines before you save it again, or there may be two.'),
         isTrue,
       );
       await tester.on('Cancel');
@@ -426,7 +427,7 @@ void main() {
     Future<void> its(WidgetTester tester, [int n = 1]) async {
       await openTyping(tester, book: 'meds');
       has(n);
-      await tester.on('Meds');
+      await tester.goes('Medicines');
       await tester.on(((recorded['meds.page.$n']!['answer'] as Map)['name'] as String));
     }
 
@@ -759,7 +760,7 @@ void main() {
         page['answer'] = {...it, 'name': name};
         await openTyping(tester, book: 'meds');
         has(1);
-        await tester.on('Meds');
+        await tester.goes('Medicines');
         await tester.on((was as Map)['name'] as String);
         expect([there('Strength'), there('50 mcg')], [isShown, isShown], reason: name);
       }
@@ -812,7 +813,7 @@ void main() {
     meds.shows
       ..['GET medications'] = 'ben.list'
       ..addAll((bensMeds()).shows);
-    await tester.on('Meds');
+    await tester.goes('Medicines');
     await tester.on('Metformin 500 mg');
     expect(there('Log a dose'), isTrue);
     expect(find.bySemanticsLabel('Change this medication'), findsNothing);
@@ -833,7 +834,7 @@ void main() {
     last: 'A medication',
     show: (tester) async {
       await open(tester);
-      await tester.tapOn(find.byTooltip('Add records'));
+      await tester.tapOn(plus);
       await tester.on('Type it in');
     },
   );

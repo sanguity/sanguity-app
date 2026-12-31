@@ -17,6 +17,7 @@ import 'fake_world.dart' show Kept;
 import 'may_be_saved.dart';
 import 'small_phone.dart';
 import 'typing_app.dart';
+import 'ways.dart';
 
 const low = 'Hemoglobin 11.4 g/dL, below 11.7–15.5';
 final form = recordedTyping['ben.form']!['answer'] as Map;
@@ -591,7 +592,7 @@ void main() {
       ..tap = (profile: 1, at: null)
       ..tapped();
     await tester.pumpAndSettle();
-    expect(tester.widget<Frame>(find.byType(Frame)).place.tab, FrameTab.meds);
+    expect(tester.place.spot, RecordsPage.meds);
     expect([said.evaluate().length, note().existsSync()], [1, true]);
     await tester.on('OK');
     expect([said.evaluate(), note().existsSync()], [isEmpty, isFalse]);

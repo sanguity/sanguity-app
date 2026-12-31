@@ -37,8 +37,7 @@ void main() {
     await tester.shownHome('Ben');
     await file.delete();
 
-    await tester.tapOn('More');
-    await tester.tapOn('Documents');
+    await tester.to('Papers');
     await tester.shown(find.text(letter));
     await tester.typeIn(find.byType(TextField), searched);
     final waited = Stopwatch()..start(); // until it's typed the list is still there

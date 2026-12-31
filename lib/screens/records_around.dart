@@ -15,12 +15,9 @@ import '../opening.dart' show Profile;
 import '../phone/phone.dart';
 import '../records.dart';
 import '../told.dart';
-import 'adding/adding_around.dart';
 import 'documents/document_page.dart';
-import 'documents/documents_page.dart';
 import 'frame.dart';
 import 'labs/lab_page.dart';
-import 'more/also.dart';
 import 'more/changes_page.dart';
 import 'more/export_page.dart';
 import 'more/profile_page.dart';
@@ -68,7 +65,10 @@ class RecordsAround extends StatefulWidget {
   final Widget child;
 
   /// From a tab, or from a page that RecordPage.push or RecordPage.open put over one.
-  static RecordsAroundState of(BuildContext context) => RecordsScope.maybeOf(context)! as RecordsAroundState;
+  static RecordsAroundState of(BuildContext context) => maybeOf(context)!;
+
+  /// null: a page by itself, as in a test.
+  static RecordsAroundState? maybeOf(BuildContext context) => RecordsScope.maybeOf(context) as RecordsAroundState?;
 
   @override
   State<RecordsAround> createState() => RecordsAroundState();
@@ -82,7 +82,11 @@ class RecordsAroundState extends State<RecordsAround> implements RecordsHere {
   late final Corrections corrections;
   @override
   final places = NotePlaces();
-  late FrameTab _tab = widget.place.tab;
+  late Spot _spot = widget.place.spot;
+
+  /// The engine's sentence of the labs outside their range, as the last answer for Today had it; null: none, or it may be
+  /// another by now. Records shows it, and never asks for it.
+  final outside = ValueNotifier<String?>(null);
 
   @override
   void initState() {
@@ -99,13 +103,14 @@ class RecordsAroundState extends State<RecordsAround> implements RecordsHere {
   void dispose() {
     widget.place.removeListener(_moved);
     corrections.dispose();
+    outside.dispose();
     places.dispose();
     super.dispose();
   }
 
   void _moved() {
-    if (widget.place.tab == _tab) return;
-    _tab = widget.place.tab;
+    if (widget.place.spot == _spot) return;
+    _spot = widget.place.spot;
     corrections.left();
   }
 
@@ -151,29 +156,12 @@ class RecordsAroundState extends State<RecordsAround> implements RecordsHere {
     ),
   );
 
-  /// All of the person's documents.
-  void openDocuments(BuildContext context) {
-    final adding = AddingAround.maybeOf(context);
-    unawaited(
-      RecordPage.push(
-        context,
-        profile: widget.profile,
-        page: (profile) => DocumentsPage(
-          profile: profile,
-          documents: documents,
-          lock: widget.lock,
-          changes: widget.changes,
-          add: adding == null ? null : () => unawaited(adding.add(fromPage: true)),
-        ),
-      ),
-    );
-  }
-
   /// Who the person is, and how their records are shown.
   void openProfile(BuildContext context) => unawaited(
     RecordPage.push(
       context,
       profile: widget.profile,
+      around: this,
       page: (profile) => ProfileFormPage(
         profile: profile,
         more: more,
@@ -190,6 +178,7 @@ class RecordsAroundState extends State<RecordsAround> implements RecordsHere {
     RecordPage.push(
       context,
       profile: widget.profile,
+      around: this,
       page: (profile) => ChangesPage(
         profile: profile,
         more: more,
@@ -203,26 +192,26 @@ class RecordsAroundState extends State<RecordsAround> implements RecordsHere {
     ),
   );
 
-  /// What's kept of them that has no page of its own.
-  void openAlso(BuildContext context, {bool toAllergies = false}) => unawaited(
-    RecordPage.push(
-      context,
-      profile: widget.profile,
-      page: (profile) => AlsoPage(
-        profile: profile,
-        more: more,
-        lock: widget.lock,
-        changes: widget.changes,
-        toAllergies: toAllergies,
-      ),
-    ),
-  );
+  /// One of the pages behind their initial. That leaves the tab, although these stand over it: what was said there would stand
+  /// below them, and Changes has the same Undo itself.
+  void openTheirs(PersonPage page) {
+    corrections.left();
+    switch (page) {
+      case PersonPage.changes:
+        openChanges(context);
+      case PersonPage.export:
+        openExport(context);
+      case PersonPage.profile:
+        openProfile(context);
+    }
+  }
 
   /// Saving all of the records as a file.
   void openExport(BuildContext context) => unawaited(
     RecordPage.push(
       context,
       profile: widget.profile,
+      around: this,
       page: (profile) =>
           ExportPage(profile: profile, more: more, lock: widget.lock, phone: widget.phone, folder: widget.folder),
     ),

@@ -94,7 +94,7 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
     if (saving) return;
     // The engine knows each form again by its key, but not a medication that's there already
     final isAnother = widget.own == null && mayBe.isAnother(jsonEncode(_now));
-    if (isAnother && !await asksToSaveAgain(context, 'in Medications')) return;
+    if (isAnother && !await asksToSaveAgain(context, 'in Medicines')) return;
     if (mounted) await _send();
   }
 

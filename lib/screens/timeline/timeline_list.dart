@@ -231,7 +231,7 @@ class _MonthGroup extends StatelessWidget {
           child: Heading(month.first.month(context), small: true),
         );
       }
-      final row = _Row(month.rows[index - 1], labelOf, open);
+      final row = TimelineRow(month.rows[index - 1], labelOf, open);
       if (index == 1) return row;
       return Column(
         mainAxisSize: MainAxisSize.min,
@@ -259,11 +259,15 @@ class _MonthGroup extends StatelessWidget {
   Kind.med => (Lucide.pill, look.document),
 };
 
-class _Row extends StatelessWidget {
-  const _Row(this.row, this.labelOf, this.open);
+/// A record in a list, as the Timeline has it.
+class TimelineRow extends StatelessWidget {
+  const TimelineRow(this.row, this.labelOf, this.open, {super.key, this.hasYear = false});
   final RecordRow row;
   final String Function(Kind kind) labelOf;
   final void Function(RecordRow row) open;
+
+  /// Whether its day has the year: not below its month.
+  final bool hasYear;
 
   @override
   Widget build(BuildContext context) {
@@ -276,7 +280,7 @@ class _Row extends StatelessWidget {
       under: row.under,
       flagged: row.flagged,
       day: row.day,
-      hasYear: false,
+      hasYear: hasYear,
       open: () => open(row),
     );
   }

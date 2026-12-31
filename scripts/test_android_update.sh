@@ -42,6 +42,26 @@ code() { local all; all=$(adb shell dumpsys package $app) && sed -nE 's/^ *versi
 
 # ---------------------------------------------------------------- what's on the screen
 
+# The version before this one had five tabs at the foot, with other names for some, and the rest under More. Once the last version
+# has the two places too, what's here for older ones can go: old_tab, more_tab, more_list and has_old_ways with where they're used
+old_tab() { case $1 in Today) echo Overview ;; Medicines) echo Meds ;; *) echo "$1" ;; esac; }
+more_tab='"More(&#10;[^"]*)?"'   # which also says where it is among the others
+# has_old_ways: on the screen as it was at the last look, once it's one that tells
+has_old_ways() { place "$more_tab" && ! place "$initial"; }
+tells_ways() { look; place "$initial" || place "$more_tab" || grep -qF '"Make a backup"' "$screen"; }
+place_shows() {   # (instead of the one in android.sh)
+  if has_old_ways; then grep -qE "(text|content-desc)=\"$(old_tab "$1")\\b[^>]* selected=\"true\"" "$screen"; return; fi
+  local tab=Records; [ "$1" != Today ] || tab=Today
+  grep -qE "(text|content-desc)=\"$tab\"[^>]* selected=\"true\"" "$screen" || return 1
+  [ "$1" = Today ] || { grep -qF "\"$1\"" "$screen" && ! grep -qF '"Search records"' "$screen"; }
+}
+to_backups() {   # (and so is this)
+  until_so 60 "the ways through the app" tells_ways
+  if has_old_ways; then press "$more_tab"; else press "$initial"; fi
+  press '"Backups"'
+  on_backups
+}
+
 # open_app: from the icon to the records, behind the lock, which shows nothing of them before the PIN
 open_app() {
   tap_icon
@@ -50,15 +70,23 @@ open_app() {
   lacks "$screen" -E "\b$name\b|Fictionamide|Ferritin|Knee" || fail "locked, and yet a screen reader gets the records"
   press '"Unlock"'
   type_pin
-  whose $name Overview
+  whose $name Today
 }
-to_tab() {
-  until_so 60 "the tab $1" on_tab "$1"
+# to_place <Today or a page of Records>
+to_place() {
+  until_so 60 "$1" nearer_to "$1"
   whose $name "$1"
 }
-on_tab() {
-  has_part "(text|content-desc)=\"$1\\b[^>]* selected=\"true\"" && return
-  place "\"$1&#10;[^\"]*\"" || place "\"$1\"" || return 1
+nearer_to() {
+  local old; old=$(old_tab "$1")
+  ! at_place "$1" || return 0
+  if has_old_ways; then place "\"$old&#10;[^\"]*\"" || place "\"$old\"" || return 1
+  elif place "$initial"; then
+    if [ "$1" = Today ]; then place "$(foot Today)" || return 1
+    elif grep -qF '"Search records"' "$screen"; then place "\"$1(&#10;[^\"]*)?\"" || return 1   # with what stands under its name
+    else place "$(foot Records)" || return 1; fi
+  elif grep -qF '"Make a backup"' "$screen"; then back; return 1   # that page has nothing at the foot
+  else return 1; fi
   adb shell input tap "$x" "$y"
   sleep 1
   return 1
@@ -74,14 +102,18 @@ back() { adb shell input keyevent KEYCODE_BACK; sleep 1; }
 reminds='"Remind me(&#10;[^"]*)?"[^>]* checked="true"'
 # The document is a file of its own, beside the database: its words are there only if that can still be opened
 the_document() {
-  until_so 60 "the list under More" more_list
-  press '"Documents"'
+  local old=
+  until_so 60 "the ways through the app" tells_ways
+  if has_old_ways; then
+    old=yes
+    until_so 60 "the list under More" more_list
+    press '"Documents"'
+  else to_place Papers; fi
   press '"Knee_Letter&#10;[^"]*Opens its page"'
   until_so 60 "the document's own words" mentions 'quorvelin blenthrop'
   back
   until_so 30 "the documents" mentions '"Knee_Letter&#10;'
-  back
-  until_so 30 "the list under More" more_list
+  [ -z "$old" ] || { back; until_so 30 "the list under More" more_list; }
 }
 more_list() {
   mentions '"Documents"' '"Backups"' && return
@@ -90,21 +122,21 @@ more_list() {
   return 1
 }
 the_lab() {
-  to_tab Labs
+  to_place Labs
   further_down "the lab result" '"Ferritin&#10;41 ng/mL'
 }
 # all_of_it: the document, the lab, today's dose and the schedule's line, as this version shows them
 all_of_it() {
   the_document
   the_lab
-  to_tab Meds
+  to_place Medicines
   until_so 60 "today's dose, taken" mentions "\"Undo: $dose"
   further_down "the medication, with its schedule" "\"$med&#10;[^\"]*1 tablet at 8:00[^\"]* every day"
   press "\"${med}[^\"]*Opens its page\""
   further_down "the schedule's line" '"1 tablet at 8:00[^"]* every day, from '
   further_down "\"Remind me\", turned on" "$reminds"
   back
-  whose $name Meds
+  whose $name Medicines
 }
 
 # ---------------------------------------------------------------- what's kept
@@ -183,10 +215,10 @@ tap_icon
 until_so 90 "the welcome" ask_welcome
 to_picker
 until_so 120 "ben.sanguity to be picked" tap_file ben.sanguity
-whose $name Overview
+whose $name Today
 
 step "A schedule, with reminders"
-to_tab Meds
+to_place Medicines
 press "\"${med}[^\"]*Opens its page\""
 press '"Add a schedule"'
 until_so 60 "the form" mentions '"Time 1' 'EditText'
@@ -235,7 +267,7 @@ private=
 save_backup
 first_file=$file
 saved_on="Backup: saved on $(LC_ALL=C date -d "$day" '+%b %-d, %Y')"   # as the new version writes a day: the last one may write it otherwise
-to_tab Meds
+to_place Medicines
 press "\"Mark taken: $dose"
 until_so 60 "the dose to be taken" mentions "\"Undo: $dose"
 all_of_it
@@ -334,7 +366,7 @@ until_so 60 "the backup's reminder to be gone, and the dose's to stay" show 1
 all_of_a_month() {
   the_document
   the_lab
-  to_tab Meds
+  to_place Medicines
   until_so 60 "today's dose, not taken" mentions "\"Mark taken: $dose"
   further_down "the medication, with its schedule" "\"$med&#10;[^\"]*1 tablet at 8:00[^\"]* every day"
 }
@@ -372,7 +404,7 @@ open_backup() {
   type_in 1 "$password"
   hide_keyboard
   press '"Open the backup"'
-  whose $name Overview
+  whose $name Today
   private=
 }
 open_backup "$file"

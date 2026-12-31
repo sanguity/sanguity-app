@@ -6,6 +6,7 @@ import 'fake_adding.dart';
 import 'fake_records.dart' as timeline;
 import 'more_app.dart' show MoreTaps, openMore;
 import 'timeline_app.dart' show openTimeline;
+import 'ways.dart';
 
 /// Files that can be kept as documents, by the name of their recorded review; [answer]: what comes of Save.
 Future<void> _keeps(WidgetTester tester, String as, {Object? answer}) async {
@@ -36,7 +37,7 @@ Future<void> _undo(WidgetTester tester, String title) async {
         'GET jobs/${(one as Map)['job']}/review': 'one.review.saved',
     }),
   );
-  await tester.tap(find.text('More'));
+  await tester.go('Ways');
   await tester.pumpAndSettle();
   await tester.pushes('What you added');
   await tester.pumpAndSettle();
@@ -100,7 +101,7 @@ final addingPictures = <String, Future<void> Function(WidgetTester)>{
   },
   'people-added': (tester) async {
     await openAdding(tester, says: FakeAdding({'GET imports': 'keeps.imports'}));
-    await tester.tap(find.text('More'));
+    await tester.go('Ways');
     await tester.pumpAndSettle();
     await tester.pushes('What you added');
     await tester.pumpAndSettle();

@@ -33,6 +33,7 @@ import 'fake_meds.dart' as meds_book show answered, recorded;
 import 'fake_records.dart';
 import 'fake_reminder_phone.dart';
 import 'fake_world.dart';
+import 'frame_pictures.dart';
 import 'labs_pictures.dart';
 import 'more_pictures.dart';
 import 'overview_app.dart' show bookOf;
@@ -41,6 +42,7 @@ import 'scan_pictures.dart';
 import 'small_phone.dart';
 import 'timeline_app.dart' show Taps, openTimeline;
 import 'typing_pictures.dart';
+import 'ways.dart';
 
 const long = 'Bartholomew-Featherstonehaugh Wolfeschlegelsteinhausenberger';
 
@@ -138,7 +140,7 @@ void main() {
           ),
         ),
     );
-    await tester.tap(find.text('Meds'));
+    await tester.go('Medicines');
     await tester.pumpAndSettle();
   }
 
@@ -208,7 +210,7 @@ void main() {
 
   Future<void> addedFiles(WidgetTester tester, Map<String, Object> says) async {
     await add.openAdding(tester, says: FakeAdding(says));
-    await tap(tester, 'More');
+    await tester.goes('Ways');
     await tap(tester, 'What you added');
   }
 
@@ -512,7 +514,7 @@ void main() {
     ),
     'add': (tester) async {
       await add.openAdding(tester, names: ['Ben', 'Ada']);
-      await tester.tap(find.byTooltip('Add records'));
+      await tester.tap(plus);
       await tester.pumpAndSettle();
     },
     'add-whose-one': (tester) async {
@@ -705,7 +707,7 @@ void main() {
     },
     'added-no-undo': (tester) async {
       await add.openAdding(tester, says: FakeAdding({'GET imports': 'unread.imports', unread: 'unread.review'}));
-      await tap(tester, 'More');
+      await tester.goes('Ways');
       await tap(tester, 'What you added');
       await tester.tap(find.text('Sanguity-export.zip').first);
       await tester.pumpAndSettle();
@@ -764,7 +766,7 @@ void main() {
     'overview-long-name': (tester) => open(tester, names: [long, 'Ben']),
     'profiles': (tester) async {
       await open(tester, names: ['Ada', 'Ben', long]);
-      await tester.tap(find.text('Ada').first);
+      await tester.tap(find.byType(PersonButton));
       await tester.pumpAndSettle();
     },
     'reminders-no': (tester) => meds(tester, bensMeds(), allowed: Allowed.no),
@@ -781,6 +783,7 @@ void main() {
       await meds(tester, bensMeds(), allowed: Allowed.notAsked);
       await tap(tester, 'Allow reminders');
     },
+    ...framePictures,
     ...labsPictures,
     ...documentsPictures,
     ...morePictures,
@@ -789,53 +792,53 @@ void main() {
     ...typingPictures,
     'more': (tester) async {
       await open(tester, names: ['Ada', 'Ben']);
-      await tap(tester, 'More');
+      await tester.goes('Ways');
     },
     'backups': (tester) async {
       await open(tester, names: ['Ada', 'Ben'], as: () => world.password = 'three blue spoons');
-      await tap(tester, 'More');
+      await tester.goes('Ways');
       await tap(tester, 'Backups');
       await tap(tester, 'Make a backup');
     },
     'turn-off': (tester) async {
       await open(tester, names: ['Ben'], as: () => world.password = 'three blue spoons');
-      await tap(tester, 'More');
+      await tester.goes('Ways');
       await tap(tester, 'Backups');
       await tap(tester, 'Add a password');
     },
     'new-password': (tester) async {
       await open(tester, names: ['Ben']);
-      await tap(tester, 'More');
+      await tester.goes('Ways');
       await tap(tester, 'Backups');
       await tap(tester, 'Add a password');
     },
     'more-lock': (tester) async {
       await open(tester, names: ['Ada', 'Ben']);
-      await tap(tester, 'More');
+      await tester.goes('Ways');
       await tap(tester, 'Lock');
     },
     'about': (tester) async {
       await open(tester, names: ['Ada', 'Ben'], as: () => world.madeFrom = draft);
-      await tap(tester, 'More');
+      await tester.goes('Ways');
       await tap(tester, 'About Sanguity');
     },
     'report-a-problem': (tester) async {
       await open(tester, names: ['Ada', 'Ben'], as: () => world.madeFrom = draft);
-      await tap(tester, 'More');
+      await tester.goes('Ways');
       await tap(tester, 'About Sanguity');
       await tap(tester, 'Report a problem');
     },
     'license': (tester) async {
       rootBundle.clear(); // what an earlier picture's test read never comes in this one
       await open(tester, names: ['Ada', 'Ben']);
-      await tap(tester, 'More');
+      await tester.goes('Ways');
       await tap(tester, 'About Sanguity');
       await tap(tester, "Sanguity's license");
     },
     'licenses': (tester) async {
       rootBundle.clear(); // what an earlier picture's test read never comes in this one
       await open(tester, names: ['Ada', 'Ben']);
-      await tap(tester, 'More');
+      await tester.goes('Ways');
       await tap(tester, 'About Sanguity');
       await tester.ensureVisible(find.text('Licenses of its parts'));
       await tester.pumpAndSettle();
@@ -856,6 +859,7 @@ void main() {
       (const Size(390, 844), 1.0),
       (const Size(360, 640), 1.0),
       (const Size(360, 640), 2.0),
+      if (framePictures.containsKey(name)) ...[(const Size(412, 915), 1.0), (const Size(412, 915), 2.0)],
     ]) {
       for (final brightness in Brightness.values) {
         final file = '$name-${size.width.round()}${text == 1 ? '' : '-large'}-${brightness.name}.png';

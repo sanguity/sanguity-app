@@ -82,7 +82,8 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
   late final _overviews = Overviews(widget.engine, widget.profile.id);
   late final _labs = Labs(widget.engine, widget.profile.id);
   late final _doses = DosesAround.of(context);
-  late final _now = _ShownOverview(widget.lock, _overviews, _doses);
+  late final _outside = RecordsAround.maybeOf(context)?.outside;
+  late final _now = _ShownOverview(widget.lock, _overviews, _doses, _outside);
   late String _day; // the one it was asked on
   late bool _isHere;
 
@@ -91,7 +92,7 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
   int? _seen; // its import, until that's told
   Overview? _toldOf;
 
-  bool get _isTab => widget.place.tab == FrameTab.overview;
+  bool get _isTab => widget.place.spot == FrameTab.today;
 
   @override
   void initState() {
@@ -128,9 +129,10 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
     super.dispose();
   }
 
-  /// On another tab it waits: it's asked as they come back to this one, whatever happened.
+  /// On another tab it waits: it's asked as they come back to this one, whatever happened. What Records says of it may be
+  /// wrong until then.
   void _ask() {
-    if (_isTab) unawaited(_again());
+    _isTab ? unawaited(_again()) : _outside?.value = null;
   }
 
   /// What was told on another day isn't there any more meanwhile.
@@ -230,7 +232,7 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
       child: ListenableBuilder(
         listenable: Listenable.merge([_now, _doses, widget.lock, widget.told, widget.reminders]),
         builder: (context, _) => TabBody(
-          FrameTab.overview.said,
+          FrameTab.today.said,
           refresh: _again,
           children: [
             if (widget.kept) const Note(keptSaid),
@@ -275,13 +277,9 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
       ),
       if (widget.add case final add? when now.isEmpty) FilledButton(onPressed: add, child: const Text('Add records')),
       if (now.outside.isNotEmpty || now.outsideNotes.isNotEmpty)
-        _Outside(now, open: _open, all: () => widget.place.show(FrameTab.labs)),
+        _OutsideCard(now, open: _open, all: () => widget.place.open(RecordsPage.labs)),
       if (now.allergiesSaid case final said?)
-        _Card(
-          warns: true,
-          onTap: () => RecordsAround.of(context).openAlso(context, toAllergies: true),
-          children: [Whole(said)],
-        ),
+        _Card(warns: true, onTap: widget.place.openAllergies, children: [Whole(said)]),
       // Before the backup: a dose can be missed today
       if (widget.reminders.saysSomethingFor(widget.profile.id))
         ReminderNotes(widget.reminders, profile: widget.profile.id),
@@ -291,7 +289,10 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
           spacing: 8,
           children: [
             Note(now.backup.said),
-            OutlinedButton(onPressed: () => widget.place.open(MorePage.backups), child: const Text('Make a backup')),
+            OutlinedButton(
+              onPressed: () => widget.place.openSettings(MorePage.backups),
+              child: const Text('Make a backup'),
+            ),
           ],
         ),
       if (doses?.damagedSaid case final said?)
@@ -300,7 +301,7 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
           children: [
             Note(said),
             // Whichever medication's it is: its row there says so, and its page has the line
-            _To('All medications', () => widget.place.show(FrameTab.meds)),
+            _To('All medications', () => widget.place.open(RecordsPage.meds)),
           ],
         ),
       if (doses != null && doses.saysSomething)
@@ -310,7 +311,7 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
           after: [
             if (doses.noneSaid case final said?)
               Padding(padding: const EdgeInsets.fromLTRB(10, 8, 12, 8), child: Whole(said)),
-            if (doses.moreSaid case final said?) _To(said, () => widget.place.show(FrameTab.meds)),
+            if (doses.moreSaid case final said?) _To(said, () => widget.place.open(RecordsPage.meds)),
           ],
         ),
       if (now.news case final news?)
@@ -327,7 +328,7 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
         Text(now.backup.said, style: styles.bodySmall)
       else if (!_warnsOfBackup(now))
         _Card(
-          onTap: () => widget.place.open(MorePage.backups),
+          onTap: () => widget.place.openSettings(MorePage.backups),
           children: [Text(now.backup.said, style: styles.titleMedium)],
         ),
     ];
@@ -335,9 +336,10 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
 }
 
 class _ShownOverview extends Shown<Overview> {
-  _ShownOverview(super.lock, this._overviews, this._doses);
+  _ShownOverview(super.lock, this._overviews, this._doses, this._outside);
   final Overviews _overviews;
   final Doses _doses;
+  final ValueNotifier<String?>? _outside; // for Records, which doesn't ask for it
 
   @override
   Future<Overview> ask() {
@@ -354,13 +356,14 @@ class _ShownOverview extends Shown<Overview> {
     final stayed = this.now != null && now != null && now.sameBesideDoses(this.now!);
     _doses.putShort(now?.doses, moved: _hadSome && !stayed);
     _hadSome |= now != null || broken != null;
+    _outside?.value = now?.outsideSaid;
     super.put(now, broken);
   }
 }
 
 /// The labs outside their range, each to its page.
-class _Outside extends StatelessWidget {
-  const _Outside(this.now, {required this.open, required this.all});
+class _OutsideCard extends StatelessWidget {
+  const _OutsideCard(this.now, {required this.open, required this.all});
   final Overview now;
   final void Function(OutsideRow row) open;
   final VoidCallback all;
@@ -392,7 +395,7 @@ class _Outside extends StatelessWidget {
   );
 }
 
-/// The way to another tab, at a card's end.
+/// The way to a page of Records, at a card's end.
 class _To extends StatelessWidget {
   const _To(this.said, this.go);
   final String said;

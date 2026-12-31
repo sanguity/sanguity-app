@@ -31,7 +31,7 @@ const mostPages = 100;
 const goneSaid =
     'Sanguity closed before the pages you scanned were saved, so they are gone. If you still need them, scan them again.';
 const maybeSavedSaid =
-    "Sanguity closed while it was saving a scan. Look under More, then Documents: if it isn't there, scan the paper again.";
+    "Sanguity closed while it was saving a scan. Look in Records, under Papers: if it isn't there, scan the paper again.";
 const notKeptSaid =
     "What you just scanned wasn't kept, as the scan had closed or was being saved. If you still need it, scan it again.";
 

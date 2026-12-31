@@ -10,6 +10,7 @@ import 'package:sanguity_app/screens/frame.dart';
 import 'adding_app.dart';
 import 'fake_adding.dart';
 import 'small_phone.dart';
+import 'ways.dart';
 
 const interrupted = 'This was stopped before it finished, and nothing was saved. Add the files again.';
 
@@ -77,7 +78,7 @@ void main() {
       ..tap = (profile: 1, at: null)
       ..tapped();
     await tester.pumpAndSettle();
-    expect(tester.widget<Frame>(find.byType(Frame)).place.tab, FrameTab.meds);
+    expect(tester.place.spot, RecordsPage.meds);
     expect([told().evaluate().length, note().existsSync()], [1, true]);
     await tester.pushes('OK');
     await tester.pumpAndSettle();
@@ -86,14 +87,10 @@ void main() {
 
   testWidgets('"Pick it again" opens the picker for the same person', (tester) async {
     await openAdding(tester, names: ['Ben', 'Ada']);
-    await tester.tap(find.text('Ben').first);
-    await tester.pumpAndSettle();
-    await tester.pushes('Ada');
+    await tester.choose('Ada');
     await tester.pickFile();
     await tester.back();
-    await tester.tap(find.text('Ada').first);
-    await tester.pumpAndSettle();
-    await tester.pushes('Ben');
+    await tester.choose('Ben');
     adding.says
       ..['GET jobs/1'] = 'failed.interrupted.job'
       ..['GET jobs/1/review'] = 'failed.interrupted';

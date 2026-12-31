@@ -318,7 +318,7 @@ abstract class ReadBackState<T extends StatefulWidget> extends TypeState<T> {
       OutlinedButton(onPressed: _change, child: const RoomyWords('Change it and save it again')),
     ] else ...[
       _Lines(saved.said),
-      Text("In ${profile.name}'s records now. To take $those out again: Undo here, or later in $inMoreSaid."),
+      Text("In ${profile.name}'s records now. To take $those out again: Undo here, or later $toAddedSaid."),
       if (_notUndone case final said?) Wrong(said),
       FilledButton(onPressed: () => Navigator.maybePop(context), child: const Text('Done')),
       OutlinedButton(onPressed: _undoing ? null : () => unawaited(_undo()), child: const Text('Undo')),

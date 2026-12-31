@@ -15,6 +15,7 @@ import '../../phone/phone.dart' show Phone, stillCopyingSaid;
 import '../../scanning.dart';
 import '../../typing.dart' show LostTyping, savedSaid;
 import '../frame.dart';
+import '../over.dart';
 import '../pages_screen.dart';
 import '../question.dart';
 import '../records_around.dart' show RecordsAroundState;
@@ -170,9 +171,9 @@ class AddingAroundState extends State<AddingAround> {
   /// A notice. Whether the person closed it, and not the app, as for a reminder they tapped: then they may not have read it.
   Future<bool> _tell(WidgetBuilder dialog) async {
     var closed = false;
-    await showDialog<void>(
-      context: context,
-      routeSettings: OpenPages.told,
+    await openDialog<void>(
+      context,
+      settings: OpenPages.told,
       builder: (context) => PopScope<void>(
         onPopInvokedWithResult: (didPop, _) => closed |= didPop,
         child: Builder(builder: dialog),
@@ -219,18 +220,15 @@ class AddingAroundState extends State<AddingAround> {
   /// The tabs show this person, unless a page of somebody's is open over them.
   void _show(Profile profile) {
     if (widget.pages.top.value != null || profile.person == _shown.person) return;
-    widget.place.endSearch();
+    widget.place.forAnother();
     widget.last.choose(profile.id);
   }
 
   Future<void> _askWhose(FilesToAdd files) async {
     final asked = _intake.people;
-    final answer = await showModalBottomSheet<Answer>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      routeSettings: OpenPages.everyone,
+    final answer = await openSheet<Answer>(
+      context,
+      settings: OpenPages.everyone,
       builder: (_) => WhoseSheet(profiles: widget.profiles, names: files.names, picked: files.picked),
     );
     // Behind the lock nothing is offered: then it's asked again
@@ -263,9 +261,9 @@ class AddingAroundState extends State<AddingAround> {
   /// null: they didn't, after all.
   Future<Profile?> _makeSomeone({String? title}) async {
     Profile? made;
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
+    await openDialog<void>(
+      context,
+      tapBeside: false,
       builder: (_) => SomeoneNewDialog(
         title: title,
         add: (name) async {
@@ -278,17 +276,15 @@ class AddingAroundState extends State<AddingAround> {
     return made;
   }
 
-  /// Asks for a name, and shows that person's empty Overview.
+  /// Asks for a name, and shows that person's empty Today.
   Future<void> addPerson() async {
     if (_asks) return;
     _asks = true;
     try {
       final made = await _makeSomeone(title: addPersonSaid);
       if (made == null || !mounted || !await widget.pages.closeAll() || !mounted) return;
-      widget.place.endSearch();
+      widget.place.startAfresh();
       widget.last.choose(made.id);
-      widget.place.open(null);
-      widget.place.show(FrameTab.overview);
     } finally {
       _asks = false;
       if (mounted) _soon();
@@ -307,30 +303,23 @@ class AddingAroundState extends State<AddingAround> {
     _ => null,
   };
 
-  /// "+". [fromPage]: asked for on a page over the tabs.
-  Future<void> add({bool fromPage = false}) async {
+  /// "+".
+  Future<void> add() async {
     final profile = _shown;
-    final what = await showModalBottomSheet<AddWay>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
+    final what = await openSheet<AddWay>(
+      context,
+      until: widget.lock,
+      ground: Look.of(context).page,
       builder: (_) => AddSheet(profile),
     );
     if (!mounted) return;
     switch (what) {
       case AddWay.file:
-        pick(profile, fromPage: fromPage);
+        pick(profile);
       case AddWay.scan:
         _scan(profile);
       case AddWay.type:
-        final kind = await showModalBottomSheet<TypeKind>(
-          context: context,
-          isScrollControlled: true,
-          useSafeArea: true,
-          showDragHandle: true,
-          builder: (_) => TypeSheet(profile),
-        );
+        final kind = await openSheet<TypeKind>(context, until: widget.lock, builder: (_) => TypeSheet(profile));
         if (kind != null && mounted) type(kind, profile);
       case null:
     }
@@ -443,7 +432,7 @@ class AddingAroundState extends State<AddingAround> {
           seeNew: (import) => _inRecords(profile, (around, context) => around.openAdded(context, import: import)),
           openDocument: (id, title) => _openDocument(profile, id, title),
           bringBack: widget.bringBack,
-          makeBackup: () => _go(profile, () => widget.place.open(MorePage.backups)),
+          makeBackup: () => _go(profile, () => widget.place.openSettings(MorePage.backups)),
         ),
       ).whenComplete(() {
         _opened.remove(one);

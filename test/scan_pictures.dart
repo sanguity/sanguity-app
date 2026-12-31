@@ -7,6 +7,7 @@ import 'documents_app.dart' show DocumentTaps;
 import 'fake_documents.dart';
 import 'fake_scans.dart';
 import 'scan_app.dart';
+import 'ways.dart';
 
 const _long =
     'Letter of the orthopaedic outpatient clinic about the operation on the left knee and what comes after it';
@@ -31,7 +32,7 @@ Future<void> _pages(WidgetTester tester, int pages, {String title = '', List<Str
 final scanPictures = <String, Future<void> Function(WidgetTester)>{
   'scan-sheet': (tester) async {
     await openAdding(tester);
-    await tester.tap(find.byTooltip('Add records'));
+    await tester.tap(plus);
     await tester.pumpAndSettle();
   },
   'scan-camera': _camera,

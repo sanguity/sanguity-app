@@ -19,6 +19,7 @@ import 'fake_asker.dart';
 import 'fake_labs.dart';
 import 'labs_app.dart';
 import 'small_phone.dart';
+import 'ways.dart';
 
 const outsideSaid = '3 of 7 labs are outside their reference range at their latest results.';
 
@@ -275,13 +276,13 @@ void main() {
       await openLabs(tester, ['ben', 'ada']);
       await tester.allSaid();
       expect(labs.seen, isEmpty);
-      await tester.tap(tab('Overview'));
+      await tester.go('Today');
       await tester.pumpAndSettle();
       expect(labs.seen, ['1 seen ${answered('ben.all')['newest']}']);
-      await tester.tap(tab('Meds'));
+      await tester.go('Medicines');
       await tester.pumpAndSettle();
       expect(labs.seen, hasLength(1));
-      await tester.tap(tab('Labs'));
+      await tester.go('Labs');
       await tester.pumpAndSettle();
       expect(find.text('Ferritin'), findsOneWidget); // where they were
       expect(find.text('New'), findsNothing);
@@ -294,7 +295,7 @@ void main() {
     testWidgets("on leaving for another profile it's the first one's that is marked", (tester) async {
       onAPhone(tester);
       await openLabs(tester, ['ben', 'ada']);
-      await tester.choose('Ben', 'Ada');
+      await tester.choose('Ada');
       await tester.pumpAndSettle();
       expect(labs.seen, ['1 seen ${answered('ben.all')['newest']}']);
       expect(find.text("Ada's own marker"), findsOneWidget);
@@ -324,18 +325,18 @@ void main() {
       onAPhone(tester);
       final answers = Completer<void>();
       await openLabs(tester, ['ben'], settles: false, as: () => labs.holds['labs?show=all'] = answers);
-      await tester.tap(tab('Overview'));
+      await tester.go('Today');
       await tester.pump(const Duration(milliseconds: 300));
       answers.complete(); // while the Overview shows
       labs.holds.clear();
       await tester.pumpAndSettle();
-      await tester.tap(tab('Meds'));
+      await tester.go('Medicines');
       await tester.pumpAndSettle();
       expect(labs.seen, isEmpty);
-      await tester.tap(tab('Labs')); // now it's shown
+      await tester.go('Labs'); // now it's shown
       await tester.pumpAndSettle();
       expect(find.text('New'), findsWidgets);
-      await tester.tap(tab('Meds'));
+      await tester.go('Medicines');
       await tester.pumpAndSettle();
       expect(labs.seen, hasLength(1));
     });
@@ -343,7 +344,7 @@ void main() {
     testWidgets('never from an error', (tester) async {
       onAPhone(tester);
       await openLabs(tester, ['ben'], as: () => labs.fails['labs?show=all'] = (500, {'detail': 'No.'}));
-      await tester.tap(tab('Overview'));
+      await tester.go('Today');
       await tester.pumpAndSettle();
       expect(labs.seen, isEmpty);
     });
@@ -351,13 +352,13 @@ void main() {
     testWidgets('that could not be told is told the next time', (tester) async {
       onAPhone(tester);
       await openLabs(tester, ['ben'], as: () => labs.fails['seen'] = (500, {'detail': 'No.'}));
-      await tester.tap(tab('Overview'));
+      await tester.go('Today');
       await tester.pumpAndSettle();
       labs.fails.clear();
-      await tester.tap(tab('Labs'));
+      await tester.go('Labs');
       await tester.pumpAndSettle();
       expect(find.text('New'), findsWidgets);
-      await tester.tap(tab('Overview'));
+      await tester.go('Today');
       await tester.pumpAndSettle();
       expect(labs.seen, hasLength(2));
     });
@@ -368,7 +369,7 @@ void main() {
       onAPhone(tester);
       final answers = Completer<void>();
       await openLabs(tester, ['ben', 'ada'], settles: false, as: () => labs.holds['labs?show=all'] = answers);
-      await tester.choose('Ben', 'Ada');
+      await tester.choose('Ada');
       answers.complete();
       await tester.pumpAndSettle();
       expect(find.text("Ada's own marker"), findsOneWidget);

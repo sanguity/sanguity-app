@@ -54,7 +54,7 @@ void main() {
     await tester.shownHome(name);
 
     CopyingPhone.toAdd = (file, base64.decode(myChart));
-    await tester.tapOnIt(find.byTooltip('Add records'));
+    await tester.tapOnIt(plus);
     await tester.tapOn('A file');
     await tester.shown(find.text('Check before adding'), seconds: 180);
     expect(find.text('18 new records'), findsOneWidget);
@@ -64,12 +64,12 @@ void main() {
     await tester.shown(find.text('Make a backup now?')); // it's asked for after the save, so it comes a moment later
     await tester.picture('adding-added');
     await tester.tapOn('Done');
-    await tester.tapOn('Timeline');
+    await tester.toTimeline();
     await tester.shown(find.text(record));
     await tester.picture('adding-timeline');
 
     CopyingPhone.toAdd = (sheetFile, utf8.encode(sheet));
-    await tester.tapOnIt(find.byTooltip('Add records'));
+    await tester.tapOnIt(plus);
     await tester.tapOn('A file');
     await tester.shown(find.text('4 questions first'), seconds: 180);
     await tester.picture('adding-questions');
@@ -95,14 +95,14 @@ void main() {
 
     // A TIFF that's only named as a photo of Apple's: an iPhone hands it over as it came, and it's said that it can't be read
     CopyingPhone.toAdd = (photoFile, [0x49, 0x49, 0x2A, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-    await tester.tapOnIt(find.byTooltip('Add records'));
+    await tester.tapOnIt(plus);
     await tester.tapOn('A file');
     await tester.shown(find.textContaining("Sanguity couldn't tell what"), seconds: 180);
     await tester.tapOn('Close');
     await gone(tester, find.text('Close'));
 
     CopyingPhone.toAdd = (letterFile, base64.decode(letter));
-    await tester.tapOnIt(find.byTooltip('Add records'));
+    await tester.tapOnIt(plus);
     await tester.tapOn('A file');
     await tester.shown(find.text('Keep it as a document?'), seconds: 180);
     expect(find.text("Sanguity can't read results out of this file. You can keep it as a document."), findsOneWidget);
@@ -115,7 +115,7 @@ void main() {
     await gone(tester, find.text('See it'));
 
     CopyingPhone.toAdd = ('Quorvelin.sanguity', base64.decode(labsBackup));
-    await tester.tapOnIt(find.byTooltip('Add records'));
+    await tester.tapOnIt(plus);
     await tester.tapOn('A file');
     await tester.shown(
       find.text('This is a Sanguity backup. Bringing it back replaces everything on this phone.'),
@@ -132,22 +132,20 @@ void main() {
     await startApp(tester, SaysYes());
     await tester.shownHome(name);
     expect(find.textContaining('Sanguity stopped while'), findsNothing); // it wasn't reading
-    await tester.tapOn('Timeline');
+    await tester.toTimeline();
     await tester.shown(find.text(record));
 
-    await tester.tapOn('More');
-    await tester.tapOn('What you added');
+    await tester.behindInitial('What you added');
     await tester.tapOnIt(find.textContaining(letterTitle));
     await tester.tapOn('Undo');
     await tester.shown(find.textContaining("Sanguity's copy goes. You can add the file again if you still have it."));
     await tester.tapOnIt(find.descendant(of: find.byType(AlertDialog), matching: find.text('Undo')));
     await tester.shown(find.text('Undone. What it brought is gone.'));
     await tester.tapOnIt(find.byTooltip('Back'));
-    await tester.tapOn('Timeline');
+    await tester.toTimeline();
 
     Future<void> undo(String name, String added) async {
-      await tester.tapOn('More');
-      await tester.tapOn('What you added');
+      await tester.behindInitial('What you added');
       await tester.tapOn(name);
       await tester.shown(find.text(added));
       await tester.picture('adding-undo');
@@ -155,10 +153,11 @@ void main() {
       await tester.tapOnIt(find.descendant(of: find.byType(AlertDialog), matching: find.text('Undo')));
       await tester.shown(find.text('Undone. What it brought is gone.'));
       await tester.tapOnIt(find.byTooltip('Back'));
-      await tester.tapOn('Timeline');
+      await tester.toRecords();
     }
 
     await undo(file, '18 records added');
+    await tester.tapOn('See all');
     await gone(tester, find.text(record));
     expect(find.text('No records yet'), findsNothing);
     await undo(sheetFile, '2 records added');

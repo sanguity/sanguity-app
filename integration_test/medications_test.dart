@@ -49,7 +49,7 @@ void main() {
     final asks = await reminders.allowed() == Allowed.notAsked;
     if (Platform.isIOS) expect(asks, isFalse);
 
-    await tester.tapOn('Meds');
+    await tester.to('Medicines');
     await tester.shown(find.text(med));
     expect(notTaken, findsNothing); // it has no schedule yet
     await tester.tapOnIt(find.widgetWithText(ListTile, med).last);
@@ -113,7 +113,7 @@ void main() {
     final semantics = tester.ensureSemantics();
     await startApp(tester, SaysYes());
     await tester.shownHome('Ben');
-    await tester.tapOn('Meds');
+    await tester.to('Medicines');
     await tester.shown(taken);
     expect(notTaken, findsNothing);
     await tester.tapOnIt(find.widgetWithText(ListTile, med).last);

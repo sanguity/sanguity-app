@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/doses.dart' show justNow;
 import 'package:sanguity_app/main.dart';
 import 'package:sanguity_app/phone/phone.dart';
+import 'package:sanguity_app/screens/frame.dart' show PersonButton;
 
 import 'fake_asker.dart';
 import 'fake_labs.dart' show FakeLabs;
@@ -10,11 +11,13 @@ import 'fake_more.dart';
 import 'fake_reminder_phone.dart';
 import 'fake_world.dart';
 import 'labs_app.dart' as app;
-import 'labs_app.dart' show Taps, tab, world;
+import 'labs_app.dart' show Taps, world;
+import 'ways.dart';
 
-export 'labs_app.dart' show Taps, asker, called, lock, tab, theList, world;
+export 'labs_app.dart' show Taps, asker, called, lock, theList, world;
+export 'ways.dart';
 
-// The whole app on More, for the tests of its pages.
+// The whole app with what's behind the initial open, for the tests of its pages.
 
 late FakeReminderPhone reminders;
 
@@ -62,7 +65,7 @@ void alsoSays({
   world.more.shows['GET phone/also'] = 'names.also';
 }
 
-/// The app opened, with these people's records, on More. What the engine has of them is [book]'s; [as] is done before;
+/// The app opened, with these people's records, and the sheet behind the initial. What the engine has of them is [book]'s; [as] is done before;
 /// without [goes] it stays where it opened.
 Future<FakeMore> openMore(
   WidgetTester tester, {
@@ -95,7 +98,7 @@ Future<FakeMore> openMore(
     ),
   );
   await tester.pumpAndSettle();
-  if (goes && tab('More').evaluate().isNotEmpty) await tester.tapOn(tab('More'));
+  if (goes && find.byType(PersonButton).evaluate().isNotEmpty) await tester.goes('Ways');
   return more;
 }
 
@@ -103,7 +106,7 @@ bool there(String said) => find.text(said).evaluate().isNotEmpty;
 bool saidIn(Pattern said) => find.textContaining(said).evaluate().isNotEmpty;
 
 extension MoreTaps on WidgetTester {
-  /// A row of More's, or a button, by its words.
+  /// A row of the sheet, or a button, by its words.
   Future<void> on(String said) => tapOn(find.text(said).last);
 
   /// The row of the person's profile, which is named after them.

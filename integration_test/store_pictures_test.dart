@@ -48,10 +48,10 @@ extension on WidgetTester {
     await asks(name);
   }
 
-  /// From one of the tabs to the review of that file.
+  /// From one of the two places to the review of that file.
   Future<void> picks(String file, String name) async {
     CopyingPhone.toAdd = (name, await File('$store/$file').readAsBytes());
-    await tapOnIt(find.byTooltip('Add records'));
+    await tapOnIt(plus);
     await tapOn('A file');
     await shown(find.text('Check before adding'), seconds: 180);
     await shown(find.textContaining(RegExp(r'^\d+ new records$')), seconds: 180);
@@ -63,25 +63,22 @@ extension on WidgetTester {
   Future<void> all(String look) async {
     await shownHome(person);
     await take('overview-$look');
-    await tapOn('Timeline');
+    await toTimeline();
     await shown(find.text('Dental cleaning'));
     await take('timeline-$look');
-    // (one of the Timeline's filters says the same)
-    await tapOnIt(find.descendant(of: find.byType(NavigationBar), matching: find.text('Labs')));
+    await to('Labs');
     await tapOn(lab);
     await shown(find.byType(LabPage));
     await shown(find.byKey(const ValueKey('chart')));
     await take('lab-$look');
     await back();
-    await tapOn('Meds');
+    await to('Medicines');
     await shown(find.text('Taking now'));
     await take('medications-$look');
-    await tapOn('More');
-    await tapOn('Documents');
+    await to('Papers');
     await shown(find.text('Glasses prescription'));
     await take('documents-$look');
-    await back();
-    await tapOn('Overview');
+    await toToday();
     await picks('second.zip', 'Allergy clinic.zip');
     await take('adding-$look');
     await tapOn("Don't add");
@@ -153,8 +150,7 @@ void main() {
     await tester.tapOn('Make a backup');
     await tester.shown(find.textContaining(RegExp('^Saved on ')), seconds: 120);
     await File('$documents/$backupFile').delete();
-    await tester.back();
-    await tester.tapOn('Overview');
+    await tester.toToday();
 
     for (final look in Brightness.values.reversed) {
       await tester.asks('look-${look.name}');

@@ -17,7 +17,7 @@ import 'fake_reminder_phone.dart';
 import 'labs_app.dart' as app;
 import 'small_phone.dart';
 
-export 'labs_app.dart' show Taps, asker, called, engine, lock, tab, theList, world;
+export 'labs_app.dart' show Taps, asker, called, engine, lock, theList, world;
 
 // The whole app on its Overview, for the tests of what's there.
 

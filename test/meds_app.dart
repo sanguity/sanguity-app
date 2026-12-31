@@ -5,12 +5,14 @@ import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/main.dart';
 import 'package:sanguity_app/phone/phone.dart';
 import 'package:sanguity_app/reminders.dart' show ReminderPhone;
+import 'package:sanguity_app/screens/frame.dart' show PersonButton;
 
 import 'fake_asker.dart';
 import 'fake_meds.dart';
 import 'fake_reminder_phone.dart';
 import 'fake_world.dart';
 import 'timeline_app.dart' show Taps, asker, lock, world;
+import 'ways.dart';
 
 export 'timeline_app.dart' show Taps, asker, lock, world;
 
@@ -53,13 +55,13 @@ Future<void> openMeds(
       await tester.pump(const Duration(milliseconds: 50)); // the Overview waits
     }
   }
-  await tester.tap(find.text('Meds'));
+  await tester.go('Medicines');
   settles ? await tester.pumpAndSettle() : await tester.pump(const Duration(milliseconds: 300));
 }
 
 /// From one person to another, while something is still on its way.
-Future<void> showPerson(WidgetTester tester, String from, String to) async {
-  await tester.tap(find.bySemanticsLabel(RegExp('^$from')).first);
+Future<void> showPerson(WidgetTester tester, String to) async {
+  await tester.tap(find.byType(PersonButton));
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 400));
   await tester.tap(find.widgetWithText(ListTile, to));

@@ -112,9 +112,10 @@ void main() {
       await isSaid(tester);
     });
 
-    testWidgets("More: its list stays, with this below it", (tester) async {
-      await openMore(tester, as: () => world.more.shows['GET phone/also'] = 'damaged');
-      expect(there('Documents'), isTrue);
+    testWidgets("Records: the ways to its pages stay, with this above them", (tester) async {
+      await openMore(tester, goes: false, as: () => world.more.shows['GET phone/also'] = 'damaged');
+      await tester.goes('Records');
+      expect(there('Papers'), isTrue);
       await isSaid(tester);
     });
 
@@ -142,8 +143,8 @@ void main() {
 
   testWidgets("it's the person's whose page it is", (tester) async {
     await openMore(tester, names: ['Ben', 'Ada']);
-    await tester.tapOn(find.text('Ben').first);
     await tester.on('Ada');
+    await tester.goes('Ways');
     world.more.shows['2 GET phone/changes'] = 'damaged';
     await tester.on(MoreRow.changes);
     await tester.on(save);
@@ -214,7 +215,8 @@ void main() {
 
     /// From a tab that's damaged to the page that asks.
     Future<void> asks(WidgetTester tester, {List<String> names = const ['Ben']}) async {
-      await openMore(tester, names: names, as: () => world.more.shows['GET phone/also'] = 'damaged');
+      await openMore(tester, names: names, goes: false, as: () => world.more.shows['GET phone/also'] = 'damaged');
+      await tester.goes('Records');
       picks();
       await tester.on(bring);
     }
@@ -245,7 +247,7 @@ void main() {
         ],
       );
       expect([there('Zoë'), find.text('Ben', skipOffstage: false).evaluate()], [true, isEmpty]);
-      expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, FrameTab.overview.index);
+      expect(tester.place.spot, FrameTab.today);
     });
 
     for (final answer in [Asked.no, null]) {
@@ -295,8 +297,10 @@ void main() {
     });
 
     testWidgets('something else is under way just then: that is said, and nothing is replaced', (tester) async {
-      await openMore(tester, as: () => world.more.shows['GET phone/also'] = 'damaged');
+      await openMore(tester, goes: false, as: () => world.more.shows['GET phone/also'] = 'damaged');
       picks();
+      await tester.goes('Records');
+      await tester.goes('Ways');
       await tester.openProfile();
       final says = world.saying = Completer();
       world.more.next.add('ben.name.set');
@@ -319,7 +323,7 @@ void main() {
       await tester.waits();
       await tester.on(replace);
       expect([world.replaces, find.byType(RestoreScreen).evaluate(), there(said)], [isEmpty, isEmpty, true]);
-      expect(there('Ben'), isTrue);
+      expect(called('Ben, whose records these are'), findsOne);
     });
 
     testWidgets("one that can't be used: said, with what's here as it was, and then it's there", (tester) async {
@@ -331,7 +335,7 @@ void main() {
       expect(find.text('Ben', skipOffstage: false), findsNothing); // nothing shows under it meanwhile
       await tester.back();
       expect(
-        [there('Ben'), world.data!.names],
+        [called('Ben, whose records these are').evaluate().isNotEmpty, world.data!.names],
         [
           true,
           ['Ben'],

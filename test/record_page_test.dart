@@ -15,6 +15,7 @@ import 'fake_records.dart';
 import 'may_be_saved.dart';
 import 'small_phone.dart';
 import 'timeline_app.dart';
+import 'ways.dart';
 
 void main() {
   bool there(String text) => find.text(text).evaluate().isNotEmpty;
@@ -644,9 +645,9 @@ void main() {
       await tester.open('After-visit letter');
       await tester.back();
       expect(there('Undo'), isTrue);
-      await tester.tap(find.text('Labs').last);
+      await tester.go('Labs');
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Timeline'));
+      await tester.go('Timeline');
       await tester.pumpAndSettle();
       expect([there('Undo'), there('After-visit letter')], [false, true]);
     });
@@ -669,7 +670,7 @@ void main() {
       await tester.correct('Hide');
       expect([records.changes.length, find.byType(RecordPage).evaluate()], [1, isEmpty]);
       expect(there('Office visit'), isFalse);
-      const way = '“Office visit”. To bring it back, open More, then Changes you made.';
+      const way = '“Office visit”. To bring it back, tap the initial at the top, then Changes you made.';
       expect([there(way), there('Undo')], [true, false]); // its number was in that answer
       expect(there("That record isn't here any more."), isFalse);
       await tester.later();
@@ -730,8 +731,7 @@ void main() {
       await tester.open('Office visit');
       await tester.correct('Hide');
       await tester.later();
-      await tester.tapOn(find.text('Ben'));
-      await tester.tapOn(find.text('Ada'));
+      await tester.choose('Ada');
       expect([there("Ada's own visit"), there('“Office visit”')], [true, false]);
     });
   });

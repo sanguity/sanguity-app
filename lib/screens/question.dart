@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../look.dart';
+import 'over.dart';
 import 'page.dart';
 import 'whole.dart';
 
@@ -52,9 +53,9 @@ class Question extends StatelessWidget {
     bool isAsked = false,
     String not = 'Cancel',
   }) async =>
-      await showDialog<bool>(
-        context: context,
-        barrierDismissible: !isAsked,
+      await openDialog<bool>(
+        context,
+        tapBeside: !isAsked,
         builder: (context) => Question(
           title: title,
           about: about.isEmpty ? null : _parts(about),

@@ -17,6 +17,7 @@ import 'adding_app.dart';
 import 'fake_adding.dart';
 import 'fake_records.dart' as timeline;
 import 'small_phone.dart';
+import 'ways.dart';
 
 const minute = Duration(minutes: 1);
 const nothingYet = "Nothing is added yet. You'll see what's in it first.";
@@ -35,19 +36,21 @@ bool filesAreThere() => Directory('${folder.path}/sanguity/tmp/adding').existsSy
 void main() {
   setUpAll(realLetters);
 
-  testWidgets('"+" is on every tab, and its sheet has whose records and the ways there are', (tester) async {
+  testWidgets('"+" is on every page with the bar at the foot, and its sheet has whose records and the ways there are', (
+    tester,
+  ) async {
     await openAdding(tester, names: ['Ben', 'Ada']);
-    for (final tab in ['Overview', 'Labs', 'Meds', 'Timeline', 'More']) {
-      await tester.tap(find.text(tab).last);
+    for (final tab in ['Today', 'Records', 'Labs', 'Medicines', 'Timeline', 'Papers']) {
+      await tester.go(tab);
       await tester.moves();
-      expect(find.byTooltip('Add records'), findsOneWidget, reason: tab);
+      expect(plus, findsOneWidget, reason: tab);
     }
-    await tester.tap(find.byTooltip('Add records'));
+    await tester.tap(plus);
     await tester.pumpAndSettle();
     expect(find.text("Add to Ben's records"), findsOneWidget);
-    expect(find.text('A hospital export, a lab PDF, Apple Health, a spreadsheet'), findsOneWidget);
-    expect(find.text('A result, a visit or a medication'), findsOneWidget);
-    expect(find.text('Take pictures of a paper'), findsOneWidget);
+    expect(find.text('From your hospital, pharmacy or phone'), findsOneWidget);
+    expect(find.text('A medicine, a result or a visit'), findsOneWidget);
+    expect(find.text('Point the camera at it'), findsOneWidget);
     expect(find.descendant(of: find.byType(BottomSheet), matching: find.byType(ListTile)), findsNWidgets(3));
   });
 
@@ -104,7 +107,7 @@ void main() {
 
   testWidgets('every tab asks again once something was added', (tester) async {
     await openAdding(tester);
-    await tester.tap(find.text('Meds'));
+    await tester.go('Medicines');
     await tester.moves();
     int asked() => world.log.where((step) => step.endsWith('/phone/medications?')).length;
     await tester.toReview();
@@ -211,9 +214,7 @@ void main() {
       await openAdding(tester, names: ['Ben', 'Ada']);
       await tester.pickFile();
       await tester.back();
-      await tester.tap(find.text('Ben').first);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Ada').last);
+      await tester.choose('Ada');
       await tester.moves();
       adding.says['GET jobs/1/review'] = 'mychart.review';
       await tester.nextLook();
@@ -225,9 +226,7 @@ void main() {
         },
         {'1'},
       );
-      await tester.tap(find.text('Ada').first);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Ben').last);
+      await tester.choose('Ben');
       await tester.moves();
       expect(find.text('Ready to check: MyChart.zip'), findsOneWidget);
     });
@@ -1070,7 +1069,7 @@ void main() {
       await tester.pushes('Stop adding');
       await tester.tap(find.byTooltip('Back'));
       await tester.moves();
-      await tester.tap(find.byTooltip('Add records'));
+      await tester.tap(plus);
       await tester.moves();
       late.complete();
       await tester.moves();
@@ -1299,7 +1298,7 @@ void main() {
       last: 'A file',
       show: (tester) async {
         await openAdding(tester, names: ['Bartholomew-Featherstonehaugh Wolfeschlegelsteinhausenberger']);
-        await tester.tap(find.byTooltip('Add records'));
+        await tester.tap(plus);
       },
       cut: 'Bartholomew-Featherstonehaugh Wolfeschlegelsteinhausenberger',
     );

@@ -271,7 +271,7 @@ if part screens; then
   xcrun simctl uninstall "$phone" $app
   xcrun simctl keychain "$phone" reset
   in_the_app labs_test
-  echo "== The Overview, and a dose ticked there"
+  echo "== Today, and a dose ticked there"
   xcrun simctl uninstall "$phone" $app
   xcrun simctl keychain "$phone" reset
   in_the_app overview_test
@@ -279,11 +279,11 @@ if part screens; then
   xcrun simctl uninstall "$phone" $app
   xcrun simctl keychain "$phone" reset
   in_the_app documents_test
-  echo "== A page scanned, shown under Documents, and found by a word on it"
+  echo "== A page scanned, shown under Papers, and found by a word on it"
   xcrun simctl uninstall "$phone" $app
   xcrun simctl keychain "$phone" reset
   in_the_app scan_test --dart-define=PAGE="$PWD/testdata/page.jpg"   # a simulated iPhone reads the Mac's own files
-  echo "== What More has: another unit, an Undo, an export, and somebody added and removed"
+  echo "== What's behind a person's initial: another unit, an Undo, an export, and somebody added and removed"
   xcrun simctl uninstall "$phone" $app
   xcrun simctl keychain "$phone" reset
   in_the_app more_test

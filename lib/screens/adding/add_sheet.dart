@@ -9,23 +9,7 @@ import '../../opening.dart' show Profile;
 import '../page.dart';
 import 'adding_around.dart';
 
-/// "+", at the end of the frame's bar.
-class AddButton extends StatelessWidget {
-  const AddButton({super.key});
-
-  @override
-  Widget build(BuildContext context) => IconButton.filled(
-    onPressed: () => unawaited(AddingAround.of(context).add()),
-    tooltip: 'Add records',
-    icon: LucideIcon(Lucide.plus, color: Look.of(context).onFill),
-    style: IconButton.styleFrom(
-      minimumSize: const Size.square(48),
-      shape: const RoundedRectangleBorder(borderRadius: Look.corner),
-    ),
-  );
-}
-
-/// The same, in the place of a list with nothing in it yet.
+/// What "+" does, in the place of a list with nothing in it yet.
 class AddRecords extends StatelessWidget {
   const AddRecords({super.key});
 
@@ -48,24 +32,23 @@ class AddSheet extends StatelessWidget {
   Widget build(BuildContext context) => SheetBody(
     "Add to ${profile.name}'s records",
     children: [
-      ListTile(
-        leading: const IconBox(LucideIcon(Lucide.fileUp)),
-        title: const Text('A file'),
-        subtitle: const Text('A hospital export, a lab PDF, Apple Health, a spreadsheet'),
-        onTap: () => Navigator.pop(context, AddWay.file),
-      ),
-      ListTile(
-        leading: const IconBox(LucideIcon(Lucide.scanLine)),
-        title: const Text('Scan a page'),
-        subtitle: const Text('Take pictures of a paper'),
-        onTap: () => Navigator.pop(context, AddWay.scan),
-      ),
-      ListTile(
-        leading: const IconBox(LucideIcon(Lucide.keyboard)),
-        title: const Text('Type it in'),
-        subtitle: const Text('A result, a visit or a medication'),
-        onTap: () => Navigator.pop(context, AddWay.type),
-      ),
+      for (final (way, icon, said, about) in const [
+        (AddWay.file, Lucide.fileUp, 'A file', 'From your hospital, pharmacy or phone'),
+        (AddWay.scan, Lucide.camera, 'A paper', 'Point the camera at it'),
+        (AddWay.type, Lucide.keyboard, 'Type it in', 'A medicine, a result or a visit'),
+      ])
+        Padding(
+          padding: const EdgeInsets.fromLTRB(Look.edge, 0, Look.edge, 12),
+          child: Group(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: ListTile(
+              leading: IconBox(LucideIcon(icon)),
+              title: Text(said),
+              subtitle: Text(about),
+              onTap: () => Navigator.pop(context, way),
+            ),
+          ),
+        ),
     ],
   );
 }

@@ -176,7 +176,7 @@ send() { adb shell am start -f 0x18000000 -n com.sanguity.sender/.Sender --es ho
 # The engine's day, by the name it gives a backup: all it says of it for now
 offers() {
   says "Sanguity-backup-$1.sanguity" && return
-  tap '"Make a backup"' || tap '"Backups"' || tap "$more_tab" || true
+  tap '"Make a backup"' || tap '"Backups"' || tap "$initial" || true
   return 1
 }
 adb shell settings put global auto_time 0
@@ -231,7 +231,7 @@ lacks "$log" "time zone isn't known" || fail "Python doesn't know the phone's ti
 
 echo "== Files from another app"
 tmp=/data/data/$app/files/sanguity/tmp
-home="There are no records here yet"   # the Overview, of records with nothing in them
+home="There are no records here yet"   # Today, of records with nothing in them
 begun() { ! gone; }
 stopped() { adb shell am force-stop $app; until_so 30 "the process to stop" gone; }
 # The lots that were copied: a folder each. The app holds one until the question whose it is has its answer
@@ -472,7 +472,7 @@ until_so 30 "\"Don't add\"" turn_down
 until_so 30 "the question before it's turned down" mentions '"Stop adding"'
 sleep 2   # what loses something takes no tap in the question's first second
 until_so 30 "\"Stop adding\"" tap '"Stop adding"'
-until_so 30 "Ada's records" mentions "\"$home\"" '"Ada, Choose whose records to see'   # with two people the name is a button
+until_so 30 "Ada's records" mentions "\"$home\"" '"Ada, whose records these are\.'
 send labs   # each lot is asked about, and nobody is chosen beforehand
 until_so 60 "the question, with two people" mentions 'Whose records are these' "$name" Ada 'Someone new'
 takes_answer
