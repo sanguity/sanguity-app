@@ -290,6 +290,14 @@ void main() {
       'Metformin 500 mg',
       ['Stopped taking'],
     ),
+    // Its answer lost, and then the day can't be checked
+    'med-stopping-unsure': (tester) async {
+      final has = FakeMeds({'GET medications': 'taking.list'})..has(page: 'taking.page', lines: 'taking.lines');
+      has.next.add(FakeMeds.lost);
+      await med(tester, has, 'Metformin 500 mg', ['Stopped taking', 'Mark as stopped']);
+      has.shows['GET medications/c18f8cceb7aa87da'] = FakeMeds.lost;
+      await tap(tester, 'Mark as stopped');
+    },
     'med-stopping-longest': (tester) => med(
       tester,
       FakeMeds({'GET medications': 'plan.list'})..has(page: 'plan.page.added', lines: 'plan.lines.added'),
