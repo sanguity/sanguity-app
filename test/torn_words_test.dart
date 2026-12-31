@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/look.dart';
 
 import 'adding_app.dart' show AddTaps, openAdding;
+import 'around_app.dart' show Around, aNewPhone;
 import 'fake_adding.dart' show but;
 import 'fake_meds.dart';
 import 'labs_app.dart' as labs show openLabs;
@@ -19,6 +20,16 @@ void main() {
     smallPhone(tester, text: 2);
     tester.view.physicalSize = const Size(320, 640);
   }
+
+  testWidgets('on a small phone the three ways on from the first page are in sight at once', (tester) async {
+    smallPhone(tester);
+    await aNewPhone();
+    await tester.opens();
+    for (final said in ['Get started', 'Look around first', 'I have a backup']) {
+      expect(find.text(said).hitTestable(), findsOneWidget, reason: said);
+      expect(tester.getRect(find.text(said)).bottom, lessThan(640), reason: said);
+    }
+  });
 
   for (final headline in ['8,769 records added', '1,338,769 records added']) {
     testWidgets('no word is torn once they are added: $headline', (tester) async {
@@ -43,6 +54,14 @@ void main() {
       await openMeds(tester, bensMeds());
       await tester.tapOn(find.text('Metformin 500 mg').last);
       await tester.tapOn(find.text('Add another schedule'));
+    },
+    'the first page': (tester) async {
+      await aNewPhone();
+      await tester.opens();
+    },
+    'the made-up records': (tester) async {
+      await aNewPhone();
+      await tester.looksAround();
     },
     'More': (tester) async {
       await openMeds(tester, bensMeds());

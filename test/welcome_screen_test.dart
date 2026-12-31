@@ -18,11 +18,11 @@ const asks = "What's your first name?", foot = 'Not medical advice';
 void main() {
   late List<String> started;
   late Completer<String?> answer;
-  late int backups;
+  late int backups, looks;
 
   Future<void> show(WidgetTester tester) async {
     started = [];
-    backups = 0;
+    backups = looks = 0;
     answer = Completer();
     await tester.pumpWidget(
       alone(
@@ -31,6 +31,7 @@ void main() {
             started.add(name);
             return answer.future;
           },
+          lookAround: () => looks++,
           useBackup: () => backups++,
         ),
       ),
@@ -58,7 +59,7 @@ void main() {
   group('the first page', () {
     testWidgets('what it says, and nothing is asked yet', (tester) async {
       await show(tester);
-      for (final text in [firstSaid, staysSaid, 'Get started', 'I have a backup', foot]) {
+      for (final text in [firstSaid, staysSaid, 'Get started', 'Look around first', 'I have a backup', foot]) {
         expect(find.text(text), findsOneWidget, reason: text);
       }
       expect(
@@ -73,7 +74,7 @@ void main() {
       await show(tester);
       expect(
         [for (final it in tester.semantics.simulatedAccessibilityTraversal()) it.label],
-        ['Sanguity', 'Your health, in one place.', staysSaid, 'Get started', 'I have a backup', foot],
+        ['Sanguity', 'Your health, in one place.', staysSaid, 'Get started', 'Look around first', 'I have a backup', foot],
       );
       semantics.dispose();
     });
@@ -84,13 +85,24 @@ void main() {
       expect([backups, started], [1, isEmpty]);
     });
 
+    testWidgets('"Look around first" asks for those, and what came between is said over the buttons', (tester) async {
+      await show(tester);
+      await tap(tester, 'Look around first');
+      expect([looks, backups, started], [1, 0, isEmpty]);
+      await tester.pumpWidget(
+        alone(WelcomeScreen(start: (_) async => null, lookAround: () {}, useBackup: () {}, said: 'It broke.')),
+      );
+      expect(tester.getBottomLeft(find.text('It broke.')).dy, lessThan(tester.getTopLeft(find.text('Get started')).dy));
+    });
+
     testWidgets('two quick taps on "Get started" open one page, and one beside it opens nothing else', (tester) async {
       await show(tester);
       await tester.tap(find.text('Get started'));
       await tester.tap(find.text('Get started'));
+      await tester.tap(find.text('Look around first'));
       await tester.tap(find.text('I have a backup'));
       await tester.pumpAndSettle();
-      expect([there(asks), backups], [true, 0]);
+      expect([there(asks), backups, looks], [true, 0, 0]);
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect([there(asks), there('Get started')], [false, true]);

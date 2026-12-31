@@ -33,7 +33,12 @@ class ProfileWays {
     required this.remove,
     required this.say,
     required this.toBackups,
+    this.instead,
   });
+
+  /// What another name leads to where these are the made-up records: with one they'd be taken for a person's own. null: they
+  /// aren't.
+  final VoidCallback? instead;
 
   /// The name may be another now.
   final VoidCallback renamed;
@@ -132,6 +137,10 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
 
   /// Whether it's set.
   Future<bool> _set(ProfileField field, Object? value) async {
+    if (widget.ways.instead case final instead? when field.key == 'name') {
+      instead();
+      return false;
+    }
     if (!_sending.add(field.key)) return false;
     setState(() => _wrong.remove(field.key));
     final mayBe = (_mayBe[field.key] ??= MaySave())..sends();

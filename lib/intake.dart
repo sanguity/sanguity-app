@@ -884,6 +884,7 @@ class Intake extends ChangeNotifier {
   OneImport? start(Profile profile) {
     final engine = _engine;
     if (engine == null || adding.offered is! FilesToAdd) return null;
+    if (_opening.stage case Home(isExample: true)) return null; // nothing of a person's own goes among those
     final it = adding.take();
     if (it is! FilesToAdd) {
       if (it is NotCopied) tell(profile, it.said);

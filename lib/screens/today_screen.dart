@@ -55,6 +55,7 @@ class TodayScreen extends StatefulWidget {
     required this.told,
     required this.reminders,
     this.kept = false,
+    this.asksForBackup = true,
     this.openAdded,
     this.add,
     this.now = DateTime.now,
@@ -67,6 +68,9 @@ class TodayScreen extends StatefulWidget {
   final Phone phone;
   final ToldList told;
   final Reminders reminders;
+
+  /// Whether it may ask for a backup.
+  final bool asksForBackup;
 
   /// Whether to say that a backup was not put in these records' place.
   final bool kept;
@@ -303,7 +307,7 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
   }
 
   /// Whether that a backup is asked for is a warning: not for a person without records, as it's of the whole phone.
-  static bool _warnsOfBackup(Overview now) => now.backup.asks && !now.isEmpty;
+  bool _warnsOfBackup(Overview now) => widget.asksForBackup && now.backup.asks && !now.isEmpty;
 
   /// Of the records, and of the doses: lines that can't be read.
   List<Widget> _damaged(BuildContext context, Overview now) => [
@@ -379,7 +383,7 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
             ),
           ],
         )
-      else if (now.backup.asks)
+      else if (widget.asksForBackup && now.backup.asks)
         _Card(
           onTap: () => widget.place.openSettings(MorePage.backups),
           children: [Text(now.backup.said, style: styles.titleMedium)],

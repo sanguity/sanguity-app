@@ -288,6 +288,7 @@ class Frame extends StatelessWidget {
     this.add,
     this.addPerson,
     this.openTheirs,
+    this.instead,
     this.around,
     this.now = DateTime.now,
     required this.screen,
@@ -307,6 +308,9 @@ class Frame extends StatelessWidget {
 
   /// Opens one of the pages that are this person's. null: there's none, and no button for them.
   final void Function(PersonPage page, Profile profile)? openTheirs;
+
+  /// What all that adds somebody or saves the records leads to, where they're the made-up ones. null: they aren't.
+  final VoidCallback? instead;
 
   /// What's around all of a person's parts, and goes with them.
   final Widget Function(Profile profile, Widget parts)? around;
@@ -333,6 +337,8 @@ class Frame extends StatelessWidget {
       builder: (_) => PersonSheet(profiles, shown, lock: lock, adds: addPerson != null, hasTheirs: openTheirs != null),
     );
     switch (what) {
+      case PersonSheet.another || MorePage.backups || PersonPage.export when instead != null:
+        instead!();
       case final int id:
         if (id != shown.id) place.forAnother();
         last.choose(id);

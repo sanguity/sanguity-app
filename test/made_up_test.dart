@@ -1,0 +1,275 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/semantics.dart' show SemanticsNode;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' hide LockState;
+import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
+import 'package:sanguity_app/example.dart';
+import 'package:sanguity_app/lock/lock.dart';
+import 'package:sanguity_app/screens/frame.dart';
+import 'package:sanguity_app/screens/made_up.dart';
+import 'package:sanguity_app/screens/over.dart';
+import 'package:sanguity_app/screens/question.dart' show Question;
+import 'package:sanguity_app/screens/welcome_screen.dart' show lookAroundSaid;
+
+import 'around_app.dart';
+import 'fake_asker.dart';
+import 'fake_example.dart';
+import 'fake_reminder_phone.dart';
+import 'small_phone.dart';
+import 'ways.dart';
+
+const looks = lookAroundSaid, sheet = 'These records are made up', notNow = 'Not now';
+
+void main() {
+  setUp(aNewPhone);
+
+  Future<void> tap(WidgetTester tester, Finder what) => tester.tapsOn(what);
+  bool isMarked() => find.text(madeUpSaid).evaluate().isNotEmpty;
+  bool there(String said) => find.text(said).evaluate().isNotEmpty;
+
+  testWidgets('one tap: it says what it does, then Today is there, marked, and asks for no backup', (tester) async {
+    playsExample(world, reads: 3);
+    await tester.opens();
+    await tester.tap(find.text(looks));
+    await tester.tap(find.text(looks), warnIfMissed: false);
+    await tester.pump();
+    expect([there('Making up some records…'), isMarked()], [true, false]);
+    await tester.pumpAndSettle();
+    expect([greets(exampleName).evaluate().length, isMarked()], [1, true]);
+    expect(world.data!.names, [exampleName]);
+    expect([find.textContaining('No backup yet').evaluate(), there('Make a backup')], [isEmpty, false]);
+  });
+
+  testWidgets('"Start with your own": the first page, at once, and then a person of their own without the mark', (
+    tester,
+  ) async {
+    await tester.looksAround();
+    await tester.tap(band(startOwnSaid));
+    await tester.tap(band(startOwnSaid));
+    await tester.pumpAndSettle();
+    expect([there('Get started'), isMarked(), world.data!.names], [true, false, isEmpty]);
+    expect(find.byType(AlertDialog), findsNothing); // nothing is said of it, or asked
+    await tap(tester, find.text('Get started'));
+    await tester.enterText(find.byType(TextField), exampleName);
+    await tap(tester, find.text('Go on'));
+    expect([greets(exampleName).evaluate().length, isMarked()], [1, false]);
+  });
+
+  testWidgets('while they go the button is off; refused, the band says so, and it can be tapped again', (tester) async {
+    await tester.looksAround();
+    bool isOn() => tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, startOwnSaid)).enabled;
+    world
+      ..removing = Completer()
+      ..noRemoving = (500, {'detail': brokeSaid});
+    await tester.tap(band(startOwnSaid));
+    await tester.pump();
+    expect(isOn(), isFalse);
+    world.removing!.complete();
+    await tester.pumpAndSettle();
+    expect([isOn(), there(stillThereSaid), world.data!.names], [true, true, [exampleName]]);
+    world.noRemoving = (409, {'detail': 'Not now, please.'});
+    await tap(tester, band(startOwnSaid));
+    expect([there(stillThereSaid), there('Not now, please.')], [false, true]);
+    await tap(tester, band(startOwnSaid));
+    expect(there('Get started'), isTrue);
+    playsExample(world);
+    await tap(tester, find.text(looks)); // nothing of that is said of the next ones
+    expect([isMarked(), there('Not now, please.')], [true, false]);
+  });
+
+  testWidgets('the mark is over every page and every sheet, and pages that are open go with the records', (
+    tester,
+  ) async {
+    await tester.looksAround();
+    for (final where in ['Records', 'Medicines', 'Today']) {
+      await tester.goes(where);
+      expect(band(madeUpSaid).hitTestable(), findsOneWidget, reason: where);
+    }
+    await tester.goes('Medicines');
+    await tap(tester, find.text('Lisinopril 10 mg').last);
+    expect(find.byType(BackButtonIcon).hitTestable(), findsOneWidget);
+    expect(band(madeUpSaid).hitTestable(), findsOneWidget);
+    unawaited(
+      openDialog<void>(
+        tester.element(find.byType(Frame, skipOffstage: false)),
+        builder: (_) => Question(title: 'Sure?', does: 'Yes', yes: () {}, no: () {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(band(startOwnSaid).hitTestable(), findsOneWidget);
+    await tester.tap(band(startOwnSaid));
+    await tester.pumpAndSettle();
+    expect([there('Get started'), there('Sure?'), there('Lisinopril 10 mg')], [true, false, false]);
+  });
+
+  testWidgets("a screen reader hears the mark first, also over a question's", (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.looksAround();
+    List<String> heard() => [for (final SemanticsNode it in tester.semantics.simulatedAccessibilityTraversal()) it.label];
+    expect(heard().take(2), [madeUpSaid, startOwnSaid]);
+    await tester.tap(plus);
+    await tester.pumpAndSettle();
+    expect(heard().take(2), [madeUpSaid, startOwnSaid]);
+    expect(heard(), contains(notNow));
+    semantics.dispose();
+  });
+
+  testWidgets("it takes the room of the phone's bar at the top, once", (tester) async {
+    tester.view.padding = const FakeViewPadding(top: 90);
+    addTearDown(tester.view.reset);
+    await tester.looksAround();
+    final top = 90 / tester.view.devicePixelRatio;
+    expect(tester.getTopLeft(band(madeUpSaid)).dy, greaterThanOrEqualTo(top));
+    expect(MediaQuery.paddingOf(tester.element(find.byType(Frame))).top, 0);
+    await tap(tester, band(startOwnSaid));
+    expect(tester.getTopLeft(find.byType(Scaffold)).dy, 0); // as any page is
+  });
+
+  group('nothing of their own comes among them:', () {
+    Future<void> leadsToTheSheet(WidgetTester tester, Future<void> Function() way) async {
+      final before = world.log.length;
+      await way();
+      await tester.pumpAndSettle();
+      expect([there(sheet), there('Start with your own to add yours.')], [true, true]);
+      expect(world.log.skip(before).where((it) => it.contains('/phone/add') || it == '/api/profiles'), isEmpty);
+      await tester.tap(find.text(notNow));
+      await tester.pumpAndSettle();
+      expect([there(sheet), isMarked()], [false, true]);
+    }
+
+    testWidgets('"+", also with two quick taps', (tester) async {
+      await tester.looksAround();
+      await leadsToTheSheet(tester, () async {
+        await tester.tap(plus);
+        await tester.tap(plus);
+      });
+    });
+
+    testWidgets('someone new, a backup, an export', (tester) async {
+      await tester.looksAround();
+      for (final row in [addPersonSaid, 'Backups', 'Export']) {
+        await tester.goes('Ways');
+        await leadsToTheSheet(tester, () => tap(tester, find.text(row)));
+      }
+    });
+
+    testWidgets('a medicine typed in under Medicines', (tester) async {
+      await tester.looksAround();
+      await tester.goes('Medicines');
+      final add = find.textContaining(RegExp('^Add a medic')).last;
+      await leadsToTheSheet(tester, () => tap(tester, add));
+    });
+
+    testWidgets("another name, and somebody new from the profile's page", (tester) async {
+      await tester.looksAround();
+      await tester.goes('Ways');
+      await tap(tester, find.text("$exampleName's profile"));
+      await tester.enterText(find.byType(TextField).first, 'Zoë');
+      await leadsToTheSheet(tester, () => tester.testTextInput.receiveAction(TextInputAction.done));
+      expect(world.more.sent, isEmpty);
+      await leadsToTheSheet(tester, () => tap(tester, find.text(addPersonSaid)));
+    });
+
+    testWidgets('a tapped old notification', (tester) async {
+      await tester.looksAround();
+      for (final profile in [1, 7, null]) {
+        await leadsToTheSheet(tester, () async {
+          reminders.tap = (profile: profile, at: null);
+          reminders.tapped();
+        });
+      }
+    });
+
+    testWidgets("a file another app sends isn't lost: it's asked about once they have their own", (tester) async {
+      await tester.looksAround();
+      await leadsToTheSheet(tester, () async => world.send(['MyChart.zip']));
+      await tester.tap(plus);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(startOwnSaid).last);
+      await tester.pumpAndSettle();
+      expect([there('Get started'), there(sheet)], [true, false]);
+      await tap(tester, find.text('Get started'));
+      await tester.enterText(find.byType(TextField), 'Zoë');
+      await tap(tester, find.text('Go on'));
+      expect(there(sheet), isFalse);
+      expect(find.textContaining('MyChart.zip'), findsWidgets);
+      expect(world.imports!.all('POST phone/add'), hasLength(1)); // the made-up ones'
+    });
+  });
+
+  testWidgets('no reminder is set for them and no leave asked, whatever the engine has', (tester) async {
+    world.reminders = (200, answerOf([due('a', '2099-01-01T08:00:00Z', name: exampleName)]));
+    await tester.looksAround();
+    await appIs(AppLifecycleState.paused);
+    await appIs(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect([reminders.told.every((it) => it.all.isEmpty && it.due.isEmpty), reminders.asked], [true, 0]);
+    await tap(tester, band(startOwnSaid));
+    await tap(tester, find.text('Get started'));
+    await tester.enterText(find.byType(TextField), 'Zoë');
+    await tap(tester, find.text('Go on'));
+    expect(reminders.last, ['a']); // (and a person's own are)
+  });
+
+  testWidgets('"Remind me" turned on for one of them asks for no leave', (tester) async {
+    await tester.looksAround();
+    await tester.goes('Medicines');
+    world.meds!
+      ..has(page: 'ben.metformin', lines: 'ben.metformin.schedule') // its is off
+      ..next.add('plan.added');
+    await tap(tester, find.text('Metformin 500 mg').last);
+    await tap(tester, find.byType(Switch).first);
+    expect(world.meds!.changes.last.body, {'on': true});
+    expect([find.text('Continue').evaluate(), reminders.asked], [isEmpty, 0]);
+  });
+
+  testWidgets('locked while they are made: nothing shows over the lock, and they are there behind it', (tester) async {
+    playsExample(world, reads: 8);
+    await tester.opens();
+    await tester.tap(find.text(looks));
+    await tester.pump(const Duration(milliseconds: 300));
+    asker.answer = Asked.no;
+    await appIs(AppLifecycleState.paused);
+    world.now += const Duration(hours: 1);
+    await appIs(AppLifecycleState.resumed);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect([lock.state, there('Unlock'), isMarked()], [LockState.locked, true, false]);
+    expect([world.data!.names, keptOf(folder)], [[exampleName], jsonEncode({'profile': 1})]);
+    asker.answer = Asked.yes;
+    await tester.tap(find.text('Unlock'));
+    await tester.pumpAndSettle();
+    expect([greets(exampleName).evaluate().length, isMarked()], [1, true]);
+  });
+
+  testWidgets("where it doesn't work the first page says why, and the next try can", (tester) async {
+    playsExample(world);
+    world.imports!.says['POST phone/add'] = 'lost';
+    await tester.opens();
+    await tap(tester, find.text(looks));
+    expect([there(notMadeSaid), there('Get started'), world.data!.names], [true, true, isEmpty]);
+    playsExample(world);
+    await tap(tester, find.text(looks));
+    expect([greets(exampleName).evaluate().length, isMarked()], [1, true]);
+  });
+
+  for (final brightness in Brightness.values) {
+    for (final text in [1.0, 2.0]) {
+      testWidgets('everyone can use the band and the sheet: ${brightness.name}, text at ${text * 100}%', (
+        tester,
+      ) async {
+        smallPhone(tester, brightness: brightness, text: text);
+        await tester.looksAround();
+        world.noRemoving = (409, {'detail': 'Not now, please.'});
+        await tap(tester, band(startOwnSaid));
+        await tester.goes('Records');
+        await everyoneCanUseIt(tester, last: madeUpSaid);
+        await tester.tap(plus);
+        await tester.pumpAndSettle();
+        await everyoneCanUseIt(tester, last: notNow);
+      });
+    }
+  }
+}

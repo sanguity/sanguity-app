@@ -8,14 +8,27 @@ import 'page.dart';
 
 /// The first page's words, in the two lines they have; a screen reader reads them as one.
 const firstSaid = 'Your health,\nin one place.', staysSaid = 'It stays on this phone, and only there.';
+const lookAroundSaid = 'Look around first';
 
 /// Where there are no records: from here the first profile is made, on a page of its own over this one, or a backup brought back.
 class WelcomeScreen extends StatefulWidget {
-  const WelcomeScreen({super.key, required this.start, required this.useBackup});
+  const WelcomeScreen({
+    super.key,
+    required this.start,
+    required this.lookAround,
+    required this.useBackup,
+    this.said,
+  });
 
   /// Makes the profile. Returns why the name wasn't taken; null when another screen takes this one's place.
   final Future<String?> Function(String name) start;
+
+  /// Makes the made-up records, and another screen takes this one's place meanwhile.
+  final VoidCallback lookAround;
   final VoidCallback useBackup;
+
+  /// Why there are no made-up records, where they were asked for.
+  final String? said;
 
   @override
   State<WelcomeScreen> createState() => _WelcomeScreenState();
@@ -50,6 +63,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
   void _useBackup() {
     if (!_isLeft) widget.useBackup();
+  }
+
+  void _lookAround() {
+    if (!_isLeft) widget.lookAround();
   }
 
   @override
@@ -95,7 +112,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         spacing: 8,
                         children: [
+                          if (widget.said case final said?) Wrong(said),
                           FilledButton(onPressed: _name, child: const Text('Get started')),
+                          TextButton(onPressed: _lookAround, child: const Text(lookAroundSaid)),
                           TextButton(onPressed: _useBackup, child: const Text('I have a backup')),
                           Text('Not medical advice', textAlign: TextAlign.center, style: styles.bodySmall),
                         ],

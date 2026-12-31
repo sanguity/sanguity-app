@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sanguity_app/example.dart';
 import 'package:sanguity_app/adding.dart';
 import 'package:sanguity_app/changes.dart';
 import 'package:sanguity_app/intake.dart';
@@ -84,7 +85,7 @@ void main() {
       ..keys = KeyThere([key])
       ..toAdd = ['a.csv']
       ..imports = imports;
-    final lock = newLock(asker, world.sinceStart), opening = Opening(world.engine, world, lock), changes = Changes();
+    final lock = newLock(asker, world.sinceStart), opening = Opening(world.engine, world, lock, Example(folder.path, DateTime.now)), changes = Changes();
     final adding = Adding(world, lock, opening, folder: folder.path, most: 1000)..begin();
     final intake = Intake(adding, opening, lock, changes, File('${folder.path}/reading.json'), isNewProcess: true)..begin();
     unawaited(opening.begin());
