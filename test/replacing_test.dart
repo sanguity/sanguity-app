@@ -295,10 +295,36 @@ void main() {
         world
           ..noRemoving = (500, {'detail': brokeSaid})
           ..removesAnyway = gone;
-        expect(await removes('Ben'), gone ? isGone : isA<EngineRefused>());
+        // (an older copy may still have their records, which the engine would have said)
+        expect(await removes('Ben'), gone ? isNull : isA<EngineRefused>());
         expect(opening.stage, home([if (!gone) 'Ben', 'Zoë']));
       });
     }
+
+    test("an answer that can't be read, and they are gone: nobody knows what it said", () async {
+      holds(['Ben', 'Zoë']);
+      await opens();
+      world
+        ..noRemoving = (200, 'lost')
+        ..removesAnyway = true;
+      expect(await removes('Ben'), isNull);
+      expect(opening.stage, home(['Zoë']));
+    });
+
+    test('the engine ends before it answers: nothing is called removed, and no records show', () async {
+      holds(['Ben', 'Zoë']);
+      await opens();
+      world.removing = Completer();
+      Object? came = 'waits';
+      final whom = (opening.stage as Home).profiles.first;
+      unawaited(opening.removeProfile(whom, 'Ben').then((it) => came = it, onError: (Object e) => came = e));
+      await pumpEventQueue();
+      expect(came, 'waits');
+      world.fail();
+      await pumpEventQueue();
+      expect(came, isNull);
+      expect(opening.stage, isA<CouldntOpen>());
+    });
 
     test('gone already', () async {
       holds(['Ben', 'Zoë']);

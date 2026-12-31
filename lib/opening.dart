@@ -200,8 +200,10 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
   });
 
   /// From [Home]: removes this one with all that's theirs, once the engine has judged the [name] typed. Returns what's to
-  /// be said of it: the engine's words, or that they're gone; null where nobody knows that. Throws [EngineRefused] or [EngineFailed] where they're still there; where that can't be told, or
-  /// nobody is left, the stage says so. [EngineRefused.why] is "busy" while something else goes on, and nothing was done.
+  /// be said of it: the engine's words, or that they're gone. null where its answer didn't come or was an error: they can be
+  /// gone all the same, but an older copy may still have their records, which only the engine knows. Throws [EngineRefused] or
+  /// [EngineFailed] where they're still there; where that can't be told, or nobody is left, the stage says so.
+  /// [EngineRefused.why] is "busy" while something else goes on, and nothing was done.
   Future<String?> removeProfile(Profile profile, String name) async {
     if (_busy) throw EngineRefused(409, busySaid, 'busy');
     return _alone<String?>(() async {
@@ -217,17 +219,19 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
       } on EngineFailed catch (e) {
         failure = e;
       }
+      final isRemoved = failure == null || failure is EngineRefused && failure.status == 404; // (gone before)
+      if (isRemoved) said ??= removedSaid(profile.name);
       // It's gone, or nobody knows: from here on none of theirs may show unless the engine says that they're there
       final List<Profile> left;
       try {
         left = await _profiles();
       } on EngineFailed catch (e) {
         _show(_couldnt(e));
-        return said ?? (failure == null ? removedSaid(profile.name) : null);
+        return said;
       }
       if (left.any((it) => it.id == profile.id)) throw failure ?? EngineRefused(500, brokeSaid);
       await _showProfiles(left);
-      return said ?? removedSaid(profile.name);
+      return said;
     });
   }
 
