@@ -331,12 +331,12 @@ class _AddPageState extends State<AddPage> {
         if (_one.notUndone case final said?) Semantics(liveRegion: true, child: Note(said)),
         ...unreadIn(it),
         ...toLookAt(it),
+        Text("In $who's records now."),
+        ...ownNotes(added, it),
         LeftOut(added, it),
-        Text(
-          "In $who's records now. To take them out again${it.import == null ? ',' : ': Undo here, or later'} $toAddedSaid.",
-        ),
         if (added != null && added.groups.isNotEmpty) KindsOf(added.groups),
         if (it.later case final later?) Whole(later, style: Theme.of(context).textTheme.bodySmall),
+        Text("To take them out again${it.import == null ? ',' : ': Undo here, or later'} $toAddedSaid."),
         DetailsOf(added, it),
       ],
       foot: _late([

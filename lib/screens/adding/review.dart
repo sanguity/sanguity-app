@@ -138,6 +138,18 @@ List<Widget> toLookAt(Review it) => [
     if (note.open && !note.read && !note.unread) Note(note.said),
 ];
 
+/// Of what was added, the app's own notes that need no look: whose records the files say they are is one, and nothing else on
+/// the page may tell that it was another person's of that first name. So they're never folded. The engine lets go of them as
+/// it adds: [added] is its review before that, or null.
+List<Widget> ownNotes(Review? added, Review saved) => [
+  for (final said in {
+    for (final it in [?added, saved])
+      for (final note in it.notes)
+        if (!note.open && !note.read && !note.unread) note.said,
+  })
+    Whole(said),
+];
+
 /// What of a file isn't added, and what else its reader noticed that's to be looked at: the first few, and the others at a tap. Nothing, where there's none of it.
 class LeftOut extends StatefulWidget {
   const LeftOut(this.added, this.saved, {super.key});
@@ -415,8 +427,8 @@ class KindsOf extends StatelessWidget {
   );
 }
 
-/// All else there's to say of what was added, a tap away: the first records of each kind, and the notes that need no look.
-/// Those that do are never in here.
+/// All else there's to say of what was added, a tap away: the first records of each kind, and what its reader noticed that
+/// needs no look. What does is never in here, nor are the app's [ownNotes].
 class DetailsOf extends StatelessWidget {
   const DetailsOf(this.added, this.saved, {super.key});
 
@@ -434,7 +446,7 @@ class DetailsOf extends StatelessWidget {
     final notes = [
       for (final it in [?added, saved])
         for (final note in it.notes)
-          if (!note.open && !note.unread && said.add(note.said)) note,
+          if (note.read && !note.open && !note.unread && said.add(note.said)) note.said,
     ];
     if (added == null && notes.isEmpty) return const SizedBox.shrink();
     const inset = EdgeInsets.symmetric(horizontal: Look.edge);
@@ -455,11 +467,8 @@ class DetailsOf extends StatelessWidget {
                 children: [at(Heading(group.name, small: true)), ..._rowsOf(context, group)],
               ),
           ],
-          for (final note in notes)
-            if (!note.read) at(Whole(note.said)),
-          if (notes.any((note) => note.read)) at(const Heading(noticedSaid, small: true)),
-          for (final note in notes)
-            if (note.read) at(Whole(note.said)),
+          if (notes.isNotEmpty) at(const Heading(noticedSaid, small: true)),
+          for (final note in notes) at(Whole(note)),
         ],
       ),
     );

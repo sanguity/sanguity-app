@@ -121,18 +121,61 @@ void main() {
     expect(top(tester, unread), lessThan(top(tester, find.textContaining("In Ben's records now."))));
   });
 
-  testWidgets('a note that needs no look is in the details, once', (tester) async {
-    const plain = "“Example Person” is taken for the name of Ben.";
+  Map<String, Object?> note(String said, {bool open = false, bool read = false}) => {
+    'open': open,
+    'read': read,
+    'said': said,
+  };
+  const plain = 'A closed note of the reader.';
+
+  testWidgets("a reader's note that needs no look is in the details, once", (tester) async {
     final notes = {
-      'notes': [
-        {'open': false, 'read': false, 'said': plain},
-      ],
+      'notes': [note(plain, read: true)],
     };
     await adds(tester, but('one.review', notes), saved: but('one.review.saved', notes));
     expect(find.text(plain), findsNothing);
     await tester.unfold('Details');
     expect(find.text(plain), findsOneWidget);
   });
+
+  // It can be another person of that first name: this alone tells
+  const whose = 'These files say their records are of “Ben Lovett”, born Jan 2, 1950.';
+  final otherBen = but('one.review', {
+    'notes': [note('Medicine 1 has no start date.', open: true, read: true), note(whose), note(plain, read: true)],
+  });
+
+  testWidgets("the app's own note of whose they are stays in sight, right by whose records they're in now", (
+    tester,
+  ) async {
+    // As an export it goes in by itself
+    await adds(tester, but('mychart.review', {'notes': (otherBen.$2! as Map)['notes'], 'left': null}));
+    expect(find.text('1 record added'), findsOneWidget);
+    final tops = [
+      for (final said in ["In Ben's records now.", whose, leftHeadingSaid, 'Details']) top(tester, find.text(said)),
+    ];
+    expect(tops, [...tops]..sort());
+    await tester.unfold('Details');
+    expect(find.text(whose), findsOneWidget);
+    expect(find.text(plain), findsOneWidget);
+  });
+
+  for (final brightness in Brightness.values) {
+    testWidgets('whose they are is read on a small phone with large letters, with Undo in sight, ${brightness.name}', (
+      tester,
+    ) async {
+      smallPhone(tester, brightness: brightness, text: 2);
+      await adds(tester, otherBen);
+      // At most a little further: a third of the page
+      final page = find.ancestor(of: find.text(whose), matching: find.byType(Scrollable)).first;
+      final low = tester.getBottomLeft(find.text(whose)).dy - tester.getBottomLeft(page).dy;
+      expect(low, lessThan(tester.getSize(page).height / 3));
+      if (low > 0) await tester.drag(page, Offset(0, -low - 24));
+      await tester.pumpAndSettle();
+      expect(tester.getBottomLeft(find.text(whose)).dy, lessThanOrEqualTo(tester.getBottomLeft(page).dy));
+      expect(find.text('Undo').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('where allergies are is in sight wherever some came', (tester) async {
     for (final (review, saved) in [
