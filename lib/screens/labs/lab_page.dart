@@ -67,6 +67,7 @@ class LabPage extends StatefulWidget {
 class _LabPageState extends State<LabPage> {
   late final _lab = _ShownLab(widget.lock, widget.labs, widget.labKey);
   String? _browserSaid;
+  bool _isDrawn = false; // the chart's line has drawn itself, which it does once
 
   @override
   void initState() {
@@ -138,7 +139,17 @@ class _LabPageState extends State<LabPage> {
   List<Widget> _all(Lab now) => [
     _one(_Top(now)),
     if (now.chart case final chart?)
-      _one(_ChartCard(now, chart, chosen: _lab.span ?? now.span, choose: _lab.choose, broken: _lab.spanBroken)),
+      _one(
+        _ChartCard(
+          now,
+          chart,
+          chosen: _lab.span ?? now.span,
+          choose: _lab.choose,
+          broken: _lab.spanBroken,
+          draws: !_isDrawn && _lab.span == null,
+          drawn: () => _isDrawn = true,
+        ),
+      ),
     if (now.about != null || now.page != null) _one(_AboutCard(now, _read, _browserSaid)),
     if (now.results.isNotEmpty) _Results(now.results),
     if (now.goesOn) _one(RestOf(_lab)),
@@ -268,6 +279,7 @@ class _LatestWords extends StatelessWidget {
           for (final line in [
             [value.day.said(context), ?it.fromSaid].join(' · '),
             if (it.isOld) it.ageSaid,
+            ...ValueRow.warnsOf(value),
             ?changeOf(context, it),
           ])
             Whole(line, style: small),
@@ -276,7 +288,7 @@ class _LatestWords extends StatelessWidget {
               padding: const EdgeInsets.only(top: 10, bottom: 2),
               child: Gauge(place, isFlagged: value.flag != null),
             ),
-          for (final line in [?value.rangeSaid, ...ValueRow.linesOf(value)]) Whole(line, style: small),
+          for (final line in [?value.rangeSaid, ?value.reportedSaid]) Whole(line, style: small),
         ],
       ),
     );
@@ -306,7 +318,15 @@ class _LatestWords extends StatelessWidget {
 }
 
 class _ChartCard extends StatelessWidget {
-  const _ChartCard(this.lab, this.chart, {required this.chosen, required this.choose, required this.broken});
+  const _ChartCard(
+    this.lab,
+    this.chart, {
+    required this.chosen,
+    required this.choose,
+    required this.broken,
+    required this.draws,
+    required this.drawn,
+  });
   final Lab lab;
   final Chart chart;
   final Span chosen;
@@ -314,6 +334,10 @@ class _ChartCard extends StatelessWidget {
 
   /// Why the one last chosen isn't there.
   final String? broken;
+
+  /// The chart's own.
+  final bool draws;
+  final VoidCallback drawn;
 
   @override
   Widget build(BuildContext context) => Group(
@@ -328,7 +352,7 @@ class _ChartCard extends StatelessWidget {
         else if (chart.points.isEmpty)
           Whole(chart.said)
         else
-          LabChart(chart, unit: lab.numbers.first.value.unit),
+          LabChart(chart, unit: lab.numbers.first.value.unit, draws: draws, drawn: drawn),
       ],
     ),
   );

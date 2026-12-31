@@ -200,6 +200,9 @@ class Look {
   /// Of the same across a page.
   static const gaugeEnd = Radius.circular(6);
 
+  /// Of a range on a chart, where it ends in there.
+  static const bandEnd = Radius.circular(8);
+
   /// Words on [paper].
   static TextStyle onPaperOf(BuildContext context) => Theme.of(context).textTheme.bodyMedium!.copyWith(color: onPaper);
 

@@ -27,6 +27,18 @@ class FlagWord extends StatelessWidget {
 
   static TextStyle styleIn(BuildContext context) => Theme.of(context).textTheme.labelLarge!;
 
+  /// On one line.
+  static Size sizeIn(BuildContext context, String said) {
+    final painter = TextPainter(
+      text: TextSpan(text: said, style: styleIn(context)),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final size = Size(iconIn(context) + gap + painter.width.ceilToDouble(), painter.height);
+    painter.dispose();
+    return size;
+  }
+
   @override
   Widget build(BuildContext context) {
     final look = Look.of(context);

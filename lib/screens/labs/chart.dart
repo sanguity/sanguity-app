@@ -1,29 +1,52 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
 import '../../labs.dart';
 import '../../look.dart';
+import '../../motion.dart';
 import '../whole.dart';
 import 'value.dart';
 
-/// A lab's results over time: the line and its points over the ranges they had. A touch, or a drag to the side, shows the
-/// nearest one's value over the chart; a drag up or down scrolls the page. A screen reader hears it as one sentence.
+/// A lab's results over time: the line and its points over the ranges they had. A finger on it, or along it, shows the
+/// nearest one large over the chart; up or down it scrolls the page. A screen reader hears it as one sentence.
 class LabChart extends StatefulWidget {
-  const LabChart(this.chart, {super.key, required this.unit});
+  const LabChart(this.chart, {super.key, required this.unit, this.draws = false, this.drawn});
 
   /// With at least one point.
   final Chart chart;
   final String unit;
 
+  /// Whether the line draws itself as this comes. The points are there from the start.
+  final bool draws;
+
+  /// It has begun to.
+  final VoidCallback? drawn;
+
   @override
   State<LabChart> createState() => _LabChartState();
 }
 
-class _LabChartState extends State<LabChart> {
+class _LabChartState extends State<LabChart> with SingleTickerProviderStateMixin {
+  late final _draws = AnimationController(vsync: this, duration: Motion.chart, value: 1);
+  late final _part = _draws.drive(CurveTween(curve: Motion.curve));
+  bool _isNew = true;
   ChartPoint? _touched;
   ChartPlot? _plot; // kept from one touch to the next
   double _readout = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (Motion.isOff(context)) {
+      _draws.value = 1; // it's heard on the way too
+    } else if (_isNew && widget.draws) {
+      unawaited(_draws.forward(from: 0));
+    }
+    if (_isNew && widget.draws) widget.drawn?.call();
+    _isNew = false;
+  }
 
   @override
   void didUpdateWidget(LabChart old) {
@@ -34,6 +57,7 @@ class _LabChartState extends State<LabChart> {
   @override
   void dispose() {
     _plot?.dispose();
+    _draws.dispose();
     super.dispose();
   }
 
@@ -53,7 +77,9 @@ class _LabChartState extends State<LabChart> {
       final plot = _plotIn(context, space.maxWidth);
       void touch(Offset at) {
         final nearest = plot.nearest(at);
-        if (nearest != _touched) setState(() => _touched = nearest);
+        if (nearest == _touched) return;
+        setState(() => _touched = nearest);
+        unawaited(Motion.tick());
       }
 
       return Column(
@@ -62,13 +88,22 @@ class _LabChartState extends State<LabChart> {
         children: [
           ConstrainedBox(
             constraints: BoxConstraints(minHeight: _readout),
-            child: MergeSemantics(
-              child: Semantics(
-                liveRegion: true,
-                child: switch (_touched) {
-                  final point? => _Readout(point, widget.unit),
-                  _ => Text('Touch the chart to see a result.', style: small),
-                },
+            // (what's said until then is by the chart it's about)
+            child: Align(
+              alignment: AlignmentDirectional.bottomStart,
+              child: MergeSemantics(
+                child: Semantics(
+                  liveRegion: true,
+                  child: switch (_touched) {
+                    final point? => _Readout(point, widget.unit),
+                    _ => Text(
+                      chart.points.length > 1
+                          ? 'Slide along the line to go back in time'
+                          : 'Touch the point to see its result',
+                      style: small,
+                    ),
+                  },
+                ),
               ),
             ),
           ),
@@ -82,7 +117,11 @@ class _LabChartState extends State<LabChart> {
               container: true,
               image: true,
               label: chart.said,
-              child: CustomPaint(key: const ValueKey('chart'), size: plot.size, painter: _ChartPainter(plot, _touched)),
+              child: CustomPaint(
+                key: const ValueKey('chart'),
+                size: plot.size,
+                painter: _ChartPainter(plot, _touched, _part),
+              ),
             ),
           ),
           if (chart.drawnSaid case final said?) Text(said, style: small),
@@ -106,58 +145,83 @@ class _LabChartState extends State<LabChart> {
     },
   );
 
-  /// Of the longest there can be, so that the chart stays in its place under a finger.
+  /// As high as the highest there can be, so that the chart stays in its place under a finger.
   double _readoutHeight(BuildContext context, double width) {
-    var longest = widget.chart.points.first;
-    int long(ChartPoint it) => it.said.length + (it.flag == null ? 0 : 12) + (it.aheadSaid?.length ?? 0);
+    ChartPoint? longest, longestFlagged;
     for (final point in widget.chart.points) {
-      if (long(point) > long(longest)) longest = point;
+      if (point.said.length > (longest?.said.length ?? 0)) longest = point;
+      if (point.flag != null && point.said.length > (longestFlagged?.said.length ?? 0)) longestFlagged = point;
     }
-    final look = Look.of(context);
-    final painter = TextPainter(
-      text: TextSpan(
-        text: [longest.said, widget.unit, ' Flagged', longest.day.said(context), ?longest.aheadSaid].join('  '),
-        style: look.value,
-      ),
-      textDirection: TextDirection.ltr,
-      textScaler: MediaQuery.textScalerOf(context),
-    )..layout(maxWidth: width);
-    final height = painter.height;
-    painter.dispose();
-    return height;
+    final scaler = MediaQuery.textScalerOf(context), small = Theme.of(context).textTheme.bodySmall!;
+    Size sizeOf(InlineSpan text) {
+      final painter = TextPainter(text: text, textDirection: TextDirection.ltr, textScaler: scaler)
+        ..layout(maxWidth: width);
+      final size = painter.size;
+      painter.dispose();
+      return size;
+    }
+
+    double beside(Size one, Size other) => one.width + _Readout.gap + other.width <= width
+        ? math.max(one.height, other.height)
+        : one.height + other.height;
+
+    final days = sizeOf(TextSpan(text: widget.chart.points.last.day.said(context), style: small));
+    final ahead = widget.chart.points.map((it) => it.aheadSaid).nonNulls.firstOrNull;
+    final under = ahead == null ? days.height : beside(days, sizeOf(TextSpan(text: ahead, style: small)));
+    return under +
+        [
+          for (final point in [?longest, ?longestFlagged])
+            switch ((sizeOf(_Readout.spanOf(context, point, widget.unit)), point.flag)) {
+              (final value, null) => value.height,
+              (final value, final flag?) => beside(value, FlagWord.sizeIn(context, flag.said)),
+            },
+        ].reduce(math.max);
   }
 }
 
-/// The result that's touched.
+/// The result a finger is at.
 class _Readout extends StatelessWidget {
   const _Readout(this.point, this.unit);
   final ChartPoint point;
   final String unit;
+  static const gap = 12.0;
+
+  static TextSpan spanOf(BuildContext context, ChartPoint point, String unit) {
+    final look = Look.of(context), style = look.largeValue(MediaQuery.textScalerOf(context));
+    return TextSpan(
+      text: point.said,
+      style: point.flag == null ? style : style.copyWith(color: look.crit),
+      children: [
+        if (unit.isNotEmpty)
+          TextSpan(
+            text: unitAfter(unit),
+            style: Theme.of(context).textTheme.bodySmall!.copyWith(color: look.ink2),
+          ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final look = Look.of(context), small = Theme.of(context).textTheme.bodySmall!;
-    return Wrap(
-      spacing: 12,
-      crossAxisAlignment: WrapCrossAlignment.center,
+    final small = Theme.of(context).textTheme.bodySmall!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text.rich(
-          TextSpan(
-            text: point.said,
-            style: point.flag == null ? look.value : look.value.copyWith(color: look.crit),
-            children: [
-              if (unit.isNotEmpty)
-                TextSpan(
-                  text: unitAfter(unit),
-                  style: small.copyWith(color: look.ink2),
-                ),
-            ],
-          ),
-          semanticsLabel: unit.isEmpty ? point.said : '${point.said} $unit',
+        Wrap(
+          spacing: gap,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text.rich(spanOf(context, point, unit), semanticsLabel: unit.isEmpty ? point.said : '${point.said} $unit'),
+            if (point.flag case final flag?) FlagWord(flag, flag.said),
+          ],
         ),
-        if (point.flag case final flag?) FlagWord(flag, flag.said),
-        Text(point.day.said(context), style: small),
-        if (point.aheadSaid case final said?) Text(said, style: small),
+        Wrap(
+          spacing: gap,
+          children: [
+            Text(point.day.said(context), style: small),
+            if (point.aheadSaid case final said?) Text(said, style: small),
+          ],
+        ),
       ],
     );
   }
@@ -364,24 +428,50 @@ void _dashed(Canvas canvas, Offset from, Offset to, Paint paint) {
   }
 }
 
-void _drawBand(Canvas canvas, Rect band, Look look, {bool low = true, bool high = true}) {
+/// [its]: where it ends inside the chart, all around without it. Its corners are round there.
+void _drawBand(Canvas canvas, Rect band, Look look, [({bool left, bool high, bool right, bool low})? its]) {
+  final (:left, :high, :right, :low) = its ?? (left: true, high: true, right: true, low: true);
   final edge = Paint()..color = look.lab.withValues(alpha: .6);
-  canvas.drawRect(band, Paint()..color = look.range);
-  if (high) _dashed(canvas, band.topLeft, band.topRight, edge);
-  if (low) _dashed(canvas, band.bottomLeft, band.bottomRight, edge);
+  final most = math.min(Look.bandEnd.x, math.min(band.width, band.height) / 4);
+  Radius corner(bool isRound) => isRound ? Radius.elliptical(most, most) : Radius.zero;
+  canvas.drawRRect(
+    RRect.fromRectAndCorners(
+      band,
+      topLeft: corner(left && high),
+      topRight: corner(right && high),
+      bottomLeft: corner(left && low),
+      bottomRight: corner(right && low),
+    ),
+    Paint()..color = look.range,
+  );
+  final from = Offset(left ? most : 0, 0), to = Offset(right ? most : 0, 0);
+  if (high) _dashed(canvas, band.topLeft + from, band.topRight - to, edge);
+  if (low) _dashed(canvas, band.bottomLeft + from, band.bottomRight - to, edge);
 }
 
 class _ChartPainter extends CustomPainter {
-  _ChartPainter(this.it, this.touched);
+  _ChartPainter(this.it, this.touched, this._part) : super(repaint: _part);
   final ChartPlot it;
   final ChartPoint? touched;
+  final Animation<double> _part;
+
+  /// How much of the line is drawn.
+  double get part => _part.value;
+
+  /// Of the result a finger is at.
+  static const _large = 7.0;
 
   @override
   void paint(Canvas canvas, Size size) {
     final look = it.look, plot = it.plot, points = it.points;
     for (final (index, band) in it.bands.indexed) {
       final its = it.chart.bands[index];
-      _drawBand(canvas, band, look, low: its.low != null, high: its.high != null);
+      _drawBand(canvas, band, look, (
+        left: its.from > it.chart.from,
+        high: its.high != null,
+        right: its.to < it.chart.to,
+        low: its.low != null,
+      ));
     }
     final grid = Paint()..color = look.grid;
     for (final y in it.levelsAt) {
@@ -399,8 +489,14 @@ class _ChartPainter extends CustomPainter {
       words.paint(canvas, at);
     }
     if (points.length > 1) {
+      final line = Path()..addPolygon(points, false), part = this.part;
       canvas.drawPath(
-        Path()..addPolygon(points, false),
+        part == 1
+            ? line
+            : line.computeMetrics().fold(
+                Path(),
+                (all, it) => all..addPath(it.extractPath(0, it.length * part), Offset.zero),
+              ),
         Paint()
           ..color = look.lab
           ..style = PaintingStyle.stroke
@@ -422,13 +518,13 @@ class _ChartPainter extends CustomPainter {
         ..drawLine(Offset(at.dx, plot.top - 6), Offset(at.dx, plot.bottom), Paint()..color = look.ink)
         ..drawCircle(
           at,
-          9,
+          _large + 4.5,
           Paint()
             ..color = look.ink
             ..style = PaintingStyle.stroke
             ..strokeWidth = 2,
         );
-      _point(canvas, at, touched, 4.5);
+      _point(canvas, at, touched, _large);
     }
   }
 

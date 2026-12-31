@@ -53,7 +53,10 @@ class ValueRow extends StatelessWidget {
   }
 
   /// What's said of a value beside its flag and its range.
-  static List<String> linesOf(LabValue value) => [?value.reportedSaid, ?value.note, ?value.aheadSaid];
+  static List<String> linesOf(LabValue value) => [?value.reportedSaid, ...warnsOf(value)];
+
+  /// Of that, what's to be known before the value is taken for what it seems.
+  static List<String> warnsOf(LabValue value) => [?value.note, ?value.aheadSaid];
 
   /// Of [other], beside [value]: a range that isn't the same is said too.
   List<String> _linesOf(LabValue other) => [

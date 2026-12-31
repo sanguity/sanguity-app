@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
@@ -184,7 +185,10 @@ void main() {
     testWidgets('dated ahead, without a range or critical: it says so', (tester) async {
       onAPhone(tester);
       await openPage(tester, 'odd', 'Ahead (fictional)');
-      expect(find.text('Dated after today'), findsWidgets);
+      expect(
+        tester.getTopLeft(find.text('Dated after today').first).dy,
+        lessThan(tester.getTopLeft(find.byType(Gauge)).dy),
+      );
       await tester.pumpWidget(const SizedBox());
       await openPage(tester, 'odd', 'No range (fictional)');
       expect(find.text('No reference range'), findsWidgets);
@@ -242,6 +246,73 @@ void main() {
       await openPage(tester, 'odd', 'Tie (fictional)');
       expect(await tester.allSaid(), containsAllInOrder(['12 ng/mL', 'Low', '30.25 ng/mL', 'May 1, 2026 · csv-labs']));
     });
+  });
+
+  group('a finger on the chart', () {
+    final chart = find.byKey(const ValueKey('chart')), hint = find.text('Slide along the line to go back in time');
+
+    Future<Rect> toTheChart(WidgetTester tester) async {
+      onAPhone(tester);
+      await openPage(tester, 'ben', 'Hemoglobin');
+      await tester.ensureVisible(chart);
+      await tester.pumpAndSettle();
+      return tester.getRect(chart);
+    }
+
+    testWidgets('to the side goes back in time and never leaves the page; from the edge it goes back to the list', (
+      tester,
+    ) async {
+      final its = await toTheChart(tester);
+      for (final speed in [200.0, 4000.0]) {
+        await tester.flingFrom(its.centerLeft + const Offset(1, 0), Offset(its.width - 2, 0), speed);
+        await tester.pumpAndSettle();
+        expect([find.byType(LabPage).evaluate().length, hint.evaluate().length], [1, 0]);
+      }
+      if (defaultTargetPlatform != TargetPlatform.iOS) return;
+      await tester.flingFrom(Offset(3, its.center.dy), const Offset(300, 0), 1500);
+      await tester.pumpAndSettle();
+      expect(find.byType(LabPage), findsNothing);
+    }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
+
+    testWidgets('up or down scrolls the page, and shows no result', (tester) async {
+      final its = await toTheChart(tester);
+      final before = tester.state<ScrollableState>(theList).position.pixels;
+      await tester.dragFrom(its.center, const Offset(4, 150));
+      await tester.pumpAndSettle();
+      expect(tester.state<ScrollableState>(theList).position.pixels, isNot(before));
+      expect(hint, findsOneWidget);
+    });
+  });
+
+  testWidgets('the line draws itself as the page opens, and not once more: for another span, another answer, or on the '
+      'way back up', (tester) async {
+    onAPhone(tester);
+    await openLabs(tester, ['ben']);
+    final before = labs.holds['labs/'] = Completer<void>();
+    await tester.tapOn(find.text('Hemoglobin'), settles: false);
+    await tester.pump(const Duration(seconds: 1));
+    labs.holds.clear();
+    before.complete();
+    bool draws() => (tester.widget<CustomPaint>(find.byKey(const ValueKey('chart'))).painter! as dynamic).part < 1;
+    for (var i = 0; i < 20 && find.byType(LabChart).evaluate().isEmpty; i++) {
+      await tester.pump();
+    }
+    expect(draws(), isTrue);
+    await tester.pumpAndSettle();
+    expect(draws(), isFalse);
+    Future<void> never(Future<void> Function() what) async {
+      await what();
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        if (find.byType(LabChart).evaluate().isNotEmpty) expect(draws(), isFalse);
+      }
+      await tester.pumpAndSettle();
+      expect(find.byType(LabChart), findsOneWidget);
+    }
+
+    await never(() => tester.tap(find.text('1 year')));
+    await never(() => tester.tap(find.widgetWithText(ChoiceChip, 'All')));
+    await never(() async => engine.onZone!());
   });
 
   group('the spans', () {
