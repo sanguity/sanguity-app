@@ -16,6 +16,7 @@ class Fold extends StatefulWidget {
     this.title, {
     super.key,
     this.isOpen = false,
+    this.staysOpen = false,
     this.under,
     this.padding = const EdgeInsets.fromLTRB(Look.edge, 0, Look.edge, Look.edge),
     required this.child,
@@ -25,6 +26,9 @@ class Fold extends StatefulWidget {
   /// Whether it's open to begin with. It also opens as this becomes true, at once, so that something in it can be brought into
   /// sight in the same frame. It never closes by this: only a tap does that.
   final bool isOpen;
+
+  /// As long as this is so it's open, as with [isOpen], and nothing closes it: something in it has to be seen.
+  final bool staysOpen;
 
   /// A smaller line under the title, in sight all the time.
   final String? under;
@@ -40,7 +44,7 @@ class Fold extends StatefulWidget {
 }
 
 class _FoldState extends State<Fold> with SingleTickerProviderStateMixin, AutomaticKeepAliveClientMixin {
-  late bool _isOpen = widget.isOpen;
+  late bool _isOpen = widget.isOpen || widget.staysOpen;
   late final _opens = AnimationController(vsync: this, duration: Motion.quick, value: _isOpen ? 1 : 0);
   late final _part = _opens.drive(CurveTween(curve: Motion.curve));
 
@@ -51,7 +55,7 @@ class _FoldState extends State<Fold> with SingleTickerProviderStateMixin, Automa
   @override
   void didUpdateWidget(Fold old) {
     super.didUpdateWidget(old);
-    if (!widget.isOpen || old.isOpen) return;
+    if (!(widget.isOpen && !old.isOpen) && !(widget.staysOpen && !old.staysOpen)) return;
     _isOpen = true;
     _opens.value = 1;
   }
@@ -82,10 +86,10 @@ class _FoldState extends State<Fold> with SingleTickerProviderStateMixin, Automa
           MergeSemantics(
             child: Semantics(
               header: true,
-              button: true,
-              expanded: _isOpen,
+              button: widget.staysOpen ? null : true,
+              expanded: widget.staysOpen ? null : _isOpen,
               child: InkWell(
-                onTap: _turn,
+                onTap: widget.staysOpen ? null : _turn,
                 child: Padding(
                   padding: const EdgeInsets.all(Look.edge),
                   child: Row(
@@ -101,10 +105,11 @@ class _FoldState extends State<Fold> with SingleTickerProviderStateMixin, Automa
                           ],
                         ),
                       ),
-                      RotationTransition(
-                        turns: _part.drive(Tween(begin: 0, end: .5)),
-                        child: const LucideIcon(Lucide.chevronDown),
-                      ),
+                      if (!widget.staysOpen)
+                        RotationTransition(
+                          turns: _part.drive(Tween(begin: 0, end: .5)),
+                          child: const LucideIcon(Lucide.chevronDown),
+                        ),
                     ],
                   ),
                 ),
