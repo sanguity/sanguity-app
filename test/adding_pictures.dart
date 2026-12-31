@@ -109,6 +109,17 @@ Future<void> _export(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// The next opening after the app ended while it added a file.
+Future<void> _ended(WidgetTester tester) async {
+  await openAdding(tester);
+  await tester.pickFile();
+  adding.says
+    ..['GET jobs/1'] = (200, {...answered('failed.interrupted.job'), 'id': 1, 'state': 'done', 'title': 'MyChart.zip'})
+    ..['GET jobs/1/review'] = 'mychart.review.saved';
+  await openAgain(tester);
+  await tester.pumpAndSettle();
+}
+
 final addingPictures = <String, Future<void> Function(WidgetTester)>{
   'straight-reading': _reads,
   'straight-question': (tester) => _reads(tester, 'unit.review'),
@@ -130,18 +141,34 @@ final addingPictures = <String, Future<void> Function(WidgetTester)>{
     await tester.pushes('Show all 8');
     await tester.pumpAndSettle();
   },
-  'straight-ended': (tester) async {
-    await openAdding(tester);
-    await tester.pickFile();
-    adding.says
-      ..['GET jobs/1'] = (
-        200,
-        {...answered('failed.interrupted.job'), 'id': 1, 'state': 'done', 'title': 'MyChart.zip'},
-      )
-      ..['GET jobs/1/review'] = 'mychart.review.saved';
-    await openAgain(tester);
+  'straight-ended': _ended,
+  'straight-ended-page': (tester) async {
+    await _ended(tester);
+    adding.says['GET imports'] = 'mychart.imports';
+    await tester.pushes('See it');
     await tester.pumpAndSettle();
   },
+  'straight-two-people': (tester) => _reads(
+    tester,
+    but('one.review', {
+      'left': "Some things can't be added. See below.",
+      'notes': [
+        {
+          'open': true,
+          'read': true,
+          'said':
+              'labs.csv: the column “Patient” (column 1) wasn\'t read. It has more than one value, so check that all of these '
+              "results are one person's.",
+        },
+      ],
+    }),
+  ),
+  'straight-first-name': (tester) => _chart(tester, {
+    'left': null,
+    'notes': [
+      {'open': false, 'read': false, 'said': 'These files say their records are of “Ben Lovett”, born Jan 2, 1950.'},
+    ],
+  }),
   'straight-ahead': (tester) => _reads(
     tester,
     but('one.review', {
