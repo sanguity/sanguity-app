@@ -795,9 +795,23 @@ void main() {
       'GET imports': (409, {'detail': "These records are damaged and can't be shown.", 'damaged': true}),
     }),
     'welcome': open,
-    'welcome-refused': (tester) async {
-      await open(tester);
-      await tap(tester, 'Start');
+    for (final (what, typed, refused) in [
+      ('name', '', false),
+      ('name-typed', 'Zoë', false),
+      ('name-refused', '', true),
+    ])
+      'welcome-$what': (tester) async {
+        await open(tester);
+        await tap(tester, 'Get started');
+        // Where the phone's keyboard is, of which nothing is drawn: 40% of the page
+        if (typed.isNotEmpty) tester.view.viewInsets = FakeViewPadding(bottom: tester.view.physicalSize.height * .4);
+        await tester.enterText(find.byType(TextField), typed);
+        await tester.pumpAndSettle();
+        if (refused) await tap(tester, 'Go on');
+      },
+    'welcome-backup': (tester) async {
+      await open(tester, as: () => world.foreign = true);
+      await tap(tester, 'I have a backup');
     },
     'lock': (tester) => open(tester, names: ['Ben'], as: () => asker.answer = null),
     'no-key': (tester) => open(tester, names: ['Ben'], as: () => world.keys = KeyNone()),
@@ -908,7 +922,9 @@ void main() {
       (const Size(360, 640), 1.0),
       (const Size(360, 640), 2.0),
       if (labsPictures.containsKey(name)) (const Size(412, 915), 1.0),
-      if (framePictures.containsKey(name) || todayPictures.containsKey(name) || name.startsWith('med')) ...[
+      if (framePictures.containsKey(name) ||
+          todayPictures.containsKey(name) ||
+          name.startsWith(RegExp('med|welcome'))) ...[
         (const Size(412, 915), 1.0),
         (const Size(412, 915), 2.0),
       ],
