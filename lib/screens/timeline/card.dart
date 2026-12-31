@@ -53,10 +53,8 @@ class LongGroup extends StatelessWidget {
     return DecoratedSliver(
       decoration: ShapeDecoration(
         color: look.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: Look.cardCorner,
-          side: BorderSide(color: look.ring),
-        ),
+        shadows: look.shadow,
+        shape: const RoundedRectangleBorder(borderRadius: Look.card),
       ),
       sliver: SliverPadding(
         padding: padding,

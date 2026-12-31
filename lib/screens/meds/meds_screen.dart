@@ -7,6 +7,7 @@ import '../../icon.dart';
 import '../../look.dart';
 import '../../lucide.dart';
 import '../../meds.dart';
+import '../../motion.dart';
 import '../../opening.dart' show Profile;
 import '../../reminders.dart';
 import '../../told.dart';
@@ -15,6 +16,7 @@ import '../doses_around.dart';
 import '../frame.dart';
 import '../page.dart';
 import '../reminders.dart';
+import '../shape.dart';
 import '../whole.dart';
 import 'dose_rows.dart';
 import 'form.dart' show showAt;
@@ -120,7 +122,7 @@ class _MedsScreenState extends State<MedsScreen> {
   void _showSought() => WidgetsBinding.instance
     ..addPostFrameCallback((_) {
       if ((_dose.currentContext ?? _today.currentContext) case final at?) {
-        unawaited(Scrollable.ensureVisible(at, duration: const Duration(milliseconds: 200)));
+        unawaited(Scrollable.ensureVisible(at, duration: Motion.of(at, Motion.quick)));
       }
     })
     ..ensureVisualUpdate();
@@ -169,7 +171,7 @@ class _MedsScreenState extends State<MedsScreen> {
           ],
           (final list?, _) => _all(list),
           (_, final broken?) => [Broken(broken, tryAgain: _ask)],
-          _ => const [Waiting()],
+          _ => const [GreyShape(lines: 5)],
         },
       ],
     ),
@@ -325,7 +327,7 @@ class _Ended extends StatelessWidget {
             button: true,
             expanded: shown,
             child: ListTile(
-              title: Text('Ended', style: Theme.of(context).textTheme.titleMedium),
+              title: Text('Ended', style: Look.of(context).smallHeading),
               subtitle: Text(count == 1 ? '1 medication' : '$count medications'),
               trailing: RotatedBox(quarterTurns: shown ? 2 : 0, child: const LucideIcon(Lucide.chevronDown)),
               onTap: toggle,

@@ -468,7 +468,7 @@ class IconBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(color: Look.of(context).selected, borderRadius: Look.corner),
+    decoration: BoxDecoration(color: Look.of(context).selected, borderRadius: Look.iconCorner),
     child: SizedBox.square(dimension: 44, child: Center(child: icon)),
   );
 }

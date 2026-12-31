@@ -123,7 +123,7 @@ OTHERS_DATA = {
 OWN_DATA = {"commit.txt", "draft.txt", "server/directory/providers.json", "server/passwords/README.md",
             "server/wordlist/README.md"}
 # Fonts of the app's own page of licences, with their licence there (lib/screens/about_screen.dart)
-FONTS = {"Inter.ttf": "Inter-OFL.txt", "InterExt.ttf": "Inter-OFL.txt"}
+FONTS = {"Inter.ttf": "Inter-OFL.txt", "InterExt.ttf": "Inter-OFL.txt", "SourceSerif4.ttf": "SourceSerif4-OFL.txt"}
 # Libraries in a built app that are its own, or that Flutter's page has: Flutter, and two of its packages
 KNOWN = {"app", "App", "reader", "flutter", "Flutter", "dartjni", "objective_c", "python3.14", "Python"}
 

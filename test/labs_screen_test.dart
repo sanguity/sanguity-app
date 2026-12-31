@@ -12,6 +12,7 @@ import 'package:sanguity_app/look.dart';
 import 'package:sanguity_app/lucide.dart';
 import 'package:sanguity_app/screens/labs/value.dart';
 import 'package:sanguity_app/screens/labs/value_row.dart';
+import 'package:sanguity_app/screens/shape.dart';
 import 'package:sanguity_app/screens/whole.dart';
 
 import 'fake_asker.dart';
@@ -48,10 +49,11 @@ void main() {
       final answers = Completer<void>();
       await openLabs(tester, ['ben'], settles: false, as: () => labs.holds['labs?show=all'] = answers);
       expect(find.bySemanticsLabel('Loading'), findsOneWidget);
+      expect(find.byType(GreyShape), findsOneWidget); // its own shape, as it comes for the first time
       expect(find.byType(ChoiceChip), findsNothing);
       answers.complete();
       await tester.pumpAndSettle();
-      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byType(GreyShape), findsNothing);
       final said = await tester.allSaid();
       expect(
         said,
@@ -177,6 +179,7 @@ void main() {
       await tester.tapOn(find.text('Outside range 3'), settles: false);
       expect(find.text('Platelets'), findsNothing);
       expect(find.bySemanticsLabel('Loading'), findsOneWidget);
+      expect(find.byType(GreyShape), findsNothing); // a wait after a tap
       answers.complete();
       await tester.pumpAndSettle();
       expect(

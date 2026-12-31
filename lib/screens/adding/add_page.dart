@@ -8,10 +8,12 @@ import '../../imports.dart' show KeptAs, Review, ReviewState;
 import '../../intake.dart';
 import '../../look.dart';
 import '../../lucide.dart';
+import '../../motion.dart';
 import '../../opening.dart' show Profile;
 import '../frame.dart';
 import '../page.dart';
 import '../question.dart';
+import '../shape.dart';
 import '../whole.dart';
 import 'adding_around.dart';
 import 'keep_form.dart';
@@ -71,10 +73,7 @@ class _AddPageState extends State<AddPage> {
     final card = (_cards[open?.id] ?? _why).currentContext ?? _cards[it.asks.firstOrNull?.id]?.currentContext;
     if (card == null) return;
     unawaited(
-      Scrollable.ensureVisible(
-        card,
-        duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 250),
-      ).then((_) {
+      Scrollable.ensureVisible(card, duration: Motion.of(context, Motion.quick)).then((_) {
         if (card.mounted) card.findRenderObject()!.sendSemanticsEvent(const FocusSemanticEvent());
       }),
     );
@@ -231,7 +230,7 @@ class _AddPageState extends State<AddPage> {
       'Check before adding',
       [
         if (it == null)
-          const Waiting()
+          const GreyShape(lines: 4)
         else ...[
           if (_one.line case final line?) Semantics(liveRegion: true, child: Note(line)),
           ReviewBody(_one, keyOf: (id) => _cards[id] ??= GlobalKey(), saysWhy: !hasOpen || isShort, why: _why),

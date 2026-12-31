@@ -8,6 +8,7 @@ import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/screens/labs/lab_page.dart';
 import 'package:sanguity_app/screens/labs/value.dart';
 import 'package:sanguity_app/screens/records_around.dart';
+import 'package:sanguity_app/screens/shape.dart';
 import 'package:sanguity_app/screens/timeline/record_page.dart';
 
 import 'fake_asker.dart';
@@ -23,7 +24,7 @@ void main() {
     testWidgets('while it waits, nothing that could be taken for an answer', (tester) async {
       final records = clinic()..holds['timeline'] = Completer();
       await openTimeline(tester, records, settles: false);
-      expect([find.byType(CircularProgressIndicator).evaluate().length, there('No records yet')], [1, false]);
+      expect([find.byType(GreyShape).evaluate().length, there('No records yet')], [1, false]);
       records.holds['timeline']!.complete();
       await tester.pumpAndSettle();
       expect(there('May 2026'), isTrue);

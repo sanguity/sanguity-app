@@ -8,6 +8,7 @@ import '../../lucide.dart';
 import '../../records.dart';
 import '../dated_row.dart';
 import '../page.dart';
+import '../shape.dart';
 import '../whole.dart';
 import 'card.dart';
 import 'shown_list.dart';
@@ -96,6 +97,7 @@ class TimelineList extends StatefulWidget {
     this.openTest,
     required this.none,
     this.saysLater = false,
+    this.isSearch = false,
   });
   final ShownList list;
 
@@ -111,6 +113,9 @@ class TimelineList extends StatefulWidget {
 
   /// Whether it's said that there are records this version has no screen for.
   final bool saysLater;
+
+  /// Whether it's for words typed over it: then each wait comes after typing, and there's no page that comes first.
+  final bool isSearch;
 
   @override
   State<TimelineList> createState() => _TimelineListState();
@@ -176,7 +181,7 @@ class _TimelineListState extends State<TimelineList> {
           Broken(broken, tryAgain: () => unawaited(list.anew())),
         ],
       ),
-      _ => PageBody(children: [...widget.top, const Waiting()]),
+      _ => PageBody(children: [...widget.top, widget.isSearch ? const Waiting() : Comes(list, lines: 6)]),
     };
   }
 }

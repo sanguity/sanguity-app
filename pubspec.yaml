@@ -32,11 +32,15 @@ flutter:
     - LICENSE
     - LICENSE-EXCEPTION.md
     - assets/fonts/Inter-OFL.txt
+    - assets/fonts/SourceSerif4-OFL.txt
     - assets/icons/Lucide-LICENSE.txt
-  fonts: # Inter 4, in two files as the self-hosted app has it (scripts/make_look.py)
+  fonts: # Inter 4, in two files as the self-hosted app has it, and Source Serif 4 for the large headings (scripts/make_look.py)
     - family: Inter
       fonts:
         - asset: assets/fonts/Inter.ttf
     - family: InterExt
       fonts:
         - asset: assets/fonts/InterExt.ttf
+    - family: SourceSerif4
+      fonts:
+        - asset: assets/fonts/SourceSerif4.ttf

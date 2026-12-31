@@ -19,6 +19,7 @@ import 'package:sanguity_app/screens/meds/told.dart';
 import 'package:sanguity_app/screens/records_around.dart';
 import 'package:sanguity_app/screens/reminders.dart'
     show BlockedNote, ReminderNotes, blockedSaid, notAskedSaid, zoneSaid;
+import 'package:sanguity_app/screens/shape.dart';
 import 'package:sanguity_app/told.dart';
 
 import 'fake_asker.dart';
@@ -159,7 +160,7 @@ void main() {
       meds.shows.remove('GET medications/c18f8cceb7aa87da/schedule');
       await tester.tapOn(find.medRow('Metformin 500 mg'), settles: false);
       await tester.pump(const Duration(milliseconds: 400));
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(GreyShape), findsOneWidget);
       expect(find.text('Add a schedule'), findsNothing);
       hold.complete();
       meds.holds = null;

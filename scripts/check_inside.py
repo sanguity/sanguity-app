@@ -65,7 +65,8 @@ ASSETS = {
     *(f"assets/flutter_assets/{name}" for name in (
         "AssetManifest.bin", "FontManifest.json", "NativeAssetsManifest.json", "NOTICES.Z", "LICENSE", "LICENSE-EXCEPTION.md",
         "assets/licences.json", "assets/privacy-policy.md", "assets/fonts/Inter.ttf", "assets/fonts/InterExt.ttf",
-        "assets/fonts/Inter-OFL.txt", "assets/icons/Lucide-LICENSE.txt", "fonts/MaterialIcons-Regular.otf",
+        "assets/fonts/SourceSerif4.ttf", "assets/fonts/Inter-OFL.txt", "assets/fonts/SourceSerif4-OFL.txt",
+        "assets/icons/Lucide-LICENSE.txt", "fonts/MaterialIcons-Regular.otf",
         "shaders/ink_sparkle.frag", "shaders/stretch_effect.frag", "packages/material_ui/shaders/ink_sparkle.frag")),
 }
 ASSET_FOLDERS = ("assets/reader/", "assets/dexopt/")   # the first is compared with the app's own Python: pack_reader.py --check

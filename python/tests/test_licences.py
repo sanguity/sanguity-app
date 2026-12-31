@@ -373,6 +373,9 @@ class BuiltApp(unittest.TestCase):
 
     def test_a_font_whose_licence_is_not_in_the_app(self):
         self.assertIn("Inter-OFL.txt", self.check(self.apk(without=["assets/flutter_assets/assets/fonts/Inter-OFL.txt"])))
+        serif = {"assets/flutter_assets/assets/fonts/SourceSerif4.ttf": ""}
+        self.assertIn("SourceSerif4-OFL.txt", self.check(self.apk(serif)))
+        self.assertEqual(self.check(self.apk({**serif, "assets/flutter_assets/assets/fonts/SourceSerif4-OFL.txt": ""})), "")
         listed = [self.LISTED[0], [["good_one (Python)", "OpenSSL", "AndroidX"], "a text"]]
         self.assertIn("Material Icons", self.check(self.apk(listed=listed)))
 

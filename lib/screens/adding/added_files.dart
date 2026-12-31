@@ -17,6 +17,7 @@ import '../../when.dart';
 import '../frame.dart';
 import '../page.dart';
 import '../question.dart';
+import '../shape.dart';
 import '../whole.dart';
 import 'add_sheet.dart' show AddRecords;
 import 'review.dart';
@@ -110,7 +111,7 @@ class _AddedFilesState extends State<AddedFiles> {
         ),
       ),
       (_, final broken?) => Broken(broken, tryAgain: _again),
-      _ => const Waiting(),
+      _ => const GreyShape(lines: 5),
     },
   );
 }
@@ -250,7 +251,7 @@ class _AddedPageState extends State<_AddedPage> {
               ] else if (broken != null)
                 Broken(broken, tryAgain: _again)
               else if (_job != null)
-                const Waiting(),
+                const GreyShape(hasCard: false),
               if (_wrong case final wrong?) Semantics(liveRegion: true, child: Note(wrong)),
               if (!_it.canUndo)
                 for (final said in _it.notes) Note(said)

@@ -11,6 +11,7 @@ import '../../phone/phone.dart';
 import '../../shown.dart';
 import '../frame.dart';
 import '../page.dart';
+import '../shape.dart';
 
 /// Saves a file with all that can be read of one person's records. It's also the way out of records that are damaged, so
 /// it's there whatever else can't be shown.
@@ -72,7 +73,7 @@ class _ExportPageState extends State<ExportPage> {
               Broken(broken, tryAgain: () => unawaited(_page.again())),
               const Note(exportAnyoneSaid),
             ],
-            _ => const [Waiting()],
+            _ => const [GreyShape(lines: 1, hasCard: false)],
           },
           // What isn't in the file: before it's saved, and afterwards
           if (_export.left case final left?) Semantics(liveRegion: true, child: Note(left)),

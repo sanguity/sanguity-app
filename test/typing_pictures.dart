@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -101,6 +103,15 @@ Future<void> _own(WidgetTester tester, {int n = 1, List<String> names = const ['
 }
 
 final typingPictures = <String, Future<void> Function(WidgetTester)>{
+  'typing-opening': (tester) async {
+    await openTyping(tester);
+    typing.holds['form'] = Completer();
+    await tester.tapOn(find.byTooltip('Add records'));
+    await tester.tapOn(find.text('Type it in'));
+    await tester.tap(find.text('Lab results'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+  },
   'typing-add': (tester) async {
     await openTyping(tester, names: [_long]);
     await tester.tapOn(find.byTooltip('Add records'));

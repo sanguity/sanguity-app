@@ -8,6 +8,7 @@ import 'package:sanguity_app/screens/meds/dose_rows.dart';
 import 'package:sanguity_app/screens/meds/meds_screen.dart' show Warned;
 import 'package:sanguity_app/screens/meds/told.dart';
 import 'package:sanguity_app/screens/page.dart' show Note;
+import 'package:sanguity_app/screens/shape.dart';
 
 import 'fake_asker.dart';
 import 'fake_meds.dart';
@@ -28,7 +29,7 @@ void main() {
     testWidgets('while it waits, nothing that could be taken for an answer', (tester) async {
       final meds = bensMeds()..holds = Completer();
       await openMeds(tester, meds, settles: false);
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(GreyShape), findsOneWidget);
       expect(find.textContaining('No medications'), findsNothing);
       meds.holds!.complete();
       await tester.pumpAndSettle();

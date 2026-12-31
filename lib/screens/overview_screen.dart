@@ -29,6 +29,7 @@ import 'meds/told.dart';
 import 'page.dart';
 import 'records_around.dart';
 import 'reminders.dart';
+import 'shape.dart';
 import 'whole.dart';
 
 const keptSaid =
@@ -237,7 +238,7 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
             ...switch ((_now.now, _now.broken)) {
               (final now?, _) => _all(context, now),
               (_, final broken?) => [Broken(broken, tryAgain: _tryAgain)],
-              _ => const [Waiting()],
+              _ => [Comes(_now, lines: 5)],
             },
             if (!widget.lock.phoneHasLock) const Note(noLockSaid),
           ],

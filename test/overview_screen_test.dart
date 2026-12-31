@@ -16,8 +16,9 @@ import 'package:sanguity_app/screens/labs/lab_page.dart';
 import 'package:sanguity_app/screens/labs/value_row.dart';
 import 'package:sanguity_app/screens/more/also.dart' show AlsoPage;
 import 'package:sanguity_app/screens/overview_screen.dart';
-import 'package:sanguity_app/screens/page.dart' show Group, Note;
+import 'package:sanguity_app/screens/page.dart' show Group, Note, Waiting;
 import 'package:sanguity_app/screens/reminders.dart' show blockedSaid, notAskedSaid;
+import 'package:sanguity_app/screens/shape.dart';
 
 import 'fake_asker.dart';
 import 'fake_channel.dart';
@@ -1143,11 +1144,27 @@ void main() {
   });
 
   group('when it is asked again', () {
+    int shapes() => find.byType(GreyShape).evaluate().length;
+
     testWidgets('the first answer takes a while: a quiet wait, and nothing else', (tester) async {
       final has = bookOf('bens')..holds = Completer();
       await openOverview(tester, has, settles: false);
       expect(find.bySemanticsLabel('Loading'), findsOneWidget);
-      expect([there('Today'), some('Backup')], [false, false]);
+      expect([shapes(), there('Today'), some('Backup')], [1, false, false]);
+      has.holds!.complete();
+      await tester.pumpAndSettle();
+      expect(there('Today'), isTrue);
+    });
+
+    testWidgets('after Try again it is a wait after a tap, not a page that comes for the first time', (tester) async {
+      final has = bookOf('bens')..shows['GET overview'] = FakeMeds.lost;
+      await openOverview(tester, has);
+      has
+        ..shows['GET overview'] = 'bens.overview'
+        ..holds = Completer();
+      await tester.tapOn(find.text('Try again'), settles: false);
+      expect([shapes(), find.byType(Waiting).evaluate().length, there('Today')], [0, 1, false]);
+      expect(find.bySemanticsLabel('Loading'), findsOneWidget);
       has.holds!.complete();
       await tester.pumpAndSettle();
       expect(there('Today'), isTrue);
@@ -1223,6 +1240,7 @@ void main() {
       await tester.pump(const Duration(seconds: 31));
       await tester.pump();
       expect([find.bySemanticsLabel('Loading').evaluate().length, there('Today')], [1, false]);
+      expect([shapes(), find.byType(Waiting).evaluate().length], [0, 1]);
       has.holds!.complete();
       await tester.pumpAndSettle();
       expect(called('Undo: Lisinopril'), findsNothing);

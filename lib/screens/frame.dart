@@ -9,6 +9,7 @@ import '../last_profile.dart';
 import '../look.dart';
 import '../lucide.dart';
 import '../meds.dart' show Med;
+import '../motion.dart';
 import '../opening.dart' show Profile;
 import '../person_colours.dart';
 import 'page.dart';
@@ -415,6 +416,11 @@ class _RecordRoute extends PageRoute<void> with MaterialRouteTransitionMixin<voi
 
   @override
   bool get maintainState => true;
+
+  @override
+  Duration get transitionDuration => Motion.of(navigator!.context, super.transitionDuration);
+  @override
+  Duration get reverseTransitionDuration => Motion.of(navigator!.context, super.reverseTransitionDuration);
 
   @override
   Widget buildContent(BuildContext context) => page(profile);

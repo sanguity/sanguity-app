@@ -864,6 +864,7 @@ void main() {
           tester.view
             ..devicePixelRatio = 2
             ..physicalSize = size * 2;
+          debugDisableShadows = false; // a test draws them as hard edges otherwise
           await show(tester);
           final drawn = tester.binding.renderViews.first;
           final picture = (drawn.debugLayer! as OffsetLayer).toImageSync(Offset.zero & tester.view.physicalSize);
@@ -872,6 +873,7 @@ void main() {
             File('$folder/$file').writeAsBytesSync(bytes!.buffer.asUint8List());
           });
           picture.dispose();
+          debugDisableShadows = true;
         });
       }
     }
