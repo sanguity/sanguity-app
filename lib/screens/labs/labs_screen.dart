@@ -181,14 +181,18 @@ class _LabsScreenState extends State<LabsScreen> with WidgetsBindingObserver {
 
   List<Widget> _all(_Listed all, {required bool isEmpty}) {
     final (list: now, :outside) = all;
-    final first = {for (final row in outside) row.id};
+    final first = {for (final row in outside) row.lab.id};
     return [
       if (now.said case final said?) _one(Whole(said)),
       if (now.noneSaid case final said?) _one(isEmpty ? Heading(said, small: true) : Whole(said)),
       if (isEmpty) ...[_one(const Text('Lab results in the records you add show here.')), _one(const AddRecords())],
       if (outside.isNotEmpty) _GroupOf(key: const ValueKey('outside'), Show.outside.said, outside, _open),
       for (final group in now.groups)
-        if (group.rows.where((row) => !first.contains(row.id)).toList() case final rows when rows.isNotEmpty)
+        if ([
+              for (final lab in group.rows)
+                if (!first.contains(lab.id)) (lab: lab, panel: null),
+            ]
+            case final List<_Row> rows when rows.isNotEmpty)
           // The one group there is has no name, and here it isn't the only one
           _GroupOf(group.name ?? (first.isEmpty ? null : 'Other labs'), rows, _open),
       if (now.goesOn) _one(RestOf(_list)),
@@ -197,7 +201,10 @@ class _LabsScreenState extends State<LabsScreen> with WidgetsBindingObserver {
 }
 
 /// A list, and the rows of it that are outside their range, which come first there. None of those: it's all by panel.
-typedef _Listed = ({LabList list, List<LabRow> outside});
+typedef _Listed = ({LabList list, List<_Row> outside});
+
+/// A lab's row; in the card of those outside their range with its panel's name, where it has one.
+typedef _Row = ({LabRow lab, String? panel});
 
 /// The labs that [show] lists.
 class _ShownLabs extends ShownPages<_Listed> {
@@ -214,17 +221,20 @@ class _ShownLabs extends ShownPages<_Listed> {
   @override
   Future<_Listed> first() async {
     final show = this.show, list = await _labs.list(show);
-    return (list: list, outside: show == Show.all ? await _outsideOf(list) : const <LabRow>[]);
+    return (list: list, outside: show == Show.all ? await _outsideOf(list) : const <_Row>[]);
   }
 
   /// Those the engine lists as outside, which a lab's row has the same id in. Only all of them, and of the same records as
   /// [all]: else none, as a lab could be missing or be shown as it was.
-  Future<List<LabRow>> _outsideOf(LabList all) async {
+  Future<List<_Row>> _outsideOf(LabList all) async {
     if (all.counts[Show.outside] == 0) return const [];
     try {
       final its = await _labs.list(Show.outside);
       if (its.goesOn || its.newest != all.newest || !mapEquals(its.counts, all.counts)) return const [];
-      return [for (final group in its.groups) ...group.rows];
+      return [
+        for (final group in its.groups)
+          for (final lab in group.rows) (lab: lab, panel: group.name),
+      ];
     } catch (_) {
       return const []; // each has its flag in the list too
     }
@@ -252,7 +262,7 @@ class _ShownLabs extends ShownPages<_Listed> {
 class _GroupOf extends StatelessWidget {
   const _GroupOf(this.name, this.rows, this.open, {super.key});
   final String? name;
-  final List<LabRow> rows;
+  final List<_Row> rows;
   final void Function(LabRow row) open;
 
   @override
@@ -269,11 +279,11 @@ class _GroupOf extends StatelessWidget {
             child: Heading(name!, small: true),
           );
         }
-        final row = rows[index - before];
+        final (:lab, :panel) = rows[index - before];
         return Lined(
-          key: ValueKey(row.id),
+          key: ValueKey(lab.id),
           isFirst: index == before,
-          child: ValueRow.ofLab(context, row, onTap: () => open(row)),
+          child: ValueRow.ofLab(context, lab, panel: panel, onTap: () => open(lab)),
         );
       },
     );

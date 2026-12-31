@@ -38,14 +38,14 @@ class ValueRow extends StatelessWidget {
   static const _gap = 12.0;
 
   /// Its latest result, as a list of labs has it. The change since the one before, and what its report printed in another
-  /// unit, are on its page.
-  factory ValueRow.ofLab(BuildContext context, LabRow row, {Key? key, required VoidCallback onTap}) {
+  /// unit, are on its page. [panel] is its panel's name, where no heading has it.
+  factory ValueRow.ofLab(BuildContext context, LabRow row, {Key? key, String? panel, required VoidCallback onTap}) {
     final latest = row.latest;
     return ValueRow(
       key: key,
       title: row.name,
       isNew: row.isNew,
-      first: [latest.value.day.said(context), if (latest.isOld) latest.ageSaid],
+      first: [latest.value.day.said(context), if (latest.isOld) latest.ageSaid, ?panel],
       lines: [...warnsOf(latest.value), ?row.beforeSaid],
       value: latest.value,
       also: latest.also,

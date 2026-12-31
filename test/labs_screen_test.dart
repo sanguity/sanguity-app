@@ -67,12 +67,12 @@ void main() {
           outsideSaid,
           'Outside range',
           'Hemoglobin',
+          'CBC w/o diff', // the panels' names too, once each here
           'Glucose',
+          'Basic metabolic panel',
           'Hemoglobin A1c',
-          'CBC w/o diff',
           'Platelets',
           'White Blood Cells',
-          'Basic metabolic panel',
           'Creatinine',
           'Other',
           'Ferritin',
@@ -110,7 +110,7 @@ void main() {
       expect(
         tester.getSemantics(called('Hemoglobin\n')),
         isSemantics(
-          label: 'Hemoglobin\n11.4 g/dL\nLow\nNov 12, 2026\nRange 11.7–15.5\nNew',
+          label: 'Hemoglobin\n11.4 g/dL\nLow\nNov 12, 2026\nCBC w/o diff\nRange 11.7–15.5\nNew',
           isButton: true,
           hasTapAction: true,
         ),
@@ -150,9 +150,9 @@ void main() {
             'Marked (fictional)\n5 mg/dL\nFlagged\nFeb 10, 2026',
             // one lab, two rows
             'At one time (fictional)\n15.08 mg/L\nHigh\nMay 10, 2026\nRange 3–10',
-            'At one time (fictional)\nDetected 8\nFlagged\nMay 10, 2026\nRange: Not detected',
+            'At one time (fictional)\nDetected 8\nFlagged\nMay 10, 2026\nResults given in words\nRange: Not detected',
             // one row, with the number before its words
-            'Flagged words, number (fictional)\nDetected that day\nFlagged\nMay 10, 2026\nRange: Not detected\n${beforeOf('Flagged words, number')}',
+            'Flagged words, number (fictional)\nDetected that day\nFlagged\nMay 10, 2026\nResults given in words\nRange: Not detected\n${beforeOf('Flagged words, number')}',
             'Virus antibody (fictional)\nNon-reactive\nJan 10, 2026\nGiven in words, not judged here',
           ]),
         );
@@ -207,6 +207,27 @@ void main() {
         expect(first, idsOf('$book.outside').toSet());
       });
     }
+
+    testWidgets("each says its panel's name there, where the group has one, also to a screen reader", (tester) async {
+      onAPhone(tester);
+      final semantics = tester.ensureSemantics();
+      await openLabs(tester, ['ben']);
+      for (final (name, panel) in [
+        ('Hemoglobin', 'CBC w/o diff'),
+        ('Glucose', 'Basic metabolic panel'),
+        ('Hemoglobin A1c', 'Basic metabolic panel'),
+      ]) {
+        await tester.scrollTo(find.text(name));
+        expect(inRow(name, find.text(panel)), findsOneWidget, reason: name);
+        expect(tester.getSemantics(called('$name\n')).label.split('\n'), contains(panel));
+      }
+      await tester.scrollTo(find.text('Platelets')); // under its panel's own heading
+      expect(inRow('Platelets', find.text('CBC w/o diff')), findsNothing);
+      semantics.dispose();
+      await tester.pumpWidget(const SizedBox());
+      await openLabs(tester, ['chart']); // its group has no name
+      expect(inRow('Two ranges', find.byType(Whole)), findsNWidgets(1));
+    });
 
     testWidgets('the rest, where it has no panels, is under a heading of its own', (tester) async {
       onAPhone(tester);
