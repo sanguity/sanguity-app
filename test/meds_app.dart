@@ -5,7 +5,9 @@ import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/main.dart';
 import 'package:sanguity_app/phone/phone.dart';
 import 'package:sanguity_app/reminders.dart' show ReminderPhone;
+import 'package:sanguity_app/screens/fold.dart' show Fold;
 import 'package:sanguity_app/screens/frame.dart' show PersonButton;
+import 'package:sanguity_app/screens/meds/dose_rows.dart' show todaysDosesSaid;
 
 import 'fake_asker.dart';
 import 'fake_meds.dart';
@@ -20,7 +22,7 @@ export 'timeline_app.dart' show Taps, asker, lock, world;
 
 late Engine engine;
 
-/// The app opened, with these people's records and [meds], on the Medications tab.
+/// The app opened, with these people's records and [meds], on the Medications tab, with the day's doses there if it [unfolds].
 Future<void> openMeds(
   WidgetTester tester,
   FakeMeds meds, {
@@ -28,6 +30,7 @@ Future<void> openMeds(
   DateTime Function()? now,
   bool settles = true,
   ReminderPhone? reminders,
+  bool unfolds = false,
 }) async {
   await appIs(AppLifecycleState.resumed);
   final key = newKey();
@@ -57,6 +60,13 @@ Future<void> openMeds(
   }
   await tester.go('Medicines');
   settles ? await tester.pumpAndSettle() : await tester.pump(const Duration(milliseconds: 300));
+  if (unfolds) await tester.unfold(todaysDosesSaid);
+}
+
+/// Whether a screen reader hears that the fold is open; null: it isn't one to be opened or closed now.
+bool? isUnfolded(WidgetTester tester, String title) {
+  final line = find.descendant(of: find.widgetWithText(Fold, title), matching: find.text(title));
+  return tester.getSemantics(line).flagsCollection.isExpanded.toBoolOrNull();
 }
 
 /// From one person to another, while something is still on its way.

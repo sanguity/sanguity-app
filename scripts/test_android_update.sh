@@ -125,12 +125,23 @@ the_lab() {
   to_place Labs
   further_down "the lab result" '"Ferritin&#10;41 ng/mL'
 }
+# the_dose <"Undo" or "Mark taken">: today's dose is on Medicines, with that to do. The last version has the day's doses on the
+# page itself; where they're under a line that opens them, that's tapped, once
+the_dose() {
+  local opened=
+  until_so 60 "today's dose, with \"$1\"" dose_there "$1"
+}
+dose_there() {
+  mentions "\"$1: $dose" && return
+  if [ -z "$opened" ] && tap "\"Today.{1,6}s doses(&#10;[^\"]*)?\""; then opened=yes; sleep 1; fi
+  return 1
+}
 # all_of_it: the document, the lab, today's dose and the schedule's line, as this version shows them
 all_of_it() {
   the_document
   the_lab
   to_place Medicines
-  until_so 60 "today's dose, taken" mentions "\"Undo: $dose"
+  the_dose Undo
   further_down "the medication, with its schedule" "\"$med&#10;[^\"]*1 tablet at 8:00[^\"]* every day"
   press "\"${med}[^\"]*Opens its page\""
   further_down "the schedule's line" '"1 tablet at 8:00[^"]* every day, from '
@@ -268,6 +279,7 @@ save_backup
 first_file=$file
 saved_on="Backup: saved on $(LC_ALL=C date -d "$day" '+%b %-d, %Y')"   # as the new version writes a day: the last one may write it otherwise
 to_place Medicines
+the_dose "Mark taken"
 press "\"Mark taken: $dose"
 until_so 60 "the dose to be taken" mentions "\"Undo: $dose"
 all_of_it
@@ -367,7 +379,7 @@ all_of_a_month() {
   the_document
   the_lab
   to_place Medicines
-  until_so 60 "today's dose, not taken" mentions "\"Mark taken: $dose"
+  the_dose "Mark taken"
   further_down "the medication, with its schedule" "\"$med&#10;[^\"]*1 tablet at 8:00[^\"]* every day"
 }
 all_of_a_month

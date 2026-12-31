@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sanguity_app/screens/labs/lab_page.dart';
+import 'package:sanguity_app/screens/meds/dose_rows.dart' show todaysDosesSaid;
 
 import 'around.dart';
 import 'overview_backup.dart';
@@ -47,6 +48,7 @@ void main() {
     await tester.ticks(called('Mark taken: $what'), done: called('Undo: $what'));
     await tester.to('Medicines');
     await tester.shown(find.text('Taking now'));
+    await tester.tapOn(todaysDosesSaid);
     await tester.shown(called('Undo: $what'));
     expect(called('Mark taken: $what'), findsNothing);
     semantics.dispose();

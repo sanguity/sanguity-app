@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sanguity_app/doses.dart' show justNow;
 import 'package:sanguity_app/reminders.dart' show Allowed, RealReminderPhone;
+import 'package:sanguity_app/screens/meds/dose_rows.dart' show todaysDosesSaid;
 
 import 'around.dart';
 import 'medications_backup.dart';
@@ -83,6 +84,7 @@ void main() {
     await tester.tapOn('OK');
     await tester.tapOnIt(find.byTooltip('Back'));
 
+    await tester.tapOn(todaysDosesSaid);
     await tester.ticks(notTaken, done: taken);
     await tester.pump(justNow * 2); // until then a tap is taken for the first one's second
     await tester.tapOnIt(taken);
@@ -114,12 +116,13 @@ void main() {
     await startApp(tester, SaysYes());
     await tester.shownHome('Ben');
     await tester.to('Medicines');
+    await tester.tapOn(todaysDosesSaid);
     await tester.shown(taken);
     expect(notTaken, findsNothing);
     await tester.tapOnIt(find.widgetWithText(ListTile, med).last);
-    await tester.shown(find.text('Doses logged'));
-    expect(called('Undo: Taken'), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('^Change .*: 1 tablet at 8:00')), findsOneWidget);
+    await tester.shown(find.bySemanticsLabel(RegExp('^Change .*: 1 tablet at 8:00')));
+    await tester.tapOn('Doses logged');
+    await tester.alone(called('Undo: Taken'));
     semantics.dispose();
   }, skip: !openedAgain);
 }

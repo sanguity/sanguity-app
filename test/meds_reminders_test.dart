@@ -34,7 +34,7 @@ void main() {
     final semantics = tester.ensureSemantics();
     const morning = 'Metformin 500 mg, 1 tablet at 8:00 AM', evening = 'Metformin 500 mg, 1 tablet at 6:00 PM';
     final meds = bensMeds()..next.addAll(['ben.taken', 'ben.undone', FakeMeds.lost]);
-    await openMeds(tester, meds);
+    await openMeds(tester, meds, unfolds: true);
     meds.shows['GET medications'] = 'ben.list.taken';
     expect(await asks(() => tester.tapOn(called('Mark taken: $morning'))), 1);
     await tester.later();
@@ -54,6 +54,7 @@ void main() {
     await tester.tapOn(find.text('Log a dose'));
     expect(await asks(() => tester.tapOn(find.text('Save'))), 1);
     expect(await asks(() => tester.tapOn(find.widgetWithText(TextButton, 'Undo').first)), 1);
+    await tester.unfold('Doses logged');
     await tester.tapOn(called('Undo: Taken'));
     expect(await asks(() => tester.tapOn(find.text('Take it out'))), 1);
     expect(meds.next, isEmpty);
@@ -137,41 +138,60 @@ void main() {
           of: find.byType(TodayCard),
           matching: find.textContaining(RegExp('^${row.split(' ').first}')),
         );
-        expect([said.hitTestable().evaluate().length, dose.last.hitTestable().evaluate()], [1, isEmpty]);
+        expect([said.hitTestable().evaluate().length, dose.evaluate()], [1, isEmpty]);
         for (final from in ['Labs', 'Medicines']) {
           await tester.goes(from);
           phone
             ..tap = (profile: 1, at: at)
             ..tapped();
           await tester.pumpAndSettle();
+          await tester.later(); // what has just come takes no tap
           expect(called('Mark taken: Metformin 500 mg, 1 tablet at $row').hitTestable(), findsOneWidget);
           expect(dose.last.hitTestable(), findsOneWidget);
+          // Closed again by the person, the next reminder opens them again
+          await tester.unfold(todaysDosesSaid);
+          expect(dose, findsNothing);
         }
       });
     }
   });
 
-  testWidgets("above today's doses: what could not be worked out, and that the phone shows none; until neither is so", (
-    tester,
-  ) async {
-    final phone = FakeReminderPhone()..answer = Allowed.no;
-    await openMeds(tester, bensMeds(), reminders: phone);
-    expect(find.byType(ReminderNotes), findsNothing); // there are none to show
-    world.reminders = (200, answerOf([due('a', '2099-01-01T08:00:00Z')], notices: [reads]));
-    phone.clock();
+  testWidgets("a reminder tapped while the list can't be read: today's doses are open once it can", (tester) async {
+    smallPhone(tester, text: 2);
+    final phone = FakeReminderPhone(), meds = planned()..shows['GET medications'] = FakeMeds.lost;
+    await openMeds(tester, meds, reminders: phone, now: () => DateTime(2026, 12, 11, 9));
+    phone
+      ..tap = (profile: 1, at: DateTime(2026, 12, 11, 18))
+      ..tapped();
     await tester.pumpAndSettle();
-    final said = [
-      for (final it in [reads, blockedSaid, 'Today']) tester.getTopLeft(above(it)).dy,
-    ];
-    expect(said, [...said]..sort());
-    await tester.tapOn(find.text("Open the phone's settings"));
-    expect(phone.settings, 1);
-    phone.answer = Allowed.yes;
-    world.reminders = (200, answerOf([due('a', '2099-01-01T08:00:00Z')]));
-    await appIs(AppLifecycleState.paused);
-    await appIs(AppLifecycleState.resumed);
-    await tester.pumpAndSettle();
-    expect(lock.state, LockState.open);
-    expect(find.byType(ReminderNotes), findsNothing);
+    expect(find.byType(TodayCard), findsNothing);
+    meds.shows['GET medications'] = 'since.list';
+    await tester.tapOn(find.text('Try again'));
+    expect(called('Mark taken: Metformin 500 mg, 1 tablet at 6:00 PM'), findsOneWidget);
   });
+
+  testWidgets(
+    "above the medications and today's doses: what could not be worked out, and that the phone shows none; until neither is so",
+    (tester) async {
+      final phone = FakeReminderPhone()..answer = Allowed.no;
+      await openMeds(tester, bensMeds(), reminders: phone);
+      expect(find.byType(ReminderNotes), findsNothing); // there are none to show
+      world.reminders = (200, answerOf([due('a', '2099-01-01T08:00:00Z')], notices: [reads]));
+      phone.clock();
+      await tester.pumpAndSettle();
+      final said = [
+        for (final it in [reads, blockedSaid, 'Taking now', todaysDosesSaid]) tester.getTopLeft(above(it)).dy,
+      ];
+      expect(said, [...said]..sort());
+      await tester.tapOn(find.text("Open the phone's settings"));
+      expect(phone.settings, 1);
+      phone.answer = Allowed.yes;
+      world.reminders = (200, answerOf([due('a', '2099-01-01T08:00:00Z')]));
+      await appIs(AppLifecycleState.paused);
+      await appIs(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(lock.state, LockState.open);
+      expect(find.byType(ReminderNotes), findsNothing);
+    },
+  );
 }

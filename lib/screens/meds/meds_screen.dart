@@ -23,7 +23,7 @@ import 'form.dart' show showAt;
 import 'med_page.dart';
 import 'told.dart';
 
-/// Medications: today's doses, what's taken now, and what ended.
+/// Medications: what's taken now, today's doses, and what ended.
 class MedsScreen extends StatefulWidget {
   const MedsScreen({
     super.key,
@@ -59,6 +59,7 @@ class _MedsScreenState extends State<MedsScreen> {
   late final _told = widget.told;
   final _notes = GlobalKey(), _today = GlobalKey(), _dose = GlobalKey();
   Reminded? _sought; // the dose a reminder was of
+  bool _opensDoses = false; // for that one, until they're there
   bool _showsEnded = false;
 
   @override
@@ -112,7 +113,10 @@ class _MedsScreenState extends State<MedsScreen> {
 
   /// Brings the dose a reminder was of into sight, below whatever is said above the list: as the list is, and as it comes anew.
   Future<void> _find(Reminded dose) async {
-    setState(() => _sought = dose);
+    setState(() {
+      _sought = dose;
+      _opensDoses = true;
+    });
     final asked = _doses.ask();
     _showSought();
     await asked;
@@ -123,6 +127,7 @@ class _MedsScreenState extends State<MedsScreen> {
     ..addPostFrameCallback((_) {
       if ((_dose.currentContext ?? _today.currentContext) case final at?) {
         unawaited(Scrollable.ensureVisible(at, duration: Motion.of(at, Motion.quick)));
+        setState(() => _opensDoses = false); // they stay open; the next reminder opens them anew
       }
     })
     ..ensureVisualUpdate();
@@ -182,19 +187,6 @@ class _MedsScreenState extends State<MedsScreen> {
   List<Widget> _all(MedList list) => [
     for (final said in [?list.damagedSaid, ...list.unsureSaid]) Note(said),
     if (list.dosesSaid case final said? when list.today.timed.isNotEmpty || list.today.untimed.isNotEmpty) Note(said),
-    if (list.today.timed.isNotEmpty || list.today.untimed.isNotEmpty)
-      TodayCard(
-        _doses,
-        list.today,
-        key: _today,
-        sought: switch (_sought) {
-          (:final at, :final isExact)? => switch (list.today.reminded(at, isExact: isExact)) {
-            final row? => (row.id, _dose),
-            _ => null,
-          },
-          _ => null,
-        },
-      ),
     if (list.now.rows.isNotEmpty)
       _Card(
         heading: 'Taking now',
@@ -210,6 +202,20 @@ class _MedsScreenState extends State<MedsScreen> {
         ],
       ),
     _add,
+    if (list.today.timed.isNotEmpty || list.today.untimed.isNotEmpty)
+      TodayCard(
+        _doses,
+        list.today,
+        key: _today,
+        isOpen: _opensDoses,
+        sought: switch (_sought) {
+          (:final at, :final isExact)? => switch (list.today.reminded(at, isExact: isExact)) {
+            final row? => (row.id, _dose),
+            _ => null,
+          },
+          _ => null,
+        },
+      ),
     if (list.ended.rows.isNotEmpty)
       _Ended(
         count: list.allEnded,
@@ -281,12 +287,14 @@ class _MedRow extends StatelessWidget {
 
 /// That a supply runs low, or that a schedule is paused: with the sign, on its own line.
 class Warned extends StatelessWidget {
-  const Warned(this.said, {super.key});
+  const Warned(this.said, {super.key, this.isSmall = true});
   final String said;
+  final bool isSmall;
 
   @override
   Widget build(BuildContext context) {
-    final look = Look.of(context), style = Theme.of(context).textTheme.bodySmall!.copyWith(color: look.warn);
+    final look = Look.of(context), styles = Theme.of(context).textTheme;
+    final style = (isSmall ? styles.bodySmall! : styles.bodyMedium!).copyWith(color: look.warn);
     return IconBeside(
       Lucide.triangleAlert,
       style: style,

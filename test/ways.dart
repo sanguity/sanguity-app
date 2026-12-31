@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show ListTile, Text;
+import 'package:sanguity_app/doses.dart' show justNow;
 import 'package:sanguity_app/screens/adding/add_sheet.dart' show AddSheet;
+import 'package:sanguity_app/screens/fold.dart' show Fold;
 import 'package:sanguity_app/screens/frame.dart';
 
 /// The ways through the app, for the tests of what's at their end.
@@ -83,6 +85,17 @@ extension Ways on WidgetTester {
   /// The same, until all is still.
   Future<void> goes(String where) async {
     await go(where);
+    await pumpAndSettle();
+  }
+
+  /// Taps the line of this fold, and waits as long as what's new there takes no tap.
+  Future<void> unfold(String title) async {
+    final line = find.descendant(of: find.widgetWithText(Fold, title), matching: find.text(title));
+    await ensureVisible(line);
+    await pumpAndSettle();
+    await tap(line);
+    await pumpAndSettle();
+    await pump(justNow);
     await pumpAndSettle();
   }
 }

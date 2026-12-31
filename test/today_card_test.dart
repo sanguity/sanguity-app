@@ -10,7 +10,7 @@ import 'package:sanguity_app/look.dart';
 import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/lucide.dart';
 import 'package:sanguity_app/meds.dart';
-import 'package:sanguity_app/screens/meds/dose_rows.dart' show TodayCard, pastSaid, savingSaid;
+import 'package:sanguity_app/screens/meds/dose_rows.dart' show TodayCard, pastSaid, savingSaid, todaysDosesSaid;
 import 'package:sanguity_app/screens/meds/today_card.dart';
 import 'package:sanguity_app/screens/frame.dart' show FootBar, PersonButton;
 import 'package:sanguity_app/screens/greeting.dart';
@@ -527,12 +527,12 @@ void main() {
       final has = await opens(tester, 'bens.overview');
       await tester.goes('Medicines');
       expect(find.byType(TodayCard), findsOneWidget);
+      await tester.unfold(todaysDosesSaid);
       has.next.add(() {
         has.shows['GET overview'] = 'two';
         return 'two.done';
       });
-      await tester.tap(box('Mark taken').first);
-      await tester.pumpAndSettle();
+      await tester.tapOn(box('Mark taken').first);
       await tester.goes('Today');
       expect([counts(2, 3), felt], [true, isEmpty]);
       await moment(tester);
