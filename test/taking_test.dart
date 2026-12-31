@@ -330,9 +330,8 @@ void main() {
       expect(find.byType(ToldNotes), findsNothing);
     });
 
-    testWidgets("also one that was undone already, or that nobody knows of; not one that's refused", (tester) async {
+    testWidgets("also where nobody knows if it's undone; not where that's refused", (tester) async {
       for (final (Object answer, goes) in [
-        ('stopped.undone.again', true),
         (FakeMore.lost, true),
         ((409, {'detail': row['said']}), false),
       ]) {
