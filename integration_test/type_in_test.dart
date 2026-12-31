@@ -7,6 +7,7 @@ library;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sanguity_app/screens/meds/med_page.dart' show aboutSaid;
 
 import 'around.dart';
 
@@ -66,13 +67,13 @@ void main() {
     await tester.tapOn('Started');
     await tester.tapOn('OK');
     await tester.tapOn('Save');
-    await tester.shown(find.text('Your own entry'));
+    await tester.shown(find.text(aboutSaid));
     expect(find.text('Add a schedule'), findsOneWidget);
     await tester.tapOn('Change');
     await tester.typeIn(field('Strength'), '5 mg');
     await tester.tapOn('Save');
-    await tester.shown(find.text('Your own entry'));
-    await tester.shown(find.text('$med 5 mg'));
+    await tester.shown(find.text('$med 5 mg')); // its page is under the form with the old name
+    await tester.shown(find.text(aboutSaid));
     await tester.picture('typing-medication');
     await tester.tapOnIt(find.byTooltip('Back'));
 
