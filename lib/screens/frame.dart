@@ -901,8 +901,9 @@ class _Top extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (isToday) name(styles.titleMedium) else Heading(spot.said, small: spot is! FrameTab),
-                  if (isOneOfSeveral && !isToday) name(styles.bodySmall),
+                  if (!isToday) Heading(spot.said, small: spot is! FrameTab),
+                  // Today greets them by it, but that scrolls away
+                  if (isOneOfSeveral) name(isToday ? styles.titleMedium : styles.bodySmall),
                 ],
               ),
             ),

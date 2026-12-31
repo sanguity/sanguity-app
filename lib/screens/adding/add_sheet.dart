@@ -21,7 +21,30 @@ class AddRecords extends StatelessWidget {
 }
 
 /// The ways to add something.
-enum AddWay { file, scan, type }
+enum AddWay {
+  file(Lucide.fileUp, 'A file', 'From your hospital, pharmacy or phone'),
+  scan(Lucide.camera, 'A paper', 'Point the camera at it'),
+  type(Lucide.keyboard, 'Type it in', 'A medicine, a result or a visit');
+
+  const AddWay(this.icon, this.said, this.about);
+  final Lucide icon;
+  final String said, about;
+}
+
+/// One of them, as a row.
+class AddWayRow extends StatelessWidget {
+  const AddWayRow(this.way, {super.key, required this.onTap});
+  final AddWay way;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    leading: IconBox(LucideIcon(way.icon)),
+    title: Text(way.said),
+    subtitle: Text(way.about),
+    onTap: onTap,
+  );
+}
 
 /// Asks which. It ends with it.
 class AddSheet extends StatelessWidget {
@@ -32,21 +55,12 @@ class AddSheet extends StatelessWidget {
   Widget build(BuildContext context) => SheetBody(
     "Add to ${profile.name}'s records",
     children: [
-      for (final (way, icon, said, about) in const [
-        (AddWay.file, Lucide.fileUp, 'A file', 'From your hospital, pharmacy or phone'),
-        (AddWay.scan, Lucide.camera, 'A paper', 'Point the camera at it'),
-        (AddWay.type, Lucide.keyboard, 'Type it in', 'A medicine, a result or a visit'),
-      ])
+      for (final way in AddWay.values)
         Padding(
           padding: const EdgeInsets.fromLTRB(Look.edge, 0, Look.edge, 12),
           child: Group(
             padding: const EdgeInsets.symmetric(vertical: 10),
-            child: ListTile(
-              leading: IconBox(LucideIcon(icon)),
-              title: Text(said),
-              subtitle: Text(about),
-              onTap: () => Navigator.pop(context, way),
-            ),
+            child: AddWayRow(way, onTap: () => Navigator.pop(context, way)),
           ),
         ),
     ],

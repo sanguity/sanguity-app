@@ -303,15 +303,17 @@ class AddingAroundState extends State<AddingAround> {
     _ => null,
   };
 
-  /// "+".
-  Future<void> add() async {
+  /// "+", or one of its ways, chosen already.
+  Future<void> add([AddWay? way]) async {
     final profile = _shown;
-    final what = await openSheet<AddWay>(
-      context,
-      until: widget.lock,
-      ground: Look.of(context).page,
-      builder: (_) => AddSheet(profile),
-    );
+    final what =
+        way ??
+        await openSheet<AddWay>(
+          context,
+          until: widget.lock,
+          ground: Look.of(context).page,
+          builder: (_) => AddSheet(profile),
+        );
     if (!mounted) return;
     switch (what) {
       case AddWay.file:

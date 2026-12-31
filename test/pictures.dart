@@ -740,6 +740,7 @@ void main() {
       await tap(tester, 'Open the backup');
     },
     ...overviewPictures,
+    ...todayPictures,
     'overview-no-lock': (tester) => open(tester, names: ['Ada', long, 'Ben'], as: () => asker.hasLock = false),
     'overview-long-name': (tester) => open(tester, names: [long, 'Ben']),
     'profiles': (tester) async {
@@ -837,7 +838,7 @@ void main() {
       (const Size(390, 844), 1.0),
       (const Size(360, 640), 1.0),
       (const Size(360, 640), 2.0),
-      if (framePictures.containsKey(name)) ...[(const Size(412, 915), 1.0), (const Size(412, 915), 2.0)],
+      if (framePictures.containsKey(name) || todayPictures.containsKey(name)) ...[(const Size(412, 915), 1.0), (const Size(412, 915), 2.0)],
     ]) {
       for (final brightness in Brightness.values) {
         final file = '$name-${size.width.round()}${text == 1 ? '' : '-large'}-${brightness.name}.png';

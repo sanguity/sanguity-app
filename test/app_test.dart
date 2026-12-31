@@ -14,7 +14,7 @@ import 'package:sanguity_app/reminders.dart' show Tap;
 import 'package:sanguity_app/screens/couldnt_open_screen.dart';
 import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/screens/meds/meds_screen.dart';
-import 'package:sanguity_app/screens/overview_screen.dart';
+import 'package:sanguity_app/screens/today_screen.dart';
 import 'package:sanguity_app/screens/restore_screen.dart';
 
 import 'fake_asker.dart';
@@ -94,7 +94,7 @@ void main() {
 
   /// The Overview, of this person.
   Finder whose(String name, {bool skipOffstage = true}) =>
-      find.byWidgetPredicate((it) => it is OverviewScreen && it.profile.name == name, skipOffstage: skipOffstage);
+      find.byWidgetPredicate((it) => it is TodayScreen && it.profile.name == name, skipOffstage: skipOffstage);
 
   testWidgets('opening: it says so, with a spinner; one engine, closed with the screen', (tester) async {
     final channel = FakeChannel();
@@ -591,7 +591,7 @@ void main() {
   Future<void> openLab(WidgetTester tester, {String typed = ''}) async {
     unawaited(
       RecordPage.open(
-        tester.element(find.byType(OverviewScreen)),
+        tester.element(find.byType(TodayScreen)),
         profile: tester.widget<Frame>(find.byType(Frame)).profiles.first,
         title: 'Ferritin',
         body: (profile) => Column(children: [Text("${profile.name}'s ferritin"), field('note')]),
@@ -681,14 +681,14 @@ void main() {
   ) async {
     final other = newKey();
     await openAdaAndBen(tester);
-    final overview = tester.element(find.byType(OverviewScreen));
+    final overview = tester.element(find.byType(TodayScreen));
     await openLab(tester);
     tester.widget<Frame>(find.byType(Frame, skipOffstage: false)).place.open(RecordsPage.labs);
     world.keys = KeyThere([other]);
     await openAnew(tester, Kept(other, ['Cleo', 'Dora']));
     expect([lab.evaluate(), whose('Cleo').evaluate().length], [isEmpty, 1]);
     expect(tester.place.spot, FrameTab.today);
-    expect(tester.element(find.byType(OverviewScreen)), isNot(overview));
+    expect(tester.element(find.byType(TodayScreen)), isNot(overview));
     expect(find.textContaining('Ada', skipOffstage: false), findsNothing);
   });
 
@@ -707,7 +707,7 @@ void main() {
     await tester.pumpAndSettle();
     await openAnew(tester, Kept(key, ['Ben'], ids: [2]));
     expect([lab.evaluate(), find.text('Sure?').evaluate()], [isEmpty, isEmpty]);
-    ask(find.byType(OverviewScreen));
+    ask(find.byType(TodayScreen));
     await tester.pumpAndSettle();
     await openAnew(tester, Kept(key, ['Ben', 'Cleo'], ids: [2, 3]));
     expect(find.text('Sure?'), findsOneWidget);
@@ -765,7 +765,7 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      push(tester.element(find.byType(OverviewScreen)));
+      push(tester.element(find.byType(TodayScreen)));
       await tester.pumpAndSettle();
       await tester.enterText(name, 'iron');
       await tester.enterText(day, 'x');
@@ -781,7 +781,7 @@ void main() {
       await tap(tester, 'Leave');
       expect([find.text(ask).evaluate(), name.evaluate(), whose('Ada').evaluate().length], [isEmpty, isEmpty, 1]);
 
-      push(tester.element(find.byType(OverviewScreen)));
+      push(tester.element(find.byType(TodayScreen)));
       await tester.pumpAndSettle();
       await tester.enterText(name, 'iron');
       await tester.enterText(name, '');
@@ -798,7 +798,7 @@ void main() {
     expect(find.text(ask), findsOneWidget);
     await tap(tester, 'Leave');
     expect(lab, findsNothing);
-    routes['a dialog']!(tester.element(find.byType(OverviewScreen)));
+    routes['a dialog']!(tester.element(find.byType(TodayScreen)));
     await tester.pumpAndSettle();
     await tester.enterText(name, 'iron');
     await tester.tapAt(const Offset(5, 5));
@@ -812,7 +812,7 @@ void main() {
       (_) => openLab(tester),
       (context) async => routes['a page']!(context),
     ]) {
-      await push(tester.element(find.byType(OverviewScreen)));
+      await push(tester.element(find.byType(TodayScreen)));
       await tester.pumpAndSettle();
       final typing = find.byType(TextField).first;
       Future<void> swipe([double from = 5]) async {
@@ -851,7 +851,7 @@ void main() {
   testWidgets('a field that is on no route over the tabs fails', (tester) async {
     await openAdaAndBen(tester);
     expect(
-      () => OpenPages.holdsUnsaved(tester.element(find.byType(OverviewScreen)), 'name', true),
+      () => OpenPages.holdsUnsaved(tester.element(find.byType(TodayScreen)), 'name', true),
       throwsAssertionError,
     );
     expect(() => OpenPages.holdsUnsaved(tester.element(find.byType(Navigator)), 'name', true), throwsAssertionError);
@@ -860,7 +860,7 @@ void main() {
   testWidgets('a sheet that a drag closes without asking takes no field', (tester) async {
     await openAdaAndBen(tester);
     unawaited(
-      showModalBottomSheet<void>(context: tester.element(find.byType(OverviewScreen)), builder: (_) => field('name')),
+      showModalBottomSheet<void>(context: tester.element(find.byType(TodayScreen)), builder: (_) => field('name')),
     );
     await tester.pumpAndSettle();
     expect(() => OpenPages.holdsUnsaved(tester.element(name), 'name', true), throwsAssertionError);
@@ -1477,7 +1477,7 @@ void main() {
     ) async {
       await open(tester);
       final picked = Completer<bool>();
-      final pages = Navigator.of(tester.element(find.byType(OverviewScreen)));
+      final pages = Navigator.of(tester.element(find.byType(TodayScreen)));
       for (final page in [
         const Scaffold(body: Text('Under it')),
         RestoreScreen(pickFile: () => picked.future, useBackup: (_) async => false, lock: newLock(), drop: () {}),
@@ -1586,7 +1586,7 @@ void main() {
       await open(tester);
       unawaited(
         RecordPage.open(
-          tester.element(find.byType(OverviewScreen)),
+          tester.element(find.byType(TodayScreen)),
           profile: const Profile(1, 'Ada'),
           title: 'A page of Ada',
           body: (_) => Builder(
@@ -1619,7 +1619,7 @@ void main() {
       Future<void> page({required bool unsaved}) async {
         unawaited(
           RecordPage.open(
-            tester.element(find.byType(OverviewScreen)),
+            tester.element(find.byType(TodayScreen)),
             profile: const Profile(1, 'Ada'),
             title: 'A page of Ada',
             body: (_) => Builder(

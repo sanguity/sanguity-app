@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/screens/more/remove_page.dart';
+import 'package:sanguity_app/screens/today_screen.dart' show bringInSaid;
 import 'package:sanguity_app/screens/welcome_screen.dart';
 
 import 'fake_meds.dart' show bensMeds;
@@ -21,7 +22,6 @@ void main() {
 
   int made() => askedOf('/api/profiles');
   int removed([int id = 1]) => askedOf('/api/profiles/$id?');
-  Finder bar(String name) => find.descendant(of: find.byType(Row), matching: find.text(name)).first;
 
   group('another person', () {
     Future<void> asks(WidgetTester tester, String name) async {
@@ -40,7 +40,7 @@ void main() {
         await asks(tester, 'Ada');
         await tester.on('Add');
         expect([made(), world.data!.names.last], [1, 'Ada']);
-        expect([there('Ada'), there('Add records'), there('Ben')], [true, true, false]);
+        expect([greets('Ada').evaluate().isNotEmpty, there(bringInSaid), find.textContaining('Ben').evaluate().isNotEmpty], [true, true, false]);
         expect(find.byType(RecordPage), findsNothing);
       });
     }
@@ -166,7 +166,7 @@ void main() {
           ['Ben', 'Ada'],
         ],
       );
-      expect([there('Ada'), there('Add records'), field.evaluate()], [true, true, isEmpty]);
+      expect([there('Ada'), there(bringInSaid), field.evaluate()], [true, true, isEmpty]);
       await tester.goes('Ways');
       await tester.on(addPersonSaid);
       await tester.enterText(field.last, 'Ada');
@@ -262,7 +262,7 @@ void main() {
       );
       expect(find.byType(RecordPage, skipOffstage: false), findsNothing);
       expect(find.text('Ben', skipOffstage: false), findsNothing);
-      expect(bar('Ada'), findsOneWidget);
+      expect(greets('Ada'), findsOneWidget);
       expect(tester.place.spot, FrameTab.today);
       expect(File('${folder.path}/profile.json').existsSync(), isFalse);
       expect(world.remindersAsked, greaterThan(asked));
@@ -278,7 +278,7 @@ void main() {
       expect(find.byType(RecordPage, skipOffstage: false), findsNothing);
       await tester.enterText(field, 'Zoë');
       await tester.on('Start');
-      expect([there('Zoë'), there('Add records')], [true, true]); // on the Overview, not where the last one was
+      expect([greets('Zoë').evaluate().isNotEmpty, there(bringInSaid)], [true, true]); // on the Overview, not where the last one was
     });
 
     testWidgets('what the engine says afterwards is said, wherever the app is then', (tester) async {
