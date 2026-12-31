@@ -91,6 +91,7 @@ void main() {
 
   Future<void> type(WidgetTester tester, String password) async {
     await tester.enterText(find.byType(TextField), password);
+    await tester.pumpAndSettle(); // with large letters the page scrolls to the field first
     await tap(tester, openIt);
   }
 
@@ -121,6 +122,27 @@ void main() {
     expect(has(bringing), isTrue);
     await answers(tester);
     expect([isGone(), picks, used.length], [true, 1, 1]);
+  });
+
+  testWidgets('where the backup is picked it says what comes back with it, until it does', (tester) async {
+    await show(tester);
+    expect([has(bringing), has(schedulesComeBackSaid)], [true, true]);
+    await answers(tester, EngineRefused(400, 'Said.', 'file'));
+    expect([has(another), has(schedulesComeBackSaid)], [true, true]);
+    final sheet = Completer<bool>();
+    pick = () => sheet.future;
+    await tap(tester, another);
+    expect([has(copying), has(schedulesComeBackSaid)], [true, true]);
+    sheet.complete(true);
+    await tester.pumpAndSettle();
+    await answers(tester, needs(needsSaid));
+    expect([has(its), has(schedulesComeBackSaid)], [true, true]);
+  });
+
+  testWidgets("in the place of what's here it isn't said again: the page before this one did", (tester) async {
+    await show(tester, replaces: true);
+    await answers(tester, EngineRefused(400, 'Said.', 'file'));
+    expect([has(another), has(schedulesComeBackSaid)], [true, false]);
   });
 
   group("the app's copy of the file", () {

@@ -21,8 +21,8 @@ enum _Next {
   sure,
 }
 
-/// Said before the person agrees to bring a backup back, as a dose stopped since is reminded of again. The welcome screen has
-/// words of its own, for someone who may have no backup.
+/// Said before the person agrees to bring a backup back, as a dose stopped since is reminded of again; on a new phone, where
+/// nobody is asked, on this page itself.
 const schedulesComeBackSaid = 'Schedules and their reminders come back as they were when the backup was made.';
 
 /// Brings a backup back: it has the file picked at once, and brings it back as soon as it's there. Only a backup with a
@@ -222,18 +222,23 @@ class _RestoreScreenState extends State<RestoreScreen> {
 
   VoidCallback? get _back => _busy ? null : () => Navigator.pop(context);
 
+  /// Not where a backup takes the place of what's here: the page before this one said so.
+  List<Widget> get _comesBack => [if (!widget.replaces) const Text(schedulesComeBackSaid)];
+
   Widget _filePage() {
-    if (_bringing) return StepPage(title: _bringsSaid, live: true, hasBack: false, children: const []);
+    if (_bringing) return StepPage(title: _bringsSaid, live: true, hasBack: false, children: _comesBack);
     return StepPage(
       title: 'Bring back a backup',
       back: _back,
       children: [
         // Back would be no way out of a copy that stalls: Android still counts the file as being picked, and takes no other
-        if (_busy)
-          const Said("Waiting for the file… If it doesn't come, close Sanguity and open it again.")
-        else ...[
+        if (_busy) ...[
+          const Said("Waiting for the file… If it doesn't come, close Sanguity and open it again."),
+          ..._comesBack,
+        ] else ...[
           if (_said case final said?) Said(said),
           if (_said != null && widget.replaces) const Text(_asItWasSaid),
+          ..._comesBack,
           FilledButton(
             onPressed: _next == _Next.again ? _use : _pick,
             child: Text(switch (_next) {
@@ -281,6 +286,7 @@ class _RestoreScreenState extends State<RestoreScreen> {
       if (_said != null && widget.replaces && !_bringing) const Text(_asItWasSaid),
       if (_bringing) Said(_bringsSaid),
       FilledButton(onPressed: _busy ? null : _use, child: const Text('Open the backup')),
+      ..._comesBack, // under it, so that the button stays above the keyboard
     ],
   );
 }
