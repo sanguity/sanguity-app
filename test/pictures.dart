@@ -272,6 +272,18 @@ void main() {
     },
     'meds-flight': (tester) => meds(tester, FakeMeds({'GET medications': 'flight.list'})),
     'meds-night-flight': (tester) => meds(tester, FakeMeds({'GET medications': 'berlin.list'})),
+    'med-fills': (tester) async {
+      final has = FakeMeds({'GET medications': 'many.list'})..has(page: 'many.page', lines: 'many.lines');
+      await med(tester, has, 'Currentolaa 5 mg');
+      await tester.ensureVisible(find.text('Pharmacy fills'));
+      await tester.pumpAndSettle();
+    },
+    'med-fills-open': (tester) async {
+      final has = FakeMeds({'GET medications': 'many.list'})..has(page: 'many.page', lines: 'many.lines');
+      await med(tester, has, 'Currentolaa 5 mg', ['More pharmacy fills']);
+      await tester.ensureVisible(find.text('Pharmacy fills'));
+      await tester.pumpAndSettle();
+    },
     'med-stopping': (tester) => med(
       tester,
       FakeMeds({'GET medications': 'taking.list'})..has(page: 'taking.page', lines: 'taking.lines'),

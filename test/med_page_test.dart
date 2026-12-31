@@ -183,6 +183,7 @@ void main() {
       await tester.tapOn(more);
       expect([find.text(brokeSaid).evaluate(), last.evaluate().length, more.evaluate()], [isEmpty, 1, isEmpty]);
       meds.shows['GET medications/f2145ab5491d5c47?fills=50'] = 'many.page.fills';
+      await tester.tapOn(find.text('More pharmacy fills'));
       await tester.tapOn(called('Show more: Pharmacy fills'));
       expect(find.text('Dec 3, 2025'), findsOneWidget);
       // Asked for anew, it's as long as it was
@@ -190,6 +191,52 @@ void main() {
       await appIs(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
       expect([last.evaluate().length, find.text('Dec 3, 2025').evaluate().length], [1, 1]);
+    });
+
+    testWidgets("of a pharmacy's fills the first three are there, the rest at a tap, as long as the page is", (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics(), meds = shownMany();
+      await openPage(tester, meds, 'Currentolaa 5 mg');
+      final days = [
+        for (final row in (answered('many.page')['fills'] as Map)['rows'] as List) (row as Map)['when'] as String,
+      ];
+      final third = find.text(days[2]), fourth = find.text(days[3]), rest = find.text('More pharmacy fills');
+      void isOpen(bool open) {
+        expect([third.evaluate().length, fourth.evaluate().length], [1, open ? 1 : 0]);
+        expect(called('Show more: Pharmacy fills'), open ? findsOneWidget : findsNothing);
+        expect(
+          tester.getSemantics(rest),
+          isSemantics(
+            label: 'More pharmacy fills',
+            isButton: true,
+            hasTapAction: true,
+            hasExpandedState: true,
+            isExpanded: open,
+          ),
+        );
+      }
+
+      isOpen(false);
+      await tester.tapOn(rest);
+      isOpen(true);
+      // Read again, it's as it was
+      await appIs(AppLifecycleState.paused);
+      await appIs(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      isOpen(true);
+      await tester.tapOn(rest);
+      isOpen(false);
+      semantics.dispose();
+    });
+
+    testWidgets('three fills are all there, with nothing to open', (tester) async {
+      final its = answered('many.page'), was = its['fills'] as Map, rows = (was['rows'] as List).sublist(0, 3);
+      addTearDown(() => its['fills'] = was);
+      its['fills'] = {'rows': rows, 'next': null};
+      await openPage(tester, shownMany(), 'Currentolaa 5 mg');
+      expect(find.text((rows[2] as Map)['when'] as String), findsOneWidget);
+      expect(find.text('More pharmacy fills'), findsNothing);
     });
 
     testWidgets('a logged dose is taken out of the log only once it is meant', (tester) async {
@@ -1737,6 +1784,14 @@ void main() {
     "a medication's page",
     last: 'In the records',
     show: (tester) => openPage(tester, bensMeds(), 'Lisinopril 10 mg'),
+  );
+  everyoneCanUse(
+    'the page of one with many fills, all of them there',
+    last: 'More pharmacy fills',
+    show: (tester) async {
+      await openPage(tester, shownMany(), 'Currentolaa 5 mg');
+      await tester.tapOn(find.text('More pharmacy fills'));
+    },
   );
   everyoneCanUse(
     "the page of one where a watch's data can't be read",
