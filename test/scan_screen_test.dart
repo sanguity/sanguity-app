@@ -380,7 +380,7 @@ void main() {
     await tester.hasPages(1);
     expect(find.descendant(of: find.byType(PagesScreen), matching: find.textContaining('Ben')), findsWidgets);
     await tester.tapOn(find.text('Save'));
-    expect(find.textContaining("In Ben's documents now."), findsOneWidget);
+    expect(find.textContaining("In Ben's papers now."), findsOneWidget);
   });
 
   testWidgets("an iPhone's own page: its pages, one of them again, and hidden while it's locked", (tester) async {

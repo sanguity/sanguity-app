@@ -91,7 +91,7 @@ void main() {
     await tester.tapOn('Open the backup');
     await tester.shownHome(added); // first by name. The backup doesn't have it, so these are the phone's own
     expect(find.text(keptSaid), findsOneWidget);
-    await tester.tap(find.text(added).first); // in the bar
+    await tester.toPerson();
     await tester.tapOn('Zoë 🌻');
     await tester.shown(onOverview('Zoë 🌻'));
     await noPassword(tester); // as they had none

@@ -294,12 +294,34 @@ extension OnThePhone on WidgetTester {
 
   /// The two places at the foot, also from a page that has them only behind it.
   Future<void> _toFoot(String said) async {
-    final it = find.descendant(of: find.byType(FootBar), matching: find.text(said));
-    for (var i = 0; i < 3 && it.hitTestable().evaluate().isEmpty; i++) {
-      await tapOnIt(find.byTooltip('Back'));
-      await pump(const Duration(seconds: 1));
+    final it = find.descendant(of: find.byType(FootBar), matching: find.text(said)), back = find.byTooltip('Back');
+    for (var i = 0; i < 4; i++) {
+      final isThere = await _whichever({it: '"$said" at the foot', back: 'a way back'}) == it;
+      await tapOnIt(isThere ? it : back);
+      if (isThere) return;
     }
-    await tapOnIt(it);
+    fail('Four ways back, and still no "$said" at the foot');
+  }
+
+  /// The first of these that takes a tap, once the same one has taken it for a second and stayed in its place: a page that's
+  /// closing still covers what's under it, and has a way back that's about to go.
+  Future<Finder> _whichever(Map<Finder, String> ways) async {
+    final waited = Stopwatch()..start();
+    (Finder, Offset)? was;
+    for (var still = 0; ;) {
+      final it = ways.keys.where((way) => way.hitTestable().evaluate().isNotEmpty).firstOrNull;
+      final now = it == null ? null : (it, getCenter(it.hitTestable().first));
+      still = now != null && now == was ? still + 1 : 0;
+      if (it != null && still >= 10) return it;
+      was = now;
+      if (waited.elapsed.inSeconds >= 60) {
+        final said =
+            'After 60 s none of these takes a tap and stays in its place: ${ways.values.join(', ')}. '
+            'On the screen: ${_texts.join(' | ')}';
+        fail(said.replaceAll(password, '(the password)'));
+      }
+      await pump(const Duration(milliseconds: 100));
+    }
   }
 
   /// "+", and one of the ways in its sheet, by its name: Today has the same ones where there are no records.
@@ -312,12 +334,11 @@ extension OnThePhone on WidgetTester {
 
   /// Records itself: where a page of it is open still, which has a way back, a second tap leads there.
   Future<void> toRecords() async {
-    final back = find.byTooltip('Back').hitTestable();
+    final itself = find.byType(RecordsScreen), ways = {itself: 'Records', find.byTooltip('Back'): 'a way back'};
     await _toFoot('Records');
-    await pump(const Duration(seconds: 1));
-    if (back.evaluate().isNotEmpty) await _toFoot('Records');
-    await pump(const Duration(seconds: 1));
-    await shown(find.byType(RecordsScreen));
+    if (await _whichever(ways) == itself) return;
+    await _toFoot('Records');
+    if (await _whichever(ways) != itself) fail('Records tapped twice, and a page of it still shows');
   }
 
   /// One of the pages of Records, by its name there: Labs, Medicines, Papers.

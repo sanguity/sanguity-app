@@ -297,6 +297,49 @@ void main() {
       expect([there('Iron 65 mg'), there('1 lab result')], [true, false]);
     });
 
+    testWidgets('it is headed Search while it searches, for a screen reader too, and Timeline otherwise', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      int? page(String name) => find.semantics
+          .byPredicate((node) => node.label == name && node.flagsCollection.namesRoute)
+          .evaluate()
+          .singleOrNull
+          ?.id;
+      List<bool> headed() => [
+        for (final name in ['Search', 'Timeline'])
+          find.semantics
+              .byPredicate((node) => node.label == name && node.flagsCollection.isHeader)
+              .evaluate()
+              .isNotEmpty,
+      ];
+      await openTimeline(tester, clinic());
+      final list = page('Timeline');
+      expect(
+        [headed(), list, page('Search')],
+        [
+          [false, true],
+          isNotNull,
+          null,
+        ],
+      );
+      for (final (opens, ends) in [(find.byTooltip('Search'), 'Timeline'), (find.text('Search records'), 'Records')]) {
+        await tester.tapOn(opens);
+        expect(
+          [headed(), page('Timeline')],
+          [
+            [true, false],
+            null,
+          ],
+        );
+        expect(page('Search'), allOf(isNotNull, isNot(list))); // another part, or it wouldn't be said
+        await tester.tapOn(find.byTooltip('Close search'));
+        expect([page('Search'), page(ends)], [null, isNotNull]);
+        await tester.goes('Records');
+      }
+      semantics.dispose();
+    });
+
     testWidgets('the keyboard that was closed stays closed as a result was looked at, until the field is tapped', (
       tester,
     ) async {

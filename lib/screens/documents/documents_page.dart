@@ -133,7 +133,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
               if (!hasNone && _list.kinds.isNotEmpty)
                 _one(
                   Choices(
-                    'kinds of documents',
+                    'kinds of papers',
                     of: {
                       _all: 'All',
                       for (final it in _list.kinds) it.kind: now == null ? it.said : '${it.said} ${it.n}',

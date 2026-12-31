@@ -51,7 +51,7 @@ void main() {
     for (final it in ['Saved', '“Cardiology letter” is kept in Documents.', 'See it', 'Done']) {
       expect(find.text(it), findsOneWidget, reason: it);
     }
-    expect(find.textContaining("In Ben's documents now."), findsOneWidget);
+    expect(find.textContaining("In Ben's papers now."), findsOneWidget);
     await tester.pushes('Done');
     await tester.pumpAndSettle();
     expect([find.text('Saved').evaluate(), find.textContaining('clinic.jpg').evaluate()], [isEmpty, isEmpty]);

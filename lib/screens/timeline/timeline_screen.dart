@@ -115,13 +115,13 @@ class _TimelineScreenState extends State<TimelineScreen> {
   void _open(RecordRow row) => _around.open(context, id: row.id, title: row.title);
 
   @override
-  Widget build(BuildContext context) => Named(
-    RecordsPage.timeline.said,
-    child: IndexedStack(
-      index: _searches ? 1 : 0,
-      sizing: StackFit.expand,
-      children: [_browse(), if (_searches) _search()],
-    ),
+  Widget build(BuildContext context) => IndexedStack(
+    index: _searches ? 1 : 0,
+    sizing: StackFit.expand,
+    children: [
+      Named(RecordsPage.timeline.said, child: _browse()),
+      if (_searches) Named(Place.searchSaid, child: _search()),
+    ],
   );
 
   Widget _browse() => ListenableBuilder(
