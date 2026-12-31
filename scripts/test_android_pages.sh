@@ -16,7 +16,8 @@ sample=build/samples/MyChart.zip
 [ -f "$sample" ] && [ -f build/samples/expected.json ] || fail "the file to add isn't there: run scripts/samples.py first"
 # of_it <what>: what a computer's review of the sample says, which the phone's has to say too
 of_it() { python3 -I -c 'import json, sys; print(json.load(open("build/samples/expected.json"))["MyChart.zip"][sys.argv[1]])' "$1"; }
-found=$(of_it headline) button=$(of_it button)
+# (it goes in by itself, so what's said is said once it's added)
+found=$(of_it button | sed -E 's/^Add (.*)$/\1 added/') left=$(of_it left | sed -E "s/'/.{1,6}/g; s/\. .*//")
 
 pages=$(adb shell getconf PAGE_SIZE | tr -d '\r')
 [ "$pages" = 16384 ] || fail "this phone's memory pages have $pages bytes, not 16384, so it would show nothing"
@@ -45,12 +46,9 @@ adb shell am start -f 0x18000000 -n com.sanguity.sender/.Sender --es how carried
 until_so 60 "the question whose records these are" mentions "Add to $name.{1,6}s records" 'Sent by another app:'
 sleep 2   # a tap just as it comes is taken for one that was meant for what was there before
 press '"Add"'
-until_so 180 "what's in the file: $found" mentions 'Check before adding' "$found"
-picture pages-review
-sleep 2
-press "\"$button\""
-until_so 120 "that it was added" mentions '[0-9]+ records added'
+until_so 180 "that it was added: $found" mentions "$found" "$left"
 picture pages-added
+sleep 2   # as above
 press '"Done"'
 
 step "A backup"

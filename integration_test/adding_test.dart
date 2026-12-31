@@ -1,6 +1,7 @@
 /// On a phone, with the real engine: scripts/test_android.sh and scripts/test_iphone.sh run it on simulated ones, twice.
-///   - on a phone without the app, a made-up MyChart export (files_to_add.dart) is picked, read, checked and added; then a
-///     spreadsheet whose columns have to be picked, and that's read again with them; then a file that can't be read; a photo
+///   - on a phone without the app, a made-up MyChart export (files_to_add.dart) is picked, read and added by itself, and
+///     what was left out of it is said; then a spreadsheet whose columns have to be picked, that's read again with them, and
+///     that's checked before it's added; then a file that can't be read; a photo
 ///     of a letter, which is kept as a document; and a backup, which leads to the page about that and replaces nothing. A
 ///     spreadsheet that needs no look goes in by itself, and is taken out again from its page
 ///   - the app is stopped, and with --dart-define=OPENED_AGAIN=true the records have to be there; both files and the
@@ -51,7 +52,7 @@ void main() {
     }
   }
 
-  testWidgets('a file is picked, read, checked and added', (tester) async {
+  testWidgets('files are picked, read and added, and checked first where they have to be', (tester) async {
     await startApp(tester, SaysYes());
     await tester.shown(find.text('Who are these records for?'), seconds: 90);
     await tester.typeIn(find.byType(TextField), name);
@@ -60,11 +61,9 @@ void main() {
 
     CopyingPhone.toAdd = (file, base64.decode(myChart));
     await tester.adds('A file');
-    await tester.shown(find.text('Check before adding'), seconds: 180);
-    expect(find.text('18 new records'), findsOneWidget);
-    await tester.picture('adding-review');
-    await tester.tapOn('Add 18 records');
-    await tester.shown(find.text('18 records added'));
+    await tester.shown(find.text('18 records added'), seconds: 180);
+    expect(find.text("3 things can't be added. See below."), findsOneWidget);
+    expect(find.textContaining('“Undated order” has no date'), findsOneWidget);
     await tester.picture('adding-added');
     await tester.tapOn('Done');
     await tester.toToday();
