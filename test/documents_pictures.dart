@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -36,6 +38,19 @@ final documentsPictures = <String, Future<void> Function(WidgetTester)>{
   'documents-none': (tester) => openDocuments(tester, ['none']),
   'documents-long': (tester) => openDocuments(tester, ['long']),
   'documents-one': (tester) => _one(tester, 'ben', 'After-visit letter'),
+  'documents-opening': (tester) async {
+    final title = 'After-visit letter', what = 'GET documents/${documentOf('ben', title)}';
+    await openDocuments(tester, ['ben'], as: () => documents.holds[what] = Completer());
+    while (find.text(title).evaluate().isEmpty) {
+      await tester.drag(thePage, const Offset(0, -200));
+      await tester.pumpAndSettle();
+    }
+    await tester.ensureVisible(find.text(title));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(title));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+  },
   'documents-text': (tester) => _one(tester, 'ben', 'Quorvane visit notes', down: 300),
   'documents-no': (tester) => _one(tester, 'clinic', 'After-visit page'),
   'documents-saved': (tester) async {

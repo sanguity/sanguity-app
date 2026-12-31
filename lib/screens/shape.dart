@@ -22,7 +22,7 @@ class GreyShape extends StatefulWidget {
 
 class _GreyShapeState extends State<GreyShape> with SingleTickerProviderStateMixin {
   late final _breath = AnimationController(vsync: this, duration: Motion.chart, value: 1);
-  late final _seen = _breath.drive(Tween(begin: .45, end: 1.0).chain(CurveTween(curve: Curves.easeInOut)));
+  late final _seen = _breath.drive(Tween(begin: .75, end: 1.0).chain(CurveTween(curve: Curves.easeInOut)));
 
   @override
   void didChangeDependencies() {
@@ -42,7 +42,7 @@ class _GreyShapeState extends State<GreyShape> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
-    final grey = Look.of(context).selected, line = Look.lineOf(context);
+    final grey = Look.of(context).axis, line = Look.lineOf(context);
     Widget bar(double part, double high) => FractionallySizedBox(
       widthFactor: part,
       child: Container(
