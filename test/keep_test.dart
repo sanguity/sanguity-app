@@ -273,6 +273,7 @@ void main() {
     await tester.tap(find.text('Unlock'));
     await tester.moves();
     expect(find.text('1 document kept'), findsOneWidget);
+    expect(find.textContaining('allergies'), findsNothing); // a picture has none
   });
 
   testWidgets('its page was left while it was kept, and it was undone since: its line goes', (tester) async {

@@ -17,6 +17,10 @@ const whereAllergiesAre =
 /// The same, once they were.
 const whereAllergiesAreNow = "They're in Records, under Allergies and conditions. Keep your own note of them too.";
 
+/// Where nobody here knows whether any came, as after a restart.
+const ifAllergiesCame =
+    "If it had allergies, they're in Records, under Allergies and conditions. Keep your own note of them too.";
+
 /// What a file would bring, in the engine's words. Any of them can come out of the file: they're plain text here. First which
 /// files weren't read, and what has to be answered or looked at before it's added; then the records, and under them the
 /// questions that can wait. While it's being added the order stays.

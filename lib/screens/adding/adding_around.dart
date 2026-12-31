@@ -28,6 +28,7 @@ import '../typing/type_sheet.dart';
 import '../typing/type_visit_screen.dart';
 import 'add_page.dart';
 import 'add_sheet.dart';
+import 'review.dart' show ifAllergiesCame;
 import 'whose.dart';
 
 /// Around the frame: asks what has to be asked of files on their way in, one thing at a time, and opens their pages. Behind
@@ -208,7 +209,7 @@ class AddingAroundState extends State<AddingAround> {
         title: it.title == null || said == null ? null : '${it.title!}$whose',
         about: Text(
           it.isAdded
-              ? "Sanguity closed while it was adding this. ${said ?? 'It was added'}. In ${it.profile.name}'s records now. ${left ? '$leftOutSaid ' : ''}To take them out again, $toAddedSaid."
+              ? "Sanguity closed while it was adding this. ${said ?? 'It was added'}. In ${it.profile.name}'s records now. ${left ? '$leftOutSaid ' : ''}$ifAllergiesCame To take them out again, $toAddedSaid."
               : said ??
                     'Sanguity stopped while it was reading ${it.title ?? 'a file'}${whose.replaceFirst(',', '')}. Nothing was saved.',
         ),

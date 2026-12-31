@@ -335,6 +335,7 @@ class _AddPageState extends State<AddPage> {
         Text("In $who's records now."),
         ...ownNotes(added, it),
         LeftOut(added, it),
+        if (_one.isBlind) const Text(ifAllergiesCame),
         if (added != null && added.groups.isNotEmpty) KindsOf(added.groups),
         if (it.later case final later?) Whole(later, style: Theme.of(context).textTheme.bodySmall),
         Text("To take them out again${it.import == null ? ',' : ': Undo here, or later'} $toAddedSaid."),

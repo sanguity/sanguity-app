@@ -136,6 +136,7 @@ class OneImport extends ChangeNotifier implements Answering {
   String? _ended, _line;
   bool _isBackup = false;
   KeptAs? _kept;
+  bool _toKeep = false; // as a document
   Added? _undone;
   bool _undoing = false;
   String? _undoSaid; // why it wasn't undone
@@ -167,6 +168,9 @@ class OneImport extends ChangeNotifier implements Answering {
 
   /// What was added, as its review had it before; null: it isn't yet, or that was in an earlier run of the app.
   Review? get added => step == AddStep.saved ? _added : null;
+
+  /// Whether nobody here knows what kinds of records came.
+  bool get isBlind => step == AddStep.saved && _added == null && !_toKeep;
 
   /// What was added, once it was taken out again.
   Added? get undone => _undone;
@@ -673,6 +677,7 @@ class OneImport extends ChangeNotifier implements Answering {
   /// [one].
   Future<void> keep({required String? title, required String? day, required bool one}) async {
     if (!takesKeep) return;
+    _toKeep = true;
     _sending = _unsure = true;
     _line = null;
     _next?.cancel();

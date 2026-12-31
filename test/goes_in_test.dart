@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/intake.dart';
 import 'package:sanguity_app/lock/lock.dart';
+import 'package:sanguity_app/screens/adding/review.dart';
 
 import 'adding_app.dart';
 import 'fake_adding.dart';
@@ -449,6 +450,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('labs.csv, for Ben'), findsOneWidget);
         expect(find.textContaining('1 record added.'), findsOneWidget);
+        expect(find.textContaining(ifAllergiesCame), findsOneWidget); // nobody here knows
         expect(find.text('Pick it again'), findsNothing); // it would be there twice
       }
       await tester.pushes('OK');
@@ -473,7 +475,7 @@ void main() {
       await tester.pushes('See it');
       await tester.pumpAndSettle();
       await tester.later();
-      for (final said in ['18 records added', 'Undo', ...notesOf('mychart.review.saved')]) {
+      for (final said in ['18 records added', ifAllergiesCame, 'Undo', ...notesOf('mychart.review.saved')]) {
         expect(find.text(said), findsOneWidget, reason: said);
       }
       expect(note().existsSync(), isFalse);
