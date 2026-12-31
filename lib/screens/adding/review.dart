@@ -12,9 +12,9 @@ import 'asks.dart';
 /// Said under the allergies a file would bring: what's added is found under Medications, Labs and so on, but these aren't.
 const whereAllergiesAre = "Once added, they're under More, then Also saved. Keep your own note of them too.";
 
-/// What a file would bring, in the engine's words. Any of them can come out of the file: they're plain text here. First what
-/// has to be answered or looked at before it's added, then the records, and last the questions that can wait and which files
-/// weren't read: these mostly say nothing to the person. Where no line at the top tells of such files, they're said there.
+/// What a file would bring, in the engine's words. Any of them can come out of the file: they're plain text here. First which
+/// files weren't read, and what has to be answered or looked at before it's added; then the records, and under them the
+/// questions that can wait. While it's being added the order stays.
 class ReviewBody extends StatefulWidget {
   const ReviewBody(this.one, {super.key, required this.keyOf, required this.saysWhy, required this.why});
 
@@ -52,8 +52,6 @@ class _ReviewBodyState extends State<ReviewBody> {
     final it = widget.one.review!,
         open = _open ?? {?it.groups.firstOrNull?.name},
         small = Theme.of(context).textTheme.bodySmall;
-    // "3 things can't be added. See below.": a file that wasn't read is among them
-    final saysLeft = it.left != null;
     final days = switch ((it.from?.said(context), it.to?.said(context))) {
       (final from?, final to?) => from == to ? ', $from' : ', $from to $to',
       (final day?, _) || (_, final day?) => ', $day',
@@ -79,14 +77,13 @@ class _ReviewBodyState extends State<ReviewBody> {
         if (it.left case final left?) Note(left),
         if (it.said case final said? when widget.saysWhy) Note(said, key: widget.why),
         if (it.hasUnknown) const Note(cantAskSaid),
-        if (!saysLeft) ...unreadIn(it),
+        ...unreadIn(it), // before anything is answered
         ..._asks(it, must: true),
         ...toLookAt(it), // (whose records the files say they are is among them)
         for (final group in it.groups)
           _GroupCard(group, isOpen: open.contains(group.name), turn: () => _turn(group.name)),
         if (it.later case final later?) Whole(later, style: small),
         ..._asks(it, must: false),
-        if (saysLeft) ...unreadIn(it),
         NotesOf(it, hasCards: false),
       ],
     );
@@ -98,7 +95,7 @@ class _ReviewBodyState extends State<ReviewBody> {
   ];
 }
 
-/// That files weren't read: once it's added over all else, and before that where [ReviewBody] has it.
+/// That files weren't read, over all else: before it's added and after.
 List<Widget> unreadIn(Review it) {
   final notes = [...it.notes.where((note) => note.unread)];
   return [
