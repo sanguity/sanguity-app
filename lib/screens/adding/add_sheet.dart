@@ -38,12 +38,8 @@ class AddWayRow extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => ListTile(
-    leading: IconBox(LucideIcon(way.icon)),
-    title: Text(way.said),
-    subtitle: Text(way.about),
-    onTap: onTap,
-  );
+  Widget build(BuildContext context) =>
+      ListTile(leading: IconBox(LucideIcon(way.icon)), title: Text(way.said), subtitle: Text(way.about), onTap: onTap);
 }
 
 /// Asks which. It ends with it.

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show setEquals;
 import 'package:material_ui/material_ui.dart' hide LockState;
 
 import '../../adding.dart';
+import '../../doses.dart' show justNow;
 import '../../intake.dart';
 import '../../last_profile.dart';
 import '../../lock/lock.dart';
@@ -115,6 +116,7 @@ class AddingAroundState extends State<AddingAround> {
     widget.pages.top.removeListener(_soon);
     widget.pages.typed.removeListener(_soon);
     _later.dispose();
+    _justAdded?.cancel();
     super.dispose();
   }
 
@@ -303,8 +305,15 @@ class AddingAroundState extends State<AddingAround> {
     _ => null,
   };
 
-  /// "+", or one of its ways, chosen already.
+  Timer? _justAdded;
+
+  /// "+", or one of its ways, chosen already: a second tap on that belongs to the first, as the phone's own picker takes a
+  /// moment to come over it.
   Future<void> add([AddWay? way]) async {
+    if (way != null) {
+      if (_justAdded?.isActive ?? false) return;
+      _justAdded = Timer(justNow, () {});
+    }
     final profile = _shown;
     final what =
         way ??
