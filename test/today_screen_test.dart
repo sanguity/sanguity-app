@@ -485,6 +485,25 @@ void main() {
       await tester.tapOn(find.text('5 more on Medications'));
       expect(tester.place.spot, RecordsPage.meds);
     });
+
+    testWidgets("and there today's doses are open and in sight, each time; another way there leaves them folded", (
+      tester,
+    ) async {
+      smallPhone(tester, text: 2);
+      await openOverview(tester, bookOf('many'));
+      final title = find.text(todaysDosesSaid), dose = called('Mark taken: Corvadine 5 mg');
+      await tester.goes('Medicines');
+      expect([title.hitTestable().evaluate(), dose.evaluate()], [isEmpty, isEmpty]);
+      for (var i = 0; i < 2; i++) {
+        await tester.goes('Today');
+        await tester.tapOn(find.text('5 more on Medications'));
+        await moment(tester);
+        expect(title.hitTestable(), findsOneWidget);
+        expect(dose.first.hitTestable(), findsOneWidget);
+        await tester.unfold(todaysDosesSaid);
+        expect(dose, findsNothing);
+      }
+    });
   });
 
   group('a dose', () {

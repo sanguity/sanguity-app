@@ -26,7 +26,7 @@ class MedicineCard extends StatelessWidget {
   /// By the phone's clock.
   final DateTime now;
 
-  /// To all the medications, from the line that says there are more.
+  /// To all of the day's doses, from the line that says there are more.
   final VoidCallback openAll;
 
   @override

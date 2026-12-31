@@ -136,6 +136,7 @@ class Place extends ChangeNotifier {
     _endSearch();
     _list = null;
     _toAllergies = false;
+    _toDoses = false;
     _scrolled = PageStorageBucket();
     notifyListeners();
   }
@@ -193,6 +194,21 @@ class Place extends ChangeNotifier {
   bool takeAllergies() {
     final it = _toAllergies;
     _toAllergies = false;
+    return it;
+  }
+
+  bool _toDoses = false;
+
+  /// Medications, with today's doses open and in sight.
+  void openDoses() {
+    _toDoses = true;
+    open(RecordsPage.meds);
+  }
+
+  /// Whether they're to be: told once.
+  bool takeDoses() {
+    final it = _toDoses;
+    _toDoses = false;
     return it;
   }
 

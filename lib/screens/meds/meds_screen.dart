@@ -113,13 +113,14 @@ class _MedsScreenState extends State<MedsScreen> {
         _told.add(med.said, med.med, day: null, did: Did.itself, till: till);
         unawaited(_open(med.med));
       }
-      if (widget.place.takeDose(widget.profile) case final dose?) _find(dose);
+      final toDoses = widget.place.takeDoses(), dose = widget.place.takeDose(widget.profile);
+      if (toDoses || dose != null) _find(dose);
     })
     ..ensureVisualUpdate();
 
-  /// Opens today's doses and brings the one a reminder was of into sight, below whatever is said above the list: as the list
-  /// is, and as it comes anew, however often that has to be asked for.
-  void _find(Reminded dose) {
+  /// Opens today's doses and brings the one a reminder was of into sight, or without one the first of them, below whatever is
+  /// said above the list: as the list is, and as it comes anew, however often that has to be asked for.
+  void _find(Reminded? dose) {
     setState(() {
       _sought = dose;
       _wish = Object();
