@@ -117,8 +117,8 @@ class _LabPageState extends State<LabPage> {
           _lab,
           child: LongPage(
             parts: [
-              // Large as it is: larger still, a long one would push a flagged result off the screen
-              _one(MediaQuery.withClampedTextScaling(maxScaleFactor: Look.largest, child: Heading(name))),
+              // The value is what leads, and a long name in the largest letters would push a flagged one off the screen
+              _one(MediaQuery.withClampedTextScaling(maxScaleFactor: Look.largest, child: Heading(name, small: true))),
               ...switch ((now, _lab.broken)) {
                 (final now?, _) => _all(now),
                 (_, final broken?) => [_one(broken.isGone ? _Gone(broken.said) : Broken(broken, tryAgain: _tryAgain))],
@@ -236,7 +236,7 @@ class _Top extends StatelessWidget {
       spacing: 12,
       children: [
         if (isOver) ...[?other, const Divider()],
-        _LatestWords(lab.latest),
+        _LatestWords(lab.latest, leads: true),
         if (!isOver && other != null) ...[const Divider(), other],
         if (lab.recordedSaid case final said?) Whole(said, style: Theme.of(context).textTheme.bodySmall),
       ],
@@ -245,35 +245,45 @@ class _Top extends StatelessWidget {
 }
 
 class _LatestWords extends StatelessWidget {
-  const _LatestWords(this.it, {this.isLarge = true});
+  const _LatestWords(this.it, {this.isLarge = true, this.leads = false});
   final Latest it;
   final bool isLarge;
+
+  /// Whether the page is about this one.
+  final bool leads;
 
   @override
   Widget build(BuildContext context) {
     final small = Theme.of(context).textTheme.bodySmall!, value = it.value;
-    final change = changeOf(context, it);
     return MergeSemantics(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 2,
         children: [
-          _flagged(value, isLarge: isLarge),
+          _flagged(value, isLarge: isLarge, leads: leads),
           for (final other in it.also) ...[
             _flagged(other, isLarge: isLarge && other.flag != null),
             for (final line in [?other.rangeSaid, ...ValueRow.linesOf(other)]) Whole(line, style: small),
           ],
-          Text([value.day.said(context), ?it.fromSaid].join(' · '), style: small),
-          if (it.isOld) Text(it.ageSaid, style: small),
+          for (final line in [
+            [value.day.said(context), ?it.fromSaid].join(' · '),
+            if (it.isOld) it.ageSaid,
+            ?changeOf(context, it),
+          ])
+            Whole(line, style: small),
+          if (value.place case final place? when leads)
+            Padding(
+              padding: const EdgeInsets.only(top: 10, bottom: 2),
+              child: Gauge(place, isFlagged: value.flag != null),
+            ),
           for (final line in [?value.rangeSaid, ...ValueRow.linesOf(value)]) Whole(line, style: small),
-          if (change != null) Whole(change, style: small),
         ],
       ),
     );
   }
 
   /// Long words are of the usual size, with their flag before them: after them it could be screens away.
-  static Widget _flagged(LabValue value, {required bool isLarge}) {
+  static Widget _flagged(LabValue value, {required bool isLarge, bool leads = false}) {
     final flag = switch (value.flag) {
       final flag? => FlagWord(flag, value.flagSaid!),
       _ => null,
@@ -285,7 +295,7 @@ class _LatestWords extends StatelessWidget {
       spacing: 12,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        ValueWords(value, isLarge: isLarge),
+        ValueWords(value, isLarge: isLarge, leads: leads),
         ?flag,
       ],
     );

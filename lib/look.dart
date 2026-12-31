@@ -197,6 +197,9 @@ class Look {
   /// Of a value's little bar.
   static const stripEnd = Radius.circular(3);
 
+  /// Of the same across a page.
+  static const gaugeEnd = Radius.circular(6);
+
   /// Words on [paper].
   static TextStyle onPaperOf(BuildContext context) => Theme.of(context).textTheme.bodyMedium!.copyWith(color: onPaper);
 
@@ -341,7 +344,35 @@ class Look {
     );
   }
 
-  /// The one a lab's page is about.
+  /// The value that leads a lab's page: on one line of it, however small that makes a long one, down to [largeValue]'s size.
+  /// What's longer still goes on more lines, none with a torn word. [beside] is how wide the unit is after it. It's in one
+  /// font, as a heading is.
+  static TextStyle leadingValueOf(BuildContext context, String said, {double beside = 0}) {
+    const size = 64.0;
+    final look = of(context), scaler = MediaQuery.textScalerOf(context), least = look.largeValue(scaler);
+    final its = _text(
+      size,
+      FontWeight.w600,
+      look.ink,
+      height: 1.1,
+      spacing: -.02,
+    ).copyWith(fontFamily: look._headline.fontFamily);
+    final isPlain = _lacking.hasMatch(said);
+    TextStyle at(double high) => isPlain
+        ? least.copyWith(fontSize: high)
+        : its.copyWith(fontSize: high, letterSpacing: its.letterSpacing! * high / size);
+    final most = size * _held(size, scaler), smallest = least.fontSize!;
+    final onOne = (most / math.max(1, _more(context, said, at(most), 2, beside: beside))).floorToDouble();
+    if (onOne >= smallest) return at(onOne);
+    final words = said.split(_breaks);
+    final wide = [
+      for (final (index, word) in words.indexed)
+        _more(context, word, at(smallest), 2, beside: index == words.length - 1 ? beside : 0),
+    ].reduce(math.max);
+    return at(wide <= 1 ? smallest : math.max(look.value.fontSize!, (smallest / wide).floorToDouble()));
+  }
+
+  /// Another one a lab's page has with that, and what a finger on its chart is at.
   TextStyle largeValue(TextScaler scaler) {
     const size = 34.0;
     return _text(

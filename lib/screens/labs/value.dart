@@ -55,13 +55,21 @@ String unitAfter(String unit) => switch (unit.length) {
 
 /// A value and its unit, on as many lines as they need.
 class ValueWords extends StatelessWidget {
-  const ValueWords(this.value, {super.key, this.isLarge = false, this.align});
+  const ValueWords(this.value, {super.key, this.isLarge = false, this.leads = false, this.align});
   final LabValue value;
   final bool isLarge;
+
+  /// Whether it's the one its page is about, which is larger still.
+  final bool leads;
   final TextAlign? align;
 
-  static TextSpan spanOf(BuildContext context, LabValue value, {bool isLarge = false}) {
-    final look = Look.of(context), style = isLarge ? look.largeValue(MediaQuery.textScalerOf(context)) : look.value;
+  static TextSpan spanOf(BuildContext context, LabValue value, {bool isLarge = false, bool leads = false}) {
+    final look = Look.of(context);
+    final style = leads
+        ? Look.leadingValueOf(context, value.said, beside: _unitWide(context, value.unit))
+        : isLarge
+        ? look.largeValue(MediaQuery.textScalerOf(context))
+        : look.value;
     return TextSpan(
       text: value.said,
       style: value.flag == null ? style : style.copyWith(color: look.crit),
@@ -75,9 +83,23 @@ class ValueWords extends StatelessWidget {
     );
   }
 
+  /// Of one that stays beside its number; 0 for another.
+  static double _unitWide(BuildContext context, String unit) {
+    final after = unitAfter(unit);
+    if (!after.startsWith('\u00a0')) return 0;
+    final painter = TextPainter(
+      text: TextSpan(text: after, style: Theme.of(context).textTheme.bodySmall),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final width = painter.width.ceilToDouble();
+    painter.dispose();
+    return width;
+  }
+
   @override
   Widget build(BuildContext context) => Text.rich(
-    spanOf(context, value, isLarge: isLarge),
+    spanOf(context, value, isLarge: isLarge, leads: leads),
     textAlign: align,
     semanticsLabel: value.withUnit,
   );
@@ -93,32 +115,56 @@ class Strip extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CustomPaint(
     size: size,
-    painter: _StripPainter(place, Look.of(context), isFlagged: isFlagged),
+    painter: _StripPainter(place, Look.of(context), isFlagged: isFlagged, line: 2, range: 8, end: Look.stripEnd),
+  );
+}
+
+/// The same as wide as there's room, for the value that leads a page.
+class Gauge extends StatelessWidget {
+  const Gauge(this.place, {super.key, required this.isFlagged});
+  final double place;
+  final bool isFlagged;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    size: const Size(double.infinity, 24),
+    painter: _StripPainter(place, Look.of(context), isFlagged: isFlagged, line: 4, range: 12, end: Look.gaugeEnd),
   );
 }
 
 class _StripPainter extends CustomPainter {
-  _StripPainter(this.place, this.look, {required this.isFlagged});
+  _StripPainter(
+    this.place,
+    this.look, {
+    required this.isFlagged,
+    required this.line,
+    required this.range,
+    required this.end,
+  });
   final double place;
   final Look look;
   final bool isFlagged;
 
+  /// How high each is, and how round.
+  final double line, range;
+  final Radius end;
+
   @override
   void paint(Canvas canvas, Size size) {
     final middle = size.height / 2, dot = size.height / 2;
-    final range = RRect.fromLTRBR(size.width / 4, middle - 4, size.width * 3 / 4, middle + 4, Look.stripEnd);
+    final its = RRect.fromLTRBR(size.width / 4, middle - range / 2, size.width * 3 / 4, middle + range / 2, end);
     final at = Offset(dot + (size.width - 2 * dot) * place, middle);
     canvas
-      ..drawRRect(RRect.fromLTRBR(0, middle - 1, size.width, middle + 1, Look.stripEnd), Paint()..color = look.axis)
-      ..drawRRect(range, Paint()..color = look.range)
+      ..drawRRect(RRect.fromLTRBR(0, middle - line / 2, size.width, middle + line / 2, end), Paint()..color = look.axis)
+      ..drawRRect(its, Paint()..color = look.range)
       ..drawRRect(
-        range,
+        its,
         Paint()
           ..color = look.lab.withValues(alpha: .4)
           ..style = PaintingStyle.stroke,
       )
       ..drawCircle(at, dot, Paint()..color = look.surface)
-      ..drawCircle(at, dot - 1, Paint()..color = isFlagged ? look.crit : look.lab);
+      ..drawCircle(at, dot * .8, Paint()..color = isFlagged ? look.crit : look.lab);
   }
 
   @override

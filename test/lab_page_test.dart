@@ -1,14 +1,18 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
 import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/phone/phone.dart' show browserSaid;
+import 'package:sanguity_app/look.dart';
 import 'package:sanguity_app/screens/labs/chart.dart';
+import 'package:sanguity_app/screens/labs/lab_page.dart';
 import 'package:sanguity_app/screens/labs/labs_screen.dart';
 import 'package:sanguity_app/screens/labs/value.dart';
+import 'package:sanguity_app/screens/page.dart' show Heading;
 import 'package:sanguity_app/screens/whole.dart';
 import 'package:sanguity_app/when.dart';
 
@@ -60,8 +64,8 @@ void main() {
         '11.4 g/dL',
         'Low',
         'Nov 12, 2026 · csv-labs',
-        'Range 11.7–15.5',
         'Down 0.1 since Aug 4, 2026',
+        'Range 11.7–15.5',
         '1 year',
         '2 years',
         'All',
@@ -80,6 +84,111 @@ void main() {
         '13.1 g/dL',
       ]),
     );
+  });
+
+  group('what leads', () {
+    /// The page of that lab with another latest value.
+    Future<void> openWith(WidgetTester tester, String said, {String? unit}) async {
+      final page = jsonDecode(jsonEncode(answered('ben.Hemoglobin'))) as Map;
+      (page['value'] as Map)['said'] = said;
+      if (unit != null) (page['value'] as Map)['unit'] = unit;
+      await openLabs(tester, ['ben'], as: () => labs.fails['labs/'] = (200, page));
+      await tester.openLab('Hemoglobin');
+    }
+
+    /// The number's own.
+    TextStyle styleOf(WidgetTester tester) {
+      final words = find.descendant(of: find.byType(ValueWords).first, matching: find.byType(RichText));
+      return ((tester.widget<RichText>(words).text as TextSpan).children!.single as TextSpan).style!;
+    }
+
+    testWidgets("is the value, in the headings' letters and 64 high, under the small name", (tester) async {
+      onAPhone(tester);
+      await openPage(tester, 'ben', 'Hemoglobin');
+      final its = styleOf(tester);
+      expect([its.fontFamily, its.fontSize, its.color], ['SourceSerif4', 64, Look.light.crit]);
+      final name = find.descendant(of: find.byType(LabPage), matching: find.text('Hemoglobin'));
+      expect(tester.widget<Text>(name).style!.fontSize, 19);
+      expect(tester.widget<Heading>(find.ancestor(of: name, matching: find.byType(Heading))).text, 'Hemoglobin');
+      expect(
+        tester.getRect(find.text('Low').first).left,
+        greaterThan(tester.getRect(find.byType(ValueWords).first).right),
+      );
+    });
+
+    for (final text in [1.0, 1.3, 2.0]) {
+      testWidgets(
+        'is never wider than the page, nor torn, and never smaller than a row has it: text at ${text * 100}%',
+        (tester) async {
+          smallPhone(tester, text: text);
+          for (final (said, unit) in [
+            ('11.4', 'g/dL'),
+            ('<0.001', 'mL/min/1.73 m²'),
+            ('1234567.89', 'mg/dL'),
+            ('1,234,567,890,123', '10^9/L'),
+            ('1234567.89', 'nanomol/min/mg protein'),
+            ('Non-reactive', ''),
+            ('Indeterminate', ''),
+            ('Detected in two of the three samples', ''),
+            ('Отрицательный', ''),
+          ]) {
+            await openWith(tester, said, unit: unit);
+            final its = tester.renderObject<RenderParagraph>(
+              find.descendant(of: find.byType(ValueWords).first, matching: find.byType(RichText)),
+            );
+            expect(its.size.width, lessThanOrEqualTo(328), reason: said);
+            expect(torn(tester).where((it) => said.contains(it.split(' in ').first)), isEmpty, reason: said);
+            expect(styleOf(tester).fontSize, inInclusiveRange(18, 64), reason: said);
+            expect(tester.takeException(), isNull);
+            await tester.pumpWidget(const SizedBox());
+          }
+        },
+      );
+    }
+
+    testWidgets('has the day and who measured it, then the change, then the range', (tester) async {
+      onAPhone(tester);
+      await openPage(tester, 'ben', 'Hemoglobin');
+      final tops = [
+        for (final said in ['Nov 12, 2026 · csv-labs', 'Down 0.1 since Aug 4, 2026', 'Range 11.7–15.5'])
+          tester.getTopLeft(find.text(said).first).dy,
+      ];
+      expect(tops, [...tops]..sort());
+    });
+
+    testWidgets('its place in the range is drawn across the page, with the words under it', (tester) async {
+      onAPhone(tester);
+      await openPage(tester, 'ben', 'Hemoglobin');
+      final gauge = find.byType(Gauge);
+      expect(tester.getSize(gauge).width, 390 - 32);
+      expect(tester.widget<Gauge>(gauge).place, (answered('ben.Hemoglobin')['value']! as Map)['place']);
+      expect(
+        gauge,
+        paints
+          ..circle(color: Look.light.surface)
+          ..circle(color: Look.light.crit),
+      );
+      expect(
+        tester.getRect(find.text('Range 11.7–15.5').first).top,
+        greaterThanOrEqualTo(tester.getRect(gauge).bottom),
+      );
+    });
+
+    testWidgets('without a place in its range there is no drawing, and the words stay', (tester) async {
+      onAPhone(tester);
+      await openPage(tester, 'odd', 'At least (fictional)');
+      expect(find.byType(Gauge), findsNothing);
+      expect(find.text('Range ≥ 60'), findsWidgets);
+    });
+
+    testWidgets('dated ahead, without a range or critical: it says so', (tester) async {
+      onAPhone(tester);
+      await openPage(tester, 'odd', 'Ahead (fictional)');
+      expect(find.text('Dated after today'), findsWidgets);
+      await tester.pumpWidget(const SizedBox());
+      await openPage(tester, 'odd', 'No range (fictional)');
+      expect(find.text('No reference range'), findsWidgets);
+    });
   });
 
   testWidgets('it loads under its name, and Back leads to the list where it was', (tester) async {
