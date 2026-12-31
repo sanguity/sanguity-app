@@ -213,7 +213,8 @@ class AlsoSaved {
   bool get tells => tellsOfAllergies || tellsOfConditions;
   bool get isEmpty => kinds.isEmpty && !tells;
 
-  static List<NamedOne>? _named(Object? list) => list == null
+  static List<NamedOne>? _named(Object? list) =>
+      list == null
       ? null
       : readAll(
           list,
