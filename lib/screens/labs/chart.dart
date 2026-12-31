@@ -87,10 +87,10 @@ class _LabChartState extends State<LabChart> with SingleTickerProviderStateMixin
         spacing: 8,
         children: [
           ConstrainedBox(
+            key: const ValueKey('readout'),
             constraints: BoxConstraints(minHeight: _readout),
-            // (what's said until then is by the chart it's about)
             child: Align(
-              alignment: AlignmentDirectional.bottomStart,
+              alignment: AlignmentDirectional.centerStart,
               child: MergeSemantics(
                 child: Semantics(
                   liveRegion: true,

@@ -331,6 +331,13 @@ void main() {
     });
   }
 
+  testWidgets('the hint is in the middle of the room there is for a result', (tester) async {
+    await show(tester, chartOf('ben.Hemoglobin'));
+    final room = tester.getRect(find.byKey(const ValueKey('readout'))), its = tester.getRect(find.text(hint));
+    expect(its.center.dy, closeTo(room.center.dy, 1));
+    expect(room.height, greaterThan(its.height + 20));
+  });
+
   testWidgets('one result has no line to slide along, and says so in other words', (tester) async {
     await show(tester, chartOf('chart.One'));
     expect(find.text(hint), findsNothing);
