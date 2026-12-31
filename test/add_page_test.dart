@@ -174,7 +174,9 @@ void main() {
   ) async {
     await openAdding(tester);
     adding.says['POST jobs/1/add'] = but('one.review.saved', {'import': null});
-    await tester.toReview(but('one.review', {'groups': <Object>[]}));
+    await tester.pickFile();
+    adding.says['GET jobs/1/review'] = but('one.review', {'groups': <Object>[]});
+    await tester.nextLook();
     await tester.pumpAndSettle();
     expect(find.text('1 record added'), findsOneWidget);
     expect(find.text("See what's new"), findsNothing);

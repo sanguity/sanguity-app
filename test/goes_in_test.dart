@@ -313,6 +313,7 @@ void main() {
     await isRead(tester);
     await tester.back();
     expect(find.text('Adding labs.csv'), findsOneWidget);
+    adding.says[review] = 'one.review.saved';
     late.complete();
     await tester.moves();
     await tester.pushes('Added: labs.csv');

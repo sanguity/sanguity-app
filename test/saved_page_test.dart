@@ -14,7 +14,10 @@ void main() {
   /// The file as [review] was added, after its check where it has one.
   Future<void> adds(WidgetTester tester, Object review, {Object saved = 'one.review.saved'}) async {
     await openAdding(tester, says: FakeAdding({'POST jobs/1/add': saved}));
-    await tester.toReview(review);
+    await tester.pickFile();
+    adding.says['GET jobs/1/review'] = review;
+    await tester.nextLook();
+    await tester.later();
     final button = find.textContaining(RegExp(r'^Add \d'));
     if (button.evaluate().isNotEmpty) {
       await tester.tap(button);
