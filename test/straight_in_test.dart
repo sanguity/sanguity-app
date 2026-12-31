@@ -33,9 +33,8 @@ void main() {
         'notes': [note()], // whose they are, where that's this person
       },
       {'already': "2 are here already and won't be added again"},
-      {'left': "3 things can't be added. See below."},
       {
-        'notes': [note(open: true, read: true), note(read: true)], // the reader's: they're said once it's added
+        'notes': [note(read: true)], // the reader's: it's said once it's added
       },
       {'later': "Also in the file, and kept, but this version can't show it: 1 weight."},
       {
@@ -43,6 +42,55 @@ void main() {
       },
     ]) {
       expect(Review(plain(other)).goesStraightIn, isTrue, reason: '${other.keys}');
+    }
+  });
+
+  test('what was left out, or is to be looked at, stops nothing in an export of a health record or a phone, and all others', () {
+    const exports = {
+      'MyChart export',
+      'Health summary',
+      'Health records file',
+      'Apple Health export',
+      'CareSpace export',
+      'Sanguity export',
+    };
+    expect(exportTitles, exports);
+    for (final other in <Map<String, Object?>>[
+      {'left': "3 things can't be added. See below."},
+      {
+        'notes': [note(open: true, read: true)],
+      },
+    ]) {
+      for (final title in [
+        ...exports,
+        'Lab results spreadsheet',
+        'Lab report',
+        'Scanned lab report',
+        'Insurance claims spreadsheet',
+        'Payments spreadsheet',
+        'Your files',
+        'A kind of file nobody here knows',
+        'mychart export', // only as the engine writes it
+        'MyChart export ',
+        '',
+      ]) {
+        final goes = Review(plain({'title': title, ...other})).goesStraightIn;
+        expect(goes, exports.contains(title), reason: '$title, ${other.keys}');
+      }
+    }
+    // The app's own stops those too
+    for (final title in exports) {
+      for (final its in [note(open: true), note(open: true, read: true, unread: true)]) {
+        expect(
+          Review(
+            plain({
+              'title': title,
+              'notes': [its],
+            }),
+          ).goesStraightIn,
+          isFalse,
+        );
+      }
     }
   });
 

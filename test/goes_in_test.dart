@@ -114,6 +114,51 @@ void main() {
     }
   });
 
+  // In the engine's words for such files, whose reader alone says so
+  for (final (what, left, why) in [
+    (
+      'with two people in it',
+      "Some things can't be added. See below.",
+      "labs.csv: the column “Patient” (column 1) wasn't read. It has more than one value, so check that all of these results are one person's.",
+    ),
+    (
+      "of somebody else",
+      "Some things can't be added. See below.",
+      "labs.csv: the column “Patient” (column 1) wasn't read.",
+    ),
+    (
+      'with a cancelled row',
+      "Some things can't be added. See below.",
+      "labs.csv: the column “Status” (column 5) wasn't read. 1 row is marked cancelled, withdrawn or entered in error there, and was read as a result all the same (line 3).",
+    ),
+    (
+      'whose days could be months',
+      null,
+      "labs.csv: dates like 03/04/2025 could be read either way and nothing in the file settles it, so they were read as month/day. Check the dates if that's wrong.",
+    ),
+  ]) {
+    testWidgets('a spreadsheet $what stops, and the check says why first', (tester) async {
+      await picks(tester);
+      await isRead(
+        tester,
+        but('one.review', {
+          'left': left,
+          'notes': [
+            {'open': true, 'read': true, 'said': why},
+          ],
+        }),
+      );
+      expect([sent(), find.text('Check before adding').evaluate().length], [0, 1]);
+      double top(String said) => tester.getTopLeft(find.text(said)).dy;
+      expect(find.text(why), findsOneWidget);
+      expect(top(why), lessThan(top('Lab results')));
+      if (left != null) expect(top(left), lessThan(top(why)));
+      await tester.later();
+      await tester.pushes('Add 1 record');
+      expect([sent(), find.text('1 record added').evaluate().length], [1, 1]);
+    });
+  }
+
   group('nobody looks at its page as it was read, so it waits to be checked:', () {
     Future<void> waits(WidgetTester tester) async {
       expect(sent(), 0);

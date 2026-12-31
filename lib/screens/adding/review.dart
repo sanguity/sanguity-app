@@ -91,17 +91,18 @@ class _ReviewBodyState extends State<ReviewBody> {
           ],
         ),
         for (final why in _whys(it)) Note(why),
-        if (it.left case final left?) Note(left),
+        if (it.left case final left? when it.isExport) Note(left),
         if (it.said case final said? when widget.saysWhy) Note(said, key: widget.why),
         if (it.hasUnknown) const Note(cantAskSaid),
         ...unreadIn(it), // before anything is answered
         ..._asks(it, must: true),
         ...toLookAt(it), // (whose records the files say they are is among them)
+        if (!it.isExport) LeftOut(it, it), // that's what stops it
         for (final group in it.groups)
           _GroupCard(group, isOpen: open.contains(group.name), turn: () => _turn(group.name)),
         if (it.later case final later?) Whole(later, style: small),
         ..._asks(it, must: false),
-        NotesOf(it, hasCards: false),
+        NotesOf(it, hasCards: false, hasRead: it.isExport),
       ],
     );
   }
@@ -137,15 +138,14 @@ List<Widget> toLookAt(Review it) => [
     if (note.open && !note.read && !note.unread) Note(note.said),
 ];
 
-/// What of a file wasn't added, and what else its reader noticed that's to be looked at, now that the rest was added: the
-/// first few, and the others at a tap. Nothing, where there's none of it.
+/// What of a file isn't added, and what else its reader noticed that's to be looked at: the first few, and the others at a tap. Nothing, where there's none of it.
 class LeftOut extends StatefulWidget {
   const LeftOut(this.added, this.saved, {super.key});
 
   /// Its review before it was added, which alone has the sentence about what's left out; null: nobody here has it.
   final Review? added;
 
-  /// Its review as it is now.
+  /// Its review as it is now: the same one, while it's checked.
   final Review saved;
 
   @override
@@ -224,7 +224,7 @@ class _Read extends StatelessWidget {
   );
 }
 
-/// Over what wasn't added, and what else is to be looked at now that the rest was.
+/// Over what isn't added, and what else is to be looked at.
 const leftHeadingSaid = 'Left out, or to look at';
 
 const noticedSaid = 'Noticed while reading these files';
@@ -232,11 +232,14 @@ const noticedSaid = 'Noticed while reading these files';
 /// What there's to say of it besides its records. What the reader noticed is told apart from the app's own words, as it can
 /// have a file's words in it. What needs no look is folded, where there's more than one of it.
 class NotesOf extends StatefulWidget {
-  const NotesOf(this.it, {super.key, this.hasCards = true});
+  const NotesOf(this.it, {super.key, this.hasCards = true, this.hasRead = true});
   final Review it;
 
   /// Whether what stands over the records is here too: [unreadIn] and [toLookAt].
   final bool hasCards;
+
+  /// Whether what [LeftOut] has is here too.
+  final bool hasRead;
 
   @override
   State<NotesOf> createState() => _NotesOfState();
@@ -247,7 +250,7 @@ class _NotesOfState extends State<NotesOf> {
 
   @override
   Widget build(BuildContext context) {
-    final all = widget.it.notes.where((note) => !note.unread);
+    final all = widget.it.notes.where((note) => !note.unread && (widget.hasRead || !note.read || !note.open));
     final folded = all.where((note) => !note.open).length, folds = folded > 1;
     // Where they're folded, what's in there has its own heading
     List<Widget> parts(Iterable<ReviewNote> notes) => [

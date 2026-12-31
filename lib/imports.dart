@@ -41,6 +41,19 @@ const recordKinds = {
   'Family history': ('entry of family history', 'entries of family history'),
 };
 
+/// The engine's titles of the files that are one person's export as a portal, a phone or Sanguity makes it. What their reader
+/// notes is of single records, and whose they are is the engine's own to say. Of any other kind, as a spreadsheet, a reader's
+/// note can be all that says that two people are in it, or that a result was cancelled. python/tests/test_titles.py holds
+/// them to the engine's.
+const exportTitles = {
+  'MyChart export',
+  'Health summary',
+  'Health records file',
+  'Apple Health export',
+  'CareSpace export',
+  'Sanguity export',
+};
+
 /// Files that nothing can be read out of, but that can be documents: [n] of them, [pictures] of which can be pages of one,
 /// and what one would be called.
 typedef Keep = ({int n, int pictures, String title});
@@ -179,6 +192,9 @@ class Review {
   bool get isReadAgain => asks.isNotEmpty && groups.isEmpty && later == null && from == null && to == null;
   final bool canAdd;
 
+  /// Whether it's one of [exportTitles].
+  bool get isExport => exportTitles.contains(title);
+
   /// Whether something in it is dated after today: a slip in the file, for all anybody knows. Of each group that has any, the
   /// engine shows one, however many there are.
   bool get hasAhead => groups.any((group) => group.rows.any((row) => row.ahead));
@@ -189,8 +205,8 @@ class Review {
   static bool isMore(ReviewGroup group) => !recordKinds.containsKey(group.name);
 
   /// Whether it's added without a tap: nobody has to answer anything, say whose it is, or look at what it does besides adding
-  /// records, and every file of it was read. What was [left] out of it, and what the reader noticed, stops nothing: the page
-  /// after says it.
+  /// records, and every file of it was read. In an export what was [left] out, and what the reader noticed, stops nothing: the
+  /// page after says it.
   bool get goesStraightIn =>
       state == ReviewState.review &&
       canAdd &&
@@ -198,7 +214,8 @@ class Review {
       asks.isEmpty &&
       said == null &&
       !isReadAgain &&
-      !notes.any((note) => note.unread || note.open && !note.read) &&
+      (isExport || left == null) &&
+      !notes.any((note) => note.unread || note.open && !(note.read && isExport)) &&
       !hasAhead &&
       !hasMore;
 
