@@ -368,6 +368,30 @@ void main() {
       await undo(tester);
       expect(find.byType(ToldNotes), findsOneWidget);
     });
+
+    testWidgets('also over the tabs, where its form was left before it was answered; not with the undo of another', (
+      tester,
+    ) async {
+      for (final isIts in [true, false]) {
+        await form(tester);
+        await tester.type(why, 'Upset');
+        meds.next.add(() {
+          has('stopped');
+          return 'taking.stopped';
+        });
+        final slow = meds.holdsChanges = Completer();
+        await tester.tapOn(find.text(save), settles: false);
+        await tester.leaveWhileSaving();
+        slow.complete();
+        await tester.pumpAndSettle();
+        await tester.tapOn(find.byTooltip('Back'));
+        expect(there(doneSaid), isTrue);
+        lists(its(isIts ? versionOf('page.stopped') : 'ebcc650aad73b18a7c94'));
+        world.more.next.add('stopped.undone');
+        await undo(tester);
+        expect(there(doneSaid), !isIts);
+      }
+    });
   });
 
   testWidgets('two taps send it once', (tester) async {

@@ -220,7 +220,7 @@ class _TakingScreenState extends TypeState<TakingScreen> {
     }
     mayBe.ended(as, null);
     kit.intake.changed();
-    if (!isHere(this)) return tellLate([done.said, ...done.notes].join('\n'));
+    if (!isHere(this)) return kit.intake.tell(profile, [done.said, ...done.notes].join('\n'), taking: done.page);
     kit.note.clear();
     leave();
     saved(done, isOver: form['can'] == 'stop' && '${form['day']}'.compareTo(done.day) < 0);

@@ -471,7 +471,7 @@ class _SanguityAppState extends State<SanguityApp> {
               place: _place,
               lock: widget.lock,
               changes: _changes,
-              tellLate: (said) => _intake.tell(profile, said),
+              intake: _intake,
               phone: widget.phone,
               folder: widget.folder,
               told: _toldOf(profile),

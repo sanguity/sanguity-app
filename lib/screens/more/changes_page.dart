@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../changes.dart';
 import '../../corrections.dart';
 import '../../doses.dart' show Held;
+import '../../intake.dart';
 import '../../lock/lock.dart';
 import '../../look.dart';
 import '../../meds.dart' show Meds;
@@ -30,6 +31,7 @@ class ChangesPage extends StatefulWidget {
     required this.changes,
     required this.told,
     required this.meds,
+    required this.intake,
   });
   final Profile profile;
   final More more;
@@ -42,6 +44,9 @@ class ChangesPage extends StatefulWidget {
   /// What Medications says of this person's.
   final ToldList told;
   final Meds meds;
+
+  /// It has what the tabs say of this person's.
+  final Intake intake;
 
   @override
   State<ChangesPage> createState() => _ChangesPageState();
@@ -115,9 +120,9 @@ class _ChangesPageState extends State<ChangesPage> {
       _wrong = null;
       _notes = const [];
     });
-    final ChangesPage(:more, :changes, :corrections, :told, :meds) = widget;
+    final ChangesPage(:profile, :more, :changes, :corrections, :told, :meds, :intake) = widget;
     // Before the undo, which makes it another version
-    final marked = await _marked(row, told.takings, meds);
+    final marked = await _marked(row, {...told.takings, ...intake.takingsOf(profile)}, meds);
     Failure? broken;
     var notes = const <String>[];
     try {
@@ -127,6 +132,7 @@ class _ChangesPageState extends State<ChangesPage> {
     }
     if (marked.isNotEmpty && (broken == null || !broken.notDone || broken.isGone)) {
       told.takingUndone(marked);
+      intake.takingUndone(profile, marked);
     }
     // Gone, or nobody knows, or it was already: all that shows records asks again, this list too
     if (broken == null || !broken.refused || broken.isGone) changes.told();
