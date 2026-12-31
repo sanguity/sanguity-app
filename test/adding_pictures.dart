@@ -47,7 +47,86 @@ Future<void> _undo(WidgetTester tester, String title) async {
   await tester.pumpAndSettle();
 }
 
+/// A plain spreadsheet that's being read, as far as [review].
+Future<void> _reads(WidgetTester tester, [Object? review, String said = '1 record added']) async {
+  await openAdding(
+    tester,
+    says: FakeAdding({
+      'POST jobs/1/add': but('one.review.saved', {'import': 1, 'headline': said}),
+      'GET imports': 'mychart.imports',
+      'POST imports/1/undo?at=1798307049': 'mychart.undo',
+    }),
+  );
+  await tester.pickFile(['Lab results.csv']);
+  if (review == null) return;
+  adding.says['GET jobs/1/review'] = review;
+  await tester.nextLook();
+  await tester.later();
+}
+
+/// An export with allergies, once it was added. Its undo says something of a schedule.
+Future<void> _export(WidgetTester tester) async {
+  await openAdding(tester);
+  adding.says
+    ..['GET jobs/1/review'] = 'export.review'
+    ..['POST jobs/1/add'] = but('export.review.saved', {'import': 1})
+    ..['GET imports'] = 'mychart.imports'
+    ..['POST imports/1/undo?at=1798307049'] = but('mychart.undo', {'notes': answered('stays.undo')['notes']});
+  await tester.pickFile(['Sanguity-export.zip']);
+  await tester.later();
+  await tester.pushes('Add 14 records');
+  await tester.later();
+  await tester.pumpAndSettle();
+}
+
 final addingPictures = <String, Future<void> Function(WidgetTester)>{
+  'straight-reading': _reads,
+  'straight-question': (tester) => _reads(tester, 'unit.review'),
+  'straight-left-out': (tester) => _reads(tester, 'mychart.review'),
+  'straight-ahead': (tester) => _reads(
+    tester,
+    but('one.review', {
+      'groups': [
+        {
+          'name': 'Vaccines',
+          'n': 1,
+          'rows': [
+            {'what': 'Flu vaccine', 'value': null, 'day': '2028-01-01', 'ahead': true},
+          ],
+          'more': 0,
+        },
+      ],
+    }),
+  ),
+  'straight-saved': (tester) => _reads(tester, 'long.review', '5 records added'),
+  'straight-details': (tester) async {
+    await _reads(tester, 'long.review', '5 records added');
+    await tester.unfold('Details');
+    await tester.ensureVisible(find.text('Details'));
+    await tester.pumpAndSettle();
+  },
+  'straight-undone': (tester) async {
+    await _reads(tester, 'one.review');
+    await tester.pushes('Undo');
+    await tester.pumpAndSettle();
+  },
+  'straight-export-saved': _export,
+  'straight-export-kinds': (tester) async {
+    await _export(tester);
+    await tester.ensureVisible(find.text('Details'));
+    await tester.pumpAndSettle();
+  },
+  'straight-export-undone': (tester) async {
+    await _export(tester);
+    await tester.pushes('Undo');
+    await tester.pumpAndSettle();
+  },
+  'straight-not-undone': (tester) async {
+    await _export(tester);
+    adding.says['POST imports/1/undo?at=1798307049'] = 'unread.undo';
+    await tester.pushes('Undo');
+    await tester.pumpAndSettle();
+  },
   'people-keep': (tester) => _keeps(tester, 'letter'),
   'people-keep-pages': (tester) => _keeps(tester, 'pages'),
   'people-keep-locked': (tester) => _keeps(tester, 'locked'),
