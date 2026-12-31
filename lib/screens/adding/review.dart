@@ -5,6 +5,7 @@ import '../../imports.dart';
 import '../../intake.dart';
 import '../../look.dart';
 import '../../lucide.dart';
+import '../fold.dart';
 import '../page.dart';
 import '../whole.dart';
 import 'asks.dart';
@@ -12,6 +13,9 @@ import 'asks.dart';
 /// Said under the allergies a file would bring: what's added is found under Medications, Labs and so on, but these aren't.
 const whereAllergiesAre =
     "Once added, they're in Records, under Allergies and conditions. Keep your own note of them too.";
+
+/// The same, once they were.
+const whereAllergiesAreNow = "They're in Records, under Allergies and conditions. Keep your own note of them too.";
 
 /// What a file would bring, in the engine's words. Any of them can come out of the file: they're plain text here. First which
 /// files weren't read, and what has to be answered or looked at before it's added; then the records, and under them the
@@ -71,11 +75,6 @@ class _ReviewBodyState extends State<ReviewBody> {
   @override
   Widget build(BuildContext context) {
     final it = widget.one.review!, open = _open ?? _first(it), small = Theme.of(context).textTheme.bodySmall;
-    final days = switch ((it.from?.said(context), it.to?.said(context))) {
-      (final from?, final to?) => from == to ? ', $from' : ', $from to $to',
-      (final day?, _) || (_, final day?) => ', $day',
-      _ => '',
-    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Look.gap,
@@ -89,7 +88,7 @@ class _ReviewBodyState extends State<ReviewBody> {
             if (_inShort(context, it.groups) case final said?) Text(said),
             // (several files have no name of their own)
             if (widget.one.title != it.title) Text(widget.one.title, style: small),
-            Text('${it.title}$days'),
+            Text(_kindAndDays(context, it)),
             if (it.already case final already?) Whole(already),
           ],
         ),
@@ -115,6 +114,15 @@ class _ReviewBodyState extends State<ReviewBody> {
   ];
 }
 
+/// What kind of file it is, and from when to when its records are.
+String _kindAndDays(BuildContext context, Review it) =>
+    it.title +
+    switch ((it.from?.said(context), it.to?.said(context))) {
+      (final from?, final to?) => from == to ? ', $from' : ', $from to $to',
+      (final day?, _) || (_, final day?) => ', $day',
+      _ => '',
+    };
+
 /// That files weren't read, over all else: before it's added and after.
 List<Widget> unreadIn(Review it) {
   final notes = [...it.notes.where((note) => note.unread)];
@@ -129,6 +137,12 @@ List<Widget> unreadIn(Review it) {
 List<Widget> toLookAt(Review it) => [
   for (final note in it.notes)
     if (note.open && !note.read && !note.unread) Note(note.said),
+];
+
+/// What the reader noticed that's to be looked at.
+List<Widget> noticedIn(Review it) => [
+  for (final (index, note) in it.notes.where((note) => note.read && note.open && !note.unread).indexed)
+    _Read(note, saysSo: index == 0),
 ];
 
 /// A note in the reader's words.
@@ -281,6 +295,125 @@ String? _inShort(BuildContext context, List<ReviewGroup> groups) {
   _ => (Lucide.clipboard, look.document),
 };
 
+List<Widget> _nameAndCount(BuildContext context, ReviewGroup group) {
+  final style = Theme.of(context).textTheme.titleMedium;
+  final (icon, colour) = _iconOf(group.name, Look.of(context));
+  return [
+    LucideIcon(icon, color: colour),
+    Expanded(child: Text(group.name, style: style)),
+    Text(_count(context, group.n), style: style),
+  ];
+}
+
+/// The first of them, and how many more there are.
+List<Widget> _rowsOf(BuildContext context, ReviewGroup group) => [
+  for (final (index, row) in group.rows.indexed) ...[
+    _Row(row),
+    if (group.more > 0 || index < group.rows.length - 1) const Divider(indent: Look.edge, endIndent: Look.edge),
+  ],
+  if (group.more > 0)
+    Padding(
+      padding: const EdgeInsets.fromLTRB(Look.edge, 12, Look.edge, 0),
+      child: Text('and ${_count(context, group.more)} more', style: Theme.of(context).textTheme.bodySmall),
+    ),
+];
+
+/// Under the allergies, with the sign.
+class _AllergiesSaid extends StatelessWidget {
+  const _AllergiesSaid(this.said);
+  final String said;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(Look.edge, 0, Look.edge, 12),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 10,
+      children: [
+        LucideIcon(Lucide.triangleAlert, color: Look.of(context).warn),
+        Expanded(child: Text(said)),
+      ],
+    ),
+  );
+}
+
+/// What was added, by kind, and how many of each: a line for each kind.
+class KindsOf extends StatelessWidget {
+  const KindsOf(this.groups, {super.key});
+  final List<ReviewGroup> groups;
+
+  @override
+  Widget build(BuildContext context) => Group(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (index, group) in groups.indexed) ...[
+          if (index > 0) const Divider(indent: Look.edge, endIndent: Look.edge),
+          MergeSemantics(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Look.edge, vertical: 10),
+              child: Row(spacing: 10, children: _nameAndCount(context, group)),
+            ),
+          ),
+          if (group.name == 'Allergies') const _AllergiesSaid(whereAllergiesAreNow),
+        ],
+      ],
+    ),
+  );
+}
+
+/// All else there's to say of what was added, a tap away: the first records of each kind, and the notes that need no look.
+/// Those that do are never in here.
+class DetailsOf extends StatelessWidget {
+  const DetailsOf(this.added, this.saved, {super.key});
+
+  /// Its review before it was added; null: nobody here has it.
+  final Review? added;
+
+  /// Its review as it is now.
+  final Review saved;
+
+  @override
+  Widget build(BuildContext context) {
+    final added = this.added, small = Theme.of(context).textTheme.bodySmall;
+    // (what was said before is often said again)
+    final said = <String>{};
+    final notes = [
+      for (final it in [?added, saved])
+        for (final note in it.notes)
+          if (!note.open && !note.unread && said.add(note.said)) note,
+    ];
+    if (added == null && notes.isEmpty) return const SizedBox.shrink();
+    const inset = EdgeInsets.symmetric(horizontal: Look.edge);
+    Widget at(Widget child) => Padding(padding: inset, child: child);
+    return Fold(
+      'Details',
+      padding: const EdgeInsets.only(bottom: Look.edge),
+      child: (context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
+        children: [
+          if (added != null) ...[
+            at(Text(_kindAndDays(context, added), style: small)),
+            if (added.already case final already?) at(Whole(already)),
+            for (final group in added.groups)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [at(Heading(group.name, small: true)), ..._rowsOf(context, group)],
+              ),
+          ],
+          for (final note in notes)
+            if (!note.read) at(Whole(note.said)),
+          if (notes.any((note) => note.read)) at(const Heading(noticedSaid, small: true)),
+          for (final note in notes)
+            if (note.read) at(Whole(note.said)),
+        ],
+      ),
+    );
+  }
+}
+
 class _GroupCard extends StatelessWidget {
   const _GroupCard(this.group, {required this.isOpen, required this.turn});
   final ReviewGroup group;
@@ -289,47 +422,14 @@ class _GroupCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final styles = Theme.of(context).textTheme;
-    final (icon, colour) = _iconOf(group.name, Look.of(context));
     return Group(
       padding: EdgeInsets.zero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _Fold(
-            isOpen: isOpen,
-            turn: turn,
-            children: [
-              LucideIcon(icon, color: colour),
-              Expanded(child: Text(group.name, style: styles.titleMedium)),
-              Text(_count(context, group.n), style: styles.titleMedium),
-            ],
-          ),
-          if (group.name == 'Allergies')
-            Padding(
-              padding: const EdgeInsets.fromLTRB(Look.edge, 0, Look.edge, 12),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 10,
-                children: [
-                  LucideIcon(Lucide.triangleAlert, color: Look.of(context).warn),
-                  const Expanded(child: Text(whereAllergiesAre)),
-                ],
-              ),
-            ),
-          if (isOpen) ...[
-            for (final (index, row) in group.rows.indexed) ...[
-              _Row(row),
-              if (group.more > 0 || index < group.rows.length - 1)
-                const Divider(indent: Look.edge, endIndent: Look.edge),
-            ],
-            if (group.more > 0)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(Look.edge, 12, Look.edge, 0),
-                child: Text('and ${_count(context, group.more)} more', style: styles.bodySmall),
-              ),
-            const SizedBox(height: 12),
-          ],
+          _Fold(isOpen: isOpen, turn: turn, children: _nameAndCount(context, group)),
+          if (group.name == 'Allergies') const _AllergiesSaid(whereAllergiesAre),
+          if (isOpen) ...[..._rowsOf(context, group), const SizedBox(height: 12)],
         ],
       ),
     );

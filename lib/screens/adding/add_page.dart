@@ -278,8 +278,15 @@ class _AddPageState extends State<AddPage> {
     );
   }
 
+  /// Buttons that a tap meant for what was there before doesn't get.
+  static List<Widget> _late(List<Widget> buttons) => [
+    Late(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: buttons),
+    ),
+  ];
+
   Widget _saved() {
-    final it = _one.review!, look = Look.of(context), who = widget.profile.name;
+    final it = _one.review!, added = _one.added, look = Look.of(context), who = widget.profile.name;
     // With large letters what asks for a backup is still in sight: without the sign over the heading, and the button before why
     final isLarge = _isLarge;
     final makes = OutlinedButton(onPressed: () => _close(widget.makeBackup), child: const RoomyWords('Make a backup'));
@@ -314,17 +321,19 @@ class _AddPageState extends State<AddPage> {
           ),
         ...unreadIn(it),
         ...toLookAt(it),
-        if (it.later case final later?) Whole(later, style: Theme.of(context).textTheme.bodySmall),
+        ...noticedIn(it),
         Text("In $who's records now. To take them out again, $toAddedSaid."),
-        NotesOf(it, hasCards: false),
+        if (added != null && added.groups.isNotEmpty) KindsOf(added.groups),
+        if (it.later case final later?) Whole(later, style: Theme.of(context).textTheme.bodySmall),
+        DetailsOf(added, it),
       ],
-      foot: [
+      foot: _late([
         if (it.import case final import?)
           FilledButton(onPressed: () => _close(() => widget.seeNew(import)), child: const Text("See what's new")),
         it.import != null
             ? OutlinedButton(onPressed: _close, child: const Text('Done'))
             : FilledButton(onPressed: _close, child: const Text('Done')),
-      ],
+      ]),
       isMiddle: true,
     );
   }

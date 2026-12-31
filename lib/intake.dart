@@ -123,7 +123,7 @@ class OneImport extends ChangeNotifier implements Answering {
   int? _job;
   final bool _isRead; // it came from the engine's list of those to check, so it was read before
 
-  Review? _review;
+  Review? _review, _added; // the last one, and the one that was to be added
   Failure? _broken;
   int _failed = 0; // looks in a row
   String? _sent, _sentSaid; // the mark of what was to be added, and why that didn't work, until it's known what came of it
@@ -154,6 +154,9 @@ class OneImport extends ChangeNotifier implements Answering {
 
   /// As last told; null: not yet.
   Review? get review => _review;
+
+  /// What was added, as its review had it before; null: it isn't yet, or that was in an earlier run of the app.
+  Review? get added => step == AddStep.saved ? _added : null;
 
   /// Why nobody knows how far it is.
   Failure? get broken => _broken;
@@ -540,6 +543,7 @@ class OneImport extends ChangeNotifier implements Answering {
   }
 
   Future<void> _add(Review it) async {
+    _added = it;
     _sending = _unsure = true;
     _line = null;
     _next?.cancel();
