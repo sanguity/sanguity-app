@@ -44,6 +44,25 @@ void main() {
     await tester.openLab(name);
   }
 
+  Future<void> openAbout(WidgetTester tester) async {
+    await tester.scrollTo(find.text('What is this test?'));
+    await tester.tapOn(find.text('What is this test?'));
+  }
+
+  testWidgets('what the test is comes with a tap on its line, and stays open for another span', (tester) async {
+    onAPhone(tester);
+    await openPage(tester, 'ben', 'Hemoglobin');
+    final about = (answered('ben.Hemoglobin')['about']! as Map)['said'] as String;
+    await tester.scrollTo(find.text('What is this test?'));
+    expect([find.text(about).evaluate().length, find.text('Read more at MedlinePlus').evaluate().length], [0, 0]);
+    await openAbout(tester);
+    expect(find.text(about), findsOneWidget);
+    tester.state<ScrollableState>(theList).position.jumpTo(0);
+    await tester.pumpAndSettle();
+    await tester.tapOn(find.text('1 year'));
+    await tester.scrollTo(find.text(about));
+  });
+
   testWidgets('a change since earlier the same day says that, and no day', (tester) async {
     onAPhone(tester);
     await openPage(tester, 'chart', 'One day');
@@ -57,6 +76,9 @@ void main() {
   ) async {
     onAPhone(tester);
     await openPage(tester, 'ben', 'Hemoglobin');
+    await openAbout(tester);
+    tester.state<ScrollableState>(theList).position.jumpTo(0);
+    await tester.pumpAndSettle();
     final said = await tester.allSaid();
     expect(
       said,
@@ -370,6 +392,7 @@ void main() {
     testWidgets("opens in the phone's browser, after a question that names the site", (tester) async {
       onAPhone(tester);
       await openPage(tester, 'ben', 'Hemoglobin');
+      await openAbout(tester);
       await tester.tapOn(find.text('Read more at MedlinePlus'));
       expect(find.text('Open MedlinePlus?'), findsOneWidget);
       expect(find.textContaining('medlineplus.gov'), findsOneWidget);
@@ -383,6 +406,7 @@ void main() {
     testWidgets('a phone without a browser says so', (tester) async {
       onAPhone(tester);
       await openPage(tester, 'ben', 'Hemoglobin');
+      await openAbout(tester);
       world.browserFails = true;
       await tester.tapOn(find.text('Read more at MedlinePlus'));
       await tester.tapOn(find.text('Open'));

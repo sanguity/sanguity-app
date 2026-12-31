@@ -10,6 +10,7 @@ import '../../look.dart';
 import '../../opening.dart' show Profile;
 import '../../phone/phone.dart';
 import '../../shown.dart';
+import '../fold.dart';
 import '../frame.dart';
 import '../page.dart';
 import '../question.dart';
@@ -150,7 +151,8 @@ class _LabPageState extends State<LabPage> {
           drawn: () => _isDrawn = true,
         ),
       ),
-    if (now.about != null || now.page != null) _one(_AboutCard(now, _read, _browserSaid)),
+    if (now.about != null || now.page != null)
+      SliverToBoxAdapter(key: const ValueKey('about'), child: _About(now, _read, _browserSaid)),
     if (now.results.isNotEmpty) _Results(now.results),
     if (now.goesOn) _one(RestOf(_lab)),
   ];
@@ -358,8 +360,8 @@ class _ChartCard extends StatelessWidget {
   );
 }
 
-class _AboutCard extends StatelessWidget {
-  const _AboutCard(this.lab, this.read, this.browserSaid);
+class _About extends StatelessWidget {
+  const _About(this.lab, this.read, this.browserSaid);
   final Lab lab;
   final void Function(TestPage page) read;
 
@@ -369,12 +371,12 @@ class _AboutCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final small = Theme.of(context).textTheme.bodySmall;
-    return Group(
-      child: Column(
+    return Fold(
+      'What is this test?',
+      child: (_) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 8,
         children: [
-          const Heading('What is this test?', small: true),
           if (lab.about case final about?) ...[
             Whole(about.said),
             Whole(about.why),

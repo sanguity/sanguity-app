@@ -47,12 +47,23 @@ final labsPictures = <String, Future<void> Function(WidgetTester)>{
   },
   'lab-about': (tester) async {
     await lab(tester, 'ben', 'Hemoglobin');
+    await tester.scrollTo(find.text('What is this test?'));
+    await tester.tapOn(find.text('What is this test?'));
     await tester.scrollTo(find.text('Read more at MedlinePlus'));
     await tester.tapOn(find.text('Read more at MedlinePlus'));
   },
   'lab-results': (tester) async {
     await lab(tester, 'ben', 'Hemoglobin');
     await tester.scrollTo(find.text('What is this test?'));
+  },
+  'lab-fold': (tester) async {
+    await lab(tester, 'ben', 'Hemoglobin');
+    await tester.scrollTo(find.text('What is this test?'));
+    await tester.tapOn(find.text('What is this test?'));
+  },
+  'lab-end': (tester) async {
+    await lab(tester, 'ben', 'Hemoglobin');
+    await tester.scrollTo(find.text('Your own ranges'));
   },
   for (final (name, book, its) in [
     ('beside', 'odd', 'Number, words (fictional)'),
