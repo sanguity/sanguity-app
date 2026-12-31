@@ -188,7 +188,7 @@ class _SaveCopy extends StatelessWidget {
       children: [
         Text(it.sharedSaid),
         OutlinedButton(
-          onPressed: copy.isFree ? () => unawaited(copy.save()) : null,
+          onPressed: copy.isFree ? RecordsAround.maybeOf(context)?.instead ?? () => unawaited(copy.save()) : null,
           child: Whole(it.size == null ? 'Save a copy' : 'Save a copy (${it.size})', textAlign: TextAlign.center),
         ),
         if (copy.said case final said?) Said(said),

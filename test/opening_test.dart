@@ -159,6 +159,7 @@ void main() {
         },
         world,
         locks.isEmpty ? lock = newLock(asker) : lock,
+        newExample(),
       );
       openings.add(opening);
       holds(['Zoë']);
@@ -458,7 +459,7 @@ void main() {
       await appIs(AppLifecycleState.inactive);
       world.readsAs.addAll([KeyUnreadable(), KeyUnreadable()]);
       locks.add(lock = Lock(asker, () async => Duration.zero, noFile));
-      openings.add(opening = Opening(world.engine, world, lock));
+      openings.add(opening = Opening(world.engine, world, lock, newExample()));
       unawaited(opening.begin());
       await appIs(AppLifecycleState.resumed);
       await pumpEventQueue();

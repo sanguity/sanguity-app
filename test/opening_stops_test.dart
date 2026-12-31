@@ -21,7 +21,7 @@ void main() {
     ) async {
       for (var at = 1; ; at++) {
         world = World();
-        openings.add(opening = Opening(world.engine, world, lock = newLock(asker)));
+        openings.add(opening = Opening(world.engine, world, lock = newLock(asker), newExample()));
         set();
         await opens();
         world

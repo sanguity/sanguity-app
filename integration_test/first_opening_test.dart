@@ -8,9 +8,11 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart' hide Size;
+import 'package:sanguity_app/example.dart' show exampleName;
 import 'package:sanguity_app/main.dart' as app;
 import 'package:sanguity_app/phone/phone.dart';
-import 'package:sanguity_app/screens/welcome_screen.dart' show firstSaid;
+import 'package:sanguity_app/screens/made_up.dart' show madeUpSaid, startOwnSaid;
+import 'package:sanguity_app/screens/welcome_screen.dart' show firstSaid, lookAroundSaid;
 
 import 'around.dart' show OnThePhone, greets, onOverview;
 
@@ -68,7 +70,7 @@ del ways_out
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('a first opening: the engine opens, and a profile is made and shown', (tester) async {
+  testWidgets('a first opening: the engine opens, made-up records come and go, and a profile is made and shown', (tester) async {
     /// Waits until the screen has [text], or says what it has instead.
     Future<void> shown(String text, Duration within) async {
       final waited = Stopwatch()..start();
@@ -93,6 +95,20 @@ void main() {
     await shown('Get started', const Duration(seconds: 90));
     expect([find.text(firstSaid), find.text('I have a backup')], everyElement(findsOneWidget));
     expect(find.byType(TextField), findsNothing); // nothing is asked on the first page
+
+    // The made-up records: the engine reads and saves them as any file, with a dose to tick today
+    await tester.tapOn(lookAroundSaid);
+    await tester.shown(greets(exampleName), seconds: 300); // it reads and saves them meanwhile
+    await tester.shownHome(exampleName);
+    expect(find.text(madeUpSaid), findsOneWidget);
+    const dose = 'Lisinopril 10 mg, 1 tablet at 8:00';
+    Finder called(String label) => find.bySemanticsLabel(RegExp('^${RegExp.escape(label)}'));
+    await tester.ticks(called('Mark taken: $dose'), done: called('Undo: $dose'));
+    expect(find.text('No backup yet. If you lose this phone, the records on it are gone.'), findsNothing);
+    await tester.tapOn(startOwnSaid);
+    await shown('Get started', const Duration(seconds: 60));
+    expect([find.text(madeUpSaid), find.textContaining(exampleName)], everyElement(findsNothing));
+
     await tester.startsAs('Zoë 🌻');
     await shown('There are no records here yet', const Duration(seconds: 30));
     expect(find.byType(TextField), findsNothing); // so the name is the profile's, not the field's

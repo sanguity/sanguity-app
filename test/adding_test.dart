@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sanguity_app/example.dart';
 import 'package:sanguity_app/adding.dart';
 import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/opening.dart';
@@ -36,7 +37,7 @@ void main() {
     lock = newLock(asker, () async => now);
     folder = Directory.systemTemp.createTempSync('sanguity-app-test-');
     addTearDown(() => folder.deleteSync(recursive: true));
-    opening = Opening(world.engine, world, lock);
+    opening = Opening(world.engine, world, lock, Example(folder.path, DateTime.now));
     world.home = folder.path;
     adding = Adding(world, lock, opening, folder: folder.path, most: 1000);
     addTearDown(() {

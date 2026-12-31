@@ -119,7 +119,7 @@ tap_icon
 # Nothing is opened yet, so no "ready" is due: the time is that of the screen, up to a few seconds late
 until_so 90 "the welcome" says "$first_words" "Get started"
 at=$(adb shell "date +%s.%N" | tr -d '\r')
-on_screen "the welcome" "$first_words" "Get started" "I have a backup"
+on_screen "the welcome" "$first_words" "Get started" "Look around first" "I have a backup"
 figures "the first, just installed, until the welcome shows" "$at"
 start_as $name
 until_so 90 "\"sanguity: ready\" (the name sent)" more_readies_than "$opened"

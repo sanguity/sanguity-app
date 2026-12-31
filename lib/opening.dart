@@ -11,6 +11,10 @@
 ///     the page about just that, that it's to take the place of what's here ([Opening.replaceWith]). Its keys are kept in front of
 ///     the ones there were, until its records have opened. The engine holds on to the old records just as long, and for
 ///     good if the backup's keys open them.
+///   - The made-up records to look around in ("Look around first") are one person's, and nobody else is made beside them. That
+///     person is removed by one tap, or as the app opens where it had ended while they were made: only by what [Example] keeps,
+///     and only where they're alone and still have its name. Where others' records may take the place of what's here, that's
+///     dropped first.
 /// So the app may be stopped at any moment: the next opening goes by what was kept until then.
 library;
 
@@ -21,10 +25,12 @@ import 'package:flutter/widgets.dart' hide LockState;
 
 import 'engine/answer.dart';
 import 'engine/engine.dart';
+import 'example.dart';
 import 'lock/lock.dart';
 import 'log.dart';
 import 'phone/phone.dart';
 
+const notPutAwaySaid = "Sanguity couldn't delete a file of its own, so nothing was saved. Try again.";
 const busySaid = 'Sanguity is still busy with your records. Wait a moment, then try again.';
 
 /// In the engine's own words for it (COPY_SAID in its phone_damage.py), which it says only where there's more to say.
@@ -50,13 +56,21 @@ class StillOpening extends Stage {}
 
 /// No records yet, or none any more.
 class Welcome extends Stage {
+  Welcome({this.said});
+
+  /// Why there are no made-up ones to look around in, where they were asked for.
+  final String? said;
+
   @override
   bool get takesBackup => true;
 }
 
+/// The records to look around in are being made up.
+class MakingUp extends Stage {}
+
 /// The records are open.
 class Home extends Stage {
-  Home(this.profiles, {this.kept = false, this.damaged});
+  Home(this.profiles, {this.kept = false, this.damaged, this.isExample = false});
 
   /// At least one.
   final List<Profile> profiles;
@@ -67,6 +81,9 @@ class Home extends Stage {
 
   /// What the engine says of records it can't read, for the person; null: it knows of none.
   final String? damaged;
+
+  /// Whether they're the made-up ones to look around in: then nobody else is there, and nothing of a person's own may come in.
+  final bool isExample;
 }
 
 /// There are records, and the phone's keys don't open them.
@@ -108,7 +125,7 @@ typedef ReplacingPage = Future<void> Function(
 class Opening extends ChangeNotifier with WidgetsBindingObserver {
   /// [_openEngine] starts Python, or joins the one that runs. It's called for each try, the last engine closed first.
   /// [broughtBack] is waited for as soon as a backup's records have taken the place of what was there.
-  Opening(this._openEngine, this._phone, this._lock, {this._broughtBack}) {
+  Opening(this._openEngine, this._phone, this._lock, this._example, {this._broughtBack}) {
     final binding = WidgetsBinding.instance..addObserver(this);
     _inFront = (binding.lifecycleState ?? AppLifecycleState.resumed) == AppLifecycleState.resumed;
     _lock.addListener(_changed);
@@ -117,6 +134,7 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
   final Engine Function() _openEngine;
   final Phone _phone;
   final Lock _lock;
+  final Example _example;
   final Future<void> Function()? _broughtBack;
 
   Stage _stage = StillOpening();
@@ -173,6 +191,65 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
     }
   });
 
+  /// From [Welcome]: makes the made-up records to look around in. The stage tells what came of it.
+  Future<void> lookAround() => _alone<void>(() async {
+    if (_stage is! Welcome) return;
+    _show(MakingUp());
+    try {
+      await _lookAround();
+    } on EngineFailed catch (e) {
+      _show(_couldnt(e));
+    }
+  });
+
+  Future<void> _lookAround() async {
+    final (:isOpen, :said) = await _opensAnew();
+    if (!isOpen) return said == null ? null : _show(Welcome(said: said));
+    final before = await _profiles();
+    if (before.isNotEmpty) return _showProfiles(before);
+    if (_disposed) return;
+    Object? failure;
+    try {
+      _example.begins(); // from here on the next opening removes them, unless they're all there
+      final engine = _engine!;
+      final id = readAnswer(await engine.post('/api/profiles', {'name': exampleName}), (it) => it['id'] as int);
+      await _example.fill(engine, id);
+      if (_disposed) return;
+      _example.isMade(id);
+    } catch (error) {
+      failure = error;
+    }
+    if (failure is EngineFailed) throw failure; // it's gone, and the next opening sees to them
+    _unasked = false; // they're at it themselves
+    final people = await _profiles();
+    if (failure == null) return _showProfiles(people);
+    final why = Failure(failure).said;
+    if (await _removeHalf(people)) _show(Welcome(said: why == brokeSaid ? notMadeSaid : why));
+  }
+
+  /// Of made-up records that aren't all there. Whether nobody is left; else they're shown.
+  Future<bool> _removeHalf(List<Profile> people) async {
+    var left = people;
+    if (_example.isMaking && Example.isOne(people)) {
+      try {
+        await _engine!.delete('/api/profiles/${people.single.id}', {'confirm_name': exampleName});
+      } on EngineRefused catch (e) {
+        if (e.status != 404) throw EngineFailed(e.said); // still there, for all anybody knows: the next try removes them
+      }
+      left = await _profiles();
+      if (Example.isOne(left)) throw EngineFailed(failedSaid);
+    }
+    _example.drop();
+    if (left.isEmpty) return true;
+    await _showProfiles(left);
+    return false;
+  }
+
+  /// From [Home] with the made-up records: removes them, as [removeProfile] does.
+  Future<void> leaveExample() async {
+    if (_stage case Home(isExample: true, :final profiles)) await removeProfile(profiles.single, exampleName);
+  }
+
   /// Who was made, by the key it was sent with, as long as the list with them couldn't be read. A number is only good for the
   /// engine that gave it: after a restore it's somebody else's.
   final _made = <String, ({Engine by, int id})>{};
@@ -180,7 +257,8 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
   /// From [Home]: makes another profile. Throws [EngineRefused] or [EngineFailed] if that didn't work, and null comes back
   /// where something else goes on. The same [once] for the same name sent again: it never makes two of them.
   Future<Profile?> addProfile(String name, {required String once}) => _alone<Profile?>(() async {
-    if (_stage is! Home) return null;
+    final stage = _stage;
+    if (stage is! Home || stage.isExample) return null;
     final engine = _engine!, made = _made[once];
     final int id;
     try {
@@ -427,7 +505,10 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
       await engine.loaded; // it can take a minute, so the key is read after it
       final read = _read = await _phone.readKeys();
       final loaded = _loaded = await engine.loaded; // it may have said it again
-      if (!loaded.records && (!loaded.restored || read is KeyNone)) return _show(Welcome());
+      if (!loaded.records && (!loaded.restored || read is KeyNone)) {
+        _example.drop();
+        return _show(Welcome());
+      }
       switch (read) {
         case KeyNone():
           _show(NoKey());
@@ -481,21 +562,31 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> _showProfiles(List<Profile> profiles) async {
     final theirs = _openWith!.first == _backupKey, kept = theirs && _kept;
     _kept = false;
+    // (the app ended while they were made up: no page of theirs was ever in sight)
+    if (_example.isMaking && Example.isOne(profiles)) {
+      if (await _removeHalf(profiles)) _show(Welcome());
+      return;
+    }
+    final isExample = _example.isIt(profiles);
+    if (!isExample) _example.drop();
     if (profiles.isEmpty) return _show(Welcome());
     if (_unasked && !theirs && !await _lock.askAgain()) return _show(CouldntOpen(couldntSaid));
     _unasked = false;
-    _show(Home(profiles, kept: kept, damaged: _damaged));
+    _show(Home(profiles, kept: kept, damaged: _damaged, isExample: isExample));
   }
 
-  Future<String?> _start(String name) async {
+  /// Opens the engine where there are no records, with the key that's there or else a new one. If it isn't open, [said] is why,
+  /// or null where the stage says it.
+  Future<({bool isOpen, String? said})> _opensAnew() async {
+    const shown = (isOpen: false, said: null);
     final loaded = _loaded = await _engine!.loaded;
     var read = await _phone.readKeys();
     if (read is KeyNone) {
       if (loaded.records) {
         _show(NoKey());
-        return null;
+        return shown;
       }
-      if (_disposed) return null;
+      if (_disposed) return shown;
       final made = [newKey()];
       try {
         await _phone.keepKeys(made);
@@ -504,17 +595,24 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
         read = await _phone.readKeys(); // an iPhone can have it though it says that it failed
       }
     }
-    if (read is! KeyThere) return keepSaid;
+    if (read is! KeyThere) return (isOpen: false, said: keepSaid);
     final keys = read.keys;
-    if (!await _opens(keys)) return null;
+    if (!await _opens(keys)) return shown;
     final now = await _phone.readKeys();
     if (now is! KeyThere || now.keys.first != keys.first) {
       // Records made now could never be opened again. A phone that didn't say, as a slow one doesn't, may have the key
       _show(now is KeyUnreadable ? KeyUnread() : CouldntOpen(failedSaid));
-      return null;
+      return shown;
     }
+    return (isOpen: true, said: null);
+  }
+
+  Future<String?> _start(String name) async {
+    final (:isOpen, :said) = await _opensAnew();
+    if (!isOpen) return said;
     var profiles = await _profiles();
     if (profiles.isEmpty) {
+      if (!_example.drop()) return notPutAwaySaid; // whoever is called Example now is a person
       try {
         await _engine!.post('/api/profiles', {'name': name});
       } on EngineRefused catch (e) {
@@ -543,14 +641,18 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
   Future<bool> _bringBack(String? password, List<String> old, {bool replace = false}) async {
     final List<String> keys;
     final bool kept;
+    final putBack = _example.putAway() ?? (throw PhoneFailed(notPutAwaySaid));
     try {
       _openWith = null; // the engine is stopped for it
       (:keys, :kept, records: _) = await _engine!.restore(password: password, replace: replace);
+    } on EngineRefused {
+      putBack();
+      rethrow;
     } on EngineFailed catch (e) {
       _show(CouldntOpen(e.said));
       return false;
     }
-    if (!kept) await _broughtBack?.call();
+    kept ? putBack() : await _broughtBack?.call();
     _people = {};
     _backupKey = keys.first;
     _kept = kept;

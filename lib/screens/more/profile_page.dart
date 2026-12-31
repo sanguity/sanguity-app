@@ -33,7 +33,12 @@ class ProfileWays {
     required this.remove,
     required this.say,
     required this.toBackups,
+    this.instead,
   });
+
+  /// What another name leads to where these are the made-up records, as with one they'd be taken for a person's own, and other
+  /// units, which are everybody's on this phone and would stay for the person's own. null: they aren't.
+  final VoidCallback? instead;
 
   /// The name may be another now.
   final VoidCallback renamed;
@@ -130,8 +135,17 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
     _settled++;
   }
 
+  /// Whether this can't be another with the made-up records, and led elsewhere.
+  bool _isInstead(ProfileField field) {
+    final instead = widget.ways.instead;
+    if (instead == null || field.key != 'name' && !field.key.startsWith('units.')) return false;
+    instead();
+    return true;
+  }
+
   /// Whether it's set.
   Future<bool> _set(ProfileField field, Object? value) async {
+    if (_isInstead(field)) return false;
     if (!_sending.add(field.key)) return false;
     setState(() => _wrong.remove(field.key));
     final mayBe = (_mayBe[field.key] ??= MaySave())..sends();
@@ -171,6 +185,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
   }
 
   Future<void> _chooseFrom(ChoiceField field) async {
+    if (_isInstead(field)) return;
     final value = await openSheet<String>(
       context,
       builder: (context) => SheetBody(

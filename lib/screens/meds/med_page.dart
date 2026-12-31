@@ -14,6 +14,7 @@ import '../../typing.dart' show savedSaid;
 import '../fold.dart';
 import '../frame.dart';
 import '../page.dart';
+import '../records_around.dart';
 import '../reminders.dart';
 import '../shape.dart';
 import '../typing/taking_screen.dart' show SendTaking;
@@ -241,6 +242,9 @@ class _MedPageBodyState extends State<MedPageBody> {
     });
   }
 
+  /// What "Remind me" leads to where nobody is reminded: with the made-up records.
+  VoidCallback? get _instead => RecordsAround.maybeOf(context)?.instead;
+
   /// "Remind me" is on: the phone may have to be asked for leave to.
   void _askToRemind() {
     if (isHere(this)) unawaited(askToRemind(context, widget.reminders));
@@ -357,6 +361,7 @@ class _MedPageBodyState extends State<MedPageBody> {
         told: widget.told,
         reminders: widget.reminders,
         willRemind: () => reminds = true,
+        instead: _instead,
       ),
     );
     if (!mounted) return;
@@ -486,7 +491,10 @@ class _MedPageBodyState extends State<MedPageBody> {
               value: line.reminds,
               onChanged: _saving != null || _isOnOwn
                   ? null
-                  : (on) => _change(line.id, () => widget.meds.remind(_key, line.id, on), reminds: on),
+                  : (on) => switch (_instead) {
+                      final instead? when on => instead(),
+                      _ => _change(line.id, () => widget.meds.remind(_key, line.id, on), reminds: on),
+                    },
             ),
           if (saves || _refused?.line == line.id)
             Padding(

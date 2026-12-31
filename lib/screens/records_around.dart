@@ -114,6 +114,9 @@ class RecordsAroundState extends State<RecordsAround> implements RecordsHere {
     corrections.left();
   }
 
+  /// What saving something of theirs, or being reminded, leads to where these are the made-up records. null: they aren't.
+  VoidCallback? get instead => widget.ways?.instead;
+
   /// Opens the page of a record. Its [title] shows until the record is there.
   void open(BuildContext context, {required int id, required String title}) => unawaited(
     RecordPage.push(

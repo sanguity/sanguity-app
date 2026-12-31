@@ -12,6 +12,7 @@ import 'document_copy.dart';
 import 'documents.dart';
 import 'engine/bridge.dart';
 import 'engine/engine.dart';
+import 'example.dart';
 import 'export.dart';
 import 'intake.dart';
 import 'last_profile.dart';
@@ -37,6 +38,7 @@ import 'screens/documents/documents_page.dart';
 import 'screens/doses_around.dart';
 import 'screens/frame.dart';
 import 'screens/labs/labs_screen.dart';
+import 'screens/made_up.dart';
 import 'screens/meds/meds_screen.dart';
 import 'screens/more/also.dart';
 import 'screens/more/export_page.dart';
@@ -157,11 +159,13 @@ class _SanguityAppState extends State<SanguityApp> {
     widget.open,
     widget.phone,
     widget.lock,
+    Example(widget.folder, widget.now),
     broughtBack: () {
       _forget(); // of what was there, where a backup took its place
       return _reminders.clear();
     },
   );
+  late final _startOwn = StartOwn(_opening, _say);
   late final _adding = Adding(widget.phone, widget.lock, _opening, folder: widget.folder, most: widget.mostToAdd);
   late final _last = LastProfile(File('${widget.folder}/profile.json'));
   late final _colours = PersonColours(File('${widget.folder}/colours.json'));
@@ -236,12 +240,14 @@ class _SanguityAppState extends State<SanguityApp> {
   /// these may be other records by the time they open.
   void _remind() {
     switch (_opening.stage) {
+      case Home(isExample: true): // nobody is reminded of what's made up
+        _reminders.closed();
       case Home():
         _reminders.opened(_opening.engine!);
       case Welcome():
         _reminders.closed();
         unawaited(_reminders.clear());
-      case StillOpening() || NoKey() || KeyUnread() || CouldntOpen():
+      case StillOpening() || MakingUp() || NoKey() || KeyUnread() || CouldntOpen():
         _reminders.closed();
     }
     unawaited(_openTapped());
@@ -273,7 +279,7 @@ class _SanguityAppState extends State<SanguityApp> {
     final tap = _reminders.tap;
     if (tap == null) return;
     switch (_opening.stage) {
-      case Welcome() || NoKey() || CouldntOpen():
+      case Welcome() || MakingUp() || NoKey() || CouldntOpen():
         return _reminders.dropTap();
       case StillOpening() || KeyUnread():
         return;
@@ -288,6 +294,7 @@ class _SanguityAppState extends State<SanguityApp> {
     final failed = _tapWaited ? _scanning.scannerFailed : null;
     _tapWaited = false;
     _reminders.dropTap();
+    if (_isExample) return _askToStart(); // it's of records that are gone
     if (!_has(tap) || !await _pages.closeAll() || !mounted || !_has(tap)) return;
     if (tap.profile case final id?) {
       if (_opening.stage case Home(:final profiles)) {
@@ -308,12 +315,30 @@ class _SanguityAppState extends State<SanguityApp> {
     _ => false,
   };
 
+  bool get _isExample => switch (_opening.stage) {
+    Home(:final isExample) => isExample,
+    _ => false,
+  };
+
+  bool _asksToStart = false;
+
+  /// In the place of whatever adds to the made-up records or saves them, of units, and of being reminded.
+  Future<void> _askToStart() async {
+    if (_asksToStart) return; // a second tap, before the first one's sheet is there
+    _asksToStart = true;
+    final starts = await askToStart(_pages.navigator!.context, widget.lock);
+    _asksToStart = false;
+    if (starts && mounted) await _startOwn.go();
+  }
+
   List<Profile> _people = const []; // as last told
+  bool _wereExample = false; // and they the made-up ones
   bool _areOpen = false; // their records
 
   /// What's open over the tabs goes with the person it's about, or once the records close.
   void _closePages() {
-    final before = _people, wereOpen = _areOpen, stage = _opening.stage;
+    final before = _people, wereOpen = _areOpen, wereExample = _wereExample, stage = _opening.stage;
+    _wereExample = _isExample;
     _areOpen = stage is Home;
     if (stage is Home) {
       _people = stage.profiles;
@@ -332,7 +357,7 @@ class _SanguityAppState extends State<SanguityApp> {
       _last.forget(); // they start with the next one, where nothing is as the one that's gone left it
       _place.startAfresh();
     }
-    if (lost) _sayLost(maybeSaved: maybeSaved, scanMayBe: scanMayBe);
+    if (lost && !wereExample) _sayLost(maybeSaved: maybeSaved, scanMayBe: scanMayBe);
   }
 
   /// Whose tabs show, and where in them the person is.
@@ -383,6 +408,7 @@ class _SanguityAppState extends State<SanguityApp> {
     _opening.dispose();
     _changes.dispose();
     _place.dispose();
+    _startOwn.dispose();
     _last.dispose();
     _colours.dispose();
     super.dispose();
@@ -403,7 +429,11 @@ class _SanguityAppState extends State<SanguityApp> {
           bringBack: () => unawaited(_replace(isDamaged: true)),
           child: PersonColoursScope(
             _colours,
-            child: SwipeAsks(pages: _pages, child: child!),
+            child: MadeUpAround(
+              opening: _opening,
+              start: _startOwn,
+              child: SwipeAsks(pages: _pages, child: child!),
+            ),
           ),
         ),
       ),
@@ -429,8 +459,18 @@ class _SanguityAppState extends State<SanguityApp> {
       hasBack: false,
       children: [Center(child: CircularProgressIndicator())],
     ),
-    Welcome() => WelcomeScreen(start: _opening.start, useBackup: () => _useBackup(context)),
-    Home(:final profiles, :final kept) => BackupScreen(
+    MakingUp() => const StepPage(
+      title: 'Making up some records…',
+      hasBack: false,
+      children: [Center(child: CircularProgressIndicator())],
+    ),
+    Welcome(:final said) => WelcomeScreen(
+      start: _opening.start,
+      lookAround: () => unawaited(_opening.lookAround()),
+      useBackup: () => _useBackup(context),
+      said: said,
+    ),
+    Home(:final profiles, :final kept, :final isExample) => BackupScreen(
       engine: _opening.engine!,
       phone: widget.phone,
       lock: widget.lock,
@@ -461,6 +501,7 @@ class _SanguityAppState extends State<SanguityApp> {
         camera: widget.camera,
         lock: widget.lock,
         now: widget.now,
+        instead: isExample ? _askToStart : null,
         child: Builder(
           builder: (context) => Frame(
             place: _place,
@@ -470,6 +511,7 @@ class _SanguityAppState extends State<SanguityApp> {
             lock: widget.lock,
             add: () => unawaited(AddingAround.of(context).add()),
             addPerson: () => unawaited(AddingAround.of(context).addPerson()),
+            instead: isExample ? () => unawaited(_askToStart()) : null,
             openTheirs: (page, profile) => _around[profile.person]?.currentState?.openTheirs(page),
             around: (profile, parts) => RecordsAround(
               key: _around.putIfAbsent(profile.person, GlobalKey.new),
@@ -490,6 +532,7 @@ class _SanguityAppState extends State<SanguityApp> {
                   if (mounted) unawaited(_say(said));
                 },
                 toBackups: () => unawaited(_openBackups()),
+                instead: isExample ? () => unawaited(_askToStart()) : null,
               ),
               child: DosesAround(
                 engine: _opening.engine!,
@@ -512,6 +555,7 @@ class _SanguityAppState extends State<SanguityApp> {
                   told: _toldOf(profile),
                   reminders: _reminders,
                   kept: kept,
+                  asksForBackup: !isExample,
                   openAdded: (news) => RecordsAround.of(context).openAdded(context, import: news.import),
                   add: (way) => unawaited(AddingAround.of(context).add(way)),
                   now: widget.now,
@@ -584,6 +628,7 @@ class _SanguityAppState extends State<SanguityApp> {
   };
 
   Future<void> _openBackups() async {
+    if (_isExample) return _askToStart();
     if (await _pages.closeAll()) _place.openSettings(MorePage.backups);
   }
 
@@ -604,6 +649,7 @@ class _SanguityAppState extends State<SanguityApp> {
 
   /// To the page that saves what can be read, of whomever [context]'s page is about, or else the tabs, or of [of].
   void _saveWhatCan(BuildContext context, {Profile? of}) {
+    if (_isExample) return unawaited(_askToStart());
     if (_opening.stage case Home(:final profiles)) {
       final whose = of ?? OpenPages.whose(context) ?? Frame.whose(profiles, _last);
       unawaited(
@@ -627,6 +673,7 @@ class _SanguityAppState extends State<SanguityApp> {
   /// "Bring back a backup": the page that says that all that's here is replaced, and only after its
   /// button and the phone's lock the file. Nothing else in the app replaces records that are there.
   Future<void> _replace({bool isDamaged = false}) async {
+    if (_isExample) return _askToStart();
     if (_asksToReplace || _backupAsked) return; // a second tap
     _asksToReplace = true;
     try {

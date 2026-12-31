@@ -51,6 +51,7 @@ class AddingAround extends StatefulWidget {
     required this.camera,
     required this.lock,
     required this.now,
+    this.instead,
     required this.child,
   });
   final Intake intake;
@@ -79,6 +80,10 @@ class AddingAround extends StatefulWidget {
 
   /// The phone's clock.
   final DateTime Function() now;
+
+  /// What everything here leads to where the records are the made-up ones: nothing of a person's own is added to those. null:
+  /// they aren't.
+  final Future<void> Function()? instead;
 
   /// The frame.
   final Widget child;
@@ -235,6 +240,10 @@ class AddingAroundState extends State<AddingAround> {
   }
 
   Future<void> _askWhose(FilesToAdd files) async {
+    if (widget.instead case final instead?) {
+      _later.value = files; // they wait for the person's own records: here only a line on the tabs leads to them
+      return instead();
+    }
     final asked = _intake.people;
     final answer = await openSheet<Answer>(
       context,
@@ -286,8 +295,18 @@ class AddingAroundState extends State<AddingAround> {
     return made;
   }
 
+  /// Whether this was asked of the made-up records, and led elsewhere.
+  bool _isInstead() {
+    if (widget.instead case final instead?) {
+      unawaited(instead());
+      return true;
+    }
+    return false;
+  }
+
   /// Asks for a name, and shows that person's empty Today.
   Future<void> addPerson() async {
+    if (_isInstead()) return;
     if (_asks) return;
     _asks = true;
     try {
@@ -318,6 +337,7 @@ class AddingAroundState extends State<AddingAround> {
   /// "+", or one of its ways, chosen already: a second tap on that belongs to the first, as the phone's own picker takes a
   /// moment to come over it.
   Future<void> add([AddWay? way]) async {
+    if (_isInstead()) return;
     if (way != null) {
       if (_justAdded?.isActive ?? false) return;
       _justAdded = Timer(justNow, () {});
@@ -383,17 +403,20 @@ class AddingAroundState extends State<AddingAround> {
   TypeKit get _kit => widget.typing(_openMed);
 
   /// To the form for one of these.
-  void type(TypeKind kind, [Profile? profile]) => unawaited(
-    RecordPage.push(
-      context,
-      profile: profile ?? _shown,
-      page: (profile) => switch (kind) {
-        TypeKind.labs => TypeLabsScreen(profile: profile, kit: _kit),
-        TypeKind.visit => TypeVisitScreen(profile: profile, kit: _kit),
-        TypeKind.med => TypeMedScreen(profile: profile, kit: _kit),
-      },
-    ).whenComplete(_kit.note.clear),
-  );
+  void type(TypeKind kind, [Profile? profile]) {
+    if (_isInstead()) return;
+    unawaited(
+      RecordPage.push(
+        context,
+        profile: profile ?? _shown,
+        page: (profile) => switch (kind) {
+          TypeKind.labs => TypeLabsScreen(profile: profile, kit: _kit),
+          TypeKind.visit => TypeVisitScreen(profile: profile, kit: _kit),
+          TypeKind.med => TypeMedScreen(profile: profile, kit: _kit),
+        },
+      ).whenComplete(_kit.note.clear),
+    );
+  }
 
   void _openMed(Profile profile, Med med, {required String said}) {
     _show(profile);
@@ -430,6 +453,7 @@ class AddingAroundState extends State<AddingAround> {
   bool _fromPage = false; // what's picked was asked for on a page: its own then opens wherever that one was
 
   void pick(Profile profile, {bool fromPage = false}) {
+    if (_isInstead()) return;
     _fromPage = fromPage;
     if (_intake.pick(profile) || !_intake.isOpen) return;
     _intake.adding.offered is FilesToAdd ? ask() : unawaited(_say(stillCopyingSaid)); // sent ones go first

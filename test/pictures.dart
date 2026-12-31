@@ -28,6 +28,7 @@ import 'adding_app.dart' show AddTaps;
 import 'adding_pictures.dart';
 import 'fake_adding.dart' show FakeAdding, but;
 import 'fake_adding.dart' as add_book show recorded;
+import 'around_app.dart' show aroundPictures;
 import 'documents_pictures.dart';
 import 'fake_asker.dart';
 import 'fake_meds.dart' hide answered, recorded;
@@ -866,6 +867,7 @@ void main() {
     ...morePictures,
     ...addingPictures,
     ...scanPictures,
+    ...aroundPictures,
     ...typingPictures,
     'more': (tester) async {
       await open(tester, names: ['Ada', 'Ben']);
@@ -939,7 +941,7 @@ void main() {
       if (labsPictures.containsKey(name) || name.startsWith('straight')) (const Size(412, 915), 1.0),
       if (framePictures.containsKey(name) ||
           todayPictures.containsKey(name) ||
-          name.startsWith(RegExp('med|welcome'))) ...[
+          name.startsWith(RegExp('med|welcome|around'))) ...[
         (const Size(412, 915), 1.0),
         (const Size(412, 915), 2.0),
       ],

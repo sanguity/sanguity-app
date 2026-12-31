@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/widgets.dart' hide LockState;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sanguity_app/engine/engine.dart';
+import 'package:sanguity_app/example.dart';
 import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/opening.dart';
 import 'package:sanguity_app/phone/phone.dart';
@@ -17,6 +19,10 @@ late FakeAsker asker;
 late Lock lock;
 late Opening opening;
 final openings = <Opening>[], locks = <Lock>[];
+
+/// The app's folder on the phone.
+late Directory folder;
+Example newExample() => Example(folder.path, () => DateTime(2026, 12, 31));
 final key = newKey(), other = newKey(), old = newKey();
 
 /// Before the tests: each has a new phone.
@@ -25,6 +31,7 @@ void eachOnANewPhone() {
   setUp(() async {
     await appIs(AppLifecycleState.resumed);
     world = World();
+    folder = Directory.systemTemp.createTempSync('sanguity-app-test-');
     asker = FakeAsker();
   });
   tearDown(() {
@@ -36,6 +43,7 @@ void eachOnANewPhone() {
       one.dispose();
     }
     locks.clear();
+    folder.deleteSync(recursive: true);
   });
 }
 
@@ -43,7 +51,7 @@ void eachOnANewPhone() {
 Future<Stage> opens() async {
   if (openings.isNotEmpty) world.restart();
   locks.add(lock = Lock(asker, world.sinceStart, noFile));
-  openings.add(opening = Opening(world.engine, world, lock));
+  openings.add(opening = Opening(world.engine, world, lock, newExample()));
   unawaited(opening.begin());
   await pumpEventQueue();
   return opening.stage;

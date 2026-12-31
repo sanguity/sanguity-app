@@ -32,6 +32,7 @@ class ScheduleForm extends StatefulWidget {
     required this.told,
     required this.reminders,
     this.willRemind,
+    this.instead,
   });
   final Meds meds;
   final Med med;
@@ -44,6 +45,9 @@ class ScheduleForm extends StatefulWidget {
 
   /// Told once a line was saved that the phone is to remind of.
   final VoidCallback? willRemind;
+
+  /// What "Remind me" leads to where nobody is reminded; it's off then. null: they are.
+  final VoidCallback? instead;
 
   @override
   State<ScheduleForm> createState() => _ScheduleFormState();
@@ -100,7 +104,7 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
   late String? _from = _start.from, _until = _start.until;
   late bool _asNeeded = _start.asNeeded;
 
-  late bool _reminds = _start.reminds;
+  late bool _reminds = _start.reminds && widget.instead == null;
   late String? _was = widget.line?.was;
   late final String _atFirst;
 
@@ -320,7 +324,7 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
             ?wrong('times'),
             if (!hasPlace) ?wrong('amount'),
             OutlinedButton(onPressed: _addTime, child: const Text('Add another time')),
-            _switch('Remind me', _reminds, (on) => _reminds = on),
+            _switch('Remind me', _reminds, (on) => _reminds = on, instead: widget.instead),
           ],
           const Heading('Days', small: true),
           Wrap(
@@ -362,9 +366,13 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
     );
   }
 
-  Widget _switch(String title, bool on, void Function(bool) then) => Group(
+  Widget _switch(String title, bool on, void Function(bool) then, {VoidCallback? instead}) => Group(
     padding: EdgeInsets.zero,
-    child: SwitchListTile(title: Text(title), value: on, onChanged: (on) => changed(() => then(on))),
+    child: SwitchListTile(
+      title: Text(title),
+      value: on,
+      onChanged: (on) => instead != null ? instead() : changed(() => then(on)),
+    ),
   );
 }
 
