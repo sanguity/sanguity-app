@@ -368,6 +368,8 @@ void main() {
       await tester.ensureVisible(find.text('Days'));
       await tester.pumpAndSettle();
     },
+    'schedule-another-time': (tester) =>
+        med(tester, bensMeds(), 'Metformin 500 mg', ['Change', 'Add another time', 'OK']),
     'dose-form': (tester) => med(tester, bensMeds(), 'Metformin 500 mg', ['Log a dose']),
     'dose-flight': (tester) => med(
       tester,

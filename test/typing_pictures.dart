@@ -256,6 +256,17 @@ final typingPictures = <String, Future<void> Function(WidgetTester)>{
     await _own(tester, names: [_long]);
     await tester.on('Change');
   },
+  // (next January by this computer's clock, as the app goes by the phone's)
+  'typing-own-change-ends': (tester) async {
+    await _own(tester);
+    await tester.on('Change');
+    await tester.on('Stopped');
+    final types = find.byTooltip('Switch to input'), next = DateTime.now().year + 1;
+    if (types.evaluate().isNotEmpty) await tester.tapOn(types);
+    await tester.enterText(find.descendant(of: find.byType(Dialog), matching: find.byType(TextField)), '1/15/$next');
+    await tester.tapOn(find.text('OK'));
+    await _to(tester, find.text('Started'));
+  },
   'typing-own-change-wrong': (tester) async {
     await _own(tester);
     await tester.on('Change');
