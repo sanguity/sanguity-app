@@ -112,7 +112,7 @@ void main() {
       imports.says[post] = () => engine.take(imports.asked.last.body);
       intake.pick(ben);
       await moves();
-      final one = intake.takePicked()!..shows();
+      final one = intake.takePicked()!..shows(() => true);
       final given = <int, String>{};
       void draws() {
         if (intake.isOpen && one.review != null) one.drawn();

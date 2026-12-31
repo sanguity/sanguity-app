@@ -179,7 +179,8 @@ class Review {
   bool get isReadAgain => asks.isNotEmpty && groups.isEmpty && later == null && from == null && to == null;
   final bool canAdd;
 
-  /// Whether something in it is dated after today: a slip in the file, for all anybody knows.
+  /// Whether something in it is dated after today: a slip in the file, for all anybody knows. Of each group that has any, the
+  /// engine shows one, however many there are.
   bool get hasAhead => groups.any((group) => group.rows.any((row) => row.ahead));
 
   /// Whether who read the files noted how. Not all of that is marked as to be looked at, though it can be of what a record says:
