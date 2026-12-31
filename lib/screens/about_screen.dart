@@ -348,7 +348,7 @@ void showLicenses(BuildContext context) {
     LicenseRegistry.addLicense(() async* {
       for (final (what, file) in [
         ('Inter (letters)', 'assets/fonts/Inter-OFL.txt'),
-        ('Source Serif 4 (large headings)', 'assets/fonts/SourceSerif4-OFL.txt'),
+        ('Sanguity Serif, made from Source Serif 4 (large headings)', 'assets/fonts/SourceSerif4-OFL.txt'),
         ('Lucide (icons)', 'assets/icons/Lucide-LICENSE.txt'),
       ]) {
         yield LicenseEntryWithLineBreaks([what], await files.loadString(file));
