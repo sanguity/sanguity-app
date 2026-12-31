@@ -38,7 +38,7 @@ void main() {
     expect(find.text('New'), findsWidgets);
 
     await tester.tapOn('Hemoglobin');
-    const hint = 'Touch the chart to see a result.';
+    const hint = 'Slide along the line to go back in time';
     await tester.shown(find.text(hint));
     await tester.tapOnIt(find.byKey(const ValueKey('chart')));
     await tester.pump(const Duration(seconds: 1));

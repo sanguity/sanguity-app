@@ -1,10 +1,12 @@
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sanguity_app/labs.dart';
 import 'package:sanguity_app/look.dart';
+import 'package:sanguity_app/motion.dart';
 import 'package:sanguity_app/screens/labs/chart.dart';
 import 'package:sanguity_app/screens/labs/value.dart';
 import 'package:sanguity_app/screens/whole.dart';
@@ -14,7 +16,7 @@ import 'labs_app.dart' show asSaid;
 import 'small_phone.dart';
 
 const look = Look.light;
-const wide = 300.0;
+const wide = 300.0, hint = 'Slide along the line to go back in time';
 
 /// The chart of one of the recorded pages.
 Chart chartOf(String page) => Chart((answered(page)['chart']! as Map).cast());
@@ -26,7 +28,14 @@ void main() {
   setUpAll(realLetters);
   final canvas = find.byKey(const ValueKey('chart'));
 
-  Future<void> show(WidgetTester tester, Chart chart, {double text = 1, double below = 0}) async {
+  Future<void> show(
+    WidgetTester tester,
+    Chart chart, {
+    double text = 1,
+    double below = 0,
+    bool draws = false,
+    VoidCallback? drawn,
+  }) async {
     smallPhone(tester, text: text);
     await tester.pumpWidget(
       alone(
@@ -36,7 +45,7 @@ void main() {
               children: [
                 SizedBox(
                   width: wide,
-                  child: LabChart(chart, unit: 'mg/L'),
+                  child: LabChart(chart, unit: 'mg/L', draws: draws, drawn: drawn),
                 ),
                 SizedBox(height: below),
               ],
@@ -114,7 +123,7 @@ void main() {
     expect(plot.bands[0].right, lessThan(plot.bands[1].left)); // the result between them had no range
     expect([
       for (final (method, args) in painted())
-        if (method == #drawRect) args[0],
+        if (method == #drawRRect) (args[0] as RRect).outerRect,
     ], plot.bands);
     for (final (index, point) in chart.points.indexed) {
       for (final band in plot.bands) {
@@ -206,7 +215,7 @@ void main() {
     final chart = chartOf('ben.Hemoglobin');
     await show(tester, chart);
     final where = tester.getTopLeft(canvas);
-    expect(find.text('Touch the chart to see a result.'), findsOneWidget);
+    expect(find.text(hint), findsOneWidget);
     await tester.tapAt(at(tester, chart, 6) + const Offset(3, -60)); // not on it
     await tester.pump();
     expect(shown(tester), containsAllInOrder(['11.5 mg/L', 'Low', 'Aug 4, 2026']));
@@ -250,6 +259,149 @@ void main() {
     await tester.dragFrom(tester.getCenter(canvas), const Offset(0, -120));
     await tester.pumpAndSettle();
     expect(scroll.pixels, greaterThan(80));
+  });
+
+  testWidgets("the result a finger is at is large, its point grows, and there's a light tick at each new one", (
+    tester,
+  ) async {
+    var felt = 0;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'HapticFeedback.vibrate') felt++;
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    final chart = chartOf('ben.Hemoglobin'), points = plotOf(chart).points;
+    await show(tester, chart);
+    double dotAt(int index) => [
+      for (final (method, args) in painted())
+        if (method == #drawCircle &&
+            args[0] == points[index] &&
+            (args[2] as Paint).color.toARGB32() == look.lab.toARGB32())
+          args[1] as double,
+    ].last;
+    final before = dotAt(1);
+    final finger = await tester.startGesture(at(tester, chart, 0));
+    await finger.moveTo(at(tester, chart, 0) + const Offset(20, 0));
+    await finger.moveTo(at(tester, chart, 1));
+    await tester.pump();
+    expect(shown(tester), contains('${chart.points[1].said} mg/L'));
+    final value = tester.widget<RichText>(find.text(whole('${chart.points[1].said} mg/L'), findRichText: true));
+    expect(
+      ((value.text as TextSpan).children!.single as TextSpan).style!.fontSize,
+      look.largeValue(TextScaler.noScaling).fontSize,
+    );
+    expect(dotAt(1), greaterThan(before));
+    final there = felt;
+    await finger.moveBy(const Offset(1, 0));
+    await finger.moveBy(const Offset(-1, 2));
+    expect(felt, there); // it's the same one still
+    await finger.moveTo(at(tester, chart, 2));
+    expect(felt, there + 1);
+    await finger.up();
+    await tester.pump();
+    expect(shown(tester), contains('${chart.points[2].said} mg/L'));
+  });
+
+  testWidgets('a fast finger ends at the one it was let go at', (tester) async {
+    final chart = chartOf('ben.Hemoglobin');
+    await show(tester, chart, below: 2000);
+    final from = at(tester, chart, 7);
+    await tester.flingFrom(from, at(tester, chart, 0) - from, 4000);
+    await tester.pumpAndSettle();
+    expect(shown(tester), contains('${chart.points.first.said} mg/L'));
+  });
+
+  for (final text in [1.0, 2.0]) {
+    testWidgets('no result a finger comes to moves the chart: text at ${text * 100}%', (tester) async {
+      for (final name in ['ben.Hemoglobin', 'chart.Three flags', 'odd.Ahead (fictional)', 'chart.Many']) {
+        final chart = chartOf(name);
+        await show(tester, chart, text: text);
+        final where = tester.getTopLeft(canvas), points = plotOf(chart, text: text).points;
+        for (var i = 0; i < chart.points.length; i += 1 + chart.points.length ~/ 20) {
+          await tester.ensureVisible(canvas);
+          await tester.tapAt(tester.getTopLeft(canvas) + points[i]);
+          await tester.pump();
+          expect(find.text(hint), findsNothing);
+          tester.state<ScrollableState>(find.byType(Scrollable)).position.jumpTo(0);
+          await tester.pump();
+          expect(tester.getTopLeft(canvas), where, reason: '$name ${chart.points[i].said}');
+          expect(tester.takeException(), isNull);
+        }
+      }
+    });
+  }
+
+  testWidgets('the hint is in the middle of the room there is for a result', (tester) async {
+    await show(tester, chartOf('ben.Hemoglobin'));
+    final room = tester.getRect(find.byKey(const ValueKey('readout'))), its = tester.getRect(find.text(hint));
+    expect(its.center.dy, closeTo(room.center.dy, 1));
+    expect(room.height, greaterThan(its.height + 20));
+  });
+
+  testWidgets('one result has no line to slide along, and says so in other words', (tester) async {
+    await show(tester, chartOf('chart.One'));
+    expect(find.text(hint), findsNothing);
+    expect(find.text('Touch the point to see its result'), findsOneWidget);
+  });
+
+  testWidgets('a band has round corners where it ends inside the chart, and only there', (tester) async {
+    final chart = chartOf('chart.Two ranges');
+    await show(tester, chart);
+    final bands = [
+      for (final (method, args) in painted())
+        if (method == #drawRRect) args[0] as RRect,
+    ];
+    bool isRound(Radius it) => it != Radius.zero;
+    for (final (index, band) in bands.indexed) {
+      final its = chart.bands[index], left = its.from > chart.from, right = its.to < chart.to;
+      expect([band.tlRadius, band.trRadius, band.blRadius, band.brRadius].map(isRound), [
+        left,
+        right,
+        left,
+        right,
+      ], reason: its.said);
+    }
+    expect([for (final band in bands) isRound(band.trRadius) || isRound(band.tlRadius)], [true, true]);
+    await show(tester, chartOf('odd.At least (fictional)')); // open above
+    final open = [
+      for (final (method, args) in painted())
+        if (method == #drawRRect) args[0] as RRect,
+    ].single;
+    expect([isRound(open.tlRadius), isRound(open.trRadius)], [false, false]);
+  });
+
+  group('the line', () {
+    /// How far to the right it's drawn; its points are there all the time.
+    double drawnTo() => [
+      for (final (method, args) in painted())
+        if (method == #drawPath &&
+            (args[1] as Paint).style == PaintingStyle.stroke &&
+            (args[1] as Paint).color.toARGB32() == look.lab.toARGB32())
+          (args[0] as Path).getBounds().right,
+    ].fold(0, math.max);
+
+    testWidgets('draws itself as the chart comes, over points that are there', (tester) async {
+      final chart = chartOf('ben.Hemoglobin'), points = plotOf(chart).points;
+      var times = 0;
+      await show(tester, chart, draws: true, drawn: () => times++);
+      expect(shapes(look.crit, PaintingStyle.fill), hasLength(2));
+      await tester.pump(Motion.chart ~/ 8);
+      expect(drawnTo(), inExclusiveRange(points.first.dx, points.last.dx - 1));
+      await tester.pumpAndSettle();
+      expect(drawnTo(), closeTo(points.last.dx, .5));
+      expect(times, 1);
+    });
+
+    testWidgets('is there at once otherwise, and where nothing may move', (tester) async {
+      final chart = chartOf('ben.Hemoglobin'), end = plotOf(chart).points.last.dx;
+      await show(tester, chart);
+      expect(drawnTo(), closeTo(end, .5));
+      await tester.pumpWidget(const SizedBox());
+      tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(reduceMotion: true);
+      await show(tester, chart, draws: true);
+      expect(drawnTo(), closeTo(end, .5));
+      expect(tester.hasRunningAnimations, isFalse);
+    });
   });
 
   testWidgets('every result in its range has a dot, the first one too', (tester) async {
@@ -332,9 +484,9 @@ void main() {
     await show(tester, chartOf('ben.Hemoglobin'));
     await tester.tap(canvas);
     await tester.pump();
-    expect(find.text('Touch the chart to see a result.'), findsNothing);
+    expect(find.text(hint), findsNothing);
     await show(tester, chartOf('chart.Two ranges'));
-    expect(find.text('Touch the chart to see a result.'), findsOneWidget);
+    expect(find.text(hint), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

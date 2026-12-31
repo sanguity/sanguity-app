@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/semantics.dart' show FocusSemanticEvent;
 import 'package:material_ui/material_ui.dart' hide LockState;
 
 import '../../changes.dart';
@@ -56,6 +57,7 @@ class ProfileFormPage extends StatefulWidget {
     required this.lock,
     required this.changes,
     required this.ways,
+    this.toRanges = false,
   });
   final Profile profile;
   final More more;
@@ -65,6 +67,9 @@ class ProfileFormPage extends StatefulWidget {
   final Lock lock;
   final Changes changes;
   final ProfileWays ways;
+
+  /// Whether the person's own ranges are brought into sight as they come.
+  final bool toRanges;
 
   @override
   State<ProfileFormPage> createState() => _ProfileFormPageState();
@@ -77,6 +82,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
   int _settled = 0; // how often it turned out that what's typed was saved
   ProfilePage? _seen;
   final _sending = <String>{};
+  final _ranges = GlobalKey();
   bool _asksToRemove = false;
   Failure? _noQuestion;
 
@@ -106,6 +112,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
   void _settle() {
     final now = _form.now;
     if (now == null || identical(now, _seen)) return;
+    if (_seen == null && widget.toRanges) unawaited(_showRanges());
     _seen = now;
     now.fields.forEach(_settleOne);
   }
@@ -141,6 +148,26 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
       _form.now?.fields.forEach(_settleOne); // it can have been read again by now
     });
     return failure == null;
+  }
+
+  /// Scrolls to them, and leads a screen reader there: once the page has come in, as that's when it reads the page's name.
+  Future<void> _showRanges() async {
+    await WidgetsBinding.instance.endOfFrame;
+    final at = _ranges.currentContext;
+    if (at == null || !at.mounted) return;
+    await Scrollable.ensureVisible(at, alignment: .3);
+    if (!at.mounted) return;
+    if (ModalRoute.of(at)?.animation case final comes? when !comes.isCompleted) {
+      final there = Completer<void>();
+      void look(AnimationStatus status) {
+        if (!status.isAnimating && !there.isCompleted) there.complete();
+      }
+
+      comes.addStatusListener(look);
+      await there.future;
+      comes.removeStatusListener(look);
+    }
+    if (at.mounted && isHere(this)) at.findRenderObject()?.sendSemanticsEvent(const FocusSemanticEvent());
   }
 
   Future<void> _chooseFrom(ChoiceField field) async {
@@ -326,7 +353,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
         ),
       ]),
       RangesField() => _around(under, wrong, [
-        Heading(field.label, small: true),
+        Heading(key: _ranges, field.label, small: true),
         if (field.rows.isNotEmpty)
           Group(
             padding: const EdgeInsets.symmetric(vertical: 4),

@@ -907,6 +907,7 @@ void main() {
       (const Size(390, 844), 1.0),
       (const Size(360, 640), 1.0),
       (const Size(360, 640), 2.0),
+      if (labsPictures.containsKey(name)) (const Size(412, 915), 1.0),
       if (framePictures.containsKey(name) || todayPictures.containsKey(name) || name.startsWith('med')) ...[
         (const Size(412, 915), 1.0),
         (const Size(412, 915), 2.0),
