@@ -129,6 +129,7 @@ type_in 1 $name
 until_so 30 "the name in the field" says "$name"
 press '"Start"'
 at_home "just made"
+to_backups
 until_so 30 "\"Backup: none yet\"" mentions '"Backup: none yet"'
 stop
 tap_icon

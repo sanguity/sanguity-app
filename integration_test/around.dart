@@ -157,6 +157,10 @@ Future<String> startApp(WidgetTester tester, Asker asker) async {
 /// The Overview, of this person.
 Finder onOverview(String name) => find.byWidgetPredicate((it) => it is TodayScreen && it.profile.name == name);
 
+/// The greeting on Today with that name, which is the only place there that has it.
+Finder greets(String name) =>
+    find.textContaining(RegExp('^Good (morning|afternoon|evening), ${RegExp.escape(name)}\$'));
+
 /// "+", at the foot.
 final plus = find.byTooltip('Add something');
 
@@ -268,14 +272,9 @@ extension OnThePhone on WidgetTester {
   }
 
   Future<void> shownHome(String name) async {
-    // (what's said of backups comes with whatever else the engine says there)
-    await shown(
-      find.descendant(
-        of: onOverview(name),
-        matching: find.textContaining(RegExp('^(Backup:|Last backup |No backup yet|New records )')),
-      ),
-      seconds: 120,
-    );
+    // (the greeting is there before any answer; the engine's own headline comes with whatever else it says there)
+    await shown(find.descendant(of: onOverview(name), matching: find.byKey(TodayScreen.headline)), seconds: 120);
+    expect(greets(name), findsOneWidget);
     await pump(const Duration(seconds: 1)); // the page over it may still be going
     expect(find.descendant(of: onOverview(name), matching: find.byType(Text)), findsWidgets);
     // Not findsNothing, which says what's in a field
