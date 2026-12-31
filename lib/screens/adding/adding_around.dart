@@ -15,6 +15,7 @@ import '../../phone/phone.dart' show Phone, stillCopyingSaid;
 import '../../scanning.dart';
 import '../../typing.dart' show LostTyping, savedSaid;
 import '../frame.dart';
+import '../over.dart';
 import '../pages_screen.dart';
 import '../question.dart';
 import '../records_around.dart' show RecordsAroundState;
@@ -170,9 +171,9 @@ class AddingAroundState extends State<AddingAround> {
   /// A notice. Whether the person closed it, and not the app, as for a reminder they tapped: then they may not have read it.
   Future<bool> _tell(WidgetBuilder dialog) async {
     var closed = false;
-    await showDialog<void>(
-      context: context,
-      routeSettings: OpenPages.told,
+    await openDialog<void>(
+      context,
+      settings: OpenPages.told,
       builder: (context) => PopScope<void>(
         onPopInvokedWithResult: (didPop, _) => closed |= didPop,
         child: Builder(builder: dialog),
@@ -225,12 +226,9 @@ class AddingAroundState extends State<AddingAround> {
 
   Future<void> _askWhose(FilesToAdd files) async {
     final asked = _intake.people;
-    final answer = await showModalBottomSheet<Answer>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      routeSettings: OpenPages.everyone,
+    final answer = await openSheet<Answer>(
+      context,
+      settings: OpenPages.everyone,
       builder: (_) => WhoseSheet(profiles: widget.profiles, names: files.names, picked: files.picked),
     );
     // Behind the lock nothing is offered: then it's asked again
@@ -263,9 +261,9 @@ class AddingAroundState extends State<AddingAround> {
   /// null: they didn't, after all.
   Future<Profile?> _makeSomeone({String? title}) async {
     Profile? made;
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
+    await openDialog<void>(
+      context,
+      tapBeside: false,
       builder: (_) => SomeoneNewDialog(
         title: title,
         add: (name) async {
@@ -310,13 +308,7 @@ class AddingAroundState extends State<AddingAround> {
   /// "+". [fromPage]: asked for on a page over the tabs.
   Future<void> add({bool fromPage = false}) async {
     final profile = _shown;
-    final what = await showModalBottomSheet<AddWay>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (_) => AddSheet(profile),
-    );
+    final what = await openSheet<AddWay>(context, builder: (_) => AddSheet(profile));
     if (!mounted) return;
     switch (what) {
       case AddWay.file:
@@ -324,13 +316,7 @@ class AddingAroundState extends State<AddingAround> {
       case AddWay.scan:
         _scan(profile);
       case AddWay.type:
-        final kind = await showModalBottomSheet<TypeKind>(
-          context: context,
-          isScrollControlled: true,
-          useSafeArea: true,
-          showDragHandle: true,
-          builder: (_) => TypeSheet(profile),
-        );
+        final kind = await openSheet<TypeKind>(context, builder: (_) => TypeSheet(profile));
         if (kind != null && mounted) type(kind, profile);
       case null:
     }

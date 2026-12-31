@@ -42,6 +42,7 @@ import 'screens/more/export_page.dart';
 import 'screens/more/profile_page.dart' show ProfileWays;
 import 'screens/more_screen.dart';
 import 'screens/no_key_screen.dart';
+import 'screens/over.dart';
 import 'screens/overview_screen.dart';
 import 'screens/page.dart';
 import 'screens/question.dart';
@@ -253,9 +254,9 @@ class _SanguityAppState extends State<SanguityApp> {
       if (_place.tab == FrameTab.overview) return;
       _saidDamaged = _opening.engine;
       unawaited(
-        showDialog<void>(
-          context: _pages.navigator!.context,
-          routeSettings: OpenPages.told,
+        openDialog<void>(
+          _pages.navigator!.context,
+          settings: OpenPages.told,
           builder: (context) => Notice(about: Text(damaged), does: saveWhatCanSaid, then: () => _saveWhatCan(context)),
         ),
       );
@@ -360,8 +361,8 @@ class _SanguityAppState extends State<SanguityApp> {
             'The page you typed it on had to close. If you still need it, type it again.',
           );
     unawaited(
-      showDialog<void>(
-        context: _pages.navigator!.context,
+      openDialog<void>(
+        _pages.navigator!.context,
         builder: (_) => Notice(title: what, about: Text(how)),
       ),
     );
@@ -575,9 +576,9 @@ class _SanguityAppState extends State<SanguityApp> {
   }
 
   /// Over whatever is there.
-  Future<void> _say(String said) => showDialog<void>(
-    context: _pages.navigator!.context,
-    routeSettings: OpenPages.told,
+  Future<void> _say(String said) => openDialog<void>(
+    _pages.navigator!.context,
+    settings: OpenPages.told,
     builder: (_) => Notice(about: Text(said)),
   );
 

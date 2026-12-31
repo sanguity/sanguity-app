@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../imports.dart';
 import '../../look.dart';
+import '../over.dart';
 import '../page.dart';
 import '../whole.dart';
 
@@ -75,13 +76,7 @@ class AskCard extends StatelessWidget {
     );
   }
 
-  Future<void> _pick(BuildContext context) => showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    builder: (_) => _OptionSheet(ask.id, one),
-  );
+  Future<void> _pick(BuildContext context) => openSheet<void>(context, builder: (_) => _OptionSheet(ask.id, one));
 }
 
 /// Rows to tap: one of them, or as many as are wanted.

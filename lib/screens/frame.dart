@@ -12,6 +12,7 @@ import '../meds.dart' show Med;
 import '../motion.dart';
 import '../opening.dart' show Profile;
 import '../person_colours.dart';
+import 'over.dart';
 import 'page.dart';
 import 'question.dart';
 import 'record_notes.dart';
@@ -697,12 +698,9 @@ class _Top extends StatelessWidget {
   final List<Widget> actions;
 
   Future<void> _ask(BuildContext context) async {
-    final what = await showModalBottomSheet<Object>(
-      context: context,
-      isScrollControlled: true, // as high as it needs with many profiles, or large text
-      useSafeArea: true,
-      showDragHandle: true,
-      routeSettings: OpenPages.everyone,
+    final what = await openSheet<Object>(
+      context,
+      settings: OpenPages.everyone,
       builder: (context) => _Profiles(profiles, shown, adds: addPerson != null),
     );
     if (what is int) choose(what);

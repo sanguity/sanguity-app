@@ -11,6 +11,7 @@ import '../reminders.dart';
 import '../told.dart';
 import 'frame.dart';
 import 'meds/told.dart';
+import 'over.dart';
 import 'question.dart';
 import 'whole.dart';
 
@@ -77,10 +78,10 @@ class _DosesAroundState extends State<DosesAround> {
 
   /// Over whatever is open, as the row or the form it's about is gone. Only OK closes the note as well.
   void _tell(Told it) => unawaited(
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false, // the tap was meant for what was there before
-      routeSettings: OpenPages.told,
+    openDialog<void>(
+      context,
+      tapBeside: false, // the tap was meant for what was there before
+      settings: OpenPages.told,
       builder: (context) => Notice(
         title: it.med.name,
         about: Column(

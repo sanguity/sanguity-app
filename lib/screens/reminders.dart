@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../look.dart';
 import '../reminders.dart';
+import 'over.dart';
 import 'page.dart';
 import 'question.dart';
 
@@ -69,8 +70,8 @@ Future<void> askToRemind(BuildContext context, Reminders reminders) async {
   try {
     if (!await reminders.canAsk || !context.mounted) return;
     var goesOn = false; // (one way on, as the phone's own question has the choice)
-    await showDialog<void>(
-      context: context,
+    await openDialog<void>(
+      context,
       builder: (_) => Notice(title: _title, about: const Text(_whatFor), ok: 'Continue', closed: () => goesOn = true),
     );
     if (goesOn) await reminders.ask();

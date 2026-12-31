@@ -17,6 +17,7 @@ import '../came_field.dart';
 import '../choose.dart';
 import '../frame.dart';
 import '../meds/form.dart' show isHere;
+import '../over.dart';
 import '../page.dart';
 import '../shape.dart';
 import '../whole.dart';
@@ -143,11 +144,8 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
   }
 
   Future<void> _chooseFrom(ChoiceField field) async {
-    final value = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
+    final value = await openSheet<String>(
+      context,
       builder: (context) => SheetBody(
         field.label,
         children: [

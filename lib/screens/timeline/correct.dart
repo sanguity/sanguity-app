@@ -11,6 +11,7 @@ import '../../records.dart';
 import '../../when.dart';
 import '../choose.dart';
 import '../frame.dart';
+import '../over.dart';
 import '../page.dart';
 import '../whole.dart';
 
@@ -21,11 +22,8 @@ enum Correction { rename, date, hide }
 const _onlyHere = "Only here. The file it came from isn't changed.";
 
 /// The list behind a record's "...": only what the engine takes for this one. Ends with the one that's tapped.
-Future<Correction?> showCorrections(BuildContext context, RecordWords it) => showModalBottomSheet<Correction>(
-  context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  showDragHandle: true,
+Future<Correction?> showCorrections(BuildContext context, RecordWords it) => openSheet<Correction>(
+  context,
   builder: (context) => _Sheet(
     title: 'Correct this record',
     children: [
@@ -56,13 +54,8 @@ String _named(Correction what, RecordWords it) => switch (what) {
 String _dateSaid(When when) => when.hasTime ? 'Change the day or time' : 'Change the day';
 
 /// A sheet with a form. It isn't dragged away, as that wouldn't ask whether what's typed may go.
-Future<void> showForm(BuildContext context, WidgetBuilder form) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  enableDrag: false,
-  builder: form,
-);
+Future<void> showForm(BuildContext context, WidgetBuilder form) =>
+    openSheet<void>(context, dragged: false, builder: form);
 
 class _Sheet extends StatelessWidget {
   const _Sheet({required this.title, required this.children});
