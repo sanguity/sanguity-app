@@ -22,6 +22,7 @@ import '../frame.dart';
 import '../labs/value.dart';
 import '../meds/form.dart';
 import '../page.dart';
+import '../shape.dart';
 import '../whole.dart';
 
 /// What the forms need of the app.
@@ -247,7 +248,7 @@ abstract class ReadBackState<T extends StatefulWidget> extends TypeState<T> {
           (final saved?, _, _) => _done(saved),
           (_, final form?, _) => _fields(form),
           (_, _, final broken?) => [Heading(title), Broken(broken, tryAgain: _again)],
-          _ => [Heading(title), const Waiting()],
+          _ => [Heading(title), const GreyShape(lines: 4, hasCard: false)],
         },
       ),
     ),

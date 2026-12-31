@@ -17,6 +17,7 @@ import '../frame.dart';
 import '../labs/parts.dart' show Lined;
 import '../page.dart';
 import '../records_around.dart';
+import '../shape.dart';
 import '../timeline/card.dart';
 import '../timeline/record_line.dart';
 import '../whole.dart';
@@ -109,7 +110,7 @@ class _DocumentPageState extends State<DocumentPage> {
               (final it?, _) => _parts(it),
               (_, final broken?) when broken.refused && !broken.damaged => [_one(Said(broken.said))],
               (_, final broken?) => [_one(Broken(broken, tryAgain: _again))],
-              _ => [_one(const Waiting())],
+              _ => [_one(const GreyShape(lines: 5, hasCard: false))],
             },
           ],
         ),

@@ -14,6 +14,7 @@ import '../../shown.dart';
 import '../adding/add_sheet.dart' show AddRecords;
 import '../frame.dart';
 import '../page.dart';
+import '../shape.dart';
 import '../timeline/card.dart';
 import '../whole.dart';
 import 'lab_page.dart';
@@ -164,7 +165,7 @@ class _LabsScreenState extends State<LabsScreen> with WidgetsBindingObserver {
               ...switch ((now, _list.broken)) {
                 (final now?, _) => _all(now, isEmpty: isEmpty),
                 (_, final broken?) => [_one(Broken(broken, tryAgain: _tryAgain))],
-                _ => [_one(const Waiting())],
+                _ => [_one(Comes(_list, lines: 6))],
               },
             ],
           ),

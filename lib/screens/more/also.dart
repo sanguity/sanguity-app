@@ -14,6 +14,7 @@ import '../frame.dart';
 import '../meds/form.dart' show showAt;
 import '../page.dart';
 import '../records_around.dart';
+import '../shape.dart';
 import '../whole.dart';
 
 /// More's [list], and below it "Also saved", what's kept of the person that the app has no page for: the way to its page, or,
@@ -196,7 +197,7 @@ class _AlsoPageState extends State<AlsoPage> {
               ..._rest(context, now),
             ],
             (_, final broken?) => [Broken(broken, tryAgain: _again)],
-            _ => const [Waiting()],
+            _ => const [GreyShape(lines: 4)],
           },
         ],
       ),

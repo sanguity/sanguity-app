@@ -18,6 +18,7 @@ import '../choose.dart';
 import '../frame.dart';
 import '../meds/form.dart' show isHere;
 import '../page.dart';
+import '../shape.dart';
 import '../whole.dart';
 import 'range_page.dart';
 import 'remove_page.dart';
@@ -245,7 +246,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
           ...switch ((_form.now, _form.broken)) {
             (final now?, _) => [if (now.unread case final said?) Note(said), ..._fields(now.fields), _foot(context)],
             (_, final broken?) => [Broken(broken, tryAgain: _again)],
-            _ => const [Waiting()],
+            _ => const [GreyShape(lines: 5)],
           },
         ],
       ),

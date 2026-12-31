@@ -15,6 +15,7 @@ import '../frame.dart';
 import '../labs/value.dart';
 import '../page.dart';
 import '../records_around.dart';
+import '../shape.dart';
 import '../whole.dart';
 import 'card.dart';
 import 'correct.dart';
@@ -203,7 +204,7 @@ class _OneRecordPageState extends State<OneRecordPage> {
             else
               SliverToBoxAdapter(
                 child: switch (broken) {
-                  null => const Waiting(),
+                  null => const GreyShape(),
                   _ when broken.refused && !broken.damaged => Said(broken.said),
                   _ => Broken(broken, tryAgain: _again),
                 },

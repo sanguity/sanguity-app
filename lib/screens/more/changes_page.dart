@@ -15,6 +15,7 @@ import '../labs/parts.dart';
 import '../meds/form.dart' show isHere;
 import '../page.dart';
 import '../question.dart';
+import '../shape.dart';
 import '../timeline/card.dart';
 import '../whole.dart';
 
@@ -158,7 +159,7 @@ class _ChangesPageState extends State<ChangesPage> {
                   if (now.next != null) _one(RestOf(_list)),
                 ],
                 (_, final broken?) => [_one(Broken(broken, tryAgain: _again))],
-                _ => [_one(const Waiting())],
+                _ => [_one(Comes(_list, lines: 5))],
               },
             ],
           ),

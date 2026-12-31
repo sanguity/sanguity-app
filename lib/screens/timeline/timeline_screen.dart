@@ -187,6 +187,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
                 )
               : TimelineList(
                   _found,
+                  isSearch: true,
                   open: _open,
                   openTest: (test) => _around.openLab(context, labKey: test.key, name: test.name),
                   none: [

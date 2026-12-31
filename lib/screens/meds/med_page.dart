@@ -14,6 +14,7 @@ import '../../typing.dart' show savedSaid;
 import '../frame.dart';
 import '../page.dart';
 import '../reminders.dart';
+import '../shape.dart';
 import '../typing/taking_screen.dart' show SendTaking;
 import '../whole.dart';
 import 'dose_form.dart';
@@ -374,7 +375,7 @@ class _MedPageBodyState extends State<MedPageBody> {
       ...switch ((_page, _schedule, _broken)) {
         (_, _, final broken?) => [Broken(broken, tryAgain: _ask)],
         (final page?, final schedule?, _) => _all(page, schedule),
-        _ => const [Waiting()],
+        _ => const [GreyShape()],
       },
     ],
   );

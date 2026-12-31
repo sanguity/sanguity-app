@@ -15,6 +15,7 @@ import '../labs/parts.dart';
 import '../page.dart';
 import '../records_around.dart';
 import '../search_field.dart';
+import '../shape.dart';
 import '../timeline/card.dart';
 import 'reading_words.dart';
 
@@ -149,7 +150,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
                   if (now.next != null) _one(RestOf(_list)),
                 ],
                 (_, final broken?) => [_one(Broken(broken, tryAgain: () => unawaited(_list.anew())))],
-                _ => [_one(const Waiting())],
+                _ => [_one(Comes(_list, lines: 5))],
               },
             ],
           ),

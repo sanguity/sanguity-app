@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../may_save.dart';
 import '../../meds.dart';
+import '../../motion.dart';
 import '../../told.dart';
 import '../adding/asks.dart' show AskCard;
 import '../frame.dart';
@@ -112,7 +113,7 @@ void showFirst(Iterable<GlobalKey> Function() all) => WidgetsBinding.instance
     final there = [for (final key in all()) ?key.currentContext];
     if (there.isEmpty) return;
     final at = there.reduce((one, other) => top(other) < top(one) ? other : one);
-    await Scrollable.ensureVisible(at, alignment: .3, duration: const Duration(milliseconds: 200));
+    await Scrollable.ensureVisible(at, alignment: .3, duration: Motion.of(at, Motion.quick));
     if (at.mounted) _readAt(at);
   })
   ..ensureVisualUpdate();

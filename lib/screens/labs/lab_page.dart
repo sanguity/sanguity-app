@@ -13,6 +13,7 @@ import '../../shown.dart';
 import '../frame.dart';
 import '../page.dart';
 import '../question.dart';
+import '../shape.dart';
 import '../timeline/card.dart';
 import '../whole.dart';
 import 'chart.dart';
@@ -121,7 +122,7 @@ class _LabPageState extends State<LabPage> {
               ...switch ((now, _lab.broken)) {
                 (final now?, _) => _all(now),
                 (_, final broken?) => [_one(broken.isGone ? _Gone(broken.said) : Broken(broken, tryAgain: _tryAgain))],
-                _ => [_one(const Waiting())],
+                _ => [_one(Comes(_lab))],
               },
             ],
           ),
