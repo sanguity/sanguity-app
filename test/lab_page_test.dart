@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
+import 'package:sanguity_app/labs.dart' show LabRow;
 import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/phone/phone.dart' show browserSaid;
 import 'package:sanguity_app/look.dart';
@@ -13,6 +14,7 @@ import 'package:sanguity_app/screens/labs/chart.dart';
 import 'package:sanguity_app/screens/labs/lab_page.dart';
 import 'package:sanguity_app/screens/labs/labs_screen.dart';
 import 'package:sanguity_app/screens/labs/value.dart';
+import 'package:sanguity_app/screens/labs/value_row.dart';
 import 'package:sanguity_app/screens/more/profile_page.dart';
 import 'package:sanguity_app/screens/page.dart' show Heading;
 import 'package:sanguity_app/screens/whole.dart';
@@ -226,6 +228,38 @@ void main() {
       expect(find.byType(Gauge), findsNothing);
       expect(find.text('Range ≥ 60'), findsWidgets);
     });
+
+    for (final (said, isPlain) in [
+      ('<60', false),
+      ('>200', false),
+      ('≤ 0.5', false),
+      ('> OR = 60', false),
+      ('less than 5', false),
+      ('1,250.5', true),
+      ('-0.5', true),
+      ('1.2E-3', true),
+      ("1'250", true),
+    ]) {
+      testWidgets('"$said" ${isPlain ? 'has' : 'may be in its range or out, so it has not'} a place drawn there', (
+        tester,
+      ) async {
+        onAPhone(tester);
+        await openWith(tester, said);
+        expect(find.byType(Gauge), isPlain ? findsOneWidget : findsNothing);
+        expect(find.text('Range 11.7–15.5'), findsWidgets);
+        final row = jsonDecode(jsonEncode(rowsOf('ben.all').first)) as Map;
+        (row['value'] as Map)['said'] = said;
+        await tester.pumpWidget(
+          alone(
+            Material(
+              child: Builder(builder: (context) => ValueRow.ofLab(context, LabRow(row.cast()), onTap: () {})),
+            ),
+          ),
+        );
+        expect(find.byType(Strip), isPlain ? findsOneWidget : findsNothing);
+        expect(find.text('Range 11.7–15.5'), isPlain ? findsNothing : findsOneWidget);
+      });
+    }
 
     testWidgets('dated ahead, without a range or critical: it says so', (tester) async {
       onAPhone(tester);
