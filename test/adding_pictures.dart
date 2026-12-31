@@ -64,6 +64,36 @@ Future<void> _reads(WidgetTester tester, [Object? review, String said = '1 recor
   await tester.later();
 }
 
+/// A hospital's export that goes in by itself, of which things were left out.
+Future<void> _chart(WidgetTester tester, [Map<String, Object?> also = const {}]) async {
+  await openAdding(
+    tester,
+    says: FakeAdding({
+      'POST jobs/1/add': but('mychart.review.saved', {if (also['notes'] case final notes?) 'notes': notes}),
+    }),
+  );
+  await tester.pickFile();
+  adding.says['GET jobs/1/review'] = but('mychart.review', also);
+  await tester.nextLook();
+  await tester.later();
+  await tester.pumpAndSettle();
+}
+
+final _many = {
+  'left': "8 things can't be added. See below.",
+  'notes': [
+    for (final what in ['Acetaminophen 500 MG', 'Cetirizine 10 MG', 'Ibuprofen 200 MG', 'Vitamin D3 1,000 IU'])
+      for (final where in ['summary.xml', 'visit.xml'])
+        {
+          'open': true,
+          'read': true,
+          'said':
+              '$where: left out $what Oral Tablet: it has no start date. Add it under Medications, with the date it was '
+              'started, to keep it.',
+        },
+  ],
+};
+
 /// An export with allergies, once it was added. Its undo says something of a schedule.
 Future<void> _export(WidgetTester tester) async {
   await openAdding(tester);
@@ -82,7 +112,36 @@ Future<void> _export(WidgetTester tester) async {
 final addingPictures = <String, Future<void> Function(WidgetTester)>{
   'straight-reading': _reads,
   'straight-question': (tester) => _reads(tester, 'unit.review'),
-  'straight-left-out': (tester) => _reads(tester, 'mychart.review'),
+  'straight-whose': (tester) => _reads(tester, stops('mychart.review')),
+  'straight-left-out': (tester) => _chart(tester),
+  'straight-left-out-lower': (tester) async {
+    await _chart(tester);
+    await tester.ensureVisible(find.text('Details'));
+    await tester.pumpAndSettle();
+  },
+  'straight-left-out-many': (tester) => _chart(tester, _many),
+  'straight-left-out-button': (tester) async {
+    await _chart(tester, _many);
+    await tester.ensureVisible(find.text('Show all 8'));
+    await tester.pumpAndSettle();
+  },
+  'straight-left-out-all': (tester) async {
+    await _chart(tester, _many);
+    await tester.pushes('Show all 8');
+    await tester.pumpAndSettle();
+  },
+  'straight-ended': (tester) async {
+    await openAdding(tester);
+    await tester.pickFile();
+    adding.says
+      ..['GET jobs/1'] = (
+        200,
+        {...answered('failed.interrupted.job'), 'id': 1, 'state': 'done', 'title': 'MyChart.zip'},
+      )
+      ..['GET jobs/1/review'] = 'mychart.review.saved';
+    await openAgain(tester);
+    await tester.pumpAndSettle();
+  },
   'straight-ahead': (tester) => _reads(
     tester,
     but('one.review', {
