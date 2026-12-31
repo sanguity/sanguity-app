@@ -177,8 +177,9 @@ class _AtHome extends StatelessWidget {
           if (backup.said case final said?) Said(said),
           if (backup.justSaved case final day?)
             Said(
-              "Saved on ${When.onDay(day).said(context)}. Sanguity can't see whether the file is still there, so keep it somewhere "
-              'safe.',
+              // (who can open it is said right under this)
+              "Saved on ${When.onDay(day).said(context)}. If it's only on this phone, it's lost if the phone is: keep a copy "
+              "somewhere else too. Sanguity can't see whether the file is still there.",
             ),
           if (status != null)
             Semantics(

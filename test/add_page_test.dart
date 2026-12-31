@@ -680,6 +680,27 @@ void main() {
     expect([find.text(unread).evaluate().length, top(unread) < top(other)], [1, true]);
   });
 
+  testWidgets("a file that wasn't read stays where it stood, over the records, while they're being added", (
+    tester,
+  ) async {
+    final [unread, whose, ...] = notesOf('damaged.review');
+    await openAdding(tester);
+    await tester.toReview('damaged.review');
+    List<double> tops() => [
+      for (final it in [unread, whose, 'Lab results']) tester.getTopLeft(find.text(it)).dy,
+    ];
+    void isOver() => expect(tops(), [...tops()]..sort());
+    isOver();
+    // The engine leaves that line out from here on
+    adding.says
+      ..['POST jobs/1/add'] = 'damaged.review.add'
+      ..['GET jobs/1/review'] = 'damaged.review.add';
+    await tester.pushes('Add 15 records');
+    expect(find.text('Adding…'), findsOneWidget);
+    expect(find.text(answered('damaged.review')['left'] as String), findsNothing);
+    isOver();
+  });
+
   testWidgets("a second file of a kind, and one from a zip: both stand over what's asked and found", (tester) async {
     final [zipped, second, other, ...] = notesOf('second.review');
     expect(second, endsWith('Sanguity reads one file of this kind from an export.'));

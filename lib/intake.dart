@@ -639,7 +639,7 @@ class Intake extends ChangeNotifier {
   var _ended = const <Json>[]; // of those: with the process it was in
   Timer? _looksLater;
   var _before = <Json>[]; // of the note: what an earlier run was at, until it's known what came of it, or said
-  final _news = <(int, String)>[]; // by person
+  final _news = <({int person, String said, String? taking})>[]; // taking: as [tell] has it
   final _brought = _Teller();
   int _opened = 0; // how often the lock was opened
   bool _wasOpen = false, _disposed = false;
@@ -680,17 +680,31 @@ class Intake extends ChangeNotifier {
 
   /// What came of something of this person's, where its page isn't there any more to say it.
   List<String> newsOf(Profile profile) => [
-    for (final (person, said) in _news)
-      if (person == profile.person) said,
+    for (final it in _news)
+      if (it.person == profile.person) it.said,
   ];
 
-  void tell(Profile profile, String said) {
-    _news.add((profile.person, said));
+  /// [taking]: the medication, by its key, that this says was marked as stopped, or as started again.
+  void tell(Profile profile, String said, {String? taking}) {
+    _news.add((person: profile.person, said: said, taking: taking));
     _told();
   }
 
   void closeNews(Profile profile, String said) {
-    _news.remove((profile.person, said));
+    final at = _news.indexWhere((it) => it.person == profile.person && it.said == said);
+    if (at >= 0) _news.removeAt(at);
+    _told();
+  }
+
+  /// The person's medications that are said to be marked so.
+  Set<String> takingsOf(Profile profile) => {
+    for (final it in _news)
+      if (it.person == profile.person) ?it.taking,
+  };
+
+  /// That these were marked so was undone, or may have been.
+  void takingUndone(Profile profile, Set<String> keys) {
+    _news.removeWhere((it) => it.person == profile.person && keys.contains(it.taking));
     _told();
   }
 

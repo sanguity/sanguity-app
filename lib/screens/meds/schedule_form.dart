@@ -55,6 +55,19 @@ class _Amount {
   final TextEditingController amount;
   final CameField unit;
 
+  /// The unit that the amount was taken over with from another time; null once the amount is the person's own.
+  String? _takenWith;
+
+  /// The amount was typed.
+  void typed() => _takenWith = null;
+
+  /// The unit may be another. An amount that nobody typed isn't meant for that one: "500 mg" never becomes "500 tablets".
+  void hasUnit() {
+    if (_takenWith == null || unit.text == _takenWith) return;
+    _takenWith = null;
+    amount.clear();
+  }
+
   Json get now => {'amount': amount.text, 'unit': unit.sends};
 
   void dispose() {
@@ -65,7 +78,15 @@ class _Amount {
 
 class _Time extends _Amount {
   _Time(this.at, super.amount, super.unit);
+
+  /// It starts as [above] is now, and is its own from then on.
+  _Time.after(_Time above, this.at) : super(above.amount.text, above.unit.sends) {
+    _takenWith = unit.text;
+  }
   String at;
+
+  /// Where it is on the page.
+  final place = GlobalKey();
 
   @override
   Json get now => {'at': at, ...super.now};
@@ -209,7 +230,10 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
 
   Future<void> _addTime() async {
     final at = await chooseTime(context, nextHour(DateTime.now()));
-    if (at != null && mounted) changed(() => _times.add(_Time(isoTime(at), '', _times.last.unit.sends)));
+    if (at == null || !mounted) return;
+    final time = _Time.after(_times.last, isoTime(at));
+    changed(() => _times.add(time));
+    showAt(time.place); // an amount that nobody typed has to be seen
   }
 
   Future<void> _changeTime(_Time time) async {
@@ -272,7 +296,7 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
             const Heading('Times of day, each with its amount', small: true),
             for (final (index, time) in _times.indexed)
               Column(
-                key: ObjectKey(time),
+                key: time.place,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: 8,
                 children: [
@@ -360,7 +384,10 @@ class _AmountFields extends StatelessWidget {
     children: [
       TextField(
         controller: amount.amount,
-        onChanged: (_) => changed(),
+        onChanged: (_) {
+          amount.typed();
+          changed();
+        },
         autocorrect: false,
         enableSuggestions: false,
         enableIMEPersonalizedLearning: false,
@@ -370,7 +397,10 @@ class _AmountFields extends StatelessWidget {
       ),
       TextField(
         controller: amount.unit,
-        onChanged: (_) => changed(),
+        onChanged: (_) {
+          amount.hasUnit();
+          changed();
+        },
         autocorrect: false,
         enableSuggestions: false,
         enableIMEPersonalizedLearning: false,
@@ -382,6 +412,7 @@ class _AmountFields extends StatelessWidget {
             icon: const LucideIcon(Lucide.chevronDown),
             onSelected: (unit) {
               amount.unit.put(unit);
+              amount.hasUnit();
               changed();
             },
             itemBuilder: (_) => [for (final unit in units) PopupMenuItem(value: unit, child: Text(unit))],

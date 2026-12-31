@@ -82,12 +82,58 @@ void main() {
       final row = find.ancestor(of: find.byType(ChoiceChip).first, matching: find.byType(Scrollable)).first;
       final moved = tester.state<ScrollableState>(row).position.pixels;
       expect(moved, greaterThan(0));
-      await tester.go('Labs'); // the tab
-      await tester.pumpAndSettle();
-      await tester.go('Timeline');
+      await tester.goes('Today'); // and back, with the page still open in Records
+      await tester.tap(foot('Records'));
       await tester.pumpAndSettle();
       expect(tester.state<ScrollableState>(row).position.pixels, moved);
-      expect(there('After-visit letter'), isTrue);
+      expect([there('After-visit letter'), there('1 lab result')], [true, false]);
+      await tester.goes('Labs');
+      await tester.goes('Timeline'); // by See all
+      expect(tester.state<ScrollableState>(row).position.pixels, 0);
+      expect(there('1 lab result'), isTrue);
+    });
+
+    testWidgets('the chosen chip is in sight with large letters: as it is chosen, and as the page opens', (
+      tester,
+    ) async {
+      smallPhone(tester, text: 2);
+      await openTimeline(tester, clinic(), names: ['Ben', 'Ada']);
+      final chips = find.byType(ChoiceChip);
+      ScrollPosition row() => tester
+          .state<ScrollableState>(find.ancestor(of: chips.first, matching: find.byType(Scrollable)).first)
+          .position;
+      // From its start on, where it's wider than the phone: the tests' letters are twice as wide as a phone's
+      void isInSight() {
+        final its = tester.getRect(find.byWidgetPredicate((it) => it is ChoiceChip && it.selected));
+        expect(its.left >= 0 && (its.right <= 360 || its.width > 360 && its.left < 1), isTrue, reason: '$its');
+      }
+
+      for (var n = chips.evaluate().length - 1; n >= 0; n--) {
+        // Only its near edge is in sight before the tap
+        row().jumpTo((row().pixels + tester.getRect(chips.at(n)).left - 330).clamp(0, row().maxScrollExtent));
+        await tester.pump();
+        await tester.tapAt(tester.getRect(chips.at(n)).centerLeft + const Offset(12, 0));
+        await tester.pumpAndSettle();
+        expect(tester.widget<ChoiceChip>(chips.at(n)).selected, isTrue);
+        isInSight();
+      }
+
+      // Nor do larger letters, set meanwhile, push it out
+      tester.platformDispatcher.textScaleFactorTestValue = 1;
+      await tester.pumpAndSettle();
+      await tester.tapOn(chips.at(5));
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      await tester.pumpAndSettle();
+      isInSight();
+
+      // Scrolled by hand it stays where it is
+      row().jumpTo(row().maxScrollExtent);
+      await tester.pumpAndSettle();
+      expect(row().pixels, row().maxScrollExtent);
+      // Another one's begins with All
+      await tester.choose('Ada');
+      await tester.pumpAndSettle();
+      isInSight();
     });
 
     testWidgets('what is outside its range is said with its sign, over the line under the title', (tester) async {

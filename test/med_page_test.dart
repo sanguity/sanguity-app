@@ -185,6 +185,7 @@ void main() {
       await tester.tapOn(more);
       expect([find.text(brokeSaid).evaluate(), last.evaluate().length, more.evaluate()], [isEmpty, 1, isEmpty]);
       meds.shows['GET medications/f2145ab5491d5c47?fills=50'] = 'many.page.fills';
+      await tester.tapOn(find.text('More pharmacy fills'));
       await tester.tapOn(called('Show more: Pharmacy fills'));
       expect(find.text('Dec 3, 2025'), findsOneWidget);
       // Asked for anew, it's as long as it was
@@ -192,6 +193,52 @@ void main() {
       await appIs(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
       expect([last.evaluate().length, find.text('Dec 3, 2025').evaluate().length], [1, 1]);
+    });
+
+    testWidgets("of a pharmacy's fills the first three are there, the rest at a tap, as long as the page is", (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics(), meds = shownMany();
+      await openPage(tester, meds, 'Currentolaa 5 mg');
+      final days = [
+        for (final row in (answered('many.page')['fills'] as Map)['rows'] as List) (row as Map)['when'] as String,
+      ];
+      final third = find.text(days[2]), fourth = find.text(days[3]), rest = find.text('More pharmacy fills');
+      void isOpen(bool open) {
+        expect([third.evaluate().length, fourth.evaluate().length], [1, open ? 1 : 0]);
+        expect(called('Show more: Pharmacy fills'), open ? findsOneWidget : findsNothing);
+        expect(
+          tester.getSemantics(rest),
+          isSemantics(
+            label: 'More pharmacy fills',
+            isButton: true,
+            hasTapAction: true,
+            hasExpandedState: true,
+            isExpanded: open,
+          ),
+        );
+      }
+
+      isOpen(false);
+      await tester.tapOn(rest);
+      isOpen(true);
+      // Read again, it's as it was
+      await appIs(AppLifecycleState.paused);
+      await appIs(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      isOpen(true);
+      await tester.tapOn(rest);
+      isOpen(false);
+      semantics.dispose();
+    });
+
+    testWidgets('three fills are all there, with nothing to open', (tester) async {
+      final its = answered('many.page'), was = its['fills'] as Map, rows = (was['rows'] as List).sublist(0, 3);
+      addTearDown(() => its['fills'] = was);
+      its['fills'] = {'rows': rows, 'next': null};
+      await openPage(tester, shownMany(), 'Currentolaa 5 mg');
+      expect(find.text((rows[2] as Map)['when'] as String), findsOneWidget);
+      expect(find.text('More pharmacy fills'), findsNothing);
     });
 
     testWidgets('a logged dose is taken out of the log only once it is meant', (tester) async {
@@ -432,6 +479,7 @@ void main() {
     }
 
     Finder field(int index) => find.byType(TextField).at(index);
+    String textIn(WidgetTester tester, int index) => tester.widget<TextField>(field(index)).controller!.text;
     Map<String, Object?> sent(FakeMeds meds) => (meds.changes.last.body as Map).cast<String, Object?>();
     const adds = 'POST medications/c18f8cceb7aa87da/schedule';
 
@@ -614,6 +662,86 @@ void main() {
       await tester.tapOn(find.text('Until (optional)'));
       final asked = tester.widget<DatePickerDialog>(find.byType(DatePickerDialog)).initialDate;
       expect(asked, DateTime(2026, 12, 11)); // the engine's day
+    });
+
+    testWidgets('another time has the amount and the unit of the one above, to be changed', (tester) async {
+      smallPhone(tester, text: 2);
+      final meds = planned()..next.add('plan.added');
+      await openForm(tester, meds, isNew: true);
+      Future<void> another() async {
+        await tester.tapOn(find.text('Add another time'));
+        await tester.tapOn(find.text('OK'));
+      }
+
+      await tester.enterText(field(0), '2,5');
+      await tester.enterText(field(1), 'drops');
+      await another();
+      expect([textIn(tester, 2), textIn(tester, 3)], ['2,5', 'drops']); // as it was typed: the engine reads it
+      await tester.enterText(field(2), '1');
+      await another();
+      expect(textIn(tester, 4), '1');
+      // Each is its own from then on
+      await tester.enterText(field(0), '7');
+      expect([textIn(tester, 2), textIn(tester, 4)], ['1', '1']);
+      // One that's cleared stays so, and there's nothing for the next to take over
+      await tester.enterText(field(4), '');
+      await another();
+      expect([textIn(tester, 0), textIn(tester, 2), textIn(tester, 4), textIn(tester, 6)], ['7', '1', '', '']);
+      await tester.tapOn(find.text('Save'));
+      expect([for (final time in sent(meds)['times'] as List) (time as Map)['amount']], ['7', '1', '', '']);
+    });
+
+    testWidgets('another time is scrolled to, as nobody typed its amount', (tester) async {
+      smallPhone(tester, text: 2);
+      await openForm(tester, planned(), isNew: true);
+      // Tapped at the bottom of the screen, where the new time comes in its place
+      final adds = find.text('Add another time');
+      await Scrollable.ensureVisible(tester.element(adds), alignment: 1);
+      await tester.pumpAndSettle();
+      final below = tester.getTopLeft(adds).dy;
+      await tester.tap(adds);
+      await tester.pumpAndSettle();
+      await tester.tapOn(find.text('OK'));
+      expect(field(2).hitTestable(), findsOneWidget);
+      expect(tester.getTopLeft(find.text('Time 2')).dy, lessThan(below));
+    });
+
+    testWidgets('an amount taken over from the time above goes as its unit is another; one that was typed stays', (
+      tester,
+    ) async {
+      await openForm(tester, planned(), isNew: true);
+      Future<void> another() async {
+        await tester.tapOn(find.text('Add another time'));
+        await tester.tapOn(find.text('OK'));
+      }
+
+      Future<void> picks(int time, String unit) async {
+        await tester.tapOn(find.byTooltip('Choose a unit, at time $time'));
+        await tester.tapOn(find.text(unit).last);
+      }
+
+      await tester.enterText(field(0), '500');
+      await picks(1, 'puffs');
+      expect(textIn(tester, 0), '500'); // the person's own
+      await another();
+      await picks(2, 'puffs'); // the same one
+      expect(textIn(tester, 2), '500');
+      await picks(2, 'tablets');
+      expect([textIn(tester, 0), textIn(tester, 2), textIn(tester, 3)], ['500', '', 'tablets']);
+      await tester.enterText(field(2), '1');
+      await picks(2, 'ml');
+      expect(textIn(tester, 2), '1');
+      // The unit typed, too
+      await another();
+      await tester.enterText(field(5), 'mg');
+      expect([textIn(tester, 2), textIn(tester, 4)], ['1', '']);
+      // Edited, it's the person's
+      await another();
+      await tester.enterText(field(6), '2');
+      await another();
+      await tester.enterText(field(8), '3');
+      await tester.enterText(field(9), 'drops');
+      expect([textIn(tester, 6), textIn(tester, 8)], ['2', '3']);
     });
 
     testWidgets('another time starts at the next full hour', (tester) async {
@@ -1708,6 +1836,14 @@ void main() {
     "a medication's page",
     last: 'In the records',
     show: (tester) => openPage(tester, bensMeds(), 'Lisinopril 10 mg'),
+  );
+  everyoneCanUse(
+    'the page of one with many fills, all of them there',
+    last: 'More pharmacy fills',
+    show: (tester) async {
+      await openPage(tester, shownMany(), 'Currentolaa 5 mg');
+      await tester.tapOn(find.text('More pharmacy fills'));
+    },
   );
   everyoneCanUse(
     "the page of one where a watch's data can't be read",

@@ -274,12 +274,32 @@ void main() {
     },
     'meds-flight': (tester) => meds(tester, FakeMeds({'GET medications': 'flight.list'})),
     'meds-night-flight': (tester) => meds(tester, FakeMeds({'GET medications': 'berlin.list'})),
+    'med-fills': (tester) async {
+      final has = FakeMeds({'GET medications': 'many.list'})..has(page: 'many.page', lines: 'many.lines');
+      await med(tester, has, 'Currentolaa 5 mg');
+      await tester.ensureVisible(find.text('Pharmacy fills'));
+      await tester.pumpAndSettle();
+    },
+    'med-fills-open': (tester) async {
+      final has = FakeMeds({'GET medications': 'many.list'})..has(page: 'many.page', lines: 'many.lines');
+      await med(tester, has, 'Currentolaa 5 mg', ['More pharmacy fills']);
+      await tester.ensureVisible(find.text('Pharmacy fills'));
+      await tester.pumpAndSettle();
+    },
     'med-stopping': (tester) => med(
       tester,
       FakeMeds({'GET medications': 'taking.list'})..has(page: 'taking.page', lines: 'taking.lines'),
       'Metformin 500 mg',
       ['Stopped taking'],
     ),
+    // Its answer lost, and then the day can't be checked
+    'med-stopping-unsure': (tester) async {
+      final has = FakeMeds({'GET medications': 'taking.list'})..has(page: 'taking.page', lines: 'taking.lines');
+      has.next.add(FakeMeds.lost);
+      await med(tester, has, 'Metformin 500 mg', ['Stopped taking', 'Mark as stopped']);
+      has.shows['GET medications/c18f8cceb7aa87da'] = FakeMeds.lost;
+      await tap(tester, 'Mark as stopped');
+    },
     'med-stopping-longest': (tester) => med(
       tester,
       FakeMeds({'GET medications': 'plan.list'})..has(page: 'plan.page.added', lines: 'plan.lines.added'),
@@ -358,6 +378,8 @@ void main() {
       await tester.ensureVisible(find.text('Days'));
       await tester.pumpAndSettle();
     },
+    'schedule-another-time': (tester) =>
+        med(tester, bensMeds(), 'Metformin 500 mg', ['Change', 'Add another time', 'OK']),
     'dose-form': (tester) => med(tester, bensMeds(), 'Metformin 500 mg', ['Log a dose']),
     'dose-flight': (tester) => med(
       tester,

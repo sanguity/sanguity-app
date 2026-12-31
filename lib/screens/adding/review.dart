@@ -13,7 +13,9 @@ import 'asks.dart';
 const whereAllergiesAre =
     "Once added, they're in Records, under Allergies and conditions. Keep your own note of them too.";
 
-/// What a file would bring, in the engine's words and order. Any of them can come out of the file: they're plain text here.
+/// What a file would bring, in the engine's words. Any of them can come out of the file: they're plain text here. First which
+/// files weren't read, and what has to be answered or looked at before it's added; then the records, and under them the
+/// questions that can wait. While it's being added the order stays.
 class ReviewBody extends StatefulWidget {
   const ReviewBody(this.one, {super.key, required this.keyOf, required this.saysWhy, required this.why});
 
@@ -37,8 +39,8 @@ class _ReviewBodyState extends State<ReviewBody> {
   /// The groups that are open, by name, so that a review that comes anew stays as it was; null: just the first.
   Set<String>? _open;
 
-  /// Whether each question had to be answered as it was first here. Those come first, and stay where they are: an answer to
-  /// one can make others wait no more.
+  /// Whether each question had to be answered as it was first here. Those come first, over the records, and stay where they
+  /// are: an answer to one can make others wait no more.
   final _must = <String, bool>{};
 
   void _turn(String name) => setState(() {
@@ -77,17 +79,21 @@ class _ReviewBodyState extends State<ReviewBody> {
         if (it.said case final said? when widget.saysWhy) Note(said, key: widget.why),
         if (it.hasUnknown) const Note(cantAskSaid),
         ...unreadIn(it), // before anything is answered
-        for (final first in [true, false])
-          for (final ask in it.asks)
-            if ((_must[ask.id] ??= ask.must) == first) AskCard(ask, widget.one, key: widget.keyOf(ask.id)),
-        ...toLookAt(it),
+        ..._asks(it, must: true),
+        ...toLookAt(it), // (whose records the files say they are is among them)
         for (final group in it.groups)
           _GroupCard(group, isOpen: open.contains(group.name), turn: () => _turn(group.name)),
         if (it.later case final later?) Whole(later, style: small),
+        ..._asks(it, must: false),
         NotesOf(it, hasCards: false),
       ],
     );
   }
+
+  List<Widget> _asks(Review it, {required bool must}) => [
+    for (final ask in it.asks)
+      if ((_must[ask.id] ??= ask.must) == must) AskCard(ask, widget.one, key: widget.keyOf(ask.id)),
+  ];
 }
 
 /// That files weren't read, over all else: before it's added and after.
