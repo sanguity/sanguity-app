@@ -393,6 +393,7 @@ class _MedPageBodyState extends State<MedPageBody> {
     if (page.doseSaid case final said?) Whole(said),
     if (page.unsureSaid case final said?) Warned(said, isSmall: false),
     if (page.sinceSaid != null || page.found != null) _When(page),
+    if (_noteOf(page) case final note?) _Fact(noteSaid, [note]),
     if (page.own case final own?) _way('Change', () => _changeOwn(own)),
     if (page.today != null) FilledButton(onPressed: _isOnOwn ? null : _log, child: const Text('Log a dose')),
     if (schedule.lines.isNotEmpty || schedule.fresh != null) ...[
@@ -569,18 +570,36 @@ class _About extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final note = _noteAmong(page);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 6,
       children: [
         Text(page.kindSaid, style: Theme.of(context).textTheme.bodySmall),
         for (final fact in page.facts)
-          if (!_isAbove(fact.said)) _Fact(fact.label, [fact.said]),
+          if (!_isAbove(fact.said) && fact != note) _Fact(fact.label, [fact.said]),
         for (final it in page.change) _Fact(it.label, [it.said, 'In the records: ${it.listed}']),
         if (page.again.isNotEmpty) _Fact('Started again', page.again),
       ],
     );
   }
+}
+
+const noteSaid = 'Note';
+
+/// Without what a text field lets through and the engine's words don't have.
+String _plain(String text) => asWritten(text).trim().replaceAll(RegExp(r'\s+'), ' ');
+
+/// The person's own note among the facts: the last that says what they typed there, as why it stopped can be the same words.
+({String label, String said})? _noteAmong(MedPage page) {
+  final typed = _plain(page.own?.fields['note'] ?? '');
+  return typed.isEmpty ? null : page.facts.where((fact) => _plain(fact.said) == typed).lastOrNull;
+}
+
+/// What the person noted of it themselves. Should the engine not say it, it's as they typed it.
+String? _noteOf(MedPage page) {
+  final typed = asWritten(page.own?.fields['note'] ?? '').trim();
+  return typed.isEmpty ? null : _noteAmong(page)?.said ?? typed;
 }
 
 /// Since when it's taken or until when, and what the records have of it: whatever the engine says there, as it can be that it

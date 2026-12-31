@@ -314,6 +314,32 @@ void main() {
       }
     });
 
+    testWidgets("the person's own note is at the top, once; what else is known of it is folded", (tester) async {
+      final was = answered('rules.page.6'), own = was['own'] as Map;
+      recorded['noted'] = {
+        ...recorded['rules.page.6']!,
+        'answer': {
+          ...was,
+          'own': {
+            ...own,
+            'fields': {...own['fields'] as Map, 'note': 'From  the pharmacy\u200e '}, // as it was typed
+          },
+        },
+      };
+      addTearDown(() => recorded.remove('noted'));
+      for (final page in ['rules.page.6', 'noted']) {
+        await tester.pumpWidget(const SizedBox());
+        final meds = FakeMeds({'GET medications': 'rules.list'})..has(page: page, lines: 'plan.lines');
+        await openPage(tester, meds, 'Magnesium 200 mg');
+        final note = find.text('From the pharmacy');
+        expect(tester.getTopLeft(note).dy, lessThan(tester.getTopLeft(find.text('Log a dose')).dy));
+        expect(find.text('Oral'), findsNothing);
+        await tester.unfold(aboutSaid);
+        expect([note.evaluate().length, find.text('Note').evaluate().length], [1, 1]);
+        expect(find.text('Oral'), findsOneWidget);
+      }
+    });
+
     testWidgets('a logged dose is taken out of the log only once it is meant', (tester) async {
       final meds = bensMeds()..next.add('ben.undone');
       await openPage(tester, meds, 'Metformin 500 mg', unfolds: ['Doses logged']);
