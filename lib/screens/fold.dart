@@ -16,6 +16,7 @@ class Fold extends StatefulWidget {
     this.title, {
     super.key,
     this.isOpen = false,
+    this.wish,
     this.staysOpen = false,
     this.open,
     this.under,
@@ -27,6 +28,10 @@ class Fold extends StatefulWidget {
   /// Whether it's open to begin with. It also opens as this becomes true, at once, so that something in it can be brought into
   /// sight in the same frame. It never closes by this: only a tap does that.
   final bool isOpen;
+
+  /// Somebody's wish to have it open, if there's one: as with [isOpen], and again with each other one, also where a tap closed it
+  /// after the last.
+  final Object? wish;
 
   /// As long as this is so it's open, as with [isOpen], and nothing closes it: something in it has to be seen.
   final bool staysOpen;
@@ -49,7 +54,8 @@ class Fold extends StatefulWidget {
 }
 
 class _FoldState extends State<Fold> with SingleTickerProviderStateMixin, AutomaticKeepAliveClientMixin {
-  late bool _isOpen = widget.isOpen || widget.staysOpen || (widget.open?.contains(widget.title) ?? false);
+  late bool _isOpen =
+      widget.isOpen || widget.wish != null || widget.staysOpen || (widget.open?.contains(widget.title) ?? false);
   late final _opens = AnimationController(vsync: this, duration: Motion.quick, value: _isOpen ? 1 : 0);
   late final _part = _opens.drive(CurveTween(curve: Motion.curve));
 
@@ -68,7 +74,8 @@ class _FoldState extends State<Fold> with SingleTickerProviderStateMixin, Automa
   @override
   void didUpdateWidget(Fold old) {
     super.didUpdateWidget(old);
-    if (!(widget.isOpen && !old.isOpen) && !(widget.staysOpen && !old.staysOpen)) return;
+    final isWished = widget.wish != null && !identical(widget.wish, old.wish);
+    if (!isWished && !(widget.isOpen && !old.isOpen) && !(widget.staysOpen && !old.staysOpen)) return;
     _isOpen = true;
     _keep();
     _opens.value = 1;

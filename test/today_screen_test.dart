@@ -486,6 +486,28 @@ void main() {
       expect(tester.place.spot, RecordsPage.meds);
     });
 
+    testWidgets("they open again at a second tap, closed after the first while its answer still waits", (tester) async {
+      final has = bookOf('many');
+      await openOverview(tester, has);
+      await tester.goes('Medicines');
+      has
+        ..readingsOf = 'GET medications'
+        ..readings = [];
+      for (var i = 0; i < 2; i++) {
+        tester.place.openDoses(); // as that line does, also where Medications shows already
+        await tester.pumpAndSettle();
+        await moment(tester);
+        expect(called('Mark taken: Corvadine 5 mg').first.hitTestable(), findsOneWidget);
+        await tester.unfold(todaysDosesSaid);
+        expect(called('Mark taken: Corvadine 5 mg'), findsNothing);
+      }
+      for (final one in has.readings!) {
+        one.complete();
+      }
+      has.readings = null;
+      await tester.pumpAndSettle();
+    });
+
     testWidgets("and there today's doses are open and in sight, each time; another way there leaves them folded", (
       tester,
     ) async {

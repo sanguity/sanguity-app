@@ -21,12 +21,12 @@ const todaysDosesSaid = "Today's doses";
 /// Today's doses on Medicines, folded until they're asked for, as Today has them too: those with a time, each with a box to
 /// tick, and then the medications without one. The card for them on Today is MedicineCard.
 class TodayCard extends StatelessWidget {
-  const TodayCard(this.doses, this.today, {super.key, this.isOpen = false, this.open, this.sought});
+  const TodayCard(this.doses, this.today, {super.key, this.wish, this.open, this.sought});
   final Doses doses;
   final Today today;
 
-  /// As a [Fold]'s: it opens once this becomes true.
-  final bool isOpen;
+  /// As a [Fold]'s: it opens with each new one.
+  final Object? wish;
   final Set<String>? open;
 
   /// The row to be found by this key.
@@ -38,7 +38,7 @@ class TodayCard extends StatelessWidget {
     child: Fold(
       todaysDosesSaid,
       under: today.weekSaid,
-      isOpen: isOpen,
+      wish: wish,
       open: open,
       // What went wrong is said at its row, which can't be out of sight then
       staysOpen: [...today.timed, ...today.untimed].any((row) => doses.failedAt(row.id)),

@@ -210,6 +210,31 @@ void main() {
     );
   }
 
+  testWidgets('a second reminder opens the doses that were closed after the first, though its answer still waits', (
+    tester,
+  ) async {
+    final phone = FakeReminderPhone(), meds = planned()..shows['GET medications'] = 'since.list';
+    await openMeds(tester, meds, reminders: phone, now: () => DateTime(2026, 12, 11, 9));
+    final hold = meds.holds = Completer<void>();
+    final dose = called('Mark taken: Metformin 500 mg, 1 tablet at 6:00 PM');
+    for (final hour in [8, 18]) {
+      phone
+        ..tap = (profile: 1, at: DateTime(2026, 12, 11, hour))
+        ..tapped();
+      await tester.pumpAndSettle();
+      await tester.later(); // what has just come takes no tap
+      expect(dose.hitTestable(), findsOneWidget, reason: '$hour');
+      await tester.unfold(todaysDosesSaid);
+      expect(dose, findsNothing);
+    }
+    // Closed by the person meanwhile, it stays so as the answer comes
+    hold.complete();
+    meds.holds = null;
+    await tester.pumpAndSettle();
+    expect(find.byType(TodayCard), findsOneWidget);
+    expect(dose, findsNothing);
+  });
+
   testWidgets(
     "above the medications and today's doses: what could not be worked out, and that the phone shows none; until neither is so",
     (tester) async {

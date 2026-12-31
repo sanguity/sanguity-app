@@ -201,7 +201,7 @@ class _MedsScreenState extends State<MedsScreen> {
           _doses,
           list.today,
           key: _today,
-          isOpen: _wish != null,
+          wish: _wish,
           open: _openFolds,
           sought: switch (_sought) {
             (:final at, :final isExact)? => switch (list.today.reminded(at, isExact: isExact)) {
