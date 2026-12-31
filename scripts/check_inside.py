@@ -21,6 +21,8 @@ KNOWN = {
         # Flutter's and Dart's own, in what they say to a programmer, and two names of theirs that only look like addresses
         "https://api.flutter.dev/flutter/dart-ui/ChannelBuffers-class.html", "https://api.flutter.dev/flutter/material/Scaffold/of.html",
         "https://docs.flutter.dev/release/breaking-changes/network-policy-ios-android.", "https://pub.dev/",
+        # Names of lists of codes in the made-up records (lib/example.dart), as FHIR writes them. Nothing opens them
+        "http://loinc.org", "http://hl7.org/fhir/sid/cvx", "https://github.com/sanguity/sanguity/blob/main/docs/fhir-export.md#record-kinds",
         "dart.io", "plugins.flutter.io",
         "flutter.io",   # the start of a name the camera's package gives its way to the phone's own side ("flutter.io/cameraPlugin/device")
     },
