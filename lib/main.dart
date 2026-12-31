@@ -165,7 +165,7 @@ class _SanguityAppState extends State<SanguityApp> {
       return _reminders.clear();
     },
   );
-  late final _startOwn = StartOwn(_opening);
+  late final _startOwn = StartOwn(_opening, _say);
   late final _adding = Adding(widget.phone, widget.lock, _opening, folder: widget.folder, most: widget.mostToAdd);
   late final _last = LastProfile(File('${widget.folder}/profile.json'));
   late final _colours = PersonColours(File('${widget.folder}/colours.json'));
@@ -322,7 +322,7 @@ class _SanguityAppState extends State<SanguityApp> {
 
   bool _asksToStart = false;
 
-  /// In the place of whatever adds to the made-up records or saves them.
+  /// In the place of whatever adds to the made-up records or saves them, of units, and of being reminded.
   Future<void> _askToStart() async {
     if (_asksToStart) return; // a second tap, before the first one's sheet is there
     _asksToStart = true;

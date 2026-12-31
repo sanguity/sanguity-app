@@ -10,7 +10,7 @@ import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/screens/made_up.dart';
 import 'package:sanguity_app/screens/over.dart';
-import 'package:sanguity_app/screens/question.dart' show Question;
+import 'package:sanguity_app/screens/question.dart' show Notice, Question;
 import 'package:sanguity_app/screens/welcome_screen.dart' show lookAroundSaid;
 
 import 'around_app.dart';
@@ -57,7 +57,7 @@ void main() {
     expect([greets(exampleName).evaluate().length, isMarked()], [1, false]);
   });
 
-  testWidgets('while they go the button is off; refused, the band says so, and it can be tapped again', (tester) async {
+  testWidgets('while they go the button is off; refused, a notice says so, and it can be tapped again', (tester) async {
     await tester.looksAround();
     bool isOn() => tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, startOwnSaid)).enabled;
     world
@@ -68,15 +68,16 @@ void main() {
     expect(isOn(), isFalse);
     world.removing!.complete();
     await tester.pumpAndSettle();
-    expect([isOn(), there(stillThereSaid), world.data!.names], [true, true, [exampleName]]);
+    expect([there(stillThereSaid), world.data!.names], [true, [exampleName]]);
+    expect(find.descendant(of: find.byType(Notice), matching: find.text(stillThereSaid)), findsOneWidget);
+    await tap(tester, find.text('OK'));
+    expect([isOn(), there(stillThereSaid)], [true, false]);
     world.noRemoving = (409, {'detail': 'Not now, please.'});
     await tap(tester, band(startOwnSaid));
-    expect([there(stillThereSaid), there('Not now, please.')], [false, true]);
+    expect([isOn(), there('Not now, please.')], [false, true]); // there's one notice at a time
+    await tap(tester, find.text('OK'));
     await tap(tester, band(startOwnSaid));
     expect(there('Get started'), isTrue);
-    playsExample(world);
-    await tap(tester, find.text(looks)); // nothing of that is said of the next ones
-    expect([isMarked(), there('Not now, please.')], [true, false]);
   });
 
   testWidgets('the mark is over every page and every sheet, and pages that are open go with the records', (
@@ -213,6 +214,7 @@ void main() {
     expect(reminders.last, ['a']); // (and a person's own are)
   });
 
+
   testWidgets('"Remind me" turned on for one of them asks for no leave', (tester) async {
     await tester.looksAround();
     await tester.goes('Medicines');
@@ -255,6 +257,56 @@ void main() {
     expect([greets(exampleName).evaluate().length, isMarked()], [1, true]);
   });
 
+  for (final (size, text) in const [(Size(360, 640), 2.0), (Size(640, 360), 2.0), (Size(375, 667), 3.1)]) {
+    testWidgets('a page is left under the band, also once refused: ${size.width}x${size.height}, text at ${text * 100}%', (
+      tester,
+    ) async {
+      smallPhone(tester, text: text);
+      tester.view.physicalSize = size;
+      await tester.looksAround();
+      void leavesAPage() {
+        expect(tester.takeException(), isNull);
+        expect(tester.getSize(find.byType(Frame)).height, greaterThan(size.height * 2 / 3));
+        for (final it in [band(madeUpSaid), band(startOwnSaid), plus]) {
+          expect(it.hitTestable(), findsOneWidget);
+        }
+      }
+
+      leavesAPage();
+      world.noRemoving = (500, {'detail': brokeSaid});
+      await tester.tap(band(startOwnSaid));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(find.byType(Frame, skipOffstage: false)).height, greaterThan(size.height * 2 / 3));
+      await tester.ensureVisible(find.text(stillThereSaid)); // it scrolls
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(there(stillThereSaid), isFalse);
+      leavesAPage();
+      await tester.tap(plus);
+      await tester.pumpAndSettle();
+      await tap(tester, find.text(notNow)); // the sheet can be left too
+      leavesAPage();
+    });
+  }
+
+  testWidgets('with the keyboard up what is typed in stays in sight under the band', (tester) async {
+    smallPhone(tester, text: 2);
+    await tester.looksAround();
+    await tester.goes('Ways');
+    await tap(tester, find.text("$exampleName's profile"));
+    final field = find.byType(TextField).first;
+    await tester.tap(field);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect([band(madeUpSaid).hitTestable().evaluate().length, field.hitTestable().evaluate().length], [1, 1]);
+    final its = tester.getRect(field);
+    expect(its.top, greaterThanOrEqualTo(tester.getRect(find.byType(OutlinedButton).first).bottom));
+    expect(its.bottom, lessThanOrEqualTo(340));
+  });
+
   for (final brightness in Brightness.values) {
     for (final text in [1.0, 2.0]) {
       testWidgets('everyone can use the band and the sheet: ${brightness.name}, text at ${text * 100}%', (
@@ -264,6 +316,8 @@ void main() {
         await tester.looksAround();
         world.noRemoving = (409, {'detail': 'Not now, please.'});
         await tap(tester, band(startOwnSaid));
+        await everyoneCanUseIt(tester, last: 'Not now, please.');
+        await tap(tester, find.text('OK'));
         await tester.goes('Records');
         await everyoneCanUseIt(tester, last: madeUpSaid);
         await tester.tap(plus);

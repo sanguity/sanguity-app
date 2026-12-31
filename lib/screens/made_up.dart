@@ -9,39 +9,39 @@ import '../look.dart';
 import '../opening.dart';
 import 'adding/add_sheet.dart' show SheetBody;
 import 'over.dart';
-import 'page.dart';
 
 const madeUpSaid = 'Made-up records', startOwnSaid = 'Start with your own';
 const stillThereSaid = "That didn't work, so the made-up records are still here. Try again.";
 
 /// Has the made-up records removed, from the band over every page or from the sheet.
 class StartOwn extends ChangeNotifier {
-  StartOwn(this._opening);
+  StartOwn(this._opening, this._say);
   final Opening _opening;
+
+  /// Says why they're still there, over whatever page is open, until the person closes that.
+  final Future<void> Function(String said) _say;
   bool _goes = false, _disposed = false;
-  String? _said;
-  Stage? _of; // what that's said of
 
-  /// Whether it's at it.
+  /// Whether it's at it, or says why it didn't work.
   bool get goes => _goes;
-
-  /// Why they're still there, for the person to read.
-  String? get said => identical(_of, _opening.stage) ? _said : null;
 
   Future<void> go() async {
     if (_goes) return; // a second tap
     _goes = true;
-    _said = null;
     notifyListeners();
     try {
       await _opening.leaveExample();
     } catch (error) {
       final why = Failure(error).said;
-      _said = why == brokeSaid ? stillThereSaid : why;
-      _of = _opening.stage;
+      final isExample = switch (_opening.stage) {
+        Home(:final isExample) => isExample,
+        _ => false, // that has a page of its own, which says it
+      };
+      if (isExample && !_disposed) await _say(why == brokeSaid ? stillThereSaid : why);
+    } finally {
+      _goes = false;
+      if (!_disposed) notifyListeners();
     }
-    _goes = false;
-    if (!_disposed) notifyListeners();
   }
 
   @override
@@ -87,6 +87,7 @@ class MadeUpAround extends StatelessWidget {
   );
 }
 
+/// Its words and its button and nothing more, and no larger than those at the foot, so that a page is left under it.
 class _Band extends StatelessWidget {
   const _Band(this.start);
   final StartOwn start;
@@ -107,10 +108,11 @@ class _Band extends StatelessWidget {
               constraints: const BoxConstraints(maxWidth: Look.widest),
               child: ListenableBuilder(
                 listenable: start,
-                builder: (context, _) => Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Wrap(
+                builder: (context, _) => MediaQuery.withClampedTextScaling(
+                  maxScaleFactor: Look.largest,
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
                       alignment: WrapAlignment.spaceBetween,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       spacing: 12,
@@ -126,9 +128,7 @@ class _Band extends StatelessWidget {
                         ),
                       ],
                     ),
-                    if (start.said case final said?)
-                      Padding(padding: const EdgeInsets.only(bottom: 8), child: Wrong(said)),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -139,7 +139,7 @@ class _Band extends StatelessWidget {
   );
 }
 
-/// What adding to the made-up records or saving them leads to. Whether to start with one's own.
+/// What adding to the made-up records, saving them, or choosing what would outlast them leads to. Whether to start with one's own.
 Future<bool> askToStart(BuildContext context, Lock lock) async =>
     await openSheet<bool>(
       context,
