@@ -18,7 +18,8 @@ import 'small_phone.dart';
 
 const none = 'Backup: none yet', saved = 'Backup: saved on Dec 23, 2026';
 const savedSaid =
-    "Saved on Dec 23, 2026. Sanguity can't see whether the file is still there, so keep it somewhere safe.";
+    "Saved on Dec 23, 2026. If it's only on this phone, it's lost if the phone is: keep a copy somewhere else too. "
+    "Sanguity can't see whether the file is still there.";
 const make = 'Make a backup', show = 'Show my password', making = 'Making your backup…', stop = 'Stop waiting';
 const anyone = 'Anyone with this file can read your records. Save it where only you can get to it.';
 const onlyWith = 'New backups open only with your password.';
