@@ -164,8 +164,10 @@ class _StripPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final middle = size.height / 2, dot = size.height / 2;
-    final its = RRect.fromLTRBR(size.width / 4, middle - range / 2, size.width * 3 / 4, middle + range / 2, end);
-    final at = Offset(dot + (size.width - 2 * dot) * place, middle);
+    // The mark and the range on one scale, so that a value just past a limit isn't drawn within it
+    double x(double place) => dot + (size.width - 2 * dot) * place;
+    final its = RRect.fromLTRBR(x(.25), middle - range / 2, x(.75), middle + range / 2, end);
+    final at = Offset(x(place), middle);
     canvas
       ..drawRRect(RRect.fromLTRBR(0, middle - line / 2, size.width, middle + line / 2, end), Paint()..color = look.axis)
       ..drawRRect(its, Paint()..color = look.range)

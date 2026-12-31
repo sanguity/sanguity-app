@@ -627,6 +627,45 @@ void main() {
       }
     }
 
+    for (final wide in [48.0, 72.0, 200.0, 358.0]) {
+      testWidgets('a value just past a limit has its mark outside the band, $wide wide', (tester) async {
+        // As the engine places 11.6 and 15.6 in 11.7–15.5, and a limit itself
+        double placeOf(double value) => .25 + (value - 11.7) / (15.5 - 11.7) / 2;
+        for (final isGauge in [false, true]) {
+          for (final (value, side) in [(11.6, -1), (11.69, -1), (15.51, 1), (15.6, 1), (11.8, 0), (15.4, 0)]) {
+            final place = placeOf(value);
+            final drawn = isGauge ? Gauge(place, isFlagged: side != 0) : Strip(place, isFlagged: side != 0);
+            await tester.pumpWidget(
+              alone(
+                Center(
+                  child: SizedBox(width: wide, height: 24, child: drawn),
+                ),
+              ),
+            );
+            final bars = <RRect>[], marks = <Offset>[];
+            expect(
+              find.descendant(of: find.byWidget(drawn), matching: find.byType(CustomPaint)),
+              paints..everything((method, args) {
+                if (method == #drawRRect) bars.add(args[0] as RRect);
+                if (method == #drawCircle) marks.add(args[0] as Offset);
+                return true;
+              }),
+            );
+            final band = bars[1], at = marks.first.dx;
+            expect(
+              at < band.left
+                  ? -1
+                  : at > band.right
+                  ? 1
+                  : 0,
+              side,
+              reason: '$value, gauge: $isGauge',
+            );
+          }
+        }
+      });
+    }
+
     testWidgets("the strip's mark is red where the value is flagged, and only there", (tester) async {
       onAPhone(tester);
       await openLabs(tester, ['ben']);
