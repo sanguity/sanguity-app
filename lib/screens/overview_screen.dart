@@ -238,7 +238,7 @@ class _OverviewScreenState extends State<OverviewScreen> with WidgetsBindingObse
             ...switch ((_now.now, _now.broken)) {
               (final now?, _) => _all(context, now),
               (_, final broken?) => [Broken(broken, tryAgain: _tryAgain)],
-              _ => const [GreyShape(lines: 5)],
+              _ => [Comes(_now, lines: 5)],
             },
             if (!widget.lock.phoneHasLock) const Note(noLockSaid),
           ],
