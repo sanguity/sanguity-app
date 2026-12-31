@@ -192,12 +192,19 @@ class RecordsAroundState extends State<RecordsAround> implements RecordsHere {
     ),
   );
 
-  /// One of the pages behind their initial.
-  void openTheirs(PersonPage page) => switch (page) {
-    PersonPage.changes => openChanges(context),
-    PersonPage.export => openExport(context),
-    PersonPage.profile => openProfile(context),
-  };
+  /// One of the pages behind their initial. That leaves the tab, although these stand over it: what was said there would stand
+  /// below them, and Changes has the same Undo itself.
+  void openTheirs(PersonPage page) {
+    corrections.left();
+    switch (page) {
+      case PersonPage.changes:
+        openChanges(context);
+      case PersonPage.export:
+        openExport(context);
+      case PersonPage.profile:
+        openProfile(context);
+    }
+  }
 
   /// Saving all of the records as a file.
   void openExport(BuildContext context) => unawaited(

@@ -37,6 +37,24 @@ void main() {
     expect([there('Undo'), there('Office visit'), there('After-visit letter')], [false, false, true]);
   });
 
+  for (final page in ["Ben's profile", MoreRow.changes, MoreRow.export]) {
+    testWidgets('$page leaves the tab too: the note of what was hidden is over neither', (tester) async {
+      final records = clinic()
+        ..then('clinic.hide', {'records/$visit': 'clinic.record.hidden', 'timeline': 'clinic.list.hidden'});
+      await openTimeline(tester, records);
+      await tester.open('Office visit');
+      await tester.correct('Hide');
+      await tester.later();
+      expect([there('Hidden'), there('Undo')], [true, true]);
+      await tester.goes('Ways');
+      await tester.tapOn(find.widgetWithText(ListTile, page));
+      expect(there('Hidden'), isFalse);
+      await tester.tapOn(find.byTooltip('Back').last);
+      expect([there('Hidden'), there('Undo')], [false, false]);
+      expect(find.byType(TimelineScreen), findsOneWidget);
+    });
+  }
+
   testWidgets("a lab's page opens one too; hidden from there, the lab says so, with its Undo", (tester) async {
     Finder note() => find.text('Hidden', skipOffstage: false); // also under the page
 
