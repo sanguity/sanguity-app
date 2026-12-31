@@ -97,9 +97,7 @@ void main() {
     if (Platform.isIOS) await reminders.ask(quietly: true);
     expect(await reminders.allowed(), Allowed.yes);
     final documents = await startApp(tester, SaysYes());
-    await tester.shown(find.text('Who are these records for?'), seconds: 180);
-    await tester.typeIn(find.byType(TextField), person);
-    await tester.tapOn('Start');
+    await tester.startsAs(person, seconds: 180);
     await tester.shownHome(person);
 
     await tester.picks('first.zip', 'Family practice.zip');

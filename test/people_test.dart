@@ -320,8 +320,9 @@ void main() {
       expect(find.byType(RecordPage, skipOffstage: false), findsNothing);
       expect(there('Ben is removed from this phone.'), isTrue);
       await tester.on('OK');
+      await tester.on('Get started');
       await tester.enterText(field, 'Zoë');
-      await tester.on('Start');
+      await tester.on('Go on');
       expect(
         [greets('Zoë').evaluate().isNotEmpty, there(bringInSaid)],
         [true, true],

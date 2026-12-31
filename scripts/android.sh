@@ -334,12 +334,28 @@ tap_file() {
   echo "The picker is still there, $n looks after the tap"
   return 1
 }
-# From Welcome: one tap, and Android's own picker is there
+# From the first page to Android's own picker. The last version people had opens that by itself; from this one on a page comes before
+# it, with a button. That's tapped once: a second tap could land in the picker
+choose='"Choose the file"'
 to_picker() {
   press '"I have a backup"'
+  until_so 60 "Android's file picker, or the page before it" mentions "package=\"[^\"]*documentsui\"|$choose"
+  ! place "$choose" || press "$choose"
   until_so 60 "Android's file picker" in_sheet
 }
-ask_welcome() { says "Welcome to Sanguity" "I have a backup"; }
+# The first page. The one before it, which the last version people had still has, begins with other words: once that version has this
+# one too, those can go
+first_words="Your health, in one place."
+ask_welcome() { says "I have a backup" && grep -qF -e "\"$first_words\"" -e '"Welcome to Sanguity"' "$screen"; }
+# start_as <name without spaces>: from the first page, somebody's first name, until it's sent. Not for the page before this one, which had
+# the field on it
+start_as() {
+  press '"Get started"'   # once: a second tap could land on the page that comes
+  until_so 60 "the page for the name" mentions "What.{1,6}s your first name" 'class="android.widget.EditText"'
+  type_in 1 "$1"
+  until_so 30 "the name in the field" says "$1"
+  press '"Go on"'
+}
 
 # The save sheet, and what the page about backups says over the button that leads to it
 anyone="Anyone with this file can read your records. Save it where only you can get to it."

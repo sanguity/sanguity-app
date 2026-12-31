@@ -54,9 +54,7 @@ void main() {
 
   testWidgets('files are picked, read and added, and checked first where they have to be', (tester) async {
     await startApp(tester, SaysYes());
-    await tester.shown(find.text('Who are these records for?'), seconds: 90);
-    await tester.typeIn(find.byType(TextField), name);
-    await tester.tapOn('Start');
+    await tester.startsAs(name);
     await tester.shownHome(name);
 
     CopyingPhone.toAdd = (file, base64.decode(myChart));

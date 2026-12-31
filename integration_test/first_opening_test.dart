@@ -10,6 +10,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart' hide Size;
 import 'package:sanguity_app/main.dart' as app;
 import 'package:sanguity_app/phone/phone.dart';
+import 'package:sanguity_app/screens/welcome_screen.dart' show firstSaid;
 
 import 'around.dart' show OnThePhone, greets, onOverview;
 
@@ -89,10 +90,10 @@ void main() {
     expect(key, isA<KeyNone>());
 
     app.main();
-    await shown('Who are these records for?', const Duration(seconds: 90));
-    expect(find.text('Welcome to Sanguity'), findsOneWidget);
-    await tester.typeIn(find.byType(TextField), 'Zoë 🌻');
-    await tester.tapOn('Start');
+    await shown('Get started', const Duration(seconds: 90));
+    expect([find.text(firstSaid), find.text('I have a backup')], everyElement(findsOneWidget));
+    expect(find.byType(TextField), findsNothing); // nothing is asked on the first page
+    await tester.startsAs('Zoë 🌻');
     await shown('There are no records here yet', const Duration(seconds: 30));
     expect(find.byType(TextField), findsNothing); // so the name is the profile's, not the field's
     expect(onOverview('Zoë 🌻'), findsOneWidget);

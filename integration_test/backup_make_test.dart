@@ -30,9 +30,7 @@ void main() {
   testWidgets('a profile is made, and a backup saved, then one with a password', (tester) async {
     final asker = SaysYes();
     final documents = await startApp(tester, asker);
-    await tester.shown(find.text('Who are these records for?'), seconds: 90);
-    await tester.typeIn(find.byType(TextField), 'Zoë 🌻');
-    await tester.tapOn('Start');
+    await tester.startsAs('Zoë 🌻');
     await tester.shownHome('Zoë 🌻');
     expect(asker.asked, 0); // there was no key
     await tester.toBackups();

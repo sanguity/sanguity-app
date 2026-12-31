@@ -35,9 +35,7 @@ echo "Android $(adb shell getprop ro.build.version.release | tr -d '\r'), pages 
 step "Opened"
 tap_icon
 until_so 120 "the welcome" ask_welcome
-type_in 1 $name
-until_so 30 "the name in the field" says "$name"
-press '"Start"'
+start_as $name
 until_so 120 "the profile" says "$home" "$name"
 picture pages-opened
 

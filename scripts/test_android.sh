@@ -117,15 +117,12 @@ opened=$(readies)
 
 tap_icon
 # Nothing is opened yet, so no "ready" is due: the time is that of the screen, up to a few seconds late
-until_so 90 "the welcome" says "Welcome to Sanguity" "Who are these records for?"
+until_so 90 "the welcome" says "$first_words" "Get started"
 at=$(adb shell "date +%s.%N" | tr -d '\r')
-on_screen "the welcome" "Welcome to Sanguity" "Who are these records for?"
+on_screen "the welcome" "$first_words" "Get started" "I have a backup"
 figures "the first, just installed, until the welcome shows" "$at"
-until_so 30 "the name's field" tap 'class="android.widget.EditText"'
-adb shell input text $name
-until_so 30 "the name in the field" says "$name"
-until_so 30 "the Start button" tap '"Start"'
-until_so 90 "\"sanguity: ready\" (Start)" more_readies_than "$opened"
+start_as $name
+until_so 90 "\"sanguity: ready\" (the name sent)" more_readies_than "$opened"
 opened=$((opened + 1))
 on_screen "the profile is made" "There are no records here yet" "$name"
 pid=$(process)
