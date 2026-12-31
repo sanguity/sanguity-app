@@ -350,15 +350,11 @@ ask_welcome() { says "I have a backup" && grep -qF -e "\"$first_words\"" -e '"We
 # start_as <name without spaces>: from the first page, somebody's first name, until it's sent. Not for the page before this one, which had
 # the field on it
 start_as() {
-  until_so 60 "the page for the name" name_asked
+  press '"Get started"'   # once: a second tap could land on the page that comes
+  until_so 60 "the page for the name" mentions "What.{1,6}s your first name" 'class="android.widget.EditText"'
   type_in 1 "$1"
   until_so 30 "the name in the field" says "$1"
   press '"Go on"'
-}
-name_asked() {
-  mentions "What.{1,6}s your first name" 'class="android.widget.EditText"' && return
-  ! place '"Get started"' || adb shell input tap "$x" "$y"
-  return 1
 }
 
 # The save sheet, and what the page about backups says over the button that leads to it
