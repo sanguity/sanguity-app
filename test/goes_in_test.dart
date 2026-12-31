@@ -496,6 +496,84 @@ void main() {
       expect(find.text(notesOf('mychart.review.saved').first), findsOneWidget);
     });
 
+    group('and was taken out again since, in What you added:', () {
+      const list = 'GET imports';
+
+      /// The next opening, with its notice closed: a line still leads to it.
+      Future<void> hasLine(WidgetTester tester) async {
+        await ends(tester);
+        adding.says
+          ..['GET jobs/1'] = (200, job('done'))
+          ..[review] = 'mychart.review.saved'
+          ..[list] = 'mychart.imports';
+        await openAgain(tester);
+        await tester.pumpAndSettle();
+        await tester.pushes('OK');
+        await tester.pumpAndSettle();
+        expect(find.text('Added: labs.csv'), findsOneWidget);
+      }
+
+      testWidgets('there is no notice of it, and no line', (tester) async {
+        await ends(tester);
+        adding.says
+          ..['GET jobs/1'] = (200, job('done'))
+          ..[review] = 'mychart.review.saved'
+          ..[list] = 'mychart.imports.undone';
+        await openAgain(tester);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('labs.csv'), findsNothing);
+        expect(find.textContaining('records now'), findsNothing);
+        expect(note().existsSync(), isFalse);
+      });
+
+      testWidgets('what the list says is not known yet: it is asked again before anything is said', (tester) async {
+        await ends(tester);
+        adding.says
+          ..['GET jobs/1'] = (200, job('done'))
+          ..[review] = 'mychart.review.saved'
+          ..[list] = FakeAdding.lost;
+        await openAgain(tester);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('labs.csv'), findsNothing);
+        expect(jsonDecode(note().readAsStringSync()), hasLength(1));
+        adding.says[list] = 'mychart.imports';
+        await tester.nextLook();
+        await tester.pumpAndSettle();
+        expect(find.text('labs.csv'), findsOneWidget);
+      });
+
+      testWidgets('its line goes', (tester) async {
+        await hasLine(tester);
+        adding.says[list] = 'mychart.imports.undone';
+        await tester.awayFor(const Duration(seconds: 1));
+        expect(find.textContaining('labs.csv'), findsNothing);
+      });
+
+      testWidgets("opened from its line, it doesn't say they're in the records", (tester) async {
+        await hasLine(tester);
+        adding.says[list] = 'mychart.imports.undone'; // and nobody told
+        await tester.pushes('Added: labs.csv');
+        await tester.pumpAndSettle();
+        expect(find.textContaining('records now'), findsNothing);
+        expect(find.text('Taken out again'), findsOneWidget);
+      });
+
+      testWidgets(
+        "opened from its line, and the engine doesn't say: neither does the page, and it can be tried again",
+        (tester) async {
+          await hasLine(tester);
+          adding.says[list] = FakeAdding.lost;
+          await tester.pushes('Added: labs.csv');
+          await tester.pumpAndSettle();
+          expect(find.textContaining('records now'), findsNothing);
+          adding.says[list] = 'mychart.imports';
+          await tester.pushes('Try again');
+          await tester.pumpAndSettle();
+          expect(find.textContaining("In Ben's records now."), findsOneWidget);
+        },
+      );
+    });
+
     testWidgets("it wasn't: it waits to be checked, and isn't added by itself", (tester) async {
       await ends(tester);
       final waits = job('preview');

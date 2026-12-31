@@ -144,8 +144,9 @@ class _AddPageState extends State<AddPage> {
           'Keep as a document',
           KeepForm(_one, now: widget.now, throwAway: _throwAwaySoon),
         ),
-        AddStep.saved when _one.kept != null => _kept(_one.kept!),
+        AddStep.saved when !_one.isThere => _page(_one.title, const [GreyShape(lines: 4)]),
         AddStep.saved when _one.undone != null => _undone(_one.undone!),
+        AddStep.saved when _one.kept != null => _kept(_one.kept!),
         AddStep.saved => _saved(),
         AddStep.nothing || AddStep.failed => _over(step),
       };

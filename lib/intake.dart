@@ -17,7 +17,8 @@
 ///   - A review that changed by anything but their own answer takes no answers for that moment either, and says that it
 ///     changed until the next one comes.
 ///   - While a file is read, or added by itself, there's a note of it on the phone, for the next opening to say that the app
-///     stopped meanwhile, or that it was added. It has numbers only, as it can be read by anyone who gets at the app's folder.
+///     stopped meanwhile, or that it was added. What was taken out again since isn't said to be there: neither then, nor by a
+///     line that was left, nor by the page it leads to, which waits for the engine's list. The note has numbers only, as it can be read by anyone who gets at the app's folder.
 library;
 
 import 'dart:async';
@@ -147,6 +148,7 @@ class OneImport extends ChangeNotifier implements Answering {
   bool _waits = false; // nor takes answers, as it's another one by something else than an answer
   int _openedAt = 0; // which opening of the lock the review is from
   bool _shows = false;
+  bool _isThere = true; // of what's added: whether it still is, as far as anybody here knows
   bool Function()? _inSight; // whether its page is what's on the screen
   bool _checks = false; // it's for the person to check: it was at that already, or they tried to stop it
   bool _byItself = false; // it goes in, or went, without a tap
@@ -169,6 +171,9 @@ class OneImport extends ChangeNotifier implements Answering {
   /// What was added, once it was taken out again.
   Added? get undone => _undone;
   bool get undoing => _undoing;
+
+  /// Whether what was added is known to be still there: a line leads to it long after.
+  bool get isThere => _isThere;
 
   /// Why it wasn't taken out again.
   String? get notUndone => _undoSaid;
@@ -256,6 +261,7 @@ class OneImport extends ChangeNotifier implements Answering {
   void shows(bool Function() inSight) {
     _shows = true;
     _inSight = inSight;
+    if (step == AddStep.saved) _isThere = false; // it can have been undone since
     unawaited(again());
   }
 
@@ -287,8 +293,9 @@ class OneImport extends ChangeNotifier implements Answering {
     if (_job == null) _end(_stopping ? stoppedSaid : said);
   }
 
-  /// Asks how far it is.
+  /// Asks how far it is, or once it's added, whether it's still there.
   Future<void> again() async {
+    if (step == AddStep.saved) return _lookThere();
     final job = _job;
     if (job == null || _ended != null || _kept != null || _sending || _answering || _disposed || !_in._isOpen) return;
     // (what waited behind the lock goes to a review that's from after it)
@@ -325,6 +332,36 @@ class OneImport extends ChangeNotifier implements Answering {
     }
     if (!broken.damaged) _next = Timer(_later, () => unawaited(again()));
     return false;
+  }
+
+  /// Asks whether it was undone in What you added.
+  Future<void> _lookThere() async {
+    final job = _job;
+    if (job == null || _undoing || _undone != null || _disposed || !_in._isOpen) return;
+    // (of several documents the engine's list knows only one by this number)
+    final isOne = _kept == null || _kept!.docs.length == 1;
+    final mine = ++_asked, opened = _in._opened;
+    Added? out;
+    Failure? broken;
+    try {
+      if (isOne) out = _undoneOf(await _imports.added().timeout(_patience), job, _review?.import);
+    } catch (error) {
+      broken = Failure(error);
+    }
+    if (!_isStill(mine, opened) || _undoing || _undone != null) return;
+    if (broken != null) {
+      if (_isThere) return; // it was, a moment ago
+      _broken = broken;
+      return _tell();
+    }
+    // (one that a notice leads to has its page asked)
+    if (out != null && !_shows) return _in._cut.any((it) => it.one == this) ? null : _in._remove(this);
+    if (_isThere && out == null) return;
+    _broken = null;
+    _isThere = true;
+    _undone = out;
+    _undoSaid = null;
+    _tell();
   }
 
   /// Whether an answer still counts: no later one was asked for, and the app wasn't locked meanwhile.
@@ -903,6 +940,7 @@ class Intake extends ChangeNotifier {
   void left(OneImport one) {
     one._shows = false;
     one._inSight = null;
+    if (!one._isThere) return; // nobody has seen yet what came of it
     if (!one.isOver || !_all.contains(one)) return;
     // "Nothing new" would wait at the engine for ever, and nobody can add it. One that was discarded there, as a stop does,
     // has no headline
@@ -965,7 +1003,7 @@ class Intake extends ChangeNotifier {
     if (!_isOpen) return;
     if (_looksAt case final profile?) unawaited(look(profile));
     for (final one in [..._all]) {
-      if (!one.isOver && (one._review != null || !one._isRead || one._shows)) unawaited(one.again());
+      if (one.step == AddStep.saved || !one.isOver && (one._review != null || !one._isRead || one._shows)) unawaited(one.again());
     }
   }
 
@@ -1052,7 +1090,14 @@ class Intake extends ChangeNotifier {
         if (id != null) {
           job = await imports.job(id);
           if (job.state == 'failed') said = (await imports.review(id)).said;
-          if (job.state == 'done') said = (saved = await imports.review(id)).headline;
+          if (job.state == 'done') {
+            saved = await imports.review(id);
+            if (_undoneOf(await imports.added(), id, saved.import) != null) {
+              _before.remove(noted); // there's nothing to say
+              continue;
+            }
+            said = saved.headline;
+          }
         }
       } catch (error) {
         if (!Failure(error).refused) {
@@ -1101,6 +1146,13 @@ class Intake extends ChangeNotifier {
     _brought.dispose();
     super.dispose();
   }
+}
+
+/// The import that [job] made, if it was undone. The engine gives the number of one that's undone to another one again, and of
+/// one whose own entry can't be read it knows only the number.
+Added? _undoneOf(List<Added> all, int job, int? import) {
+  final its = all.where((it) => it.job == job || it.job == null && it.id == import && it.undoneAt != null);
+  return its.any((it) => it.undoneAt == null) ? null : its.firstOrNull;
 }
 
 int _seconds(DateTime at) => at.millisecondsSinceEpoch ~/ 1000;

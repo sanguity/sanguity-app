@@ -225,6 +225,66 @@ void main() {
     expect([sent(), find.text(isOut).evaluate().length], [1, 1]);
   });
 
+  group('its page was left while it was added, and a line leads back:', () {
+    Future<void> hasLine(WidgetTester tester) async {
+      await openAdding(
+        tester,
+        says: FakeAdding({'POST jobs/1/add': 'mychart.review.saved', list: 'mychart.imports', undo: 'mychart.undo'}),
+      );
+      await tester.toReview();
+      final late = adding.holds['POST jobs/1/add'] = Completer();
+      await tester.pushes('Add 18 records');
+      await tester.back();
+      await tester.pumpAndSettle();
+      late.complete();
+      await tester.moves();
+      expect(find.text('Added: MyChart.zip'), findsOneWidget);
+    }
+
+    testWidgets('it was taken out in What you added since, and the line goes', (tester) async {
+      await hasLine(tester);
+      adding.says[undo] = () {
+        adding.says[list] = 'mychart.imports.undone';
+        return 'mychart.undo';
+      };
+      await tester.go('Ways');
+      await tester.pumpAndSettle();
+      for (final said in ['What you added', 'MyChart.zip', 'Undo']) {
+        await tester.pushes(said);
+        await tester.pumpAndSettle();
+      }
+      await tester.pump(const Duration(seconds: 1)); // until then a tap could be the one that asked, once more
+      await tester.pushes('Undo');
+      await tester.pumpAndSettle();
+      expect(sent(), 1);
+      expect(find.text('Added: MyChart.zip', skipOffstage: false), findsNothing);
+    });
+
+    testWidgets('it was not, and its page has all it had, with its Undo', (tester) async {
+      await hasLine(tester);
+      await tester.pushes('Added: MyChart.zip');
+      await tester.pumpAndSettle();
+      isStillIn();
+      expect(find.text('Lab results'), findsOneWidget); // the kinds that came
+      await tester.later();
+      await tester.pushes('Undo');
+      expect([sent(), find.text(isOut).evaluate().length], [1, 1]);
+    });
+
+    testWidgets('the page is closed before that is known: the line is there still', (tester) async {
+      await hasLine(tester);
+      final late = adding.holds[list] = Completer();
+      await tester.tap(find.text('Added: MyChart.zip'));
+      await tester.moves();
+      expect(find.textContaining('records now'), findsNothing);
+      await tester.back();
+      await tester.pumpAndSettle();
+      late.complete();
+      await tester.moves();
+      expect(find.text('Added: MyChart.zip'), findsOneWidget);
+    });
+  });
+
   testWidgets('one the engine has no number for has no Undo here, and says where it is', (tester) async {
     await openAdding(
       tester,

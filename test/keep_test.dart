@@ -275,6 +275,31 @@ void main() {
     expect(find.text('1 document kept'), findsOneWidget);
   });
 
+  testWidgets('its page was left while it was kept, and it was undone since: its line goes', (tester) async {
+    await openAdding(tester);
+    await toKeep(tester);
+    adding
+      ..says[keep] = 'keeps.letter.kept'
+      ..holds[keep] = Completer();
+    await tester.pushes('Save');
+    await tester.back();
+    adding.holds[keep]!.complete();
+    await tester.moves();
+    const line = 'Added: Letter from the clinic.jpg';
+    expect(find.text(line), findsOneWidget);
+    final its = ((answered('keeps.imports.undone')['imports']! as List).last as Map).cast<String, Object?>();
+    adding.says['GET imports'] = (
+      200,
+      {
+        'imports': [
+          {...its, 'job': 1},
+        ],
+      },
+    );
+    await tester.awayFor(const Duration(seconds: 1));
+    expect(find.text(line), findsNothing);
+  });
+
   testWidgets('a stop that comes as it was just read leaves nothing behind', (tester) async {
     await openAdding(tester);
     await tester.pickFile(['letter.jpg']);
