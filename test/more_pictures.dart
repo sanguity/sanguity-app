@@ -25,13 +25,15 @@ Future<void> _more(
   }
 }
 
-Future<void> _damaged(WidgetTester tester, {List<String> names = const ['Ben']}) =>
-    openMore(tester, names: names, as: () => world.more.shows['GET phone/also'] = 'ben.damaged');
+Future<void> _damaged(WidgetTester tester, {List<String> names = const ['Ben']}) async {
+  await openMore(tester, names: names, goes: false, as: () => world.more.shows['GET phone/also'] = 'ben.damaged');
+  await tester.goes('Records');
+}
 
 /// What the records have of allergies and conditions, by the name of the engine's answer.
 Future<void> _names(WidgetTester tester, [String answer = 'named.also']) async {
-  await openMore(tester, as: () => world.more.shows['GET phone/also'] = answer);
-  await _down(tester, 2000);
+  await openMore(tester, goes: false, as: () => world.more.shows['GET phone/also'] = answer);
+  await tester.goes('Records');
 }
 
 Future<void> _down(WidgetTester tester, double by) async {
@@ -67,46 +69,48 @@ final morePictures = <String, Future<void> Function(WidgetTester)>{
     await tester.on('Backups');
   },
   'more-also': (tester) async {
-    await openMore(tester, as: () => world.more.shows['GET phone/also'] = 'ben.also.unread');
+    await openMore(tester, goes: false, as: () => world.more.shows['GET phone/also'] = 'ben.also.unread');
+    await tester.goes('Records');
     await _down(tester, 2000);
   },
   'more-allergy': (tester) => _names(tester),
   'more-also-page': (tester) async {
     await _names(tester);
-    await tester.on('Also saved');
+    await tester.on(RecordsPage.alsoSaved.said);
   },
   'more-allergy-said': (tester) => _names(tester, 'noallergies.also'),
   'more-also-page-said': (tester) async {
     await _names(tester, 'noallergies.also');
-    await tester.on('Also saved');
+    await tester.on(RecordsPage.alsoSaved.said);
   },
   'more-allergy-none': (tester) async {
     await openMore(
       tester,
+      goes: false,
       as: () => alsoSays(allergiesSaid: 'No known allergies (as recorded by Clinic A).', noneKnown: true),
     );
+    await tester.goes('Records');
     await _down(tester, 2000);
   },
   'more-also-page-none': (tester) async {
     await openMore(
       tester,
+      goes: false,
       as: () => alsoSays(allergiesSaid: 'No known allergies (as recorded by Clinic A).', noneKnown: true),
     );
-    await tester.on('Also saved');
+    await tester.goes('Records');
+    await tester.on(RecordsPage.alsoSaved.said);
   },
   'more-long': (tester) => openMore(tester, book: 'long', names: [_long, 'Ben']),
   'more-damaged': _damaged,
   'more-people': (tester) async {
     await openMore(tester);
-    await tester.tapOn(find.text('Ben').first);
   },
   'more-people-long': (tester) async {
     await openMore(tester, book: 'long', names: [_long, 'Ben', 'Ada']);
-    await tester.tapOn(find.text(_long).first);
   },
   'more-add-person': (tester) async {
     await openMore(tester);
-    await tester.tapOn(find.text('Ben').first);
     await tester.on(addPersonSaid);
   },
   'more-profile': (tester) async {

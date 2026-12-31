@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'fake_meds.dart';
 import 'overview_app.dart';
+import 'ways.dart';
 
 // What pictures.dart shows of the Overview.
 
@@ -56,7 +57,7 @@ final overviewPictures = <String, Future<void> Function(WidgetTester)>{
   'overview-flight': (tester) => openOverview(tester, bookOf('flight')),
   'overview-flight-doses': (tester) async {
     await openOverview(tester, bookOf('flight'));
-    await tester.ensureVisible(find.text('Today'));
+    await tester.ensureVisible(above('Today'));
     await tester.pumpAndSettle();
   },
   'overview-kept': (tester) async {
@@ -72,7 +73,7 @@ final overviewPictures = <String, Future<void> Function(WidgetTester)>{
     },
   'overview-all-doses': (tester) async {
     await openOverview(tester, bookOf('all'));
-    await tester.ensureVisible(find.text('Today'));
+    await tester.ensureVisible(above('Today'));
     await tester.pumpAndSettle();
   },
   'overview-add': (tester) async {

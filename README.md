@@ -57,7 +57,9 @@ by. On an iPhone it's the iPhone's own (`ios/Runner/Eyes.swift`).
 
 `lib/look.dart` has the look: every colour, size of text and corner. `lib/screens/question.dart` has every question, with "Cancel"
 first; one whose yes loses something takes no tap in its first second. `lib/screens/whole.dart` keeps a value and its unit on one line. `lib/screens/frame.dart` is what's around the records:
-whose they are, and the five tabs. `uv run scripts/make_look.py` makes the icons, the launcher's too, from `assets/icons/`.
+whose they are, the two places at the foot, Today and Records, and "+" between them. Behind the initial at the top (`lib/screens/person_sheet.dart`)
+are the other people and what's the app's own. `lib/screens/over.dart` opens every sheet, dialog, calendar and clock, and without
+movement where the phone asks for less of it. `uv run scripts/make_look.py` makes the icons, the launcher's too, from `assets/icons/`.
 
 `lib/reminders.dart` has the phone remind of a dose that's due, or of a backup, by itself and with the app closed. The engine
 says which and when; the phone's side is `PhoneReminders`, in Kotlin and in Swift. A reminder says whose dose it is and never
@@ -67,7 +69,7 @@ After a flight, reminders keep coming at the times of the time zone before, unti
 engine knows which time a dose taken on the way counts for. On Android a quiet notice says to open the app. An iPhone doesn't wake
 a closed app for another time zone, so nothing says it there.
 
-`lib/meds.dart` asks the engine for what the Medications tab shows (`lib/screens/meds/`): the app works out nothing about the
+`lib/meds.dart` asks the engine for what Medicines shows (`lib/screens/meds/`): the app works out nothing about the
 records itself, and every sentence is the engine's. `lib/doses.dart` logs a dose, and says at its top how a tap is one dose.
 One that came from a file is marked as stopped, or as started again, on its page (`lib/screens/typing/taking_screen.dart`).
 
@@ -75,16 +77,19 @@ Labs (`lib/labs.dart`, `lib/screens/labs/`) shows what the engine says of a pers
 and what a chart has are all the engine's, and no screen works one out. The tests go by the engine's own recorded answers in
 `testdata/labs.json`, which `scripts/make_lab_answers.py` makes.
 
-The Overview (`lib/overview.dart`, `lib/screens/overview_screen.dart`) is what a person sees first, and the engine's as well:
-what's on it, in which order and in which words. A dose ticked there is the same as one ticked on Medications, as both tabs
+Today (`lib/overview.dart`, `lib/screens/overview_screen.dart`) is what a person sees first, and the engine's as well:
+what's on it, in which order and in which words. A dose ticked there is the same as one ticked under Medicines, as both
 share one `lib/doses.dart` (`lib/screens/doses_around.dart`).
 
-Documents (`lib/documents.dart`, `lib/screens/documents/`) are under More. The app never opens a person's file: the engine
+Records (`lib/screens/records_screen.dart`) has the search, the latest records, and the ways to Labs, Medicines, Visits, which is
+the Timeline with its visits, Papers, and the allergies and conditions. Each is a page with a way back.
+
+Papers (`lib/documents.dart`, `lib/screens/documents/`) are a person's documents. The app never opens a person's file: the engine
 has each page drawn elsewhere, and what comes is looked at before it's decoded (`lib/page_picture.dart`). Only the pages near
 the screen are kept, and none at the lock. `lib/document_copy.dart` saves a copy of a file, and says at its top when the app's
 own goes. The tests go by `testdata/documents.json`, which `scripts/make_document_answers.py` makes.
 
-More (`lib/more.dart`, `lib/screens/more/`) has a person's profile, the changes they made with their Undo, what else is saved of them
+`lib/more.dart` and `lib/screens/more/` have a person's profile, the changes they made with their Undo, what else is saved of them
 that has no page of its own, their allergies and conditions first, and an export of everything, which `lib/export.dart` has the
 engine make, hands to the phone's save sheet, and has deleted whatever came of it.
 What a field of the profile is, how it's chosen and why it's refused is the engine's; the app knows the kinds of fields only,
@@ -122,7 +127,7 @@ phone with memory pages of 16 KB, our own parts have no address of another machi
 in the phone's browser or are only said, there's no test and no record, and the file has no more megabytes than
 `scripts/app_sizes.txt` allows. GitHub writes each file's size in the run's summary.
 
-More, About Sanguity has the versions, the license, the licenses of the parts, and the way to report a problem: the
+About Sanguity, behind the initial, has the versions, the license, the licenses of the parts, and the way to report a problem: the
 phone's browser opens one page, which only the phone's own code names, and the app sends nothing. With an engine that has
 no release's tag the app says "Test build" there. It shows the privacy policy too, once there's an
 `assets/privacy-policy.md`; `scripts/check_privacy_policy.sh` fails without one, for a release.
@@ -188,7 +193,7 @@ uv run --no-project --python 3.14 --with-requirements python/requirements.txt --
 
 `android/gradlew -p android :app:testDebugUnitTest` runs the Kotlin tests of the reminders and of a photo's cut, once the Android app was built.
 
-The widget tests of the Overview, the Timeline, Medications, adding files, typing in, scanning, More and backups go by what the engine
+The widget tests of Today, Records, the Timeline, Medicines, adding files, typing in, scanning, what's behind the initial and backups go by what the engine
 itself answered (`testdata/overview.json`, `testdata/timeline.json`, `testdata/medications.json`, `testdata/adding.json`,
 `testdata/typing.json`, `testdata/scans.json`, `testdata/more.json`, `testdata/backup.json`). When `engine.txt` changes, `scripts/make_overview_answers.py`,
 `scripts/make_timeline_answers.py`, `scripts/make_med_answers.py`, `scripts/make_add_answers.py`, `scripts/make_type_answers.py`,
