@@ -116,6 +116,20 @@ void main() {
     }
   });
 
+  testWidgets('while it is checked, all there is to look at shows at once', (tester) async {
+    await picks(tester);
+    await isRead(
+      tester,
+      but('one.review', {
+        'notes': [
+          for (var i = 1; i <= 7; i++) {'open': true, 'read': true, 'said': 'Column $i was not read.'},
+        ],
+      }),
+    );
+    expect(find.textContaining('was not read.'), findsNWidgets(7));
+    expect(find.textContaining('Show all'), findsNothing);
+  });
+
   // In the engine's words for such files, whose reader alone says so
   for (final (what, left, why) in [
     (

@@ -101,7 +101,7 @@ class _ReviewBodyState extends State<ReviewBody> {
         ...unreadIn(it), // before anything is answered
         ..._asks(it, must: true),
         ...toLookAt(it), // (whose records the files say they are is among them)
-        if (!it.isExport) LeftOut(it, it), // that's what stops it
+        if (!it.isExport) LeftOut(it, it, isAll: true),
         for (final group in it.groups)
           _GroupCard(group, isOpen: open.contains(group.name), turn: () => _turn(group.name)),
         if (it.later case final later?) Whole(later, style: small),
@@ -154,9 +154,10 @@ List<Widget> ownNotes(Review? added, Review saved) => [
     Whole(said),
 ];
 
-/// What of a file isn't added, and what else its reader noticed that's to be looked at: the first few, and the others at a tap. Nothing, where there's none of it.
+/// What of a file isn't added, and what else its reader noticed that's to be looked at: all of it, or the first few
+/// and the others at a tap. Nothing, where there's none of it.
 class LeftOut extends StatefulWidget {
-  const LeftOut(this.added, this.saved, {super.key});
+  const LeftOut(this.added, this.saved, {super.key, this.isAll = false});
 
   /// Its review before it was added, which alone has the sentence about what's left out; null: nobody here has it.
   final Review? added;
@@ -164,13 +165,16 @@ class LeftOut extends StatefulWidget {
   /// Its review as it is now: the same one, while it's checked.
   final Review saved;
 
+  /// Whether none of it waits for a tap: while it's checked nothing may be missed.
+  final bool isAll;
+
   @override
   State<LeftOut> createState() => _LeftOutState();
 }
 
 class _LeftOutState extends State<LeftOut> {
   static const _few = 3;
-  bool _all = false;
+  late bool _all = widget.isAll;
 
   @override
   Widget build(BuildContext context) {
