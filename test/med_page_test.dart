@@ -692,6 +692,44 @@ void main() {
       expect([for (final time in sent(meds)['times'] as List) (time as Map)['amount']], ['7', '1', '', '']);
     });
 
+    testWidgets('an amount taken over from the time above goes as its unit is another; one that was typed stays', (
+      tester,
+    ) async {
+      await openForm(tester, planned(), isNew: true);
+      Future<void> another() async {
+        await tester.tapOn(find.text('Add another time'));
+        await tester.tapOn(find.text('OK'));
+      }
+
+      Future<void> picks(int time, String unit) async {
+        await tester.tapOn(find.byTooltip('Choose a unit, at time $time'));
+        await tester.tapOn(find.text(unit).last);
+      }
+
+      await tester.enterText(field(0), '500');
+      await picks(1, 'puffs');
+      expect(textIn(tester, 0), '500'); // the person's own
+      await another();
+      await picks(2, 'puffs'); // the same one
+      expect(textIn(tester, 2), '500');
+      await picks(2, 'tablets');
+      expect([textIn(tester, 0), textIn(tester, 2), textIn(tester, 3)], ['500', '', 'tablets']);
+      await tester.enterText(field(2), '1');
+      await picks(2, 'ml');
+      expect(textIn(tester, 2), '1');
+      // The unit typed, too
+      await another();
+      await tester.enterText(field(5), 'mg');
+      expect([textIn(tester, 2), textIn(tester, 4)], ['1', '']);
+      // Edited, it's the person's
+      await another();
+      await tester.enterText(field(6), '2');
+      await another();
+      await tester.enterText(field(8), '3');
+      await tester.enterText(field(9), 'drops');
+      expect([textIn(tester, 6), textIn(tester, 8)], ['2', '3']);
+    });
+
     testWidgets('another time starts at the next full hour', (tester) async {
       await openForm(tester, planned(), isNew: true);
       final before = DateTime.now();
