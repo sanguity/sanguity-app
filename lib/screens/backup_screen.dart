@@ -186,6 +186,8 @@ class _AtHome extends StatelessWidget {
               liveRegion: backup.openingIsNews, // else it would be read out each time Home shows
               child: Text(status.password ? onlyWithSaid : anyoneSaid),
             ),
+          if (backup.justSaved == null) // (else it's said above, of the one just saved)
+            const Text("If you lose this phone or remove the app, your records are gone unless you've saved a backup."),
           const Text('One file with the records of everyone on this phone.'),
           FilledButton(onPressed: free && !backup.stillSaving ? make : null, child: const Text('Make a backup')),
           if (status != null)

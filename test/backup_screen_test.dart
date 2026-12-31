@@ -166,6 +166,17 @@ void main() {
   void expectNotLive(WidgetTester tester, String text) =>
       expect(tester.getSemantics(find.text(text)), isSemantics(isLiveRegion: false), reason: text);
 
+  testWidgets('it says what becomes of records that are in no backup, before there is one and after', (tester) async {
+    const gone = "If you lose this phone or remove the app, your records are gone unless you've saved a backup.";
+    await open(tester);
+    expect([has(none), has(gone)], [true, true]);
+    world.savedDay = '2026-12-20';
+    await open(tester);
+    expect([has(none), has(gone)], [false, true]);
+    await tap(tester, make);
+    expect([has(savedSaid), has(gone)], [true, false]); // what's said of the one just saved is more
+  });
+
   group('the first backup', () {
     for (final password in [null, right]) {
       testWidgets('${password == null ? 'no' : 'a'} password: one tap and the sheet; then it says saved', (
