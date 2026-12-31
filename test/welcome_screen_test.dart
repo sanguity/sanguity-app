@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/logo.dart';
 import 'package:sanguity_app/look.dart';
+import 'package:sanguity_app/screens/page.dart' show Wrong;
 import 'package:sanguity_app/screens/welcome_screen.dart';
 
 import 'small_phone.dart';
@@ -188,6 +189,17 @@ void main() {
       await tester.pump();
       expect(started, [long, long]);
       expect(find.text(refusal), findsNothing); // not beside a try that is still going on
+    });
+
+    testWidgets('a refusal is news to a screen reader as it comes', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await toName(tester);
+      await tap(tester, 'Go on');
+      answer.complete(refusal);
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: find.byType(Wrong), matching: find.text(refusal)), findsOneWidget);
+      expect(tester.getSemantics(find.text(refusal)), isSemantics(isLiveRegion: true, label: refusal));
+      semantics.dispose();
     });
 
     testWidgets('refused, and Back: a backup can be picked instead', (tester) async {

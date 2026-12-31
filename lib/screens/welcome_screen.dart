@@ -170,8 +170,11 @@ class _NamePageState extends State<_NamePage> {
           scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 100), // so that Go on is above the keyboard too
           decoration: InputDecoration(
             labelText: 'First name',
-            errorText: _refused,
-            errorMaxLines: 20, // all of it, with large text too
+            // (as a widget: an iPhone is told of errorText only once the field is come to again)
+            error: switch (_refused) {
+              final said? => Wrong(said),
+              null => null,
+            },
           ),
         ),
         FilledButton(onPressed: _saving ? null : _start, child: const Text('Go on')),
