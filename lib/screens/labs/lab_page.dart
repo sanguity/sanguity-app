@@ -319,7 +319,7 @@ class _LatestWords extends StatelessWidget {
   /// Of another at the same time.
   static List<String> _ofOther(LabValue other) => [?other.rangeSaid, ...ValueRow.linesOf(other)];
 
-  static const _space = 2.0, _overGauge = 10.0;
+  static const _space = 2.0, _overGauge = 10.0, _overOther = 8.0;
 
   @override
   Widget build(BuildContext context) {
@@ -327,6 +327,7 @@ class _LatestWords extends StatelessWidget {
     List<Widget> others({required bool areFlagged}) => [
       for (final other in it.also)
         if ((other.flag != null) == areFlagged) ...[
+          if (!(isTight && areFlagged)) const SizedBox(height: _overOther),
           _flagged(other, isLarge: isLarge && other.flag != null),
           for (final line in _ofOther(other)) Whole(line, style: small),
         ],
@@ -372,7 +373,7 @@ class _LatestWords extends StatelessWidget {
     double? flagged;
     for (final areFlagged in [true, false]) {
       for (final other in it.also.where((other) => (other.flag != null) == areFlagged)) {
-        high += _space + highOf(context, other, wide, isLarge: areFlagged);
+        high += 2 * _space + _overOther + highOf(context, other, wide, isLarge: areFlagged);
         if (areFlagged) flagged = high;
         high += lines(_ofOther(other));
       }
