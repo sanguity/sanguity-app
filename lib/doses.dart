@@ -130,7 +130,7 @@ class Doses extends ChangeNotifier {
   void _heard() => _heardOf++;
   int _onTheirWay = 0;
   bool _asking = false, _again = false, _disposed = false;
-  var _asked = Completer<void>();
+  var _asked = Completer<bool>();
 
   /// Whether the row's dose is on its way.
   bool saves(String row) => _saving.contains(row);
@@ -141,17 +141,18 @@ class Doses extends ChangeNotifier {
   /// Whether that's of something that wasn't done, or maybe not.
   bool failedAt(String row) => _said[row]?.failed ?? false;
 
-  /// Asks for it all again. It's done once the answer is there that comes after this.
-  Future<void> ask() async {
+  /// Asks for it all again. It's done once the answer is there that comes after this: whether that's a list, and shown.
+  Future<bool> ask() async {
     if (_asking) {
       _again = true;
       return _asked.future;
     }
     _asking = true;
     _asked = Completer();
+    var isShown = false;
     try {
       do {
-        _again = false;
+        _again = isShown = false;
         if (_onTheirWay == 0) await _meds.isStill;
         final before = _changes;
         MedList? now;
@@ -161,7 +162,7 @@ class Doses extends ChangeNotifier {
         } catch (error) {
           failure = Failure(error);
         }
-        if (_disposed) return;
+        if (_disposed) return false;
         if (_changes != before || _onTheirWay > 0) {
           _again = _onTheirWay == 0; // else it's asked for once those are answered
           continue;
@@ -176,6 +177,7 @@ class Doses extends ChangeNotifier {
         }
         _broken = failure;
         _list = now;
+        isShown = now != null;
         if (now != null) {
           _told.day = now.today.day;
           _forget(now.today);
@@ -185,8 +187,9 @@ class Doses extends ChangeNotifier {
       } while (_again);
     } finally {
       _asking = false;
-      _asked.complete();
+      _asked.complete(isShown);
     }
+    return isShown;
   }
 
   /// What was said of a medication goes with it: a file it came from can have been taken back meanwhile.

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/lock/lock.dart' show LockState;
@@ -169,6 +171,44 @@ void main() {
     await tester.tapOn(find.text('Try again'));
     expect(called('Mark taken: Metformin 500 mg, 1 tablet at 6:00 PM'), findsOneWidget);
   });
+
+  for (final text in [1.0, 2.0]) {
+    testWidgets(
+      "a reminder tapped, and the list can't be read just then: its dose is in sight once it can, text $text",
+      (tester) async {
+        smallPhone(tester, text: text);
+        final phone = FakeReminderPhone(), meds = planned()..shows['GET medications'] = 'since.list';
+        await openMeds(tester, meds, reminders: phone, now: () => DateTime(2026, 12, 11, 9));
+        final hold = meds.holds = Completer<void>();
+        meds.shows['GET medications'] = FakeMeds.lost;
+        phone
+          ..tap = (profile: 1, at: DateTime(2026, 12, 11, 18))
+          ..tapped();
+        await tester.pumpAndSettle();
+        final dose = called('Mark taken: Metformin 500 mg, 1 tablet at 6:00 PM');
+        await tester.later(); // what has just come takes no tap
+        expect(dose.hitTestable(), findsOneWidget); // in the list as it was
+        hold.complete();
+        meds.holds = null;
+        await tester.pumpAndSettle();
+        expect(find.byType(TodayCard), findsNothing);
+        await tester.tapOn(find.text('Try again')); // which can fail too
+        expect(find.byType(TodayCard), findsNothing);
+        meds.shows['GET medications'] = 'since.list';
+        await tester.tapOn(find.text('Try again'));
+        await tester.later(); // what has just come takes no tap
+        expect(dose.hitTestable(), findsOneWidget);
+        // That was it: what's read later moves nothing
+        final list = tester.state<ScrollableState>(
+          find.ancestor(of: find.byType(TodayCard), matching: find.byType(Scrollable)).first,
+        );
+        list.position.jumpTo(0);
+        engine.onZone!();
+        await tester.pumpAndSettle();
+        expect(list.position.pixels, 0);
+      },
+    );
+  }
 
   testWidgets(
     "above the medications and today's doses: what could not be worked out, and that the phone shows none; until neither is so",

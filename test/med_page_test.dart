@@ -277,6 +277,25 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets("a fold that was opened is open still after the page couldn't be read", (tester) async {
+      final semantics = tester.ensureSemantics(), meds = bensMeds(), page = 'GET medications/c18f8cceb7aa87da';
+      await openPage(tester, meds, 'Metformin 500 mg', unfolds: ['Doses logged', aboutSaid]);
+      final was = meds.shows[page]!;
+      meds.shows[page] = FakeMeds.lost;
+      engine.onZone!();
+      await tester.pumpAndSettle();
+      expect(find.text(aboutSaid), findsNothing);
+      meds.shows[page] = was;
+      await tester.tapOn(find.text('Try again'));
+      expect(
+        [
+          for (final it in ['Doses logged', 'In the records', aboutSaid]) isUnfolded(tester, it),
+        ],
+        [true, false, true],
+      );
+      semantics.dispose();
+    });
+
     testWidgets("since when it's taken, and until when, is small at the top whatever its words, and never in a fold", (
       tester,
     ) async {

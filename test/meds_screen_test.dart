@@ -709,6 +709,22 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets("as the person left them, also after the list couldn't be read", (tester) async {
+      final semantics = tester.ensureSemantics(), meds = bensMeds();
+      await openMeds(tester, meds);
+      for (final open in [true, false]) {
+        await tester.unfold(todaysDosesSaid);
+        meds.shows['GET medications'] = FakeMeds.lost;
+        engine.onZone!();
+        await tester.pumpAndSettle();
+        expect(find.byType(TodayCard), findsNothing);
+        meds.shows['GET medications'] = 'ben.list';
+        await tester.tapOn(find.text('Try again'));
+        expect(isUnfolded(tester, todaysDosesSaid), open);
+      }
+      semantics.dispose();
+    });
+
     testWidgets("until another person's are there, which are folded again", (tester) async {
       final meds = bensMeds()..shows['2 GET medications'] = 'since.list';
       await openMeds(tester, meds, names: ['Ada', 'Ben'], unfolds: true);

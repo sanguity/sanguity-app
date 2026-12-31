@@ -59,7 +59,8 @@ class _MedsScreenState extends State<MedsScreen> {
   late final _told = widget.told;
   final _notes = GlobalKey(), _today = GlobalKey(), _dose = GlobalKey();
   Reminded? _sought; // the dose a reminder was of
-  bool _opensDoses = false; // for that one, until they're there
+  Object? _wish; // to have the doses open and in sight, until an answer that came after it was shown
+  final _openFolds = <String>{};
   bool _showsEnded = false;
 
   @override
@@ -68,7 +69,7 @@ class _MedsScreenState extends State<MedsScreen> {
     widget.changes.addListener(_ask);
     _told.addListener(_ask); // what was changed on a medication's page
     _doses.shownBy.add(_ask);
-    unawaited(_doses.ask());
+    unawaited(_read());
     widget.place
       ..addListener(_openNew)
       ..addListener(_moved);
@@ -87,8 +88,13 @@ class _MedsScreenState extends State<MedsScreen> {
     super.dispose();
   }
 
+  Future<void> _read() async {
+    final isShown = await _doses.ask();
+    if (isShown && mounted && _wish != null) _showSought(isLast: true);
+  }
+
   void _ask() {
-    unawaited(_doses.ask());
+    unawaited(_read());
     setState(() {}); // for what was told
   }
 
@@ -107,30 +113,34 @@ class _MedsScreenState extends State<MedsScreen> {
         _told.add(med.said, med.med, day: null, did: Did.itself, till: till);
         unawaited(_open(med.med));
       }
-      if (widget.place.takeDose(widget.profile) case final dose?) unawaited(_find(dose));
+      if (widget.place.takeDose(widget.profile) case final dose?) _find(dose);
     })
     ..ensureVisualUpdate();
 
-  /// Brings the dose a reminder was of into sight, below whatever is said above the list: as the list is, and as it comes anew.
-  Future<void> _find(Reminded dose) async {
+  /// Opens today's doses and brings the one a reminder was of into sight, below whatever is said above the list: as the list
+  /// is, and as it comes anew, however often that has to be asked for.
+  void _find(Reminded dose) {
     setState(() {
       _sought = dose;
-      _opensDoses = true;
+      _wish = Object();
     });
-    final asked = _doses.ask();
+    unawaited(_read());
     _showSought();
-    await asked;
-    if (mounted && _sought == dose) _showSought();
   }
 
-  void _showSought() => WidgetsBinding.instance
-    ..addPostFrameCallback((_) {
-      if ((_dose.currentContext ?? _today.currentContext) case final at?) {
-        unawaited(Scrollable.ensureVisible(at, duration: Motion.of(at, Motion.quick)));
-        setState(() => _opensDoses = false); // they stay open; the next reminder opens them anew
-      }
-    })
-    ..ensureVisualUpdate();
+  void _showSought({bool isLast = false}) {
+    final wish = _wish;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!mounted) return;
+        if ((_dose.currentContext ?? _today.currentContext) case final at?) {
+          unawaited(Scrollable.ensureVisible(at, duration: Motion.of(at, Motion.quick)));
+        }
+        // They stay open; the next one opens them anew
+        if (isLast && identical(_wish, wish)) setState(() => _wish = null);
+      })
+      ..ensureVisualUpdate();
+  }
 
   Future<void> _open(Med med) async {
     var its = med; // it can be called something else there
@@ -207,7 +217,8 @@ class _MedsScreenState extends State<MedsScreen> {
         _doses,
         list.today,
         key: _today,
-        isOpen: _opensDoses,
+        isOpen: _wish != null,
+        open: _openFolds,
         sought: switch (_sought) {
           (:final at, :final isExact)? => switch (list.today.reminded(at, isExact: isExact)) {
             final row? => (row.id, _dose),

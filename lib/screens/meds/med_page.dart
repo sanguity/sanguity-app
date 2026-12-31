@@ -115,6 +115,7 @@ class _MedPageBodyState extends State<MedPageBody> {
   final _held = Held();
   String get _key => widget.med.key;
   final _notes = GlobalKey(), _stays = GlobalKey();
+  final _openFolds = <String>{};
 
   @override
   void initState() {
@@ -420,6 +421,7 @@ class _MedPageBodyState extends State<MedPageBody> {
     Fold(
       aboutSaid,
       key: const ValueKey(aboutSaid),
+      open: _openFolds,
       padding: const EdgeInsets.fromLTRB(Look.edge, 0, Look.edge, 8),
       child: (context) => _about(page),
     ),
@@ -542,6 +544,7 @@ class _MedPageBodyState extends State<MedPageBody> {
         heading,
         key: ValueKey(kind), // another list can come above it, which isn't open then
         under: about,
+        open: _openFolds,
         padding: const EdgeInsets.only(bottom: 4),
         child: (context) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
