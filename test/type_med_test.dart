@@ -6,7 +6,7 @@ import 'package:flutter/rendering.dart' show RenderEditable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
-import 'package:sanguity_app/screens/meds/med_page.dart' show MedPageBody, removedSaid;
+import 'package:sanguity_app/screens/meds/med_page.dart' show MedPageBody, aboutSaid, removedSaid;
 import 'package:sanguity_app/screens/more/export_page.dart';
 import 'package:sanguity_app/told.dart' show scheduleSavedSaid;
 import 'package:sanguity_app/typing.dart';
@@ -50,6 +50,7 @@ void main() {
     await chooseStart(tester);
     await tester.on('Save');
     expect(typing.all('med').single.body, start);
+    await tester.unfold(aboutSaid);
     expect(there('Your own entry'), isTrue);
     // Its first line has the strength and the dose
     expect([there('1 tablet in the morning'), there('Dr. Ada Quorvane')], [true, true]);
@@ -65,6 +66,7 @@ void main() {
     await fill(tester);
     await chooseStart(tester);
     await tester.on('Save');
+    await tester.unfold(aboutSaid);
     expect(there('Your own entry'), isTrue);
   });
 
@@ -89,6 +91,7 @@ void main() {
     await tester.type('Name', 'Fictionamide');
     expect(wrongAt(tester, 'Name'), isNull);
     await tester.on('Save');
+    await tester.unfold(aboutSaid);
     expect(there('Your own entry'), isTrue);
     semantics.dispose();
   });
@@ -201,6 +204,7 @@ void main() {
     expect(there(unsureSaid), isFalse); // the engine doesn't know a medication that's there already
     await tester.on('Save');
     expect({for (final ask in typing.all('med')) ask.once}, hasLength(1));
+    await tester.unfold(aboutSaid);
     expect(there('Your own entry'), isTrue);
   });
 
@@ -353,7 +357,7 @@ void main() {
     await tester.leaveWhileSaving();
     slow.complete();
     await tester.pumpAndSettle();
-    expect(there('Your own entry'), isFalse);
+    expect(there(aboutSaid), isFalse);
     expect(there('What you typed is saved.'), isTrue);
     expect(typing.all('med').single.profile, '1');
   });
@@ -429,7 +433,11 @@ void main() {
       has(n);
       await tester.goes('Medicines');
       await tester.on(((recorded['meds.page.$n']!['answer'] as Map)['name'] as String));
+      await tester.unfold(aboutSaid);
     }
+
+    /// Not the schedule's, which is above it.
+    final itsRemove = find.byWidgetPredicate((it) => it is Text && it.semanticsLabel == 'Remove this medication');
 
     Future<void> change(WidgetTester tester) async {
       await tester.on('Change');
@@ -606,7 +614,7 @@ void main() {
       await tester.on('Cancel');
       expect(typing.all('remove'), isEmpty);
       typing.saved = () => has(5);
-      await tester.tapOn(find.text('Remove').first);
+      await tester.tapOn(itsRemove);
       await tester.on('Remove');
       expect(typing.all('remove').single.what, recordedTyping['meds.removed']!['asked']);
       expect(there(removedSaid), isTrue);
@@ -619,7 +627,7 @@ void main() {
       typing
         ..saved = (() => has(5))
         ..next['remove'] = [FakeTyping.lost];
-      await tester.tapOn(find.text('Remove').first);
+      await tester.tapOn(itsRemove);
       await tester.on('Remove');
       expect(there(removedSaid), isTrue);
       expect(there('Your own entry'), isFalse);
@@ -628,11 +636,11 @@ void main() {
     testWidgets("one that was gone already is gone; where nothing was done that's said on its page", (tester) async {
       await its(tester, 4);
       typing.next['remove'] = [FakeTyping.lost, 'meds.removed.again'];
-      await tester.tapOn(find.text('Remove').first);
+      await tester.tapOn(itsRemove);
       await tester.on('Remove');
       expect(there(brokeSaid), isTrue);
       expect(there('Your own entry'), isTrue);
-      await tester.tapOn(find.text('Remove').first);
+      await tester.tapOn(itsRemove);
       await tester.on('Remove');
       expect(there(removedSaid), isTrue);
     });
@@ -649,10 +657,41 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets('its Change is right under what to take, and its Remove folded below the rest', (tester) async {
+      await its(tester);
+      final semantics = tester.ensureSemantics();
+      double top(Finder it) => tester.getTopLeft(it).dy;
+      final change = top(find.bySemanticsLabel('Change this medication'));
+      expect(change, greaterThan(top(find.text('1 tablet in the morning').first)));
+      expect(change, lessThan(top(find.text('Log a dose'))));
+      expect(top(itsRemove), greaterThan(top(find.text(aboutSaid))));
+      await tester.unfold(aboutSaid);
+      expect([itsRemove.evaluate(), there('Change')], [isEmpty, true]);
+      semantics.dispose();
+    });
+
+    for (final large in [false, true]) {
+      testWidgets(
+        'why one has to stay comes into sight at the top, over its Change${large ? ', with large letters' : ''}',
+        (tester) async {
+          smallPhone(tester, text: large ? 2 : 1);
+          await its(tester, 6);
+          typing.next['remove'] = ['meds.remove.refused'];
+          await tester.tapOn(itsRemove);
+          await tester.on('Remove');
+          final said = find.text(recordedTyping['meds.remove.refused']!['answer']['detail'] as String);
+          expect(said.hitTestable(), findsOneWidget);
+          expect(tester.getTopLeft(said).dy, lessThan(tester.getTopLeft(find.text('Change')).dy));
+          await tester.unfold(aboutSaid);
+          expect(said, findsOneWidget);
+        },
+      );
+    }
+
     testWidgets('one refused as it was sent says why', (tester) async {
       await its(tester, 6);
       typing.next['remove'] = ['meds.remove.refused'];
-      await tester.tapOn(find.text('Remove').first);
+      await tester.tapOn(itsRemove);
       await tester.on('Remove');
       expect(there(recordedTyping['meds.remove.refused']!['answer']['detail'] as String), isTrue);
       expect(there('Your own entry'), isTrue);
@@ -666,7 +705,8 @@ void main() {
       await tester.on('Save');
       expect(there(savedMedSaid), isTrue);
       typing.saved = () => has(5);
-      await tester.tapOn(find.text('Remove').first);
+      await tester.unfold(aboutSaid);
+      await tester.tapOn(itsRemove);
       await tester.on('Remove');
       expect(there(removedSaid), isTrue);
       expect(there(savedMedSaid), isFalse);
@@ -677,7 +717,7 @@ void main() {
       expect([tester.takes('Log a dose'), tester.takes('Add a schedule')], [true, true]);
       typing.saved = () => has(5);
       final slow = typing.holds['remove'] = Completer();
-      await tester.tapOn(find.text('Remove').first);
+      await tester.tapOn(itsRemove);
       await tester.tapOn(find.text('Remove').last, settles: false);
       await tester.pump(const Duration(milliseconds: 300));
       expect(there('Removing…'), isTrue);
@@ -694,7 +734,7 @@ void main() {
       typing
         ..saved = (() => has(5))
         ..next['remove'] = [FakeTyping.lost];
-      await tester.tapOn(find.text('Remove').first);
+      await tester.tapOn(itsRemove);
       meds
         ..readingsOf = (recorded['meds.page.4']!['asked'] as String)
         ..readings = [];
@@ -762,6 +802,7 @@ void main() {
         has(1);
         await tester.goes('Medicines');
         await tester.on((was as Map)['name'] as String);
+        await tester.unfold(aboutSaid);
         expect([there('Strength'), there('50 mcg')], [isShown, isShown], reason: name);
       }
     });
@@ -769,7 +810,7 @@ void main() {
     testWidgets('two taps on Remove ask once', (tester) async {
       await its(tester, 4);
       meds.holds = Completer();
-      await tester.tapOn(find.text('Remove').first, settles: false);
+      await tester.tapOn(itsRemove, settles: false);
       await tester.pump(const Duration(milliseconds: 50));
       expect(tester.takes('Remove'), isFalse);
       expect(tester.takes('Change'), isFalse);
@@ -809,6 +850,7 @@ void main() {
   });
 
   testWidgets("one the records brought has neither Change nor Remove for itself", (tester) async {
+    final semantics = tester.ensureSemantics();
     await openTyping(tester);
     meds.shows
       ..['GET medications'] = 'ben.list'
@@ -816,7 +858,13 @@ void main() {
     await tester.goes('Medicines');
     await tester.on('Metformin 500 mg');
     expect(there('Log a dose'), isTrue);
-    expect(find.bySemanticsLabel('Change this medication'), findsNothing);
+    await tester.unfold(aboutSaid);
+    await tester.ensureVisible(find.text('Stopped taking'));
+    await tester.pump();
+    for (final (does, has) in [('Change', false), ('Remove', false), ('Stopped taking', true)]) {
+      expect(find.bySemanticsLabel('$does this medication'), has ? findsOneWidget : findsNothing);
+    }
+    semantics.dispose();
   });
 
   everyoneCanUse(

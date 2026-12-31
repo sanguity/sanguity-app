@@ -16,6 +16,7 @@ import 'package:sanguity_app/screens/backup_screen.dart';
 import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/screens/labs/lab_page.dart';
 import 'package:sanguity_app/screens/labs/value_row.dart';
+import 'package:sanguity_app/screens/meds/dose_rows.dart' show todaysDosesSaid;
 import 'package:sanguity_app/screens/meds/today_card.dart';
 import 'package:sanguity_app/screens/more/also.dart' show AlsoPage;
 import 'package:sanguity_app/screens/today_screen.dart';
@@ -510,8 +511,8 @@ void main() {
       expect(tester.getSemantics(box('Undo')), isTicked(true));
       expect(has.changes.map((it) => it.what), ['POST doses']);
       has.holds = Completer(); // nothing more is answered
-      await tester.go('Medicines');
-      await tester.pump();
+      await tester.goes('Medicines');
+      await tester.unfold(todaysDosesSaid);
       expect(tester.getSemantics(box('Undo')), isTicked(true));
       has.holds!.complete();
       has.holds = null;
@@ -704,7 +705,7 @@ void main() {
         ..readings = [];
       await tester.goes('Today');
       await tester.goes('Medicines');
-      await moment(tester);
+      await tester.unfold(todaysDosesSaid);
       await act();
       expect(box(then), findsOneWidget);
       expect(has.readings, hasLength(1));
@@ -756,6 +757,7 @@ void main() {
           open(has);
           return 'ben.undone';
         });
+        await tester.unfold('Doses logged');
         await tester.tapOn(called('Undo: Taken'));
         await tester.tapOn(find.text('Take it out'));
         await tester.tapOn(find.byTooltip('Back'));
@@ -923,7 +925,7 @@ void main() {
         ..readings = [];
       await tester.goes('Today');
       await tester.goes('Medicines');
-      await moment(tester);
+      await tester.unfold(todaysDosesSaid);
       has.next.add(() {
         taken(has);
         return 'bens.taken';
@@ -949,8 +951,9 @@ void main() {
         ..shows['GET overview'] = 'bens.overview.taken'
         ..shows['GET medications'] = FakeMeds.lost;
       await tester.goes('Today');
-      await tester.go('Medicines');
-      await tester.pump();
+      has.holds = Completer(); // its own answer isn't there yet
+      await tester.goes('Medicines');
+      await tester.unfold(todaysDosesSaid);
       expect(box('Undo'), findsOneWidget);
     });
 

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sanguity_app/screens/meds/med_page.dart' show aboutSaid;
 
 import 'fake_typing.dart';
 import 'typing_app.dart';
@@ -257,12 +258,13 @@ final typingPictures = <String, Future<void> Function(WidgetTester)>{
   'typing-own-page': (tester) => _own(tester, names: [_long]),
   'typing-own-asks': (tester) async {
     await _own(tester, n: 4);
-    await tester.tapOn(find.text('Remove').first);
+    await tester.unfold(aboutSaid);
+    await tester.tapOn(find.text('Remove').last);
   },
   'typing-own-stays': (tester) async {
     await _own(tester, n: 7);
-    await tester.tapOn(find.text('Remove').first);
-    await _to(tester, find.text('Remove').first, at: .3);
+    await tester.unfold(aboutSaid);
+    await tester.tapOn(find.text('Remove').last);
   },
   'typing-own-change': (tester) async {
     await _own(tester, names: [_long]);
@@ -289,7 +291,8 @@ final typingPictures = <String, Future<void> Function(WidgetTester)>{
   'typing-own-removed': (tester) async {
     await _own(tester, n: 4);
     typing.saved = () => meds.shows['GET medications'] = 'meds.list.5';
-    await tester.tapOn(find.text('Remove').first);
+    await tester.unfold(aboutSaid);
+    await tester.tapOn(find.text('Remove').last);
     await tester.on('Remove');
   },
   'typing-med-unsure': (tester) async {

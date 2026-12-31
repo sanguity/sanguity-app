@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/doses.dart' show forLaterSaid;
 import 'package:sanguity_app/lock/lock.dart' show Asked;
 import 'package:sanguity_app/screens/meds/dose_rows.dart';
+import 'package:sanguity_app/screens/meds/med_page.dart' show aboutSaid;
 import 'package:sanguity_app/screens/meds/told.dart';
 import 'package:sanguity_app/screens/question.dart';
 
@@ -24,10 +25,18 @@ void main() {
   FakeMeds bens() => bensMeds()..shows['GET medications'] = 'ben.list.taken';
   Map<Object?, Object?> body(FakeMeds meds, int index) => meds.changes[index].body as Map;
 
+  /// So that all of the page is in sight, and only what comes or goes moves it.
+  void high(WidgetTester tester) {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(800, 1600);
+    addTearDown(tester.view.reset);
+  }
+
   /// Ticks the evening's dose early.
   Future<FakeMeds> tick(WidgetTester tester, [List<Object> then = const []]) async {
     final meds = bens()..next.addAll(['ben.evening.early', ...then]);
-    await openMeds(tester, meds);
+    await openMeds(tester, meds, unfolds: true);
     await tester.tapOn(called('Mark taken: $evening'));
     return meds;
   }
@@ -71,7 +80,7 @@ void main() {
 
     testWidgets("a second tap neither says yes nor takes the question away", (tester) async {
       final meds = bens()..next.add('ben.evening.early');
-      await openMeds(tester, meds);
+      await openMeds(tester, meds, unfolds: true);
       await tester.tapOn(called('Mark taken: $evening'), settles: false);
       await tester.pump(const Duration(milliseconds: 300));
       await tester.tapAt(const Offset(4, 4));
@@ -106,7 +115,7 @@ void main() {
       final meds = bens()
         ..shows['2 GET medications'] = 'none.list'
         ..next.add('ben.evening.early');
-      await openMeds(tester, meds, names: ['Ben', 'Ada']);
+      await openMeds(tester, meds, names: ['Ben', 'Ada'], unfolds: true);
       final hold = meds.holdsChanges = Completer<void>();
       await tester.tapOn(called('Mark taken: $evening'), settles: false);
       await showPerson(tester, 'Ada');
@@ -136,6 +145,7 @@ void main() {
     /// One that's still there once the medication's page is left, until the next thing is done.
     Future<void> stops(WidgetTester tester) async {
       await tester.tapOn(find.widgetWithText(ListTile, 'Lisinopril 10 mg'));
+      await tester.unfold(aboutSaid);
       await tester.tapOn(find.text('Stopped taking'));
       await tester.tapOn(find.text('Mark as stopped'));
       await tester.tapOn(find.byTooltip('Back'));
@@ -143,13 +153,14 @@ void main() {
     }
 
     Future<FakeMeds> withNote(WidgetTester tester) async {
+      high(tester);
       final meds = bensMeds()..next.add('unscheduled');
       recorded['unscheduled'] = {
         'status': 201,
         'answer': {...answered('taking.today')}..remove('notes'),
       };
       addTearDown(() => recorded.remove('unscheduled'));
-      await openMeds(tester, meds);
+      await openMeds(tester, meds, unfolds: true);
       await stops(tester);
       expect(find.byType(ToldNotes), findsOneWidget);
       return meds;
@@ -207,7 +218,7 @@ void main() {
       final meds = bensMeds()
         ..shows['GET medications'] = 'two.list'
         ..next.addAll(['two.early', 'two.late']);
-      await openMeds(tester, meds);
+      await openMeds(tester, meds, unfolds: true);
       final hold = meds.holdsChanges = Completer<void>();
       await tester.tap(called('Mark taken: $evening'));
       await tester.pump(const Duration(milliseconds: 300));
@@ -300,7 +311,7 @@ void main() {
     testWidgets("what's said at a row goes at the tap, and the rows below move up: a second tap logs no other dose, "
         'text at ${text * 100}%', (tester) async {
       smallPhone(tester, text: text);
-      tester.view.physicalSize = const Size(360, 4000);
+      tester.view.physicalSize = const Size(360, 12000);
       const said =
           'Something went wrong, and nobody can say whether this dose was logged. Look at the list before you try again. ';
       final rows = answered('ben.list')['today'] as List;
@@ -317,13 +328,14 @@ void main() {
       };
       recorded['rows.fails'] = {
         'status': 409,
-        'answer': {'detail': said * (text == 1 ? 4 : 3)},
+        // (as long as it takes for one row to come where another was)
+        'answer': {'detail': said * 3 + (text == 1 ? said : 'Look at the list.')},
       };
       addTearDown(() => recorded.removeWhere((name, _) => name.startsWith('rows.')));
       final meds = bensMeds()
         ..shows['GET medications'] = 'rows.list'
         ..next.addAll(['rows.fails', 'rows.fails', 'rows.fails']);
-      await openMeds(tester, meds);
+      await openMeds(tester, meds, unfolds: true);
       await tester.tapOn(called('Mark taken: $morning'));
       await tester.later();
       Map<int, Rect> places() => {for (var n = 1; n < 9; n++) n: tester.getRect(called('Mark taken: Quixotin $n'))};
@@ -358,8 +370,9 @@ void main() {
   testWidgets('a line above the whole tab comes, so all of it moves: no tap for what came under the finger', (
     tester,
   ) async {
+    high(tester);
     final meds = bensMeds()..next.add('ben.taken');
-    await openMeds(tester, meds);
+    await openMeds(tester, meds, unfolds: true);
     await tester.later();
     final was = tester.getCenter(called('Mark taken: $morning'));
     world.copying.value = true;
