@@ -261,7 +261,33 @@ void main() {
       });
     }
 
-    testWidgets('dated ahead, without a range or critical: it says so', (tester) async {
+    testWidgets('critical on its report: its page says so over the gauge, and so does its row', (tester) async {
+      onAPhone(tester);
+      const said = 'Critical on its report';
+      Map changed(String name) => jsonDecode(jsonEncode(answered(name))) as Map;
+      final page = changed('ben.Hemoglobin'), all = changed('ben.all'), outside = changed('ben.outside');
+      (page['value'] as Map)['note'] = said;
+      for (final list in [all, outside]) {
+        (((list['groups'] as List).first as Map)['labs'] as List).first['value']['note'] = said;
+      }
+      await openLabs(
+        tester,
+        ['ben'],
+        as: () => labs.fails
+          ..['labs/'] = (200, page)
+          ..['labs?show=all'] = (200, all)
+          ..['labs?show=outside'] = (200, outside),
+      );
+      expect(
+        find.descendant(of: find.widgetWithText(ValueRow, 'Hemoglobin'), matching: find.text(said)),
+        findsOneWidget,
+      );
+      await tester.openLab('Hemoglobin');
+      expect(find.text(said), findsOneWidget);
+      expect(tester.getTopLeft(find.text(said)).dy, lessThan(tester.getTopLeft(find.byType(Gauge)).dy));
+    });
+
+    testWidgets('dated ahead, or without a range: it says so', (tester) async {
       onAPhone(tester);
       await openPage(tester, 'odd', 'Ahead (fictional)');
       expect(
