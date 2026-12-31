@@ -255,15 +255,20 @@ class Look {
   /// It's in one font: a letter that Source Serif lacks would be drawn from another, in the middle of a name.
   ///
   /// [beside]: how much narrower than the page its place is.
-  static TextStyle headlineOf(BuildContext context, String said, {double beside = 0}) {
+  ///
+  /// [leads]: on the app's first page, where it's larger, and each line of [said] stays one.
+  static TextStyle headlineOf(BuildContext context, String said, {double beside = 0, bool leads = false}) {
     final look = of(context), scaler = MediaQuery.textScalerOf(context);
     final its = _lacking.hasMatch(said) ? look._plainHeadline : Theme.of(context).textTheme.headlineSmall!;
-    final size = its.fontSize! * _held(its.fontSize!, scaler), style = its.copyWith(fontSize: size);
-    final most = [for (final word in said.split(_breaks)) _more(context, word, style, 2, beside: beside)]
-        .reduce(math.max);
+    final high = leads ? _leading : its.fontSize!;
+    final size = high * _held(high, scaler), style = its.copyWith(fontSize: size);
+    final parts = said.split(leads ? '\n' : _breaks);
+    final most = [for (final part in parts) _more(context, part, style, 2, beside: beside)].reduce(math.max);
     final less = (size / math.max(1, most)).floorToDouble();
     return most <= 1 ? style : style.copyWith(fontSize: math.max(look.smallHeading.fontSize!, less));
   }
+
+  static const _leading = 42.0;
 
   /// A letter, an accent or a figure that isn't in Source Serif's file.
   static final _lacking = RegExp('(?![$serifLetters])[\\p{L}\\p{M}\\p{N}]', unicode: true);

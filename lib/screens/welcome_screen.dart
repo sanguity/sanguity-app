@@ -1,9 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../logo.dart';
 import '../look.dart';
 import 'page.dart';
 
-/// Where there are no records: the first profile is made here, or a backup brought back.
+/// The first page's words, in the two lines they have; a screen reader reads them as one.
+const firstSaid = 'Your health,\nin one place.', staysSaid = 'It stays on this phone, and only there.';
+
+/// Where there are no records: from here the first profile is made, on a page of its own over this one, or a backup brought back.
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key, required this.start, required this.useBackup});
 
@@ -16,7 +20,110 @@ class WelcomeScreen extends StatefulWidget {
 }
 
 class _WelcomeScreenState extends State<WelcomeScreen> {
-  final _name = TextEditingController();
+  String _typed = ''; // on the page for the name, which can be left and opened again
+  NavigatorState? _navigator;
+  Route<void>? _naming;
+
+  /// The page for the name goes with this one, whatever comes in its place: the records, or why there are none.
+  @override
+  void dispose() {
+    if ((_navigator, _naming) case (final navigator?, final page?)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (page.isActive) navigator.removeRoute(page); // (nothing can be taken away in the middle of a frame)
+      });
+    }
+    super.dispose();
+  }
+
+  /// A second tap, or one on the other button, before the first one's page is there.
+  bool get _isLeft => !(ModalRoute.of(context)?.isCurrent ?? true);
+
+  void _name() {
+    if (_isLeft) return;
+    final page = _naming = MaterialPageRoute<void>(
+      builder: (_) => _NamePage(typed: _typed, types: (name) => _typed = name, start: widget.start),
+    );
+    (_navigator = Navigator.of(context)).push(page);
+  }
+
+  void _useBackup() {
+    if (!_isLeft) widget.useBackup();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final said = firstSaid.replaceAll('\n', ' '), styles = Theme.of(context).textTheme;
+    return Named(
+      said,
+      child: Scaffold(
+        body: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, room) => SingleChildScrollView(
+              padding: const EdgeInsets.all(Look.edge),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: Look.widest, minHeight: room.maxHeight - 2 * Look.edge),
+                  // The buttons at the foot, and the words in the middle of what's left, as long as all of it has room
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SizedBox.shrink(),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 24),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Logo(height: 69),
+                            const SizedBox(height: 26),
+                            Semantics(
+                              header: true,
+                              child: Text(
+                                firstSaid,
+                                style: Look.headlineOf(context, firstSaid, leads: true),
+                                semanticsLabel: said,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Text(staysSaid, style: styles.bodyMedium!.copyWith(color: Look.of(context).muted)),
+                          ],
+                        ),
+                      ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 8,
+                        children: [
+                          FilledButton(onPressed: _name, child: const Text('Get started')),
+                          TextButton(onPressed: _useBackup, child: const Text('I have a backup')),
+                          Text('Not medical advice', textAlign: TextAlign.center, style: styles.bodySmall),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NamePage extends StatefulWidget {
+  const _NamePage({required this.typed, required this.types, required this.start});
+
+  /// What was typed the last time this page was open.
+  final String typed;
+  final ValueChanged<String> types;
+  final Future<String?> Function(String name) start;
+
+  @override
+  State<_NamePage> createState() => _NamePageState();
+}
+
+class _NamePageState extends State<_NamePage> {
+  late final _name = TextEditingController(text: widget.typed);
   String? _refused; // why the name wasn't taken
   bool _saving = false;
 
@@ -41,48 +148,34 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => StepPage(
-    title: 'Welcome to Sanguity',
-    hasBack: false,
-    children: [
-      const Text('Everything you add stays on this phone.'),
-      const Text("If you lose the phone or remove the app, your records are gone unless you've saved a backup."),
-      const Text("Sanguity helps you keep track. It doesn't replace your doctor."),
-      const Heading('Who are these records for?', small: true),
-      TextField(
-        controller: _name,
-        readOnly: _saving,
-        textCapitalization: TextCapitalization.words,
-        autocorrect: false,
-        enableSuggestions: false,
-        enableIMEPersonalizedLearning: false,
-        autofillHints: null, // not left out: that's a field the autofill service is told of
-        textInputAction: TextInputAction.done,
-        onSubmitted: (_) => _start(),
-        scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 100), // so that Start is above the keyboard too
-        decoration: InputDecoration(
-          labelText: 'Name',
-          errorText: _refused,
-          errorMaxLines: 20, // all of it, with large text too
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_saving,
+    child: StepPage(
+      title: "What's your first name?",
+      back: _saving ? null : () => Navigator.maybePop(context), // (twice at once would take the first page too)
+      children: [
+        const Text('It can be a nickname.'),
+        TextField(
+          controller: _name,
+          onChanged: widget.types,
+          autofocus: true,
+          readOnly: _saving,
+          textCapitalization: TextCapitalization.words,
+          autocorrect: false,
+          enableSuggestions: false,
+          enableIMEPersonalizedLearning: false,
+          autofillHints: null, // not left out: that's a field the autofill service is told of
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _start(),
+          scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 100), // so that Go on is above the keyboard too
+          decoration: InputDecoration(
+            labelText: 'First name',
+            errorText: _refused,
+            errorMaxLines: 20, // all of it, with large text too
+          ),
         ),
-      ),
-      FilledButton(onPressed: _saving ? null : _start, child: const Text('Start')),
-      // Over its button, so that it's read before the tap that brings one back, with large letters too. Nearer to it than to
-      // Start, as it's nothing to someone new
-      Padding(
-        padding: const EdgeInsets.only(top: 24 - Look.gap),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 8,
-          children: [
-            Text(
-              'With a backup, schedules and reminders come back as they were when it was made.',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            OutlinedButton(onPressed: _saving ? null : widget.useBackup, child: const Text('I have a backup')),
-          ],
-        ),
-      ),
-    ],
+        FilledButton(onPressed: _saving ? null : _start, child: const Text('Go on')),
+      ],
+    ),
   );
 }

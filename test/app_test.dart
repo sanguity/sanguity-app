@@ -84,6 +84,13 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// From the first page: somebody's first name, and on.
+  Future<void> starts(WidgetTester tester, String name) async {
+    await tap(tester, 'Get started');
+    await tester.enterText(find.byType(TextField), name);
+    await tap(tester, 'Go on');
+  }
+
   /// Away for an hour, and back.
   Future<void> away(WidgetTester tester) async {
     await appIs(AppLifecycleState.paused);
@@ -154,25 +161,97 @@ void main() {
     expect(find.text('Try again'), findsOneWidget);
   });
 
-  testWidgets('a new phone: Welcome, a name, and Home with it', (tester) async {
+  testWidgets('a new phone: the first page, a name, and Home with it', (tester) async {
     await open(tester);
-    await tester.enterText(find.byType(TextField), 'Zoë');
-    await tap(tester, 'Start');
+    await starts(tester, 'Zoë');
     expect(find.text('There are no records here yet'), findsOneWidget);
+    expect(find.text(bringInSaid), findsOneWidget);
     expect(whose('Zoë'), findsOneWidget);
-    expect([find.byType(TextField).evaluate(), asker.asked], [isEmpty, 0]);
+    expect([find.byType(TextField, skipOffstage: false).evaluate(), asker.asked], [isEmpty, 0]);
+    expect(tester.testTextInput.isVisible, isFalse);
   });
 
-  testWidgets('a new phone says what comes back with a backup, over its button', (tester) async {
+  testWidgets('a new phone: a name refused, then one that is taken, and Go on tapped twice: one profile', (
+    tester,
+  ) async {
     await open(tester);
-    final said = tester.getRect(
-      find.text('With a backup, schedules and reminders come back as they were when it was made.'),
+    await starts(tester, '');
+    expect([find.text('Type a name.').evaluate().length, world.data!.names], [1, isEmpty]);
+    await tester.enterText(find.byType(TextField), 'Zoë');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Go on'));
+    await tester.tap(find.text('Go on'));
+    await tester.pumpAndSettle();
+    expect(world.data!.names, ['Zoë']);
+    expect(whose('Zoë'), findsOneWidget);
+  });
+
+  testWidgets('a new phone: the page for the name left again, and a backup picked instead', (tester) async {
+    await open(tester);
+    await starts(tester, '');
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    await tap(tester, 'I have a backup');
+    expect(
+      [whose('Ben').evaluate().length, world.data!.names],
+      [
+        1,
+        ['Ben'],
+      ],
     );
-    // Nearer to its button than to Start. By what's drawn: a tap reaches a little further
-    Rect button(Type its) =>
-        tester.getRect(find.descendant(of: find.byType(its), matching: find.byType(Material)).first);
-    expect(said.top - button(FilledButton).bottom, 24);
-    expect(button(OutlinedButton).top - said.bottom, 8);
+  });
+
+  testWidgets('the app is closed on the page for the name: the first page comes again, and no profile was made', (
+    tester,
+  ) async {
+    await open(tester);
+    await tap(tester, 'Get started');
+    await tester.enterText(find.byType(TextField), 'Zoë');
+    await tester.pumpWidget(const SizedBox());
+    world.restart();
+    await open(tester);
+    expect([find.text('Get started').evaluate().length, world.data], [1, null]);
+  });
+
+  testWidgets('closed as the name is on its way: the profile that was made is there, once', (tester) async {
+    await open(tester);
+    await tap(tester, 'Get started');
+    await tester.enterText(find.byType(TextField), 'Zoë');
+    await tester.pumpAndSettle();
+    world.made = () => world.made = null;
+    await tester.tap(find.text('Go on'));
+    while (world.made != null) {
+      await tester.pump();
+    }
+    await tester.pumpWidget(const SizedBox());
+    world.restart();
+    await open(tester);
+    expect(world.data!.names, ['Zoë']);
+    expect(whose('Zoë'), findsOneWidget);
+  });
+
+  testWidgets('the engine fails as the name is on its way: it is said, and nothing lies over that', (tester) async {
+    await open(tester);
+    await tap(tester, 'Get started');
+    await tester.enterText(find.byType(TextField), 'Zoë');
+    world.fail();
+    await tap(tester, 'Go on');
+    expect(find.byType(CouldntOpenScreen), findsOneWidget);
+    expect(find.byType(TextField, skipOffstage: false), findsNothing);
+    await tap(tester, 'Try again');
+    expect(find.text('Get started'), findsOneWidget);
+  });
+
+  testWidgets('records turn up while the page for the name is open: they show', (tester) async {
+    await open(tester);
+    await tap(tester, 'Get started');
+    world
+      ..data = Kept(key, ['Ben'])
+      ..keys = KeyThere([key]);
+    world.tellAgain();
+    await tester.pumpAndSettle();
+    expect(whose('Ben'), findsOneWidget);
+    expect(find.byType(TextField, skipOffstage: false), findsNothing);
   });
 
   testWidgets('a new phone: I have a backup, and the file: that is all', (tester) async {
@@ -195,12 +274,11 @@ void main() {
     expect([find.byType(RestoreScreen).evaluate(), whose('Ben').evaluate().length], [isEmpty, 1]);
   });
 
-  testWidgets('the file sheet cancelled: Welcome, as it was left, and it can be opened again', (tester) async {
+  testWidgets('the file sheet cancelled: the first page, and it can be opened again', (tester) async {
     world.picks = false;
     await open(tester);
-    await tester.enterText(find.byType(TextField), 'Zo');
     await tap(tester, 'I have a backup');
-    expect([find.byType(RestoreScreen).evaluate(), find.text('Zo').evaluate().length], [isEmpty, 1]);
+    expect([find.byType(RestoreScreen).evaluate(), find.text('Get started').evaluate().length], [isEmpty, 1]);
     expect(world.log.contains('/host/restore'), isFalse);
     world.picks = true;
     await tap(tester, 'I have a backup');
@@ -1054,7 +1132,7 @@ void main() {
     stuck.complete();
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    expect(find.text('Who are these records for?'), findsOneWidget);
+    expect(find.text('Get started'), findsOneWidget);
   });
 
   testWidgets('restored records that do not open: the question comes there too', (tester) async {
@@ -1117,6 +1195,7 @@ void main() {
 
   testWidgets('locked and unlocked in the middle: what was typed is still there, and where', (tester) async {
     await open(tester);
+    await tap(tester, 'Get started');
     await tester.enterText(find.byType(TextField), 'Zo');
     asker.answer = Asked.no;
     await away(tester);
@@ -1125,6 +1204,8 @@ void main() {
     await tester.tap(find.text('Unlock'));
     await tester.pumpAndSettle();
     expect(find.text('Zo'), findsOneWidget);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
 
     world.filePassword = 'right';
     await tap(tester, 'I have a backup');
@@ -1220,9 +1301,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(toldOf(tester), ["Sanguity couldn't open"]);
     await tap(tester, 'Try again');
-    expect(toldOf(tester), ['Welcome to Sanguity']);
+    expect(toldOf(tester), ['Your health, in one place.']);
+    await tap(tester, 'Get started');
+    expect(toldOf(tester), ["What's your first name?"]);
     await tester.enterText(find.byType(TextField), 'Zoë');
-    await tap(tester, 'Start');
+    await tap(tester, 'Go on');
     expect(toldOf(tester), ['Today']);
     semantics.dispose();
   });
@@ -1464,8 +1547,7 @@ void main() {
       world.keys = KeyNone();
       await open(tester);
       await taps(tester, (profile: 1, at: null));
-      await tester.enterText(find.byType(TextField), 'Zoe');
-      await tap(tester, 'Start');
+      await starts(tester, 'Zoe');
       expect(whose('Zoe'), findsOneWidget);
     });
 
