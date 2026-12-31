@@ -85,12 +85,14 @@ void main() {
         },
       ),
       (
-        'There are notes about how this file was read. Look at them before you add it.',
+        // (what else is said of it stops nothing, so that isn't why)
+        'Something here is dated after today. Check the days before you add it.',
         {
+          'left': "1 thing can't be added. See below.",
           'notes': [
-            {'open': false, 'read': true, 'said': 'A value was kept as text.'},
-            {'open': false, 'read': true, 'said': 'Another too.'},
+            {'open': true, 'read': true, 'said': 'An order has no date.'},
           ],
+          'groups': [group('Lab results'), group('Vaccines', ahead: true)],
         },
       ),
       (
@@ -104,9 +106,11 @@ void main() {
       await isRead(tester, but('one.review', other));
       expect([sent(), find.text(why).evaluate().length], [0, 1], reason: why);
       expect(tester.getTopLeft(find.text(why)).dy, lessThan(tester.getTopLeft(find.text('Lab results')).dy));
+      if (other['left'] case final String left) {
+        expect(tester.getTopLeft(find.text(why)).dy, lessThan(tester.getTopLeft(find.text(left)).dy));
+      }
       // It's open, not a tap away
       if (other['groups'] != null) expect(find.text('Flu vaccine'), findsWidgets, reason: why);
-      if (other['notes'] != null) expect(find.text('Another too.'), findsOneWidget);
     }
   });
 
@@ -159,6 +163,60 @@ void main() {
       await appIs(AppLifecycleState.resumed);
       await tester.moves();
       await waits(tester);
+    });
+  });
+
+  group('a file of which something was left out goes in, and the page after says what:', () {
+    void saysIt() {
+      expect(find.text('18 records added'), findsOneWidget);
+      for (final said in [answered('mychart.review')['left']! as String, ...notesOf('mychart.review')]) {
+        expect(find.text(said), findsOneWidget, reason: said);
+      }
+    }
+
+    testWidgets('at once', (tester) async {
+      await picks(tester);
+      adding.says[add] = 'mychart.review.saved';
+      await isRead(tester, 'mychart.review');
+      expect(adding.all(add).single.body, {'mark': answered('mychart.review')['mark']});
+      saysIt();
+      expect(find.text('Messages'), findsOneWidget);
+    });
+
+    testWidgets('put away and locked while it was added', (tester) async {
+      await picks(tester);
+      adding.says[add] = 'mychart.review.saved';
+      final late = adding.holds[add] = Completer();
+      await isRead(tester, 'mychart.review');
+      asker.answer = null;
+      await tester.awayFor(const Duration(hours: 1));
+      adding.says[review] = 'mychart.review.saved';
+      late.complete();
+      await tester.moves();
+      asker.answer = Asked.yes;
+      await tester.tap(find.text('Unlock'));
+      await tester.moves();
+      expect(sent(), 1);
+      saysIt();
+      expect(find.text('Messages'), findsOneWidget); // the kinds are there still
+    });
+
+    testWidgets('the answer was lost', (tester) async {
+      await picks(tester);
+      adding.says[add] = () {
+        adding.says[review] = 'mychart.review.saved';
+        return FakeAdding.lost;
+      };
+      await isRead(tester, 'mychart.review');
+      expect(sent(), 1);
+      saysIt();
+    });
+
+    testWidgets("nobody looks at its page: it waits, and isn't added unsaid", (tester) async {
+      await picks(tester);
+      await tester.back();
+      await isRead(tester, 'mychart.review');
+      expect([sent(), find.text('Ready to check: labs.csv').evaluate().length], [0, 1]);
     });
   });
 
@@ -350,10 +408,47 @@ void main() {
       }
       await tester.pushes('OK');
       await tester.pumpAndSettle();
+      expect(find.text('Added: labs.csv'), findsNothing); // there was nothing more to say
       expect(note().existsSync(), isFalse);
       await openAgain(tester);
       await tester.pumpAndSettle();
       expect([find.textContaining('1 record added.').evaluate(), sent()], [isEmpty, 1]);
+    });
+
+    testWidgets('it was, and something was left out: that is said too, with the way to what, and to its Undo', (
+      tester,
+    ) async {
+      await ends(tester);
+      adding.says
+        ..['GET jobs/1'] = (200, job('done'))
+        ..[review] = 'mychart.review.saved';
+      await openAgain(tester);
+      await tester.pumpAndSettle();
+      expect(find.textContaining(leftOutSaid), findsOneWidget);
+      await tester.pushes('See it');
+      await tester.pumpAndSettle();
+      await tester.later();
+      for (final said in ['18 records added', 'Undo', ...notesOf('mychart.review.saved')]) {
+        expect(find.text(said), findsOneWidget, reason: said);
+      }
+      expect(note().existsSync(), isFalse);
+      await tester.pushes('Done');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('labs.csv'), findsNothing);
+    });
+
+    testWidgets('closed without a look at that, a line still leads to it', (tester) async {
+      await ends(tester);
+      adding.says
+        ..['GET jobs/1'] = (200, job('done'))
+        ..[review] = 'mychart.review.saved';
+      await openAgain(tester);
+      await tester.pumpAndSettle();
+      await tester.pushes('OK');
+      await tester.pumpAndSettle();
+      await tester.pushes('Added: labs.csv');
+      await tester.pumpAndSettle();
+      expect(find.text(notesOf('mychart.review.saved').first), findsOneWidget);
     });
 
     testWidgets("it wasn't: it waits to be checked, and isn't added by itself", (tester) async {

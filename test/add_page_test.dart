@@ -74,7 +74,7 @@ void main() {
       ],
     );
 
-    adding.says['GET jobs/1/review'] = 'mychart.review';
+    adding.says['GET jobs/1/review'] = stops('mychart.review');
     await tester.nextLook();
     for (final said in ['Check before adding', 'MyChart.zip', '18 new records', 'Add 18 records', "Don't add"]) {
       expect(find.text(said), findsOneWidget, reason: said);
@@ -149,7 +149,7 @@ void main() {
   testWidgets('with large letters too what came is in sight', (tester) async {
     smallPhone(tester, text: 2);
     await openAdding(tester);
-    await tester.toReview('mychart.review');
+    await tester.toReview();
     adding.says['POST jobs/1/add'] = 'mychart.review.saved';
     await tester.pushes('Add 18 records');
     await tester.pumpAndSettle();
@@ -160,7 +160,7 @@ void main() {
 
   testWidgets("what an Apple Health file has that isn't read is counted in sight, by its name", (tester) async {
     await openAdding(tester);
-    await tester.toReview('health.review');
+    await tester.toReview(stops('health.review'));
     final notes = [for (final note in answered('health.review')['notes'] as List) (note as Map)['said'] as String];
     expect(notes.first, startsWith('1 high heart rate notification '));
     for (final said in notes) {
@@ -204,7 +204,7 @@ void main() {
       await tester.back();
       expect(find.text('Reading MyChart.zip'), findsOneWidget);
       expect(find.text(goesIn), findsNothing);
-      adding.says['GET jobs/1/review'] = 'mychart.review';
+      adding.says['GET jobs/1/review'] = stops('mychart.review');
       await tester.nextLook();
       final semantics = tester.ensureSemantics();
       expect(
@@ -223,7 +223,7 @@ void main() {
       await tester.back();
       await tester.choose('Ada');
       await tester.moves();
-      adding.says['GET jobs/1/review'] = 'mychart.review';
+      adding.says['GET jobs/1/review'] = stops('mychart.review');
       await tester.nextLook();
       expect(find.textContaining('MyChart.zip'), findsNothing);
       expect(
@@ -243,7 +243,7 @@ void main() {
     ) async {
       await openAdding(tester);
       await tester.pickFile();
-      adding.says['GET jobs/1/review'] = 'mychart.review';
+      adding.says['GET jobs/1/review'] = stops('mychart.review');
       final late = adding.holds['GET jobs/1/review'] = Completer();
       await tester.pump(const Duration(seconds: 1));
       asker.answer = null;
@@ -265,7 +265,7 @@ void main() {
       expect(find.text('Try again'), findsNothing); // once or twice is nothing yet
       await tester.nextLook();
       await tester.nextLook();
-      adding.says['GET jobs/1/review'] = 'mychart.review';
+      adding.says['GET jobs/1/review'] = stops('mychart.review');
       await tester.pushes('Try again');
       expect(find.text('18 new records'), findsOneWidget);
     });
@@ -278,7 +278,7 @@ void main() {
       await tester.back();
       adding.says['GET jobs/1/review'] = FakeAdding.lost;
       await tester.nextLook();
-      adding.says['GET jobs/1/review'] = 'mychart.review';
+      adding.says['GET jobs/1/review'] = stops('mychart.review');
       await tester.nextLook();
       expect(find.text('Ready to check: MyChart.zip'), findsOneWidget);
     });
@@ -306,7 +306,7 @@ void main() {
       await openAdding(tester);
       await tester.pickFile();
       final late = adding.holds['GET jobs/1/review'] = Completer();
-      adding.says['GET jobs/1/review'] = 'mychart.review';
+      adding.says['GET jobs/1/review'] = stops('mychart.review');
       await tester.pump(const Duration(seconds: 1));
       adding.holds.clear();
       adding.says['GET jobs/1/review'] = 'partly.review';
@@ -322,7 +322,7 @@ void main() {
       await openAdding(tester);
       await tester.pickFile();
       final late = adding.holds['GET jobs/1/review'] = Completer();
-      adding.says['GET jobs/1/review'] = 'mychart.review';
+      adding.says['GET jobs/1/review'] = stops('mychart.review');
       await tester.pump(const Duration(seconds: 1));
       adding.holds.clear();
       adding.says['GET jobs/1/review'] = 'partly.review';
@@ -339,7 +339,7 @@ void main() {
       await openAdding(tester);
       await tester.pickFile();
       final late = adding.holds['GET jobs/1/review'] = Completer();
-      adding.says['GET jobs/1/review'] = 'mychart.review';
+      adding.says['GET jobs/1/review'] = stops('mychart.review');
       await tester.pump(const Duration(seconds: 1));
       adding.holds.clear();
       adding.says['GET jobs/1/review'] = 'partly.review';
@@ -380,7 +380,7 @@ void main() {
         {...answered('mychart.jobs.reading'), 'id': 7, 'created': DateTime.now().millisecondsSinceEpoch ~/ 1000},
       ],
     );
-    adding.says['GET jobs/7/review'] = 'mychart.review';
+    adding.says['GET jobs/7/review'] = stops('mychart.review');
     await tester.pickFile();
     await tester.later();
     expect([find.text('Add 18 records').evaluate().length, find.text(notReadSaid).evaluate()], [1, isEmpty]);
@@ -454,7 +454,7 @@ void main() {
       await openAdding(tester, says: FakeAdding({'POST jobs/1/discard': 'mychart.discard'}));
       await tester.pickFile();
       adding.says
-        ..['GET jobs/1/review'] = 'mychart.review'
+        ..['GET jobs/1/review'] = stops('mychart.review')
         ..['POST stop'] = (200, {'stopped': false});
       await tester.pushes('Stop');
       await tester.pumpAndSettle();
@@ -517,7 +517,7 @@ void main() {
       await openAdding(tester);
       await tester.pickFile();
       adding.holds['POST stop'] = Completer();
-      adding.says['GET jobs/1/review'] = 'mychart.review';
+      adding.says['GET jobs/1/review'] = stops('mychart.review');
       final looks = adding.holds['GET jobs/1/review'] = Completer();
       await tester.pump(const Duration(seconds: 1));
       await tester.pushes('Stop');
@@ -747,7 +747,7 @@ void main() {
     testWidgets('what needs no look is folded, and what does is not', (tester) async {
       await openAdding(tester);
       await tester.toReview(
-        but('mychart.review', {
+        stops('mychart.review', {
           'notes': [
             {'open': true, 'read': false, 'said': 'Look at this.'},
             {'open': false, 'read': false, 'said': 'One.'},
@@ -787,7 +787,7 @@ void main() {
 
     testWidgets('an empty sentence is no note', (tester) async {
       await openAdding(tester);
-      await tester.toReview(but('mychart.review', {'left': ''}));
+      await tester.toReview(stops('mychart.review', {'left': ''}));
       expect(find.widgetWithText(Note, ''), findsNothing);
     });
 
@@ -844,7 +844,7 @@ void main() {
     testWidgets('a tap just as it comes adds nothing', (tester) async {
       await openAdding(tester);
       await tester.pickFile();
-      adding.says['GET jobs/1/review'] = 'mychart.review';
+      adding.says['GET jobs/1/review'] = stops('mychart.review');
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 100));
       for (var i = 0; i < 12 && find.text('Add 18 records').evaluate().isEmpty; i++) {
@@ -920,7 +920,7 @@ void main() {
       await tester.toReview('partly.review');
       asker.answer = null;
       await tester.awayFor(const Duration(hours: 1));
-      adding.says['GET jobs/1/review'] = 'mychart.review';
+      adding.says['GET jobs/1/review'] = stops('mychart.review');
       asker.answer = Asked.yes;
       await tester.tap(find.text('Unlock'));
       await tester.pump(const Duration(milliseconds: 50));
@@ -958,7 +958,7 @@ void main() {
         ((507, {'detail': 'The phone is full.'}), 'The phone is full.'),
       ]) {
         await openAdding(tester);
-        await tester.toReview(answer == 'mychart.old' ? 'export.review' : 'mychart.review');
+        await tester.toReview(answer == 'mychart.old' ? 'export.review' : stops('mychart.review'));
         await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -3000));
         await tester.pumpAndSettle();
         adding.says['POST jobs/1/add'] = answer;
@@ -1009,7 +1009,7 @@ void main() {
           adding.says['GET jobs/1/review'] = FakeAdding.lost;
           late.complete();
           await tester.moves();
-          adding.says['GET jobs/1/review'] = 'mychart.review';
+          adding.says['GET jobs/1/review'] = stops('mychart.review');
           await tester.nextLook();
         }
         await tester.moves();
@@ -1225,7 +1225,10 @@ void main() {
     testWidgets('what waits from an earlier opening is there to be checked', (tester) async {
       await openAdding(
         tester,
-        says: FakeAdding({'GET jobs?state=preview': 'mychart.jobs.waiting', 'GET jobs/1/review': 'mychart.review'}),
+        says: FakeAdding({
+          'GET jobs?state=preview': 'mychart.jobs.waiting',
+          'GET jobs/1/review': stops('mychart.review'),
+        }),
       );
       await tester.pushes('Ready to check: MyChart.zip');
       await tester.later();
@@ -1241,11 +1244,11 @@ void main() {
     };
     final long = '${'L' * 80} ${'word ' * 40}';
     for (final (name, says, last) in <(String, Object, String)>[
-      ('the review', 'mychart.review', "Don't add"),
+      ('the review', stops('mychart.review'), "Don't add"),
       ('the review of an export', 'export.review', 'Add 14 records'),
       (
         'forty notes',
-        but('mychart.review', {
+        stops('mychart.review', {
           'notes': [for (var n = 0; n < 40; n++) note(n)],
         }),
         'Add 18 records',
@@ -1259,7 +1262,7 @@ void main() {
       ),
       (
         'the longest texts',
-        but('mychart.review', {
+        stops('mychart.review', {
           'title': long,
           'headline': long,
           'already': long,

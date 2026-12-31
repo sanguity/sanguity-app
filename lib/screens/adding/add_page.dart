@@ -331,7 +331,7 @@ class _AddPageState extends State<AddPage> {
         if (_one.notUndone case final said?) Semantics(liveRegion: true, child: Note(said)),
         ...unreadIn(it),
         ...toLookAt(it),
-        ...noticedIn(it),
+        LeftOut(added, it),
         Text(
           "In $who's records now. To take them out again${it.import == null ? ',' : ': Undo here, or later'} $toAddedSaid.",
         ),

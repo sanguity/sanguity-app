@@ -2,7 +2,9 @@
 ///
 ///   - Each lot goes to the one person it was picked for, and stays theirs whatever shows meanwhile.
 ///   - What needs no answer and no look ([Review.goesStraightIn]) is added by itself as it's read, with the mark of that very
-///     review: once, and only while the app is in front, open, and the page of this import shows, which has said so.
+///     review: once, and only while the app is in front, open, and the page of this import shows, which has said so. That page
+///     then says what of the file wasn't added: the review it was added by is kept for it. If the app ended meanwhile, the next
+///     opening says so by what the engine has of it.
 ///   - Nothing else is added before the person has seen what's in it. What's sent then is the mark of the very review they saw,
 ///     and a review that has just come takes no tap for a moment, as that tap can be of what was there before it.
 ///   - An answer that got lost says nothing of whether it was added, so the review is asked for before anything else.
@@ -46,6 +48,7 @@ const notKeptSaid = "That didn't work, and nothing was saved. Try again.";
 const notAnsweredSaid = "That didn't work, so this isn't answered. Try again.";
 const otherPickSaid = "This isn't what was picked before. Check it.";
 const notUndoneSaid = "That didn't work, so nothing was taken out. Try again.";
+const leftOutSaid = 'Not all of it could be added, or something needs a look.';
 const notThereSaid = "This isn't under What you added any more, so there's nothing to undo here.";
 const notReadSaid = 'Something went wrong inside the app, so nothing was read and nothing was saved. Try again.';
 
@@ -697,7 +700,7 @@ class OneImport extends ChangeNotifier implements Answering {
 
 /// A reading that a stop of the app cut short, or what was added by itself meanwhile, to be said once.
 class CutShort {
-  CutShort._(this.profile, this.title, this.said, this._noted, {this.isAdded = false});
+  CutShort._(this.profile, this.title, this.said, this._noted, {this.isAdded = false, this.one});
   final Profile profile;
 
   /// The file's name, where the engine still has it.
@@ -708,6 +711,9 @@ class CutShort {
 
   /// Whether it's among the records.
   final bool isAdded;
+
+  /// What was added, for its page to say what came and what didn't.
+  final OneImport? one;
   final Json _noted;
 }
 
@@ -763,10 +769,11 @@ class Intake extends ChangeNotifier {
   /// What's to be said once.
   CutShort? get cutShort => _isOpen ? _cut.firstOrNull : null;
 
-  /// It's on the screen.
-  void saidCutShort(CutShort it) {
+  /// The person has read it. [isAll]: there's no more to say of it, so it needs no line on the tabs either.
+  void saidCutShort(CutShort it, {bool isAll = true}) {
     _cut.remove(it);
     _before.remove(it._noted);
+    if (it.one case final one? when isAll) _remove(one);
     _told();
   }
 
@@ -1038,13 +1045,14 @@ class Intake extends ChangeNotifier {
       final imports = Imports(engine, profile.id);
       final since = DateTime.fromMillisecondsSinceEpoch((noted['at'] as int) * 1000);
       Job? job;
+      Review? saved;
       String? said;
       try {
         final id = noted['job'] as int? ?? await _ofLate(imports, since);
         if (id != null) {
           job = await imports.job(id);
           if (job.state == 'failed') said = (await imports.review(id)).said;
-          if (job.state == 'done') said = (await imports.review(id)).headline;
+          if (job.state == 'done') said = (saved = await imports.review(id)).headline;
         }
       } catch (error) {
         if (!Failure(error).refused) {
@@ -1062,7 +1070,11 @@ class Intake extends ChangeNotifier {
           _all.add(one);
           if (!one._isRead) unawaited(one.again());
         case 'done':
-          _cut.add(CutShort._(profile, job?.title, said, noted, isAdded: true));
+          OneImport? one;
+          if (saved?.state == ReviewState.saved && !_all.any((one) => one._job == job!.id)) {
+            _all.add(one = _one(engine, profile, job!, since: since).._put(saved!));
+          }
+          _cut.add(CutShort._(profile, job?.title, said, noted, isAdded: true, one: one));
         case 'discarded':
           _before.remove(noted);
         case null when !_ended.contains(noted) && DateTime.now().difference(since) < _takesIn:

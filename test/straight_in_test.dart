@@ -33,6 +33,10 @@ void main() {
         'notes': [note()], // whose they are, where that's this person
       },
       {'already': "2 are here already and won't be added again"},
+      {'left': "3 things can't be added. See below."},
+      {
+        'notes': [note(open: true, read: true), note(read: true)], // the reader's: they're said once it's added
+      },
       {'later': "Also in the file, and kept, but this version can't show it: 1 weight."},
       {
         'groups': [group('Vaccines'), group('Allergies')],
@@ -76,9 +80,8 @@ void main() {
         ],
       },
     ),
-    ('some of it is left out', {'left': "1 thing can't be added. See below."}),
     (
-      'a note to look at',
+      "a note of the app's own to look at",
       {
         'notes': [note(open: true)],
       },
@@ -90,9 +93,9 @@ void main() {
       },
     ),
     (
-      'a note of who read the file, open or not',
+      "the reader's note that a file wasn't read",
       {
-        'notes': [note(read: true)],
+        'notes': [note(open: true, read: true, unread: true)],
       },
     ),
     (
@@ -133,14 +136,14 @@ void main() {
     }
   });
 
-  test("of all the engine's recorded answers, only those that say nothing go straight in", () {
+  test("of all the engine's recorded answers, only those that nobody has to answer or look at go straight in", () {
     expect(
       {
         for (final MapEntry(:key, value: its) in recorded.entries)
           if (its['answer'] case {'mark': String _} && final Map<Object?, Object?> it)
             if (Review(it.cast()).goesStraightIn) key,
       },
-      {'mychart.more', 'one.review', 'long.review'},
+      {'mychart.review', 'mychart.more', 'health.review', 'one.review', 'long.review'},
     );
   });
 }

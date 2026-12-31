@@ -201,24 +201,29 @@ class AddingAroundState extends State<AddingAround> {
 
   Future<void> _sayCutShort(CutShort it) async {
     final said = it.said, whose = widget.profiles.length > 1 ? ', for ${it.profile.name}' : '';
+    final left = it.one?.review?.notes.any((note) => note.open) ?? false;
     var again = false;
     final closed = await _tell(
       (_) => Notice(
         title: it.title == null || said == null ? null : '${it.title!}$whose',
         about: Text(
           it.isAdded
-              ? "Sanguity closed while it was adding this. ${said ?? 'It was added'}. In ${it.profile.name}'s records now. To take them out again, $toAddedSaid."
+              ? "Sanguity closed while it was adding this. ${said ?? 'It was added'}. In ${it.profile.name}'s records now. ${left ? '$leftOutSaid ' : ''}To take them out again, $toAddedSaid."
               : said ??
                     'Sanguity stopped while it was reading ${it.title ?? 'a file'}${whose.replaceFirst(',', '')}. Nothing was saved.',
         ),
-        does: it.isAdded ? null : 'Pick it again',
-        then: it.isAdded ? null : () => again = true,
+        does: !it.isAdded
+            ? 'Pick it again'
+            : it.one != null
+            ? 'See it'
+            : null,
+        then: it.isAdded && it.one == null ? null : () => again = true,
       ),
     );
-    if (closed) _intake.saidCutShort(it);
+    if (closed) _intake.saidCutShort(it, isAll: !left && !again);
     if (!again || !mounted) return;
     _show(it.profile);
-    pick(it.profile);
+    it.one != null ? open(it.one!) : pick(it.profile);
   }
 
   /// The tabs show this person, unless a page of somebody's is open over them.

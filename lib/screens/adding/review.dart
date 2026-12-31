@@ -59,15 +59,13 @@ class _ReviewBodyState extends State<ReviewBody> {
       if (Review.isMore(group) || group.rows.any((row) => row.ahead)) group.name,
   };
 
-  /// Why it wasn't added by itself, where the engine says nothing of that.
+  /// Why it wasn't added by itself, where nothing the engine says is what stopped it.
   static List<String> _whys(Review it) => [
     if (it.asks.isEmpty &&
         !it.hasUnknown &&
-        it.left == null &&
         it.said == null &&
-        !it.notes.any((note) => note.open || note.unread)) ...[
+        !it.notes.any((note) => note.unread || note.open && !note.read)) ...[
       if (it.hasAhead) 'Something here is dated after today. Check the days before you add it.',
-      if (it.isNoted) 'There are notes about how this file was read. Look at them before you add it.',
       if (it.hasMore) 'This brings more than records. Look at it before you add it.',
     ],
   ];
@@ -92,10 +90,10 @@ class _ReviewBodyState extends State<ReviewBody> {
             if (it.already case final already?) Whole(already),
           ],
         ),
+        for (final why in _whys(it)) Note(why),
         if (it.left case final left?) Note(left),
         if (it.said case final said? when widget.saysWhy) Note(said, key: widget.why),
         if (it.hasUnknown) const Note(cantAskSaid),
-        for (final why in _whys(it)) Note(why),
         ...unreadIn(it), // before anything is answered
         ..._asks(it, must: true),
         ...toLookAt(it), // (whose records the files say they are is among them)
@@ -103,7 +101,7 @@ class _ReviewBodyState extends State<ReviewBody> {
           _GroupCard(group, isOpen: open.contains(group.name), turn: () => _turn(group.name)),
         if (it.later case final later?) Whole(later, style: small),
         ..._asks(it, must: false),
-        NotesOf(it, hasCards: false, isOpen: _whys(it).isNotEmpty),
+        NotesOf(it, hasCards: false),
       ],
     );
   }
@@ -139,11 +137,62 @@ List<Widget> toLookAt(Review it) => [
     if (note.open && !note.read && !note.unread) Note(note.said),
 ];
 
-/// What the reader noticed that's to be looked at.
-List<Widget> noticedIn(Review it) => [
-  for (final (index, note) in it.notes.where((note) => note.read && note.open && !note.unread).indexed)
-    _Read(note, saysSo: index == 0),
-];
+/// What of a file wasn't added, and what else its reader noticed that's to be looked at, now that the rest was added: the
+/// first few, and the others at a tap. Nothing, where there's none of it.
+class LeftOut extends StatefulWidget {
+  const LeftOut(this.added, this.saved, {super.key});
+
+  /// Its review before it was added, which alone has the sentence about what's left out; null: nobody here has it.
+  final Review? added;
+
+  /// Its review as it is now.
+  final Review saved;
+
+  @override
+  State<LeftOut> createState() => _LeftOutState();
+}
+
+class _LeftOutState extends State<LeftOut> {
+  static const _few = 3;
+  bool _all = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final left = widget.added?.left, small = Theme.of(context).textTheme.bodySmall;
+    final said = {
+      for (final it in [?widget.added, widget.saved])
+        for (final note in it.notes)
+          if (note.read && note.open && !note.unread) note.said,
+    };
+    if (left == null && said.isEmpty) return const SizedBox.shrink();
+    final shown = _all || said.length <= _few ? said : said.take(_few);
+    return Group(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 10,
+            children: [
+              LucideIcon(Lucide.triangleAlert, color: Look.of(context).warn),
+              const Expanded(child: Heading(leftHeadingSaid, small: true)),
+            ],
+          ),
+          if (left != null) Whole(left),
+          // Whose words they are, as a file's own can be among them
+          if (said.isNotEmpty) Text(noticedSaid, style: small),
+          for (final (index, note) in shown.indexed) ...[if (index > 0) const Divider(), Whole(note)],
+          if (shown.length < said.length)
+            OutlinedButton(
+              onPressed: () => setState(() => _all = true),
+              child: Text('Show all ${_count(context, said.length)}'),
+            ),
+        ],
+      ),
+    );
+  }
+}
 
 /// A note in the reader's words.
 class _Read extends StatelessWidget {
@@ -175,26 +224,26 @@ class _Read extends StatelessWidget {
   );
 }
 
+/// Over what wasn't added, and what else is to be looked at now that the rest was.
+const leftHeadingSaid = 'Left out, or to look at';
+
 const noticedSaid = 'Noticed while reading these files';
 
 /// What there's to say of it besides its records. What the reader noticed is told apart from the app's own words, as it can
 /// have a file's words in it. What needs no look is folded, where there's more than one of it.
 class NotesOf extends StatefulWidget {
-  const NotesOf(this.it, {super.key, this.hasCards = true, this.isOpen = false});
+  const NotesOf(this.it, {super.key, this.hasCards = true});
   final Review it;
 
   /// Whether what stands over the records is here too: [unreadIn] and [toLookAt].
   final bool hasCards;
-
-  /// Whether those that are folded are open to begin with.
-  final bool isOpen;
 
   @override
   State<NotesOf> createState() => _NotesOfState();
 }
 
 class _NotesOfState extends State<NotesOf> {
-  late bool _isOpen = widget.isOpen;
+  bool _isOpen = false;
 
   @override
   Widget build(BuildContext context) {

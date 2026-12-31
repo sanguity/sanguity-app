@@ -183,26 +183,22 @@ class Review {
   /// engine shows one, however many there are.
   bool get hasAhead => groups.any((group) => group.rows.any((row) => row.ahead));
 
-  /// Whether who read the files noted how. Not all of that is marked as to be looked at, though it can be of what a record says:
-  /// that a value was kept as text, for one.
-  bool get isNoted => notes.any((note) => note.read);
-
   /// Whether it brings something else than records, as an export does with what's set of a person, or a kind this version
   /// doesn't know.
   bool get hasMore => groups.any(isMore);
   static bool isMore(ReviewGroup group) => !recordKinds.containsKey(group.name);
 
-  /// Whether nobody has to answer or look at anything before it's added: only then it's added without a tap.
+  /// Whether it's added without a tap: nobody has to answer anything, say whose it is, or look at what it does besides adding
+  /// records, and every file of it was read. What was [left] out of it, and what the reader noticed, stops nothing: the page
+  /// after says it.
   bool get goesStraightIn =>
       state == ReviewState.review &&
       canAdd &&
       !hasUnknown &&
       asks.isEmpty &&
-      left == null &&
       said == null &&
       !isReadAgain &&
-      !notes.any((note) => note.open || note.unread) &&
-      !isNoted &&
+      !notes.any((note) => note.unread || note.open && !note.read) &&
       !hasAhead &&
       !hasMore;
 

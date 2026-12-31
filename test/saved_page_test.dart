@@ -62,6 +62,58 @@ void main() {
     }
   });
 
+  group('what was left out, or is to be looked at,', () {
+    List<Map<String, Object?>> notes(int n) => [
+      for (var i = 1; i <= n; i++) {'open': true, 'read': true, 'said': 'Medicine $i has no start date.'},
+    ];
+    Future<void> with_(WidgetTester tester, int n, {String? left}) => adds(
+      tester,
+      but('one.review', {'notes': notes(n), 'left': left}),
+      saved: but('one.review.saved', {'notes': notes(n)}),
+    );
+
+    testWidgets('is over the kinds, under its heading', (tester) async {
+      await with_(tester, 1, left: "1 thing can't be added. See below.");
+      final tops = [
+        for (final said in [
+          '1 record added',
+          leftHeadingSaid,
+          "1 thing can't be added. See below.",
+          'Medicine 1 has no start date.',
+          'Lab results',
+        ])
+          top(tester, find.text(said)),
+      ];
+      expect(tops, [...tops]..sort());
+    });
+
+    testWidgets('has the first three, and the others a tap away', (tester) async {
+      await with_(tester, 3);
+      expect(
+        [find.textContaining('has no start date'), find.textContaining('Show all')].map((it) => it.evaluate().length),
+        [3, 0],
+      );
+      await with_(tester, 5);
+      expect(find.textContaining('has no start date'), findsNWidgets(3));
+      expect(find.text('Undo').hitTestable(), findsOneWidget);
+      await tester.pushes('Show all 5');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('has no start date'), findsNWidgets(5));
+      expect(find.text('Undo').hitTestable(), findsOneWidget);
+    });
+
+    testWidgets("isn't there where there's nothing of it", (tester) async {
+      await with_(tester, 0);
+      expect(find.text(leftHeadingSaid), findsNothing);
+      expect(find.text(noticedSaid), findsNothing);
+    });
+
+    testWidgets('is said where only the page of what was saved knows of it, as after a restart', (tester) async {
+      await adds(tester, 'one.review', saved: but('one.review.saved', {'notes': notes(2)}));
+      expect(find.textContaining('has no start date'), findsNWidgets(2));
+    });
+  });
+
   testWidgets("that a file wasn't read comes before all else", (tester) async {
     await adds(tester, 'mixed.review', saved: 'mixed.review.saved');
     final unread = find.textContaining('Not read in this import');
@@ -129,18 +181,37 @@ void main() {
     semantics.dispose();
   });
 
-  for (final brightness in Brightness.values) {
-    testWidgets('it fits a small phone with large letters, all open, ${brightness.name}', (tester) async {
-      smallPhone(tester, brightness: brightness, text: 2);
-      await adds(tester, 'export.review', saved: 'export.review.saved');
-      expect(find.byType(OutlinedButton).hitTestable(), findsWidgets);
-      await tester.unfold('Details');
-      expect(tester.takeException(), isNull);
-      final semantics = tester.ensureSemantics();
-      expect(await tooSmall(tester), isEmpty);
-      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-      await expectLater(tester, meetsGuideline(textContrastGuideline));
-      semantics.dispose();
-    });
-  }
+  final many = {
+    'left': "9 things can't be added. See below.",
+    'notes': [
+      for (var i = 0; i < 9; i++)
+        {
+          'open': true,
+          'read': true,
+          'said':
+              'summary $i.xml: left out Acetaminophen 500 MG Oral Tablet: it has no start date. Add it under Medications.',
+        },
+    ],
+  };
+  for (final (name, review, saved) in <(String, Object, Object)>[
+    ('an export', 'export.review', 'export.review.saved'),
+    ('one with much left out', but('mychart.review', many), but('mychart.review.saved', {'notes': many['notes']})),
+  ])
+    for (final brightness in Brightness.values) {
+      testWidgets('$name fits a small phone with large letters, all open, ${brightness.name}', (tester) async {
+        smallPhone(tester, brightness: brightness, text: 2);
+        await adds(tester, review, saved: saved);
+        expect(find.text('Undo').hitTestable(), findsOneWidget);
+        if (find.textContaining('Show all').evaluate().isNotEmpty)
+          await tester.pushes(find.textContaining('Show all').evaluate().map((it) => (it.widget as Text).data!).single);
+        expect(find.byType(OutlinedButton).hitTestable(), findsWidgets);
+        await tester.unfold('Details');
+        expect(tester.takeException(), isNull);
+        final semantics = tester.ensureSemantics();
+        expect(await tooSmall(tester), isEmpty);
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+        semantics.dispose();
+      });
+    }
 }

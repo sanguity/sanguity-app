@@ -14,6 +14,23 @@ Map<String, Object?> answered(String name) => (recorded[name]!['answer'] as Map)
 (int, Object?) but(String name, Map<String, Object?> other) =>
     (recorded[name]!['status'] as int, {...answered(name), ...other});
 
+/// What stops a file at the check: a note of the app's own that's to be looked at.
+const otherName = 'These files say their records are of “Robin Example”. This profile has another name: “Ben”.';
+
+/// One of those reviews with that in it, so that it's checked and doesn't go in by itself.
+(int, Object?) stops(String name, [Map<String, Object?> other = const {}]) {
+  final notes = (other['notes'] ?? answered(name)['notes'])! as List;
+  bool isUnread(Object? note) => (note! as Map)['unread'] == true;
+  return but(name, {
+    ...other,
+    'notes': [
+      ...notes.where(isUnread),
+      {'open': true, 'read': false, 'said': otherName},
+      ...notes.where((note) => !isUnread(note)),
+    ],
+  });
+}
+
 /// What the notes of one of those reviews say.
 List<String> notesOf(String name) => [
   for (final note in answered(name)['notes']! as List) (note as Map)['said'] as String,
