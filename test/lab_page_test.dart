@@ -13,13 +13,17 @@ import 'package:sanguity_app/screens/labs/chart.dart';
 import 'package:sanguity_app/screens/labs/lab_page.dart';
 import 'package:sanguity_app/screens/labs/labs_screen.dart';
 import 'package:sanguity_app/screens/labs/value.dart';
+import 'package:sanguity_app/screens/more/profile_page.dart';
 import 'package:sanguity_app/screens/page.dart' show Heading;
 import 'package:sanguity_app/screens/whole.dart';
 import 'package:sanguity_app/when.dart';
 
 import 'fake_labs.dart';
+import 'fake_more.dart' show FakeMore;
 import 'labs_app.dart';
+import 'more_app.dart' as more;
 import 'small_phone.dart';
+import 'ways.dart';
 
 String keyOf(String book, String name) =>
     rowsOf('$book.all').firstWhere((row) => row['name'] == name)['key']! as String;
@@ -446,6 +450,57 @@ void main() {
       await tester.allSaid();
       expect(find.bySemanticsLabel('Aug 4, 2026\n11.5 g/dL\nLow\nRange 11.7–15.5\ncsv-labs'), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp('^Nov 12, 2026\n11.4 g/dL\nLow\n.*\nNew\$', dotAll: true)), findsOneWidget);
+    });
+  });
+
+  group("the person's own ranges", () {
+    const ranges = 'Ranges for results without one';
+
+    Future<FakeMore> openThem(WidgetTester tester) async {
+      onAPhone(tester);
+      final has = await more.openMore(tester, goes: false);
+      await tester.go('Labs');
+      await tester.openLab('Hemoglobin');
+      await tester.scrollTo(find.text('Your own ranges'));
+      return has;
+    }
+
+    testWidgets('are a tap away, under all the results, and in sight; Back is this lab again', (tester) async {
+      await openThem(tester);
+      expect(
+        tester.getTopLeft(find.text('Your own ranges')).dy,
+        greaterThan(tester.getTopLeft(find.text('Dec 3, 2024')).dy),
+      );
+      await tester.tapOn(find.text('Your own ranges'));
+      expect(find.byType(ProfileFormPage), findsOneWidget);
+      expect(find.text(ranges).hitTestable(), findsOneWidget);
+      await tester.back();
+      expect(tester.widget<LabPage>(find.byType(LabPage)).name, 'Hemoglobin');
+      expect(find.text('Your own ranges').hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('one that was added has this lab asked for again', (tester) async {
+      final has = await openThem(tester);
+      final its = '1 labs/${keyOf('ben', 'Hemoglobin')}';
+      await tester.tapOn(find.text('Your own ranges'));
+      final before = world.labs!.times(its);
+      has
+        ..next.add('ben.range.set')
+        ..shows['GET phone/profile'] = 'ben.range.set';
+      await tester.tapOn(find.text('Add a range'));
+      await tester.tapOn(find.text('Save'));
+      expect(find.byType(ProfileFormPage), findsOneWidget);
+      expect(world.labs!.times(its), greaterThan(before));
+      await tester.back();
+      expect(find.byType(LabPage), findsOneWidget);
+    });
+
+    testWidgets('nothing of them is seen behind the lock', (tester) async {
+      await openThem(tester);
+      await tester.tapOn(find.text('Your own ranges'));
+      await tester.locks();
+      expect(find.text(ranges).hitTestable(), findsNothing);
+      expect(find.text('Unlock'), findsOneWidget);
     });
   });
 

@@ -16,7 +16,7 @@ import '../adding/add_sheet.dart' show SheetBody;
 import '../came_field.dart';
 import '../choose.dart';
 import '../frame.dart';
-import '../meds/form.dart' show isHere;
+import '../meds/form.dart' show isHere, showAt;
 import '../over.dart';
 import '../page.dart';
 import '../shape.dart';
@@ -56,6 +56,7 @@ class ProfileFormPage extends StatefulWidget {
     required this.lock,
     required this.changes,
     required this.ways,
+    this.toRanges = false,
   });
   final Profile profile;
   final More more;
@@ -65,6 +66,9 @@ class ProfileFormPage extends StatefulWidget {
   final Lock lock;
   final Changes changes;
   final ProfileWays ways;
+
+  /// Whether the person's own ranges are brought into sight as they come.
+  final bool toRanges;
 
   @override
   State<ProfileFormPage> createState() => _ProfileFormPageState();
@@ -77,6 +81,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
   int _settled = 0; // how often it turned out that what's typed was saved
   ProfilePage? _seen;
   final _sending = <String>{};
+  final _ranges = GlobalKey();
   bool _asksToRemove = false;
   Failure? _noQuestion;
 
@@ -106,6 +111,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
   void _settle() {
     final now = _form.now;
     if (now == null || identical(now, _seen)) return;
+    if (_seen == null && widget.toRanges) showAt(_ranges);
     _seen = now;
     now.fields.forEach(_settleOne);
   }
@@ -326,7 +332,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
         ),
       ]),
       RangesField() => _around(under, wrong, [
-        Heading(field.label, small: true),
+        Heading(key: _ranges, field.label, small: true),
         if (field.rows.isNotEmpty)
           Group(
             padding: const EdgeInsets.symmetric(vertical: 4),

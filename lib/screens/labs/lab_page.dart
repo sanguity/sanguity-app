@@ -14,6 +14,7 @@ import '../fold.dart';
 import '../frame.dart';
 import '../page.dart';
 import '../question.dart';
+import '../records_around.dart';
 import '../shape.dart';
 import '../timeline/card.dart';
 import '../whole.dart';
@@ -155,6 +156,13 @@ class _LabPageState extends State<LabPage> {
       SliverToBoxAdapter(key: const ValueKey('about'), child: _About(now, _read, _browserSaid)),
     if (now.results.isNotEmpty) _Results(now.results),
     if (now.goesOn) _one(RestOf(_lab)),
+    if (RecordsAround.maybeOf(context) case final around?)
+      _one(
+        OutlinedButton(
+          onPressed: () => around.openProfile(context, toRanges: true),
+          child: const Text('Your own ranges'),
+        ),
+      ),
   ];
 }
 
