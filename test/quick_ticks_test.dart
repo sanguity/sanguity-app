@@ -26,7 +26,7 @@ void main() {
         return 'six.done.$n';
       });
     }
-    await openMeds(tester, meds);
+    await openMeds(tester, meds, unfolds: true);
     await tester.later();
     return meds;
   }

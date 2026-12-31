@@ -10,20 +10,24 @@ import '../../meds.dart';
 import '../../motion.dart';
 import '../../when.dart';
 import '../choose.dart';
+import '../fold.dart';
 import '../over.dart';
 import '../page.dart';
 import '../steady.dart';
 import '../whole.dart';
 
-/// Today's doses on Medicines: those with a time, each with a box to tick, and then the medications without one. The card for
-/// them on Today is MedicineCard.
+const todaysDosesSaid = "Today's doses";
+
+/// Today's doses on Medicines, folded until they're asked for, as Today has them too: those with a time, each with a box to
+/// tick, and then the medications without one. The card for them on Today is MedicineCard.
 class TodayCard extends StatelessWidget {
-  const TodayCard(this.doses, this.today, {super.key, this.after = const [], this.sought});
+  const TodayCard(this.doses, this.today, {super.key, this.wish, this.open, this.sought});
   final Doses doses;
   final Today today;
 
-  /// Under them all.
-  final List<Widget> after;
+  /// As a [Fold]'s: it opens with each new one.
+  final Object? wish;
+  final Set<String>? open;
 
   /// The row to be found by this key.
   final (String, GlobalKey)? sought;
@@ -31,12 +35,17 @@ class TodayCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Placed(
     Placed.list,
-    child: Group(
-      padding: const EdgeInsets.fromLTRB(6, Look.edge, 4, 8),
-      child: Column(
+    child: Fold(
+      todaysDosesSaid,
+      under: today.weekSaid,
+      wish: wish,
+      open: open,
+      // What went wrong is said at its row, which can't be out of sight then
+      staysOpen: [...today.timed, ...today.untimed].any((row) => doses.failedAt(row.id)),
+      padding: const EdgeInsets.fromLTRB(6, 0, 4, 8),
+      child: (context) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Padding(padding: EdgeInsets.fromLTRB(10, 0, 12, 4), child: Heading('Today', small: true)),
           for (final (index, row) in today.timed.indexed) ...[
             if (index > 0) const DoseLine(),
             // Not around the row: it would be made anew as another one is sought
@@ -47,12 +56,6 @@ class TodayCard extends StatelessWidget {
             if (index > 0 || today.timed.isNotEmpty) const DoseLine(),
             UntimedRow(doses, row, key: ValueKey(row.id)),
           ],
-          if (today.weekSaid case final said?)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
-              child: Whole(said, style: Theme.of(context).textTheme.bodySmall),
-            ),
-          ...after,
         ],
       ),
     ),

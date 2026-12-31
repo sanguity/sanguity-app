@@ -46,9 +46,13 @@ Future<void> openPage(
   String name, {
   List<String> names = const ['Ben'],
   DateTime Function()? now,
+  List<String> unfolds = const [],
 }) async {
   await openMeds(tester, meds, names: names, now: now);
   await openIts(tester, name);
+  for (final fold in unfolds) {
+    await tester.unfold(fold);
+  }
 }
 
 /// From the tab.
@@ -102,7 +106,7 @@ void main() {
 
     testWidgets("the engine's words of all there is about it", (tester) async {
       final meds = bensMeds();
-      await openPage(tester, meds, 'Metformin 500 mg');
+      await openPage(tester, meds, 'Metformin 500 mg', unfolds: ['Doses logged', 'In the records', aboutSaid]);
       for (final said in [
         'Listed since Mar 4, 2024 with no end in the records; no pharmacy fill in the records.',
         '1 tablet at 8:00 AM and 1 tablet at 6:00 PM every day, from Dec 1, 2026, no end date',
@@ -174,7 +178,7 @@ void main() {
 
     testWidgets('each list a page at a time, and what failed can be asked for again', (tester) async {
       final meds = shownMany();
-      await openPage(tester, meds, 'Currentolaa 5 mg');
+      await openPage(tester, meds, 'Currentolaa 5 mg', unfolds: ['Doses logged', 'Pharmacy fills']);
       final first = saying('Taken · Sep 11, 2026, 8:00 AM'), last = saying('Taken · Sep 1, 2026, 8:00 AM');
       expect([first.evaluate().length, last.evaluate()], [1, isEmpty]);
       final more = called('Show more: Doses logged');
@@ -185,7 +189,6 @@ void main() {
       await tester.tapOn(more);
       expect([find.text(brokeSaid).evaluate(), last.evaluate().length, more.evaluate()], [isEmpty, 1, isEmpty]);
       meds.shows['GET medications/f2145ab5491d5c47?fills=50'] = 'many.page.fills';
-      await tester.tapOn(find.text('More pharmacy fills'));
       await tester.tapOn(called('Show more: Pharmacy fills'));
       expect(find.text('Dec 3, 2025'), findsOneWidget);
       // Asked for anew, it's as long as it was
@@ -195,55 +198,199 @@ void main() {
       expect([last.evaluate().length, find.text('Dec 3, 2025').evaluate().length], [1, 1]);
     });
 
-    testWidgets("of a pharmacy's fills the first three are there, the rest at a tap, as long as the page is", (
-      tester,
-    ) async {
+    testWidgets("a pharmacy's fills are all there once they're opened, also as the page is read again", (tester) async {
       final semantics = tester.ensureSemantics(), meds = shownMany();
       await openPage(tester, meds, 'Currentolaa 5 mg');
       final days = [
         for (final row in (answered('many.page')['fills'] as Map)['rows'] as List) (row as Map)['when'] as String,
       ];
-      final third = find.text(days[2]), fourth = find.text(days[3]), rest = find.text('More pharmacy fills');
       void isOpen(bool open) {
-        expect([third.evaluate().length, fourth.evaluate().length], [1, open ? 1 : 0]);
+        expect(find.text(days.first), open ? findsOneWidget : findsNothing);
+        expect(find.text(days.last), open ? findsOneWidget : findsNothing);
         expect(called('Show more: Pharmacy fills'), open ? findsOneWidget : findsNothing);
-        expect(
-          tester.getSemantics(rest),
-          isSemantics(
-            label: 'More pharmacy fills',
-            isButton: true,
-            hasTapAction: true,
-            hasExpandedState: true,
-            isExpanded: open,
-          ),
-        );
+        expect(isUnfolded(tester, 'Pharmacy fills'), open);
       }
 
       isOpen(false);
-      await tester.tapOn(rest);
+      await tester.unfold('Pharmacy fills');
       isOpen(true);
-      // Read again, it's as it was
       await appIs(AppLifecycleState.paused);
       await appIs(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
       isOpen(true);
-      await tester.tapOn(rest);
+      await tester.unfold('Pharmacy fills');
       isOpen(false);
       semantics.dispose();
     });
 
-    testWidgets('three fills are all there, with nothing to open', (tester) async {
-      final its = answered('many.page'), was = its['fills'] as Map, rows = (was['rows'] as List).sublist(0, 3);
-      addTearDown(() => its['fills'] = was);
-      its['fills'] = {'rows': rows, 'next': null};
-      await openPage(tester, shownMany(), 'Currentolaa 5 mg');
-      expect(find.text((rows[2] as Map)['when'] as String), findsOneWidget);
-      expect(find.text('More pharmacy fills'), findsNothing);
+    testWidgets("what to take comes first, then the schedule and the supply; the rest is folded, each by itself", (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics(), meds = bensMeds();
+      await openPage(tester, meds, 'Lisinopril 10 mg');
+      final its = answered('ben.lisinopril'), week = (its['log'] as Map)['week_said'] as String;
+      const folds = ['Doses logged', 'Pharmacy fills', 'In the records', aboutSaid];
+      final tops = [
+        for (final said in [
+          'Lisinopril 10 mg',
+          its['dose_said'] as String,
+          its['found'] as String,
+          'Log a dose',
+          'Schedule',
+          'Supply',
+          'Running low',
+          'Doses logged',
+          week,
+          ...folds.skip(1),
+        ])
+          tester.getTopLeft(find.text(said)).dy,
+      ];
+      expect(tops, [...tops]..sort());
+      expect([for (final fold in folds) isUnfolded(tester, fold)], everyElement(isFalse));
+      for (final said in [its['kind_said'] as String, 'Stopped taking']) {
+        expect(find.text(said), findsNothing);
+      }
+      await tester.unfold(aboutSaid);
+      for (final said in [its['kind_said'] as String, 'Stopped taking']) {
+        expect(find.text(said), findsOneWidget);
+      }
+      semantics.dispose();
+    });
+
+    testWidgets("a fold stays as it was left as another list comes above it", (tester) async {
+      final semantics = tester.ensureSemantics(), was = answered('since.page');
+      recorded['nolog'] = {
+        'status': 200,
+        'answer': {
+          ...was,
+          'log': {...was['log'] as Map, 'rows': const <Object>[], 'next': null},
+        },
+      };
+      addTearDown(() => recorded.remove('nolog'));
+      final meds = since()..shows['GET medications/c18f8cceb7aa87da'] = 'nolog';
+      await openPage(tester, meds, 'Metformin 500 mg', unfolds: ['In the records']);
+      expect(find.text('Doses logged'), findsNothing);
+      isAsAfter(meds, 'form');
+      engine.onZone!();
+      await tester.pumpAndSettle();
+      expect([isUnfolded(tester, 'Doses logged'), isUnfolded(tester, 'In the records')], [false, true]);
+      semantics.dispose();
+    });
+
+    testWidgets("a fold that was opened is open still after the page couldn't be read", (tester) async {
+      final semantics = tester.ensureSemantics(), meds = bensMeds(), page = 'GET medications/c18f8cceb7aa87da';
+      await openPage(tester, meds, 'Metformin 500 mg', unfolds: ['Doses logged', aboutSaid]);
+      final was = meds.shows[page]!;
+      meds.shows[page] = FakeMeds.lost;
+      engine.onZone!();
+      await tester.pumpAndSettle();
+      expect(find.text(aboutSaid), findsNothing);
+      meds.shows[page] = was;
+      await tester.tapOn(find.text('Try again'));
+      expect(
+        [
+          for (final it in ['Doses logged', 'In the records', aboutSaid]) isUnfolded(tester, it),
+        ],
+        [true, false, true],
+      );
+      semantics.dispose();
+    });
+
+    testWidgets("since when it's taken, and until when, is small at the top whatever its words, and never in a fold", (
+      tester,
+    ) async {
+      recorded['odd.words'] = {
+        ...recorded['rules.page.3']!,
+        'answer': {...answered('rules.page.3'), 'since_said': 'Taken from the first of February on'},
+      };
+      addTearDown(() => recorded.remove('odd.words'));
+      for (final (page, list) in [
+        ('ben.lisinopril', 'ben.list'),
+        ('stops.page', 'stops.list'),
+        ('taking.page.stopped', 'taking.list'),
+        ('rules.page.3', 'rules.list'),
+        ('odd.words', 'rules.list'),
+        ('rules.page.5', 'rules.list'),
+      ]) {
+        final its = answered(page), said = [?its['since_said'] as String?, ?its['found'] as String?];
+        expect(said, isNotEmpty);
+        await tester.pumpWidget(const SizedBox());
+        final meds = FakeMeds({'GET medications': list})..has(page: page, lines: 'plan.lines');
+        await openPage(tester, meds, its['name'] as String);
+        double top(String it) => tester.getTopLeft(find.text(it)).dy;
+        final tops = [
+          for (final it in [its['dose_said'] as String, ...said, 'Schedule']) top(it),
+        ];
+        expect(tops, [...tops]..sort(), reason: page);
+        final small = Theme.of(tester.element(find.byType(MedPageBody))).textTheme.bodySmall!.fontSize;
+        for (final it in said) {
+          expect(tester.widget<Text>(find.text(it)).style?.fontSize, small, reason: it);
+        }
+        await tester.unfold(aboutSaid);
+        for (final it in said) {
+          expect(find.text(it), findsOneWidget);
+        }
+      }
+    });
+
+    testWidgets("the person's own note is at the top, once; what else is known of it is folded", (tester) async {
+      final was = answered('rules.page.6'), own = was['own'] as Map;
+      recorded['noted'] = {
+        ...recorded['rules.page.6']!,
+        'answer': {
+          ...was,
+          'own': {
+            ...own,
+            'fields': {...own['fields'] as Map, 'note': 'From  the pharmacy\u200e '}, // as it was typed
+          },
+        },
+      };
+      addTearDown(() => recorded.remove('noted'));
+      for (final page in ['rules.page.6', 'noted']) {
+        await tester.pumpWidget(const SizedBox());
+        final meds = FakeMeds({'GET medications': 'rules.list'})..has(page: page, lines: 'plan.lines');
+        await openPage(tester, meds, 'Magnesium 200 mg');
+        final note = find.text('From the pharmacy');
+        expect(tester.getTopLeft(note).dy, lessThan(tester.getTopLeft(find.text('Log a dose')).dy));
+        expect(find.text('Oral'), findsNothing);
+        await tester.unfold(aboutSaid);
+        expect([note.evaluate().length, find.text('Note').evaluate().length], [1, 1]);
+        expect(find.text('Oral'), findsOneWidget);
+      }
+    });
+
+    testWidgets("the person's note on one the records brought is at the top too, with the records' own", (
+      tester,
+    ) async {
+      addTearDown(() => recorded.remove('noted'));
+      for (final listed in ['None', 'Take with food']) {
+        recorded['noted'] = {
+          ...recorded['ben.metformin']!,
+          'answer': {
+            ...answered('ben.metformin'),
+            'change': [
+              {'label': 'Route', 'said': 'Oral', 'listed': 'None'},
+              {'label': 'Note', 'said': 'Makes me dizzy', 'listed': listed},
+            ],
+          },
+        };
+        await tester.pumpWidget(const SizedBox());
+        await openPage(tester, bensMeds()..shows['GET medications/c18f8cceb7aa87da'] = 'noted', 'Metformin 500 mg');
+        final note = find.text('Makes me dizzy'), records = find.text('In the records: Take with food');
+        double top(Finder it) => tester.getTopLeft(it).dy;
+        expect(top(note), lessThan(top(find.text('Log a dose'))));
+        expect(records, listed == 'None' ? findsNothing : findsOneWidget);
+        if (listed != 'None') expect(top(records), greaterThan(top(note)));
+        expect([find.text('Oral').evaluate(), find.text('In the records: None').evaluate()], [isEmpty, isEmpty]);
+        await tester.unfold(aboutSaid);
+        expect([note.evaluate().length, find.text('Note').evaluate().length], [1, 1]);
+        expect([find.text('Oral').evaluate().length, find.text('In the records: None').evaluate().length], [1, 1]);
+      }
     });
 
     testWidgets('a logged dose is taken out of the log only once it is meant', (tester) async {
       final meds = bensMeds()..next.add('ben.undone');
-      await openPage(tester, meds, 'Metformin 500 mg');
+      await openPage(tester, meds, 'Metformin 500 mg', unfolds: ['Doses logged']);
       await tester.tapOn(called('Undo: Taken'));
       await tester.tapOn(find.text('Cancel'));
       expect(meds.changes, isEmpty);
@@ -256,7 +403,7 @@ void main() {
 
   testWidgets("a dose's undo that may be done: the engine's words, and its page is read again", (tester) async {
     final meds = bensMeds()..next.add(FakeMeds.maybe);
-    await openPage(tester, meds, 'Metformin 500 mg');
+    await openPage(tester, meds, 'Metformin 500 mg', unfolds: ['Doses logged']);
     await tester.tapOn(called('Undo: Taken'));
     final asked = meds.times('GET medications/c18f8cceb7aa87da');
     await tester.tapOn(find.text('Take it out'));
@@ -1589,8 +1736,9 @@ void main() {
       });
       await tester.tapOn(find.text('Save'));
       expect([find.text('Which dose').evaluate(), meds.changes.length], [isEmpty, 1]);
-      expect(saying('Taken · Dec 11, 2026, 12:00 PM'), findsOneWidget);
       expect(find.text(brokeSaid), findsOneWidget);
+      await tester.unfold('Doses logged');
+      expect(saying('Taken · Dec 11, 2026, 12:00 PM'), findsOneWidget);
     });
 
     testWidgets('as it is on its way, leaving says that it may be saved', (tester) async {
@@ -1685,6 +1833,7 @@ void main() {
       await tester.tapOn(find.text('Save'));
       expect(find.text(logged), findsOneWidget);
       isAsAfter(meds, 'form.undone');
+      await tester.unfold('Doses logged');
       await tester.tapOn(called('Undo: Taken · Dec 11'));
       await tester.tapOn(find.text('Take it out'));
       expect(meds.changes.last.what, recorded['since.form.undone']!['asked']);
@@ -1834,16 +1983,18 @@ void main() {
   FakeMeds long() => FakeMeds({'GET medications': 'long.list'})..has(page: 'long.page', lines: 'long.lines');
   everyoneCanUse(
     "a medication's page",
-    last: 'In the records',
-    show: (tester) => openPage(tester, bensMeds(), 'Lisinopril 10 mg'),
+    last: 'Stopped taking',
+    show: (tester) => openPage(
+      tester,
+      bensMeds(),
+      'Lisinopril 10 mg',
+      unfolds: ['Doses logged', 'Pharmacy fills', 'In the records', aboutSaid],
+    ),
   );
   everyoneCanUse(
     'the page of one with many fills, all of them there',
-    last: 'More pharmacy fills',
-    show: (tester) async {
-      await openPage(tester, shownMany(), 'Currentolaa 5 mg');
-      await tester.tapOn(find.text('More pharmacy fills'));
-    },
+    last: 'Pharmacy fills',
+    show: (tester) => openPage(tester, shownMany(), 'Currentolaa 5 mg', unfolds: ['Pharmacy fills']),
   );
   everyoneCanUse(
     "the page of one where a watch's data can't be read",
@@ -1853,6 +2004,16 @@ void main() {
         ..has(page: 'idle.unheard', lines: 'idle.unsure.schedule');
       await openPage(tester, meds, 'Fictinsulin 100 units/mL');
       expect(find.text(answered('idle.unheard')['unsure_said'] as String), findsOneWidget);
+    },
+  );
+  everyoneCanUse(
+    "the page of one where a watch's data can't be read, with all of it open",
+    last: 'Stopped taking',
+    show: (tester) async {
+      final meds = FakeMeds({'GET medications': 'idle.unheard.list'})
+        ..has(page: 'idle.unheard', lines: 'idle.unsure.schedule');
+      await openPage(tester, meds, 'Fictinsulin 100 units/mL');
+      await tester.unfoldAll();
     },
   );
   everyoneCanUse(
@@ -1869,6 +2030,14 @@ void main() {
     'one with a very long name',
     last: 'In the records',
     show: (tester) => openPage(tester, long(), longName),
+  );
+  everyoneCanUse(
+    'one with a very long name, with all of it open',
+    last: 'Stopped taking',
+    show: (tester) async {
+      await openPage(tester, long(), longName);
+      await tester.unfoldAll();
+    },
   );
   everyoneCanUse(
     'what was told',

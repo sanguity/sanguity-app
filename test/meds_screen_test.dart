@@ -35,13 +35,13 @@ void main() {
       expect(find.textContaining('No medications'), findsNothing);
       meds.holds!.complete();
       await tester.pumpAndSettle();
-      expect(above('Today'), findsOneWidget);
+      expect(above(todaysDosesSaid), findsOneWidget);
     });
 
     testWidgets('no medications: a sentence and what to do, and no card', (tester) async {
       await openMeds(tester, shows('none.list'));
       expect(find.text('No medications yet'), findsOneWidget);
-      for (final heading in ['Today', 'Taking now', 'Ended']) {
+      for (final heading in [todaysDosesSaid, 'Taking now', 'Ended']) {
         expect(above(heading), findsNothing);
       }
     });
@@ -49,11 +49,11 @@ void main() {
     testWidgets('only what ended: no empty cards beside it', (tester) async {
       await openMeds(tester, shows('onlyended.list'));
       expect([find.text('Ended').evaluate().length, find.text('Taking now').evaluate()], [1, isEmpty]);
-      expect(above('Today'), findsNothing);
+      expect(above(todaysDosesSaid), findsNothing);
     });
 
     testWidgets("the engine's words for each dose and medication; what ended is folded", (tester) async {
-      await openMeds(tester, bensMeds());
+      await openMeds(tester, bensMeds(), unfolds: true);
       for (final said in [
         '8:00 AM · 1 tablet',
         'Taken · 8:06 AM · 1 tablet',
@@ -86,7 +86,7 @@ void main() {
             ],
           },
         };
-        await openMeds(tester, shows('paused.list'));
+        await openMeds(tester, shows('paused.list'), unfolds: true);
         final row = find.ancestor(of: find.widgetWithText(Warned, said), matching: find.byType(ListTile));
         expect(
           find.descendant(of: row, matching: find.text('Pausatine 5 mg')),
@@ -96,7 +96,7 @@ void main() {
     }
 
     testWidgets('a schedule that gives none today: why, last of all, with nothing to press', (tester) async {
-      await openMeds(tester, shows('idle.list'));
+      await openMeds(tester, shows('idle.list'), unfolds: true);
       for (final (med, why, has) in [
         ('Anytol 5 mg', 'Any time', true),
         ('Weeklol 5 mg', 'Not today', false),
@@ -115,12 +115,33 @@ void main() {
 
     testWidgets('one of them that was logged from its page can still be taken back here', (tester) async {
       final meds = shows('idle.list.logged')..next.add('idle.undone');
-      await openMeds(tester, meds);
+      await openMeds(tester, meds, unfolds: true);
       expect(called('More for Weeklol'), findsNothing);
       meds.shows['GET medications'] = 'idle.list';
       await tester.tapOn(called('Undo: Weeklol 5 mg, Taken'));
       expect(meds.changes.single.what, recorded['idle.undone']!['asked']);
       expect(called('Undo: Weeklol 5 mg'), findsNothing);
+    });
+
+    testWidgets("the medications come first; today's doses are folded under them, with the week's sentence", (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await openMeds(tester, bensMeds());
+      final week = answered('ben.list')['week_said'] as String;
+      final tops = [
+        for (final it in ['Taking now', 'Add a medication', todaysDosesSaid, week, 'Ended'])
+          tester.getTopLeft(find.text(it)).dy,
+      ];
+      expect(tops, [...tops]..sort());
+      expect(isUnfolded(tester, todaysDosesSaid), isFalse);
+      expect(called('Mark taken'), findsNothing);
+      await tester.unfold(todaysDosesSaid);
+      expect(isUnfolded(tester, todaysDosesSaid), isTrue);
+      expect(called('Mark taken'), findsNWidgets(2));
+      await tester.unfold(todaysDosesSaid);
+      expect(called('Mark taken'), findsNothing);
+      semantics.dispose();
     });
 
     testWidgets("what the records don't settle is said on the list, and on its page", (tester) async {
@@ -145,14 +166,14 @@ void main() {
     });
 
     testWidgets('two at one time with different amounts: each says its own', (tester) async {
-      await openMeds(tester, shows('rules.list'));
+      await openMeds(tester, shows('rules.list'), unfolds: true);
       expect(saying('10:15 AM · 1 tablet'), findsOneWidget);
       expect(saying('10:15 AM · 5 ml'), findsOneWidget);
     });
 
     testWidgets('a screen reader hears what each row is, what is done and what a tap does', (tester) async {
       final semantics = tester.ensureSemantics();
-      await openMeds(tester, bensMeds());
+      await openMeds(tester, bensMeds(), unfolds: true);
       expect(node(tester, 'Mark taken: $morning'), isTicked(false));
       expect(node(tester, 'Undo: Lisinopril 10 mg, 1 tablet at 8:00 AM'), isTicked(true));
       expect(node(tester, 'More for $evening'), isSemantics(isButton: true, hasTapAction: true));
@@ -169,7 +190,7 @@ void main() {
     testWidgets(
       'after a flight: the row of a dose logged there has its time there, and one still open says it was logged',
       (tester) async {
-        await openMeds(tester, shows('flight.list'));
+        await openMeds(tester, shows('flight.list'), unfolds: true);
         final open = tester.getTopLeft(called('Mark taken: $morning')).dy,
             taken = tester.getTopLeft(called('Undo: $evening')).dy;
         double top(String said) => tester.getTopLeft(saying(said)).dy;
@@ -196,7 +217,7 @@ void main() {
             .nonNulls;
         expect(rows, isNotEmpty, reason: list);
         await tester.pumpWidget(const SizedBox());
-        await openMeds(tester, shows(list));
+        await openMeds(tester, shows(list), unfolds: true);
         for (final said in rows) {
           final row = find.ancestor(of: find.text(said), matching: find.byType(TodayCard));
           expect(row, findsOneWidget, reason: said);
@@ -237,7 +258,7 @@ void main() {
       expect([find.text(brokeSaid).evaluate().length, find.textContaining('No medications').evaluate()], [1, isEmpty]);
       meds.shows['GET medications'] = 'ben.list';
       await tester.tapOn(find.text('Try again'));
-      expect([above('Today').evaluate().length, find.text(brokeSaid).evaluate()], [1, isEmpty]);
+      expect([above(todaysDosesSaid).evaluate().length, find.text(brokeSaid).evaluate()], [1, isEmpty]);
     });
 
     testWidgets("an answer that isn't as the app knows it is a fault, not an empty list", (tester) async {
@@ -247,6 +268,24 @@ void main() {
       };
       await openMeds(tester, shows('odd'));
       expect(find.text(brokeSaid), findsOneWidget);
+    });
+
+    testWidgets("where more of what's taken now is still to come, today's doses stand above it, and stay there", (
+      tester,
+    ) async {
+      final meds = shows('many.list')..shows['GET medications?now=100'] = 'many.list.now';
+      await openMeds(tester, meds);
+      List<double> tops() => [
+        for (final it in [todaysDosesSaid, 'Taking now', 'Add a medication'])
+          tester.getTopLeft(find.text(it, skipOffstage: false)).dy,
+      ];
+      expect(tops(), [...tops()]..sort());
+      await tester.scrollUntilVisible(find.text('Currentolez 5 mg'), 3000, scrollable: find.byType(Scrollable).first);
+      expect(tops(), [...tops()]..sort()); // all of them are there now
+      await appIs(AppLifecycleState.paused);
+      await appIs(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(tops(), [...tops()]..sort());
     });
 
     testWidgets('more than a page of them comes as one scrolls, and what failed is asked for again', (tester) async {
@@ -276,7 +315,7 @@ void main() {
     testWidgets('it looks saved only once it is; then one tap takes it back', (tester) async {
       final semantics = tester.ensureSemantics();
       final meds = bensMeds()..next.add('ben.taken');
-      await openMeds(tester, meds);
+      await openMeds(tester, meds, unfolds: true);
       meds.holds = Completer();
       await tester.tapOn(called('Mark taken: $morning'), settles: false);
       expect(find.text(savingSaid), findsOneWidget);
@@ -308,7 +347,7 @@ void main() {
 
     testWidgets('tapped twice, before the answer and just after it: one dose, and it stays logged', (tester) async {
       final meds = bensMeds()..next.add('ben.taken');
-      await openMeds(tester, meds);
+      await openMeds(tester, meds, unfolds: true);
       meds.holds = Completer();
       final box = tester.getCenter(called('Mark taken: $morning'));
       await tester.tapAt(box);
@@ -327,7 +366,7 @@ void main() {
 
     testWidgets('while it is being saved nothing else can be said of it from "..."', (tester) async {
       final meds = bensMeds()..next.add('ben.taken');
-      await openMeds(tester, meds);
+      await openMeds(tester, meds, unfolds: true);
       final hold = meds.holds = Completer<void>();
       await tester.tapOn(called('Mark taken: $morning'), settles: false);
       await tester.tap(called('More for $morning'));
@@ -343,7 +382,7 @@ void main() {
 
     testWidgets('as needed, tapped twice: one, though the button is there still', (tester) async {
       final meds = bensMeds()..next.add('ben.needed');
-      await openMeds(tester, meds);
+      await openMeds(tester, meds, unfolds: true);
       meds.shows['GET medications'] = 'ben.list.needed';
       await tester.tapOn(find.text('Log a dose'));
       await tester.tap(find.text('Log a dose'));
@@ -359,7 +398,7 @@ void main() {
       tester,
     ) async {
       final meds = bensMeds()..next.addAll(['ben.taken', 'ben.evening.taken']);
-      await openMeds(tester, meds);
+      await openMeds(tester, meds, unfolds: true);
       meds.holds = Completer();
       await tester.tapOn(called('Mark taken: $morning'), settles: false);
       await tester.tap(called('Mark taken: $evening'));
@@ -382,7 +421,7 @@ void main() {
     ]) {
       testWidgets('$choice, from its "..."', (tester) async {
         final meds = bensMeds()..next.add(answer);
-        await openMeds(tester, meds);
+        await openMeds(tester, meds, unfolds: true);
         await tester.tapOn(called('More for $morning'));
         await tester.tapOn(find.text(choice));
         expect([meds.changes.length, sent(meds, 'state')], [1, state]);
@@ -391,7 +430,7 @@ void main() {
 
     testWidgets('taken at another time: the time chosen goes with it, and is said with its day', (tester) async {
       final meds = bensMeds()..next.add('since.at');
-      await openMeds(tester, meds);
+      await openMeds(tester, meds, unfolds: true);
       await tester.tapOn(called('More for $morning'));
       await tester.tapOn(find.text('Taken at another time…'));
       meds.shows['GET medications'] = 'since.list.at';
@@ -403,7 +442,7 @@ void main() {
     testWidgets('a time still to come is refused at the row, and nothing looks logged', (tester) async {
       final semantics = tester.ensureSemantics();
       final meds = bensMeds()..next.add('ben.future');
-      await openMeds(tester, meds);
+      await openMeds(tester, meds, unfolds: true);
       await tester.tapOn(called('Mark taken: $morning'));
       expect(find.text("That time hasn't come yet."), findsOneWidget);
       expect(node(tester, 'Mark taken: $morning'), isTicked(false));
@@ -412,8 +451,10 @@ void main() {
 
     testWidgets('others came in between: said at the row, which then has them; tapped again it goes', (tester) async {
       final meds = bensMeds()..next.addAll(['ben.evening.unseen', 'ben.evening.taken']);
-      await openMeds(tester, meds);
+      await openMeds(tester, meds, unfolds: true);
       meds.shows['GET medications'] = 'ben.list.taken';
+      await tester.ensureVisible(called('Mark taken: $evening'));
+      await tester.pumpAndSettle();
       final box = tester.getCenter(called('Mark taken: $evening'));
       await tester.tapAt(box);
       await tester.pumpAndSettle();
@@ -435,7 +476,7 @@ void main() {
     ]) {
       testWidgets('$what: said over the page, with the list as it is now', (tester) async {
         final meds = bensMeds()..next.add(answer);
-        await openMeds(tester, meds);
+        await openMeds(tester, meds, unfolds: true);
         meds.shows['GET medications'] = after;
         await tester.tapOn(called('Mark taken: $morning'));
         final said = find.descendant(
@@ -462,7 +503,7 @@ void main() {
 
     testWidgets('that a dose is logged goes with the dose, wherever it was taken back', (tester) async {
       final meds = since()..next.addAll(['since.at', 'since.at.undone']);
-      await openMeds(tester, meds);
+      await openMeds(tester, meds, unfolds: true);
       await tester.tapOn(called('More for $morning'));
       await tester.tapOn(find.text('Taken at another time…'));
       isAsAfter(meds, 'at');
@@ -470,6 +511,7 @@ void main() {
       expect(find.text(at), findsOneWidget);
       await openIts(tester);
       isAsAfter(meds, 'at.undone');
+      await tester.unfold('Doses logged');
       await tester.tapOn(called('Undo: Taken · Dec 11'));
       await tester.tapOn(find.text('Take it out'));
       expect(meds.changes.last.what, recorded['since.at.undone']!['asked']);
@@ -479,7 +521,7 @@ void main() {
 
     testWidgets('that one is undone goes once another is logged', (tester) async {
       final meds = since()..next.addAll(['since.row', 'since.row.undone', 'since.form']);
-      await openMeds(tester, meds);
+      await openMeds(tester, meds, unfolds: true);
       meds.shows['GET medications'] = 'since.list.row';
       await tester.tapOn(called('Mark taken: $morning'));
       await tester.later();
@@ -496,7 +538,7 @@ void main() {
 
     testWidgets('that nothing was logged goes once the dose that was in the way is gone', (tester) async {
       final meds = since()..next.add('since.row.unseen');
-      await openMeds(tester, meds);
+      await openMeds(tester, meds, unfolds: true);
       isAsAfter(meds, 'form');
       await tester.tapOn(called('Mark taken: $morning'));
       final said = find.text(answered('since.row.unseen')['detail'] as String);
@@ -513,7 +555,7 @@ void main() {
         tester,
       ) async {
         final meds = since()..next.addAll([lost ? FakeMeds.lost : 'since.row.future', 'since.evening']);
-        await openMeds(tester, meds);
+        await openMeds(tester, meds, unfolds: true);
         final hold = meds.holdsChanges = Completer<void>();
         await tester.tapOn(called('Mark taken: $morning'), settles: false);
         await tester.tap(called('Mark taken: $evening'));
@@ -538,7 +580,7 @@ void main() {
         tester,
       ) async {
         final meds = since()..next.add(lost ? FakeMeds.lost : 'since.row.future');
-        await openMeds(tester, meds);
+        await openMeds(tester, meds, unfolds: true);
         final hold = meds.holdsChanges = Completer<void>();
         await tester.tapOn(called('Mark taken: $morning'), settles: false);
         final list = Completer<void>();
@@ -569,7 +611,7 @@ void main() {
         tester,
       ) async {
         final meds = since();
-        await openMeds(tester, meds);
+        await openMeds(tester, meds, unfolds: true);
         await tester.tapOn(called('More for $morning'));
         if (time) await tester.tapOn(find.text('Taken at another time…'));
         isAsAfter(meds, 'newday');
@@ -595,7 +637,7 @@ void main() {
       tester,
     ) async {
       final meds = since()..next.add('since.row.unseen');
-      await openMeds(tester, meds);
+      await openMeds(tester, meds, unfolds: true);
       await tester.tapOn(called('More for $morning'));
       isAsAfter(meds, 'form');
       engine.onZone!();
@@ -611,7 +653,7 @@ void main() {
   group('an answer that got lost', () {
     testWidgets('it was logged: today is read again, and shows it', (tester) async {
       final meds = bensMeds();
-      await openMeds(tester, meds);
+      await openMeds(tester, meds, unfolds: true);
       meds.next.add(() {
         meds.shows['GET medications'] = 'ben.list.taken';
         return FakeMeds.lost;
@@ -623,7 +665,7 @@ void main() {
 
     testWidgets("it wasn't: it says so; tapped again, the very same is sent", (tester) async {
       final meds = bensMeds()..next.addAll([FakeMeds.lost, 'ben.taken']);
-      await openMeds(tester, meds);
+      await openMeds(tester, meds, unfolds: true);
       await tester.tapOn(called('Mark taken: $morning'));
       expect([find.text(brokeSaid).evaluate().length, called('Mark taken: $morning').evaluate().length], [1, 1]);
       await tester.later();
@@ -636,7 +678,7 @@ void main() {
 
     testWidgets('something else said of it then is another request', (tester) async {
       final meds = bensMeds()..next.addAll([FakeMeds.lost, 'ben.skipped']);
-      await openMeds(tester, meds);
+      await openMeds(tester, meds, unfolds: true);
       await tester.tapOn(called('Mark taken: $morning'));
       await tester.later();
       await tester.tapOn(called('More for $morning'));
@@ -646,13 +688,69 @@ void main() {
 
     testWidgets("today can't be read either: no list, and no guess", (tester) async {
       final meds = bensMeds();
-      await openMeds(tester, meds);
+      await openMeds(tester, meds, unfolds: true);
       meds.next.add(() {
         meds.shows['GET medications'] = FakeMeds.lost;
         return FakeMeds.lost;
       });
       await tester.tapOn(called('Mark taken: $morning'));
-      expect([find.text(brokeSaid).evaluate().length, above('Today').evaluate()], [1, isEmpty]);
+      expect([find.text(brokeSaid).evaluate().length, above(todaysDosesSaid).evaluate()], [1, isEmpty]);
+    });
+  });
+
+  group("today's doses are open", () {
+    testWidgets("as long as one wasn't saved, also one ticked on Today; and they stay so while it's sent again", (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final meds = bensMeds()
+        ..shows['GET overview'] = 'bens.overview'
+        ..next.addAll([FakeMeds.lost, 'ben.taken']);
+      await openMeds(tester, meds);
+      await tester.goes('Today');
+      await tester.tapOn(called('Mark taken: $morning'));
+      await tester.goes('Medicines');
+      final said = find.descendant(of: find.byType(TodayCard), matching: find.text(brokeSaid));
+      expect([said.evaluate().length, isUnfolded(tester, todaysDosesSaid)], [1, null]);
+      await tester.unfold(todaysDosesSaid); // nothing to close there
+      expect(said, findsOneWidget);
+      await tester.later();
+      final hold = meds.holdsChanges = Completer<void>();
+      meds.shows['GET medications'] = 'ben.list.taken';
+      await tester.tapOn(called('Mark taken: $morning'), settles: false);
+      expect([said.evaluate(), find.text(savingSaid).evaluate().length], [isEmpty, 1]);
+      hold.complete();
+      await tester.pumpAndSettle();
+      expect(called('Undo: $morning'), findsOneWidget);
+      await tester.unfold(todaysDosesSaid);
+      expect(called('Undo: $morning'), findsNothing);
+      semantics.dispose();
+    });
+
+    testWidgets("as the person left them, also after the list couldn't be read", (tester) async {
+      final semantics = tester.ensureSemantics(), meds = bensMeds();
+      await openMeds(tester, meds);
+      for (final open in [true, false]) {
+        await tester.unfold(todaysDosesSaid);
+        meds.shows['GET medications'] = FakeMeds.lost;
+        engine.onZone!();
+        await tester.pumpAndSettle();
+        expect(find.byType(TodayCard), findsNothing);
+        meds.shows['GET medications'] = 'ben.list';
+        await tester.tapOn(find.text('Try again'));
+        expect(isUnfolded(tester, todaysDosesSaid), open);
+      }
+      semantics.dispose();
+    });
+
+    testWidgets("until another person's are there, which are folded again", (tester) async {
+      final meds = bensMeds()..shows['2 GET medications'] = 'since.list';
+      await openMeds(tester, meds, names: ['Ada', 'Ben'], unfolds: true);
+      expect(called('Mark taken'), findsNWidgets(2));
+      await showPerson(tester, 'Ben');
+      await tester.pumpAndSettle();
+      expect(isUnfolded(tester, todaysDosesSaid), isFalse);
+      expect(called('Mark taken'), findsNothing);
     });
   });
 
@@ -668,7 +766,7 @@ void main() {
 
     testWidgets('an answer that comes after a switch is dropped, and so is what a tap came to', (tester) async {
       final meds = bensMeds()..shows['2 GET medications'] = 'none.list';
-      await openMeds(tester, meds, names: ['Ada', 'Ben']);
+      await openMeds(tester, meds, names: ['Ada', 'Ben'], unfolds: true);
       expect(meds.asked.map((ask) => ask.profile), everyElement('1'));
       final hold = meds.holds = Completer<void>();
       meds.next.add('ben.newday');
@@ -687,7 +785,7 @@ void main() {
       final meds = bensMeds()
         ..shows['2 GET medications'] = 'none.list'
         ..next.addAll(['ben.taken', 'ben.evening.taken']);
-      await openMeds(tester, meds, names: ['Ada', 'Ben']);
+      await openMeds(tester, meds, names: ['Ada', 'Ben'], unfolds: true);
       final hold = meds.holds = Completer<void>();
       await tester.tapOn(called('Mark taken: $morning'), settles: false);
       await tester.tap(called('Mark taken: $evening'));
@@ -702,12 +800,14 @@ void main() {
       final meds = bensMeds()
         ..shows['2 GET medications'] = 'none.list'
         ..next.add('ben.taken');
-      await openMeds(tester, meds, names: ['Ada', 'Ben']);
+      await openMeds(tester, meds, names: ['Ada', 'Ben'], unfolds: true);
       final hold = meds.holdsChanges = Completer<void>();
       await tester.tapOn(called('Mark taken: $morning'), settles: false);
       await switchTo(tester, 'Ben');
       await switchTo(tester, 'Ada');
       await tester.pumpAndSettle();
+      expect(isUnfolded(tester, todaysDosesSaid), isFalse);
+      await tester.unfold(todaysDosesSaid);
       expect(called('Mark taken: $morning'), findsOneWidget);
       meds
         ..shows['GET medications'] = 'ben.list.taken'
@@ -720,7 +820,7 @@ void main() {
     testWidgets('locked while an answer is on its way: nothing is drawn or read out', (tester) async {
       final semantics = tester.ensureSemantics();
       final meds = bensMeds()..next.add('ben.newday');
-      await openMeds(tester, meds);
+      await openMeds(tester, meds, unfolds: true);
       final hold = meds.holds = Completer<void>();
       await tester.tapOn(called('Mark taken: $morning'), settles: false);
       asker.answer = null;
@@ -745,6 +845,7 @@ void main() {
         tester,
         meds,
         now: () => DateTime(2026, 12, 11, 23, 59).add(tester.binding.clock.now().difference(start)),
+        unfolds: true,
       );
       final before = meds.asked.length;
       await tester.pump(const Duration(seconds: 50));
@@ -760,7 +861,7 @@ void main() {
 
     testWidgets("back in front, and in another time zone: the last one's answer shows", (tester) async {
       final meds = bensMeds();
-      await openMeds(tester, meds);
+      await openMeds(tester, meds, unfolds: true);
       await appIs(AppLifecycleState.paused);
       meds.shows['GET medications'] = 'ben.list.tokyo';
       world.zone = 'Asia/Tokyo';
@@ -775,7 +876,7 @@ void main() {
 
     testWidgets("Python's days become another zone's, however late it says so", (tester) async {
       final meds = bensMeds();
-      await openMeds(tester, meds);
+      await openMeds(tester, meds, unfolds: true);
       meds.shows['GET medications'] = 'ben.list.tokyo';
       engine.onZone!();
       await tester.pumpAndSettle();
@@ -784,7 +885,7 @@ void main() {
 
     testWidgets("an answer from before a dose was logged isn't shown after it", (tester) async {
       final meds = bensMeds()..next.add('ben.taken');
-      await openMeds(tester, meds);
+      await openMeds(tester, meds, unfolds: true);
       final slow = meds.holds = Completer<void>();
       await appIs(AppLifecycleState.paused);
       await appIs(AppLifecycleState.resumed); // asks, and waits
@@ -807,30 +908,34 @@ void main() {
     });
   });
 
-  everyoneCanUse('today', last: 'Ended', show: (tester) => openMeds(tester, bensMeds()));
+  everyoneCanUse('today', last: 'Ended', show: (tester) => openMeds(tester, bensMeds(), unfolds: true));
   everyoneCanUse(
     'what ended, unfolded',
     last: 'Cetirizine 10 mg',
     show: (tester) async {
-      await openMeds(tester, bensMeds());
+      await openMeds(tester, bensMeds(), unfolds: true);
       await tester.tapOn(find.text('Ended'));
     },
   );
-  everyoneCanUse('very long names', last: 'Ended', show: (tester) => openMeds(tester, shows('long.list')));
+  everyoneCanUse(
+    'very long names',
+    last: 'Ended',
+    show: (tester) => openMeds(tester, shows('long.list'), unfolds: true),
+  );
   everyoneCanUse(
     'after a night flight, with a tick that says which dose it is',
     last: 'Taking now',
-    show: (tester) => openMeds(tester, shows('berlin.list')),
+    show: (tester) => openMeds(tester, shows('berlin.list'), unfolds: true),
   );
   everyoneCanUse(
     'after a flight from a zone with a long name',
     last: 'Ended',
-    show: (tester) => openMeds(tester, shows('far.list')),
+    show: (tester) => openMeds(tester, shows('far.list'), unfolds: true),
   );
   everyoneCanUse(
     "a watch's data that can't be read",
     last: 'Add a medication',
-    show: (tester) => openMeds(tester, unheard()),
+    show: (tester) => openMeds(tester, unheard(), unfolds: true),
   );
   everyoneCanUse('no medications', last: 'No medications yet', show: (tester) => openMeds(tester, shows('none.list')));
   everyoneCanUse('it fails', last: 'Try again', show: (tester) => openMeds(tester, FakeMeds({})));
@@ -838,7 +943,7 @@ void main() {
     'the other things said of a dose',
     last: 'Taken at another time…',
     show: (tester) async {
-      await openMeds(tester, bensMeds());
+      await openMeds(tester, bensMeds(), unfolds: true);
       await tester.tapOn(called('More for $morning'));
     },
   );
@@ -846,7 +951,7 @@ void main() {
     'a dose refused',
     last: 'Ended',
     show: (tester) async {
-      await openMeds(tester, bensMeds()..next.add('ben.evening.unseen'));
+      await openMeds(tester, bensMeds()..next.add('ben.evening.unseen'), unfolds: true);
       await tester.tapOn(called('Mark taken: $evening'));
     },
   );

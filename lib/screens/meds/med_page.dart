@@ -5,14 +5,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../changes.dart';
 import '../../doses.dart' show Held;
 import '../../engine/as_written.dart';
-import '../../icon.dart';
 import '../../look.dart';
-import '../../lucide.dart';
 import '../../meds.dart';
 import '../../opening.dart' show Profile;
 import '../../reminders.dart';
 import '../../told.dart';
 import '../../typing.dart' show savedSaid;
+import '../fold.dart';
 import '../frame.dart';
 import '../page.dart';
 import '../reminders.dart';
@@ -26,9 +25,7 @@ import 'meds_screen.dart' show Warned, divided;
 import 'schedule_form.dart';
 import 'told.dart';
 
-/// So many of a pharmacy's fills are there at first: with years of them, what's below the list would be far away.
-const _fillsAtFirst = 3;
-
+const aboutSaid = 'About this medication';
 const removedSaid = 'This medication is removed.';
 
 /// To the form for a medication of the person's own. Ends once that's closed, and tells [saved] of a change.
@@ -108,7 +105,6 @@ class _MedPageBodyState extends State<MedPageBody> {
   Schedule? _schedule;
   Failure? _broken;
   final _rows = <MedRows, Part<MedRow>>{};
-  bool _showsFills = false; // all of them, as long as the page is there
   int _asked = 0;
 
   int? _saving; // the line whose change is on its way
@@ -118,7 +114,8 @@ class _MedPageBodyState extends State<MedPageBody> {
   String? _staysSaid; // why the medication itself is still there
   final _held = Held();
   String get _key => widget.med.key;
-  final _notes = GlobalKey();
+  final _notes = GlobalKey(), _stays = GlobalKey();
+  final _openFolds = <String>{};
 
   @override
   void initState() {
@@ -307,7 +304,7 @@ class _MedPageBodyState extends State<MedPageBody> {
       final own = (await widget.meds.page(_key)).own;
       if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
       if (own == null) return _ask();
-      if (own.refused case final said?) return setState(() => _staysSaid = said);
+      if (own.refused case final said?) return _saysItStays(said);
       final sure = await areTheySure(context, title: 'Remove ${med.name}?', about: own.asks!, yes: 'Remove');
       if (!sure || !mounted) return;
       setState(() => _isRemoving = true);
@@ -324,11 +321,17 @@ class _MedPageBodyState extends State<MedPageBody> {
       await _load(); // refused or lost: what's there now
       if (_isRemoved) return;
       if (!failure.refused) changes.told();
-      if (mounted) setState(() => _staysSaid = failure.said); // (after what clears it)
+      if (mounted) _saysItStays(failure.said); // (after what clears it)
     } finally {
       _isOnOwn = _isRemoving = false;
       if (mounted) setState(() {});
     }
+  }
+
+  /// At the top of the page, far from its Remove.
+  void _saysItStays(String said) {
+    setState(() => _staysSaid = said);
+    showAt(_stays);
   }
 
   void _removed(Med med, Changes changes, ToldList told) {
@@ -387,15 +390,14 @@ class _MedPageBodyState extends State<MedPageBody> {
   );
 
   List<Widget> _all(MedPage page, Schedule schedule) => [
-    _About(
-      page,
-      own: switch ((page.own, page.taking)) {
-        (final own?, _) => _ways([('Change', () => _changeOwn(own)), ('Remove', () => _removeOwn(own))]),
-        (_, final taking?) => _ways([(taking.button, () => _take(taking))]),
-        _ => null,
-      },
-    ),
-    if (_isRemoving || _staysSaid != null) Said(_isRemoving ? 'Removing…' : _staysSaid!),
+    if (_staysSaid case final said?) Semantics(key: _stays, liveRegion: true, child: Note(said)),
+    if (page.doseSaid case final said?) Whole(said),
+    if (page.unsureSaid case final said?) Warned(said, isSmall: false),
+    if (page.sinceSaid != null || page.found != null) _When(page),
+    if (_noteOf(page) case final note?) _Fact(noteSaid, [note]),
+    for (final it in page.change)
+      if (_isNote(it)) _Fact(it.label, [it.said, if (_saysSomething(it.listed)) _inRecords(it.listed)]),
+    if (page.own case final own?) _way('Change', () => _changeOwn(own)),
     if (page.today != null) FilledButton(onPressed: _isOnOwn ? null : _log, child: const Text('Log a dose')),
     if (schedule.lines.isNotEmpty || schedule.fresh != null) ...[
       const Heading('Schedule', small: true),
@@ -418,18 +420,36 @@ class _MedPageBodyState extends State<MedPageBody> {
     ..._list(MedRows.changes, 'Dose changes'),
     ..._list(MedRows.fills, 'Pharmacy fills'),
     ..._list(MedRows.listings, 'In the records'),
+    Fold(
+      aboutSaid,
+      key: const ValueKey(aboutSaid),
+      open: _openFolds,
+      padding: const EdgeInsets.fromLTRB(Look.edge, 0, Look.edge, 8),
+      child: (context) => _about(page),
+    ),
   ];
 
-  Widget _ways(List<(String, Future<void> Function())> all) => Wrap(
-    spacing: 8,
+  Widget _about(MedPage page) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 6,
     children: [
-      for (final (does, then) in all)
-        TextButton(
-          style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8)),
-          onPressed: _isOnOwn || _saving != null ? null : () => unawaited(then()),
-          child: Text(does, semanticsLabel: '$does this medication'),
-        ),
+      _About(page),
+      if (page.own case final own?)
+        _way('Remove', () => _removeOwn(own))
+      else if (page.taking case final taking?)
+        _way(taking.button, () => _take(taking)),
+      if (_isRemoving) const Said('Removing…'),
     ],
+  );
+
+  /// What can be done with the medication itself, its words right under the others.
+  Widget _way(String does, Future<void> Function() then) => Align(
+    alignment: Alignment.centerLeft,
+    child: TextButton(
+      style: TextButton.styleFrom(padding: const EdgeInsets.only(right: 16), alignment: Alignment.centerLeft),
+      onPressed: _isOnOwn || _saving != null ? null : () => unawaited(then()),
+      child: Text(does, semanticsLabel: '$does this medication'),
+    ),
   );
 
   Widget _lineCard(ScheduleLine line) {
@@ -521,26 +541,21 @@ class _MedPageBodyState extends State<MedPageBody> {
   List<Widget> _list(MedRows kind, String heading, [String? about]) {
     final list = _rows[kind]!;
     if (list.rows.isEmpty) return const [];
-    final folds = kind == MedRows.fills && list.rows.length > _fillsAtFirst, isOpen = !folds || _showsFills;
-    final first = folds ? _fillsAtFirst : list.rows.length;
     return [
-      Heading(heading, small: true),
-      if (about != null) Whole(about),
-      Group(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Column(
+      Fold(
+        heading,
+        key: ValueKey(kind), // another list can come above it, which isn't open then
+        under: about,
+        open: _openFolds,
+        padding: const EdgeInsets.only(bottom: 4),
+        child: (context) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ...divided([
-              for (final row in list.rows.take(first))
+              for (final row in list.rows)
                 _Row(row, undo: kind == MedRows.log && row.id != null ? () => _undo(row) : null),
-              if (folds)
-                _Rest('More pharmacy fills', isOpen: isOpen, toggle: () => setState(() => _showsFills = !_showsFills)),
-              if (isOpen)
-                for (final row in list.rows.skip(first)) _Row(row),
             ]),
-            if (isOpen && list.next != null)
-              _ShowMore('Show more: $heading', () => _showMore(kind), key: ValueKey(list.next)),
+            if (list.next != null) _ShowMore('Show more: $heading', () => _showMore(kind), key: ValueKey(list.next)),
           ],
         ),
       ),
@@ -549,11 +564,8 @@ class _MedPageBodyState extends State<MedPageBody> {
 }
 
 class _About extends StatelessWidget {
-  const _About(this.page, {this.own});
+  const _About(this.page);
   final MedPage page;
-
-  /// What can be done with the medication itself.
-  final Widget? own;
 
   /// Whether it's the strength or the dose of one of the person's own, which its name or its first line has already.
   /// (50 mcg isn't said by 250 mcg.)
@@ -563,26 +575,62 @@ class _About extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final small = Theme.of(context).textTheme.bodySmall;
-    return Group(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 6,
-        children: [
-          Text(page.kindSaid, style: small),
-          if (page.doseSaid case final said?) Whole(said),
-          if (page.unsureSaid case final said?) Warned(said),
-          if (page.sinceSaid case final said?) Text(said),
-          if (page.found case final said?) Whole(said, style: small),
-          for (final fact in page.facts)
-            if (!_isAbove(fact.said)) _Fact(fact.label, [fact.said]),
-          for (final it in page.change) _Fact(it.label, [it.said, 'In the records: ${it.listed}']),
-          if (page.again.isNotEmpty) _Fact('Started again', page.again),
-          ?own,
-        ],
-      ),
+    final note = _noteAmong(page);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 6,
+      children: [
+        Text(page.kindSaid, style: Theme.of(context).textTheme.bodySmall),
+        for (final fact in page.facts)
+          if (!_isAbove(fact.said) && fact != note) _Fact(fact.label, [fact.said]),
+        for (final it in page.change)
+          if (!_isNote(it)) _Fact(it.label, [it.said, _inRecords(it.listed)]),
+        if (page.again.isNotEmpty) _Fact('Started again', page.again),
+      ],
     );
   }
+}
+
+/// The engine's name for the note too (FIELDS in its phone_meds.py).
+const noteSaid = 'Note';
+
+/// Whether it's the person's note on a medication the records brought. The answer says only by its label what a change is of.
+bool _isNote(MedChange it) => it.label == noteSaid;
+
+/// The engine says "None" where the records have nothing there.
+bool _saysSomething(String listed) => listed.isNotEmpty && listed != 'None';
+
+String _inRecords(String listed) => 'In the records: $listed';
+
+/// Without what a text field lets through and the engine's words don't have.
+String _plain(String text) => asWritten(text).trim().replaceAll(RegExp(r'\s+'), ' ');
+
+/// The person's own note among the facts: the last that says what they typed there, as why it stopped can be the same words.
+({String label, String said})? _noteAmong(MedPage page) {
+  final typed = _plain(page.own?.fields['note'] ?? '');
+  return typed.isEmpty ? null : page.facts.where((fact) => _plain(fact.said) == typed).lastOrNull;
+}
+
+/// What the person noted of it themselves. Should the engine not say it, it's as they typed it.
+String? _noteOf(MedPage page) {
+  final typed = asWritten(page.own?.fields['note'] ?? '').trim();
+  return typed.isEmpty ? null : _noteAmong(page)?.said ?? typed;
+}
+
+/// Since when it's taken or until when, and what the records have of it: whatever the engine says there, as it can be that it
+/// stops soon, is over or still to start.
+class _When extends StatelessWidget {
+  const _When(this.page);
+  final MedPage page;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 4,
+    children: [
+      for (final said in [?page.sinceSaid, ?page.found]) Whole(said, style: Theme.of(context).textTheme.bodySmall),
+    ],
+  );
 }
 
 class _Fact extends StatelessWidget {
@@ -647,27 +695,6 @@ class _Row extends StatelessWidget {
             child: Text('Undo', semanticsLabel: 'Undo: ${row.said}'),
           ),
       ],
-    ),
-  );
-}
-
-/// Opens the rest of a list below it, and closes it again.
-class _Rest extends StatelessWidget {
-  const _Rest(this.said, {required this.isOpen, required this.toggle});
-  final String said;
-  final bool isOpen;
-  final VoidCallback toggle;
-
-  @override
-  Widget build(BuildContext context) => MergeSemantics(
-    child: Semantics(
-      button: true,
-      expanded: isOpen,
-      child: ListTile(
-        title: Text(said),
-        trailing: RotatedBox(quarterTurns: isOpen ? 2 : 0, child: const LucideIcon(Lucide.chevronDown)),
-        onTap: toggle,
-      ),
     ),
   );
 }

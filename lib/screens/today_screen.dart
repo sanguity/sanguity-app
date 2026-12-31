@@ -336,13 +336,7 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
       if (widget.reminders.saysSomethingFor(widget.profile.id))
         ReminderNotes(widget.reminders, profile: widget.profile.id),
       if (doses != null && doses.saysSomething)
-        MedicineCard(
-          _doses,
-          doses,
-          key: const ValueKey('doses'),
-          now: widget.now(),
-          openAll: () => widget.place.open(RecordsPage.meds),
-        ),
+        MedicineCard(_doses, doses, key: const ValueKey('doses'), now: widget.now(), openAll: widget.place.openDoses),
       if (now.isEmpty)
         _BringIn(now, key: TodayScreen.headline, add: widget.add)
       else

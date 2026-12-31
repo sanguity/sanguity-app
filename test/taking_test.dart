@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/lock/lock.dart' show Asked, LockState;
 import 'package:sanguity_app/screens/frame.dart' show MoreRow;
+import 'package:sanguity_app/screens/meds/med_page.dart' show aboutSaid;
 import 'package:sanguity_app/screens/meds/told.dart';
 import 'package:sanguity_app/typing.dart' show unsureLateSaid;
 
@@ -43,6 +44,7 @@ void main() {
     await tester.goes('Medicines');
     if (then == 'stopped' && !there(name)) await tester.on('Ended');
     await tester.on(name);
+    await tester.unfold(aboutSaid);
   }
 
   Future<void> form(WidgetTester tester, {List<String> names = const ['Ben']}) async {
@@ -114,6 +116,7 @@ void main() {
       ..has(page: 'meds.page.1', lines: 'meds.schedule.1');
     await tester.goes('Medicines');
     await tester.on(answered('meds.page.1')['name'] as String);
+    await tester.unfold(aboutSaid);
     expect([there('Change'), there('Stopped taking'), there('Started again')], [true, false, false]);
   });
 
@@ -367,6 +370,7 @@ void main() {
         await tester.tapOn(find.byTooltip('Back'));
         for (final marksOther in [!isFirst, isFirst]) {
           await tester.on(marksOther ? its : name);
+          await tester.unfold(aboutSaid);
           await tester.on(stop['button'] as String);
           meds.next.add(marksOther ? 'other.stopped' : 'taking.stopped');
           await tester.on(save);

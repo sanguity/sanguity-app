@@ -16,6 +16,9 @@ class Fold extends StatefulWidget {
     this.title, {
     super.key,
     this.isOpen = false,
+    this.wish,
+    this.staysOpen = false,
+    this.open,
     this.under,
     this.padding = const EdgeInsets.fromLTRB(Look.edge, 0, Look.edge, Look.edge),
     required this.child,
@@ -25,6 +28,17 @@ class Fold extends StatefulWidget {
   /// Whether it's open to begin with. It also opens as this becomes true, at once, so that something in it can be brought into
   /// sight in the same frame. It never closes by this: only a tap does that.
   final bool isOpen;
+
+  /// Somebody's wish to have it open, if there's one: as with [isOpen], and again with each other one, also where a tap closed it
+  /// after the last.
+  final Object? wish;
+
+  /// As long as this is so it's open, as with [isOpen], and nothing closes it: something in it has to be seen.
+  final bool staysOpen;
+
+  /// The titles of those that are open on the page, which keeps them: a fold made anew, as after an answer that didn't come, is
+  /// as it was then.
+  final Set<String>? open;
 
   /// A smaller line under the title, in sight all the time.
   final String? under;
@@ -40,7 +54,8 @@ class Fold extends StatefulWidget {
 }
 
 class _FoldState extends State<Fold> with SingleTickerProviderStateMixin, AutomaticKeepAliveClientMixin {
-  late bool _isOpen = widget.isOpen;
+  late bool _isOpen =
+      widget.isOpen || widget.wish != null || widget.staysOpen || (widget.open?.contains(widget.title) ?? false);
   late final _opens = AnimationController(vsync: this, duration: Motion.quick, value: _isOpen ? 1 : 0);
   late final _part = _opens.drive(CurveTween(curve: Motion.curve));
 
@@ -49,10 +64,20 @@ class _FoldState extends State<Fold> with SingleTickerProviderStateMixin, Automa
   bool get wantKeepAlive => true;
 
   @override
+  void initState() {
+    super.initState();
+    _keep();
+  }
+
+  void _keep() => _isOpen ? widget.open?.add(widget.title) : widget.open?.remove(widget.title);
+
+  @override
   void didUpdateWidget(Fold old) {
     super.didUpdateWidget(old);
-    if (!widget.isOpen || old.isOpen) return;
+    final isWished = widget.wish != null && !identical(widget.wish, old.wish);
+    if (!isWished && !(widget.isOpen && !old.isOpen) && !(widget.staysOpen && !old.staysOpen)) return;
     _isOpen = true;
+    _keep();
     _opens.value = 1;
   }
 
@@ -64,6 +89,7 @@ class _FoldState extends State<Fold> with SingleTickerProviderStateMixin, Automa
 
   void _turn() {
     setState(() => _isOpen = !_isOpen);
+    _keep();
     if (Motion.isOff(context)) {
       _opens.value = _isOpen ? 1 : 0;
     } else {
@@ -82,10 +108,10 @@ class _FoldState extends State<Fold> with SingleTickerProviderStateMixin, Automa
           MergeSemantics(
             child: Semantics(
               header: true,
-              button: true,
-              expanded: _isOpen,
+              button: widget.staysOpen ? null : true,
+              expanded: widget.staysOpen ? null : _isOpen,
               child: InkWell(
-                onTap: _turn,
+                onTap: widget.staysOpen ? null : _turn,
                 child: Padding(
                   padding: const EdgeInsets.all(Look.edge),
                   child: Row(
@@ -101,10 +127,11 @@ class _FoldState extends State<Fold> with SingleTickerProviderStateMixin, Automa
                           ],
                         ),
                       ),
-                      RotationTransition(
-                        turns: _part.drive(Tween(begin: 0, end: .5)),
-                        child: const LucideIcon(Lucide.chevronDown),
-                      ),
+                      if (!widget.staysOpen)
+                        RotationTransition(
+                          turns: _part.drive(Tween(begin: 0, end: .5)),
+                          child: const LucideIcon(Lucide.chevronDown),
+                        ),
                     ],
                   ),
                 ),

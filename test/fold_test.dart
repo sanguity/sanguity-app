@@ -1,6 +1,7 @@
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sanguity_app/icon.dart';
 import 'package:sanguity_app/motion.dart';
 import 'package:sanguity_app/screens/fold.dart';
 
@@ -10,13 +11,25 @@ void main() {
   setUpAll(realLetters);
   const inIt = 'Hemoglobin carries oxygen.';
 
-  Future<void> show(WidgetTester tester, {bool isOpen = false, String? under, double before = 0}) => tester.pumpWidget(
+  Future<void> show(
+    WidgetTester tester, {
+    bool isOpen = false,
+    bool staysOpen = false,
+    String? under,
+    double before = 0,
+  }) => tester.pumpWidget(
     alone(
       Scaffold(
         body: ListView(
           children: [
             SizedBox(height: before),
-            Fold('What is this test?', isOpen: isOpen, under: under, child: (_) => const Text(inIt)),
+            Fold(
+              'What is this test?',
+              isOpen: isOpen,
+              staysOpen: staysOpen,
+              under: under,
+              child: (_) => const Text(inIt),
+            ),
             const SizedBox(height: 3000),
           ],
         ),
@@ -64,6 +77,28 @@ void main() {
     await show(tester);
     await tester.pumpAndSettle();
     expect(find.text(inIt), findsOneWidget);
+  });
+
+  testWidgets('while something in it has to be seen it is open, with nothing to close it by; then it can be closed', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    smallPhone(tester);
+    await show(tester);
+    await show(tester, staysOpen: true);
+    expect(tester.getSemantics(title), isSemantics(isHeader: true, isButton: false, hasExpandedState: false));
+    expect(find.byType(LucideIcon), findsNothing);
+    await tester.tap(title);
+    await tester.pumpAndSettle();
+    expect(find.text(inIt).hitTestable(), findsOneWidget);
+    await show(tester);
+    await tester.pumpAndSettle();
+    expect(find.text(inIt), findsOneWidget);
+    expect(tester.getSemantics(title), isSemantics(isButton: true, isExpanded: true));
+    await tester.tap(title);
+    await tester.pumpAndSettle();
+    expect(find.text(inIt), findsNothing);
+    semantics.dispose();
   });
 
   testWidgets('stays as it was left while the page is scrolled far away', (tester) async {
@@ -131,4 +166,41 @@ void main() {
     last: inIt,
     show: (tester) => show(tester, isOpen: true, under: 'About the test in general, and not about any result'),
   );
+
+  testWidgets('made anew, it is as it was where the page keeps which are open', (tester) async {
+    smallPhone(tester);
+    final open = <String>{};
+    Future<void> shows({bool isOpen = false, bool staysOpen = false}) async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        alone(
+          Scaffold(
+            body: Fold(
+              'What is this test?',
+              open: open,
+              isOpen: isOpen,
+              staysOpen: staysOpen,
+              child: (_) => const Text(inIt),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final its = find.text(inIt);
+    await shows();
+    expect(its, findsNothing);
+    await tester.tap(title);
+    await tester.pumpAndSettle();
+    await shows();
+    expect(its, findsOneWidget);
+    await tester.tap(title);
+    await tester.pumpAndSettle();
+    await shows();
+    expect(its, findsNothing);
+    // Opened for what's in it, it stays so too
+    await shows(isOpen: true);
+    await shows();
+    expect(its, findsOneWidget);
+  });
 }
