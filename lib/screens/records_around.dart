@@ -156,8 +156,8 @@ class RecordsAroundState extends State<RecordsAround> implements RecordsHere {
     ),
   );
 
-  /// Who the person is, and how their records are shown.
-  void openProfile(BuildContext context) => unawaited(
+  /// Who the person is, and how their records are shown; [toRanges]: with their own ranges in sight.
+  void openProfile(BuildContext context, {bool toRanges = false}) => unawaited(
     RecordPage.push(
       context,
       profile: widget.profile,
@@ -169,6 +169,7 @@ class RecordsAroundState extends State<RecordsAround> implements RecordsHere {
         lock: widget.lock,
         changes: widget.changes,
         ways: widget.ways!,
+        toRanges: toRanges,
       ),
     ),
   );

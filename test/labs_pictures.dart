@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sanguity_app/screens/labs/chart.dart';
@@ -29,7 +31,7 @@ final labsPictures = <String, Future<void> Function(WidgetTester)>{
   },
   'labs-outside': (tester) async {
     await openLabs(tester, ['ben']);
-    await tester.tapOn(called('Outside range'));
+    await tester.tapOn(find.text('Outside range 3'));
   },
   'labs-nothing-new': (tester) async {
     await openLabs(tester, ['fine']);
@@ -47,6 +49,8 @@ final labsPictures = <String, Future<void> Function(WidgetTester)>{
   },
   'lab-about': (tester) async {
     await lab(tester, 'ben', 'Hemoglobin');
+    await tester.scrollTo(find.text('What is this test?'));
+    await tester.tapOn(find.text('What is this test?'));
     await tester.scrollTo(find.text('Read more at MedlinePlus'));
     await tester.tapOn(find.text('Read more at MedlinePlus'));
   },
@@ -54,9 +58,35 @@ final labsPictures = <String, Future<void> Function(WidgetTester)>{
     await lab(tester, 'ben', 'Hemoglobin');
     await tester.scrollTo(find.text('What is this test?'));
   },
+  'lab-fold': (tester) async {
+    await lab(tester, 'ben', 'Hemoglobin');
+    await tester.scrollTo(find.text('What is this test?'));
+    await tester.tapOn(find.text('What is this test?'));
+  },
+  'lab-end': (tester) async {
+    await lab(tester, 'ben', 'Hemoglobin');
+    await tester.scrollTo(find.text('Your own ranges'));
+  },
+  // Two at one time that are both flagged; with a long name and large text the other one is right under the first
+  for (final (name, its) in [
+    ('lab-tie-flagged', 'Tie (fictional)'),
+    ('lab-tie-tight', 'Bartholomewin antibodies, ' * 5),
+  ])
+    name: (tester) async {
+      final page = jsonDecode(jsonEncode(answered('odd.Tie (fictional)'))) as Map;
+      page['name'] = its;
+      ((page['also'] as List).single as Map)
+        ..['flag'] = 'high'
+        ..['flag_said'] = 'High';
+      await openLabs(tester, ['odd'], as: () => labs.fails['labs/'] = (200, page));
+      await tester.openLab('Tie (fictional)');
+    },
   for (final (name, book, its) in [
     ('beside', 'odd', 'Number, words (fictional)'),
     ('beside-flagged', 'odd', 'Flagged words, number (fictional)'),
+    ('tie', 'odd', 'Tie (fictional)'),
+    ('no-range', 'odd', 'No range (fictional)'),
+    ('words', 'odd', 'Virus antibody (fictional)'),
     ('ahead', 'odd', 'Ahead (fictional)'),
     ('two-ranges', 'chart', 'Two ranges'),
     ('three-flags', 'chart', 'Three flags'),

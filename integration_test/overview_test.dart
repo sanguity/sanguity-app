@@ -39,7 +39,7 @@ void main() {
 
     await tester.tapOn('Hemoglobin');
     await tester.shown(find.byType(LabPage));
-    await tester.shown(find.text('Touch the chart to see a result.'));
+    await tester.shown(find.text('Slide along the line to go back in time'));
     await tester.tapOnIt(find.byTooltip('Back'));
     await tester.shown(find.text('Hemoglobin').hitTestable());
 

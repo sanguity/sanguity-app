@@ -29,6 +29,10 @@ Flag? _flag(Json it) => it['flag'] == null ? null : Flag.values.byName(it['flag'
 double _number(Object? it) => (it as num).toDouble();
 double? _numberOrNone(Object? it) => it == null ? null : _number(it);
 
+/// Whether it's written as a number alone (_SHAPED in server/series.py).
+bool _isPlain(String said) => _shaped.hasMatch(said.replaceAll(RegExp("[\u00a0\u202f']"), '').trim());
+final _shaped = RegExp(r'^[-+]?(?:[\d.,]*\d(?:e[-+]?\d+)?|[\d.,]*[.,]\d+)$', caseSensitive: false);
+
 /// A result, in numbers or in words.
 class LabValue {
   LabValue(Json it)
@@ -37,7 +41,7 @@ class LabValue {
       flag = _flag(it),
       flagSaid = it['flag_said'] as String?,
       rangeSaid = it['range_said'] as String?,
-      place = _numberOrNone(it['place']),
+      place = _isPlain(it['said'] as String) ? _numberOrNone(it['place']) : null,
       day = When(it['day'] as String),
       reportedSaid = it['reported_said'] as String?,
       note = it['note'] as String?,
@@ -49,7 +53,8 @@ class LabValue {
   final Flag? flag;
   final String? flagSaid, rangeSaid;
 
-  /// Between 0 and 1 on a strip whose middle half is the range.
+  /// Between 0 and 1 on a strip whose middle half is the range. null too for one that's only a bound, as "<60": the engine
+  /// places it by its number, though it may be in the range or out of it.
   final double? place;
   final When day;
 

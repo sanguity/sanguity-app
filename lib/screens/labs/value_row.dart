@@ -37,15 +37,16 @@ class ValueRow extends StatelessWidget {
 
   static const _gap = 12.0;
 
-  /// Its latest result, as a list of labs has it.
-  factory ValueRow.ofLab(BuildContext context, LabRow row, {Key? key, required VoidCallback onTap}) {
+  /// Its latest result, as a list of labs has it. The change since the one before, and what its report printed in another
+  /// unit, are on its page. [panel] is its panel's name, where no heading has it.
+  factory ValueRow.ofLab(BuildContext context, LabRow row, {Key? key, String? panel, required VoidCallback onTap}) {
     final latest = row.latest;
     return ValueRow(
       key: key,
       title: row.name,
       isNew: row.isNew,
-      first: [latest.value.day.said(context), if (latest.isOld) latest.ageSaid],
-      lines: [...linesOf(latest.value), ?changeOf(context, latest), ?row.beforeSaid],
+      first: [latest.value.day.said(context), if (latest.isOld) latest.ageSaid, ?panel],
+      lines: [...warnsOf(latest.value), ?row.beforeSaid],
       value: latest.value,
       also: latest.also,
       onTap: onTap,
@@ -53,12 +54,15 @@ class ValueRow extends StatelessWidget {
   }
 
   /// What's said of a value beside its flag and its range.
-  static List<String> linesOf(LabValue value) => [?value.reportedSaid, ?value.note, ?value.aheadSaid];
+  static List<String> linesOf(LabValue value) => [?value.reportedSaid, ...warnsOf(value)];
+
+  /// Of that, what's to be known before the value is taken for what it seems.
+  static List<String> warnsOf(LabValue value) => [?value.note, ?value.aheadSaid];
 
   /// Of [other], beside [value]: a range that isn't the same is said too.
   List<String> _linesOf(LabValue other) => [
     if (other.rangeSaid != value.rangeSaid) ?other.rangeSaid,
-    ...linesOf(other),
+    ...warnsOf(other),
   ];
 
   static List<String> _heard(LabValue value) => [value.withUnit, ?value.flagSaid];

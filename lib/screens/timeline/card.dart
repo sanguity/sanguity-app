@@ -10,6 +10,9 @@ class LongPage extends StatelessWidget {
   /// Slivers.
   final List<Widget> parts;
 
+  /// What's left free over the first.
+  static const top = 8.0;
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, space) {
@@ -20,7 +23,7 @@ class LongPage extends StatelessWidget {
           SliverPadding(
             padding: EdgeInsets.fromLTRB(
               beside > Look.edge ? beside : Look.edge,
-              8,
+              top,
               beside > Look.edge ? beside : Look.edge,
               24 - Look.gap,
             ),
