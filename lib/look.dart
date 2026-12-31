@@ -200,8 +200,26 @@ class Look {
   /// Of the same across a page.
   static const gaugeEnd = Radius.circular(6);
 
-  /// Of a range on a chart, where it ends in there.
-  static const bandEnd = Radius.circular(8);
+  /// How round a range on a chart is where it ends in there: less where it's small.
+  static double bandEnd(Rect band) => math.min(8, band.shortestSide / 4);
+
+  /// With those corners round.
+  static RRect bandOf(
+    Rect band, {
+    required bool topLeft,
+    required bool topRight,
+    required bool bottomLeft,
+    required bool bottomRight,
+  }) {
+    final end = Radius.circular(bandEnd(band));
+    return RRect.fromRectAndCorners(
+      band,
+      topLeft: topLeft ? end : Radius.zero,
+      topRight: topRight ? end : Radius.zero,
+      bottomLeft: bottomLeft ? end : Radius.zero,
+      bottomRight: bottomRight ? end : Radius.zero,
+    );
+  }
 
   /// Words on [paper].
   static TextStyle onPaperOf(BuildContext context) => Theme.of(context).textTheme.bodyMedium!.copyWith(color: onPaper);

@@ -432,19 +432,17 @@ void _dashed(Canvas canvas, Offset from, Offset to, Paint paint) {
 void _drawBand(Canvas canvas, Rect band, Look look, [({bool left, bool high, bool right, bool low})? its]) {
   final (:left, :high, :right, :low) = its ?? (left: true, high: true, right: true, low: true);
   final edge = Paint()..color = look.lab.withValues(alpha: .6);
-  final most = math.min(Look.bandEnd.x, math.min(band.width, band.height) / 4);
-  Radius corner(bool isRound) => isRound ? Radius.elliptical(most, most) : Radius.zero;
   canvas.drawRRect(
-    RRect.fromRectAndCorners(
+    Look.bandOf(
       band,
-      topLeft: corner(left && high),
-      topRight: corner(right && high),
-      bottomLeft: corner(left && low),
-      bottomRight: corner(right && low),
+      topLeft: left && high,
+      topRight: right && high,
+      bottomLeft: left && low,
+      bottomRight: right && low,
     ),
     Paint()..color = look.range,
   );
-  final from = Offset(left ? most : 0, 0), to = Offset(right ? most : 0, 0);
+  final end = Look.bandEnd(band), from = Offset(left ? end : 0, 0), to = Offset(right ? end : 0, 0);
   if (high) _dashed(canvas, band.topLeft + from, band.topRight - to, edge);
   if (low) _dashed(canvas, band.bottomLeft + from, band.bottomRight - to, edge);
 }
