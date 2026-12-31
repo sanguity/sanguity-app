@@ -77,6 +77,7 @@ class _ExportPageState extends State<ExportPage> {
           // What isn't in the file: before it's saved, and afterwards
           if (_export.left case final left?) Semantics(liveRegion: true, child: Note(left)),
           ..._parts(),
+          const _Opens(),
         ],
       ),
     ),
@@ -115,4 +116,23 @@ class _ExportPageState extends State<ExportPage> {
       OutlinedButton(onPressed: _export.stop, child: const Text('Stop waiting')),
     ],
   };
+}
+
+/// How whoever gets the file opens it: as the file's own README.txt says it (the engine's phone_export.py), in short.
+class _Opens extends StatelessWidget {
+  const _Opens();
+
+  @override
+  Widget build(BuildContext context) => const Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 4,
+    children: [
+      Heading('To open it on another phone', small: true),
+      Text(
+        'Install Sanguity there, make a person, tap Add records and choose this file. Choose the zip file itself, not one of '
+        'the files in it.',
+      ),
+      Text('Without Sanguity, any documents, photos and added files in it can be opened on a computer.'),
+    ],
+  );
 }
