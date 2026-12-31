@@ -6,9 +6,16 @@ HOME = os.path.join(os.environ["SANGUITY_APP_HOME"], "sanguity")
 IN_THE_APP = "__name__" not in globals()   # as ReaderCheck.java runs it. python/tests/test_android_reader.py imports it
 
 
+def engine_there():
+    """Its records, and all of it imported: only then does main.py give it Android's reader. A module is in sys.modules from when its
+    import starts, and importing the engine here while the app's own thread still does can deadlock."""
+    reader = getattr(sys.modules.get("server.sandbox"), "reader", None)
+    return os.path.exists(os.path.join(HOME, "data", "sanguity.db")) and getattr(reader, "__module__", None) == "phone_host.android_reader"
+
+
 def wait_for_the_engine():
     until = time.monotonic() + 90
-    while not os.path.exists(os.path.join(HOME, "data", "sanguity.db")) or "server.main" not in sys.modules:
+    while not engine_there():
         assert time.monotonic() < until, "the engine wasn't there after 90 s"
         time.sleep(0.2)
 
