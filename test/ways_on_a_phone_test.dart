@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sanguity_app/opening.dart' show Profile;
 import 'package:sanguity_app/screens/frame.dart';
+import 'package:sanguity_app/screens/records_screen.dart';
 
 import '../integration_test/around.dart' as phone;
 import 'fake_records.dart';
@@ -88,9 +89,11 @@ void main() {
     ]) {
       await on(name);
       expect(placeOf(tester).spot, page);
+      expect(find.byType(RecordsScreen), findsNothing); // its latest may have the same words
     }
     await phone.OnThePhone(tester).toTimeline();
     expect(placeOf(tester).spot, RecordsPage.timeline);
+    expect(find.byType(RecordsScreen), findsNothing);
     await phone.OnThePhone(tester).behindInitial('What you added');
     expect(placeOf(tester).spot, MorePage.added);
     await phone.OnThePhone(tester).toTimeline();

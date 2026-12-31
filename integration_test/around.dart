@@ -338,11 +338,22 @@ extension OnThePhone on WidgetTester {
   Future<void> to(String page) async {
     await toRecords();
     await tapOn(page);
+    await _leftRecords();
+  }
+
+  /// Until Records itself is out of sight: its latest have the same words as the page that comes over it.
+  Future<void> _leftRecords() async {
+    final waited = Stopwatch()..start();
+    while (find.byType(RecordsScreen).evaluate().isNotEmpty) {
+      if (waited.elapsed.inSeconds >= 60) fail('60 s after a tap Records itself shows still');
+      await pump(const Duration(milliseconds: 100));
+    }
   }
 
   Future<void> toTimeline() async {
     await toRecords();
     await tapOn('See all');
+    await _leftRecords();
   }
 
   /// Whose records these are, and what's behind their initial: [said] is a row of that sheet.
