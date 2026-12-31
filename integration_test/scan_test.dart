@@ -27,9 +27,7 @@ void main() {
     tester,
   ) async {
     await startApp(tester, SaysYes());
-    await tester.shown(find.text('Who are these records for?'), seconds: 90);
-    await tester.typeIn(find.byType(TextField), 'Ben');
-    await tester.tapOn('Start');
+    await tester.startsAs('Ben');
     await tester.shownHome('Ben');
 
     if (Platform.isAndroid) {

@@ -251,6 +251,14 @@ extension OnThePhone on WidgetTester {
     fail('What was typed never landed in the field');
   }
 
+  /// From the first page of an app without records, once it's there: the first person, by this name.
+  Future<void> startsAs(String name, {int seconds = 90}) async {
+    await shown(find.text('Get started'), seconds: seconds);
+    await tapOn('Get started');
+    await typeIn(find.byType(TextField), name);
+    await tapOn('Go on');
+  }
+
   /// Ticks a dose, by the button that does it, until [done] is there. Whether it's more than two hours ahead depends on when this
   /// runs; it's asked about then, and was taken.
   Future<void> ticks(Finder it, {required Finder done}) async {
