@@ -795,16 +795,17 @@ void main() {
       'GET imports': (409, {'detail': "These records are damaged and can't be shown.", 'damaged': true}),
     }),
     'welcome': open,
-    for (final (what, typed, refused) in [
-      ('name', '', false),
-      ('name-typed', 'Zoë', false),
-      ('name-refused', '', true),
+    for (final (what, typed, hasKeyboard, refused) in [
+      ('name', '', false, false),
+      ('name-typed', 'Zoë', true, false),
+      ('name-refused', '', false, true),
+      ('name-refused-keyboard', '', true, true),
     ])
       'welcome-$what': (tester) async {
         await open(tester);
         await tap(tester, 'Get started');
         // Where the phone's keyboard is, of which nothing is drawn: 40% of the page
-        if (typed.isNotEmpty) tester.view.viewInsets = FakeViewPadding(bottom: tester.view.physicalSize.height * .4);
+        if (hasKeyboard) tester.view.viewInsets = FakeViewPadding(bottom: tester.view.physicalSize.height * .4);
         await tester.enterText(find.byType(TextField), typed);
         await tester.pumpAndSettle();
         if (refused) await tap(tester, 'Go on');

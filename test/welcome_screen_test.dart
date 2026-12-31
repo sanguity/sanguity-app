@@ -191,6 +191,33 @@ void main() {
       expect(find.text(refusal), findsNothing); // not beside a try that is still going on
     });
 
+    for (final text in [1.0, 2.0]) {
+      testWidgets('refused with the keyboard up, text at ${text * 100}%: why, and Go on, are above it', (tester) async {
+        smallPhone(tester, text: text);
+        await toName(tester);
+        const keyboard = FakeViewPadding(bottom: 300);
+        tester.view.viewInsets = keyboard;
+        await tester.pumpAndSettle();
+        void inSight() {
+          expect(find.text(refusal).hitTestable(), findsOneWidget);
+          expect(tester.getTopLeft(find.text(refusal)).dy, greaterThanOrEqualTo(kToolbarHeight));
+          expect(tester.getBottomLeft(find.byType(FilledButton)).dy, lessThanOrEqualTo(340));
+        }
+
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pump();
+        answer.complete(refusal);
+        await tester.pumpAndSettle();
+        inSight();
+        // It goes while the name is on its way, on a phone, and comes back after the answer
+        tester.view.viewInsets = FakeViewPadding.zero;
+        await tester.pumpAndSettle();
+        tester.view.viewInsets = keyboard;
+        await tester.pumpAndSettle();
+        inSight();
+      });
+    }
+
     testWidgets('a refusal is news to a screen reader as it comes', (tester) async {
       final semantics = tester.ensureSemantics();
       await toName(tester);

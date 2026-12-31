@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../logo.dart';
@@ -126,6 +128,25 @@ class _NamePageState extends State<_NamePage> {
   late final _name = TextEditingController(text: widget.typed);
   String? _refused; // why the name wasn't taken
   bool _saving = false;
+  final _why = GlobalKey(), _goOn = GlobalKey();
+
+  /// Also as the keyboard comes back, which it does after the answer: the field has no keys while the name is on its way.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    MediaQuery.viewInsetsOf(context);
+    if (_refused != null) _showWhy();
+  }
+
+  /// Why, and the button under it, above the keyboard; where both have no room, the words from their beginning.
+  void _showWhy() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    for (final (part, policy) in [
+      (_goOn, ScrollPositionAlignmentPolicy.keepVisibleAtEnd),
+      (_why, ScrollPositionAlignmentPolicy.keepVisibleAtStart),
+    ]) {
+      if (part.currentContext case final at?) unawaited(Scrollable.ensureVisible(at, alignmentPolicy: policy));
+    }
+  });
 
   @override
   void dispose() {
@@ -145,6 +166,7 @@ class _NamePageState extends State<_NamePage> {
       _saving = false;
       _refused = refused;
     });
+    if (refused != null) _showWhy();
   }
 
   @override
@@ -172,12 +194,12 @@ class _NamePageState extends State<_NamePage> {
             labelText: 'First name',
             // (as a widget: an iPhone is told of errorText only once the field is come to again)
             error: switch (_refused) {
-              final said? => Wrong(said),
+              final said? => Wrong(said, key: _why),
               null => null,
             },
           ),
         ),
-        FilledButton(onPressed: _saving ? null : _start, child: const Text('Go on')),
+        FilledButton(key: _goOn, onPressed: _saving ? null : _start, child: const Text('Go on')),
       ],
     ),
   );
