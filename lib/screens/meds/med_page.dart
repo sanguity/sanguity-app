@@ -392,7 +392,7 @@ class _MedPageBodyState extends State<MedPageBody> {
     if (_staysSaid case final said?) Semantics(key: _stays, liveRegion: true, child: Note(said)),
     if (page.doseSaid case final said?) Whole(said),
     if (page.unsureSaid case final said?) Warned(said, isSmall: false),
-    for (final said in _whenSaid(page).atTop) Whole(said),
+    if (page.sinceSaid != null || page.found != null) _When(page),
     if (page.own case final own?) _way('Change', () => _changeOwn(own)),
     if (page.today != null) FilledButton(onPressed: _isOnOwn ? null : _log, child: const Text('Log a dose')),
     if (schedule.lines.isNotEmpty || schedule.fresh != null) ...[
@@ -424,23 +424,11 @@ class _MedPageBodyState extends State<MedPageBody> {
     ),
   ];
 
-  /// Since when it's taken, and what the records have of it. That's about the medication, further down. But where it's over or
-  /// still to start, nobody should have to look for that below what to take. (The engine says one that has started as "Since";
-  /// should it ever say it otherwise, that's at the top too.)
-  static ({List<String> atTop, List<String> below}) _whenSaid(MedPage page) {
-    final since = page.sinceSaid, found = page.found, isOver = page.today == null;
-    final startsLater = since != null && !since.startsWith('Since ');
-    return (
-      atTop: [if (isOver || startsLater) ?since, if (isOver) ?found],
-      below: [if (!isOver && !startsLater) ?since, if (!isOver) ?found],
-    );
-  }
-
   Widget _about(MedPage page) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     spacing: 6,
     children: [
-      _About(page, _whenSaid(page).below),
+      _About(page),
       if (page.own case final own?)
         _way('Remove', () => _removeOwn(own))
       else if (page.taking case final taking?)
@@ -570,11 +558,8 @@ class _MedPageBodyState extends State<MedPageBody> {
 }
 
 class _About extends StatelessWidget {
-  const _About(this.page, this.when);
+  const _About(this.page);
   final MedPage page;
-
-  /// Since when it's taken, and what the records have of it.
-  final List<String> when;
 
   /// Whether it's the strength or the dose of one of the person's own, which its name or its first line has already.
   /// (50 mcg isn't said by 250 mcg.)
@@ -583,16 +568,33 @@ class _About extends StatelessWidget {
       RegExp('(?<![\\d.,])${RegExp.escape(said)}(?!\\w)').hasMatch('${page.doseSaid}\n${page.name}');
 
   @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 6,
+      children: [
+        Text(page.kindSaid, style: Theme.of(context).textTheme.bodySmall),
+        for (final fact in page.facts)
+          if (!_isAbove(fact.said)) _Fact(fact.label, [fact.said]),
+        for (final it in page.change) _Fact(it.label, [it.said, 'In the records: ${it.listed}']),
+        if (page.again.isNotEmpty) _Fact('Started again', page.again),
+      ],
+    );
+  }
+}
+
+/// Since when it's taken or until when, and what the records have of it: whatever the engine says there, as it can be that it
+/// stops soon, is over or still to start.
+class _When extends StatelessWidget {
+  const _When(this.page);
+  final MedPage page;
+
+  @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
-    spacing: 6,
+    spacing: 4,
     children: [
-      Text(page.kindSaid, style: Theme.of(context).textTheme.bodySmall),
-      for (final said in when) Whole(said),
-      for (final fact in page.facts)
-        if (!_isAbove(fact.said)) _Fact(fact.label, [fact.said]),
-      for (final it in page.change) _Fact(it.label, [it.said, 'In the records: ${it.listed}']),
-      if (page.again.isNotEmpty) _Fact('Started again', page.again),
+      for (final said in [?page.sinceSaid, ?page.found]) Whole(said, style: Theme.of(context).textTheme.bodySmall),
     ],
   );
 }

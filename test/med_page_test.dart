@@ -143,7 +143,7 @@ void main() {
         'answer': {...answered('ben.metformin'), 'since_said': 'Since Mar 4, 2024', 'found': null},
       };
       final meds = bensMeds()..shows['GET medications/c18f8cceb7aa87da'] = 'unfound';
-      await openPage(tester, meds, 'Metformin 500 mg', unfolds: [aboutSaid]);
+      await openPage(tester, meds, 'Metformin 500 mg');
       expect(saying('Since Mar 4, 2024'), findsOneWidget);
       expect(find.textContaining('Listed since'), findsNothing);
     });
@@ -234,6 +234,7 @@ void main() {
         for (final said in [
           'Lisinopril 10 mg',
           its['dose_said'] as String,
+          its['found'] as String,
           'Log a dose',
           'Schedule',
           'Supply',
@@ -246,11 +247,11 @@ void main() {
       ];
       expect(tops, [...tops]..sort());
       expect([for (final fold in folds) isUnfolded(tester, fold)], everyElement(isFalse));
-      for (final said in [its['kind_said'] as String, its['found'] as String, 'Stopped taking']) {
+      for (final said in [its['kind_said'] as String, 'Stopped taking']) {
         expect(find.text(said), findsNothing);
       }
       await tester.unfold(aboutSaid);
-      for (final said in [its['kind_said'] as String, its['found'] as String, 'Stopped taking']) {
+      for (final said in [its['kind_said'] as String, 'Stopped taking']) {
         expect(find.text(said), findsOneWidget);
       }
       semantics.dispose();
@@ -276,23 +277,40 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets("that one is over, or still to start, is said at the top and never in a fold", (tester) async {
-      for (final (page, said) in [
-        ('taking.page.stopped', answered('taking.page.stopped')['found'] as String),
-        ('rules.page.5', answered('rules.page.5')['since_said'] as String),
+    testWidgets("since when it's taken, and until when, is small at the top whatever its words, and never in a fold", (
+      tester,
+    ) async {
+      recorded['odd.words'] = {
+        ...recorded['rules.page.3']!,
+        'answer': {...answered('rules.page.3'), 'since_said': 'Taken from the first of February on'},
+      };
+      addTearDown(() => recorded.remove('odd.words'));
+      for (final (page, list) in [
+        ('ben.lisinopril', 'ben.list'),
+        ('stops.page', 'stops.list'),
+        ('taking.page.stopped', 'taking.list'),
+        ('rules.page.3', 'rules.list'),
+        ('odd.words', 'rules.list'),
+        ('rules.page.5', 'rules.list'),
       ]) {
-        expect(said, contains(RegExp('stopped|Starts')));
-        final key = (recorded[page]!['asked'] as String).split('/')[1];
+        final its = answered(page), said = [?its['since_said'] as String?, ?its['found'] as String?];
+        expect(said, isNotEmpty);
         await tester.pumpWidget(const SizedBox());
-        final list = page.startsWith('rules') ? 'rules.list' : 'taking.list';
         final meds = FakeMeds({'GET medications': list})..has(page: page, lines: 'plan.lines');
-        meds.shows['GET medications/$key/schedule'] = 'plan.lines';
-        await openPage(tester, meds, answered(page)['name'] as String);
+        await openPage(tester, meds, its['name'] as String);
         double top(String it) => tester.getTopLeft(find.text(it)).dy;
-        expect(top(said), greaterThan(top(answered(page)['dose_said'] as String)));
-        expect(top(said), lessThan(top('Schedule')));
+        final tops = [
+          for (final it in [its['dose_said'] as String, ...said, 'Schedule']) top(it),
+        ];
+        expect(tops, [...tops]..sort(), reason: page);
+        final small = Theme.of(tester.element(find.byType(MedPageBody))).textTheme.bodySmall!.fontSize;
+        for (final it in said) {
+          expect(tester.widget<Text>(find.text(it)).style?.fontSize, small, reason: it);
+        }
         await tester.unfold(aboutSaid);
-        expect(find.text(said), findsOneWidget);
+        for (final it in said) {
+          expect(find.text(it), findsOneWidget);
+        }
       }
     });
 
