@@ -1,5 +1,6 @@
 /// How the app looks, light and dark: the one place that names a colour, a size of text or a corner. The colours are the
-/// self-hosted app's warm ones (www/css/tokens.css there). Red is only for what's out of its range, or wrong.
+/// self-hosted app's warm ones (www/css/tokens.css there). Red is only for what's out of its range, or wrong; burgundy only for
+/// the medicine card, a person's first letter and the logo.
 library;
 
 import 'dart:math' as math;
@@ -9,6 +10,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'icon.dart';
 import 'lucide.dart';
+import 'motion.dart';
+import 'serif.dart';
 
 class Look {
   const Look._({
@@ -38,6 +41,9 @@ class Look {
     required this.imaging,
     required this.brand,
     required this.people,
+    required this.hero,
+    required this.heroDeep,
+    required this.shadow,
     required this.scrim,
   });
 
@@ -46,7 +52,7 @@ class Look {
   /// Grounds: the page, a card on it, what's over both, and what's chosen.
   final Color page, surface, raised, selected;
 
-  /// Text. [muted] is too faint on [selected].
+  /// Text.
   final Color ink, ink2, muted;
 
   /// Lines: between rows, around a card, a chart's axis, and the edge of a field or a button.
@@ -62,12 +68,22 @@ class Look {
   /// the other grounds.
   final Color lab, range, visit, message, document, imaging;
 
-  /// The logo's, and what's on it. Not on [selected].
+  /// The logo's, and what's on it.
   final Color brand;
   static const onBrand = Color(0xFFFFFFFF);
 
   /// One for each person on the phone, the logo's first, with [onBrand] on it. None says anything of their records.
   final List<Color> people;
+
+  /// The one coloured card, today's medicines: from [hero] at its top right corner to [heroDeep], with [onHero] on it.
+  final Color hero, heroDeep;
+  static const onHero = Color(0xFFFFFFFF);
+
+  /// Of a card, which in the dark stands out by its ground alone.
+  final List<BoxShadow> shadow;
+
+  /// Over a page that another one slides over.
+  static const notDimmed = Color(0x00000000), dimmed = Color(0x14000000);
 
   /// A document's page, light in the dark too, and what's written in its place until it's there.
   static const paper = Color(0xFFFFFFFF), onPaper = Color(0xFF423C3E);
@@ -83,7 +99,7 @@ class Look {
     selected: Color(0xFFEEEAE9),
     ink: Color(0xFF151213),
     ink2: Color(0xFF423C3E),
-    muted: Color(0xFF736C6E),
+    muted: Color(0xFF6D6668),
     grid: Color(0xFFEEEAE9),
     ring: Color(0xFFE9E4E3),
     axis: Color(0xFFCDC7C6),
@@ -95,7 +111,7 @@ class Look {
     warn: Color(0xFF8A5A00),
     warnGround: Color(0x148A5A00),
     lab: Color(0xFF2A78D6),
-    range: Color(0x1A2A78D6),
+    range: Color(0x1F2A78D6),
     visit: Color(0xFF008300),
     message: Color(0xFF6250D6),
     document: Color(0xFF68686F),
@@ -109,19 +125,25 @@ class Look {
       Color(0xFF9A4A0B),
       Color(0xFF0F6B73),
     ],
+    hero: Color(0xFF8A2438),
+    heroDeep: Color(0xFF4A1424),
+    shadow: [
+      BoxShadow(color: Color(0x0A241116), offset: Offset(0, 1), blurRadius: 1),
+      BoxShadow(color: Color(0x12241116), offset: Offset(0, 8), blurRadius: 23),
+    ],
     scrim: Color(0x73000000),
   );
 
   static const dark = Look._(
     brightness: Brightness.dark,
     page: Color(0xFF0D0B0C),
-    surface: Color(0xFF171415),
+    surface: Color(0xFF181516),
     raised: Color(0xFF201C1D),
-    selected: Color(0xFF2A2526),
+    selected: Color(0xFF262122),
     ink: Color(0xFFF2EEEE),
     ink2: Color(0xFFD6CFD0),
-    muted: Color(0xFF9D9597),
-    grid: Color(0xFF252122),
+    muted: Color(0xFFA59D9F),
+    grid: Color(0xFF2A2526),
     ring: Color(0xFF2A2526),
     axis: Color(0xFF3D3739),
     field: Color(0xFF767072),
@@ -131,8 +153,8 @@ class Look {
     good: Color(0xFF6BC08A),
     warn: Color(0xFFF0C35A),
     warnGround: Color(0x1AF0C35A),
-    lab: Color(0xFF4890EA),
-    range: Color(0x293987E5),
+    lab: Color(0xFF5B9BF0),
+    range: Color(0x2E3987E5),
     visit: Color(0xFF2F9E44),
     message: Color(0xFF9085E9),
     document: Color(0xFF8B8B93),
@@ -146,6 +168,9 @@ class Look {
       Color(0xFFB0601F),
       Color(0xFF1F7F89),
     ],
+    hero: Color(0xFF7D2236),
+    heroDeep: Color(0xFF35101B),
+    shadow: [],
     scrim: Color(0x99000000),
   );
 
@@ -157,9 +182,14 @@ class Look {
   /// Of an icon, and of the round picture beside a name.
   static const icon = 22.0, avatar = 32.0;
 
-  static const corner = BorderRadius.all(Radius.circular(12)), cardCorner = BorderRadius.all(Radius.circular(18));
+  /// Of a card, and of the one with [hero]; of a field or a note; of an icon's ground; of a box within a card.
+  static const card = BorderRadius.all(Radius.circular(24)), heroCorner = BorderRadius.all(Radius.circular(30));
+  static const corner = BorderRadius.all(Radius.circular(18)), iconCorner = BorderRadius.all(Radius.circular(14));
   static const boxCorner = BorderRadius.all(Radius.circular(8));
-  static const _sheetCorner = Radius.circular(24);
+  static const _sheetCorner = Radius.circular(32);
+
+  /// A button is round at its ends, and keeps that corner where its words take several lines.
+  static const _buttonHeight = 58.0, _buttonCorner = BorderRadius.all(Radius.circular(_buttonHeight / 2));
 
   /// Of a value's little bar.
   static const stripEnd = Radius.circular(3);
@@ -192,14 +222,21 @@ class Look {
     return its / room;
   }
 
-  /// A page's heading: smaller where a word of [said] is wider than the page, and would be torn, as "medications" is with large
-  /// letters on a narrow phone. It's never smaller than the headings below it.
+  /// A page's heading. It's smaller where a word of [said] is wider than the page, and would be torn, as "medications" is with
+  /// large letters on a narrow phone; never smaller than the headings below it.
+  ///
+  /// It's in one font: a letter that Source Serif lacks would be drawn from another, in the middle of a name.
   static TextStyle headlineOf(BuildContext context, String said) {
-    final styles = Theme.of(context).textTheme, style = styles.headlineSmall!;
+    final look = of(context), scaler = MediaQuery.textScalerOf(context);
+    final its = _lacking.hasMatch(said) ? look._plainHeadline : Theme.of(context).textTheme.headlineSmall!;
+    final size = its.fontSize! * _held(its.fontSize!, scaler), style = its.copyWith(fontSize: size);
     final most = [for (final word in said.split(_breaks)) _more(context, word, style, 2)].reduce(math.max);
-    final less = (style.fontSize! / math.max(1, most)).floorToDouble();
-    return most <= 1 ? style : style.copyWith(fontSize: math.max(styles.titleMedium!.fontSize!, less));
+    final less = (size / math.max(1, most)).floorToDouble();
+    return most <= 1 ? style : style.copyWith(fontSize: math.max(look.smallHeading.fontSize!, less));
   }
+
+  /// A letter, an accent or a figure that isn't in Source Serif's file.
+  static final _lacking = RegExp('(?![$serifLetters])[\\p{L}\\p{M}\\p{N}]', unicode: true);
 
   /// Where a line can end: at a space, or after a hyphen or a slash.
   static final _breaks = RegExp(r'\s+|(?<=[-–/])(?=\p{L})', unicode: true);
@@ -239,12 +276,25 @@ class Look {
   /// How far what's large already grows with the phone's text: at 200% it's still larger than the words under it.
   static const largest = 1.4;
 
+  /// By how much text of [size] has to be smaller for that.
+  static double _held(double size, TextScaler scaler) => math.min(1, size * largest / scaler.scale(size));
+
+  /// A page's heading.
+  TextStyle get _headline =>
+      _text(34, FontWeight.w600, ink, height: 1.12, spacing: -.015).copyWith(fontFamily: 'SourceSerif4');
+
+  /// The same in Inter, whose letters are larger for their size.
+  TextStyle get _plainHeadline => _text(30, _strong, ink, height: 1.2, spacing: -.02);
+
+  /// Of a part of a page.
+  TextStyle get smallHeading => _text(19, _strong, ink, height: 1.3, spacing: -.01);
+  static const _strong = FontWeight(650);
+
   /// The one a lab's page is about.
   TextStyle largeValue(TextScaler scaler) {
     const size = 34.0;
-    final less = math.min(1, size * largest / scaler.scale(size));
     return _text(
-      size * less,
+      size * _held(size, scaler),
       FontWeight.w700,
       ink,
       height: 1.2,
@@ -255,10 +305,10 @@ class Look {
   TextStyle get chartText => _text(12, FontWeight.w400, ink2, height: 1.2);
 
   ThemeData get theme {
-    const regular = FontWeight.w400, medium = FontWeight.w500, semibold = FontWeight.w600, bold = FontWeight.w700;
-    final body = _text(16, regular, ink), small = _text(14, regular, muted), button = _text(16, semibold, ink);
+    const regular = FontWeight.w400, medium = FontWeight.w500, semibold = FontWeight.w600;
+    final body = _text(16, regular, ink), small = _text(14, regular, muted), button = _text(16, _strong, ink);
     final heading = _text(17, semibold, ink, spacing: -.01), title = _text(20, semibold, ink, spacing: -.01);
-    const buttonShape = RoundedRectangleBorder(borderRadius: corner), buttonSize = Size(64, 52);
+    const buttonShape = RoundedRectangleBorder(borderRadius: _buttonCorner), buttonSize = Size(64, _buttonHeight);
     OutlineInputBorder edged(Color colour, [double width = 1]) => OutlineInputBorder(
       borderRadius: corner,
       borderSide: BorderSide(color: colour, width: width),
@@ -292,7 +342,7 @@ class Look {
       fontFamily: body.fontFamily,
       fontFamilyFallback: body.fontFamilyFallback,
       textTheme: TextTheme(
-        headlineSmall: _text(26, bold, ink, height: 1.2, spacing: -.02),
+        headlineSmall: _headline,
         titleLarge: title,
         titleMedium: heading,
         bodyLarge: body,
@@ -302,6 +352,7 @@ class Look {
       ),
       iconTheme: IconThemeData(color: ink, size: icon),
       actionIconTheme: ActionIconThemeData(backButtonIconBuilder: (_) => const LucideIcon(Lucide.arrowLeft)),
+      pageTransitionsTheme: Motion.pages,
       dividerTheme: DividerThemeData(color: grid, space: 1, thickness: 1),
       appBarTheme: AppBarThemeData(
         backgroundColor: page,
@@ -363,7 +414,9 @@ class Look {
         barrierColor: scrim,
       ),
       // The picked day fits beside the calendar's pen, with the largest letters it takes too
-      datePickerTheme: DatePickerThemeData(headerHeadlineStyle: _text(24, bold, ink, height: 1.2, spacing: -.02)),
+      datePickerTheme: DatePickerThemeData(
+        headerHeadlineStyle: _text(24, FontWeight.w700, ink, height: 1.2, spacing: -.02),
+      ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: raised,
         modalBarrierColor: scrim,

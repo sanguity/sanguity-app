@@ -1,10 +1,15 @@
 import 'dart:io';
 
+import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/services.dart' show ByteData;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sanguity_app/icon.dart';
 import 'package:sanguity_app/look.dart';
 import 'package:sanguity_app/lucide.dart';
+import 'package:sanguity_app/screens/page.dart' show Heading;
+import 'package:sanguity_app/screens/whole.dart';
+import 'package:sanguity_app/serif.dart';
 
 import 'small_phone.dart';
 
@@ -13,6 +18,29 @@ double contrast(Color one, Color ground, {Color? over}) {
   final under = over == null ? ground : Color.alphaBlend(ground, over);
   final a = Color.alphaBlend(one, under).computeLuminance(), b = under.computeLuminance();
   return a > b ? (a + .05) / (b + .05) : (b + .05) / (a + .05);
+}
+
+/// The letters a font's file has, by its own table of them (cmap, of the 4th form).
+Set<int> _lettersOf(String path) {
+  final file = ByteData.sublistView(File(path).readAsBytesSync());
+  final tables = file.getUint16(4);
+  final at = [
+    for (var i = 0; i < tables; i++)
+      if (file.getUint32(12 + 16 * i) == 0x636d6170) file.getUint32(12 + 16 * i + 8), // "cmap"
+  ].single;
+  final its = [for (var i = 0; i < file.getUint16(at + 2); i++) at + file.getUint32(at + 4 + 8 * i + 4)]
+      .firstWhere((sub) => file.getUint16(sub) == 4);
+  final wide = file.getUint16(its + 6), ends = its + 14, starts = ends + wide + 2, moves = starts + wide;
+  return {
+    for (var i = 0; i < wide; i += 2)
+      for (var one = file.getUint16(starts + i); one <= file.getUint16(ends + i) && one != 0xffff; one++)
+        if (switch (file.getUint16(moves + wide + i)) {
+              0 => (one + file.getUint16(moves + i)) & 0xffff,
+              final far => file.getUint16(moves + wide + i + far + 2 * (one - file.getUint16(starts + i))),
+            } !=
+            0)
+          one,
+  };
 }
 
 void main() {
@@ -46,7 +74,8 @@ void main() {
         ).allMatches(File('lib/look.dart').readAsStringSync()))
           ...line[1]!.split(', '),
       ];
-      const onTheirOwn = ['onFill', 'warnGround', 'range'], neverAlone = ['grid', 'ring', 'axis', 'scrim'];
+      const onTheirOwn = ['onFill', 'warnGround', 'range', 'hero', 'heroDeep'],
+          neverAlone = ['grid', 'ring', 'axis', 'scrim'];
       expect(there, unorderedEquals([...grounds.keys, ...text.keys, ...marks.keys, ...onTheirOwn, ...neverAlone]));
     });
 
@@ -58,8 +87,8 @@ void main() {
               if (contrast(colour, under) < least) '$what on $ground',
       ];
       expect(faint, switch (look.brightness) {
-        Brightness.light => ['muted on selected', 'imaging on page', 'imaging on selected'],
-        Brightness.dark => ['brand on selected'],
+        Brightness.light => ['imaging on page', 'imaging on selected'],
+        Brightness.dark => <String>[],
       });
     });
 
@@ -67,6 +96,8 @@ void main() {
       for (final (what, colour, under) in [
         ('onFill on fill', look.onFill, look.fill),
         ('onFill on crit', look.onFill, look.crit),
+        ('onHero on hero', Look.onHero, look.hero),
+        ('onHero on heroDeep', Look.onHero, look.heroDeep),
         for (final (index, one) in look.people.indexed) ('onBrand on the colour $index', Look.onBrand, one),
       ]) {
         expect(contrast(colour, under), greaterThanOrEqualTo(4.5), reason: what);
@@ -130,6 +161,10 @@ void main() {
       }
     });
   }
+
+  test('a card has a shadow in the light, and none in the dark', () {
+    expect([Look.light.shadow, Look.dark.shadow], [hasLength(2), isEmpty]);
+  });
 
   test('no colour, size of text or corner is named anywhere else', () {
     final named = RegExp(r'\bColors?[.(]|CupertinoColors|0x[0-9A-Fa-f]{6}|fontSize|fontFamily|FontWeight|Radius\.');
@@ -210,6 +245,83 @@ void main() {
       expect(weights, isNot(contains(other)));
       expect(weights.toSet(), hasLength(4));
       expect(weights, [...weights]..sort());
+    });
+
+    group('of a large heading', () {
+      const serif = 'SourceSerif4';
+
+      /// The heading [said], with text at [scale], on a phone of 360.
+      Future<TextStyle> heading(WidgetTester tester, String said, {double scale = 1}) async {
+        smallPhone(tester, text: scale);
+        await tester.pumpWidget(alone(Scaffold(body: Heading(said))));
+        return tester.widget<Whole>(find.byType(Whole)).style!;
+      }
+
+      testWidgets('are Source Serif, 34 high and semibold; those of a small one Inter, 19', (tester) async {
+        final large = await heading(tester, 'Good morning');
+        expect([large.fontFamily, large.fontSize, large.fontWeight], [serif, 34, FontWeight.w600]);
+        final plain = large.copyWith(fontFamily: 'Inter', letterSpacing: 0);
+        expect(wide('Good morning', large.copyWith(letterSpacing: 0)), isNot(wide('Good morning', plain)));
+        final its = {
+          for (final weight in [FontWeight.w400, FontWeight.w600, FontWeight.w700])
+            wide('Good morning', large.copyWith(fontWeight: weight)),
+        };
+        expect(its, hasLength(3));
+
+        await tester.pumpWidget(alone(const Scaffold(body: Heading('Days', small: true))));
+        final small = tester.widget<Whole>(find.byType(Whole)).style!;
+        expect([small.fontFamily, small.fontSize, small.fontWeight], ['Inter', 19, const FontWeight(650)]);
+      });
+
+      testWidgets('have the accents of names, one letter or two', (tester) async {
+        for (final name in [
+          'Zoë',
+          'Łukasz',
+          'Đặng Thị Huyền',
+          'Ștefan',
+          'Šárka',
+          'José',
+          'Zoe\u0308',
+          'Nguye\u0302\u0303n',
+        ]) {
+          final style = await heading(tester, name);
+          expect(style.fontFamily, serif, reason: name);
+          // Nothing of it is taken from the fonts it falls back to
+          expect(wide(name, style), wide(name, style.copyWith(fontFamilyFallback: const [])), reason: name);
+        }
+      });
+
+      testWidgets('a name with one that Source Serif lacks is in Inter as a whole', (tester) async {
+        for (final name in ['Good morning, Ŧomas', 'Əmin Ɓala', 'Иван', 'Zoë and 美咲', 'β2-Microglobulin']) {
+          final style = await heading(tester, name);
+          expect([style.fontFamily, style.fontWeight], ['Inter', const FontWeight(650)], reason: name);
+        }
+      });
+
+      testWidgets('signs alone never take the heading out of Source Serif', (tester) async {
+        expect((await heading(tester, 'Vitamin D3 → 25\u00a0mg/\u2060dL ☀')).fontFamily, serif);
+      });
+
+      test('are those the file has', () {
+        final has = _lettersOf('assets/fonts/$serif.ttf');
+        final said = RegExp('^[$serifLetters]\$', unicode: true);
+        final wrong = [
+          for (var one = 0x20; one < 0x2300; one++)
+            if (said.hasMatch(String.fromCharCode(one)) != has.contains(one)) one.toRadixString(16),
+        ];
+        expect(wrong, isEmpty);
+      });
+
+      for (final said in ['Medications', 'Fictionalhemoglobin antibodies, total', 'Good morning, Bartholomew']) {
+        testWidgets('are whole with text at 200%: $said', (tester) async {
+          final style = await heading(tester, said, scale: 2);
+          expect(torn(tester), isEmpty);
+          final its = tester.renderObject<RenderParagraph>(find.byType(RichText));
+          expect([its.didExceedMaxLines, tester.takeException()], [false, null]);
+          expect(tester.getRect(find.byType(RichText)).right, lessThanOrEqualTo(360));
+          expect(style.fontSize!, greaterThanOrEqualTo(19)); // never smaller than the headings below it
+        });
+      }
     });
 
     test("a value's figures are all as wide", () {

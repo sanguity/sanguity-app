@@ -88,7 +88,7 @@ class Heading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = small ? Theme.of(context).textTheme.titleMedium : Look.headlineOf(context, text);
+    final style = small ? Look.of(context).smallHeading : Look.headlineOf(context, text);
     return Semantics(header: true, child: Whole(text, style: style));
   }
 }
@@ -159,14 +159,14 @@ class Group extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = Look.of(context);
-    return Material(
-      color: look.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: Look.cardCorner,
-        side: BorderSide(color: look.ring),
+    return DecoratedBox(
+      decoration: BoxDecoration(borderRadius: Look.card, boxShadow: look.shadow),
+      child: Material(
+        color: look.surface,
+        borderRadius: Look.card,
+        clipBehavior: Clip.antiAlias,
+        child: Padding(padding: padding, child: child),
       ),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(padding: padding, child: child),
     );
   }
 }
@@ -317,7 +317,7 @@ class RoomyWords extends StatelessWidget {
   );
 }
 
-/// While something is asked for.
+/// While something is asked for, after a tap. A page that comes for the first time has a GreyShape.
 class Waiting extends StatelessWidget {
   const Waiting({super.key});
 

@@ -127,7 +127,7 @@ void everyoneCanUse(
 
 /// The app's own letters, which a test has only once they're loaded, and then for the rest of its file.
 Future<void> realLetters() async {
-  for (final name in ['Inter', 'InterExt']) {
+  for (final name in ['Inter', 'InterExt', 'SourceSerif4']) {
     await (FontLoader(name)..addFont(rootBundle.load('assets/fonts/$name.ttf'))).load();
   }
 }

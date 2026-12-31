@@ -1,3 +1,5 @@
+import 'dart:ui' show Size;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sanguity_app/screens/adding/asks.dart';
 
@@ -31,6 +33,7 @@ void main() {
     tester,
   ) async {
     smallPhone(tester, text: 2);
+    tester.view.physicalSize = const Size(360, 560); // (on a higher one they're in sight as it is)
     await openAdding(tester);
     await tester.toReview('columns.twice');
     final said = find.text(answered('columns.twice')['said'] as String);

@@ -24,6 +24,7 @@ class Shown<T> extends ChangeNotifier {
   T? _now;
   Failure? _broken;
   int _asked = 0;
+  bool _hasCome = false;
   Future<void> _last = Future.value();
   bool _dropped = false, _disposed = false;
 
@@ -32,6 +33,9 @@ class Shown<T> extends ChangeNotifier {
 
   /// Why there's nothing to show.
   Failure? get broken => _broken;
+
+  /// Whether there ever was one, or why not: from then on there's only a wait after a tap.
+  bool get hasCome => _hasCome;
 
   /// Until the answer is there, the last one stays. Ends as [settled] does.
   Future<void> again() {
@@ -84,6 +88,7 @@ class Shown<T> extends ChangeNotifier {
   void put(T? now, Failure? broken) {
     _now = now;
     _broken = broken;
+    _hasCome |= now != null || broken != null;
     tell();
   }
 
