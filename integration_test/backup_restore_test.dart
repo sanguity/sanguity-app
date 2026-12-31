@@ -51,8 +51,8 @@ void main() {
     await startApp(tester, asker);
     await tester.shown(find.text('Get started'), seconds: 90);
     expect(asker.asked, 1); // there's a key, so the lock comes first
-    await tester.tapOn('I have a backup');
-    await tester.shownHome('Zoë 🌻'); // nothing was asked
+    await tester.bringsBack();
+    await tester.shownHome('Zoë 🌻'); // nothing more was asked
     await noPassword(tester);
 
     final after = await phone.readKeys();

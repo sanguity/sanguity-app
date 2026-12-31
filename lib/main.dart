@@ -670,8 +670,10 @@ class _SanguityAppState extends State<SanguityApp> {
 
   RestoreScreen _restoreScreen(
     Future<bool> Function(String? password) useBackup, {
+    bool says = false,
     Future<String?> Function(String? password)? look,
   }) => RestoreScreen(
+    says: says,
     pickFile: () => widget.phone.pickFile(_copy),
     useBackup: useBackup,
     lock: widget.lock,
@@ -692,7 +694,8 @@ class _SanguityAppState extends State<SanguityApp> {
     _backupAsked = true;
     try {
       if (instead && !await sureToUseBackup(context) || !context.mounted) return;
-      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _restoreScreen(_bringBack)));
+      await Navigator.of(context)
+          .push(MaterialPageRoute<void>(builder: (_) => _restoreScreen(_bringBack, says: !instead)));
     } finally {
       _backupAsked = false;
     }

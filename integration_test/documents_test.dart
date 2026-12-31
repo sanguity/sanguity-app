@@ -32,8 +32,7 @@ void main() {
     final file = File('${documents.path}/$openFile');
     await file.writeAsBytes(base64.decode(documentsBackup));
     await startApp(tester, SaysYes());
-    await tester.shown(find.text('Get started'), seconds: 90);
-    await tester.tapOn('I have a backup');
+    await tester.bringsBack();
     await tester.shownHome('Ben');
     await file.delete();
 

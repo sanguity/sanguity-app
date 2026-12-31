@@ -810,8 +810,13 @@ void main() {
         if (refused) await tap(tester, 'Go on');
       },
     'welcome-backup': (tester) async {
+      await open(tester);
+      await tap(tester, 'I have a backup');
+    },
+    'welcome-backup-refused': (tester) async {
       await open(tester, as: () => world.foreign = true);
       await tap(tester, 'I have a backup');
+      await tap(tester, 'Choose the file');
     },
     'lock': (tester) => open(tester, names: ['Ben'], as: () => asker.answer = null),
     'no-key': (tester) => open(tester, names: ['Ben'], as: () => world.keys = KeyNone()),
@@ -819,6 +824,7 @@ void main() {
     'restore-password': (tester) async {
       await open(tester, as: () => world.filePassword = 'right');
       await tap(tester, 'I have a backup');
+      await tap(tester, 'Choose the file');
       await tester.enterText(find.byType(TextField), 'wrong');
       await tap(tester, 'Open the backup');
     },

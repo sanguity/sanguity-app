@@ -334,9 +334,13 @@ tap_file() {
   echo "The picker is still there, $n looks after the tap"
   return 1
 }
-# From the first page: one tap, and Android's own picker is there
+# From the first page to Android's own picker. The last version people had opens that by itself; from this one on a page comes before
+# it, with a button. That's tapped once: a second tap could land in the picker
+choose='"Choose the file"'
 to_picker() {
   press '"I have a backup"'
+  until_so 60 "Android's file picker, or the page before it" mentions "package=\"[^\"]*documentsui\"|$choose"
+  ! place "$choose" || press "$choose"
   until_so 60 "Android's file picker" in_sheet
 }
 # The first page. The one before it, which the last version people had still has, begins with other words: once that version has this

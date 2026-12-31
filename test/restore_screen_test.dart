@@ -35,7 +35,7 @@ void main() {
   });
 
   /// Over another page, as the app shows it. The engine's [first] answer is made here, to go by the test's clock.
-  Future<void> show(WidgetTester tester, {Completer<bool>? first, bool replaces = false}) async {
+  Future<void> show(WidgetTester tester, {Completer<bool>? first, bool replaces = false, bool says = false}) async {
     answer = first ?? Completer();
     now = const Duration(hours: 1);
     lock = newLock(asker = FakeAsker(), () async => now);
@@ -56,6 +56,7 @@ void main() {
             },
             lock: lock,
             drop: () => drops++,
+            says: says,
             look: replaces
                 ? (password) async {
                     looked.add(password);
@@ -91,7 +92,6 @@ void main() {
 
   Future<void> type(WidgetTester tester, String password) async {
     await tester.enterText(find.byType(TextField), password);
-    await tester.pumpAndSettle(); // with large letters the page scrolls to the field first
     await tap(tester, openIt);
   }
 
@@ -124,26 +124,58 @@ void main() {
     expect([isGone(), picks, used.length], [true, 1, 1]);
   });
 
-  testWidgets('where the backup is picked it says what comes back with it, until it does', (tester) async {
-    await show(tester);
-    expect([has(bringing), has(schedulesComeBackSaid)], [true, true]);
-    await answers(tester, EngineRefused(400, 'Said.', 'file'));
-    expect([has(another), has(schedulesComeBackSaid)], [true, true]);
+  testWidgets('where no page before it said what comes back: it does, and picks nothing until the button is tapped', (
+    tester,
+  ) async {
     final sheet = Completer<bool>();
     pick = () => sheet.future;
-    await tap(tester, another);
-    expect([has(copying), has(schedulesComeBackSaid)], [true, true]);
-    sheet.complete(true);
+    await show(tester, says: true);
+    expect([picks, has(schedulesComeBackSaid), has(theFile), has(copying)], [0, true, true, false]);
+    await tester.tap(find.text(theFile));
+    await tester.tap(find.text(theFile)); // twice is once
+    await tester.pump();
+    expect([picks, has(copying), has(schedulesComeBackSaid)], [1, true, true]);
+    sheet.complete(false); // cancelled
     await tester.pumpAndSettle();
-    await answers(tester, needs(needsSaid));
-    expect([has(its), has(schedulesComeBackSaid)], [true, true]);
+    expect([has(theFile), has(schedulesComeBackSaid), used], [true, true, isEmpty]);
+    pick = () async => true;
+    await tap(tester, theFile);
+    await tester.pump();
+    expect(
+      [picks, used, has(bringing)],
+      [
+        2,
+        [null],
+        true,
+      ],
+    );
+    await answers(tester, EngineRefused(400, 'Said.', 'file'));
+    expect([has('Said.'), has(another), has(schedulesComeBackSaid)], [true, true, true]);
+    await tap(tester, another);
+    await tester.pump();
+    await answers(tester);
+    expect(isGone(), isTrue);
   });
 
-  testWidgets("in the place of what's here it isn't said again: the page before this one did", (tester) async {
-    await show(tester, replaces: true);
-    await answers(tester, EngineRefused(400, 'Said.', 'file'));
-    expect([has(another), has(schedulesComeBackSaid)], [true, false]);
+  testWidgets('Back before anything is picked: where they were', (tester) async {
+    await show(tester, says: true);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect([isGone(), picks], [true, 0]);
   });
+
+  for (final replaces in [false, true]) {
+    testWidgets(
+      "where a page before it said so${replaces ? ', of a backup in the place of what is here' : ''}: the file "
+      "sheet at once, and it isn't said again",
+      (tester) async {
+        await show(tester, replaces: replaces);
+        expect([picks, has(schedulesComeBackSaid)], [1, false]);
+        await answers(tester, EngineRefused(400, 'Said.', 'file'));
+        expect([has(another), has(schedulesComeBackSaid)], [true, false]);
+      },
+    );
+  }
 
   group("the app's copy of the file", () {
     /// An hour away, and the phone says no.
@@ -511,6 +543,7 @@ void main() {
     expect([picks, has(bringing)], [2, true]); // the same file
   });
 
+  everyoneCanUse('what comes back, and the way to the file', last: theFile, show: (tester) => show(tester, says: true));
   everyoneCanUse(
     'a file that is being copied',
     last: copying,
