@@ -158,6 +158,7 @@ void main() {
       ('A part (Python)', 'Somebody of the parts'),
       ('Another part (Rust)', 'Somebody of the parts'),
       ('Inter (letters)', 'The Inter Project Authors'),
+      ('Source Serif 4 (large headings)', 'Reserved Font Name ‘Source’'),
       ('Lucide (icons)', 'Cole Bemis'),
     ]) {
       await show(tester, files: gathered);
