@@ -41,8 +41,10 @@ class Hospitals {
 
   /// Those where each word of [typed] begins a word of the organisation's name, or of the name, the city or the state of one of
   /// its sites, the same for all words. First by how many of the words, in a row, begin the organisation's name, then by how
-  /// many of its sites were found, so that a town has its big hospitals first, then by name. 50 at most, and whether there are
-  /// more.
+  /// many of its sites were found, so that a town has its big hospitals first, then by name.
+  ///
+  /// Of some organisations the list has no place at all, so a town typed can't be found there. For those it's enough that the
+  /// first words typed begin their name, and they come after all others. 50 at most of both, and whether there are more.
   Future<({List<Hospital> found, bool more})> find(String typed) async {
     final all = _all ??= _away(_All.of);
     return (await _orNone(all, () => identical(_all, all) ? _all = null : null)).find(typed);
@@ -84,7 +86,9 @@ class Hospitals {
 
 Uri _server(String line) {
   final server = Uri.parse(line);
-  if (server.scheme != 'https' || server.host.isEmpty) throw const FormatException('Not a server');
+  if (server.scheme != 'https' || server.host.isEmpty || line.contains('@') || server.port != 443) {
+    throw const FormatException('Not a server');
+  }
   return server;
 }
 
@@ -236,9 +240,9 @@ class _All {
     if (words.isEmpty) return (found: const [], more: false);
     // How many of the words each place has with its organisation's name, as long as it has them all; and the name by itself
     final met = Uint32List(_sites.length), named = Uint32List(_names.length);
-    var count = 0;
+    var count = 0, any = true;
     for (final word in words) {
-      var any = false;
+      any = false;
       void meets(int place) {
         if (met[place] != count) return;
         met[place]++;
@@ -255,19 +259,24 @@ class _All {
           meets(place);
         }
       }
-      if (!any) return (found: const [], more: false);
+      if (!any) break;
       count++;
     }
 
-    final found = <({int one, int row, int sites})>[];
+    final found = <({int one, int row, int sites, bool isWhole})>[];
     for (var one = 0; one < _names.length; one++) {
       var own = 0, sites = 0;
       for (var place = _starts[one]; place < _starts[one + 1]; place++) {
-        if (met[place] == count) _sites[place].isEmpty ? own++ : sites++;
+        if (any && met[place] == count) _sites[place].isEmpty ? own++ : sites++;
       }
-      if (own + sites > 0) found.add((one: one, row: _inARow(asked, _telling(_nameWords[one])), sites: sites));
+      var row = _inARow(asked, _telling(_nameWords[one]));
+      // "St" alone says nothing of "St. Louis"
+      if (asked.length > 1 && asked.take(row).every(_same.containsKey)) row = 0;
+      final isWhole = own + sites > 0;
+      if (isWhole || row > 0 && _isNowhere(one)) found.add((one: one, row: row, sites: sites, isWhole: isWhole));
     }
     found.sort((a, b) {
+      if (a.isWhole != b.isWhole) return a.isWhole ? -1 : 1;
       if (a.row != b.row) return b.row - a.row;
       return a.sites != b.sites ? b.sites - a.sites : a.one - b.one;
     });
@@ -275,6 +284,12 @@ class _All {
       found: [for (final it in found.take(_most)) _shown(it.one, asked, words, (place) => met[place] == count)],
       more: found.length > _most,
     );
+  }
+
+  /// Whether the list has no site, no town and no state of it.
+  bool _isNowhere(int one) {
+    final place = _starts[one], town = _towns[_townOf[place]];
+    return _starts[one + 1] == place + 1 && _sites[place].isEmpty && town.city.isEmpty && town.state.isEmpty;
   }
 
   /// With a site only if that says more than the name: where the name and its own states aren't what was found, or another has
@@ -363,7 +378,7 @@ List<String> _wordsOf(String text) => [
 
 /// What stands for "/", "\", ".", "%" or nothing at all in a path, or does for a server that reads more into it than it should
 /// (%c0%ae as ".", "..;" as "..").
-final _hidden = RegExp(r'%(?:2f|5c|2e|25|00|c0|c1)|\\|/\.\.', caseSensitive: false);
+final _hidden = RegExp(r'%(?:2f|5c|2e|25|00|c0|c1|e0%80|f0%80)|\\|/\.\.', caseSensitive: false);
 
 /// In small letters without accents, with one space for whatever is between two words: "St. Mary’s" is "st marys". "&" is "and".
 String _plain(String text) {

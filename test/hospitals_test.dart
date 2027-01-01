@@ -154,6 +154,71 @@ void main() {
     },
   );
 
+  test('two words in a row beat more sites; its own states are no sites', () async {
+    final all = _of([
+      (
+        'Lake General',
+        0,
+        [', , NE', 'One, Omaha, NE', 'Two, Omaha, NE', 'General Shore, Omaha, NE', 'Shore, Omaha, NE'],
+      ),
+      ('Lake Shore', 0, [', , NE', 'One, Omaha, NE']),
+    ]);
+    expect(await _names(all, 'lake shore'), ['Lake Shore', 'Lake General']);
+    final states = _of([
+      ('A Lake', 0, [', , IA', ', , KS', ', , MO', ', , NE', 'One, Omaha, NE']),
+      ('B Lake', 0, [', , NE', 'One, Omaha, NE', 'Two, Omaha, NE']),
+    ]);
+    expect(await _names(states, 'lake'), ['B Lake', 'A Lake']);
+  });
+
+  test('one without any place is found by the first words of its name, after all others', () async {
+    final all = _of([
+      ('Boys Town', 0, [', , ']),
+      ('Boys Town Hospital', 0, [', , ']),
+      ('Boys With One', 0, [', , IA']),
+      ('Boys With Two', 0, [', , ', ', Reno, NV']),
+      ('Saint Elsewhere', 0, [', , ']),
+      ('The Boys & Girls', 0, [', , ']),
+      ('Zeta', 0, [', , ', 'Boys Town Annex, Omaha, NE']),
+    ]);
+    expect(await _names(all, 'boys town omaha'), ['Zeta', 'Boys Town', 'Boys Town Hospital', 'The Boys & Girls']);
+    expect(await _names(all, 'boys town hosp omaha'), ['Boys Town Hospital', 'Boys Town', 'The Boys & Girls']);
+    expect(await _names(all, 'boys and girls omaha'), ['The Boys & Girls', 'Boys Town', 'Boys Town Hospital']);
+    expect(await _first(all, 'boys lincoln'), ['Boys Town', null, '', '']);
+    expect(await _names(all, 'boys'), hasLength(6)); // all of them in full, with Zeta's
+    for (final typed in ['omaha town', 'town boys lincoln', 'st lincoln', 'saint lincoln', 'lincoln boys']) {
+      expect(await _names(all, typed), typed == 'omaha town' ? ['Zeta'] : isEmpty, reason: typed);
+    }
+    expect(await _names(all, 'saint else lincoln'), ['Saint Elsewhere']);
+    expect(await _names(all, 'st'), ['Saint Elsewhere']);
+  });
+
+  test('50 at most of both kinds together', () async {
+    for (final (full, rest) in [(30, 20), (30, 21), (50, 1), (0, 51)]) {
+      final all = _of([
+        for (var i = 0; i < rest; i++) ('Clinic A$i', 0, [', , ']),
+        for (var i = 0; i < full; i++) ('Clinic B$i', 0, [', , NE']),
+      ]);
+      final (:found, :more) = await all.find('clinic ne');
+      expect([found.length, more], [50, full + rest > 50]);
+      expect(found.where((it) => it.state == 'NE'), hasLength(full));
+      expect(found.take(full).every((it) => it.state == 'NE'), isTrue);
+    }
+  });
+
+  test('a lone st, mount or the like is no word in a row once more is typed', () async {
+    final all = _of([
+      ('BC Health', 0, [', , ', 'One, Saint Louis, MO', 'Two, Saint Louis, MO']),
+      ('Mount Vale', 0, [', , ', 'One, Louisville, KY', 'Mount Fort, Louisville, KY']),
+      ('St. Tam', 0, [', , LA']),
+    ]);
+    for (final typed in ['st louis', 'saint louis', 'st lo']) {
+      expect(await _names(all, typed), ['BC Health', 'St. Tam'], reason: typed);
+    }
+    expect(await _names(all, 'st'), ['St. Tam', 'BC Health']);
+    expect(await _names(all, 'st tam'), ['St. Tam']);
+  });
+
   test('a name that was typed needs no site; one of several states is not picked', () async {
     final all = _of([
       ('Carla', 0, [', , NE', 'Carla Two, Omaha, NE']),
@@ -281,6 +346,9 @@ void main() {
       'https://host.org/fhir/R4/..a',
       'https://host.org/fhir/R4/%c0%ae%c0%ae/other',
       'https://host.org/fhir/R4/%C1%9C',
+      'https://host.org/fhir/R4/%e0%80%ae%e0%80%ae/other',
+      'https://host.org/fhir/R4/a%E0%80%AF',
+      'https://host.org/fhir/R4/%f0%80%80%ae/other',
       'wss://host.org/fhir/R4',
       '//host.org/fhir/R4',
       '/fhir/R4',
@@ -338,6 +406,16 @@ void main() {
       ('without hospitals', _list([])),
       ('without servers', _list([one], servers: [])),
       ('a server not of https', _list([one], servers: ['http://a.example.org'])),
+      ('a server with a user', _list([one], servers: ['https://me@a.example.org'])),
+      ('a server with an empty user', _list([one], servers: ['https://@a.example.org'])),
+      ('a server at another port', _list([one], servers: ['https://a.example.org:8443'])),
+      (
+        'with a line begun after its last',
+        gzip.encode([
+          ...gzip.decode(_list([one], servers: ['https://a.example.org'])),
+          0x41,
+        ]),
+      ),
       ('a server without a name', _list([one], servers: ['https:///a'])),
       (
         'without the end of its last line',
@@ -414,6 +492,11 @@ void main() {
       ('barnes jewish hospital st louis', 1, 'BJC Healthcare & Washington University'),
       ('mt sinai new york', 5, 'MountSinai'),
       ('baylor scott and white', 1, 'Baylor Scott & White Health'),
+      ('st louis', 1, 'BJC Healthcare & Washington University'),
+      ('st lo', 1, 'BJC Healthcare & Washington University'),
+      ('mercy hospital st louis', 10, 'Mercy'),
+      ('boys town omaha', 5, 'Boys Town'),
+      ('bon secours richmond', 5, 'Bon Secours'),
     ]) {
       test('"$typed" has $name among the first $count', () async {
         expect(await first(count, typed), contains(startsWith(name)));
