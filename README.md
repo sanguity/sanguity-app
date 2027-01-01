@@ -99,6 +99,13 @@ own goes. The tests go by `testdata/documents.json`, which `scripts/make_documen
 asked. It has each one's server too. `scripts/make_hospitals.py` makes it from
 [Epic's public list](https://open.epic.com/Endpoints/Brands), anew for each release; its first lines say how. No screen uses it yet.
 
+`lib/hospital/phone_side.dart` has what a connection to a hospital needs of the phone: a key that signs for it, made by the phone's
+own store of keys, which never gives it out; a place in that phone's secure storage; and the hospital's page for signing in,
+in the phone's browser over the app and never inside it. The other side is `HospitalKeys.kt`, `SigningIn.kt` and `ConnectedActivity.kt`,
+and `PhoneHospital.swift`. The page leads back to `com.sanguity.app://connected`. On Android any app can open that address, so it's
+taken only while such a page is open. An iPhone keeps the keys when the app is removed, so the app deletes them at its first
+start. No screen uses this yet either.
+
 `lib/more.dart` and `lib/screens/more/` have a person's profile, the changes they made with their Undo, what else is saved of them
 that has no page of its own, their allergies and conditions first, and an export of everything, which `lib/export.dart` has the
 engine make, hands to the phone's save sheet, and has deleted whatever came of it.
@@ -131,7 +138,7 @@ set them again, and one for the camera, which Android asks about the first time 
 wants beyond that, the microphone among it, is taken out again. An iPhone scans on a page of Apple's own: Flutter's `camera`
 isn't used, as it brings its iPhone side, which can record sound; `scripts/check_iphone.py` fails if that comes in. The app
 keeps its data out of Android's backups and its transfers to a new phone; `scripts/check_apk.sh <apk>` checks all of that,
-that other apps can only open the app and send it files, that the reader of files is walled off, and that the licence of
+that other apps can only open the app, send it files and lead back from a hospital's page, that the reader of files is walled off, and that the licence of
 every part is in the app. It also looks at what's inside (`scripts/check_inside.py`): every library loads on a
 phone with memory pages of 16 KB, our own parts have no address of another machine but the few that are named there, which open
 in the phone's browser or are only said, and the hospitals' servers, all https, in a file of their own, there's no test and
