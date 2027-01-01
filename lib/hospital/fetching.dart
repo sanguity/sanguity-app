@@ -1,12 +1,16 @@
 /// One fetch of a patient's records from their hospital, into files that the engine takes as any others: records.json, a FHIR
 /// Bundle, and the papers it names.
 ///
-///   - Whole or not at all: whatever goes wrong ends it, and what had come is gone. Only what the hospital doesn't let Sanguity
-///     read is left out, and named; and what a record merely names, where the hospital has it no more.
+///   - Where the hospital can't be reached, is too busy or takes the access no more while the records come, that ends the fetch,
+///     and what had come is gone.
+///   - A kind of records that it doesn't let Sanguity read, or whose answer is wrong, is named, and the rest goes on. What a
+///     record only names, and the papers, may fail one by one, and are counted: one that's never to be had doesn't block
+///     everything.
 ///   - What comes is as untrusted as a file. A record that isn't the patient's, or doesn't say whose it is, is left out and
 ///     counted. Nothing the hospital calls a file becomes a name of one.
 ///   - Pages are followed only on the hospital's own server.
-///   - A record is written as it comes, so that a long history doesn't have to fit in the phone's memory.
+///   - A record is written as it comes, so that a long history doesn't have to fit in the phone's memory. One with papers waits
+///     for them, as it's to name the files there are.
 library;
 
 import 'dart:async';
@@ -14,6 +18,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import '../hospitals.dart' show isUnder;
 import '../log.dart';
 import '../running.dart';
 import 'as_sent.dart';
@@ -25,6 +30,15 @@ const noRoomForRecordsSaid =
 const otherPatientSaid = "The hospital sent somebody else's records, so nothing was added. Try signing in again.";
 const notSharedSaid =
     "The hospital didn't share whose records these are, so nothing was added. Sign in again, and allow it there.";
+
+const nothingSharedSaid =
+    "The hospital didn't let Sanguity read any of your records, so nothing was added. Sign in again, and allow it there.";
+
+/// records.json (a FHIR Bundle) and its papers, for the engine's ordinary way, each called as its file is. [refused]: the kinds
+/// of records that the hospital didn't give, or not all of, in words. [skipped]: how many were left out, as they aren't this
+/// patient's. [papersLeft]: how many papers the records name that couldn't be had. [namesLeft]: of how many doctors, places and
+/// medicines no more than the name in the record could be had, as the hospital failed.
+typedef Fetched = ({List<File> files, List<String> refused, int skipped, int papersLeft, int namesLeft});
 
 /// A kind of records, as it's asked for. [byDate]: in an ordinary fetch only the last year of it.
 typedef _Kind = ({String name, String type, String? category, bool byDate});
@@ -81,11 +95,14 @@ const _begins = {
 };
 
 const _mb = 1 << 20;
-const _mostAnswer = 32 * _mb, _mostPaper = 20 * _mb, _mostPapers = 200 * _mb;
+const _mostAnswer = 8 * _mb, _mostPaper = 20 * _mb, _mostPapers = 200 * _mb;
 
 /// The engine reads at most 512 MB of memory's worth, and JSON takes about 12 times its size there.
 const _mostRecords = 40 * _mb;
 const _mostPages = 1000, _mostFiles = 4000;
+
+/// So many of the small ones in a row that fail, and the others aren't asked for any more.
+const _mostInARow = 6;
 const _longestWait = Duration(minutes: 2), _longest = Duration(minutes: 30);
 
 /// What Epic gives as a record's number.
@@ -93,12 +110,18 @@ final isNumber = RegExp(r'^(?!\.+$)[A-Za-z0-9.-]{1,512}$').hasMatch;
 
 typedef Patient = ({String name, DateTime? born, Map<String, Object?> record});
 
-/// Reads who [patient] is, and makes sure that it's them.
-Future<Patient> readPatient(Future<Answer> Function(Uri) ask, Uri server, String patient) async {
+/// Reads who [patient] is, and makes sure that it's them. [shut]: the fault where the access isn't taken.
+Future<Patient> readPatient(
+  Future<Answer> Function(Uri) ask,
+  Uri server,
+  String patient, {
+  HospitalFault shut = const HospitalFault(signInAgainSaid, Trouble.signIn),
+}) async {
   final answer = await ask(_at(server, 'Patient/$patient'));
-  if (answer.status == 403) throw const HospitalFault(notSharedSaid, Trouble.signIn);
+  if (answer.status == 401) throw shut;
+  if (answer.status == 403 || answer.status == 404) throw const HospitalFault(notSharedSaid, Trouble.signIn);
   sureOf(answer);
-  final record = readSent(answer.bytes);
+  final record = await readBeside(answer.bytes);
   if (record == null || record['resourceType'] != 'Patient') throw const HospitalFault(strangeSaid);
   if (record['id'] != patient) throw const HospitalFault(otherPatientSaid, Trouble.signIn);
   final day = record['birthDate'];
@@ -136,8 +159,20 @@ String _nameOf(Object? names) {
 Uri _at(Uri server, String path, [Map<String, String>? asked]) =>
     server.replace(path: '${server.path}/$path', queryParameters: asked);
 
-/// As it's fetched: where from, as what, and the day it's of.
-typedef _Paper = ({Uri at, String file, String day});
+/// One file of a paper: its place among the record's forms, where it's from, and as what.
+typedef _File = ({int at, Uri from, String ending, int? size});
+
+/// A paper that a record names, in one form or several. [all]: the places of its forms, and [here] those whose text is in the
+/// record itself. [ways]: of each form that can be fetched its files, the best form first.
+typedef _Paper = ({List<int> all, List<int> here, List<List<_File>> ways});
+
+/// A record that waits for its papers, as a text, which takes far less memory.
+typedef _Held = ({String one, Uint8List text, String day, List<_Paper> papers});
+
+/// What a kind's answer says makes no sense, or has no end.
+class _WentWrong implements Exception {
+  const _WentWrong();
+}
 
 class Fetching {
   /// [access] gives what there is, or another, where the server took the [not] one no more. [since]: as far back as the long
@@ -162,15 +197,25 @@ class Fetching {
 
   late final RandomAccessFile _records;
   late Access _access;
-  int _written = 0, _skipped = 0;
+  int _written = 0, _entries = 0, _skipped = 0, _namesLeft = 0;
+  bool _isShort = false; // something's missing that may be there the next time
   final _refused = <String>{};
   final _have = <String>{}; // "Observation/abc", of what's written or read
   final _toRead = <String>{}; // the same, of what's only named so far
-  final _toFetch = <Uri, _Paper>{};
+  final _held = <_Held>[];
+
+  final _fetched = <Uri, Future<String?>>{}; // each once, whatever names it
+  final _files = <Uri, String>{};
+  final _papersLeft = <String>{};
+  int _paperBytes = 0;
 
   final _stopped = Completer<HospitalFault>();
+  final _late = Completer<void>(); // the time is up, but the records are there
+  bool _hasRecords = false;
+  int _failed = 0; // in a row, of what may fail one by one
   int _free = 3; // requests that may still go beside the others
   final _waiting = <Completer<void>>[];
+  Future<void> _reading = Future.value();
 
   /// Ends it, as if the hospital had failed.
   void stop([HospitalFault why = const HospitalFault(stoppedSaid)]) {
@@ -183,30 +228,49 @@ class Fetching {
     _waiting.clear();
   }
 
-  /// The files, or a [HospitalFault]. The folder is the caller's to delete then.
-  Future<({List<File> files, List<String> refused, int skipped})> all() async {
-    final limit = RunningTimer(_longest, () => stop(const HospitalFault(tooSlowToSaid)));
+  void _timeIsUp() {
+    if (!_hasRecords) return stop(const HospitalFault(tooSlowToSaid));
+    _late.complete();
+    _sender.close();
+  }
+
+  /// The files and whose records they are, or a [HospitalFault]. The folder is the caller's to delete then. [isWhole]: nothing is
+  /// missing that may be there the next time.
+  Future<({Fetched came, Patient who, bool isWhole})> all() async {
+    final limit = RunningTimer(_longest, _timeIsUp);
     try {
       _access = await access();
       final file = File('${folder.path}/records.json');
       _records = file.openSync(mode: FileMode.writeOnly);
-      final List<File> papers;
+      final Patient who;
       try {
         _write('{"resourceType":"Bundle","type":"collection","entry":[');
-        final who = await readPatient((at) => _ask(at, most: _mostAnswer), server, patient);
+        who = await readPatient((at) => _turn(() => _ask(at, most: _mostAnswer)), server, patient);
         _keep(who.record);
         await _together([for (final kind in _kinds) () => _read(kind)]);
+        if (_have.length == 1 && _kinds.every((kind) => _refused.contains(kind.name))) {
+          throw _isShort ? const HospitalFault(strangeSaid) : const HospitalFault(nothingSharedSaid, Trouble.signIn);
+        }
+        _hasRecords = true;
         while (_toRead.isNotEmpty) {
           final next = _toRead.toList();
           _toRead.clear();
           await _together([for (final one in next) () => _readNamed(one)]);
         }
+        await _readPapers();
+        await _writeHeld();
         _write(']}');
-        papers = await _readPapers();
       } finally {
         _records.closeSync();
       }
-      return (files: [file, ...papers], refused: _inOrder(), skipped: _skipped);
+      final came = (
+        files: [file, for (final name in _files.values) File('${folder.path}/$name')],
+        refused: _inOrder(),
+        skipped: _skipped,
+        papersLeft: _papersLeft.length,
+        namesLeft: _namesLeft,
+      );
+      return (came: came, who: who, isWhole: !_isShort);
     } catch (error, stack) {
       _broke(error, stack);
       throw await _stopped.future; // what broke first
@@ -236,8 +300,8 @@ class Fetching {
     if (_stopped.isCompleted) throw await _stopped.future;
   }
 
-  /// Three at once at most. Left alone as long as the hospital wants, twice.
-  Future<Answer> _ask(Uri at, {required int most, String? accept}) async {
+  /// Three requests at once at most.
+  Future<T> _turn<T>(Future<T> Function() does) async {
     while (_free == 0 && !_stopped.isCompleted) {
       final turn = Completer<void>();
       _waiting.add(turn);
@@ -245,37 +309,89 @@ class Fetching {
     }
     _free--;
     try {
-      for (var waits = 0, renewed = false; ;) {
-        if (_stopped.isCompleted) throw await _stopped.future;
-        final token = _access.token;
-        final answer = accept == null
-            ? await _sender.get(at, access: token, most: most)
-            : await _sender.get(at, access: token, most: most, accept: accept);
-        if (answer.status == 401 && !renewed) {
-          renewed = true;
-          _access = await access(not: token);
-        } else if ((answer.status == 429 || answer.status == 503) && waits < 2) {
-          waits++;
-          final wait = answer.wait ?? const Duration(seconds: 5);
-          if (wait > _longestWait) throw const HospitalFault(busySaid);
-          final over = Completer<void>(), timer = RunningTimer(wait, over.complete);
-          await Future.any([over.future, _stopped.future]);
-          timer.cancel();
-        } else {
-          return answer;
-        }
-      }
+      return await does();
     } finally {
       _free++;
       if (_waiting.isNotEmpty) _waiting.removeAt(0).complete();
     }
   }
 
+  /// One answer at a time is taken apart, as that needs many times its size.
+  Future<T> _alone<T>(Future<T> Function() does) async {
+    final before = _reading, over = Completer<void>();
+    _reading = over.future;
+    await before;
+    try {
+      if (_stopped.isCompleted) throw await _stopped.future;
+      return await does();
+    } finally {
+      over.complete();
+    }
+  }
+
+  /// The hospital is left alone as long as it wants, twice. Access that it doesn't take any more is renewed, once.
+  Future<Answer> _ask(Uri at, {required int most, String? accept}) async {
+    for (var waits = 0, renewed = false; ;) {
+      if (_stopped.isCompleted) throw await _stopped.future;
+      if (_late.isCompleted) throw const Passing(tooSlowToSaid);
+      final token = _access.token;
+      final answer = accept == null
+          ? await _sender.get(at, access: token, most: most)
+          : await _sender.get(at, access: token, most: most, accept: accept);
+      if (answer.status == 401 && !renewed) {
+        renewed = true;
+        _access = await access(not: token);
+      } else if ((answer.status == 429 || answer.status == 503) && waits < 2) {
+        waits++;
+        final wait = answer.wait ?? const Duration(seconds: 5);
+        if (wait > _longestWait) throw const Passing(busySaid);
+        final over = Completer<void>(), timer = RunningTimer(wait, over.complete);
+        await Future.any([over.future, _stopped.future, _late.future]);
+        timer.cancel();
+      } else {
+        return answer;
+      }
+    }
+  }
+
+  /// For what may fail by itself: null where no answer is to be had. After a few of those in a row, or once the time is up, the
+  /// hospital isn't asked any more.
+  Future<Answer?> _try(Uri at, {required int most, String? accept}) => _turn(() async {
+    if (_failed >= _mostInARow || _late.isCompleted) {
+      _isShort = true;
+      return null;
+    }
+    try {
+      final answer = await _ask(at, most: most, accept: accept);
+      if (answer.status == 401) throw const HospitalFault(signInAgainSaid, Trouble.signIn);
+      if (answer.status == 429 || answer.status >= 500) throw const Passing(busySaid);
+      _failed = 0;
+      return answer;
+    } on TooLarge {
+      _failed = 0;
+      return null;
+    } on HospitalFault {
+      if (_stopped.isCompleted) rethrow;
+      _failed++;
+      _isShort = true;
+      return null;
+    }
+  });
+
   Future<void> _read(_Kind kind) async {
-    if (!_access.isFor(kind.type)) {
+    if (!_access.isFor(kind.type, kind.category)) {
       _refused.add(kind.name);
       return;
     }
+    try {
+      await _readPages(kind);
+    } on _WentWrong {
+      _refused.add(kind.name);
+      _isShort = true;
+    }
+  }
+
+  Future<void> _readPages(_Kind kind) async {
     Uri? at = _at(server, kind.type, {
       'patient': patient,
       'category': ?kind.category,
@@ -283,40 +399,75 @@ class Fetching {
       '_count': '100',
     });
     final pages = <Uri>{};
-    var n = 0;
+    var n = 0, isNothing = true;
     while (at != null) {
-      if (!pages.add(at) || pages.length > _mostPages) throw const HospitalFault(strangeSaid);
-      final answer = await _ask(at, most: _mostAnswer);
-      if (answer.status == 403) {
+      final here = at;
+      if (!isUnder(here, server) || !pages.add(here) || pages.length > _mostPages) throw const _WentWrong();
+      final Answer answer;
+      try {
+        answer = await _turn(() => _ask(here, most: _mostAnswer));
+      } on TooLarge {
+        throw const _WentWrong();
+      }
+      if (answer.status == 401 || answer.status == 429 || answer.status >= 500) sureOf(answer);
+      if (answer.status != 200) {
         _refused.add(kind.name);
         return;
       }
-      sureOf(answer);
-      final page = readSent(answer.bytes);
-      if (page == null || page['resourceType'] != 'Bundle') throw const HospitalFault(strangeSaid);
-      for (final record in _each(page['entry'], 'resource')) {
-        if (record['resourceType'] == 'OperationOutcome') continue; // what the server has to say, and no record
-        if (!_isTheirs(record, kind.type)) {
-          _skipped++;
-        } else if (_keep(record)) {
-          n++;
+      at = await _alone<Uri?>(() async {
+        final page = await readBeside(answer.bytes);
+        if (page?['resourceType'] == 'OperationOutcome') {
+          _refused.add(kind.name);
+          return null;
         }
-      }
-      told?.call(kind.name, n);
-      at = _next(page, at);
+        if (page == null || page['resourceType'] != 'Bundle') throw const _WentWrong();
+        final entries = page['entry'] ?? const <Object?>[];
+        if (entries is! List) throw const _WentWrong();
+        if (entries.isNotEmpty) isNothing = false;
+        for (final (i, entry) in entries.indexed) {
+          if (i % 20 == 19) await Future<void>.delayed(Duration.zero); // the screen's turn
+          if (entry is! Map) throw const _WentWrong();
+          final record = entry['resource'];
+          if (record is! Map<String, Object?>) continue;
+          if (record['resourceType'] == 'OperationOutcome') {
+            if (_holdsBack(record)) _refused.add(kind.name);
+          } else if (!_isTheirs(record, kind.type)) {
+            _skipped++;
+          } else if (_keep(record)) {
+            n++;
+          }
+        }
+        told?.call(kind.name, n);
+        final next = _next(page, here);
+        if (next == null && isNothing && (wholeOf(page['total']) ?? 0) > 0) throw const _WentWrong();
+        return next;
+      });
     }
   }
 
+  /// Whether the server says with the records that it didn't give them all: Epic does so in a warning, with a number of its own.
+  static bool _holdsBack(Map<String, Object?> outcome) {
+    final issues = outcome['issue'];
+    if (issues is! List) return false;
+    return issues.any((issue) {
+      if (issue is! Map) return false;
+      final details = issue['details'], codes = details is Map ? details['coding'] : null;
+      return const {'error', 'fatal'}.contains(issue['severity']) ||
+          issue['code'] == 'suppressed' ||
+          codes is List && codes.any((one) => one is Map && one['code'] == '59204');
+    });
+  }
+
   /// The page after the one [from].
-  Uri? _next(Map<String, Object?> page, Uri from) {
-    final links = page['link'];
-    if (links is! List) return null;
+  static Uri? _next(Map<String, Object?> page, Uri from) {
+    final links = page['link'] ?? const <Object?>[];
+    if (links is! List) throw const _WentWrong();
     for (final link in links) {
-      if (link case {'relation': 'next', 'url': final String said}) {
-        final at = Uri.tryParse(said);
-        if (at == null) throw const HospitalFault(strangeSaid);
-        return from.resolveUri(at); // the sender looks at whose it is
-      }
+      if (link is! Map) throw const _WentWrong();
+      if (link['relation'] != 'next') continue;
+      final said = link['url'], at = said is String ? Uri.tryParse(said) : null;
+      if (at == null) throw const _WentWrong();
+      return from.resolveUri(at);
     }
     return null;
   }
@@ -341,18 +492,32 @@ class Fetching {
   bool _keep(Map<String, Object?> record) {
     final one = '${record['resourceType']}/${record['id']}';
     if (!_have.add(one)) return false;
-    _choosePapers(record);
     _lookFor(record);
+    final (day, papers) = _papersOf(record);
+    if (papers.any((paper) => paper.all.length > paper.here.length)) {
+      final text = utf8.encode(jsonEncode(record));
+      _count(text.length);
+      _held.add((one: one, text: text, day: day, papers: papers));
+    } else {
+      _writeEntry(one, record);
+    }
+    return true;
+  }
+
+  void _writeEntry(String one, Map<String, Object?> record) {
     // With its address, the engine knows it from a record of another hospital with the same number
     final entry = asSent({'fullUrl': '$server/$one', 'resource': record});
-    _write(_have.length == 1 ? entry : ',\n$entry');
-    return true;
+    _write(_entries++ == 0 ? entry : ',\n$entry');
   }
 
   void _write(String text) {
     final bytes = utf8.encode(text);
-    if ((_written += bytes.length) > _mostRecords) throw const TooLarge();
+    _count(bytes.length);
     _records.writeFromSync(bytes);
+  }
+
+  void _count(int bytes) {
+    if ((_written += bytes) > _mostRecords) throw const TooLarge();
   }
 
   void _lookFor(Object? it) {
@@ -370,97 +535,144 @@ class Fetching {
     final type = one.split('/').first, name = _named[type]!;
     if (!_access.isFor(type)) _refused.add(name);
     if (_refused.contains(name)) return;
-    final answer = await _ask(_at(server, one), most: _mostAnswer);
-    if (answer.status == 403) _refused.add(name);
-    if (const {403, 404, 410}.contains(answer.status)) return;
-    sureOf(answer);
-    final record = readSent(answer.bytes);
-    if (record == null) throw const HospitalFault(strangeSaid);
-    if ('${record['resourceType']}/${record['id']}' == one) _keep(record);
-  }
-
-  /// Chooses what's fetched of the papers of [record], and gives each the name its file will have, in place of its address. One
-  /// that isn't fetched has a name that no file has: the engine then lists it without one.
-  void _choosePapers(Map<String, Object?> record) {
-    switch (record) {
-      case {'resourceType': 'DocumentReference', 'content': final List<Object?> content}:
-        final day = record['date'];
-        final chosen = _oneForm(_each(content, 'attachment').toList(), day is String ? day : '');
-        record['content'] = [
-          for (final one in content)
-            if (one is! Map || chosen.contains(one['attachment'])) one,
-        ];
-      case {'resourceType': 'DiagnosticReport', 'presentedForm': final List<Object?> forms}:
-        final day = record['effectiveDateTime'] ?? record['issued'];
-        // Its parts come side by side, such as the findings and the impression: each has a title of its own
-        final parts = <Object?, List<Map<String, Object?>>>{};
-        for (final one in forms) {
-          if (one is Map<String, Object?>) (parts[one['title']] ??= []).add(one);
-        }
-        final chosen = [for (final part in parts.values) ..._oneForm(part, day is String ? day : '')];
-        record['presentedForm'] = [
-          for (final one in forms)
-            if (chosen.contains(one)) one,
-        ];
-    }
-  }
-
-  /// Of the same paper in several forms those of the best one, and all of them where none can be fetched.
-  List<Map<String, Object?>> _oneForm(List<Map<String, Object?>> all, String day) {
-    final can = <(_Form, String, Uri, Map<String, Object?>)>[];
-    for (final one in all) {
-      final type = one['contentType'], url = one['url'];
-      if (url == null) continue;
-      one['url'] = 'not-fetched';
-      final form = type is String ? _forms[type.split(';').first.trim().toLowerCase()] : null;
-      final at = _numberOf(url);
-      if (form == null || at == null || !at.startsWith('Binary/')) continue;
-      can.add((form.$1, form.$2, _at(server, at), one));
-    }
-    if (can.isEmpty) return all;
-    final best = can.map((one) => one.$1.index).reduce((a, b) => a < b ? a : b);
-    return [
-      for (final (form, ending, at, one) in can)
-        if (form.index == best) one..['url'] = _paper(at, ending, wholeOf(one['size']), day),
-    ];
-  }
-
-  String _paper(Uri at, String ending, int? size, String day) {
-    if (_toFetch[at] case final known?) return known.file;
-    if (size != null && size > _mostPaper || _toFetch.length >= _mostFiles) return 'not-fetched.$ending';
-    return (_toFetch[at] = (at: at, file: 'paper-${_toFetch.length + 1}.$ending', day: day)).file;
-  }
-
-  /// The newest first, as long as there's room.
-  Future<List<File>> _readPapers() async {
-    if (_toFetch.isEmpty) return const [];
-    if (!_access.isFor('Binary')) {
-      _refused.add(_papers);
-      return const [];
-    }
-    final files = <File>[];
-    var all = 0, n = 0;
-    Future<void> read(_Paper paper) async {
-      if (all >= _mostPapers) return;
-      final Answer answer;
-      try {
-        answer = await _ask(paper.at, most: _mostPaper, accept: '*/*');
-      } on TooLarge {
+    final answer = await _try(_at(server, one), most: _mostAnswer);
+    if (answer?.status == 403) _refused.add(name);
+    // One that's gone is no fault: the record has its name beside the number
+    if (const {403, 404, 410}.contains(answer?.status)) return;
+    if (answer?.status == 200) {
+      final record = await _alone(() => readBeside(answer!.bytes));
+      if ('${record?['resourceType']}/${record?['id']}' == one) {
+        _keep(record!);
         return;
       }
-      if (answer.status == 403) _refused.add(_papers);
-      if (const {403, 404, 410}.contains(answer.status)) return;
-      sureOf(answer);
-      final bytes = answer.bytes;
-      if (!_isOne(answer, paper.file.split('.').last) || all + bytes.length > _mostPapers) return;
-      all += bytes.length;
-      files.add(File('${folder.path}/${paper.file}')..writeAsBytesSync(bytes));
-      told?.call(_papers, ++n);
     }
+    _namesLeft++;
+  }
 
-    final newest = _toFetch.values.toList()..sort((a, b) => b.day.compareTo(a.day));
-    await _together([for (final paper in newest) () => read(paper)]);
-    return files;
+  /// The forms that a record has its papers in, and the day it's of.
+  static (List<Object?> forms, String day) _formsOf(Map<String, Object?> record) {
+    final (forms, day) = switch (record) {
+      {'resourceType': 'DocumentReference', 'content': final List<Object?> all} => (
+        [for (final one in all) one is Map ? one['attachment'] : null],
+        record['date'],
+      ),
+      {'resourceType': 'DiagnosticReport', 'presentedForm': final List<Object?> all} => (
+        all,
+        record['effectiveDateTime'] ?? record['issued'],
+      ),
+      _ => (const <Object?>[], null),
+    };
+    return (forms, day is String ? day : '');
+  }
+
+  (String day, List<_Paper>) _papersOf(Map<String, Object?> record) {
+    final (forms, day) = _formsOf(record);
+    // A note is one paper. A report's come side by side, such as the findings and the impression: each has a title of its own
+    final isNote = record['resourceType'] == 'DocumentReference', places = <Object?, List<int>>{};
+    for (final (at, form) in forms.indexed) {
+      if (form is Map<String, Object?>) (places[isNote ? null : form['title']] ??= []).add(at);
+    }
+    return (day, [for (final all in places.values) _paperOf(forms, all)]);
+  }
+
+  _Paper _paperOf(List<Object?> forms, List<int> all) {
+    final ways = <_Form, List<_File>>{}, here = <int>[];
+    for (final at in all) {
+      final form = forms[at]! as Map<String, Object?>, type = form['contentType'];
+      if (form['url'] == null) {
+        here.add(at);
+        continue;
+      }
+      final known = type is String ? _forms[type.split(';').first.trim().toLowerCase()] : null;
+      final number = _numberOf(form['url']);
+      if (known == null || number == null || !number.startsWith('Binary/')) continue;
+      final (kind, ending) = known;
+      (ways[kind] ??= []).add((at: at, from: _at(server, number), ending: ending, size: wholeOf(form['size'])));
+    }
+    return (all: all, here: here, ways: [for (final form in _Form.values) ?ways[form]]);
+  }
+
+  /// The newest first, as long as there's room and time. Of each the best form that's to be had.
+  Future<void> _readPapers() async {
+    final all = [
+      for (final held in _held)
+        for (final paper in held.papers)
+          if (paper.ways.isNotEmpty) (day: held.day, ways: paper.ways),
+    ];
+    if (all.isEmpty) return;
+    if (!_access.isFor('Binary')) {
+      _refused.add(_papers);
+      return;
+    }
+    _failed = 0;
+    all.sort((a, b) => b.day.compareTo(a.day));
+    await _together([
+      for (final paper in all)
+        () async {
+          for (final way in paper.ways) {
+            var has = false;
+            for (final one in way) {
+              if (await (_fetched[one.from] ??= _readPaper(one)) != null) has = true;
+            }
+            if (has) return;
+          }
+        },
+    ]);
+  }
+
+  /// The name of its file: our own, as the hospital's is never one.
+  Future<String?> _readPaper(_File one) async {
+    bool isFull(int more) => _files.length >= _mostFiles || _paperBytes + more > _mostPapers;
+    if ((one.size ?? 0) > _mostPaper || isFull(1)) return null;
+    final answer = await _try(one.from, most: _mostPaper, accept: '*/*');
+    if (answer?.status == 403) _refused.add(_papers);
+    if (answer == null || answer.status != 200) return null;
+    final bytes = answer.bytes;
+    if (!_isOne(answer, one.ending) || isFull(bytes.length)) return null;
+    final name = 'paper-${_files.length + 1}.${one.ending}';
+    _files[one.from] = name;
+    _paperBytes += bytes.length;
+    File('${folder.path}/$name').writeAsBytesSync(bytes);
+    told?.call(_papers, _files.length);
+    return name;
+  }
+
+  /// Each with the names of the files there are, in place of the hospital's addresses. Where there's none, the name is one that
+  /// no file has: the engine then lists the paper without one.
+  Future<void> _writeHeld() async {
+    for (final (i, held) in _held.indexed) {
+      if (i % 20 == 19) await Future<void>.delayed(Duration.zero);
+      if (_stopped.isCompleted) throw await _stopped.future;
+      final record = jsonDecode(utf8.decode(held.text)) as Map<String, Object?>, forms = _formsOf(record).$1;
+      final out = <int>{};
+      for (final paper in held.papers) {
+        final way = paper.ways.where((way) => way.any((one) => _files.containsKey(one.from))).firstOrNull;
+        final Map<int, String?> chosen;
+        if (way == null && paper.here.isNotEmpty) {
+          chosen = {for (final at in paper.here) at: null};
+        } else if (way ?? paper.ways.firstOrNull case final files?) {
+          chosen = {for (final one in files) one.at: _files[one.from] ?? 'not-fetched.${one.ending}'};
+          _papersLeft.addAll([
+            for (final one in way ?? files.take(1))
+              if (!_files.containsKey(one.from)) '${one.from}',
+          ]);
+        } else {
+          chosen = {for (final at in paper.all) at: 'not-fetched'};
+          _papersLeft.add('${held.one} ${paper.all.first}');
+        }
+        for (final at in paper.all) {
+          if (!chosen.containsKey(at)) out.add(at);
+          if (chosen[at] case final name?) (forms[at]! as Map<String, Object?>)['url'] = name;
+        }
+      }
+      final field = record['resourceType'] == 'DocumentReference' ? 'content' : 'presentedForm';
+      record[field] = [
+        for (final (at, one) in (record[field]! as List<Object?>).indexed)
+          if (!out.contains(at)) one,
+      ];
+      _written -= held.text.length;
+      _writeEntry(held.one, record);
+    }
   }
 
   static bool _isOne(Answer answer, String ending) {
@@ -469,13 +681,5 @@ class Fetching {
     if (begins == null) return answer.type.startsWith('text/') || answer.type == 'application/xhtml+xml';
     final start = latin1.decode(Uint8List.sublistView(answer.bytes, 0, answer.bytes.length.clamp(0, 1024)));
     return ending == 'pdf' ? start.contains(begins.single) : begins.any(start.startsWith);
-  }
-
-  static Iterable<Map<String, Object?>> _each(Object? all, String its) sync* {
-    if (all is! List) return;
-    for (final one in all) {
-      if (one is! Map) continue;
-      if (one[its] case final Map<String, Object?> it) yield it;
-    }
   }
 }

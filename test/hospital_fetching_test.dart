@@ -156,6 +156,44 @@ void main() {
       expect(alone.where((one) => one.startsWith('GET Practitioner/')), isNotEmpty);
       expect(records.keys.where((key) => key.startsWith('Practitioner/')), isEmpty);
       expect(alone.where((one) => one.contains('Encounter/')), isEmpty);
+      expect(came.namesLeft, 0);
+    });
+
+    test('of what is only named another than the one asked for is not taken', () async {
+      final drug = idsOf('Medication').single;
+      for (final wrong in [
+        {'resourceType': 'Medication', 'id': 'another'},
+        {'resourceType': 'Organization', 'id': drug.split('/').last},
+        {'resourceType': 'Medication'},
+        {'resourceType': 'Observation', 'id': 'x'},
+      ]) {
+        hospital.instead[drug] = (it) => it.say(wrong);
+        final came = await all.fetch(one);
+        final keys = entries(came).map((entry) => entry['fullUrl'] as String);
+        expect(keys.where((key) => RegExp('/(Medication|Organization)/|another|/x\$').hasMatch(key)), isEmpty);
+        expect(came.namesLeft, 1);
+      }
+    });
+
+    test('of what is only named one that fails is counted, and the rest goes on', () async {
+      hospital.records['Practitioner'] = [
+        for (final asked in RegExp(r'"Practitioner/([^"]+)"').allMatches(jsonEncode(hospital.records)).toList())
+          {'resourceType': 'Practitioner', 'id': asked[1]},
+      ];
+      for (final does in <Answering>[
+        (it) => it.say('', status: 500),
+        (it) => it.say('', status: 400),
+        (it) => it.say('', status: 401),
+        (it) => it.say('<html>'),
+        (it) => it.say({'resourceType': 'OperationOutcome'}),
+        hangUp,
+      ]) {
+        hospital.instead[idsOf('Medication').single] = does;
+        final came = await all.fetch(one);
+        expect(came.namesLeft, 1);
+        expect(came.refused, isEmpty);
+        expect(recordsOf(came).keys, containsAll({...idsOf('Practitioner'), ...idsOf('Encounter')}));
+      }
     });
 
     test("another person's, or one that doesn't say whose it is, is left out and counted", () async {
@@ -210,6 +248,7 @@ void main() {
         all = started();
         one = (await all.connect(willowbrook))!;
         hospital.asked.clear();
+        hospital.heads.clear();
         final came = await all.fetch(one);
         return (
           {
@@ -232,6 +271,35 @@ void main() {
         expect(refused, containsAll(['reports', 'medicines', 'visits', 'conditions', 'notes']), reason: scope);
         expect(refused, isNot(contains('lab results')));
       }
+      // Of results and conditions it may be for some kinds only, in either way of writing it
+      const codes = 'http://terminology.hl7.org/CodeSystem';
+      for (final (scope, kinds, refused) in [
+        ('Observation.rs?category=$codes/observation-category|laboratory', ['Observation'], ['vitals']),
+        (
+          'Observation.rs?category=${Uri.encodeQueryComponent('$codes/observation-category|vital-signs')}',
+          ['Observation'],
+          ['lab results'],
+        ),
+        ('Condition.rs?category=$codes/condition-category|encounter-diagnosis', ['Condition'], ['conditions']),
+        (
+          'Observation.rs?category=$codes/x|laboratory patient/Observation.rs?category=$codes/x|vital-signs',
+          ['Observation'],
+          <String>[],
+        ),
+        ('Observation.rs?category=x|laboratory patient/Observation.r', ['Observation'], <String>[]),
+        ('Observation.rs?status=final', ['Observation'], <String>[]), // what it means is the hospital's to say
+      ]) {
+        final (asked, said) = await granted('patient/$scope');
+        expect(asked, kinds.toSet(), reason: scope);
+        const ofTwo = ['lab results', 'vitals', 'conditions', 'diagnoses at visits'];
+        final own = kinds.single == 'Observation' ? ofTwo.sublist(0, 2) : ofTwo.sublist(2);
+        expect(said.where(own.contains), refused, reason: scope);
+        final searches = hospital.heads.where(
+          (it) => it['query']!.contains('category=') && it['query']!.contains('_count'),
+        );
+        expect(searches, hasLength(2 - refused.length));
+        hospital.heads.clear();
+      }
       for (final every in ['patient/*.rs', 'patient/*.read', null]) {
         final (asked, refused) = await granted(every);
         expect(asked, hasLength(10), reason: every);
@@ -240,7 +308,92 @@ void main() {
     });
   });
 
+  group('what the hospital lets Sanguity read, in its notices', () {
+    Map<String, Object?> notice(String severity, String code, [String? number]) => {
+      'resourceType': 'OperationOutcome',
+      'issue': [
+        {
+          'severity': severity,
+          'code': code,
+          'details': {
+            'coding': [
+              {'code': number ?? '4119'},
+            ],
+          },
+        },
+      ],
+    };
+
+    test('a kind held back is refused, and what came of it stays', () async {
+      for (final (it, isRefused) in [
+        (notice('warning', 'suppressed', '59204'), true),
+        (notice('warning', 'suppressed'), true),
+        (notice('warning', 'processing', '59204'), true),
+        (notice('error', 'processing'), true),
+        (notice('fatal', 'processing'), true),
+        (notice('warning', 'processing'), false),
+        (notice('information', 'not-found'), false),
+      ]) {
+        for (final search in [
+          null,
+          {'mode': 'outcome'},
+        ]) {
+          final visit = hospital.records['Encounter']!.first;
+          hospital.instead['Encounter'] = (asked) => asked.say({
+            'resourceType': 'Bundle',
+            'entry': [
+              {'resource': visit},
+              {'resource': it, 'search': ?search},
+            ],
+          });
+          final came = await all.fetch(one);
+          expect(came.refused, isRefused ? ['visits'] : isEmpty, reason: '$it');
+          expect(came.skipped, 0);
+          expect(recordsOf(came).keys, contains('Encounter/${(visit as Map)['id']}'));
+        }
+      }
+    });
+
+    test('nothing at all to be read is a fault, and no good fetch', () async {
+      for (final (scope, answer) in [
+        ('launch/patient patient/Patient.r openid', null),
+        ('patient/*.read', (HttpRequest it) => it.say('', status: 403)),
+        (
+          'patient/*.read',
+          (HttpRequest it) => it.say({
+            'resourceType': 'Bundle',
+            'entry': [
+              {'resource': notice('warning', 'suppressed')},
+            ],
+          }),
+        ),
+      ]) {
+        hospital.scope = scope;
+        phone = FakeHospitalPhone();
+        all = started();
+        one = (await all.connect(willowbrook))!;
+        if (answer != null) {
+          for (final type in searched) {
+            hospital.instead[type] = answer;
+          }
+        }
+        await expectLater(all.fetch(one), fault(nothingSharedSaid, Trouble.signIn));
+        nothingLeft();
+        expect((all.all.single.lastGood, all.all.single.staysConnected), (null, true));
+      }
+    });
+  });
+
   group('a hospital that answers wrongly', () {
+    /// The kind is named, and the rest is there.
+    Future<Fetched> named({String kind = 'visits'}) async {
+      final came = await all.fetch(one);
+      expect(came.refused, [kind]);
+      expect(recordsOf(came).keys, containsAll(idsOf('Immunization')));
+      expect(came.files.first.existsSync(), isTrue);
+      return came;
+    }
+
     Future<void> ends(String said) async {
       await expectLater(all.fetch(one), fault(said));
       nothingLeft();
@@ -248,17 +401,54 @@ void main() {
       expect(all.all.single.lastGood, isNull);
     }
 
-    test('any fault but a refusal ends it, with nothing kept', () async {
-      for (final (status, body, said) in [
-        (500, '', busySaid),
-        (404, '', strangeSaid),
-        (302, '', strangeSaid),
-        (200, '<html>Sign in</html>', strangeSaid),
-        (200, '{"resourceType":"OperationOutcome"}', strangeSaid),
-        (200, '{"resourceType":"Bundle","entry":[', strangeSaid),
-        (200, '{"a":${'[' * 200}${']' * 200}}', strangeSaid),
+    test('for a kind: that one is named, and the rest goes on', () async {
+      for (final (status, body) in [
+        (400, '{"resourceType":"OperationOutcome","issue":[{"severity":"fatal","code":"invalid"}]}'),
+        (404, ''),
+        (302, ''),
+        (200, '<html>Sign in</html>'),
+        (200, '{"resourceType":"OperationOutcome","issue":[{"severity":"error","code":"suppressed"}]}'),
+        (200, '{"resourceType":"Bundle","entry":['),
+        (200, '{"a":${'[' * 200}${']' * 200}}'),
+        // What ends it is of a wrong type
+        (200, '{"resourceType":"Bundle","link":{"relation":"next","url":"x"}}'),
+        (200, '{"resourceType":"Bundle","link":["next"]}'),
+        (200, '{"resourceType":"Bundle","link":[{"relation":"next","url":5}]}'),
+        (200, '{"resourceType":"Bundle","link":[{"relation":"next"}]}'),
+        (200, '{"resourceType":"Bundle","entry":{"resource":{}}}'),
+        (200, '{"resourceType":"Bundle","entry":["x"]}'),
+        (200, '{"resourceType":"Bundle","total":500}'),
       ]) {
         hospital.instead['Encounter'] = (it) => it.say(body, status: status);
+        await named();
+      }
+      hospital.instead['Encounter'] = (it) => it.say({'resourceType': 'Bundle', 'total': 0});
+      expect((await all.fetch(one)).refused, isEmpty);
+    });
+
+    test('a kind that came short has all of it fetched again the next time', () async {
+      Future<bool> isWhole() async {
+        hospital.heads.clear();
+        await all.done(await all.fetch(one), added: true);
+        return !hospital.heads.any((it) => it['query']!.contains('date='));
+      }
+
+      hospital.instead['Encounter'] = (it) => it.say('{"resourceType":"Bundle","link":5}');
+      expect(await isWhole(), isTrue);
+      expect(all.all.single.lastGood, isNotNull);
+      hospital.instead['Encounter'] = (it) => it.say('', status: 404); // that is its word, and not a part of it
+      expect(await isWhole(), isTrue);
+      expect(await isWhole(), isFalse);
+    });
+
+    test('with 5xx, or not at all, or not with this access: that ends it', () async {
+      for (final (does, said) in <(Answering, String)>[
+        ((it) => it.say('', status: 500), busySaid),
+        ((it) => it.say('', status: 502), busySaid),
+        (hangUp, notThereSaid),
+        ((it) => it.say('', status: 401), signInAgainSaid),
+      ]) {
+        hospital.instead['Encounter'] = does;
         await ends(said);
       }
     });
@@ -273,7 +463,7 @@ void main() {
       ]) {
         hospital.instead['Encounter'] = (it) => it.say(hospital.bundle([], next: no));
         hospital.asked.clear();
-        await ends(elsewhereSaid);
+        await named();
         expect(hospital.asked.where((one) => one.contains('example') || one.contains('POST')), isEmpty);
       }
     });
@@ -282,23 +472,35 @@ void main() {
       hospital.instead['Encounter'] = (it) => it.say(
         hospital.bundle([], next: '${FakeHospital.base}/Encounter?from=${it.uri.query.endsWith('from=1') ? 2 : 1}'),
       );
-      await ends(strangeSaid);
+      await named();
       var page = 0;
       hospital.instead['Encounter'] = (it) =>
           it.say(hospital.bundle([], next: '${FakeHospital.base}/Encounter?from=${page++}'));
-      await ends(strangeSaid);
+      await named();
       expect(page, inInclusiveRange(1000, 1001));
+    });
+
+    test('a page of more than 8 MB, or with more in it than fits in the memory', () async {
+      final visit = jsonEncode(hospital.records['Encounter']!.first);
+      for (final body in [
+        '{"resourceType":"Bundle","text":"${'x' * (8 << 20)}","entry":[{"resource":$visit}]}',
+        '{"resourceType":"Bundle","text":[${'[],' * 400000}[]],"entry":[{"resource":$visit}]}',
+        '{"resourceType":"Bundle","text":[${'0,' * 400000}0],"entry":[{"resource":$visit}]}',
+      ]) {
+        hospital.instead['Encounter'] = (it) => it.say(body);
+        expect(recordsOf(await named()).keys.where((key) => key.startsWith('Encounter/')), isEmpty);
+      }
     });
 
     test('more records than the engine could read', () async {
       var page = 0;
       hospital.instead['Encounter'] = (it) => it.say(
         hospital.bundle([
-          {...lab('e${page++}'), 'resourceType': 'Encounter', 'text': 'x' * (4 << 20)},
+          {...lab('e${page++}'), 'resourceType': 'Encounter', 'text': 'x' * (6 << 20)},
         ], next: '${FakeHospital.base}/Encounter?from=$page'),
       );
       await ends(tooLargeSaid);
-      expect(page, lessThan(12));
+      expect(page, lessThan(9));
     });
 
     test('access that ends on the way is renewed once; else the person signs in', () async {
@@ -352,6 +554,56 @@ void main() {
       nothingLeft();
       expect(all.all, isEmpty);
       expect(phone.keyIds, isEmpty);
+    });
+  });
+
+  group('the limit of 30 minutes', () {
+    const second = Duration(milliseconds: 3);
+
+    test('ends a fetch whose records go on', () async {
+      hospital.takes = const Duration(milliseconds: 15);
+      var page = 0;
+      hospital.instead['Encounter'] = (it) =>
+          it.say(hospital.bundle([], next: '${FakeHospital.base}/Encounter?from=${page++}'));
+      await expectLater(hurried(() => all.fetch(one), second: second), fault(tooSlowToSaid, Trouble.later));
+      expect(page, lessThan(1000)); // it wasn't the pages' own limit
+      nothingLeft();
+    });
+
+    test('and only the papers, where the records are there', () async {
+      hospital.records
+        ..removeWhere((kind, _) => kind != 'Patient')
+        ..['DocumentReference'] = [
+          for (var i = 0; i < 3000; i++)
+            {
+              'resourceType': 'DocumentReference',
+              'id': 'n$i',
+              'subject': {'reference': 'Patient/$camilasId'},
+              'content': [
+                {
+                  'attachment': {'contentType': 'text/plain', 'url': 'Binary/b$i'},
+                },
+              ],
+            },
+        ];
+      hospital
+        ..perPage = 1000
+        ..papers.addAll({
+          for (var i = 0; i < 3000; i++) 'b$i': ('text/plain', [65]),
+        });
+      final takes = Timer(const Duration(milliseconds: 1500), () => hospital.takes = const Duration(milliseconds: 20));
+      final came = await hurried(() => all.fetch(one), second: second);
+      takes.cancel();
+      expect(recordsOf(came), hasLength(3001));
+      expect(came.papersLeft, inInclusiveRange(1, 2999));
+      expect(came.files, hasLength(3001 - came.papersLeft));
+      await all.done(came, added: true);
+      hospital
+        ..takes = Duration.zero
+        ..heads.clear();
+      hospital.records['DocumentReference']!.length = 10;
+      await all.fetch(one); // the others are fetched the next time
+      expect(hospital.heads.where((it) => it['query']!.contains('date=')), isEmpty);
     });
   });
 
@@ -448,6 +700,7 @@ void main() {
         ['pdf', 'png', 'html', 'txt'],
       );
       expect(urls(came, 'e'), ['not-fetched']);
+      expect(came.papersLeft, 1);
       expect(urls(came, 'f'), hasLength(2));
       expect(hospital.asked, isNot(contains('GET Binary/r')));
       expect(names(came), hasLength(6));
@@ -506,8 +759,74 @@ void main() {
       final other = await all.fetch(one);
       expect(names(other), ['records.json']);
       expect(other.refused, ['papers']);
-      hospital.instead['Binary/good'] = (it) => it.say('', status: 500);
-      await expectLater(all.fetch(one), fault(busySaid));
+      expect(other.papersLeft, 7);
+    });
+
+    test('one that fails is left out and counted, and the rest goes on', () async {
+      has(
+        [
+          for (final id in ['bad', 'good']) note(id, [('application/pdf', 'Binary/$id')]),
+        ],
+        {'good': ('application/pdf', pdf), 'bad': ('application/pdf', pdf)},
+      );
+      for (final does in <Answering>[
+        (it) => it.say('', status: 500),
+        (it) => it.say('', status: 400),
+        (it) => it.say('', status: 401),
+        (it) => it.say('', status: 429, heads: {'retry-after': '3600'}),
+        (it) => it.say('', status: 302, heads: {'location': 'https://evil.example/'}),
+        hangUp,
+      ]) {
+        hospital.instead['Binary/bad'] = does;
+        final came = await all.fetch(one);
+        expect((came.papersLeft, came.refused.length, names(came).length), (1, 0, 2));
+        expect(urls(came, 'bad'), ['not-fetched.pdf']);
+        expect(names(came), contains(urls(came, 'good').single));
+      }
+    });
+
+    test('a hospital that is gone by then is not asked for each of them', () async {
+      has([
+        for (var i = 0; i < 60; i++) note('n$i', [('application/pdf', 'Binary/b$i')]),
+      ], {});
+      for (var i = 0; i < 60; i++) {
+        hospital.instead['Binary/b$i'] = hangUp;
+      }
+      final came = await all.fetch(one);
+      expect(came.papersLeft, 60);
+      expect(recordsOf(came), hasLength(61));
+      expect(hospital.asked.where((one) => one.contains('Binary')).toSet().length, lessThan(12));
+    });
+
+    test('a note whose best form is not to be had comes in the next best', () async {
+      const all4 = [
+        ('text/plain', 'Binary/t'),
+        ('text/html', 'Binary/h'),
+        ('image/png', 'Binary/i'),
+        ('application/pdf', 'Binary/p'), //
+      ];
+      has(
+        [note('a', all4)],
+        {
+          't': ('text/plain', [1]),
+          'h': ('text/html', [1]),
+          'i': ('image/png', png),
+          'p': ('application/pdf', pdf),
+        },
+      );
+      for (final (bad, ending) in [('p', 'png'), ('i', 'html'), ('h', 'txt')]) {
+        bad == 'i'
+            ? hospital.papers['i'] = ('image/png', Uint8List((20 << 20) + 1)..setAll(0, png))
+            : hospital.papers.remove(bad);
+        final came = await all.fetch(one);
+        expect('${urls(came, 'a').single}', endsWith('.$ending'));
+        expect(names(came), ['records.json', urls(came, 'a').single]);
+        expect(came.papersLeft, 0);
+      }
+      hospital.papers.clear();
+      final came = await all.fetch(one);
+      expect(urls(came, 'a'), ['not-fetched.pdf']);
+      expect(came.papersLeft, 1);
     });
 
     test('200 MB in all, the newest first', () async {

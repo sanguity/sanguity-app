@@ -147,6 +147,10 @@ class FakeHospital {
   bool sendsDate = true;
   Duration clock = Duration.zero; // how far its clock is from the phone's
 
+  /// Whether the access for a code is good for reading too. Epic's is good for one thing, registering, and that once.
+  bool hourReads = false;
+  final _forOnce = <String>{}, _used = <String>{};
+
   /// What was asked: "GET Patient/abc", and with what.
   final asked = <String>[];
   final heads = <Map<String, String?>>[];
@@ -177,6 +181,8 @@ class FakeHospital {
     mostAtOnce = [mostAtOnce, ++atOnce].reduce((a, b) => a > b ? a : b);
     try {
       if (takes > Duration.zero) await Future<void>.delayed(takes);
+      final access = it.headers.value('authorization');
+      if (path.contains('/api/FHIR/') && _forOnce.contains(access) && !hourReads) return await it.say('', status: 401);
       if (instead[what] case final answering?) return await answering(it);
       await usual(it);
     } on PhoneFailed {
@@ -198,6 +204,8 @@ class FakeHospital {
     if (path.endsWith('/metadata')) return it.say({'resourceType': 'CapabilityStatement'});
     if (path == '/PRD/oauth2/token') return _token(it);
     if (path == '/PRD/oauth2/register') {
+      final access = it.headers.value('authorization');
+      if (!_forOnce.contains(access) || !_used.add(access!)) return it.say('', status: 401);
       registered.add(jsonDecode(await utf8.decodeStream(it)) as Map<String, Object?>);
       return it.say({'client_id': 'G-this-phone'}, status: 201);
     }
@@ -225,9 +233,11 @@ class FakeHospital {
   }
 
   Future<void> _token(HttpRequest it) async {
-    forms.add(Uri.splitQueryString(await utf8.decodeStream(it)));
+    final form = Uri.splitQueryString(await utf8.decodeStream(it)), access = 'access-${++given}';
+    forms.add(form);
+    if (form['grant_type'] == 'authorization_code') _forOnce.add('Bearer $access');
     await it.say({
-      'access_token': 'access-${++given}',
+      'access_token': access,
       'token_type': 'Bearer',
       'expires_in': 3600,
       'patient': patient,
@@ -259,6 +269,18 @@ class FakeHospital {
     ],
   };
 }
+
+/// Runs [body] with a clock on which a second of the app's limits is over in [second].
+Future<T> hurried<T>(Future<T> Function() body, {required Duration second}) => runZoned(
+  body,
+  zoneSpecification: ZoneSpecification(
+    createTimer: (self, parent, zone, duration, f) =>
+        parent.createTimer(zone, duration == const Duration(seconds: 1) ? second : duration, f),
+  ),
+);
+
+/// Hangs up without a word, as where there's no connection.
+Future<void> hangUp(HttpRequest it) async => (await it.response.detachSocket(writeHeaders: false)).destroy();
 
 /// A page for each paper that [records] name.
 Map<String, (String, List<int>)> papersOf(Map<String, List<Object?>> records) => {

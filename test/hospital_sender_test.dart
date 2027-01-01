@@ -159,6 +159,31 @@ void main() {
     await expectLater(sender(whole: const Duration(seconds: 1)).get(record, most: 999), fault(tooSlowToSaid));
   });
 
+  test('the app itself gives a silent one a minute, and one that drips five', () async {
+    var n = 0;
+    await answers((it) async {
+      it.response
+        ..bufferOutput = false
+        ..contentLength = 1 << 20;
+      for (; !it.uri.path.endsWith('silent') && n < 1000; n++) {
+        it.response.add([65]);
+        await it.response.flush();
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      await Completer<void>().future;
+    });
+    Future<Duration> until(Uri at) => hurried(second: const Duration(milliseconds: 4), () async {
+      final it = Sender(server), took = Stopwatch()..start();
+      await expectLater(it.get(at, most: 1 << 20), fault(tooSlowToSaid));
+      it.close();
+      return took.elapsed;
+    });
+
+    expect((await until(Uri.parse('$server/silent'))).inMilliseconds, inInclusiveRange(200, 1000)); // 60 of 4 ms
+    expect((await until(record)).inMilliseconds, greaterThan(1200)); // 300
+    expect(n, greaterThan(30));
+  });
+
   test("what fails on the way says nothing of the address, and isn't a fault of the phone's", () async {
     await answers((it) async => (await it.response.detachSocket(writeHeaders: false)).destroy());
     await expectLater(sender().get(record, most: 9), fault(notThereSaid, Trouble.later));
@@ -193,6 +218,25 @@ void main() {
       expect(wholeOf(read(text)!['b'] is List ? (read(text)!['b'] as List)[4] : null), 12);
       expect(wholeOf(read('{"a":1234567890123456}')!['a']), 1234567890123456);
       expect(wholeOf('12'), isNull);
+    });
+
+    test('a large one is read beside the screen, which goes on meanwhile', () async {
+      final bytes = utf8.encode('{"a":[${'"some words of a record",' * 100000}5.10]}');
+      var turns = 0;
+      final beats = Timer.periodic(const Duration(milliseconds: 1), (_) => turns++);
+      final it = await readBeside(bytes);
+      beats.cancel();
+      expect(asSent(it!), utf8.decode(bytes));
+      expect(turns, greaterThan(3));
+      expect(await readBeside(utf8.encode('{"a":5.10}')), isNotNull);
+    });
+
+    test('one with more in it than fits in the memory is nothing', () {
+      for (final each in ['0,', '[],', '{},', '"",', 'null,']) {
+        expect(read('{"a":[${each * 140000}0]}'), isNotNull, reason: each);
+        expect(read('{"a":[${each * 350000}0]}'), isNull, reason: each);
+      }
+      expect(read('{"a":"${'[,' * 400000}"}'), isNotNull); // that's one text
     });
 
     test("a text that looks like our mark of a number can't spoil the file", () {
