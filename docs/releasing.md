@@ -131,7 +131,7 @@ GitHub never shows a secret again, not even to you: it isn't one of the two copi
    A version for testers ends in `-test`: `version: 1.2.3-test+4`. It may have an engine that isn't released and no privacy policy yet.
    It's signed with the same key, so later versions go over it. The very first one should be such a test.
 2. For any other version: `engine.txt` names the commit of a [released Sanguity](https://github.com/sanguity/sanguity/releases), and
-   `assets/privacy-policy.md` has the approved privacy policy.
+   `assets/privacy-policy.md` has the approved privacy policy. Make the list of hospitals anew: `scripts/make_hospitals.py` says how.
 3. Merge that into `main` and wait until its **Check** has a green tick: up to an hour or so. GitHub cancels the checks of a commit on
    `main` when others are merged soon after it, so merge nothing else meanwhile. If they were cancelled: **Actions → Check**, that run,
    **Re-run all jobs**.
