@@ -1,6 +1,6 @@
 """What scripts/check_inside.py finds in an Android app: libraries for 16 KB pages, addresses, what's no part of it, its size.
 With small made-up apps: each is right first, and then spoiled in one way."""
-import io, marshal, os, struct, subprocess, sys, tempfile, unittest, zipfile
+import gzip, io, marshal, os, struct, subprocess, sys, tempfile, unittest, zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -347,6 +347,39 @@ class Inside(unittest.TestCase):
             self.app = App()
             getattr(self.app, place)[name] = b"{}"
             self.finds(name, "nobody has said")
+
+    HOSPITALS = "assets/flutter_assets/assets/hospitals.Z"
+
+    def test_the_hospitals(self):
+        """Their servers needn't be named one by one, and a place of theirs may be called as one of our tests is."""
+        good = "hospitals\t1\t2\t1\nhttps://fhir.example.org/PRD/api/FHIR/R4\nhttps://other.example.org\nWillowbrook Clinic, www.example.org\tOmaha\tNE\t1\n"
+        self.app.files[self.HOSPITALS] = gzip.compress(good.encode())
+        self.assertEqual(self.wrong(), [])
+        for old, new, said in (("https://other", "http://other", "http://other.example.org"), ("https://other", "wss://other", "wss://other"), ("https://other.", "other.", "other.example.org"),
+                               ("https://other", "https://me@other", "me@other"), ("other.example.org", "203.0.113.7", "203.0.113.7"), ("example.org\nW", "example.org:81\nW", ":81"),
+                               ("other.example.org", "other.example.org/?a", "/?a"), ("Omaha", "http://example.org", "http://example.org"), ("Omaha", "https://example.org", "https://example.org"),
+                               ("\t2\t", "\t1\t", "can't be read"), ("\t2\t1", "\t2\t2", "can't be read"), ("hospitals", "others", "can't be read")):
+            with self.subTest(new=new):
+                self.app.files[self.HOSPITALS] = gzip.compress(good.replace(old, new, 1).encode())
+                self.finds("hospitals.Z", said)
+        for data in (b"", b"https://example.org", gzip.compress(good.encode())[:-9], gzip.compress(b""), gzip.compress(b"\xff")):
+            with self.subTest(data=data):
+                self.app.files[self.HOSPITALS] = data
+                self.finds("hospitals.Z", "can't be read")
+
+    def test_the_hospitals_that_are_shipped(self):
+        with open(os.path.join(ROOT, "assets", "hospitals.Z"), "rb") as f:
+            self.app.files[self.HOSPITALS] = f.read()
+        self.limit("arm64-v8a 4")
+        self.assertEqual(self.wrong(), [])
+
+    def test_the_servers_anywhere_else(self):
+        """They're allowed in their own file only."""
+        for name in ("lib/arm64-v8a/libapp.so", "classes.dex"):
+            self.app = App()
+            self.app.files[self.HOSPITALS] = gzip.compress(b"hospitals\t1\t1\t1\nhttps://fhir.example.org\nA\t\t\t0\n")
+            self.app.files[name] = dex(b"https://fhir.example.org") if name.endswith("dex") else library(words=dart(b"https://fhir.example.org"))
+            self.finds(name, "fhir.example.org")
 
     def test_a_made_up_person(self):
         for where in ("lib/arm64-v8a/libapp.so", "classes.dex"):
