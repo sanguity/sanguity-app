@@ -47,6 +47,11 @@ class HospitalFault implements Exception {
   final Trouble trouble;
 }
 
+/// What goes by itself: no connection, a busy hospital, a phone that can't just now. It says nothing of the access.
+class Passing extends HospitalFault {
+  const Passing(super.said);
+}
+
 class TooLarge extends HospitalFault {
   const TooLarge() : super(tooLargeSaid);
 }
@@ -161,11 +166,11 @@ class Sender {
     } on HospitalFault {
       rethrow;
     } on TimeoutException {
-      throw const HospitalFault(tooSlowToSaid);
+      throw const Passing(tooSlowToSaid);
     } on TlsException {
-      throw HospitalFault(_closed ? stoppedSaid : notSureSaid);
+      throw Passing(_closed ? stoppedSaid : notSureSaid);
     } on Exception {
-      throw HospitalFault(_closed ? stoppedSaid : notThereSaid);
+      throw Passing(_closed ? stoppedSaid : notThereSaid);
     } finally {
       over = true;
       asked?.abort(); // nothing, once it's all there
