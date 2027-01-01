@@ -5,6 +5,7 @@ import UIKit
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let keyQueue = DispatchQueue(label: "com.sanguity.app.key", qos: .userInitiated)
   private let reminders = PhoneReminders()
+  private let hospital = PhoneHospital()
 
   override func application(
     _ application: UIApplication,
@@ -24,6 +25,7 @@ import UIKit
     }
     SentFiles.shared.heard = { channel.invokeMethod("sent", arguments: nil) }
     reminders.listen(on: FlutterMethodChannel(name: "sanguity/reminders", binaryMessenger: messenger))
+    hospital.listen(on: FlutterMethodChannel(name: "sanguity/hospital", binaryMessenger: messenger))
   }
 
   /// The phone's side of lib/phone/phone.dart. The files are the engine's own: a sheet that went with an older engine's
