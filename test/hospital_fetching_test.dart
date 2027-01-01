@@ -122,7 +122,11 @@ void main() {
         for (final type in ['Observation', 'DiagnosticReport', 'Encounter', 'Procedure', 'DocumentReference'])
           '$type ge$since',
       };
+      Object? lastWhole() => (jsonDecode(phone.storage.values.single) as Map)['lastWhole'];
+      final whole = lastWhole();
+      expect(whole, isNotNull);
       expect(await dates(), year);
+      expect(lastWhole(), whole); // a year of them isn't all there is
 
       // That counts from the last one of all there is, also once the app starts again
       final kept = jsonDecode(phone.storage.values.single) as Map<String, Object?>;
