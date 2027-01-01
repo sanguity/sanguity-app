@@ -97,7 +97,15 @@ own goes. The tests go by `testdata/documents.json`, which `scripts/make_documen
 
 `lib/hospitals.dart` finds a hospital by its name or town in a list the app brings along, `assets/hospitals.Z`, so nobody is
 asked. It has each one's server too. `scripts/make_hospitals.py` makes it from
-[Epic's public list](https://open.epic.com/Endpoints/Brands), anew for each release; its first lines say how. No screen uses it yet.
+[Epic's public list](https://open.epic.com/Endpoints/Brands), anew for each release; its first lines say how.
+
+`lib/hospital/` connects to one of them: `connection.dart` signs a person in on the hospital's own page and fetches their records,
+again later too, and says at its top by which rules; `fetching.dart` makes files of them, which the engine takes as it does any
+others. `sender.dart` is the only part of the app that sends anything, and `test/sends_test.dart` fails for any other. No screen
+uses this yet. A build has it only with the app's number at Epic (`--dart-define=EPIC_CLIENT_ID=...`, which isn't kept here), and
+knows Epic's practice server only with `--dart-define=EPIC_PRACTICE=true`. The tests have a server of their own on this computer,
+for which they make a certificate with `openssl`; the made-up patient's answers in `testdata/hospital.json` are from Epic's
+practice server, cut down.
 
 `lib/more.dart` and `lib/screens/more/` have a person's profile, the changes they made with their Undo, what else is saved of them
 that has no page of its own, their allergies and conditions first, and an export of everything, which `lib/export.dart` has the
