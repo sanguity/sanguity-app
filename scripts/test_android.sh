@@ -46,24 +46,33 @@ answered() {
 }
 # leads_back <address>: what a browser does with it, as any app or web page may
 leads_back() { adb shell "am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d '$1'"; }
-# in_browser <what it does>: a hospital's page is open over the app, without the network
+# in_browser <what it's to do>: a hospital's page is open over the app, without the network. phone_test opens the next one only once
+# app-in-front is there, so nothing meant for the first page can come to the second
 in_browser() {
-  until_so 60 "the browser to be in front of the app" behind
-  sleep 3
-  if [ "$1" = closed ]; then
-    until_so 60 "the app to be back, with the page closed" left_browser
+  local browser
+  until_so 60 "the browser to be in front of the app" browser_stands
+  if [ "$1" = "close it" ]; then
+    adb shell input keyevent KEYCODE_BACK   # once: another could come to the app. At its first start Back may not close the browser
+    for _ in {1..20}; do ! was_closed || break; sleep 0.5; done
+    was_closed || adb shell am force-stop "$browser"
+    until_so 60 "the app to say that the page was closed" was_closed
+    until_so 30 "the app to be back, with the page closed" in_front
+    adb shell touch /data/local/tmp/app-in-front
   else
     leads_back 'com.sanguity.app://connected?code=a%2Bb&state=x'
     until_so 30 "the app to be back, with its address" in_front
   fi
 }
-# One Back may only close what the browser says at its first start
-left_browser() {
-  in_front && return
-  adb shell input keyevent KEYCODE_BACK
+was_closed() { grep -q 'Browser: was closed' "$said"; }
+# browser_stands: whether the same screen of another app is in front twice in a row, as a browser opens one after the other. $browser
+# is that app
+browser_stands() {
+  local now; now=$(front) && [ -n "$now" ] && [[ $now != $app/* ]] || return 1
   sleep 2
-  return 1
+  [ "$(front)" = "$now" ] || return 1
+  browser=${now%%/*}
 }
+front() { adb shell dumpsys activity activities | grep -E "ResumedActivity" | grep -oE '[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+' | sed -n 1p; }
 # What a test says, and a picture of the screen where it asks for one
 pictures_of() {
   local line
@@ -71,9 +80,10 @@ pictures_of() {
     printf '%s\n' "$line"
     if [[ $line =~ Picture:\ ([a-z-]+) ]]; then adb exec-out screencap -p < /dev/null > "$out/${BASH_REMATCH[1]}.png" || true; fi
     if [[ $line =~ Allow:\ (the camera|reminders) ]]; then allow "${BASH_REMATCH[1]}" < /dev/null; fi
-    if [[ $line =~ Browser:\ (closed|leads\ back) ]]; then in_browser "${BASH_REMATCH[1]}" < /dev/null; fi
+    if [[ $line =~ Browser:\ (close\ it|lead\ back) ]]; then in_browser "${BASH_REMATCH[1]}" < /dev/null; fi
   done
 }
+adb shell rm -f /data/local/tmp/app-in-front   # a former run's
 in_the_app phone_test
 in_the_app first_opening_test
 in_the_app reminders_test

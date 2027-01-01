@@ -65,11 +65,12 @@ void main() {
     final what = utf8.encode('Signed on a phone');
     final first = await hospital.makeKey('https://a.example|é');
     expect(isSignedBy(first, await hospital.sign('https://a.example|é', what)), isTrue);
-    final second = await hospital.makeKey('https://a.example|é'), signed = await hospital.sign('https://a.example|é', what);
-    expect(isSignedBy(second, signed), isTrue);
-    expect(isSignedBy(first, signed), isFalse, reason: 'the first was replaced');
-    expect(isSignedBy(second, await hospital.sign('https://a.example|é', utf8.encode('Another text'))), isFalse);
-    await hospital.makeKey('b');
+    expect(isSignedBy(first, await hospital.sign('https://a.example|é', utf8.encode('Another text'))), isFalse);
+    await expectLater(hospital.makeKey('https://a.example|é'), throwsA(isA<PhoneFailed>()));
+    expect(isSignedBy(first, await hospital.sign('https://a.example|é', what)), isTrue, reason: 'the key is still there');
+    final second = await hospital.makeKey('b');
+    expect(isSignedBy(second, await hospital.sign('b', what)), isTrue);
+    expect(isSignedBy(first, await hospital.sign('b', what)), isFalse);
     expect(await hospital.keys(), unorderedEquals(['https://a.example|é', 'b']));
     await hospital.dropKey('https://a.example|é');
     await hospital.dropKey('https://a.example|é');
@@ -91,17 +92,23 @@ void main() {
 
   // scripts/test_android.sh does what the lines say, in the browser over the app. On an iPhone nobody can tap its sheet here
   testWidgets("a hospital's page, closed, and one that leads back to the app", (tester) async {
-    final page = Uri.parse('https://hospital.example/authorize?state=x');
+    final page = Uri.parse('https://hospital.example/authorize?state=x'), seen = File('/data/local/tmp/app-in-front');
+    // ignore: avoid_print
+    void say(String what) => print('Browser: $what');
+    const limit = Duration(minutes: 3);
     await tester.runAsync(() async {
-      for (final (does, comes) in [
-        ('closed', null),
-        ('leads back', Uri.parse('com.sanguity.app://connected?code=a%2Bb&state=x')),
-      ]) {
-        final back = hospital.signIn(page);
-        // ignore: avoid_print
-        print('Browser: $does');
-        expect(await back.timeout(const Duration(minutes: 3)), comes, reason: does);
+      final closed = hospital.signIn(page);
+      say('close it');
+      expect(await closed.timeout(limit), isNull);
+      say('was closed');
+      // The script's word that it saw the app in front: from there on it touches nothing until the next line
+      for (final waited = Stopwatch()..start(); !seen.existsSync();) {
+        expect(waited.elapsed, lessThan(limit), reason: "the script didn't see the app in front");
+        await Future<void>.delayed(const Duration(milliseconds: 500));
       }
+      final back = hospital.signIn(page);
+      say('lead back');
+      expect(await back.timeout(limit), Uri.parse('com.sanguity.app://connected?code=a%2Bb&state=x'));
     });
   }, skip: !Platform.isAndroid);
 
