@@ -61,8 +61,9 @@ WIDE = re.compile(rb"(?:[!-~]\0){6,}")   # text with two bytes to a letter
 # The hospitals and their servers (scripts/make_hospitals.py): hundreds of addresses, in this file only. They're not named above, but each
 # has to be one of https, of a machine with a name that's the same for everybody, and nothing else in the file may be a whole address
 HOSPITALS = "assets/flutter_assets/assets/hospitals.Z"
-SERVER = re.compile(r"https://(?!(?:[a-z0-9-]+\.)*(?:xn--|(?:(?:local|internal|localhost|lan|corp|home|test|example|invalid|arpa)"
-                    r"|(?:nip|sslip|xip)\.io|localtest\.me|lvh\.me)(?:/|\Z)))(?:[a-z0-9-]+\.)+[a-z]{2,}(?:/[A-Za-z0-9._~-]+)*")
+SERVER = re.compile(r"https://(?!(?:[a-z0-9-]+\.)*(?:xn--|(?:(?:local|localdomain|internal|intranet|private|localhost|lan|corp|home|test|example|invalid|arpa)"
+                    r"|(?:nip|sslip|xip)\.io|(?:localtest|lvh|traefik)\.me)(?:/|\Z)))"
+                    r"(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?:/(?!\.\.?(?:/|\Z))[A-Za-z0-9._~-]+)*")
 
 # The zips serious_python makes, and one it leaves empty
 ZIPS = {f"assets/{name}.zip": f"{name}.zip: " for name in ("app", "sitepackages", "stdlib", "extract")}

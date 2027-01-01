@@ -361,7 +361,10 @@ class Inside(unittest.TestCase):
                                ("other.example.org", "other.example.org/?a", "/?a"), ("Omaha", "http://example.org", "http://example.org"), ("Omaha", "https://example.org", "https://example.org"),
                                ("\t1\t1", "\t1\t2", "can't be read"), ("\t1\t1", "\t2\t1", "can't be read"), ("s\t2", "s\t1", "can't be read"),
                                ("https://other.example.org", "https://a.local", "a.local"), ("https://other.example.org", "https://127.0.0.1.nip.io", "nip.io"),
-                               ("https://other.example.org", "https://a.xn--p1ai", "xn--"), ("https://other.example.org", "https://a.test/x", "a.test"), ("hospitals", "others", "can't be read")):
+                               ("https://other.example.org", "https://a.xn--p1ai", "xn--"), ("https://other.example.org", "https://a.test/x", "a.test"),
+                               *(("https://other.example.org", f"https://{it}", it) for it in (
+                                   "other.example.org/../a", "other.example.org/a/..", "other.example.org/./a", "other.example.org/.", "-a.example.org", "a-.example.org",
+                                   "a.-example.org", "a.localdomain", "a.intranet", "a.private/R4", "traefik.me", "10-0-0-1.traefik.me")), ("hospitals", "others", "can't be read")):
             with self.subTest(new=new):
                 self.app.files[self.HOSPITALS] = gzip.compress(good.replace(old, new, 1).encode())
                 self.finds("hospitals.Z", said)
