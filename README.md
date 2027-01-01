@@ -95,6 +95,10 @@ has each page drawn elsewhere, and what comes is looked at before it's decoded (
 the screen are kept, and none at the lock. `lib/document_copy.dart` saves a copy of a file, and says at its top when the app's
 own goes. The tests go by `testdata/documents.json`, which `scripts/make_document_answers.py` makes.
 
+`lib/hospitals.dart` finds a hospital by its name or town in a list the app brings along, `assets/hospitals.Z`, so nobody is
+asked. It has each one's server too. `scripts/make_hospitals.py` makes it from
+[Epic's public list](https://open.epic.com/Endpoints/Brands), anew for each release; its first lines say how. No screen uses it yet.
+
 `lib/more.dart` and `lib/screens/more/` have a person's profile, the changes they made with their Undo, what else is saved of them
 that has no page of its own, their allergies and conditions first, and an export of everything, which `lib/export.dart` has the
 engine make, hands to the phone's save sheet, and has deleted whatever came of it.
@@ -130,8 +134,8 @@ keeps its data out of Android's backups and its transfers to a new phone; `scrip
 that other apps can only open the app and send it files, that the reader of files is walled off, and that the licence of
 every part is in the app. It also looks at what's inside (`scripts/check_inside.py`): every library loads on a
 phone with memory pages of 16 KB, our own parts have no address of another machine but the few that are named there, which open
-in the phone's browser or are only said, there's no test and no record, and the file has no more megabytes than
-`scripts/app_sizes.txt` allows. GitHub writes each file's size in the run's summary.
+in the phone's browser or are only said, and the hospitals' servers, all https, in a file of their own, there's no test and
+no record, and the file has no more megabytes than `scripts/app_sizes.txt` allows. GitHub writes each file's size in the run's summary.
 
 About Sanguity, behind the initial, has the versions, the license, the licenses of the parts, and the way to report a problem: the
 phone's browser opens one page, which only the phone's own code names, and the app sends nothing. With an engine that has
