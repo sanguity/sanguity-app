@@ -41,7 +41,7 @@ final class PhoneHospital: NSObject, ASWebAuthenticationPresentationContextProvi
       }
     case "keep":
       guard let text = about["text"] as? String else { return answer(failed) }
-      keychain(answer) {
+      keychain(answer, sure: true) {  // read back
         try HospitalKeychain.keep(id, text)
         return nil
       }
@@ -56,8 +56,8 @@ final class PhoneHospital: NSObject, ASWebAuthenticationPresentationContextProvi
   }
 
   /// While the phone is locked the keychain opens nothing of this, and its "none" isn't believed: neither then, nor if the
-  /// phone may have locked just before it was said.
-  private func keychain(_ answer: @escaping FlutterResult, _ work: @escaping @Sendable () throws -> Any?) {
+  /// phone may have locked just before it was said, as an answer or as the end of a drop. `sure`: what came needs no such look.
+  private func keychain(_ answer: @escaping FlutterResult, sure: Bool = false, _ work: @escaping @Sendable () throws -> Any?) {
     guard UIApplication.shared.isProtectedDataAvailable else { return answer(failed) }
     let whole: @Sendable () throws -> Any? = {
       try HospitalKeychain.begin()
@@ -67,7 +67,7 @@ final class PhoneHospital: NSObject, ASWebAuthenticationPresentationContextProvi
       let unlocked = UIApplication.shared.isProtectedDataAvailable
       switch done {
       case .success(let came):
-        answer(came == nil || unlocked ? came : failed)
+        answer(sure || unlocked ? came : failed)
       case .failure(let error):
         answer(error is NoSuchKey && unlocked ? FlutterError(code: "gone", message: nil, details: nil) : failed)
       }
@@ -136,6 +136,8 @@ enum HospitalKeychain {
     if try !FileManager.default.contentsOfDirectory(atPath: support.path).contains(mark) {
       try dropped(SecItemDelete(texts() as CFDictionary))
       for id in try keys() { try dropKey(id) }
+      // Had the phone locked meanwhile, "none" may not be so. (The main thread never waits for this queue)
+      guard DispatchQueue.main.sync(execute: { UIApplication.shared.isProtectedDataAvailable }) else { throw PhoneError() }
       var file = support.appendingPathComponent(mark)
       try Data().write(to: file)
       var kept = URLResourceValues()
@@ -145,9 +147,10 @@ enum HospitalKeychain {
     hasBegun = true
   }
 
-  /// A new key in place of an old one. The two numbers of its public half.
+  /// A new key. The two numbers of its public half. Fails if that id has one, and leaves it.
   static func makeKey(_ id: String) throws -> (modulus: Data, exponent: Data) {
-    try dropKey(id)
+    let there = SecItemCopyMatching(key(id) as CFDictionary, nil)
+    guard there == errSecItemNotFound else { throw PhoneError(there) }
     let about: [CFString: Any] = [
       kSecAttrKeyType: kSecAttrKeyTypeRSA,
       kSecAttrKeySizeInBits: 2048,
