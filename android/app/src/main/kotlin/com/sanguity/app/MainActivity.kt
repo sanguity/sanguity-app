@@ -31,6 +31,7 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
     private val permission = registerForActivityResult(RequestPermission()) { answered() }
     private var asked: (() -> Unit)? = null
     private var reminders: ReminderCalls? = null
+    private var hospital: HospitalCalls? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         Reader.ready(this) // before the engine's Python, which starts with the screen
@@ -157,8 +158,19 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
         false
     }
 
+    override fun onResume() {
+        super.onResume()
+        hospital?.signingIn?.inFront()
+    }
+
+    override fun onPause() {
+        hospital?.signingIn?.behind()
+        super.onPause()
+    }
+
     override fun onDestroy() {
         files.stop()
+        hospital?.signingIn?.stop()
         adding.stop(forGood = isFinishing)
         if (one === this) one = null
         reminders?.stop()
@@ -169,6 +181,7 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
         super.configureFlutterEngine(flutterEngine)
         reminders = ReminderCalls(this, MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "sanguity/reminders"))
         if (one === this) reminders?.begin() // Flutter's part can come before this is the one, or after
+        hospital = HospitalCalls(this, MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "sanguity/hospital"))
         val key = PhoneKey(applicationContext)
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "sanguity/phone")
         adding.tell = { channel.invokeMethod(it, null) }
@@ -238,13 +251,19 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
      * Runs the work off the main thread, and answers on it. An error is logged by its kind and the lines of code it went
      * through, never its words, as lib/log.dart does it.
      */
-    private fun aside(result: MethodChannel.Result, on: Executor = keyThread, work: () -> String?) = on.execute {
+    fun aside(result: MethodChannel.Result, on: Executor = keyThread, work: () -> Any?) = on.execute {
         val done = runCatching(work) // the Keystore throws Errors too
         done.onFailure { error ->
             val lines = error.stackTrace.take(8).joinToString(" < ") { "${it.className}.${it.methodName}:${it.lineNumber}" }
             Log.e("sanguity", "Android's side: ${error.javaClass.name}, at $lines")
         }
-        runOnUiThread { done.fold(result::success) { result.error(if (it is NoRoom) "room" else "failed", null, null) } }
+        runOnUiThread { done.fold(result::success) { result.error(why(it), null, null) } }
+    }
+
+    private fun why(error: Throwable) = when (error) {
+        is NoRoom -> "room"
+        is NoSuchKey -> "gone"
+        else -> "failed"
     }
 
     private companion object {

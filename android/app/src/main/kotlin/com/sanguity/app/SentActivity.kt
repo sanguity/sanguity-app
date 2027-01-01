@@ -28,13 +28,7 @@ class SentActivity : Activity() {
                 false
             }
         }
-        // As the launcher's own, so that the app's icon finds the same task later. The files aren't in it: Android keeps it,
-        // and the app switcher couldn't open the app with it once the leave to read them is over
-        startActivity(
-            Intent.makeMainActivity(ComponentName(this, MainActivity::class.java))
-                .putExtra(PhoneAdding.MARK, PhoneAdding.hand(PhoneAdding.Lot(files, leaves)))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-        )
+        startActivity(toTheApp(this, PhoneAdding.Lot(files, leaves)))
         finish()
     }
 
@@ -46,3 +40,13 @@ class SentActivity : Activity() {
         return all.filterIsInstance<Uri>().takeIf { it.size == all.size }.orEmpty()
     }
 }
+
+/**
+ * Brings MainActivity to the front, with all that's over it in its task gone, and hands it [lot] if there is one. As the
+ * launcher's own, so that the app's icon finds the same task later. The files aren't in it: Android keeps it, and the app
+ * switcher couldn't open the app with it once the leave to read them is over.
+ */
+internal fun toTheApp(from: Activity, lot: PhoneAdding.Lot?): Intent =
+    Intent.makeMainActivity(ComponentName(from, MainActivity::class.java))
+        .putExtra(PhoneAdding.MARK, PhoneAdding.hand(lot))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)

@@ -135,6 +135,21 @@
                 <data android:mimeType="application/octet-stream"/>
             </intent-filter>
         </activity>
+        <!-- Where a hospital's page for signing in leads back to (SigningIn.kt). It takes an address only while one is open -->
+        <activity
+            android:name=".ConnectedActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="com.sanguity.app" android:host="connected"/>
+            </intent-filter>
+        </activity>
         <!-- Not exported: Android's own broadcasts come all the same. -->
         <receiver android:name=".ReminderReceiver" android:exported="false">
             <intent-filter>
