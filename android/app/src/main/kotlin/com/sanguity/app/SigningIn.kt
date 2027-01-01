@@ -69,6 +69,7 @@ class SigningIn(private val activity: Activity) {
 
     /** The app is in front: the page was closed, unless it's on its way back just now, or only the browser's start shows through. */
     fun inFront() {
+        main.removeCallbacks(closed)
         if (waits != null) main.postDelayed(closed, 1000)
     }
 

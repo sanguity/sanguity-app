@@ -21,13 +21,14 @@ const hospitalKeptSaid =
 /// Every one of these throws [PhoneFailed] when the phone couldn't, and says "there's none" only where the phone is sure. An id
 /// is any text of up to 100 bytes, and not empty. A key and a value may have the same id: they don't know of each other.
 abstract class HospitalPhone {
-  /// A new one of RSA with 2048 bits, its public half in base64url without padding. An old one of that id is replaced.
+  /// A new one of RSA with 2048 bits, its public half in base64url without padding. A new id for each sign-in: one that has a key
+  /// is refused, and keeps it. After a fault there may be a key all the same, so [dropKey] then.
   Future<({String modulus, String exponent})> makeKey(String id);
 
   /// RS384 (PKCS#1 v1.5), in base64url without padding. [KeyGone] if there's no such key.
   Future<String> sign(String id, Uint8List what);
 
-  /// No error if there's none.
+  /// No error if there's none. One if it may still be there.
   Future<void> dropKey(String id);
 
   /// The ids of all there are.

@@ -160,7 +160,13 @@ class MainActivity : FlutterFragmentActivity() { // a fragment's: the phone's ow
 
     override fun onResume() {
         super.onResume()
-        hospital?.signingIn?.inFront()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) hospital?.signingIn?.inFront()
+    }
+
+    /** From Android 10 on a screen can stay resumed beside another app's window: in front is the one that was touched last. */
+    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+        super.onTopResumedActivityChanged(isTopResumedActivity)
+        if (isTopResumedActivity) hospital?.signingIn?.inFront() else hospital?.signingIn?.behind()
     }
 
     override fun onPause() {

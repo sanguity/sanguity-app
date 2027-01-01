@@ -1,19 +1,20 @@
 package com.sanguity.app
 
 import android.content.Context
+import android.os.Build
+import android.security.KeyStoreException
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.io.File
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.PrivateKey
 import java.security.Signature
 import java.security.interfaces.RSAPublicKey
 import java.security.spec.RSAKeyGenParameterSpec
-
-/** There's no key by that name, for sure. */
-class NoSuchKey : Exception()
 
 /**
  * For the connections to hospitals: the keys that sign for them, which the Android Keystore makes and never gives out, and what
@@ -23,8 +24,9 @@ class NoSuchKey : Exception()
 class HospitalKeys(context: Context) {
     private val folder = File(context.noBackupFilesDir, "hospital")
 
-    /** A new key in place of an old one. Its public half. */
+    /** A new key. Its public half. Fails if that id has one: a fault halfway would take the old one along. */
     fun make(id: String): Map<String, ByteArray> {
+        check(named(id) !in names())
         val spec = KeyGenParameterSpec.Builder(named(id), KeyProperties.PURPOSE_SIGN)
             .setAlgorithmParameterSpec(RSAKeyGenParameterSpec(2048, RSAKeyGenParameterSpec.F4))
             .setDigests(KeyProperties.DIGEST_SHA384)
@@ -37,32 +39,53 @@ class HospitalKeys(context: Context) {
         return mapOf("modulus" to half.modulus.toByteArray(), "exponent" to half.publicExponent.toByteArray())
     }
 
-    /** By RS384. Throws [NoSuchKey] if there's none. */
-    fun sign(id: String, what: ByteArray): ByteArray {
+    /** By RS384. Throws [NoSuchKey] if there's none, or one that's no good any more. */
+    fun sign(id: String, what: ByteArray): ByteArray = orGone(::isGone) {
         val key = PhoneKey.find(named(id), TRIAL) ?: throw NoSuchKey()
-        return Signature.getInstance("SHA384withRSA").run {
+        Signature.getInstance("SHA384withRSA").run {
             initSign(key as PrivateKey)
             update(what)
             sign()
         }
     }
 
+    /** Whether the Keystore says by this that the key is gone for good. A phone that's locked says something else. */
+    private fun isGone(fault: Throwable) = fault is KeyPermanentlyInvalidatedException ||
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && fault is KeyStoreException &&
+        (fault.numericErrorCode == KeyStoreException.ERROR_KEY_DOES_NOT_EXIST ||
+            fault.numericErrorCode == KeyStoreException.ERROR_KEY_CORRUPTED)
+
+    /** What deleting says isn't enough: an older Android's can fail without a word. So it's looked at afterwards. */
     fun drop(id: String) {
-        val store = store()
-        if (store.containsAlias(named(id))) store.deleteEntry(named(id))
+        val deleted = runCatching { store().deleteEntry(named(id)) }
+        if (named(id) in names()) throw deleted.exceptionOrNull() ?: IllegalStateException()
     }
 
-    fun all(): List<String> = store().aliases().toList().filter { it.startsWith(KEY) }.map { it.removePrefix(KEY) }
+    fun all(): List<String> = names().filter { it.startsWith(KEY) }.map { it.removePrefix(KEY) }
+
+    /** Of all the app's keys. A Keystore that doesn't answer lists none, so one that's just made has to be among them. */
+    private fun names(): List<String> {
+        PhoneKey.make(TRIAL)
+        val store = store()
+        val names = store.aliases().toList()
+        check(TRIAL in names)
+        runCatching { store.deleteEntry(TRIAL) } // one that stays does no harm
+        return names
+    }
 
     fun keep(id: String, text: String) {
-        check(folder.isDirectory || folder.mkdirs() || folder.isDirectory)
+        Files.createDirectories(folder.toPath())
         place(id).keep(text)
     }
 
     /** By their ids, without those that can never be read again. */
     fun kept(): Map<String, String> {
-        if (!folder.isDirectory) return emptyMap()
-        val ids = checkNotNull(folder.list()).filter(ID::matches) // not a .new one, which a stop can leave
+        val files = try {
+            Files.list(folder.toPath()).use { all -> all.iterator().asSequence().map { it.fileName.toString() }.toList() }
+        } catch (e: NoSuchFileException) { // and not File.isDirectory, which says no to any error
+            return emptyMap()
+        }
+        val ids = files.filter { ID.matches(it) } // not a .new one, which a stop can leave
         return ids.mapNotNull { id -> place(id).read()?.let { id to it } }.toMap()
     }
 

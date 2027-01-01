@@ -91,7 +91,7 @@ class PhoneKey(private val file: File, private val name: String, private val tri
             return store.getKey(name, null)
         }
 
-        private fun make(name: String): SecretKey {
+        fun make(name: String): SecretKey {
             val spec = KeyGenParameterSpec.Builder(name, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setKeySize(256)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
