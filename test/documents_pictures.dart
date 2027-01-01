@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,6 +25,36 @@ Future<void> _toPages(WidgetTester tester) async {
   }
   await Scrollable.ensureVisible(tester.element(page));
   await tester.drawn();
+}
+
+/// A made-up note that came as html.
+const _note = '''
+<html><head><style>p{margin:0}</style></head><body>
+<div style="font-family: Arial"><h2>Visit note</h2>
+<div><b>Reason:</b> tired for three weeks</div><div>BP 128/76, weight 70 kg, oxygen &ge;97&nbsp;%</div>
+<h3>Results</h3>
+<table><tr><th>Test</th><th>Before</th><th>Now</th><th>Range</th></tr>
+<tr><td>Ferritin</td><td></td><td>9 &micro;g/L</td><td>15&ndash;150</td></tr>
+<tr><td>White cells</td><td>6.1 &times; 10<sup>3</sup>/&micro;L</td><td>5.8 &times; 10<sup>3</sup>/&micro;L</td><td>4.0&ndash;10.5</td></tr></table>
+<h3>Plan</h3>
+<ol><li>Iron tablets <s>twice a day</s> once a day, with vitamin C<li>Vitamin B<sub>12</sub> again in May<li>Come back if it gets worse</ol>
+<img src="x.png" alt="Signature"><div hidden>Template 7</div></div></body></html>''';
+
+Future<void> _html(WidgetTester tester, {double down = 0}) async {
+  const title = 'After-visit page';
+  final folder = Directory.systemTemp.createTempSync('note');
+  addTearDown(() => folder.deleteSync(recursive: true));
+  await openDocuments(
+    tester,
+    ['clinic'],
+    folder: folder.path,
+    as: () => documents
+      ..folder = folder.path
+      ..files[documentOf('clinic', title)] = utf8.encode(_note),
+  );
+  await tester.openOne(title);
+  await tester.drawn(40);
+  if (down > 0) await tester.down(down);
 }
 
 final documentsPictures = <String, Future<void> Function(WidgetTester)>{
@@ -53,6 +85,9 @@ final documentsPictures = <String, Future<void> Function(WidgetTester)>{
   },
   'documents-text': (tester) => _one(tester, 'ben', 'Quorvane visit notes', down: 300),
   'documents-no': (tester) => _one(tester, 'clinic', 'After-visit page'),
+  'documents-note': _html,
+  'documents-note-down': (tester) => _html(tester, down: 520),
+  'documents-note-far': (tester) => _html(tester, down: 1400),
   'documents-saved': (tester) async {
     await _one(tester, 'ben', 'Quorvane visit notes');
     final save = find.textContaining('Save a copy (');
