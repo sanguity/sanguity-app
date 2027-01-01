@@ -57,6 +57,13 @@ class Hospitals {
 
   Future<bool> isKnown(Uri address) async => await serverOf(address) != null;
 
+  /// Whether a server of the list is on the machine that [address] is on, whatever its path.
+  Future<bool> isOnList(Uri address) async {
+    final servers = _servers ??= _away(_serversIn);
+    final all = await _orNone(servers, () => identical(_servers, servers) ? _servers = null : null);
+    return all.any((server) => isUnder(address, server.replace(path: '')));
+  }
+
   static Future<T> _orNone<T>(Future<T> read, void Function() forget) async {
     try {
       return await read;
@@ -124,6 +131,9 @@ class _Start implements Sink<List<int>> {
     for (final line in utf8.decode(_kept.takeBytes()).trimRight().split('\n').skip(1)) _server(line),
   ];
 }
+
+/// Whether [address] is at or below [server], over https and as the machine there reads it too.
+bool isUnder(Uri address, Uri server) => _serverOf(address, [server]) != null;
 
 Uri? _serverOf(Uri address, List<Uri> servers) {
   if (address.scheme != 'https' || address.userInfo.isNotEmpty || address.port != 443) return null;

@@ -249,6 +249,22 @@ void main() {
     }
   });
 
+  test('a machine of the list is known whatever the path, and only as plainly', () async {
+    for (final yes in ['https://host.org/oauth2/token', 'https://HOST.org:443/', 'https://b.example.org']) {
+      expect(await some.isOnList(Uri.parse(yes)), isTrue, reason: yes);
+    }
+    for (final no in [
+      'https://evilhost.org/fhir/R4',
+      'https://host.org.evil.com/fhir/R4',
+      'https://me@host.org/fhir/R4',
+      'https://host.org:8443/fhir/R4',
+      'http://host.org/fhir/R4',
+      '/fhir/R4',
+    ]) {
+      expect(await some.isOnList(Uri.parse(no)), isFalse, reason: no);
+    }
+  });
+
   test("what only looks like one isn't known", () async {
     for (final address in [
       'https://host.org.evil.com/fhir/R4',
