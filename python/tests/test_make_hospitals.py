@@ -94,7 +94,8 @@ class Hospitals(unittest.TestCase):
                         "https://fhir.example.org/a//R4", "https://fhir.example.org/a%2fR4", "https://fhir.example.org/a\tb", "https://fhir.example.org/a\n",
                         " https://fhir.example.org/R4", "https:///R4", "https://server/R4", "https://a.local/R4", "https://a.internal/R4", "https://a.localhost/R4",
                         "https://a.LAN/R4", "https://a.corp/R4", "https://a.home/R4", "https://a.test/R4", "https://a.example/R4", "https://a.invalid/R4",
-                        "https://10.0.0.1.nip.io/R4", "https://10-0-0-1.sslip.io/R4", "https://nip.io/R4", "https://xn--exmple-cua.org/R4", "https://a.XN--p1ai/R4", "fhir.example.org/R4", "", None, 7):
+                        "https://10.0.0.1.nip.io/R4", "https://10-0-0-1.sslip.io/R4", "https://nip.io/R4", "https://a.localdomain/R4", "https://a.intranet/R4", "https://a.private/R4", "https://10-0-0-1.traefik.me/R4",
+                         "https://xn--exmple-cua.org/R4", "https://a.XN--p1ai/R4", "fhir.example.org/R4", "", None, 7):
             with self.subTest(address=address):
                 said, lines = self.make(endpoint("e"), endpoint("bad", address), place("a", "A", at="e"), place("b", "B", at="bad", of="a"))
                 self.assertEqual(lines[1:], [SERVER, "A\t0\t1", "\t\t"])   # nor does B go to its parent's server instead

@@ -18,8 +18,8 @@ LONGEST = 200
 ADDRESS = re.compile(r"(?i:https)://((?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,})(?::443)?"
                      r"((?:/(?!\.\.?(?:/|\Z))[A-Za-z0-9._~-]+)*)/?")
 # Names that are only a home's or a company's own, names that lead to whatever number is in them, and letters written in another way
-NOWHERE = re.compile(r"(?:.*\.)?(?:(?:local|internal|localhost|lan|corp|home|test|example|invalid|arpa)|(?:nip|sslip|xip)\.io|localtest\.me|lvh\.me)"
-                     r"|(?:.*\.)?xn--.*")
+NOWHERE = re.compile(r"(?:.*\.)?(?:(?:local|localdomain|internal|intranet|private|localhost|lan|corp|home|test|example|invalid|arpa)"
+                     r"|(?:nip|sslip|xip)\.io|(?:localtest|lvh|traefik)\.me)|(?:.*\.)?xn--.*")
 
 
 def server(address):
