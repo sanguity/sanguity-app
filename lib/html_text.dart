@@ -114,6 +114,9 @@ String _wide(Uint8List file, Endian order) {
 /// What stands for a letter or sign that can't be read.
 const _unknown = 0xFFFD;
 
+/// The first number that's too high for any.
+const _beyond = 17 << 16;
+
 /// Around what's crossed out until the words for it take their place. None can be the file's: there they're [_unknown].
 const _crossed = '\x01', _crossedEnd = '\x02';
 
@@ -538,12 +541,12 @@ class _Reader {
         final unit = s.codeUnitAt(at), low = unit | 0x20;
         final digit = _isDigit(unit) ? unit - 0x30 : (isHex && low >= 0x61 && low <= 0x66 ? low - 0x57 : -1);
         if (digit < 0) break;
-        one = math.min(one * (isHex ? 16 : 10) + digit, 0x110000);
+        one = math.min(one * (isHex ? 16 : 10) + digit, _beyond);
       }
       if (at == from) return (itself, i + 1);
       if (at < to && s.codeUnitAt(at) == 0x3B) at++;
       if (one >= 0x80 && one < 0xA0 && _windows[one - 0x80] != 0) one = _windows[one - 0x80]; // as browsers have it
-      return (one == 0 || one >= 0x110000 ? -1 : one, at);
+      return (one == 0 || one >= _beyond ? -1 : one, at);
     }
     while (at < to && at <= i + 10 && (_isLetter(s.codeUnitAt(at)) || _isDigit(s.codeUnitAt(at)))) {
       at++;
