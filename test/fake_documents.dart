@@ -48,6 +48,11 @@ class FakeDocuments {
   /// How many pages are being made, and the most there ever were at once.
   int making = 0, most = 0;
 
+  /// The app's folder, where a copy goes, and the file of a document by its id. Without both none is written.
+  String? folder;
+  final files = <String, List<int>>{};
+  Directory get copied => Directory('$folder/sanguity/tmp/document');
+
   /// How many times clearing a copy still fails.
   int doneFails = 0;
 
@@ -78,7 +83,17 @@ class FakeDocuments {
     final name = shows['$profile $what'];
     await holds[what]?.future;
     if (what.endsWith('/copy/done')) {
-      return doneFails-- > 0 ? (500, {'detail': brokeSaid}) : (200, const <String, Object?>{});
+      if (doneFails-- > 0) return (500, {'detail': brokeSaid});
+      if (folder != null && copied.existsSync()) copied.deleteSync(recursive: true);
+      return (200, const <String, Object?>{});
+    }
+    if (rest case ['documents', final id, 'copy']
+        when folder != null && files[id] != null && !more.containsKey('$profile $what')) {
+      final name = ((recordedDocuments[shows['$profile GET documents/$id']]!['answer'] as Map)['file'] as Map)['name'];
+      if (copied.existsSync()) copied.deleteSync(recursive: true);
+      copied.createSync(recursive: true);
+      File('${copied.path}/$name').writeAsBytesSync(files[id]!);
+      return (200, {'name': name});
     }
     if (more['$profile $what'] case final it?) return it;
     final it = recordedDocuments[name];
