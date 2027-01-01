@@ -44,6 +44,26 @@ answered() {
   adb shell input tap "$x" "$y"
   return 1
 }
+# leads_back <address>: what a browser does with it, as any app or web page may
+leads_back() { adb shell "am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d '$1'"; }
+# in_browser <what it does>: a hospital's page is open over the app, without the network
+in_browser() {
+  until_so 60 "the browser to be in front of the app" behind
+  sleep 3
+  if [ "$1" = closed ]; then
+    until_so 60 "the app to be back, with the page closed" left_browser
+  else
+    leads_back 'com.sanguity.app://connected?code=a%2Bb&state=x'
+    until_so 30 "the app to be back, with its address" in_front
+  fi
+}
+# One Back may only close what the browser says at its first start
+left_browser() {
+  in_front && return
+  adb shell input keyevent KEYCODE_BACK
+  sleep 2
+  return 1
+}
 # What a test says, and a picture of the screen where it asks for one
 pictures_of() {
   local line
@@ -51,6 +71,7 @@ pictures_of() {
     printf '%s\n' "$line"
     if [[ $line =~ Picture:\ ([a-z-]+) ]]; then adb exec-out screencap -p < /dev/null > "$out/${BASH_REMATCH[1]}.png" || true; fi
     if [[ $line =~ Allow:\ (the camera|reminders) ]]; then allow "${BASH_REMATCH[1]}" < /dev/null; fi
+    if [[ $line =~ Browser:\ (closed|leads\ back) ]]; then in_browser "${BASH_REMATCH[1]}" < /dev/null; fi
   done
 }
 in_the_app phone_test
@@ -450,6 +471,29 @@ stopped
 there /data/data/$app/no_backup/data-key || fail "the key isn't where it's looked for"
 adb shell am start -a android.intent.action.VIEW -t application/json -d "file:///data/data/$app/no_backup/data-key" -n $app/.SentActivity
 refused "a file of the app's own, by its path" "Sanguity couldn.{1,6}t copy that|has no file in it"
+
+echo "== A hospital's answer that nobody waits for"
+# The app closed, behind, and in front: it isn't opened, nothing shows, and it stays as it is
+stray='com.sanguity.app://connected?code=x&state=y'
+stopped
+leads_back "$stray"
+sleep 5
+[ "$(screens)" = 0 ] || fail "an address nobody waits for opened the app"
+tap_icon
+home_again
+pid=$(process) opened=$(readies)
+adb shell input keyevent KEYCODE_HOME
+until_so 30 "the app to go behind" behind
+leads_back "$stray"
+sleep 5
+behind || fail "an address nobody waits for brought the app to the front"
+tap_icon
+until_so 60 "$home" says "$home" "$name"
+leads_back "$stray"
+sleep 3
+on_screen "after an address nobody waits for" "$home" "$name"
+same_process "after an address nobody waits for"
+[ "$(readies)" = "$opened" ] || fail "an address nobody waits for had the engine opened again"
 
 echo "== Files from another app, for one of two people"
 stopped

@@ -412,6 +412,9 @@ if part app; then
   }
   with_a_face || fail "the simulated iPhone couldn't be given a face"
 
+  echo "== A hospital's answer from outside: the iPhone knows no app that takes one"
+  ! xcrun simctl openurl "$phone" 'com.sanguity.app://connected?code=x' 2>/dev/null || fail "an app took a hospital's answer from outside"
+
   echo "== A file from another app, while the app is closed and locked"
   sent=$carried/Quorvelin-labs.json
   echo '{"resourceType": "Bundle", "type": "collection"}' > "$sent"
