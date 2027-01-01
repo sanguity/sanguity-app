@@ -1,6 +1,9 @@
 /// The hospitals a person can look for, by name or town, and their servers. The list comes with the app, so nobody is asked and
 /// nobody hears what's typed. scripts/make_hospitals.py makes it, and says at its top what the file is like.
 ///
+/// It has each organisation at each of its servers, as Epic's list names them, with its sites. A person knows the site, the
+/// organisation or the town, so all of them are looked through, and one organisation at one server is one result.
+///
 /// It's read when something is first asked, away from the screen's own isolate, and stays as long as its [Hospitals].
 library;
 
@@ -24,8 +27,9 @@ class NoHospitals implements Exception {
   String get said => noHospitalsSaid;
 }
 
-/// [city] and [state], in its short form, can be empty.
-typedef Hospital = ({String name, String city, String state, Uri server});
+/// An organisation at one of its servers. [site] is the one of its sites that was found, with its [city] and [state], in its
+/// short form. Where the organisation itself was, that's null. Both can be empty.
+typedef Hospital = ({String name, String? site, String city, String state, Uri server});
 
 /// Everything here throws [NoHospitals] where the list can't be read, and tries anew when asked again.
 class Hospitals {
@@ -33,106 +37,288 @@ class Hospitals {
 
   final AssetBundle _from;
   Future<_All>? _all;
+  Future<List<Uri>>? _servers;
 
-  /// Those where each word of [typed] begins a word of the name, the city or the state. First the ones whose name begins with
-  /// all of it, then as the list has them: the top organisations before their sites, each by name. 50 at most, and whether
-  /// there are more.
-  Future<({List<Hospital> found, bool more})> find(String typed) async => (await _open()).find(_plain(typed));
+  /// Those where each word of [typed] begins a word of the organisation's name, or of the name, the city or the state of one of
+  /// its sites, the same for all words. First by how many of the words, in a row, begin the organisation's name, then by how
+  /// many of its sites were found, so that a town has its big hospitals first, then by name. 50 at most, and whether there are
+  /// more.
+  Future<({List<Hospital> found, bool more})> find(String typed) async {
+    final all = _all ??= _away(_All.of);
+    return (await _orNone(all, () => identical(_all, all) ? _all = null : null)).find(typed);
+  }
 
-  /// The server of the list that [address] is at or below, or null. Only what has one may be sent anything.
-  Future<Uri?> serverOf(Uri address) async => (await _open()).serverOf(address);
+  /// The server of the list that [address] is at or below, or null. Only what has one may be sent anything. It reads no more
+  /// than the servers.
+  Future<Uri?> serverOf(Uri address) async {
+    final servers = _servers ??= _away(_serversIn);
+    return _serverOf(address, await _orNone(servers, () => identical(_servers, servers) ? _servers = null : null));
+  }
 
   Future<bool> isKnown(Uri address) async => await serverOf(address) != null;
 
-  Future<_All> _open() async {
-    final all = _all ??= _read();
+  static Future<T> _orNone<T>(Future<T> read, void Function() forget) async {
     try {
-      return await all;
+      return await read;
     } catch (_) {
-      if (identical(_all, all)) _all = null;
+      forget();
       throw const NoHospitals();
     }
   }
 
-  Future<_All> _read() async => _away(Uint8List.sublistView(await _from.load(_file)));
+  Future<T> _away<T>(T Function(Uint8List) read) async => _run(read, Uint8List.sublistView(await _from.load(_file)));
 
   // On its own, so that nothing but the bytes goes along to the other isolate
-  static Future<_All> _away(Uint8List packed) => Isolate.run(() => _All.of(packed));
+  static Future<T> _run<T>(T Function(Uint8List) read, Uint8List packed) => Isolate.run(() => read(packed));
 }
 
-class _All {
-  _All._(this._rows, this._names, this._words, this._having, this._servers);
+/// How many lines the list has of each, by its first line.
+({int servers, int organisations, int places}) _head(String line) {
+  final [what, version, servers, organisations, places] = line.split('\t');
+  final counts = (servers: int.parse(servers), organisations: int.parse(organisations), places: int.parse(places));
+  if (what != 'hospitals' || version != '2' || counts.servers < 1 || counts.organisations < 1) {
+    throw const FormatException('Not a list of hospitals');
+  }
+  return counts;
+}
 
-  /// Throws for anything that isn't a whole list.
-  factory _All.of(Uint8List packed) {
-    // Half a file is unpacked without a word, so how much there has to be is in its first line
-    final lines = utf8.decode(gzip.decode(packed)).split('\n');
-    final [what, version, servers, rows] = lines.first.split('\t');
-    final first = 1 + int.parse(servers), end = first + int.parse(rows);
-    if (what != 'hospitals' ||
-        version != '1' ||
-        first < 2 ||
-        end <= first ||
-        lines.length != end + 1 ||
-        lines.last != '') {
-      throw const FormatException('Not a list of hospitals');
-    }
-    final addresses = [for (final line in lines.getRange(1, first)) Uri.parse(line)];
-    if (addresses.any((it) => it.scheme != 'https' || it.host.isEmpty)) throw const FormatException('Not a server');
+Uri _server(String line) {
+  final server = Uri.parse(line);
+  if (server.scheme != 'https' || server.host.isEmpty) throw const FormatException('Not a server');
+  return server;
+}
 
-    final hospitals = <Hospital>[], names = <String>[], having = <String, List<int>>{};
-    final short = <String, String>{}; // the same few towns and states again and again
-    String once(String said) => short.putIfAbsent(said, () => said);
-    for (final line in lines.getRange(first, end)) {
-      final [name, city, state, server] = line.split('\t');
-      final plain = _plain(name);
-      for (final part in [plain, _plain(city), state.toLowerCase(), _states[state] ?? '']) {
-        for (final word in part.split(' ')) {
-          if (word.isNotEmpty) (having[word] ??= []).add(hospitals.length);
-        }
-      }
-      hospitals.add((name: name, city: once(city), state: once(state), server: addresses[int.parse(server)]));
-      names.add(plain);
+/// Only the servers. All of it is unpacked, which finds damage, but nothing else is kept.
+List<Uri> _serversIn(Uint8List packed) {
+  final start = _Start();
+  gzip.decoder.startChunkedConversion(start)
+    ..add(packed)
+    ..close();
+  return start.servers;
+}
+
+class _Start implements Sink<List<int>> {
+  final _kept = BytesBuilder();
+  var _lines = 0, _last = 0, _most = 1;
+  var _all = 0; // the lines there have to be
+
+  @override
+  void add(List<int> data) {
+    for (final byte in data) {
+      if (_lines < _most) _kept.addByte(byte);
+      _last = byte;
+      if (byte != 0x0a || ++_lines != 1) continue;
+      final (:servers, :organisations, :places) = _head(utf8.decode(_kept.toBytes()).trimRight());
+      _most = 1 + servers;
+      _all = _most + organisations + places;
     }
-    final words = having.keys.toList()..sort();
-    return _All._(hospitals, names, words, [for (final word in words) Uint32List.fromList(having[word]!)], addresses);
   }
 
-  final List<Hospital> _rows;
-  final List<String> _names; // of each row, in plain letters
-  final List<String> _words; // all there are, in order
-  final List<Uint32List> _having; // the rows that have each
+  @override
+  void close() {
+    // Half a file is unpacked without a word
+    if (_lines == 0 || _lines != _all || _last != 0x0a) throw const FormatException('Not a whole list');
+  }
+
+  List<Uri> get servers => [
+    for (final line in utf8.decode(_kept.takeBytes()).trimRight().split('\n').skip(1)) _server(line),
+  ];
+}
+
+Uri? _serverOf(Uri address, List<Uri> servers) {
+  if (address.scheme != 'https' || address.userInfo.isNotEmpty || address.port != 443) return null;
+  // [Uri] has taken out every "..", but for one that only the server would see
+  if (_hidden.hasMatch(address.path)) return null;
+  Uri? best;
+  for (final server in servers) {
+    if (server.host == address.host &&
+        (address.path == server.path || address.path.startsWith('${server.path}/')) &&
+        server.path.length >= (best?.path.length ?? 0)) {
+      best = server;
+    }
+  }
+  return best;
+}
+
+typedef _Town = ({String city, String state, List<String> words});
+
+/// The organisations, and the places of each one after the other. The first ones of each are its own, without a site's name.
+class _All {
+  /// Throws for anything that isn't a whole list.
+  factory _All.of(Uint8List packed) {
+    final lines = utf8.decode(gzip.decode(packed)).split('\n');
+    final (servers: many, :organisations, :places) = _head(lines.first);
+    if (lines.length != 2 + many + organisations + places || lines.last != '') {
+      throw const FormatException('Not a whole list');
+    }
+    final addresses = [for (final line in lines.getRange(1, 1 + many)) _server(line)];
+    final names = <String>[], words = <List<String>>[], servers = <Uri>[], starts = <int>[0];
+    final sites = <String>[], towns = <_Town>[], townOf = <int>[];
+    final having = <String, List<int>>{}, known = <String, int>{};
+    for (var at = 1 + many; at < lines.length - 1;) {
+      final [name, server, count] = lines[at++].split('\t');
+      final its = _wordsOf(name), end = at + int.parse(count);
+      if (end <= at || end >= lines.length) throw const FormatException('Not its places');
+      for (; at < end; at++) {
+        final [site, city, state] = lines[at].split('\t');
+        final town = known['$city\t$state'] ??= () {
+          towns.add((
+            city: city,
+            state: state,
+            words: [..._wordsOf(city), ..._wordsOf(state), ..._wordsOf(_states[state] ?? '')],
+          ));
+          return towns.length - 1;
+        }();
+        for (final word in _wordsOf(site).followedBy(towns[town].words)) {
+          if (its.contains(word)) continue; // found by the organisation's
+          (having[word] ??= []).add(sites.length);
+          if (_same[word] case final same?) (having[same] ??= []).add(sites.length);
+        }
+        sites.add(site);
+        townOf.add(town);
+      }
+      names.add(name);
+      words.add(its);
+      servers.add(addresses[int.parse(server)]);
+      starts.add(sites.length);
+    }
+    if (names.length != organisations) throw const FormatException('Not all organisations');
+    final often = <String, int>{};
+    for (final its in words) {
+      often.update(its.join(' '), (count) => count + 1, ifAbsent: () => 1);
+    }
+    final all = having.keys.toList()..sort();
+    return _All._(
+      names,
+      words,
+      [for (final its in words) often[its.join(' ')]! > 1],
+      servers,
+      Uint32List.fromList(starts),
+      sites,
+      towns,
+      Uint32List.fromList(townOf),
+      all,
+      [for (final word in all) Uint32List.fromList(having[word]!)],
+    );
+  }
+
+  _All._(
+    this._names,
+    this._nameWords,
+    this._isShared,
+    this._servers,
+    this._starts,
+    this._sites,
+    this._towns,
+    this._townOf,
+    this._words,
+    this._having,
+  );
+
+  // Of each organisation
+  final List<String> _names;
+  final List<List<String>> _nameWords;
+  final List<bool> _isShared; // its name, with another
   final List<Uri> _servers;
+  final Uint32List _starts; // its first place, and at the end how many there are
+
+  // Of each place
+  final List<String> _sites;
+  final List<_Town> _towns;
+  final Uint32List _townOf;
+
+  final List<String> _words; // all that places have, in order, but for those of their organisation's name
+  final List<Uint32List> _having; // the places that have each
 
   ({List<Hospital> found, bool more}) find(String typed) {
-    final words = typed.split(' ').where((word) => word.isNotEmpty).toSet();
+    final said = _wordsOf(typed), telling = _telling(said);
+    final asked = telling.isEmpty ? said : telling, words = asked.toSet();
     if (words.isEmpty) return (found: const [], more: false);
-    final met = Uint32List(_rows.length); // how many of the words each row has, as long as it has them all
+    // How many of the words each place has with its organisation's name, as long as it has them all; and the name by itself
+    final met = Uint32List(_sites.length), named = Uint32List(_names.length);
     var count = 0;
     for (final word in words) {
       var any = false;
+      void meets(int place) {
+        if (met[place] != count) return;
+        met[place]++;
+        any = true;
+      }
+
       for (var i = _firstFrom(word); i < _words.length && _words[i].startsWith(word); i++) {
-        for (final row in _having[i]) {
-          if (met[row] == count) {
-            met[row]++;
-            any = true;
-          }
+        _having[i].forEach(meets);
+      }
+      for (var one = 0; one < _names.length; one++) {
+        if (!_nameWords[one].any((its) => _begins(word, its))) continue;
+        if (named[one] == count) named[one]++;
+        for (var place = _starts[one]; place < _starts[one + 1]; place++) {
+          meets(place);
         }
       }
       if (!any) return (found: const [], more: false);
       count++;
     }
-    final begin = <int>[], others = <int>[];
-    for (var row = 0; row < met.length && begin.length <= _most; row++) {
-      if (met[row] != count) continue;
-      if (_names[row].startsWith(typed)) {
-        begin.add(row);
-      } else if (others.length <= _most) {
-        others.add(row);
+
+    final found = <({int one, int row, int sites})>[];
+    for (var one = 0; one < _names.length; one++) {
+      var own = 0, sites = 0;
+      for (var place = _starts[one]; place < _starts[one + 1]; place++) {
+        if (met[place] == count) _sites[place].isEmpty ? own++ : sites++;
       }
+      if (own + sites > 0) found.add((one: one, row: _inARow(asked, _telling(_nameWords[one])), sites: sites));
     }
-    final all = begin.followedBy(others);
-    return (found: [for (final row in all.take(_most)) _rows[row]], more: all.length > _most);
+    found.sort((a, b) {
+      if (a.row != b.row) return b.row - a.row;
+      return a.sites != b.sites ? b.sites - a.sites : a.one - b.one;
+    });
+    return (
+      found: [for (final it in found.take(_most)) _shown(it.one, asked, words, (place) => met[place] == count)],
+      more: found.length > _most,
+    );
+  }
+
+  /// With a site only if that says more than the name: where the name and its own states aren't what was found, or another has
+  /// the same name. Of several the one whose town, and the start of its name, say most of what was typed, then the one in the
+  /// town, then the one called most like the organisation, then the shortest.
+  Hospital _shown(int one, List<String> asked, Set<String> words, bool Function(int place) isMet) {
+    final own = <int>[];
+    int? best;
+    var bestScore = (0, 0, 0, 0);
+    final like = _telling(_nameWords[one]);
+    final inTown = <int, Set<String>>{}; // which of the words each town has
+    for (var place = _starts[one]; place < _starts[one + 1]; place++) {
+      if (!isMet(place)) continue;
+      final site = _sites[place];
+      if (site.isEmpty) {
+        own.add(place);
+        if (!_isShared[one]) continue;
+      }
+      if (own.isNotEmpty && !_isShared[one]) break; // its own come first
+      if (site.isEmpty) continue;
+      final town = inTown[_townOf[place]] ??= {
+        for (final word in words)
+          if (_towns[_townOf[place]].words.any((its) => _begins(word, its))) word,
+      };
+      final its = _telling(_wordsOf(site));
+      final said = {...town, ...asked.take(_inARow(asked, its))}.length;
+      final score = (said, town.length, _inARow(like, its), -site.length);
+      if (best == null || _isMore(score, bestScore)) (best, bestScore) = (place, score);
+    }
+    final place = best ?? (own.length == 1 ? own.single : null); // one of several states would be a guess
+    final town = place == null ? null : _towns[_townOf[place]];
+    return (
+      name: _names[one],
+      site: best == null ? null : _sites[best],
+      city: town?.city ?? '',
+      state: town?.state ?? '',
+      server: _servers[one],
+    );
+  }
+
+  static bool _isMore((int, int, int, int) a, (int, int, int, int) b) {
+    if (a.$1 != b.$1) return a.$1 > b.$1;
+    if (a.$2 != b.$2) return a.$2 > b.$2;
+    return a.$3 != b.$3 ? a.$3 > b.$3 : a.$4 > b.$4;
   }
 
   /// Where the words begin that aren't before [word].
@@ -148,27 +334,38 @@ class _All {
     }
     return low;
   }
-
-  Uri? serverOf(Uri address) {
-    if (address.scheme != 'https' || address.userInfo.isNotEmpty || address.port != 443) return null;
-    // [Uri] has taken out every "..", but for one that only the server would see
-    if (_hidden.hasMatch(address.path)) return null;
-    Uri? best;
-    for (final server in _servers) {
-      if (server.host == address.host &&
-          (address.path == server.path || address.path.startsWith('${server.path}/')) &&
-          server.path.length >= (best?.path.length ?? 0)) {
-        best = server;
-      }
-    }
-    return best;
-  }
 }
 
-/// What stands for "/", "\", ".", "%" or nothing at all in a path.
-final _hidden = RegExp(r'%(?:2f|5c|2e|25|00)|\\', caseSensitive: false);
+/// Two ways to write one word.
+const _same = {'st': 'saint', 'saint': 'st', 'mt': 'mount', 'mount': 'mt', 'ft': 'fort', 'fort': 'ft'};
 
-/// In small letters without accents, with one space for whatever is between two words: "St. Mary’s" is "st marys".
+bool _begins(String typed, String word) => word.startsWith(typed) || (_same[word]?.startsWith(typed) ?? false);
+
+/// How many of the words typed, from the first on, begin those of a name, from its first on.
+int _inARow(List<String> typed, List<String> name) {
+  var count = 0;
+  while (count < typed.length && count < name.length && _begins(typed[count], name[count])) {
+    count++;
+  }
+  return count;
+}
+
+/// Without the words that some write and others leave out.
+List<String> _telling(List<String> words) => [
+  for (final word in words)
+    if (!const {'and', 'of', 'the'}.contains(word)) word,
+];
+
+List<String> _wordsOf(String text) => [
+  for (final word in _plain(text).split(' '))
+    if (word.isNotEmpty) word,
+];
+
+/// What stands for "/", "\", ".", "%" or nothing at all in a path, or does for a server that reads more into it than it should
+/// (%c0%ae as ".", "..;" as "..").
+final _hidden = RegExp(r'%(?:2f|5c|2e|25|00|c0|c1)|\\|/\.\.', caseSensitive: false);
+
+/// In small letters without accents, with one space for whatever is between two words: "St. Mary’s" is "st marys". "&" is "and".
 String _plain(String text) {
   final made = StringBuffer();
   var gap = false;
@@ -183,6 +380,7 @@ String _plain(String text) {
         ? code >= 0x61 && code <= 0x7a || code >= 0x30 && code <= 0x39
         : code >= 0xc0 && code != 0xd7 && code != 0xf7 && (code < 0x2000 || code >= 0x3040);
     if (!isLetter) {
+      if (code == 0x26) made.write(made.isEmpty ? 'and' : ' and');
       gap = true;
       continue;
     }

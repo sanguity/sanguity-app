@@ -5,22 +5,27 @@
 Nothing here uses the network, and the same list gives the same bytes. What's made is committed.
 
 It's lines of text, packed as .gz is. Not called so, as Android's build may unpack a .gz by itself (Flutter has its NOTICES.Z for that):
-    hospitals <tab> 1 <tab> how many servers <tab> how many rows
+    hospitals <tab> 2 <tab> how many servers <tab> how many organisations <tab> how many places
     a server's address, each once
-    name <tab> city <tab> state <tab> which server, from 0          the top organisations before their sites, each by name"""
-import collections, gzip, json, os, re, sys, unicodedata
+    an organisation <tab> which server, from 0 <tab> how many places        by name; one at two servers is there twice
+    site <tab> city <tab> state                                             right after it its places, first its own, with no site's name"""
+import collections, gzip, json, os, re, sys, unicodedata, zlib
 
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "hospitals.Z")
-ROWS, SERVERS = 90_000, 700   # fewer than these, and it was half a download
+PLACES, SERVERS = 90_000, 700   # fewer than these, and it was half a download
 LONGEST = 200
 # A name with letters at its end, so no numbers that stand for a machine, and a path with nothing in it that could be read in two ways
-ADDRESS = re.compile(r"(?i:https)://((?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,})(?::443)?((?:/(?!\.\.?(?:/|\Z))[A-Za-z0-9._~-]+)*)/?")
+ADDRESS = re.compile(r"(?i:https)://((?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,})(?::443)?"
+                     r"((?:/(?!\.\.?(?:/|\Z))[A-Za-z0-9._~-]+)*)/?")
+# Names that are only a home's or a company's own, names that lead to whatever number is in them, and letters written in another way
+NOWHERE = re.compile(r"(?:.*\.)?(?:(?:local|internal|localhost|lan|corp|home|test|example|invalid|arpa)|(?:nip|sslip|xip)\.io|localtest\.me|lvh\.me)"
+                     r"|(?:.*\.)?xn--.*")
 
 
 def server(address):
     """An address as it's kept, or None where it's refused."""
-    if isinstance(address, str) and (found := ADDRESS.fullmatch(address)):
-        return f"https://{found[1].lower()}{found[2]}"
+    if isinstance(address, str) and (found := ADDRESS.fullmatch(address)) and not NOWHERE.fullmatch(host := found[1].lower()):
+        return f"https://{host}{found[2]}"
 
 
 def clean(text):
@@ -47,7 +52,7 @@ def towns(places):
 
 
 def read(bundle):
-    """Its rows, (name, city, state, server), with whether each is a top organisation; and what it has that wasn't taken."""
+    """The places, (site, city, state), of each organisation, (name, server); and how much there is that wasn't taken."""
     resources = [entry["resource"] for entry in bundle["entry"]]
     endpoints = {it["id"]: server(it.get("address")) for it in resources if it["resourceType"] == "Endpoint" and it.get("status") == "active"}
     organisations = {it["id"]: it for it in resources if it["resourceType"] == "Organization"}
@@ -55,41 +60,67 @@ def read(bundle):
     def last(reference):
         return reference.get("reference", "").split("/")[-1].removeprefix("urn:uuid:")
 
-    def servers(one):
-        """Its own, or those of what it's part of. One whose own can't be used has none: another's may not be right for it."""
+    def above(one):
+        """It, what it's part of, and so on."""
         for _ in range(8):
-            if own := one.get("endpoint"):
-                return {endpoints.get(last(it)) for it in own} - {None}
-            one = organisations.get(last(one.get("partOf", {})), {})
-        return set()
+            if one is None:
+                return
+            yield one
+            one = organisations.get(last(one.get("partOf", {})))
 
     found, lost = [], 0
     for one in organisations.values():
-        name, its = clean(one.get("name")), servers(one)
-        if not its:
+        line = list(above(one))
+        # Its own, or those of what it's part of. One whose own can't be used has none: another's may not be right for it
+        own = next((it["endpoint"] for it in line if it.get("endpoint")), [])
+        servers = {endpoints.get(last(it)) for it in own} - {None}
+        if not servers:
             lost += 1
-        elif name and one.get("active", True):
+            continue
+        name, top = clean(one.get("name")), clean(line[-1].get("name"))
+        if name and top and one.get("active", True):
             for address in one.get("address") or [{}]:
-                found += [(name, clean(address.get("city")), clean(address.get("state")).upper(), it, "partOf" not in one) for it in its]
-    town, rows = towns({row[1:3] for row in found}), {}
-    for name, city, state, it, top in found:
-        row = name, town(city, state), state, it
-        rows[row] = rows.get(row, False) or top
-    return rows, {"No way to a server": lost, "Addresses refused": sum(it is None for it in endpoints.values())}
+                found += [(top, it, name if len(line) > 1 else "", clean(address.get("city")), clean(address.get("state")).upper()) for it in servers]
+    town, places = towns({row[3:] for row in found}), collections.defaultdict(set)
+    for top, it, site, city, state in found:
+        places[top, it].add((site, town(city, state), state))
+    for its in places.values():
+        if all(site for site, _, _ in its):
+            its.add(("", "", ""))
+    return places, {"No way to a server": lost, "Addresses refused": sum(it is None for it in endpoints.values())}
 
 
-def main(given, out=OUT, least_rows=ROWS, least_servers=SERVERS):
+def servers_of(path):
+    """Those of a list that was made before, of any version, or None."""
+    try:
+        with open(path, "rb") as f:
+            lines = gzip.decompress(f.read()).decode().split("\n")
+        return set(lines[1:1 + int(lines[0].split("\t")[2])])
+    except (OSError, EOFError, ValueError, IndexError, zlib.error):
+        return None
+
+
+def main(given, out=OUT, least_places=PLACES, least_servers=SERVERS):
     with open(given, encoding="utf-8") as f:
-        rows, left = read(json.load(f))
-    servers = {it: n for n, it in enumerate(sorted({row[3] for row in rows}))}
-    for what, count in {"Rows": len(rows), "Top organisations": sum(rows.values()), "Servers": len(servers), **left}.items():
+        found, left = read(json.load(f))
+    servers = {it: n for n, it in enumerate(sorted({it for _, it in found}))}
+    places = sum(map(len, found.values()))
+    for what, count in {"Organisations": len(found), "Places": places, "Servers": len(servers), **left}.items():
         print(f"{what}: {count}")
-    if len(rows) < least_rows or len(servers) < least_servers:
-        sys.exit(f"Fewer than {least_rows} rows or {least_servers} servers: that isn't the whole list, and nothing was written")
-    order = sorted(rows, key=lambda row: (not rows[row], reading(row[0]), row))
-    lines = [f"hospitals\t1\t{len(servers)}\t{len(rows)}", *servers, *(f"{name}\t{city}\t{state}\t{servers[it]}" for name, city, state, it in order)]
+    if (before := servers_of(out)) is None:
+        print("No list there to compare with")
+    else:
+        for what, which in (("New servers", servers.keys() - before), ("Servers gone", before - servers.keys())):
+            print(f"{what}: {len(which)}", *(f"  {it}" for it in sorted(which)), sep="\n")
+    if places < least_places or len(servers) < least_servers:
+        sys.exit(f"Fewer than {least_places} places or {least_servers} servers: that isn't the whole list, and nothing was written")
+    lines = [f"hospitals\t2\t{len(servers)}\t{len(found)}\t{places}", *servers]
+    for name, it in sorted(found, key=lambda one: (reading(one[0]), one)):
+        its = sorted(found[name, it], key=lambda place: (place[0] != "", reading(place[0]), place))
+        lines += [f"{name}\t{servers[it]}\t{len(its)}", *map("\t".join, its)]
     text = "".join(line + "\n" for line in lines).encode()
     data = gzip.compress(text, 9, mtime=0)
+    data = data[:9] + b"\xff" + data[10:]   # the system it was made on: not every Python writes the same
     with open(out, "wb") as f:
         f.write(data)
     print(f"{out}: {len(data)} bytes, {len(text)} unpacked")

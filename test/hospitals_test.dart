@@ -29,87 +29,204 @@ const _servers = [
   'https://host.org/fhir/R4',
 ];
 
-List<int> _list(List<String> rows, {List<String> servers = _servers, String? head}) => gzip.encode(
-  utf8.encode([head ?? 'hospitals\t1\t${servers.length}\t${rows.length}', ...servers, ...rows, ''].join('\n')),
-);
+/// An organisation: its name, the number of its server, and its places, each "site, city, state", first its own.
+typedef _One = (String, int, List<String>);
 
-Hospitals _of(List<String> rows) => Hospitals(_Brings(_list(rows)));
+List<int> _list(List<_One> all, {List<String> servers = _servers, String? head}) {
+  final places = all.fold(0, (sum, it) => sum + it.$3.length);
+  return _packed([
+    head ?? 'hospitals\t2\t${servers.length}\t${all.length}\t$places',
+    ...servers,
+    for (final (name, server, its) in all) ...[
+      '$name\t$server\t${its.length}',
+      for (final it in its) it.split(', ').join('\t'),
+    ],
+  ]);
+}
+
+List<int> _packed(List<String> lines) => gzip.encode(utf8.encode([...lines, ''].join('\n')));
+
+Hospitals _of(List<_One> all) => Hospitals(_Brings(_list(all)));
 
 Future<List<String>> _names(Hospitals all, String typed) async => [
   for (final it in (await all.find(typed)).found) it.name,
 ];
 
+/// Of the first one: its name, its site, its town and its state.
+Future<List<String?>> _first(Hospitals all, String typed) async {
+  final it = (await all.find(typed)).found.first;
+  return [it.name, it.site, it.city, it.state];
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  // As the file has them: the top ones first, then by name
   final some = _of([
-    'Nebraska Medicine\tOmaha\tNE\t0',
-    'Zeta Health\t\tNE\t3',
-    "Children's Nebraska\tOmaha\tNE\t1",
-    'NEBRASKA MEDICINE AT SHENANDOAH\tShenandoah\tIA\t0',
-    "St. Mary’s “Hope” & Sons\tWinston-Salem\tNC\t2",
-    'Peña Clinic\tCañon City\tCO\t1',
-    'Peña Clinic\tOmaha\tNE\t1',
+    (
+      'Big Plains Health',
+      0,
+      [
+        ', , NE',
+        'Plains Medicine, Omaha, NE',
+        'Plains Medicine at Shenandoah, Shenandoah, IA',
+        'Plains Eye Clinic, Omaha, NE',
+      ],
+    ),
+    ("Children's Plains", 1, [', , NE', "Children's Plains Hospital, Omaha, NE"]),
+    ('Peña Clinic', 1, [', , CO', 'Peña Clinic, Cañon City, CO']),
+    ("St. Mary’s “Hope” & Sons", 2, [', , ', 'Front Desk, Winston-Salem, NC']),
+    ('Zeta of the Mount', 3, [', , ', 'Fort Hall, Saint Paul, MN']),
   ]);
 
-  test('by its name, its town or its state, short or in full', () async {
-    expect(await _names(some, 'nebraska medicine'), ['Nebraska Medicine', 'NEBRASKA MEDICINE AT SHENANDOAH']);
-    expect(await _names(some, 'Omaha'), ['Nebraska Medicine', "Children's Nebraska", 'Peña Clinic']);
-    expect(await _names(some, 'iowa'), ['NEBRASKA MEDICINE AT SHENANDOAH']);
-    expect(await _names(some, 'ia'), ['NEBRASKA MEDICINE AT SHENANDOAH']);
-    expect(await _names(some, 'north caro'), hasLength(1));
-    expect(await _names(some, 'zeta nebraska'), ['Zeta Health']);
-    expect(await _names(some, 'omaha, NE peña'), ['Peña Clinic']);
+  test('by its name, or by a name, a town or a state of one of its sites, short or in full', () async {
+    expect(await _names(some, 'plains'), ['Big Plains Health', "Children's Plains"]);
+    expect(await _names(some, 'eye clinic'), ['Big Plains Health']);
+    expect(await _names(some, 'Omaha'), ['Big Plains Health', "Children's Plains"]);
+    for (final typed in ['iowa', 'ia', 'shenandoah', 'big ia', 'iowa, plains']) {
+      expect(await _first(some, typed), [
+        'Big Plains Health',
+        'Plains Medicine at Shenandoah',
+        'Shenandoah',
+        'IA',
+      ], reason: typed);
+    }
+    expect(await _names(some, 'north caro'), ["St. Mary’s “Hope” & Sons"]);
   });
 
-  test('every word typed has to begin one, in any order', () async {
-    expect(await _names(some, 'med neb'), ['Nebraska Medicine', 'NEBRASKA MEDICINE AT SHENANDOAH']);
-    expect(await _names(some, 'neb neb neb clin'), ['Peña Clinic']);
-    expect(await _names(some, 'edicine'), isEmpty);
-    expect(await _names(some, 'nebraska lincoln'), isEmpty);
+  test('every word typed has to begin one of its name or of one and the same site, in any order', () async {
+    expect(await _names(some, 'med big'), ['Big Plains Health']);
+    expect(await _names(some, 'big big big'), ['Big Plains Health']);
+    expect(await _names(some, 'eye big omaha ne'), ['Big Plains Health']);
+    for (final typed in ['lains', 'eye shenandoah', 'eye iowa', 'big zeta']) {
+      expect(await _names(some, typed), isEmpty, reason: typed);
+    }
   });
 
   test('capitals, accents and marks count for nothing', () async {
     for (final typed in ['childrens', "CHILDREN'S", 'children’s', '"Childrens"']) {
-      expect(await _names(some, typed), ["Children's Nebraska"], reason: typed);
+      expect(await _names(some, typed), ["Children's Plains"], reason: typed);
     }
     for (final typed in ['pena canon', 'PEÑA CAÑON', 'Pen\u0303a can\u0303on']) {
       expect(await _names(some, typed), ['Peña Clinic'], reason: typed);
     }
     for (final typed in ['st marys hope sons', "ST. MARY'S & SONS", 'winston-salem', 'winston salem', '\u202ehope']) {
-      expect(await _names(some, typed), hasLength(1), reason: typed);
+      expect(await _names(some, typed), ["St. Mary’s “Hope” & Sons"], reason: typed);
     }
   });
 
-  test('first those whose name begins with what was typed, then as the list has them', () async {
-    final all = _of(['Big Lake\tOmaha\tNE\t0', 'Lake Top\t\tNE\t0', 'A Lake Site\t\tNE\t0', 'Lake Site\t\tNE\t0']);
-    expect(await _names(all, 'lake'), ['Lake Top', 'Lake Site', 'Big Lake', 'A Lake Site']);
-    expect(await _names(all, 'lake s'), ['Lake Site', 'A Lake Site']);
+  test('saint and st, mount and mt, fort and ft are the same', () async {
+    for (final typed in ['saint marys', 'st marys', 'sain mary']) {
+      expect(await _names(some, typed), ["St. Mary’s “Hope” & Sons"], reason: typed);
+    }
+    for (final typed in ['mt', 'mount', 'mou', 'ft hall', 'fort hall', 'st paul', 'saint paul', 'zeta mt ft st']) {
+      expect(await _names(some, typed), ['Zeta of the Mount'], reason: typed);
+    }
   });
 
-  test('each with its town, state and server; the same name in two towns is there twice', () async {
-    final (:found, :more) = await some.find('pena');
+  test('"and", "&", "of" and "the" count for nothing beside another word', () async {
+    for (final typed in ['the hope and sons', 'hope & sons', 'hope of sons', 'hope sons the']) {
+      expect(await _names(some, typed), ["St. Mary’s “Hope” & Sons"], reason: typed);
+    }
+    for (final typed in ['of', 'the', 'of the']) {
+      expect(await _names(some, typed), ['Zeta of the Mount'], reason: typed);
+    }
+    for (final typed in ['and', '&', 'hope an']) {
+      expect(await _names(some, typed), ["St. Mary’s “Hope” & Sons"], reason: typed);
+    }
+  });
+
+  test(
+    'first by how many words typed begin its name, then by how many of its sites match, then as the list has them',
+    () async {
+      final all = _of([
+        ('A Lake', 0, [', , NE', 'One, Omaha, NE']),
+        ('B Lake', 0, [', , NE', 'One, Omaha, NE', 'Two, Omaha, NE', 'Three, Lincoln, NE']),
+        ('C Lake', 0, [', , NE', 'One, Omaha, NE', 'Two, Omaha, NE']),
+        ('Lake Rest', 0, [', , NE', 'One, Omaha, NE']),
+        ('The Lake & Shore', 0, [', , NE', 'One, Omaha, NE']),
+      ]);
+      expect(await _names(all, 'lake'), ['Lake Rest', 'The Lake & Shore', 'B Lake', 'C Lake', 'A Lake']);
+      expect(await _names(all, 'lake and shore').then((it) => it.first), 'The Lake & Shore');
+      expect(await _names(all, 'lake omaha'), ['Lake Rest', 'The Lake & Shore', 'B Lake', 'C Lake', 'A Lake']);
+      expect(await _names(all, 'omaha'), ['B Lake', 'C Lake', 'A Lake', 'Lake Rest', 'The Lake & Shore']);
+      expect(await _names(all, 'lake sh'), ['The Lake & Shore']);
+      expect(await _names(all, 'one b'), ['B Lake']);
+    },
+  );
+
+  test('a name that was typed needs no site; one of several states is not picked', () async {
+    final all = _of([
+      ('Carla', 0, [', , NE', 'Carla Two, Omaha, NE']),
+      ('Carlb', 0, [', , IA', ', , NE', 'Carlb Two, Omaha, NE']),
+    ]);
+    expect(await _first(all, 'carla'), ['Carla', null, '', 'NE']);
+    expect(await _first(all, 'carlb'), ['Carlb', null, '', '']);
+    expect(await _first(all, 'carlb ne'), ['Carlb', null, '', 'NE']);
+  });
+
+  test('the same name at two servers is there twice, each with what tells it apart', () async {
+    final all = _of([
+      ('Carelo', 0, [', , ', 'Carelo West, Reno, NV', 'Carelo West Annex, Reno, NV']),
+      ('CARELO', 1, [', , NE']),
+      ('Carelo', 3, [', , ', 'Carelo East, Boston, MA']),
+    ]);
+    final (:found, :more) = await all.find('carelo');
     expect(found, [
-      (name: 'Peña Clinic', city: 'Cañon City', state: 'CO', server: Uri.parse(_servers[1])),
-      (name: 'Peña Clinic', city: 'Omaha', state: 'NE', server: Uri.parse(_servers[1])),
+      (name: 'Carelo', site: 'Carelo West', city: 'Reno', state: 'NV', server: Uri.parse(_servers[0])),
+      (name: 'Carelo', site: 'Carelo East', city: 'Boston', state: 'MA', server: Uri.parse(_servers[3])),
+      (name: 'CARELO', site: null, city: '', state: 'NE', server: Uri.parse(_servers[1])),
     ]);
     expect(more, isFalse);
   });
 
+  test('of several sites, the one that says most of what was typed, and then the shortest name', () async {
+    final all = _of([
+      (
+        'Plains Health',
+        0,
+        [
+          ', , MA',
+          'Boston Eyes, Wellesley, MA',
+          'General Hospital Annex, Boston, MA',
+          'General Hospital, Boston, MA',
+          'Lab, Wellesley, MA',
+        ],
+      ),
+    ]);
+    expect(await _first(all, 'boston'), ['Plains Health', 'General Hospital', 'Boston', 'MA']);
+    expect(await _first(all, 'boston eyes'), ['Plains Health', 'Boston Eyes', 'Wellesley', 'MA']);
+    expect(await _first(all, 'general hospital annex boston'), [
+      'Plains Health',
+      'General Hospital Annex',
+      'Boston',
+      'MA',
+    ]);
+  });
+
+  test('of several sites in the town typed, the one called most like the organisation', () async {
+    final all = _of([
+      (
+        'The Plains General',
+        0,
+        [', , MA', 'Lab, Boston, MA', 'Boston Lab, Boston, MA', 'Plainsfield General Hospital, Boston, MA'],
+      ),
+    ]);
+    expect(await _first(all, 'boston'), ['The Plains General', 'Plainsfield General Hospital', 'Boston', 'MA']);
+    expect(await _first(all, 'boston lab'), ['The Plains General', 'Boston Lab', 'Boston', 'MA']);
+  });
+
   test('50 at most, and whether there are more', () async {
-    for (final (count, begin) in [(50, true), (51, true), (50, false), (51, false)]) {
-      final all = _of([for (var i = 0; i < count; i++) '${begin ? '' : 'The '}Clinic $i\t\tNE\t0']);
+    for (final count in [50, 51]) {
+      final all = _of([
+        for (var i = 0; i < count; i++) ('Clinic $i', 0, [', , NE']),
+      ]);
       final (:found, :more) = await all.find('clinic');
       expect([found.length, more], [50, count > 50]);
     }
-    final both = _of([for (var i = 0; i < 60; i++) '${i.isOdd ? '' : 'The '}Clinic $i\t\tNE\t0']);
-    final (:found, :more) = await both.find('clinic');
-    expect([found.length, more, found.where((it) => it.name.startsWith('C')).length], [50, true, 30]);
   });
 
   test('nothing typed finds nothing', () async {
-    for (final typed in ['', '    ', '\n\t', '--- & .', "'", '\u202e']) {
+    for (final typed in ['', '    ', '\n\t', '--- .', "'", '\u202e']) {
       final (:found, :more) = await some.find(typed);
       expect(found, isEmpty, reason: typed);
       expect(more, isFalse, reason: typed);
@@ -158,6 +275,12 @@ void main() {
       r'https://host.org/fhir/R4/..\other',
       'https://host.org/fhir/R4/%252e%252e/other',
       'https://host.org/fhir/R4/a%00',
+      'https://host.org/fhir/R4/..;/other',
+      'https://host.org/fhir/R4/%2e%2e;/other',
+      'https://host.org/fhir/R4/a/...',
+      'https://host.org/fhir/R4/..a',
+      'https://host.org/fhir/R4/%c0%ae%c0%ae/other',
+      'https://host.org/fhir/R4/%C1%9C',
       'wss://host.org/fhir/R4',
       '//host.org/fhir/R4',
       '/fhir/R4',
@@ -168,19 +291,36 @@ void main() {
     }
   });
 
-  test('read once, and only when something is asked', () async {
-    final brings = _Brings(_list(['A\t\tNE\t0']));
+  test('each read once, and only when something is asked', () async {
+    final brings = _Brings(
+      _list([
+        ('A', 0, [', , ']),
+      ]),
+    );
     final all = Hospitals(brings);
     await Future<void>.delayed(Duration.zero);
     expect(brings.asked, isEmpty);
-    await Future.wait([all.find('a'), all.find('b'), all.isKnown(Uri.parse(_servers[0]))]);
+    await Future.wait([all.find('a'), all.find('b')]);
     await all.find('a');
     expect(brings.asked, ['assets/hospitals.Z']);
+    await Future.wait([all.isKnown(Uri.parse(_servers[0])), all.serverOf(Uri.parse(_servers[1]))]);
+    await all.isKnown(Uri.parse(_servers[0]));
+    expect(brings.asked, ['assets/hospitals.Z', 'assets/hospitals.Z']);
+  });
+
+  test('a server is known without looking at the hospitals', () async {
+    final all = Hospitals(_Brings(_packed(['hospitals\t2\t1\t1\t1', _servers[0], 'no organisation', 'no place'])));
+    expect(await all.isKnown(Uri.parse(_servers[0])), isTrue);
+    await expectLater(all.find('no'), throwsA(isA<NoHospitals>()));
+    expect(await all.isKnown(Uri.parse(_servers[0])), isTrue);
   });
 
   group("a list that can't be read is said to be, and isn't an empty one:", () {
-    const row = 'A\t\tNE\t0';
-    final good = _list([for (var i = 0; i < 500; i++) 'Clinic ${i * i}\t\tNE\t0']);
+    const one = ('A', 0, [', , NE']);
+    final said = throwsA(isA<NoHospitals>().having((it) => it.said, 'said', noHospitalsSaid));
+    final good = _list([
+      for (var i = 0; i < 500; i++) ('Clinic ${i * i}', 0, [', , NE']),
+    ]);
     for (final (what, bytes) in <(String, List<int>?)>[
       ('missing', null),
       ('empty', []),
@@ -191,30 +331,64 @@ void main() {
       ('another sum at its end', [...good]..[good.length - 7] ^= 1),
       ('nothing in it', gzip.encode([])),
       ('not text', gzip.encode([0xff, 0xfe])),
-      ('of another kind', _list([row], head: 'others\t1\t4\t1')),
-      ('of a later version', _list([row], head: 'hospitals\t2\t4\t1')),
-      ('a row missing', _list([row], head: 'hospitals\t1\t4\t2')),
-      ('without rows', _list([])),
-      ('a row without its server', _list(['A\t\tNE'])),
-      ('a server that is none', _list(['A\t\tNE\t4'])),
-      ('a server before the first', _list(['A\t\tNE\t-1'])),
-      ('a server not of https', _list([row], servers: ['http://a.example.org'])),
-      ('a server without a name', _list([row], servers: ['https:///a'])),
+      ('of another kind', _list([one], head: 'others\t2\t4\t1\t1')),
+      ('of an earlier version', _list([one], head: 'hospitals\t1\t4\t2')),
+      ('of a later version', _list([one], head: 'hospitals\t3\t4\t1\t1')),
+      ('a place missing', _list([one], head: 'hospitals\t2\t4\t1\t2')),
+      ('without hospitals', _list([])),
+      ('without servers', _list([one], servers: [])),
+      ('a server not of https', _list([one], servers: ['http://a.example.org'])),
+      ('a server without a name', _list([one], servers: ['https:///a'])),
+      (
+        'without the end of its last line',
+        gzip.encode(utf8.encode('hospitals\t2\t1\t1\t1\nhttps://a.example.org\nA\t0\t1\n\t\tNE')),
+      ),
     ]) {
       test(what, () async {
         final all = Hospitals(_Brings(bytes));
-        final said = throwsA(isA<NoHospitals>().having((it) => it.said, 'said', noHospitalsSaid));
         await expectLater(all.find('a'), said);
         await expectLater(all.find(''), said);
         await expectLater(all.isKnown(Uri.parse('https://a.example.org')), said);
       });
     }
 
+    for (final (what, bytes) in [
+      (
+        'a place cut off',
+        _list([
+          ('A', 0, [', ']),
+        ]),
+      ),
+      (
+        'a server that is none',
+        _list([
+          ('A', 4, [', , ']),
+        ]),
+      ),
+      (
+        'a server before the first',
+        _list([
+          ('A', -1, [', , ']),
+        ]),
+      ),
+      (
+        'an organisation without a place',
+        _list([
+          ('A', 0, []),
+          ('B', 0, [', , ', ', , ']),
+        ]),
+      ),
+      ('more places than it has', _packed(['hospitals\t2\t1\t1\t1', _servers[0], 'A\t0\t2', '\t\t'])),
+      ('fewer places than it has', _packed(['hospitals\t2\t1\t1\t2', _servers[0], 'A\t0\t1', '\t\t', '\t\t'])),
+    ]) {
+      test(what, () async => expectLater(Hospitals(_Brings(bytes)).find('a'), said));
+    }
+
     test('asked again, it looks again', () async {
       final brings = _Brings(null);
       final all = Hospitals(brings);
       await expectLater(all.find('a'), throwsA(isA<NoHospitals>()));
-      brings.bytes = _list([row]);
+      brings.bytes = _list([one]);
       expect(await _names(all, 'a'), ['A']);
     });
   });
@@ -222,14 +396,41 @@ void main() {
   group('the list in the app', () {
     final all = Hospitals();
 
-    test('has the hospitals, each where it belongs', () async {
-      final medicine = (await all.find('nebraska medicine')).found.first;
-      expect([medicine.name, medicine.city, medicine.state], ['Nebraska Medicine', 'Omaha', 'NE']);
-      expect(medicine.server.scheme, 'https');
-      expect(await all.serverOf(medicine.server.replace(path: '${medicine.server.path}/Patient')), medicine.server);
-      final omaha = await all.find('Omaha');
-      expect([omaha.found.length, omaha.more], [50, true]);
-      expect(omaha.found.where((it) => it.city == 'Omaha'), isNotEmpty);
+    /// The name and the site of the first so many, each as one text.
+    Future<List<String>> first(int count, String typed) async => [
+      for (final it in (await all.find(typed)).found.take(count)) '${it.name}, ${it.site}, ${it.city}',
+    ];
+
+    // Nebraska Medicine and Massachusetts General Hospital are there as sites of these
+    for (final (typed, count, name) in [
+      ('omaha', 5, 'The Nebraska Medical Center, NEBRASKA MEDICAL CENTER, Omaha'),
+      ('omaha ne', 5, 'The Nebraska Medical Center'),
+      ('nebraska medicine', 1, 'The Nebraska Medical Center, Nebraska Medicine, Omaha'),
+      ('nebraska medicine omaha', 1, 'The Nebraska Medical Center, Nebraska Medicine, Omaha'),
+      ('boston', 5, 'Mass General Brigham'),
+      ('massachusetts general hospital', 1, 'Mass General Brigham'),
+      ('rochester', 10, 'Mayo Clinic'),
+      ('upmc pittsburgh', 1, 'MyUPMC'),
+      ('barnes jewish hospital st louis', 1, 'BJC Healthcare & Washington University'),
+      ('mt sinai new york', 5, 'MountSinai'),
+      ('baylor scott and white', 1, 'Baylor Scott & White Health'),
+    ]) {
+      test('"$typed" has $name among the first $count', () async {
+        expect(await first(count, typed), contains(startsWith(name)));
+      });
+    }
+
+    test('has one result for an organisation at a server, and no server that is none', () async {
+      final (:found, :more) = await all.find('carelon');
+      expect([for (final it in found) it.name], ['Carelon']);
+      expect(more, isFalse);
+      for (final typed in ['a', 'boston', 'health']) {
+        final found = (await all.find(typed)).found;
+        expect({for (final it in found) (it.name, it.server)}, hasLength(found.length));
+        for (final it in found) {
+          expect(await all.serverOf(it.server.replace(path: '${it.server.path}/Patient')), it.server);
+        }
+      }
       expect(await all.isKnown(Uri.parse('https://example.org')), isFalse);
     });
 

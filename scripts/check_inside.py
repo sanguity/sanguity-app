@@ -59,9 +59,10 @@ SHORT = {"t.co", "g.co", "x.ai", "t.me", "m.me", "j.mp"}
 WIDE = re.compile(rb"(?:[!-~]\0){6,}")   # text with two bytes to a letter
 
 # The hospitals and their servers (scripts/make_hospitals.py): hundreds of addresses, in this file only. They're not named above, but each
-# has to be one of https, of a machine with a name, and nothing else in the file may be a whole address
+# has to be one of https, of a machine with a name that's the same for everybody, and nothing else in the file may be a whole address
 HOSPITALS = "assets/flutter_assets/assets/hospitals.Z"
-SERVER = re.compile(r"https://(?:[a-z0-9-]+\.)+[a-z]{2,}(?:/[A-Za-z0-9._~-]+)*")
+SERVER = re.compile(r"https://(?!(?:[a-z0-9-]+\.)*(?:xn--|(?:(?:local|internal|localhost|lan|corp|home|test|example|invalid|arpa)"
+                    r"|(?:nip|sslip|xip)\.io|localtest\.me|lvh\.me)(?:/|\Z)))(?:[a-z0-9-]+\.)+[a-z]{2,}(?:/[A-Za-z0-9._~-]+)*")
 
 # The zips serious_python makes, and one it leaves empty
 ZIPS = {f"assets/{name}.zip": f"{name}.zip: " for name in ("app", "sitepackages", "stdlib", "extract")}
@@ -233,8 +234,8 @@ def among_hospitals(data):
     """What's wrong with the list of hospitals, or None."""
     try:
         head, *lines = gzip.decompress(data).decode().removesuffix("\n").split("\n")
-        what, version, servers, rows = head.split("\t")
-        if (what, version) != ("hospitals", "1") or len(lines) != int(servers) + int(rows):
+        what, version, servers, organisations, places = head.split("\t")
+        if (what, version) != ("hospitals", "2") or len(lines) != int(servers) + int(organisations) + int(places):
             raise ValueError
     except (ValueError, EOFError, OSError, zlib.error):
         return "can't be read, so nobody knows what addresses it has"

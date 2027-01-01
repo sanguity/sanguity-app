@@ -352,13 +352,16 @@ class Inside(unittest.TestCase):
 
     def test_the_hospitals(self):
         """Their servers needn't be named one by one, and a place of theirs may be called as one of our tests is."""
-        good = "hospitals\t1\t2\t1\nhttps://fhir.example.org/PRD/api/FHIR/R4\nhttps://other.example.org\nWillowbrook Clinic, www.example.org\tOmaha\tNE\t1\n"
+        good = ("hospitals\t2\t2\t1\t1\nhttps://fhir.example.org/PRD/api/FHIR/R4\nhttps://other.example.org\n"
+                "Willowbrook Clinic, www.example.org\t1\t1\n\tOmaha\tNE\n")
         self.app.files[self.HOSPITALS] = gzip.compress(good.encode())
         self.assertEqual(self.wrong(), [])
         for old, new, said in (("https://other", "http://other", "http://other.example.org"), ("https://other", "wss://other", "wss://other"), ("https://other.", "other.", "other.example.org"),
                                ("https://other", "https://me@other", "me@other"), ("other.example.org", "203.0.113.7", "203.0.113.7"), ("example.org\nW", "example.org:81\nW", ":81"),
                                ("other.example.org", "other.example.org/?a", "/?a"), ("Omaha", "http://example.org", "http://example.org"), ("Omaha", "https://example.org", "https://example.org"),
-                               ("\t2\t", "\t1\t", "can't be read"), ("\t2\t1", "\t2\t2", "can't be read"), ("hospitals", "others", "can't be read")):
+                               ("\t1\t1", "\t1\t2", "can't be read"), ("\t1\t1", "\t2\t1", "can't be read"), ("s\t2", "s\t1", "can't be read"),
+                               ("https://other.example.org", "https://a.local", "a.local"), ("https://other.example.org", "https://127.0.0.1.nip.io", "nip.io"),
+                               ("https://other.example.org", "https://a.xn--p1ai", "xn--"), ("https://other.example.org", "https://a.test/x", "a.test"), ("hospitals", "others", "can't be read")):
             with self.subTest(new=new):
                 self.app.files[self.HOSPITALS] = gzip.compress(good.replace(old, new, 1).encode())
                 self.finds("hospitals.Z", said)
@@ -377,7 +380,7 @@ class Inside(unittest.TestCase):
         """They're allowed in their own file only."""
         for name in ("lib/arm64-v8a/libapp.so", "classes.dex"):
             self.app = App()
-            self.app.files[self.HOSPITALS] = gzip.compress(b"hospitals\t1\t1\t1\nhttps://fhir.example.org\nA\t\t\t0\n")
+            self.app.files[self.HOSPITALS] = gzip.compress(b"hospitals\t2\t1\t1\t1\nhttps://fhir.example.org\nA\t0\t1\n\t\t\n")
             self.app.files[name] = dex(b"https://fhir.example.org") if name.endswith("dex") else library(words=dart(b"https://fhir.example.org"))
             self.finds(name, "fhir.example.org")
 
