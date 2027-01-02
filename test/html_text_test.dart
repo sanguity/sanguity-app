@@ -35,7 +35,9 @@ void main() {
     '<div style="white-space: pre-wrap">A  1\n  B</div>': 'A  1\n  B',
     '<span style="display:block">120</span><span>80</span>': '120\n80',
     '<span>5</span><span style="display:inline-block">10</span>': '5 10',
-    '<span>5</span><span style="margin-left: 20px">10</span>': '5 10',
+    '<span>5</span><span style="margin-left: 1px">10</span>': '5 10',
+    '<span style="padding:0 2px">5</span><span>10</span>': '5 10',
+    '<span>1</span><span style="margin:0">0</span>': '10',
     '<div>One</div>two': 'One\ntwo',
   });
 
@@ -43,6 +45,16 @@ void main() {
     '<p>Take:</p><ul><li>salt<li>water</ul>after': 'Take:\n\n• salt\n• water\n\nafter',
     '<ol start="3"><li>c</li><li><p>d</p></li><li value="9">i</ol>': '3. c\n\n4. d\n\n9. i',
     '<ol type="a"><li>x<li>y</ol>': 'a. x\nb. y',
+    '<ol style="list-style-type: decimal"><li>x</ol>': '1. x',
+    '<ol style="list-style-position:inside"><li>x</ol>': '1. x',
+    '<ol style="list-style: upper-alpha"><li>x</ol>': 'A. x',
+    '<ol type="i" start="4"><li>x<li>y</ol>': 'iv. x\nv. y',
+    '<ol style="list-style-type:upper-roman" start=49><li>x</ol>': 'XLIX. x',
+    '<ul style="list-style-type:decimal"><li>x</ul>': '1. x',
+    '<ol><li style="list-style-type:lower-alpha">x</ol>': 'a. x',
+    '<ol style="list-style:none"><li>x</ol>': '• x',
+    '<ol><li><ol><li>x</ol><li>y</ol>': '1.\n  1. x\n2. y',
+    '<ol><li><table><tr><td>Iron<td>7</table><li>y</ol>': '1.\nIron | 7\n\n2. y',
     '<ol reversed><li>x<li>y</ol>': '• x\n• y',
     '<ul><li>a<ul><li>b</ul><li>c</ul>': '• a\n  • b\n• c',
   });
@@ -59,8 +71,22 @@ void main() {
     '<table><tr><td colspan=3>Blood</td></tr><tr><td>Iron<td>7<td>mg</table>': 'Blood\nIron | 7 | mg',
     '<table><tr><td>One<p>two</td></tr></table>': 'One\n\ntwo', // only there for its looks
     '<table><tr><td><table><tr><td>Iron<td>7</table></td></tr></table>': 'Iron | 7',
-    '<table><tr><td>Iron<td><td><table><tr><td>7<td>mg</table></table>':
-        '[Column 1]\nIron\n[Column 2: empty]\n[Column 3]\n7 | mg',
+    '<table><tr><td>Iron<br>Zinc<br>Copper<td>7<br>&nbsp;<br>9</table>': 'Iron; Zinc; Copper | 7; (empty); 9',
+    '<table><tr><td>Iron<br>Zinc<td>&nbsp;<br>9</table>': 'Iron; Zinc | (empty); 9',
+    '<table><tr><td>Iron<br>Zinc<br>Lead<br>Gold<td>7<br><br><br>9</table>':
+        'Iron; Zinc; Lead; Gold | 7; (empty); (empty); 9',
+    '<table><tr><td>Iron<br>Zinc<br>Copper<td><div>7</div><div>&nbsp;</div><div>9</div></table>':
+        'Iron; Zinc; Copper | 7; (empty); 9',
+    '<table><tr><td>Plan<td>Rest.<br>Drink<br>Sleep</table>': 'Plan | Rest. Drink; Sleep', // a name, and words on it
+    '<table><tr><td>7<br></td><td>mg</table>': '7 | mg',
+    '<table><tr><td>One<br>&nbsp;<br>two<tr><td><tr><td>three</table>': 'One\n\ntwo\n\nthree',
+    // A cell over two columns and two rows keeps both free in the next row
+    '<table><tr><td colspan=2 rowspan=2>Iron<td>7<tr><td>8<tr><td>Zinc<td>x<td>9</table>':
+        'Iron |  | 7\n(same as above) |  | 8\nZinc | x | 9',
+    '<table><tr><td>a<td colspan=3 rowspan=2>b<td>c<tr><td>d<td>e</table>':
+        'a | b |  |  | c\nd | (same as above) |  |  | e',
+    '<table><thead><tr><td rowspan=9>a<td>b<tbody><tr><td>c<td>d</table>': 'a | b\nc | d',
+    '<table><tr><td rowspan=2>Iron<td>7<tr style="display:none"><tr><td>8</table>': 'Iron | 7\n(same as above) | 8',
     '<table>Loose<tr>words<td>Iron<td>7</table>': 'Loose\nwords\nIron | 7',
     '<div style="white-space:pre-wrap"><table>\n<tr>\n<td>Iron</td>\n<td>7</td>\n</tr>\n\n<tr><td>Zinc<td>9</table></div>':
         'Iron | 7\nZinc | 9',
@@ -79,6 +105,7 @@ void main() {
     '<p><b style="text-decoration:line-through">a</p><p>b</b>c</p>': '[crossed out: a]\n\n[crossed out: b]c',
     '<span style="text-decoration:line-through"><p>a</span>b</p></span>c': '[crossed out: ab]\n\nc',
     '<table><tr><td><s>a<td>b</table>': '[crossed out: a] | b',
+    '<s style="text-decoration:none">a</s> <del style="text-decoration: none">b</del>': 'a b',
     '<s>a <s>b</s> c</s> d': '[crossed out: a b c] d',
   });
 
@@ -98,6 +125,15 @@ void main() {
     '1<sup>st</sup> visit, 5<sup>a</sup>': '1st visit, 5^a',
     '10<span style="vertical-align: super">3</span>': '10^3',
     '10<sup></sup>3': '103',
+    '10<span style="position:relative; top:-4px">3</span>': '10^3',
+    '10<span style="position:relative; bottom:.4em">3</span>': '10^3',
+    '10<span style="position:relative; top:4px">3</span>': '10_3',
+    '10<span style="position:relative; top:0">3</span>': '103',
+    for (final how in ['5px', '30%', 'text-top']) '10<span style="vertical-align: $how">3</span>': '10^3',
+    '10<span style="vertical-align: -5px">3</span>': '10_3',
+    '10<span style="vertical-align: baseline">3</span>': '103',
+    '<ruby>10<rt>3</rt></ruby>': '10^3',
+    '<div style="position:relative; top:4px">3</div>': '3',
   });
 
   shows('pictures and forms', {
@@ -106,6 +142,11 @@ void main() {
     'a <svg><title>t</title><path d="M0"/><text>V1</text></svg>': 'a [Picture] V1',
     '<input type=checkbox checked> Falls<br><input type="radio"> Smokes': '[checked] Falls\n[not checked] Smokes',
     'Weight <input value="70 kg"><input type=hidden value=x>': 'Weight 70 kg',
+    '<select><option>No<option>Yes</select>': '[checked] No\n[not checked] Yes', // as a browser shows it
+    '<select multiple><option>No</select>': '[not checked] No',
+    'Pain <meter value=7 max=10></meter> <progress value=0.5></progress>': 'Pain 7 of 10 0.5',
+    '5<button>10</button>20': '5 10 20',
+    'a<object>b</object><div>c</div>d': 'a [Something that only the original shows] b\nc\nd',
     '<select><option>No<option selected>Yes</select>': '[not checked] No\n[checked] Yes',
     'a<iframe src="http://x.test"></iframe>': 'a [Something that only the original shows]',
   });
@@ -121,27 +162,63 @@ void main() {
   shows(
     'hidden, which is said once',
     {
-      'a<span hidden>x</span>b<i style="display : none">y</i>': 'ab',
+      '1<span hidden>x</span>0<i style="display : none">y</i>': '1 0',
       '<p hidden>x<p>a': 'a',
       '<div style="visibility:hidden">x<b style="visibility:visible">a</b></div>': 'a',
       '<table><tr><td>a<td style="display:none">x<td>b</table>': 'a | b',
-      '<div style="display:none">x<div>y</div></div>a<template>z</template>': 'a',
+      '<div style="display:none">x<div>y</div></div>a<template>z</template>b': 'a b',
       '<div style="display:none !important;display:block">x</div>a': 'a',
     },
     also: [hiddenSaid],
   );
 
-  test('a style of its own, which can cross out or hide, is said to be there', () {
-    for (final html in ['<style>.a{text-decoration:line-through}</style>a', '<link rel="StyleSheet" href="x">a']) {
-      expect(
-        [said(html), textOfHtml(html)!.said],
-        [
-          'a',
-          [mayBeCrossedOutSaid],
-        ],
-      );
+  group('a style of the whole file that can change what the words mean is said to be there:', () {
+    for (final style in [
+      '.a{text-decoration:line-through}',
+      '.a{display:none}',
+      '.a { visibility : hidden }',
+      '.a:before{content:"not "}',
+      '.a{float:right}',
+      '.a{position:absolute}',
+      '.a{vertical-align:super}',
+      '.a{opacity:0}',
+      '.a{font-size:0}',
+      '.a{font-family:Wingdings}',
+      '.a{list-style-type:upper-roman}',
+    ]) {
+      test(style, () => expect(textOfHtml('<style>$style</style>a')!.said, [layoutSaid]));
     }
+    test('linked', () => expect(textOfHtml('<link rel="StyleSheet" href="x">a')!.said, [layoutSaid]));
+    test('one that only colours is not', () {
+      expect(textOfHtml('<style>p{color:red;font-size:0.9em;margin:0}</style>a')!.said, isEmpty);
+    });
   });
+
+  shows(
+    'where a value may not stand by its name',
+    {
+      '<table><tr><td>Iron<br>Zinc<td>7</table>': 'Iron; Zinc | 7',
+      '<table><tr><td>Iron<br>Zinc<br>Copper<td>7<br>9</table>': 'Iron; Zinc; Copper | 7; 9',
+      '<table><tr><td>Iron<br>Zinc<br>Copper<td><div>7</div><div></div><div>9</div></table>':
+          'Iron; Zinc; Copper | 7; (empty); 9',
+      '<table><tr><td>Iron<br>Zinc<br>Copper<td><table><tr><td>7<tr><td><tr><td>9</table></table>':
+          '[Column 1]\nIron\nZinc\nCopper\n[Column 2]\n7\n(empty)\n9',
+      '<table><tr><td>Iron<br>Zinc<br>Copper<td><table><tr><td>7<td>mg<tr><td><td><tr><td>9<td>mg</table></table>':
+          '[Column 1]\nIron\nZinc\nCopper\n[Column 2]\n7 | mg\n(empty)\n9 | mg',
+      '<table><tr><td>Iron<td><td><table><tr><td>7<td>mg</table></table>':
+          '[Column 1]\nIron\n[Column 2: empty]\n[Column 3]\n7 | mg',
+      '<table><tr><td rowspan=2>Iron<td>7<tr><td><table><tr><td>8<td>mg</table><td>x</table>':
+          'Iron | 7\n[Column 1] (same as above)\n[Column 2]\n8 | mg\n[Column 3]\nx',
+      '<table><tr><td>a<td rowspan=2>b<tr><td colspan=2>c<td>d</table>': 'a | b\nc |  | d',
+      '<div style="float:right">7</div>Iron': '7\nIron',
+      '<div style="position:absolute;top:9px">7</div>Iron': '7\nIron',
+      '<span style="opacity: 0">7</span>': '7',
+      '<span style="font-size:0px">7</span>': '7',
+      'a <!x 5 mg>b': 'a b',
+      'a <?x 5 mg>b': 'a b',
+    },
+    also: [layoutSaid],
+  );
 
   shows('signs by name or number', {
     '&lt;b&gt; &amp;lt; &deg;C &micro;g &ge;5 &frac12; &Omega; &apos;': '<b> &lt; °C µg ≥5 ½ Ω \'',
@@ -181,6 +258,38 @@ void main() {
     '<b><i>a</b>b</i></div></td>c': 'ab\nc',
     'a<![CDATA[ 5 < 6 ]]>': 'a 5 < 6',
     '<div title="a > b">c</div>': 'c',
+  });
+
+  shows('letters that a font draws as others', {
+    '<font face="Symbol">&#179; &#163; m &#177; &#180; &#176; - abw 12</font>': '≥ ≤ µ ± × ° − αβω 12',
+    '<span style="font-family:Symbol">&#xF0B3;</span>5': '≥5',
+    '<span style="font: 10pt Symbol">m</span>g': 'µg',
+    '<span style="font-family:Symbol">m<span style="font-family:Arial">m</span></span>': 'µm',
+    '<p><span style="font-family:Symbol">·<span style="font:7pt Times">&nbsp; </span></span>Rest': '• Rest',
+    '<font face="Wingdings">&sect;</font> Rest, &#xF0B7; drink': '• Rest, • drink',
+    '<span style="font-family:\'Segoe UI Symbol\'">m</span>': 'm',
+  });
+  shows(
+    'and those that could be anything',
+    {
+      '<font face=Wingdings>&#252;</font> Falls': '[sign] Falls',
+      '<font face=Symbol>A</font>5': '[sign]5',
+      'dose &#xF0B3;5 \uE001': 'dose [sign]5 [sign]',
+    },
+    also: [lettersSaid],
+  );
+
+  test('a mark that turned the text round is left out, and that it may have read otherwise is said', () {
+    for (final mark in ['&#x202D;', '\u202e']) {
+      expect(
+        [said('a $mark 1.2'), textOfHtml('a $mark 1.2')!.said],
+        [
+          'a 1.2',
+          [lettersSaid],
+        ],
+      );
+    }
+    expect([said('5\u200e0 &lrm;a'), textOfHtml('5\u200e0 &lrm;a')!.said], ['50 a', isEmpty]);
   });
 
   test('marks that turn text round and ones nobody sees are left out; what no sign stands for is said', () {
@@ -238,7 +347,16 @@ void main() {
         );
       }
       expect(of([...ascii.encode('<meta charset=iso-8859-15>'), 0xA4, ...words])!.text, '€5 µg');
-      expect(of([...ascii.encode('<meta charset=koi8-r>'), ...utf8.encode('5 µg')])!.text, '5 µg');
+      final xml = of([...ascii.encode('<?xml version="1.0" encoding="iso-8859-15"?>'), 0xA4])!;
+      expect([xml.text, xml.said], ['€', isEmpty]);
+      final both = of([...ascii.encode('<meta charset=koi8-r>'), ...utf8.encode('5 µg')])!;
+      expect(
+        [both.text, both.said],
+        [
+          '5 µg',
+          [lettersSaid],
+        ],
+      );
     });
 
     test('without one: as UTF-8 if it can be, else as Windows has them', () {
@@ -268,7 +386,7 @@ void main() {
       expect(
         [both.text, both.said],
         [
-          'Take 5 Âµg',
+          'Take 5 µg',
           [lettersSaid],
         ],
       );
@@ -351,6 +469,10 @@ void main() {
     quick('many quotes that never end', many('<a b="> ', 'a'), endsWith('a'));
     quick('tags that never end', many('<a '), startsWith('<a <a'));
     quick('comments that never end', many('<!--', 'a'), equals('a'));
+    quick('comments that end in two ways', '${many('<!---->x')}<!-- --!>a', endsWith('a'));
+    quick('quotes of two kinds', "${many('<a b="" >x')}<a b=''>a", endsWith('a'));
+    quick('cells with empty lines', '<table><tr><td>a<td>${many('<br>')}a', startsWith('a | (empty); (empty)'));
+    quick('a letter a picture', '<font face=Wingdings>${many('a')}</font>b');
     quick('scripts that never end', many('<script>', 'a'), equals('a'));
     quick('signs that are none', many('&#'), startsWith('&#&#'));
     quick('a sign of many letters', '&${many('a')}');

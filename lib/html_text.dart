@@ -1,9 +1,10 @@
 /// A doctor's note that came as html, as plain text. The file is a stranger's: nothing in it is fetched, opened or run, and
 /// whatever it's made to be, this takes the time of its length. So nothing here calls itself, and nothing is looked for
-/// twice over the same part: what isn't found once is known to be missing from there on.
+/// twice over the same part.
 ///
 /// A browser makes something of any html, and leaves out what it can't. Here the same mistakes are read as it reads them
-/// where that loses no words; where it would, they stay as written and [mistakesSaid] is said.
+/// where that loses no words; where it would, they stay as written and [mistakesSaid] is said. Where plain text can't be sure
+/// to keep a value with its name, or a number whole, [layoutSaid] is, rather than that every style is worked out.
 library;
 
 import 'dart:convert';
@@ -23,7 +24,8 @@ class NoteText {
 const noteMost = 2 * 1024 * 1024;
 
 const hiddenSaid = "Some hidden text isn't shown.";
-const mayBeCrossedOutSaid = "Parts of it may be crossed out or hidden in the original. That can't be told here.";
+const layoutSaid =
+    "Parts of this note's layout can't be shown for certain as plain text. Check numbers against the original: Save a copy.";
 const lettersSaid = "Some letters or signs in this file couldn't be read, or may be wrong here. Look at the original.";
 const mistakesSaid = 'This file has mistakes in it, so something may be missing or out of place. Look at the original.';
 
@@ -52,41 +54,39 @@ const _latin9 = {
   ...{0xB8: 0x017E, 0xBC: 0x0152, 0xBD: 0x0153, 0xBE: 0x0178},
 };
 
-final _charset = RegExp(r'''<meta\s[^>]*?charset\s*=\s*["']?\s*([\w:.-]+)''', caseSensitive: false);
+final _charset = RegExp(
+  r'''<(?:meta\s[^>]*?charset|\?xml\s[^>]*?encoding)\s*=\s*["']?\s*([\w:.-]+)''',
+  caseSensitive: false,
+);
 
-/// The file's letters, and whether they're sure to be the right ones: by the mark it begins with, then by what it says it's in,
-/// then as UTF-8 if it can be that, else as Windows-1252, which any file can be. One that says it's UTF-8 and isn't is no
-/// more sure than one in an alphabet that isn't known here, of which only the plain letters are read.
+/// The file's letters, and whether they're sure to be the right ones: by the mark it begins with; as UTF-8 if it's that, which
+/// other files with more than plain letters aren't by chance, whatever it says; then by what it says it's in, else as
+/// Windows-1252, which any file can be. Of an alphabet that isn't known here only the plain letters are read.
 (String, bool) _lettersOf(Uint8List file) {
   if (file case [0xEF, 0xBB, 0xBF, ...]) return (utf8.decode(file, allowMalformed: true), true);
   if (file case [0xFF, 0xFE, ...] || [0x3C, 0, ...]) return (_wide(file, Endian.little), true);
   if (file case [0xFE, 0xFF, ...] || [0, 0x3C, ...]) return (_wide(file, Endian.big), true);
-  final says = _charset.firstMatch(latin1.decode(Uint8List.sublistView(file, 0, math.min(file.length, 4096))))?[1];
-  final isPlain = file.every((byte) => byte < 0x80);
-  String? asUtf8;
+  final head = latin1.decode(Uint8List.sublistView(file, 0, math.min(file.length, 4096)));
+  final says = _charset.firstMatch(head)?[1]?.toLowerCase();
+  // (one that could be read until here isn't in UTF-16)
+  final saysUtf8 = says == null || says.startsWith('utf-8') || says == 'utf8' || says.startsWith('utf-16');
   try {
-    asUtf8 = utf8.decode(file);
+    final read = utf8.decode(file);
+    return (read, saysUtf8 || file.every((byte) => byte < 0x80));
   } on FormatException {
     // It isn't
   }
-  switch (says?.toLowerCase()) {
-    case 'windows-1252' || 'cp1252' || 'x-cp1252' || 'iso-8859-1' || 'iso8859-1' || 'latin1' || 'us-ascii' || 'ascii':
-      return (_narrow(file), isPlain || asUtf8 == null); // as UTF-8 by chance: hardly
+  switch (says) {
+    case null || 'windows-1252' || 'cp1252' || 'x-cp1252' || 'iso-8859-1' || 'iso8859-1' || 'latin1' || 'us-ascii':
+      return (_narrow(file), true);
     case 'iso-8859-15' || 'iso8859-15' || 'latin9':
-      return (_narrow(file, but: _latin9), isPlain || asUtf8 == null);
-    case null:
-      return (asUtf8 ?? _narrow(file), true);
-    case 'utf-8' ||
-        'utf8' ||
-        'utf-16' ||
-        'utf-16le' ||
-        'utf-16be': // (one that could be read until here isn't in UTF-16)
-      if (asUtf8 != null) return (asUtf8, true);
+      return (_narrow(file, but: _latin9), true);
+    case _ when saysUtf8:
       final mended = utf8.decode(file, allowMalformed: true);
       final hasOthers = mended.codeUnits.any((unit) => unit >= 0x80 && unit != _unknown);
       return (hasOthers ? mended : _narrow(file), false);
     default:
-      return (asUtf8 ?? String.fromCharCodes([for (final byte in file) byte < 0x80 ? byte : _unknown]), asUtf8 != null);
+      return (String.fromCharCodes([for (final byte in file) byte < 0x80 ? byte : _unknown]), false);
   }
 }
 
@@ -119,6 +119,9 @@ const _beyond = 17 << 16;
 
 /// Around what's crossed out until the words for it take their place. None can be the file's: there they're [_unknown].
 const _crossed = '\x01', _crossedEnd = '\x02';
+
+/// A line with nothing on it, whose place counts within a cell; and one that a browser draws without any height.
+const _emptyLine = '\x03', _thinLine = '\x04', _emptySaid = '(empty)';
 
 /// A line longer than this is shown as more than one.
 const _lineMost = 1000;
@@ -168,11 +171,22 @@ final _bare = _names(
 final _mayHaveTags = RegExp(r'^(alt|title|value|content|srcdoc|summary|placeholder|on.*|data-.*|aria-.*)$');
 
 /// Those that are looked at.
-final _wanted = _names('style hidden alt value type checked selected colspan rowspan start reversed rel open');
+final _wanted = _names(
+  'style hidden alt value max type checked selected multiple colspan rowspan start reversed rel open face',
+);
 
 final _named = RegExp(r'^[a-z][a-z0-9]*:[a-z]'); // `o:p`, of Word
 final _plainName = RegExp(r'^[a-z][a-z-]*$');
-final _hides = RegExp(r'line-through|display\s*:\s*none|visibility\s*:\s*(hidden|collapse)', caseSensitive: false);
+
+/// What a style of the whole file can do to the meaning of the words. Which of them it's for isn't worked out.
+final _changes = RegExp(
+  r'line-through|(?<![-\w])(display|visibility|content|float|position|vertical-align|opacity|transform|unicode-bidi)\s*:'
+  r'|(?<![-\w])list-style|font-size\s*:\s*0(?![.\d])|symbol|wingdings|webdings|@import|\\',
+  caseSensitive: false,
+);
+
+/// Nothing in these is text for anybody.
+final _calm = RegExp(r'<(!doctype|\?xml|!\[(if|endif))', caseSensitive: false);
 final _nth = RegExp(r'\s*(st|nd|rd|th)\s*</sup', caseSensitive: false);
 
 /// Letters that are written from the right.
@@ -186,6 +200,7 @@ class _How {
     this.isCrossed = false,
     this.keeps = _Keeps.none,
     this.script = 0,
+    this.letters = _Letters.usual,
     this.list,
     this.depth = 0,
   });
@@ -197,17 +212,27 @@ class _How {
 
   /// Which piece above the line (over 0) or below it (under 0) this is in.
   final int script;
+  final _Letters letters;
   final _List? list;
   final int depth;
 
   bool get isHidden => isGone || isUnseen;
 
-  _How but({bool? isGone, bool? isUnseen, bool? isCrossed, _Keeps? keeps, int? script, _List? list}) => _How(
+  _How but({
+    bool? isGone,
+    bool? isUnseen,
+    bool? isCrossed,
+    _Keeps? keeps,
+    int? script,
+    _Letters? letters,
+    _List? list,
+  }) => _How(
     isGone: isGone ?? this.isGone,
     isUnseen: isUnseen ?? this.isUnseen,
     isCrossed: isCrossed ?? this.isCrossed,
     keeps: keeps ?? this.keeps,
     script: script ?? this.script,
+    letters: letters ?? this.letters,
     list: list ?? this.list,
     depth: list == null ? depth : depth + 1,
   );
@@ -216,22 +241,42 @@ class _How {
 /// What's kept of spaces and line ends.
 enum _Keeps { none, lines, all }
 
+/// What a font makes of the letters.
+enum _Letters { usual, symbol, dings }
+
+/// How a list's items are marked.
+enum _Marks { dots, numbers, small, large, smallRoman, largeRoman }
+
 class _List {
-  _List(this.next, this.kind);
+  _List(this.next, this.marks);
   int next;
+  final _Marks marks;
 
-  /// "1" or a letter; null: dots.
-  final String? kind;
-
-  String mark(int? n) {
-    final mine = n ?? next;
+  String mark(int? n, _Marks? own) {
+    final mine = n ?? next, marks = own ?? this.marks;
     next = mine + 1;
-    return switch (kind) {
-      '1' => '$mine. ',
-      final kind? when mine >= 1 && mine <= 26 => '${String.fromCharCode(kind.codeUnitAt(0) + mine - 1)}. ',
-      _? => '$mine. ',
-      null => '• ',
+    if (marks == _Marks.dots) return '• ';
+    final said = switch (marks) {
+      _Marks.small when mine >= 1 && mine <= 26 => String.fromCharCode(0x60 + mine),
+      _Marks.large when mine >= 1 && mine <= 26 => String.fromCharCode(0x40 + mine),
+      _Marks.smallRoman when mine >= 1 && mine < 4000 => _roman(mine),
+      _Marks.largeRoman when mine >= 1 && mine < 4000 => _roman(mine).toUpperCase(),
+      _ => '$mine',
     };
+    return '$said. ';
+  }
+
+  static String _roman(int n) {
+    const all = {
+      ...{1000: 'm', 900: 'cm', 500: 'd', 400: 'cd', 100: 'c', 90: 'xc', 50: 'l', 40: 'xl', 10: 'x', 9: 'ix'},
+      ...{5: 'v', 4: 'iv', 1: 'i'},
+    };
+    final said = StringBuffer();
+    for (final MapEntry(key: worth, value: letters) in all.entries) {
+      said.write(letters * (n ~/ worth));
+      n %= worth;
+    }
+    return '$said';
   }
 }
 
@@ -239,8 +284,11 @@ enum _Breaks { no, space, line, blank }
 
 /// A tag that was opened.
 class _Open {
-  _Open(this.name, this.before, this.breaks, {this.table, this.row, this.cell, this.isLimit = false});
+  _Open(this.name, this.before, this.breaks, {this.table, this.row, this.cell, this.isLimit = false, this.seen = 0});
   final String name;
+
+  /// [_Reader._seen] as it began.
+  final int seen;
   final _How before;
   final _Breaks breaks;
   final _Table? table;
@@ -304,7 +352,7 @@ class _Reader {
   _Reader(this._s, {required bool isSure}) : _isUnsure = !isSure;
   final String _s;
   final bool _isUnsure;
-  bool _hadHidden = false, _mayBeCrossed = false, _hasMistakes = false;
+  bool _hadHidden = false, _isUnsureLaid = false, _hasMistakes = false, _hasSigns = false;
 
   NoteText? read() {
     try {
@@ -318,10 +366,11 @@ class _Reader {
     }
     // Only signs for what can't be read, or nearly: what's left may be no words at all
     if (_real == 0 || _bad * 2 > _real || _bad > 20 && _bad * 20 > _real) return null;
-    return NoteText(_whole(), [
+    final text = _whole(); // (first: it may be only now that something has to be said)
+    return NoteText(text, [
       if (_hadHidden) hiddenSaid,
-      if (_mayBeCrossed) mayBeCrossedOutSaid,
-      if (_isUnsure || _bad > 0) lettersSaid,
+      if (_isUnsureLaid) layoutSaid,
+      if (_isUnsure || _bad > 0 || _hasSigns) lettersSaid,
       if (_hasMistakes) mistakesSaid,
     ]);
   }
@@ -337,6 +386,8 @@ class _Reader {
   int _script = 0; // that the last letter was in
   String? _mark; // a list's, before the next letter
   bool _blank = false; // before the next line
+  int _empties = 0, _thins = 0; // empty lines before it, and those without any height
+  int _seen = 0; // lines so far, with and without words
   bool _isFresh = true; // no line yet, here or in this cell
   int _words = 0; // lines
   int _real = 0, _bad = 0; // letters of the file's, and those that can't be read
@@ -345,7 +396,10 @@ class _Reader {
   void _put(int one, [String? words]) {
     final how = _how;
     if (how.isHidden) {
-      if (words == null) _hadHidden = true;
+      if (words == null) {
+        _hadHidden = true;
+        _gapIn(); // what stands on both sides of it isn't one word
+      }
       return;
     }
     final isCrossed = how.isCrossed || _crossing > 0 || _isCrossedOutside;
@@ -401,14 +455,21 @@ class _Reader {
   void _endLine({bool evenEmpty = false}) {
     if (_how.isHidden) return;
     if (_last == 0) {
-      if (evenEmpty || _hard > 0) _blank = true;
+      if (evenEmpty || _hard > 0) {
+        _blank = true;
+        _empties++;
+        _seen++;
+      }
     } else {
       if (_isCrossedNow) _line.write(_crossedEnd);
       if (_blank && !_isFresh) _out.add('');
+      if (_isInCell) _addEmpties();
+      _empties = _thins = 0;
       _out.add(_line.toString());
       _line.clear();
       _blank = _isFresh = false;
       _words++;
+      _seen++;
     }
     _last = _hard = _script = 0;
     _space = _isCrossedNow = false;
@@ -421,11 +482,33 @@ class _Reader {
     if (how == _Breaks.blank) _blank = true;
   }
 
+  void _addEmpties() {
+    for (; _empties > 0; _empties--) {
+      _out.add(_emptyLine);
+    }
+    for (; _thins > 0; _thins--) {
+      if (!_isFresh) _out.add(_thinLine);
+    }
+  }
+
+  /// Where the lines begin and end that stand in a column: an empty one's place counts there.
+  final _columns = <int, int>{};
+
   /// All of it, with no line too long.
   String _whole() {
     final text = StringBuffer();
-    var isBlank = true;
-    for (final line in _out) {
+    var isBlank = true, columns = 0;
+    for (final (index, one) in _out.indexed) {
+      columns += _columns[index] ?? 0;
+      var line = one;
+      if (line == _emptyLine || line == _thinLine) {
+        if (columns > 0) {
+          if (line == _thinLine) _isUnsureLaid = true;
+          line = _emptySaid;
+        } else {
+          line = line == _emptyLine ? '' : null;
+        }
+      }
       if (line == null || line.isEmpty && isBlank) continue;
       if (text.isNotEmpty) text.write('\n');
       isBlank = line.isEmpty;
@@ -511,16 +594,39 @@ class _Reader {
         _spaceOf(1);
       // Nobody sees these, and they can turn the text around them so that 1.2 reads 2.1. Left out, as the engine does:
       // the letters then stand in the order they have in the file. Those written from the right still are
-      case 0x061C || 0x200E || 0x200F || >= 0x202A && <= 0x202E || >= 0x2066 && <= 0x2069:
+      case 0x202D || 0x202E:
+        _hasSigns = true; // these two turn round whatever they're before, so it read otherwise
+      case 0x061C || 0x200E || 0x200F || >= 0x202A && <= 0x202C || >= 0x2066 && <= 0x2069:
       // Nor these
       case 0xAD || 0x200B || >= 0x2060 && <= 0x2065 || >= 0x206A && <= 0x206F || 0xFEFF || >= 0xE0000 && <= 0xE0FFF:
         break;
       // What no sign stands for is said to be there, or 1 and 0 with one between them would read 10
       case < 0x20 || >= 0x7F && < 0xA0 || >= 0xD800 && <= 0xDFFF || >= 0xFFF9 && <= 0xFFFB || 0xFFFE || 0xFFFF || < 0:
         _put(_unknown);
+      case _ when _how.letters != _Letters.usual || one >= 0xE000 && one <= 0xF8FF:
+        _pictured(one);
       default:
         _put(one);
     }
+  }
+
+  /// What the font Symbol draws, by the letters it has in the place of others: those that stand for themselves, and those that
+  /// notes have most.
+  static final _symbols = {
+    for (final one in '0123456789.,:;()+/=%<>[]'.codeUnits) one: one,
+    for (final (index, one) in 'αβχδεφγηι_κλ_νοπθρστυ_ωξψζ'.codeUnits.indexed)
+      if (one != 0x5F) 0x61 + index: one,
+    ...{0x6D: 0xB5, 0xB3: 0x2265, 0xA3: 0x2264, 0xB1: 0xB1, 0xB4: 0xD7, 0xB0: 0xB0, 0x2D: 0x2212},
+  };
+
+  /// A letter that's a small picture, by its font or as it's nobody's. Which one is known for few of them.
+  void _pictured(int one) {
+    final its = one >= 0xF000 && one < 0xF100 ? one - 0xF000 : one; // as Word writes them
+    final isBullet = one == 0x2022 || its == 0xB7 || _how.letters != _Letters.symbol && its == 0xA7;
+    final known = isBullet ? 0x2022 : (_how.letters == _Letters.symbol ? _symbols[its] : null);
+    if (known != null) return _put(known);
+    if (!_how.isHidden) _hasSigns = true;
+    _put(0, '[sign]');
   }
 
   void _spaceOf(int many) {
@@ -572,14 +678,12 @@ class _Reader {
 
   // ---------------------------------------------------------------- tags
 
-  final _missing = <String>{}; // what was looked for and isn't there from here on
+  final _found = <String, int>{}; // where what was looked for is next; -1: nowhere from here on
 
-  /// Where the next [what] is, or -1.
+  /// Where the next [what] is, or -1. Looked for again only once that one is passed.
   int _next(String what, int from) {
-    if (_missing.contains(what)) return -1;
-    final at = _s.indexOf(what, from);
-    if (at < 0) _missing.add(what);
-    return at;
+    final was = _found[what];
+    return was != null && (was < 0 || was >= from) ? was : _found[what] = _s.indexOf(what, from);
   }
 
   void _tags() {
@@ -598,6 +702,8 @@ class _Reader {
     final table = _tables.lastOrNull;
     return table != null && table.row?.cell == null && _lastOf('caption') < table.at;
   }
+
+  bool get _isInCell => _tables.isNotEmpty && !_isBetweenCells;
 
   bool _isBlank(int from, int to) {
     for (var i = from; i < to; i++) {
@@ -735,7 +841,10 @@ class _Reader {
     final kind = i + 2 < s.length ? s.codeUnitAt(i + 2) : 0;
     if (_isLetter(kind) || kind == 0x5B) {
       for (var at = i + 2; at < s.length; at++) {
-        if (s.codeUnitAt(at) == 0x3E) return at + 1;
+        if (s.codeUnitAt(at) == 0x3E) {
+          if (_calm.matchAsPrefix(s, i) == null) _isUnsureLaid = true;
+          return at + 1;
+        }
         if (s.codeUnitAt(at) == 0x3C) {
           _hasMistakes = true;
           _text(i, at);
@@ -784,7 +893,12 @@ class _Reader {
     if (_specials.contains(it.name)) _ownEnds.removeLast();
     if (it.name == 'svg' || it.name == 'math') _drawing--;
     _breakBy(it.breaks);
+    if ((it.name == 'div' || it.name == 'p') && it.seen == _seen && !_how.isHidden && _isInCell) {
+      _thins++;
+      _seen++;
+    }
     if (it.name == 'li') _mark = null;
+    if (it.name == 'select') _endSelect();
     if (it.cell case final cell?) _endCell(cell);
     if (it.row case final row?) _endRow(row);
     if (it.table != null) _tables.removeLast();
@@ -833,7 +947,8 @@ class _Reader {
       if (_formatted[name] case final all? when all.isNotEmpty && all.removeLast()) _crossing--;
     }
     final at = _lastOf(name), isSpecial = _specials.contains(name);
-    if (at > (isSpecial ? _limit : _ownEnds.lastOrNull ?? -1)) return _closeTo(at);
+    // (one that holds the ends within it has its own)
+    if (isSpecial ? at >= 0 && at >= _limit : at > (_ownEnds.lastOrNull ?? -1)) return _closeTo(at);
     if (_blocks.contains(name)) _breakBy(name == 'p' ? _Breaks.blank : _Breaks.line);
   }
 
@@ -853,7 +968,7 @@ class _Reader {
         _breakBy(_Breaks.blank);
         return to;
       case 'link':
-        if (tag['rel']?.toLowerCase().contains('stylesheet') ?? false) _mayBeCrossed = true;
+        if (tag['rel']?.toLowerCase().contains('stylesheet') ?? false) _isUnsureLaid = true;
         return to;
       case 'plaintext':
         _breakBy(_Breaks.line);
@@ -872,10 +987,12 @@ class _Reader {
     final breaks = switch (name) {
       _ when _apart.contains(name) || isList && _how.depth == 0 => _Breaks.blank,
       _ when _blocks.contains(name) => _Breaks.line,
-      _ when _drawing > 0 => _Breaks.space,
+      _ when _drawing > 0 || name == 'button' => _Breaks.space,
       _ => style.breaks,
     };
     if (!how.isGone) _breakBy(breaks);
+    if (!how.isHidden && (style.isOdd || name == 'bdo')) _isUnsureLaid = true;
+    if (isList || name == 'table' || name == 'tr') _ownMark();
     switch (name) {
       case 'table':
         _beginTable(breaks, how, isReal: true);
@@ -887,25 +1004,38 @@ class _Reader {
         _tables.lastOrNull?.part = _open.length;
         _push(_Open(name, _how, breaks), how);
       case _ when isList:
-        final type = tag['type'], isPlain = name != 'ol' || tag['reversed'] != null || style.isOwnList;
-        final kind = type != null && type.length == 1 && _isLetter(type.codeUnitAt(0)) && type.toLowerCase() != 'i'
-            ? type
-            : '1';
-        _push(_Open(name, _how, breaks), how.but(list: _List(_numberOf(tag['start']) ?? 1, isPlain ? null : kind)));
+        final marks = tag['reversed'] != null ? _Marks.dots : _marksOf(tag, style);
+        _push(
+          _Open(name, _how, breaks),
+          how.but(list: _List(_numberOf(tag['start']) ?? 1, marks ?? (name == 'ol' ? _Marks.numbers : _Marks.dots))),
+        );
       default:
-        _push(_Open(name, _how, breaks, isLimit: _holds.contains(name)), how);
+        _push(_Open(name, _how, breaks, isLimit: _holds.contains(name), seen: _seen), how);
     }
     if (_formats.contains(name)) {
-      final crosses = style.crosses || name == 's' || name == 'strike';
+      final crosses = style.crosses ?? (name == 's' || name == 'strike');
       (_formatted[name] ??= []).add(crosses);
       if (crosses) _crossing++;
     }
     switch (name) {
       case 'li' when !how.isHidden:
-        final list = how.list ?? _List(1, null);
-        _mark = '  ' * math.min(math.max(how.depth - 1, 0), 4) + list.mark(_numberOf(tag['value']));
+        final list = how.list ?? _List(1, _Marks.dots);
+        _mark =
+            '  ' * math.min(math.max(how.depth - 1, 0), 4) + list.mark(_numberOf(tag['value']), _marksOf(tag, style));
       case 'option':
+        if (_firstOption < 0) _firstOption = _out.length;
+        _hasSelected |= tag['selected'] != null;
         _say(tag['selected'] != null ? _isChecked : _isNotChecked);
+      case 'select':
+        _firstOption = -1;
+        _hasSelected = tag['multiple'] != null; // (of these none need be)
+      case 'meter' || 'progress':
+        final most = tag['max'];
+        if (tag['value'] case final value?) {
+          _gapIn();
+          _value(most == null ? value : '$value of $most');
+          _gapIn();
+        }
       case 'svg' || 'canvas':
         _say('[Picture]');
       case 'math':
@@ -918,6 +1048,39 @@ class _Reader {
 
   static const _isChecked = '[checked]', _isNotChecked = '[not checked]';
   static const _elsewhere = '[Something that only the original shows]';
+
+  int _firstOption = -1; // its line
+  bool _hasSelected = false;
+
+  /// A browser shows the first one where none is selected.
+  void _endSelect() {
+    if (_hasSelected || _firstOption < 0) return;
+    for (var i = _firstOption; i < math.min(_out.length, _firstOption + 4); i++) {
+      if (!(_out[i]?.contains(_isNotChecked) ?? false)) continue;
+      _out[i] = _out[i]!.replaceFirst(_isNotChecked, _isChecked);
+      return;
+    }
+  }
+
+  /// An item's number that stands before no words of its own, but before a list or a table.
+  void _ownMark() {
+    final mark = _mark;
+    _mark = null;
+    if (mark == null || mark.trim() == '•') return;
+    _put(0, mark.trimRight());
+    _endLine();
+  }
+
+  static _Marks? _marksOf(_Tag tag, _Style style) =>
+      style.marks ??
+      switch (tag['type']) {
+        '1' => _Marks.numbers,
+        'a' => _Marks.small,
+        'A' => _Marks.large,
+        'i' => _Marks.smallRoman,
+        'I' => _Marks.largeRoman,
+        _ => null,
+      };
 
   /// What ends as [name] begins, without an end of its own.
   void _closeBefore(String name) {
@@ -957,22 +1120,32 @@ class _Reader {
         name == 'template' ||
         name == 'dialog' && tag['open'] == null;
     final isUnseen = style.isUnseen ?? now.isUnseen;
-    final isCrossed = now.isCrossed || name == 'del' || style.crosses && !_formats.contains(name);
+    final isCrossed = now.isCrossed || !_formats.contains(name) && (style.crosses ?? name == 'del');
     final keeps = style.keeps ?? (name == 'pre' || name == 'listing' ? _Keeps.all : now.keeps);
     // "1st": the one that's never taken for a number
     final isNth = name == 'sup' && _isDigit(_last) && !_space && _hard == 0 && _nth.matchAsPrefix(_s, to) != null;
-    final script = style.script > 0 || name == 'sup' && !isNth
+    final own = _blocks.contains(name) ? 0 : style.script; // (a whole part that's moved a little is no raised text)
+    final script = own > 0 || name == 'rt' || name == 'sup' && !isNth
         ? ++_scripts
-        : style.script < 0 || name == 'sub'
+        : own < 0 || name == 'sub'
         ? -++_scripts
         : now.script;
+    final letters = _Style.lettersOf(tag['face']) ?? style.letters ?? now.letters;
     return isGone == now.isGone &&
             isUnseen == now.isUnseen &&
             isCrossed == now.isCrossed &&
             keeps == now.keeps &&
-            script == now.script
+            script == now.script &&
+            letters == now.letters
         ? now
-        : now.but(isGone: isGone, isUnseen: isUnseen, isCrossed: isCrossed, keeps: keeps, script: script);
+        : now.but(
+            isGone: isGone,
+            isUnseen: isUnseen,
+            isCrossed: isCrossed,
+            keeps: keeps,
+            script: script,
+            letters: letters,
+          );
   }
 
   /// A tag with nothing in it.
@@ -1014,15 +1187,15 @@ class _Reader {
   int _asWritten(_Tag tag, int to) {
     final name = tag.name;
     if (tag.isAll && _drawing > 0) return to;
-    final end = _missing.contains(name)
+    final end = _found[name] == -1
         ? null
         : RegExp('</$name(?=[\\s/>])', caseSensitive: false).allMatches(_s, to).firstOrNull;
     if (end == null) {
-      _missing.add(name);
+      _found[name] = -1;
       _hasMistakes = true;
       return to; // or all that follows would go in silence
     }
-    if (name == 'style' && _hides.hasMatch(_s.substring(to, end.start))) _mayBeCrossed = true;
+    if (name == 'style' && _changes.hasMatch(_s.substring(to, end.start))) _isUnsureLaid = true;
     if (name == 'textarea' || name == 'xmp') {
       final before = _how, style = _Style.of(tag['style']);
       _breakBy(_Breaks.line);
@@ -1069,6 +1242,7 @@ class _Reader {
       _out.add('');
       _blank = false;
     }
+    if (!how.isHidden) _addEmpties();
     final row = _Row(_open.length, _out.length, isFresh: _isFresh, words: _words);
     _tables.last.row = row;
     _push(_Open('tr', _how, _Breaks.line, row: row), how);
@@ -1092,7 +1266,7 @@ class _Reader {
     );
     _isCrossedOutside = _isCrossedOutside || _crossing > 0;
     _formatted = {};
-    _crossing = 0;
+    _crossing = _empties = _thins = 0;
     _blank = false;
     _isFresh = true;
     _mark = null;
@@ -1103,6 +1277,7 @@ class _Reader {
     _formatted = formatted;
     _crossing = crossing;
     _isCrossedOutside = isCrossedOutside;
+    _empties = _thins = 0;
     _blank = false;
     _isFresh = true; // what stands between two cells begins anew too
     _mark = null;
@@ -1136,28 +1311,45 @@ class _Reader {
       if (++_fills > _fillMost) throw const _TooMuch();
     }
 
+    final over = <String>[]; // what's to be said above the next cell, where they're below each other
     void pass() {
       for (; reach[column] != null; column++) {
         final (rows, says) = reach[column]!;
         if (rows > 1) next[column] = (rows - 1, says);
+        if (says && hasTable) over.add('[Column ${column + 1}] $_sameSaid');
         says ? add(_sameSaid) : blanks++;
         fill();
       }
     }
 
+    final counts = <int>[]; // of the lines of each that has any
     for (final cell in row.cells) {
       pass();
       if (hasTable && !isAlone) {
-        _out[cell.from] = cell.isEmpty ? '[Column ${column + 1}: empty]' : '[Column ${column + 1}]';
+        over.add(cell.isEmpty ? '[Column ${column + 1}: empty]' : '[Column ${column + 1}]');
+        _out[cell.from] = over.join('\n');
+        over.clear();
+        if (!cell.isEmpty) counts.add(0);
+        _columns
+          ..update(cell.from, (n) => n + 1, ifAbsent: () => 1)
+          ..update(cell.to, (n) => n - 1, ifAbsent: () => -1);
       } else if (!isAlone) {
-        add(_inOneLine(cell));
+        final (said, lines) = _inOneLine(cell);
+        if (lines > 0) counts.add(lines);
+        add(said);
       }
       for (var i = 0; i < cell.across; i++, column++) {
         if (i > 0) {
           blanks++;
           fill();
         }
-        if (cell.down > 1) next[column] = (cell.down - 1, i == 0 && !cell.isEmpty);
+        final other = reach[column]; // one cell over another
+        if (other != null) _isUnsureLaid = true;
+        if (cell.down > 1) {
+          next[column] = (cell.down - 1, i == 0 && !cell.isEmpty);
+        } else if (other != null && other.$1 > 1) {
+          next[column] = (other.$1 - 1, other.$2);
+        }
       }
     }
     final last = reach.keys.fold(-1, math.max);
@@ -1169,13 +1361,23 @@ class _Reader {
       fill();
     }
     table.reach = next;
-    if (isAlone) return;
+    // Which line of one cell belongs to which of another. It's plain where one or more with a
+    // single line come first: a name, and words on it
+    final several = counts.skipWhile((n) => n == 1);
+    if (hasTable ? counts.length > 1 : several.any((n) => n != several.first)) _isUnsureLaid = true;
     final isEmpty = row.cells.every((cell) => cell.isEmpty);
+    if (isEmpty && row.cells.isNotEmpty) {
+      _empties++; // its place counts where this table is in a cell
+      _seen++;
+    }
+    if (isAlone) return;
     if (hasTable) {
       if (isEmpty) {
         for (final cell in row.cells) {
           _out[cell.from] = null;
         }
+      } else if (over.isNotEmpty) {
+        _out.add(over.join('\n'));
       }
       return;
     }
@@ -1199,18 +1401,21 @@ class _Reader {
 
   static final _ended = RegExp('[.,;:!?]$_crossedEnd?\$');
 
-  String _inOneLine(_Cell cell) {
+  /// And how many lines it has.
+  (String, int) _inOneLine(_Cell cell) {
     final said = StringBuffer();
-    var before = '';
+    var before = '', lines = 0;
     for (var i = cell.from; i < cell.to; i++) {
-      final line = _out[i]?.trim() ?? '';
+      var line = _out[i]?.trim() ?? '';
       if (line.isEmpty) continue;
-      if (before.isNotEmpty) said.write(_ended.hasMatch(before.substring(math.max(0, before.length - 2))) ? ' ' : '; ');
+      if (line == _thinLine) _isUnsureLaid = true;
+      if (line == _emptyLine || line == _thinLine) line = _emptySaid;
+      if (lines++ > 0) said.write(_ended.hasMatch(before.substring(math.max(0, before.length - 2))) ? ' ' : '; ');
       said.write(before = line);
     }
     final all = said.toString();
     // By itself, or the cells after it would stand before it
-    return _fromRight.hasMatch(all) ? '\u2068$all\u2069' : all;
+    return (_fromRight.hasMatch(all) ? '\u2068$all\u2069' : all, lines);
   }
 }
 
@@ -1240,21 +1445,29 @@ class _Style {
   const _Style._({
     this.display,
     this.isUnseen,
-    this.crosses = false,
+    this.crosses,
     this.keeps,
     this.script = 0,
     this.breaks = _Breaks.no,
-    this.isOwnList = false,
+    this.isOdd = false,
+    this.letters,
+    this.marks,
   });
   final String? display;
   final bool? isUnseen;
-  final bool crosses;
+
+  /// null: it says nothing of it.
+  final bool? crosses;
   final _Keeps? keeps;
 
   /// 1: above the line; -1: below it.
   final int script;
   final _Breaks breaks;
-  final bool isOwnList;
+
+  /// Whether what it's for may be elsewhere than in its place here, or not to be seen.
+  final bool isOdd;
+  final _Letters? letters;
+  final _Marks? marks;
 
   static String _withoutComments(String said) {
     if (!said.contains('/*')) return said;
@@ -1268,19 +1481,26 @@ class _Style {
     return kept.toString();
   }
 
-  static final _length = RegExp(r'(\d*\.?\d+)\s*(px|pt|em|rem|ex|ch|%|cm|mm|in|pc|vw)');
+  static final _notZero = RegExp('[1-9]');
 
-  /// Whether that much room keeps two words apart.
-  static bool _isRoom(String value) => _length.allMatches(value.length > 100 ? '' : value).any((it) {
-    // (no such is longer)
-    final many = double.tryParse(it[1]!) ?? 0;
-    return many >=
-        switch (it[2]) {
-          'px' || 'pt' || 'mm' => 3,
-          'cm' || 'in' || 'em' || 'rem' || 'ex' || 'ch' => .3,
-          _ => 1,
-        };
-  });
+  /// By the first font it names.
+  static _Letters? lettersOf(String? fonts) {
+    final first = fonts?.split(',').first.toLowerCase();
+    return first == null
+        ? null
+        : first.contains('wingdings') || first.contains('webdings')
+        ? _Letters.dings
+        : first.contains('symbol') && !first.contains('segoe')
+        ? _Letters.symbol
+        : _Letters.usual;
+  }
+
+  /// Over 0 or under, by the sign of what it says; 0 for a word or nothing.
+  static int _side(String? said) => said == null || !_notZero.hasMatch(said)
+      ? 0
+      : said.startsWith('-')
+      ? -1
+      : 1;
 
   static _Style of(String? said) {
     if (said == null || said.isEmpty) return const _Style._();
@@ -1294,7 +1514,10 @@ class _Style {
       its[name] = (counts ? value.substring(0, value.lastIndexOf('!').clamp(0, value.length)).trim() : value, counts);
     }
     String? of(String name) => its[name]?.$1;
-    final display = of('display'), space = of('white-space');
+    final display = of('display'), space = of('white-space'), position = of('position'), raised = of('vertical-align');
+    final lines = [?of('text-decoration'), ?of('text-decoration-line')];
+    final isMoved = (of('float') ?? 'none') != 'none' || position == 'absolute' || position == 'fixed';
+    bool isNone(String name) => of(name) != null && RegExp(r'^[0.]+[a-z%]*$').hasMatch(of(name)!);
     return _Style._(
       display: display,
       isUnseen: switch (of('visibility')) {
@@ -1302,31 +1525,46 @@ class _Style {
         'visible' => false,
         _ => null,
       },
-      crosses: its.entries.any((it) => it.key.startsWith('text-decoration') && it.value.$1.contains('line-through')),
+      crosses: lines.isEmpty ? null : lines.any((value) => value.contains('line-through')),
       keeps: switch (space) {
         'pre' || 'pre-wrap' || 'break-spaces' => _Keeps.all,
         'pre-line' => _Keeps.lines,
         'normal' || 'nowrap' => _Keeps.none,
         _ => null,
       },
-      script: switch (of('vertical-align')) {
-        'super' => 1,
-        'sub' => -1,
-        _ => 0,
+      script: switch (raised) {
+        'super' || 'text-top' => 1,
+        'sub' || 'text-bottom' => -1,
+        _ when position == 'relative' && _side(raised) == 0 => _side(of('bottom')) - _side(of('top')),
+        _ => _side(raised),
       },
       breaks: switch (display) {
         'block' || 'flex' || 'grid' || 'table' || 'table-row' || 'list-item' || 'flow-root' => _Breaks.line,
-        _ when (of('float') ?? 'none') != 'none' || const ['absolute', 'fixed'].contains(of('position')) =>
-          _Breaks.line,
+        _ when isMoved => _Breaks.line,
         'inline-block' || 'inline-flex' || 'inline-grid' || 'inline-table' || 'table-cell' => _Breaks.space,
         _
             when its.entries.any(
-              (it) => (it.key.startsWith('margin') || it.key.startsWith('padding')) && _isRoom(it.value.$1),
+              (it) => (it.key.startsWith('margin') || it.key.startsWith('padding')) && _notZero.hasMatch(it.value.$1),
             ) =>
           _Breaks.space,
         _ => _Breaks.no,
       },
-      isOwnList: its.keys.any((name) => name.startsWith('list-style')),
+      isOdd:
+          isMoved ||
+          isNone('opacity') ||
+          isNone('font-size') ||
+          const ['transform', 'unicode-bidi', 'order'].any(its.containsKey),
+      letters: lettersOf(of('font-family') ?? of('font')),
+      marks: switch (of('list-style-type') ?? of('list-style')) {
+        null => null,
+        final said when said.contains('decimal') => _Marks.numbers,
+        final said when said.contains('lower-alpha') || said.contains('lower-latin') => _Marks.small,
+        final said when said.contains('upper-alpha') || said.contains('upper-latin') => _Marks.large,
+        final said when said.contains('lower-roman') => _Marks.smallRoman,
+        final said when said.contains('upper-roman') => _Marks.largeRoman,
+        final said when RegExp('none|disc|circle|square').hasMatch(said) => _Marks.dots,
+        _ => null, // only where the mark stands
+      },
     );
   }
 }
