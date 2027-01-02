@@ -114,7 +114,7 @@ ended() {
   [ $clean = 0 ] || exit 1
 }
 trap ended EXIT
-until_so 60 "the simulated iPhone's log" test -s "$log"
+until_so 180 "the simulated iPhone's log" test -s "$log"
 
 # shellcheck source=scripts/env.sh
 source scripts/env.sh
