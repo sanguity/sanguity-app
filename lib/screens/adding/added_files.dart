@@ -18,6 +18,7 @@ import '../frame.dart';
 import '../page.dart';
 import '../question.dart';
 import '../shape.dart';
+import '../timeline/timeline_list.dart' show whereReadingsAre;
 import '../whole.dart';
 import 'add_sheet.dart' show AddRecords;
 import 'review.dart';
@@ -270,6 +271,7 @@ class _AddedPageState extends State<_AddedPage> {
             ] else ...[
               if (brought != null) ...[
                 if (brought.headline case final headline?) Heading(headline, small: true),
+                if (brought.isExport) const Text(whereReadingsAre),
                 if (brought.later case final later?) Whole(later),
               ] else if (broken != null)
                 Broken(broken, tryAgain: _again)

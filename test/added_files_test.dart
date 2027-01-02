@@ -47,6 +47,7 @@ void main() {
     await openAdding(tester, says: has('mychart.imports'));
     await openList(tester, chart);
     expect(find.text('18 records added'), findsOneWidget);
+    expect(find.text('Any blood pressure, pulse or other readings are in Records, under Labs.'), findsOneWidget);
     await tester.pushes('Undo');
     expect(adding.all(undoChart), isEmpty);
     await tester.pushes('Cancel');

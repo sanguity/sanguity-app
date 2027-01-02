@@ -142,6 +142,18 @@ class _TimelineScreenState extends State<TimelineScreen> {
                   ]
                 : [const Heading('Nothing of this kind'), _back()],
             saysLater: _all.kind == null,
+            end: _all.kind == null
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(whereReadingsAre),
+                      TextButton(
+                        onPressed: () => widget.place.open(RecordsPage.labs),
+                        child: const Text('Open Labs'),
+                      ),
+                    ],
+                  )
+                : null,
           ),
         ),
       ],

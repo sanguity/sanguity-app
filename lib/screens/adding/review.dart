@@ -8,6 +8,7 @@ import '../../look.dart';
 import '../../lucide.dart';
 import '../fold.dart';
 import '../page.dart';
+import '../timeline/timeline_list.dart' show whereReadingsAre;
 import '../whole.dart';
 import 'asks.dart';
 
@@ -444,6 +445,11 @@ class KindsOf extends StatelessWidget {
             ),
           ),
           if (group.name == 'Allergies') const _AllergiesSaid(whereAllergiesAreNow),
+          if (group.name == 'Vital signs')
+            const Padding(
+              padding: EdgeInsets.fromLTRB(Look.edge, 0, Look.edge, 12),
+              child: Text(whereReadingsAre),
+            ),
         ],
       ],
     ),
