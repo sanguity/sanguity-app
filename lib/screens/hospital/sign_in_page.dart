@@ -15,17 +15,20 @@ import 'words.dart';
 const onItsPageSaid = "You sign in on the hospital's own page, as you do for MyChart.";
 const neverSeesSaid = 'Sanguity never sees your password.';
 const chooseYearSaid = 'When it asks for how long, choose 1 year, so that your records stay up to date.';
-const goToSignInSaid = 'Go to sign in', openingSaid = 'Opening…';
+const goToSignInSaid = 'Go to sign in', openingSaid = 'Opening…', signsInSaid = 'Signing you in…';
 const notFinishedSaid = "You didn't finish signing in. Nothing was added.";
 
 /// Before the hospital's own page for signing in, and where the person is again if nothing came of that.
 class SignInPage extends StatefulWidget {
-  const SignInPage(this.hospital, {super.key, required this.signIn, this.updates = updatesRecords});
+  const SignInPage(this.hospital, {super.key, required this.signIn, required this.left, this.updates = updatesRecords});
   final Hospital hospital;
 
   /// Opens the hospital's page. Whether they signed in, and another page takes this one's place; false where they closed it or
-  /// said no. Throws a [HospitalFault].
-  final Future<bool> Function() signIn;
+  /// said no. It calls its argument once they're back, signed in. Throws a [HospitalFault].
+  final Future<bool> Function(VoidCallback isBack) signIn;
+
+  /// They went back while it was signing them in.
+  final VoidCallback left;
 
   /// Whether the records are fetched again later.
   final bool updates;
@@ -35,7 +38,7 @@ class SignInPage extends StatefulWidget {
 }
 
 class _SignInPageState extends State<SignInPage> {
-  bool _opens = false, _isBack = false;
+  bool _opens = false, _signsIn = false, _isBack = false;
   String? _wrong;
 
   Future<void> _go() async {
@@ -48,7 +51,7 @@ class _SignInPageState extends State<SignInPage> {
     var isIn = false;
     String? wrong;
     try {
-      isIn = await widget.signIn();
+      isIn = await widget.signIn(() => mounted ? setState(() => _signsIn = true) : null);
     } on HospitalFault catch (e) {
       wrong = e.said;
     } catch (e, stack) {
@@ -57,7 +60,7 @@ class _SignInPageState extends State<SignInPage> {
     }
     if (!mounted) return;
     setState(() {
-      _opens = false;
+      _opens = _signsIn = false;
       _isBack = !isIn && wrong == null;
       _wrong = wrong;
     });
@@ -65,10 +68,11 @@ class _SignInPageState extends State<SignInPage> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: !_opens, // the hospital's page would else open over whatever they went back to
+    canPop: !_opens || _signsIn, // the hospital's page would else open over whatever they went back to
+    onPopInvokedWithResult: (didPop, _) => didPop && _signsIn ? widget.left() : null,
     child: StepPage(
       title: nameOf(widget.hospital),
-      back: _opens ? null : () => Navigator.maybePop(context),
+      back: _opens && !_signsIn ? null : () => Navigator.maybePop(context),
       children: [
         Text(placeOf(widget.hospital), style: Theme.of(context).textTheme.bodySmall),
         Group(
@@ -86,7 +90,13 @@ class _SignInPageState extends State<SignInPage> {
         if (_wrong case final wrong?) Wrong(wrong),
         FilledButton(
           onPressed: _opens ? null : () => unawaited(_go()),
-          child: Text(_opens ? openingSaid : goToSignInSaid),
+          child: Text(
+            _signsIn
+                ? signsInSaid
+                : _opens
+                ? openingSaid
+                : goToSignInSaid,
+          ),
         ),
       ],
     ),

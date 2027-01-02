@@ -37,12 +37,12 @@ class HospitalPage extends StatelessWidget {
   final List<String> refused;
   final VoidCallback update, signIn, disconnect;
 
-  Future<void> _ask(BuildContext context, String name) async {
+  Future<void> _ask(BuildContext context, String name, {required bool hasCome}) async {
     final sure = await Question.ask(
       context,
       title: 'Disconnect from $name?',
       about: [
-        "The records that came from it stay in ${profile.name}'s records.",
+        if (hasCome) "The records that came from it stay in ${profile.name}'s records.",
         'Sanguity forgets its access to the hospital. To connect again, sign in again.',
       ],
       does: 'Disconnect',
@@ -79,7 +79,8 @@ class HospitalPage extends StatelessWidget {
                 // (an hour's access is nothing to plan by)
                 if (until != null && until.difference(now) > const Duration(days: 1))
                   Text('Until ${When.onDay(until).said(context)}', style: small),
-                if (ended) Text("Sanguity's access has ended.${last == null ? '' : ' Your records stay.'}"),
+                if (ended)
+                  Text("Sanguity's access has ended.${last == null ? '' : " ${profile.name}'s records stay."}"),
                 if (fetches && failed && !ended && !isUpdating) const Text("The last try didn't work."),
               ],
             ),
@@ -108,7 +109,10 @@ class HospitalPage extends StatelessWidget {
               ],
             ),
           ),
-          OutlinedButton(onPressed: () => unawaited(_ask(context, name)), child: const Text('Disconnect')),
+          OutlinedButton(
+            onPressed: () => unawaited(_ask(context, name, hasCome: last != null || connection.jobs.isNotEmpty)),
+            child: const Text('Disconnect'),
+          ),
         ],
       ),
     );

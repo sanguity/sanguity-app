@@ -28,9 +28,9 @@ void main() {
     }
   });
 
-  test('the same person: the same birth date, and the name here is theirs at the hospital', () {
+  test('maybe the same person: the same birth date, and the name here is theirs at the hospital', () {
     bool same(String here, DateTime? born, String there, DateTime? bornThere) =>
-        isSamePerson(name: here, born: born, atHospital: there, bornAtHospital: bornThere);
+        maybeSamePerson(name: here, born: born, atHospital: there, bornAtHospital: bornThere);
     for (final name in ['Maya', 'maya fairweather', 'Maya  Fairweather', 'Maya Rose Fairweather']) {
       expect(same(name, day, 'Maya Rose Fairweather', day), isTrue, reason: name);
     }
@@ -50,5 +50,22 @@ void main() {
     expect(same('Maya', day, 'Maya Fairweather', null), isFalse, reason: 'none there');
     expect(same('Maya', null, 'Maya Fairweather', null), isFalse, reason: 'two of one name, and no birth date');
     expect(same('', day, '', day), isFalse, reason: 'no name at all');
+  });
+
+  test('one whole name: the same words, whatever their order, case and commas', () {
+    for (final other in ['Lopez, Maria Jose', 'maria  jose LOPEZ', 'Jose Maria Lopez\n']) {
+      expect(isSameName('Maria Jose Lopez', other), isTrue, reason: other);
+    }
+    for (final other in [
+      'Maria',
+      'Maria Lopez',
+      'Maria Fernanda Lopez',
+      'Maria Jose Lopez Lopez',
+      'M. Jose Lopez',
+      '',
+    ]) {
+      expect(isSameName('Maria Jose Lopez', other), isFalse, reason: other);
+    }
+    expect(isSameName('', ' , '), isFalse);
   });
 }

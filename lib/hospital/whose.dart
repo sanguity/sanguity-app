@@ -1,6 +1,8 @@
 /// What a hospital says of whose records they are: how that's shown, and whether it's somebody who is here already.
 library;
 
+import 'package:flutter/foundation.dart' show listEquals;
+
 /// What isn't to be seen in a line of text: controls, other kinds of line ends, and marks that turn the writing around.
 final _unseen = RegExp('[\\x00-\\x1f\\x7f-\\x9f\u061c\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\ufeff]');
 
@@ -31,18 +33,27 @@ Set<String> _wordsOf(String name) => {
     if (word.isNotEmpty) word,
 };
 
-/// Whether the person here, by their [name] and birth date, is surely the one the hospital means. Both dates have to be there and
-/// be the same, and the name here has to have their first name, and no word that isn't in theirs. Anybody else is asked about:
-/// of twins only the first name differs.
-bool isSamePerson({
+/// Whether these are one whole name: the same words, whatever their order, case and commas.
+bool isSameName(String one, String other) {
+  List<String> words(String name) =>
+      oneLine(name).toLowerCase().split(RegExp(r'[\s,]+')).where((word) => word.isNotEmpty).toList()..sort();
+  final its = words(one), others = words(other);
+  return its.isNotEmpty && listEquals(its, others);
+}
+
+/// Whether both are there, and the same.
+bool isSameDay(DateTime? one, DateTime? other) =>
+    one != null && other != null && one.year == other.year && one.month == other.month && one.day == other.day;
+
+/// Whether the person here, by their [name] and birth date, may well be the one the hospital means: the name here has to have their
+/// first name, and no word that isn't in theirs. They're asked about all the same, as twins can have a first name together.
+bool maybeSamePerson({
   required String name,
   required DateTime? born,
   required String atHospital,
   required DateTime? bornAtHospital,
 }) {
-  if (born == null || bornAtHospital == null) return false;
-  DateTime day(DateTime it) => DateTime.utc(it.year, it.month, it.day);
-  if (day(born) != day(bornAtHospital)) return false;
+  if (!isSameDay(born, bornAtHospital)) return false;
   final first = firstNameOf(atHospital).toLowerCase(), here = _wordsOf(name);
   return first.isNotEmpty && here.contains(first) && _wordsOf(atHospital).containsAll(here);
 }

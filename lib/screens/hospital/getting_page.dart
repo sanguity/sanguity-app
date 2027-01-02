@@ -39,7 +39,10 @@ class GettingPage extends StatelessWidget {
   /// Why it ended, if it did.
   final HospitalFault? fault;
   final bool isStopping;
-  final VoidCallback cancel, tryAgain, signIn, close;
+
+  /// null: it can't be stopped just now.
+  final VoidCallback? cancel;
+  final VoidCallback tryAgain, signIn, close;
 
   String get _title {
     final first = firstNameOf(name);
@@ -51,7 +54,7 @@ class GettingPage extends StatelessWidget {
   Widget build(BuildContext context) => PopScope(
     canPop: false,
     onPopInvokedWithResult: (didPop, _) {
-      if (!didPop && !isStopping) fault == null ? cancel() : close();
+      if (!didPop && !isStopping) fault == null ? cancel?.call() : close();
     },
     // (each is a page of its own to a screen reader, which hears the start and the end)
     child: fault == null ? _getting(context) : _ended(context, fault!),

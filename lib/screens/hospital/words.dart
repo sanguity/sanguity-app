@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../hospital/whose.dart';
 import '../../hospitals.dart';
+import '../../opening.dart' show Profile;
 import '../../when.dart';
 
 const noTownSaid = 'No town given';
@@ -9,8 +10,15 @@ const findHospitalSaid = 'Find my hospital', hospitalsSaid = 'Hospitals';
 const signInAgainToSaid = 'Sign in again to update', signInAgainButtonSaid = 'Sign in again';
 
 /// Of a hospital whose records came and aren't fetched again in this version.
-String alreadyHereSaid(Hospital hospital) =>
-    'Your records from ${nameOf(hospital)} are already here. Updating them comes with a later version.';
+/// [whose]: as [ownerSaid].
+String alreadyHereSaid(Hospital hospital, String whose) =>
+    '$whose records from ${nameOf(hospital)} are already here. Updating them comes with a later version.';
+
+/// Whoever reads it is called "you" where they're the [only] one here; else it can be a parent, and the person's name is said.
+String ownerSaid(Profile profile, {required bool only}) => only ? 'Your' : "${profile.name}'s";
+
+/// Said on Today once it's so.
+const connectAgainSaid = 'After bringing back a backup, hospitals have to be connected again.';
 
 /// What it's called, on one line.
 String nameOf(Hospital hospital) => oneLine(hospital.name);

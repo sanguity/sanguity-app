@@ -55,7 +55,12 @@ Future<void> _find(WidgetTester tester, String typed, Object answer) async {
 Future<void> _signIn(WidgetTester tester, {Object? ends, bool updates = true, Hospital? hospital}) async {
   await _page(
     tester,
-    SignInPage(hospital ?? willowbrook, updates: updates, signIn: () async => ends is Exception ? throw ends : false),
+    SignInPage(
+      hospital ?? willowbrook,
+      updates: updates,
+      left: () {},
+      signIn: (_) async => ends is Exception ? throw ends : false,
+    ),
   );
   if (ends == null) return;
   await tester.ensureVisible(find.text(goToSignInSaid));
@@ -74,7 +79,7 @@ Future<void> _whose(WidgetTester tester, {String name = 'Ben Fairweather', DateT
       born: born,
       people: [_maya, ?same],
       same: same,
-      add: () async => null,
+      add: () {},
       choose: (_) {},
       leave: () {},
     ),

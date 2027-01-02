@@ -135,6 +135,9 @@ class OneImport extends ChangeNotifier implements Answering {
   /// The engine's number for it; null: it has none yet.
   int? get job => _job;
 
+  /// Whether nobody else's records are on this phone: then they're called "you".
+  bool get isOnlyPerson => _in.people.length == 1;
+
   /// Whether the person threw it away.
   bool get isDiscarded => _isDiscarded;
   bool _isDiscarded = false;
@@ -923,7 +926,7 @@ class Intake extends ChangeNotifier {
   }
 
   /// What the app fetched [from] a hospital goes to this person's records. null: they aren't there any more, or it's not the
-  /// moment for it ([Adding.takesPut]). [checks]: it's never added before the person has looked at it.
+  /// moment for it ([Adding.takesPut]). Throws as [Adding.put]. [checks]: it's never added before the person has looked at it.
   OneImport? startFetched(Profile profile, List<File> files, {required FromHospital from, required bool checks}) {
     final engine = _engine;
     if (engine == null || !_isOpen || !_people.any((it) => it.person == profile.person)) return null;

@@ -26,6 +26,7 @@ import 'frame.dart';
 import 'labs/lab_page.dart';
 import 'labs/parts.dart' show Lined;
 import 'labs/value_row.dart';
+import 'hospital/words.dart' show connectAgainSaid;
 import 'meds/today_card.dart';
 import 'meds/told.dart';
 import 'page.dart';
@@ -60,6 +61,7 @@ class TodayScreen extends StatefulWidget {
     this.add,
     this.findHospital,
     this.under,
+    this.hospitalsEnded = false,
     this.pulled,
     this.now = DateTime.now,
   });
@@ -89,6 +91,9 @@ class TodayScreen extends StatefulWidget {
 
   /// What stands right under the greeting: how new the records from the person's hospitals are.
   final Widget? under;
+
+  /// Whether to say that they have to be connected again.
+  final bool hospitalsEnded;
 
   /// What a pull down does besides asking the engine anew.
   final VoidCallback? pulled;
@@ -313,6 +318,7 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
       if (isDamaged) ?failure,
       if (now != null) ..._damaged(context, now),
       if (widget.kept) const Note(keptSaid),
+      if (widget.hospitalsEnded) const Note(connectAgainSaid),
       if (ToldNotes.any(widget.told, onlyFailed: true)) ToldNotes(widget.told, _doses.meds, onlyFailed: true),
       if (now != null)
         ..._all(context, now)

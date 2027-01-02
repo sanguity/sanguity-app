@@ -12,10 +12,11 @@ import 'small_phone.dart';
 
 void main() {
   late Completer<bool> answer;
-  late int opened;
+  late int opened, lefts;
+  late VoidCallback back;
 
   Future<void> show(WidgetTester tester, {Hospital? hospital, bool updates = true}) async {
-    opened = 0;
+    opened = lefts = 0;
     await tester.pumpWidget(alone(const Scaffold(body: Text('before'))));
     unawaited(
       Navigator.of(tester.element(find.text('before'))).push(
@@ -23,7 +24,9 @@ void main() {
           builder: (_) => SignInPage(
             hospital ?? willowbrook,
             updates: updates,
-            signIn: () {
+            left: () => lefts++,
+            signIn: (isBack) {
+              back = isBack;
               opened++;
               return (answer = Completer()).future;
             },
@@ -70,6 +73,20 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect([there('before'), there('Willowbrook Health')], [true, false]);
+  });
+
+  testWidgets('back from there signed in, it says so, and there is a way back', (tester) async {
+    await show(tester);
+    await goes(tester);
+    back();
+    await tester.pump();
+    expect([there(signsInSaid), there(openingSaid), lefts], [true, false, 0]);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect([there('before'), lefts], [true, 1]);
+    answer.complete(true);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('back with nothing: one line, and it can be tried again', (tester) async {

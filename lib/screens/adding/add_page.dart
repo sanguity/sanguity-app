@@ -383,9 +383,15 @@ class _AddPageState extends State<AddPage> {
     );
   }
 
+  /// As the engine begins what it says of a file with nothing in it but who the patient is.
+  static const _emptySaid = 'This FHIR export has no records';
+
   Widget _over(AddStep step) {
     final it = _one.review;
-    final said = _one.ended ?? it?.said;
+    final from = _one.from;
+    final said = from != null && step == AddStep.failed && (it?.said?.startsWith(_emptySaid) ?? false)
+        ? '${from.hospital} has no records for ${_one.isOnlyPerson ? 'you' : widget.profile.name} yet.'
+        : _one.ended ?? it?.said;
     final heading = _one.wasStopped
         ? 'Stopped'
         : _one.isBackup

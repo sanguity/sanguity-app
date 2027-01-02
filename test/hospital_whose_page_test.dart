@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sanguity_app/doses.dart' show justNow;
 import 'package:sanguity_app/opening.dart' show Profile;
@@ -12,7 +10,6 @@ const maya = Profile(1, 'Maya'), ben = Profile(2, 'Ben');
 
 void main() {
   late List<Object?> said;
-  late Completer<String?> answer;
 
   Future<void> show(
     WidgetTester tester, {
@@ -23,7 +20,6 @@ void main() {
     bool reads = true,
   }) async {
     said = [];
-    answer = Completer();
     await tester.pumpWidget(
       alone(
         WhosePage(
@@ -32,10 +28,7 @@ void main() {
           born: born,
           people: people,
           same: same,
-          add: () {
-            said.add('new');
-            return answer.future;
-          },
+          add: () => said.add('new'),
           choose: said.add,
           leave: () => said.add(null),
         ),
@@ -76,20 +69,6 @@ void main() {
   testWidgets('a hospital that gives no name', (tester) async {
     await show(tester, name: '', born: DateTime(2015, 3, 3));
     expect([there("The hospital didn't say their name."), there('Add a new person')], [true, true]);
-  });
-
-  testWidgets('why a new person was not taken is said, and nothing else is taken meanwhile', (tester) async {
-    await show(tester);
-    await tester.tap(find.text('Add Ben as a new person'));
-    await tester.tap(find.text('Add Ben as a new person'));
-    await tester.pump();
-    await tester.tap(find.text("Add to Maya's records"), warnIfMissed: false);
-    expect(said, ['new']);
-    answer.complete('There is a Ben already.');
-    await tester.pumpAndSettle();
-    expect(there('There is a Ben already.'), isTrue);
-    await tester.tap(find.text("Add to Maya's records"));
-    expect(said, ['new', maya]);
   });
 
   testWidgets('a tap meant for what was there before it is no answer', (tester) async {

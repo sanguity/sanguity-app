@@ -30,7 +30,7 @@ import '../more.dart';
 import '../opening.dart';
 import '../when.dart' show isoDay;
 import 'connection.dart';
-import 'fetching.dart' show noRoomForRecordsSaid;
+import 'fetching.dart' show notKept, recordsNotKeptSaid;
 import 'from_hospital.dart';
 import 'sender.dart' show HospitalFault;
 import 'updating.dart';
@@ -54,6 +54,14 @@ class Getting extends ChangeNotifier {
   /// Why it ended, if that wasn't the person.
   HospitalFault? get fault => _fault;
   HospitalFault? _fault;
+
+  /// Whether it can't be stopped just now, as somebody is being made for it.
+  bool get isHeld => _isHeld;
+  bool _isHeld = false;
+  set isHeld(bool it) {
+    _isHeld = it;
+    notifyListeners();
+  }
 
   /// Whether the person wants none of it any more.
   bool get isStopped => _isStopped;
@@ -97,10 +105,16 @@ class TheirHospitals extends ChangeNotifier {
   final _going = <_Which, Getting>{};
   final _failed = <_Which>{};
   final _asked = <_Which>{}; // nobody has said yet whose these are, and somebody is at it
-  final _given = <_Which, ({OneImport one, Fetched came, Connection connection, bool isTold})>{};
+  final _given = <_Which, ({OneImport one, Fetched came, Connection connection, bool isChosen, bool isTold})>{};
+  final _unwanted = <_Which>{}; // the phone hasn't let go of them yet
   final _tried = <_Which, DateTime>{}; // by itself
   int _signing = 0;
-  bool _isReady = false, _settles = false, _again = false, _disposed = false;
+  bool _isReady = false, _again = false, _disposed = false;
+  Future<void>? _settling;
+
+  /// Whether a backup that may have taken the records' place ended connections, since the app started.
+  bool get hasEnded => _hasEnded;
+  bool _hasEnded = false;
 
   /// Whether this build can connect to any.
   bool get isThere => _connections.isThere;
@@ -125,7 +139,7 @@ class TheirHospitals extends ChangeNotifier {
   List<Connection> _all(Profile profile) => _isReady
       ? [
           for (final one in _connections.all)
-            if (one.whose == profile.id) one,
+            if (one.whose == profile.id && !_unwanted.contains(_of(one))) one,
         ]
       : const [];
 
@@ -141,18 +155,41 @@ class TheirHospitals extends ChangeNotifier {
   /// Whether the records are here, in a version that doesn't fetch them again.
   bool isDone(Connection one) => !updates && one.lastGood != null;
 
-  /// Whether this person has the records of that [hospital] already, by another of its numbers for them too.
-  bool hasDone(Profile profile, Hospital hospital) =>
-      _all(profile).any((one) => one.hospital.server == hospital.server && isDone(one));
+  /// Whether this person has the records already that [one] would bring, by another of the hospital's numbers for them too: one
+  /// for the same whole name and birth date.
+  bool hasDone(Profile profile, Connection one) => _all(profile).any(
+    (it) =>
+        isDone(it) &&
+        it.hospital.server == one.hospital.server &&
+        (it.patient == one.patient || isSameName(it.name, one.name) && isSameDay(it.born, one.born)),
+  );
 
-  /// What the engine has of this one, and nobody has added or thrown away yet.
-  OneImport? waiting(Connection one) => _given[_of(one)]?.one;
+  /// What the engine has of this one, also since an earlier run, and nobody has added or thrown away yet.
+  OneImport? waiting(Connection one) {
+    if (_given[_of(one)] case final given?) return given.one;
+    final its = still(one)?.jobs ?? const {}, to = whose(one);
+    return to == null ? null : _intake.of(to).where((it) => its.contains(it.job) && !it.isOver).firstOrNull;
+  }
+
+  /// What came from a hospital is called by that, in the list of all that was added: with [known], or else as far as the kind of
+  /// file tells. null: it's something else.
+  ({String title, bool known})? nameOf(Profile profile, Added it) {
+    if (!isThere) return null;
+    if (_all(profile).where((one) => one.brought.contains(it.job)).firstOrNull case final one?) {
+      return (title: oneLine(one.hospital.name), known: true);
+    }
+    // (as lib/hospital calls the file, and the engine then the lot: somebody's own of that name and kind is one from a hospital)
+    final isOne = it.kind == 'Health records file' && RegExp(r'^records\.json( and [\d,]+ more)?$').hasMatch(it.title);
+    return isOne ? (title: 'Records from a hospital', known: false) : null;
+  }
 
   // whose they are
 
-  /// Waits until the app is unlocked and shows its first page or somebody's own records. false: it won't any more.
+  /// Waits until the app is unlocked, shows its first page or somebody's own records, and knows whose each connection is.
+  /// false: it won't any more.
   Future<bool> untilOpen() => _until(
     () =>
+        _isReady &&
         _lock.state == LockState.open &&
         switch (_opening.stage) {
           Home(:final isExample) => !isExample,
@@ -186,11 +223,11 @@ class TheirHospitals extends ChangeNotifier {
   /// Whose this one is; null: nobody has said.
   Profile? whose(Connection one) => people.where((it) => it.id == one.whose).firstOrNull;
 
-  /// Who of the people here surely is the one the hospital means: by the name and the birth date.
+  /// Who of the people here may well be the one the hospital means: by the first name and the birth date.
   Future<List<Profile>> same(Connection one) async => [
     if (one.born != null)
       for (final profile in [...people])
-        if (isSamePerson(
+        if (maybeSamePerson(
           name: profile.name,
           born: await _bornOf(profile),
           atHospital: one.name,
@@ -198,6 +235,15 @@ class TheirHospitals extends ChangeNotifier {
         ))
           profile,
   ];
+
+  /// Whether this surely is the one the hospital means, and nobody has to be asked: born that day, of the same whole name, here or
+  /// at a hospital, and not another patient at this one.
+  Future<bool> isSurely(Connection one, Profile profile) async {
+    if (!isSameDay(await _bornOf(profile), one.born) || !_isReady) return false;
+    final all = _all(profile);
+    return [profile.name, for (final it in all) it.name].any((name) => isSameName(name, one.name)) &&
+        !all.any((it) => it.hospital.server == one.hospital.server && it.patient != one.patient);
+  }
 
   Future<DateTime?> _bornOf(Profile profile) async {
     try {
@@ -220,12 +266,16 @@ class TheirHospitals extends ChangeNotifier {
 
   // signing in and letting go
 
-  /// As [Connections.connect]. It's asked whose it is from then on, or [drop]ped.
-  Future<Connection?> connect(Hospital hospital) async {
+  /// As [Connections.connect]. It's asked whose it is from then on, or [drop]ped. First what has to go goes: else the new one
+  /// would take over whose the old one was.
+  Future<Connection?> connect(Hospital hospital, {void Function()? isBack}) async {
     _signing++;
     try {
-      final one = await _connections.connect(hospital);
+      await _settle();
+      if (!_isReady || _unwanted.isNotEmpty) throw const HospitalFault(phoneCantSaid);
+      final one = await _connections.connect(hospital, isBack: isBack);
       if (one != null) {
+        _hasEnded = false;
         _failed.remove(_of(one));
         if (one.whose == null) _asked.add(_of(one));
       }
@@ -246,13 +296,18 @@ class TheirHospitals extends ChangeNotifier {
     _tell();
   }
 
-  /// One that came to nothing. What the phone won't let go of now goes at the next start, as nobody's.
+  /// One that came to nothing. What the phone won't let go of now isn't shown, and goes as soon as it can, at the next start as
+  /// nobody's.
   Future<void> drop(Connection one) async {
+    final which = _of(one);
+    _unwanted.add(which);
+    _asked.remove(which);
+    _tell();
     try {
+      if (still(one)?.whose != null) await _kept(_connections.belongs(one, null));
       await disconnect(one);
-    } on HospitalFault {
-      _asked.remove(_of(one));
-    }
+      _unwanted.remove(which);
+    } on HospitalFault {} // ignore: empty_catches, as it's tried again
   }
 
   // fetching
@@ -297,6 +352,7 @@ class TheirHospitals extends ChangeNotifier {
     it._isStopped = true;
     _connections.stop(it.connection);
     it._tell();
+    _tell(); // it may wait for its turn at the engine
   }
 
   /// What came isn't to be added to anybody's.
@@ -305,17 +361,25 @@ class TheirHospitals extends ChangeNotifier {
     await _done(came, added: false);
   }
 
+  /// Waits until [give] has its turn. false: it was stopped.
+  Future<bool> untilTaken(Getting it) async {
+    await _until(() => it._isStopped || _isOpen && _intake.adding.takesPut);
+    return !_disposed && !it._isStopped;
+  }
+
   /// Gives the engine what came, for this person, once the app is open and no other files are on their way. [isChosen]: the person
   /// said whose they are, or was made of what the hospital said. null: it was stopped, they're gone, or the phone
   /// couldn't; then it's as if nothing had come.
   Future<OneImport?> give(Getting it, Fetched came, Profile to, {required bool isChosen}) async {
     try {
       if (await _gives(it, came, to, isChosen: isChosen) case final one?) return one;
+    } on FileSystemException catch (e) {
+      it._fault = notKept(e);
     } catch (e, stack) {
       logBroke('taking in what came from a hospital', e, stack);
     }
     if (!it._isStopped) {
-      it._fault = const HospitalFault(noRoomForRecordsSaid);
+      it._fault ??= const HospitalFault(recordsNotKeptSaid);
       _failed.add(_of(it.connection));
     }
     await refuse(it, came);
@@ -334,7 +398,6 @@ class TheirHospitals extends ChangeNotifier {
         it._isStopped = true;
         return null;
       }
-      if (isChosen) await _giveBorn(one, profile);
       final checks = await _mayBeHere(one, profile);
       if (isOff()) return null;
       if (!_isOpen || !_intake.adding.takesPut) continue; // locked just then, or a file was picked
@@ -346,7 +409,7 @@ class TheirHospitals extends ChangeNotifier {
         checks: checks,
       );
       if (import == null) return null;
-      _given[_of(one)] = (one: import, came: came, connection: one, isTold: false);
+      _given[_of(one)] = (one: import, came: came, connection: one, isChosen: isChosen, isTold: false);
       _over(it);
       _intakeTold();
       return import;
@@ -355,19 +418,24 @@ class TheirHospitals extends ChangeNotifier {
 
   bool get _isOpen => _intake.isOpen;
 
-  /// The birth date, where the person's profile has none: never over one that's there.
-  Future<void> _giveBorn(Connection one, Profile profile) async {
-    final born = one.born;
-    if (born == null) return;
+  /// The birth date, once the records are there and where the person's profile has none: never over one that's there.
+  Future<void> _giveBorn(Connection one, Profile to) async {
+    final born = one.born, engine = _opening.engine, profile = _now(to);
+    if (born == null || engine == null || profile == null || !_isOpen) return;
     try {
-      final more = More(_opening.engine!, profile.id);
-      if (_dayOf(await more.page()) case final field? when field.day == null) await more.set(field.key, isoDay(born));
+      final more = More(engine, profile.id);
+      if (_dayOf(await more.page()) case final field? when field.day == null) {
+        await more.set(field.key, isoDay(born));
+        _changes.told();
+      }
     } catch (_) {} // without it the records are the same
   }
 
   /// Whether some of what this person has may be from that hospital, as far as anybody can tell: then it's for them to check.
   Future<bool> _mayBeHere(Connection one, Profile profile) async {
     if (one.lastGood != null || one.jobs.isNotEmpty) return true;
+    final isOther = _all(profile).any((it) => it.hospital.server == one.hospital.server && it.patient != one.patient);
+    if (isOther) return true; // another patient's there, for all the hospital says
     final others = {
       for (final other in _all(profile))
         if (other.hospital.server != one.hospital.server) ...other.jobs,
@@ -392,13 +460,14 @@ class TheirHospitals extends ChangeNotifier {
     for (final MapEntry(key: which, value: it) in [..._given.entries]) {
       final one = it.one, job = one.job;
       if (job != null && !it.isTold) {
-        _given[which] = (one: one, came: it.came, connection: it.connection, isTold: true);
+        _given[which] = (one: one, came: it.came, connection: it.connection, isChosen: it.isChosen, isTold: true);
         unawaited(_kept(_connections.given(it.came, job)));
       }
       final isNothingNew = one.step == AddStep.nothing && one.review?.headline != null && !one.wasStopped;
       if (one.step == AddStep.saved || isNothingNew) {
         _given.remove(which);
         unawaited(_done(it.came, added: true));
+        if (it.isChosen && !isNothingNew) unawaited(_giveBorn(still(it.connection) ?? it.connection, one.profile));
       } else if (one.isOver || one.isDiscarded) {
         _given.remove(which);
         unawaited(_done(it.came, added: false, job: job));
@@ -495,10 +564,12 @@ class TheirHospitals extends ChangeNotifier {
     unawaited(_settle());
   }
 
-  Future<void> _settle() async {
+  Future<void> _settle() {
     _again = true;
-    if (_settles) return;
-    _settles = true;
+    return _settling ??= _settles();
+  }
+
+  Future<void> _settles() async {
     try {
       while (_again && !_disposed) {
         _again = false;
@@ -507,7 +578,7 @@ class TheirHospitals extends ChangeNotifier {
     } on HospitalFault {
       // the phone can't say now, as while it's locked: it's asked again as the app is opened
     } finally {
-      _settles = false;
+      _settling = null;
     }
     if (_disposed) return;
     _tell();
@@ -529,7 +600,8 @@ class TheirHospitals extends ChangeNotifier {
     for (final one in _connections.all) {
       final ids = here();
       if (ids == null) return;
-      if (one.whose == null ? _signing > 0 || _asked.contains(_of(one)) : ids.contains(one.whose)) continue;
+      final isTheirs = one.whose == null ? _signing > 0 || _asked.contains(_of(one)) : ids.contains(one.whose);
+      if (isTheirs && !_unwanted.contains(_of(one))) continue;
       await drop(one);
     }
     _isReady = true;
@@ -585,6 +657,7 @@ class TheirHospitals extends ChangeNotifier {
     if (!isThere) return;
     try {
       await _connections.begin();
+      _hasEnded |= _connections.all.isNotEmpty;
       for (final one in _connections.all) {
         await disconnect(one);
       }

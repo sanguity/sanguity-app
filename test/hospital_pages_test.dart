@@ -67,7 +67,7 @@ void main() {
 
   testWidgets('ended, failed, and under way', (tester) async {
     await show(tester, at(willowbrook, lastGood: tuesday, signInNeeded: true));
-    expect([there('Update'), there('Your records stay.')], [false, true]);
+    expect([there('Update'), there("Maya's records stay.")], [false, true]);
     await tester.tap(find.text('Sign in again'));
     expect(did, ['sign in']);
     await show(tester, at(willowbrook, lastGood: tuesday), failed: true);
@@ -110,6 +110,15 @@ void main() {
     await tester.tap(find.text('Disconnect').last);
     await tester.pumpAndSettle();
     expect(did, ['disconnect']);
+  });
+
+  testWidgets('disconnecting where nothing came speaks of no records', (tester) async {
+    await show(tester, at(willowbrook));
+    await tester.ensureVisible(find.text('Disconnect'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Disconnect'));
+    await tester.pumpAndSettle();
+    expect([there('Disconnect from Willowbrook Health?'), there('that came from it stay')], [true, false]);
   });
 
   Future<void> list(WidgetTester tester, List<AtHospital> all, {bool updates = true}) async {
