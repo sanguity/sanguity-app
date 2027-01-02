@@ -56,8 +56,11 @@ def no_network(event, args):
 # iPhone is asked by what reaches all of Apple's code, so it can't be later
 import platform   # noqa: E402
 platform.uname()
+sys.modules.pop("_ios_support", None)   # it holds what it asked that by
 # Before the host, the engine or any package is imported
 sys.addaudithook(no_network)
+# It asks C for anything by name without the hook. The packages need only its compiled part
+sys.modules["cffi"] = None
 # Python 3.14's own way to make another interpreter doesn't ask the hook, so what makes one asks here. All of Python's library makes
 # them by it, also where it's imported before this runs, as serious_python does on Android. The rest of the module stays: anyio
 # imports it at every start where it can't read its own source, as in the app
