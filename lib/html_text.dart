@@ -172,7 +172,7 @@ final _mayHaveTags = RegExp(r'^(alt|title|value|content|srcdoc|summary|placehold
 
 /// Those that are looked at.
 final _wanted = _names(
-  'style hidden alt value max type checked selected multiple colspan rowspan start reversed rel open face',
+  'style hidden alt value max type checked selected disabled multiple size colspan rowspan start reversed rel open face',
 );
 
 final _named = RegExp(r'^[a-z][a-z0-9]*:[a-z]'); // `o:p`, of Word
@@ -1032,12 +1032,15 @@ class _Reader {
         _mark =
             '  ' * math.min(math.max(how.depth - 1, 0), 4) + list.mark(_numberOf(tag['value']), _marksOf(tag, style));
       case 'option':
-        if (_firstOption < 0) _firstOption = _out.length;
+        if (_firstOption < 0 && tag['disabled'] == null) {
+          _firstOption = _out.length;
+          _hasSelected |= how.isHidden; // it's this one, and nobody sees it
+        }
         _hasSelected |= tag['selected'] != null;
         _say(tag['selected'] != null ? _isChecked : _isNotChecked);
       case 'select':
         _firstOption = -1;
-        _hasSelected = tag['multiple'] != null; // (of these none need be)
+        _hasSelected = tag['multiple'] != null || (_numberOf(tag['size']) ?? 1) > 1; // (of these none need be)
       case 'meter' || 'progress':
         final most = tag['max'];
         if (tag['value'] case final value?) {
@@ -1061,7 +1064,7 @@ class _Reader {
   int _firstOption = -1; // its line
   bool _hasSelected = false;
 
-  /// A browser shows the first one where none is selected.
+  /// A browser shows the first one that can be chosen where none is selected.
   void _endSelect() {
     if (_hasSelected || _firstOption < 0) return;
     for (var i = _firstOption; i < math.min(_out.length, _firstOption + 4); i++) {

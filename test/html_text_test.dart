@@ -147,6 +147,10 @@ void main() {
     'Weight <input value="70 kg"><input type=hidden value=x>': 'Weight 70 kg',
     '<select><option>No<option>Yes</select>': '[checked] No\n[not checked] Yes', // as a browser shows it
     '<select multiple><option>No</select>': '[not checked] No',
+    '<select size=4><option>Falls<option>Smokes</select>': '[not checked] Falls\n[not checked] Smokes',
+    '<select size=4><option>Falls<option selected>Smokes</select>': '[not checked] Falls\n[checked] Smokes',
+    '<select size=1><option disabled>Choose<option>No</select>': '[not checked] Choose\n[checked] No',
+    '<select><option disabled>No</select>': '[not checked] No',
     'Pain <meter value=7 max=10></meter> <progress value=0.5></progress>': 'Pain 7 of 10 0.5',
     '5<button>10</button>20': '5 10 20',
     'a<object>b</object><div>c</div>d': 'a [Something that only the original shows] b\nc\nd',
@@ -171,6 +175,7 @@ void main() {
       '<table><tr><td>a<td style="display:none">x<td>b</table>': 'a | b',
       '<div style="display:none">x<div>y</div></div>a<template>z</template>b': 'a b',
       '<div style="display:none !important;display:block">x</div>a': 'a',
+      '<select><option hidden>Choose<option>No</select>': '[not checked] No', // the one a browser has chosen
     },
     also: [hiddenSaid],
   );
