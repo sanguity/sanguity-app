@@ -3,9 +3,10 @@ asked for it, and went without. Not counted is what integration_test/first_openi
 of its own. The scripts for the simulated phones run it on what a run logged:
     python3 -I scripts/network_log.py [--tried] <log>...
 --tried: that test ran, so the first log has to have what it tried. Else nothing would be found in it whatever happened"""
-import sys
+import re, sys
 
 KEPT = b"Python was kept from the network: "
+WHAT = re.compile(rb"ctypes\.dlsym\S* \w+|\S+")   # what it was, and the name C was asked for, which main.py's OURS may be missing
 BEGINS, ENDS = b"The network is tried on purpose", b"The network was tried on purpose"
 
 
@@ -22,7 +23,7 @@ def look(path):
                 if on_purpose:
                     tried += 1
                 else:
-                    kinds.append(line.split(KEPT)[1].split()[0].decode("ascii", "replace"))
+                    kinds.append(WHAT.match(line.split(KEPT)[1])[0].decode("ascii", "replace"))
     return kinds, tried, not on_purpose
 
 

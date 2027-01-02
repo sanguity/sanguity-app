@@ -639,6 +639,15 @@ class Workflow(unittest.TestCase):
             self.assertRegex(action, r"@[0-9a-f]{40} # v")
             self.assertIn(action, checks)
 
+    def test_the_app_for_practice_is_kept_for_a_day(self):
+        """Anybody with an account at GitHub can download it. It has the number for Epic's practice server, and no other build has."""
+        kept = []
+        for name, said in yaml.safe_load(text(".github", "workflows", "check.yml"))["jobs"].items():
+            uses = [step for step in said["steps"] if "EPIC_" in json.dumps(step)]
+            if uses:
+                kept.append((name, [step["with"].get("retention-days") for step in said["steps"] if step.get("uses") == UPLOAD]))
+        self.assertEqual(kept, [("practice", [1])])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -157,17 +157,17 @@ def kb(what):
 
 
 def by_c(call, s, place):
-    """bind or connect of a socket, asked of C. In the app itself Python refuses both, whatever Android would say (no_network in
-    python/main.py). Here it's Android that has to answer, and in both processes to the same question."""
+    """bind or connect of a socket, asked of C: it's Android that has to answer, and not anything of Python's."""
     lib = ctypes.CDLL("libc.so" if hasattr(sys, "getandroidapilevel") else None, use_errno=True)
     address = struct.pack("=H", s.family) + place
     if getattr(lib, call)(s.fileno(), address, len(address)):
         raise OSError(ctypes.get_errno(), call)
 
 
-def tries(what, files_fd=None):
+def tries(what, files_fd=None, asked=None):
     """{"kind: what": "yes", or why not}, for all that `what` names. The app's own process is asked the same, to show what the
-    wall refuses and what would have failed anyway."""
+    wall refuses and what would have failed anyway. There Python has no sockets and no programs (no_network in python/main.py), so
+    `asked` does it, the check's own C (ways.c): 0, or the phone's error."""
     import errno, socket, subprocess
 
     def opened(path):
@@ -182,16 +182,26 @@ def tries(what, files_fd=None):
             pass
         os.remove(path)
 
+    def by_ways(kind, name, n=0):
+        if error := asked(kind, name, n):
+            raise OSError(error, kind)
+
     def network(address):
+        if asked:
+            return by_ways("network", *address)
         with socket.socket(socket.AF_INET) as s:
             s.setsockopt(socket.SOL_SOCKET, socket.SO_SNDTIMEO, struct.pack("ll", 5, 0))   # seconds: connect's, too
             by_c("connect", s, struct.pack(">H4s8x", address[1], socket.inet_aton(address[0])))
 
     def local(name):
+        if asked:
+            return by_ways("local", name)
         with socket.socket(socket.AF_UNIX) as s:
             by_c("connect", s, b"\0" + name.encode())
 
     def service(name):   # asked by one of the phone's own programs, which stays behind the wall
+        if asked:
+            return by_ways("service", name)
         said = subprocess.run(["/system/bin/service", "check", name], capture_output=True, timeout=20).stdout
         if not said.strip().endswith(b": found"):
             raise LookupError("not found")
