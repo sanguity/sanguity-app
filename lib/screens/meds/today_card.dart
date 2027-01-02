@@ -12,6 +12,7 @@ import '../whole.dart';
 import 'dose_rows.dart';
 
 const yourMedicinesSaid = 'Your medicines', allDoneSaid = "That's everything for today";
+const setReminderSaid = 'Set a reminder';
 
 /// Today's medicines, on the app's one burgundy card: a ring of how many of the doses with a time are done with, each of them
 /// with a tick, and below them those without a time, which aren't counted.
@@ -19,7 +20,7 @@ const yourMedicinesSaid = 'Your medicines', allDoneSaid = "That's everything for
 /// Nothing here is red, which nobody could tell from the card: what's past its time or wasn't saved says so in words, with a
 /// sign. All of it is as the engine has it saved, never as it was just tapped.
 class MedicineCard extends StatelessWidget {
-  const MedicineCard(this.doses, this.short, {super.key, required this.now, required this.openAll});
+  const MedicineCard(this.doses, this.short, {super.key, required this.now, required this.openAll, this.setReminder});
   final Doses doses;
   final TodayInShort short;
 
@@ -28,6 +29,9 @@ class MedicineCard extends StatelessWidget {
 
   /// To all of the day's doses, from the line that says there are more.
   final VoidCallback openAll;
+
+  /// To the medicines, where each can have its times: offered as long as none of today's has any, as after a hospital's came.
+  final VoidCallback? setReminder;
 
   @override
   Widget build(BuildContext context) {
@@ -64,6 +68,11 @@ class MedicineCard extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(10, 8, 14, 8),
                       child: Builder(builder: (context) => Whole(said, style: Theme.of(context).textTheme.bodySmall)),
+                    ),
+                  if (setReminder case final then? when short.hasNoTimes)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton(onPressed: then, child: const Text(setReminderSaid)),
                     ),
                   if (short.moreSaid case final said?)
                     Align(

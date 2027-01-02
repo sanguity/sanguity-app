@@ -40,6 +40,14 @@ final todayPictures = <String, Future<void> Function(WidgetTester)>{
   'today-overdue': (tester) => _today(tester, ['taken', null, 'taken'], 19),
   'today-done': (tester) => _today(tester, ['taken', 'skipped', 'late'], 21),
   'today-none': (tester) => openOverview(tester, bookOf('fine'), now: () => DateTime(2026, 12, 11, 14)),
+  'today-no-times': (tester) async {
+    dosesAre(
+      'pictured',
+      const [],
+      untimed: [untimedAs('Any time', 'Lisinopril 10 mg'), untimedAs('Any time', 'Oat syrup')],
+    );
+    await openOverview(tester, bookOf('bens')..shows['GET overview'] = 'pictured');
+  },
   'today-needed': (tester) async {
     dosesAre('pictured', const []);
     final has = bookOf('bens')..shows['GET overview'] = 'pictured';

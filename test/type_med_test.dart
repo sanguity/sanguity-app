@@ -6,7 +6,7 @@ import 'package:flutter/rendering.dart' show RenderEditable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
-import 'package:sanguity_app/screens/meds/med_page.dart' show MedPageBody, aboutSaid, removedSaid;
+import 'package:sanguity_app/screens/meds/med_page.dart' show MedPageBody, aboutSaid, iStoppedSaid, removedSaid;
 import 'package:sanguity_app/screens/more/export_page.dart';
 import 'package:sanguity_app/told.dart' show scheduleSavedSaid;
 import 'package:sanguity_app/typing.dart';
@@ -504,6 +504,16 @@ void main() {
 
     final stopped = ((recordedTyping['meds.stopped']!['answer'] as Map)['notes'] as List).single['said'] as String;
 
+    testWidgets('that they stopped taking it asks for the day at once, in its form', (tester) async {
+      await its(tester);
+      typing.next['change'] = ['meds.stopped'];
+      await tester.on(iStoppedSaid);
+      expect(find.byType(DatePickerDialog), findsOneWidget);
+      await tester.on('OK');
+      await tester.on('Save');
+      expect((typing.all('change').single.body as Map)['stop'], isNotEmpty);
+    });
+
     testWidgets("what a change made of its schedule is said on its page, and the reminders are asked for", (
       tester,
     ) async {
@@ -859,11 +869,12 @@ void main() {
     await tester.on('Metformin 500 mg');
     expect(there('Log a dose'), isTrue);
     await tester.unfold(aboutSaid);
-    await tester.ensureVisible(find.text('Stopped taking'));
+    await tester.ensureVisible(find.text(iStoppedSaid));
     await tester.pump();
-    for (final (does, has) in [('Change', false), ('Remove', false), ('Stopped taking', true)]) {
-      expect(find.bySemanticsLabel('$does this medication'), has ? findsOneWidget : findsNothing);
+    for (final does in ['Change', 'Remove']) {
+      expect(find.bySemanticsLabel('$does this medication'), findsNothing);
     }
+    expect(find.bySemanticsLabel('$iStoppedSaid: Metformin 500 mg'), findsOneWidget);
     semantics.dispose();
   });
 

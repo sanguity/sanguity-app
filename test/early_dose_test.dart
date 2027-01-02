@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/doses.dart' show forLaterSaid;
 import 'package:sanguity_app/lock/lock.dart' show Asked;
 import 'package:sanguity_app/screens/meds/dose_rows.dart';
-import 'package:sanguity_app/screens/meds/med_page.dart' show aboutSaid;
+import 'package:sanguity_app/screens/meds/med_page.dart' show iStoppedSaid;
 import 'package:sanguity_app/screens/meds/told.dart';
 import 'package:sanguity_app/screens/question.dart';
 
@@ -145,8 +145,7 @@ void main() {
     /// One that's still there once the medication's page is left, until the next thing is done.
     Future<void> stops(WidgetTester tester) async {
       await tester.tapOn(find.widgetWithText(ListTile, 'Lisinopril 10 mg'));
-      await tester.unfold(aboutSaid);
-      await tester.tapOn(find.text('Stopped taking'));
+      await tester.tapOn(find.text(iStoppedSaid));
       await tester.tapOn(find.text('Mark as stopped'));
       await tester.tapOn(find.byTooltip('Back'));
       await tester.later();

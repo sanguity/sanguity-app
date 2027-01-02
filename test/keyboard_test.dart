@@ -46,6 +46,8 @@ void main() {
         await openMeds(tester, bensMeds());
         await tester.tapOn(find.text('Metformin 500 mg').last);
         await tester.tapOn(find.text('Add another schedule'));
+        await tester.tapOn(find.text('Choose a time'));
+        await tester.tapOn(find.text('OK'));
         for (final (what, then) in [
           ('Time 1', 'OK'),
           ('Until (optional)', 'OK'),
