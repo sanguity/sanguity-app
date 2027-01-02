@@ -302,7 +302,7 @@ def wall():
         def said(what, by_kind):
             return {{f"{{kind}}: {{one}}": by_kind[kind] for kind in what for one in what[kind]}}
         real, app = reader_hello.tries, dict.fromkeys(("open", "list", "service"), "yes")
-        reader_hello.tries = lambda what: said(what, {{**app, "write": "EACCES" if "network" in what else "yes", "network": "EPERM",
+        reader_hello.tries = lambda what: said(what, {{**app, "write": "EACCES" if "network" in what else "yes", "network": "ECONNREFUSED",
                                                       "local": real({{"local": what["local"]}}).popitem()[1] if "local" in what else ""}})
         def hello(tries):
             seen = said(tries, dict.fromkeys(tries, "EACCES"))
@@ -314,9 +314,9 @@ def wall():
     print("CAME", came, file=sys.stderr, flush=True)
 threading.Thread(target=wall, daemon=True).start()
 """
-    # As phones of Android 15 and 9 answered
+    # As a phone of Android 15 answered, in flight mode
     HERE = {"open: a": "yes", "local: a": "yes"}
-    NET = {"write: b": "EACCES", "network: c": "EPERM", "network: d": "EPERM"}
+    NET = {"write: b": "EACCES", "network: c": "ECONNREFUSED", "network: d": "ENETUNREACH"}
     INSIDE = {"open: a": "ENOENT", "local: a": "EACCES", "write: b": "EACCES", "network: c": "EACCES", "network: d": "EACCES",
               "write: the person's files": "EBADF"}
 
@@ -377,13 +377,13 @@ threading.Thread(target=wall, daemon=True).start()
 
     def test_what_phones_answered_is_right(self):
         self.walled_off()
-        self.walled_off(net={"network: c": "EACCES", "network: d": "EACCES"})
+        self.walled_off(net={"network: c": "yes", "network: d": "yes"})
 
     def test_anything_else_isnt(self):
         for wrong in ({"inside": {"open: a": "yes"}}, {"inside": {"network: c": "yes"}}, {"here": {"local: a": "ECONNREFUSED"}},
                       {"inside": {"network: c": "OSError"}}, {"inside": {"local: a": "OSError"}},   # Python's refusal, not the wall's
                       {"inside": {"network: c": "EPERM"}}, {"inside": {"local: a": "ECONNREFUSED"}},
-                      {"net": {"network: c": "OSError"}}, {"net": {"network: c": "ECONNREFUSED"}}, {"net": {"network: c": "yes"}}):
+                      {"net": {"network: c": "OSError"}}, {"net": {"network: c": "EACCES"}}, {"net": {"network: c": "EPERM"}}):
             with self.subTest(wrong=wrong), self.assertRaises(AssertionError):
                 self.walled_off(**wrong)
 
