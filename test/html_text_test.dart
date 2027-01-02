@@ -59,6 +59,38 @@ void main() {
     '<span style="color: rgb(0, 0, 0); font-variant-ligatures: normal; letter-spacing: normal; text-indent: 0px; '
             'text-transform: none; float: none; position: relative; display: inline !important;">Falls: no</span>':
         'Falls: no',
+    '<p style="margin: 0px 0px 12px; color: rgb(36, 36, 36); font-family: &quot;Segoe UI&quot;, system-ui; font-size: '
+            '14.6667px; font-style: normal; font-variant-ligatures: normal; font-variant-caps: normal; font-weight: 400; '
+            'letter-spacing: normal; orphans: 2; text-align: start; text-indent: 0px; text-transform: none; widows: 2; '
+            'word-spacing: 0px; -webkit-text-stroke-width: 0px; white-space: normal; background-color: rgb(255, 255, 255); '
+            'text-decoration-thickness: initial; text-decoration-style: initial; text-decoration-color: initial;">Iron 7</p>':
+        'Iron 7',
+    // As Word and Outlook write it
+    '<div class=WordSection1><p class=MsoNormal style=\'margin-top:0in;margin-right:0in;margin-bottom:8.0pt;margin-left:.5in;'
+            'text-indent:-.25in;line-height:107%;mso-pagination:widow-orphan;mso-margin-top-alt:auto;border:none;'
+            'mso-border-top-alt:solid #E1E1E1 .5pt;padding:0in\'><span lang=EN-US style=\'font-size:11.0pt;line-height:107%;'
+            'font-family:"Calibri",sans-serif;mso-fareast-font-family:"Times New Roman";mso-ascii-theme-font:minor-latin;'
+            'color:#1F497D;letter-spacing:.2pt;mso-footnote-separator:url("a.htm") fs\'>Iron 7<o:p></o:p></span></p>'
+            '<br clear=all style=\'mso-special-character:line-break;page-break-before:always\'></div>':
+        'Iron 7',
+    '<table style="height:15pt"><tr style="height:1px"><th style="height:15pt">Iron<td style="height:20%">7</table>':
+        'Iron | 7',
+    for (final how in [
+      ...['min-width:80px;min-height:1em', 'word-break:break-word;overflow-wrap:anywhere', 'word-wrap:break-word'],
+      ...['line-break:auto', 'overflow:auto', 'overflow:visible', 'overflow:scroll', 'overflow:hidden;width:100%'],
+      ...['overflow:hidden;white-space:pre-wrap', 'border:1px solid #ccc;border-radius:4px', 'page-break-inside:avoid'],
+      ...['text-indent:2em', 'margin:0 0 0 36pt;text-indent:-18pt', 'text-transform:uppercase;clear:both'],
+      ...[
+        'letter-spacing:-1px',
+        'letter-spacing:.05em',
+        'direction:ltr;cursor:text',
+        'outline:none;box-sizing:border-box',
+      ],
+      ...['mso-style-name:"a (b";mso-list:l0 level1 lfo1', 'text-decoration:line-through;text-decoration-color:red'],
+    ])
+      '<p style="${how.replaceAll('"', '&quot;')}">7 mg</p>': how.contains('through') ? '[crossed out: 7 mg]' : '7 mg',
+    '<span style="border:1px solid">Iron</span> 7': 'Iron 7',
+    '<p style="white-space:nowrap"><b style="overflow:hidden;white-space:normal">7 mg</b></p>': '7 mg',
     '<div style="position:absolute;height:9px"></div>a<o:p>&nbsp;</o:p>': 'a', // no words in it
   });
 
@@ -265,6 +297,19 @@ void main() {
       'p{color:rgba(0, 0, 0, 0)}',
       'p{background:url(x.png)}',
       '.a{white-space:pre}',
+      'td{height:9px}',
+      'p{max-height:9px}',
+      'p{overflow:hidden}',
+      'p{margin-left:36pt;text-indent:-18pt}',
+      '@font-face{font-family:Calibri}',
+      '@page{margin:1in}',
+      // What would be hidden behind such a one
+      'p{mso-x:"}";color:red}',
+      'p{font-family:/*"a"*/Symbol}',
+      'p{mso-x:a .b{display:none}',
+      'p{mso-x:/*"a"}*/;display:none} q{color:red}',
+      'p{font-family:/*"a"}*/;display:none} q{color:red}',
+      'p{background:(};a:b);display:none} q{color:red}',
       'p{anything:else}',
       '@import url(x);',
       '@import url(x); p{color:red}',
@@ -292,7 +337,9 @@ void main() {
     test('linked', () => expect(textOfHtml('<link rel="StyleSheet" href="x">a')!.said, [layoutSaid]));
     test('one that only colours, or gives the blocks their edges, is not', () {
       const style =
-          '<!-- p, .a > b {color:RED;font-size:0.9em;margin:0} td:first-child{border:1px solid;padding:4px;} --> p{}';
+          '<!-- p, .a > b {color:RED;font-size:0.9em;margin:0} td:first-child{border:1px solid;padding:4px;} --> p{}'
+          'ul{list-style:none} li{list-style-type:disc;mso-style-name:"a b"} p{word-break:break-all;text-indent:1em;'
+          'min-height:1em;page-break-after:auto;text-decoration:none;outline:0;overflow:auto} input[type="text"]{cursor:text}';
       expect(textOfHtml('<style>$style</style>a <b>b</b> 1<sup>2</sup>')!.said, isEmpty);
     });
   });
@@ -333,14 +380,57 @@ void main() {
       '<table align=left><tr><td>Iron<tr><td>Zinc</table><table><tr><td>7<tr><td>9</table>': 'Iron\nZinc\n\n7\n9',
       '<table><tr><td>Iron<td style="position:absolute"><td>7</table>': 'Iron |  | 7',
       '<table><tr><td style="display:block">Iron<td>7</table>': 'Iron | 7',
+      // Cut off where it doesn't fit, whichever of them says so
+      for (final (around, its) in [
+        ('white-space:nowrap', 'overflow:hidden'),
+        ('overflow:hidden', 'white-space:nowrap'),
+        ('width:2px', 'overflow:hidden'),
+        ('overflow:hidden', 'margin-left:900px'),
+      ])
+        '<div style="$around"><p style="$its">7 mg</p></div>': '7 mg',
+      '<div style="overflow:hidden"><nobr>7 mg</nobr></div>': '7 mg',
+      '<pre style="overflow:hidden">7 mg</pre>': '7 mg',
+      '<p style="font-family:/*&quot;a&quot;*/Symbol">7 mg</p>': '7 mg',
+      '<td nowrap style="overflow:hidden">7 mg': '7 mg',
+      for (final sheet in ['white-space:nowrap', 'width:1px', 'text-indent:900px'])
+        '<p style="overflow:hidden">7 mg</p><style>p{$sheet}</style>': '7 mg',
       '<table><col style="visibility:collapse"><tr><td>Iron<td>7</table>': 'Iron | 7',
       '<input style="float:right" value=7>Iron': '7 Iron',
+      for (final how in ['float:right', 'position:relative;left:60px']) ...{
+        '<p>Falls: <span style="$how"><input type=radio checked></span>No <input type=radio> Yes</p>':
+            'Falls: [checked] No [not checked] Yes',
+        '<p>Falls: <input type=checkbox style="$how">No</p>': 'Falls: [not checked] No',
+        '<div style="$how"><select><option></select></div>a': '[checked]\na',
+      },
       '<div style="float:right">7</div>Iron': '7\nIron',
       '<div style="position:absolute;top:9px">7</div>Iron': '7\nIron',
       '<span style="opacity: 0">7</span>': '7',
       '<span style="font-size:0px">7</span>': '7',
       '<font face="Arial, Symbol">m</font>': 'm', // whichever of them is there
       for (final how in [
+        ...[
+          'height:15pt',
+          'max-height:15pt',
+          'overflow:hidden;width:0',
+          'overflow:hidden;max-width:1px',
+          'overflow:clip',
+        ],
+        ...[
+          'overflow:hidden;white-space:nowrap',
+          'overflow:hidden;white-space:pre',
+          'overflow:hidden;text-indent:100%',
+        ],
+        ...['text-indent:-18pt', 'margin-left:9pt;text-indent:-18pt', 'margin-left:9in;text-indent:-9in'],
+        ...['margin-left:36pt;margin:0;text-indent:-18pt', 'letter-spacing:2px', 'direction:rtl', 'cursor:url(x)'],
+        ...[
+          'mso-x:&quot;a',
+          'mso-x:(a',
+          'mso-x:a]',
+          r'mso-x:\61',
+          'mso-x:&quot;a;color:red&quot;;color:red',
+          'tab-stops:9pt',
+        ],
+        ...['text-decoration-thickness:0', '-webkit-text-stroke-width:9px', 'border-image:url(x)'],
         ...['font-size:1px', 'font:1px Arial', 'line-height:0', 'color:transparent', 'opacity:.1', 'width:calc(1px)'],
         ...[
           'margin-left:-99px',
@@ -349,7 +439,6 @@ void main() {
           'foo:bar',
           'letter-spacing:5px',
           'list-style:url(x)',
-          'border:1px solid',
         ],
       ])
         '<p style="$how">7 mg</p>': '7 mg',
@@ -380,6 +469,13 @@ void main() {
       '<style>.v{margin-left:1em}</style>5<span class=v>10</span>': '510',
       '1<b>2</b>0<style>b{border-left:1px solid}</style>': '120',
       '<style>.v{padding:4px}</style>5<span class=v>.10</span>': '5.10',
+      '<style>.e{vertical-align:top;font-size:60%}</style>5 x 10<span class=e>-3</span>': '5 x 10-3',
+      for (final sign in ['-', '−', '–', '<', '>', '≤', '≥', '±', '+'])
+        '<style>.v{padding:0 9px}</style><span class=v>140</span><span class=v>${sign == '<' ? '&lt;' : sign}5</span>':
+            '140${sign}5',
+      '5<span style="letter-spacing:9px">-10</span>': '5-10',
+      '5<span style="border-left:1px solid">-10</span>': '5 -10',
+      '<style>.v{min-width:9em}</style>5<span class=v>10</span>': '510',
       '<style>.v{padding:4px}</style><span class=v>5</span>10': '510',
       '5<img style="visibility:hidden" width=40>10': '510',
       '5<span style="visibility:hidden">&nbsp;&nbsp;</span>10': '5 10',
@@ -397,6 +493,9 @@ void main() {
 
   shows('and those with a space between them', {
     '<style>.v{padding:0 4px}</style><b class=v>120</b> <b class=v>80 </b><i>5</i> a<b>b</b>': '120 80 5 ab',
+    '<style>.v{padding:0 4px}</style><b class=v>120</b> -5 <b class=v>10</b><sup>-3</sup> a<b>-5</b>':
+        '120 -5 10^-3 a-5',
+    '5<span style="color:red">-10</span>': '5-10',
   });
 
   shows('signs by name or number', {
@@ -688,6 +787,7 @@ void main() {
       quick('a style of $what', '<p style="$style">a', equals('a'));
     }
     quick('a style of the whole file with many rules', '<style>${many('p{color:red}')}</style>a', equals('a'));
+    quick('a rule for a great many', '<style>${many('"a" ')}{color:red}</style>a', equals('a'));
     quick('many styles of the whole file', many('<style>/*a*/</style>', 'a'), equals('a'));
     quick('many tags with styles', many('<i style="margin:1px 1px;font:9px x">1</i>'));
     quick('half tags', many('<'), startsWith('<<'));

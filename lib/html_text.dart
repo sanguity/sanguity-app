@@ -175,7 +175,7 @@ final _mayHaveTags = RegExp(r'^(alt|title|value|content|srcdoc|summary|placehold
 /// Those that are looked at.
 final _wanted = namesIn(
   'style hidden alt value max type checked selected disabled multiple size colspan rowspan start reversed rel open face dir '
-  'align',
+  'align nowrap',
 );
 
 final _named = RegExp(r'^[a-z][a-z0-9]*:[a-z]'); // `o:p`, of Word
@@ -195,6 +195,9 @@ class _How {
     this.isUnseen = false,
     this.isCrossed = false,
     this.isOdd = false,
+    this.isClipped = false,
+    this.isNarrow = false,
+    this.wraps = true,
     this.keeps = Keeps.none,
     this.script = 0,
     this.letters = Letters.usual,
@@ -208,6 +211,10 @@ class _How {
 
   /// Whether what it's for may be elsewhere than in its place here, or not to be seen.
   final bool isOdd;
+
+  /// As [NoteStyle] has them, of all that it's in.
+  final bool isClipped, isNarrow, wraps;
+  bool get isUnsure => isOdd || isClipped && (isNarrow || !wraps);
   final Keeps keeps;
 
   /// Which piece above the line (over 0) or below it (under 0) this is in.
@@ -223,6 +230,9 @@ class _How {
     isUnseen: isUnseen,
     isCrossed: isCrossed,
     isOdd: isOdd,
+    isClipped: isClipped,
+    isNarrow: isNarrow,
+    wraps: wraps,
     keeps: keeps ?? this.keeps,
     script: script,
     letters: letters,
@@ -354,7 +364,7 @@ class _Reader {
     final text = _whole(); // (first: it may be only now that something has to be said)
     return NoteText(text, [
       if (_hadHidden) hiddenSaid,
-      if (_isUnsureLaid || _hasMet && _isApart) layoutSaid,
+      if (_isUnsureLaid || _hasMet && _isApart || _hasClipped && _isTight) layoutSaid,
       if (_isUnsure || _bad > 0 || _hasSigns) lettersSaid,
       if (_hasMistakes) mistakesSaid,
     ]);
@@ -380,6 +390,11 @@ class _Reader {
   int _edge = 0;
   bool _hasMet = false; // digits, at the edge of a tag
   bool _isApart = false; // a style of the whole file may hold them apart
+  bool _hasClipped = false; // words in what's cut off where it has no room
+  bool _isTight = false; // a style of the whole file may leave it none
+
+  /// Those before a number: 10 and -3 aren't 10-3.
+  static final _signs = '-−–<>≤≥±+'.codeUnits.toSet();
 
   void _passEdge({required bool isStyled}) {
     if (_edge >= 0) _edge = math.max(_edge, isStyled ? 2 : 1);
@@ -396,8 +411,13 @@ class _Reader {
       return;
     }
     final isPoint = one == 0x2E || one == 0x2C;
-    if (words == null && how.isOdd) _isUnsureLaid = true;
-    if (_edge > 0 && _isDigit(one) && how.script == _script && (_isDigit(_last) || _last == 0x2E || _last == 0x2C)) {
+    if (words == null) {
+      if (how.isUnsure) _isUnsureLaid = true;
+      if (how.isClipped) _hasClipped = true;
+    }
+    final isNumber =
+        _isDigit(_last) && (_isDigit(one) || _signs.contains(one)) || _isDigit(one) && (_last == 0x2E || _last == 0x2C);
+    if (_edge > 0 && isNumber && how.script == _script) {
       _edge > 1 ? _isUnsureLaid = true : _hasMet = true;
     }
     if (_edge < 0 || !isPoint) _edge = 0;
@@ -439,6 +459,12 @@ class _Reader {
       _line.write(words);
       _last = words.codeUnitAt(words.length - 1);
     }
+  }
+
+  /// A box to check, or one of several to choose from.
+  void _check(bool isChecked, {required bool isUnsure}) {
+    if (isUnsure && !_how.isHidden) _isUnsureLaid = true;
+    _say(isChecked ? _isChecked : _isNotChecked);
   }
 
   /// Something of ours in the place of what isn't text, apart from what's around it.
@@ -997,10 +1023,10 @@ class _Reader {
     final isStyled = style.sure != Sure.all || tag['hidden'] != null || !_ordinary.contains(name);
     // (of a picture only that there's one is said. A column has no words, and hides those of others)
     final isSeen = !how.isHidden && name != 'img' || name.startsWith('col');
-    if (isSeen && style.sure == Sure.no && (_tables.isNotEmpty || name == 'input')) _isUnsureLaid = true;
+    if (isSeen && style.sure == Sure.no && _tables.isNotEmpty) _isUnsureLaid = true;
     if (isStyled && _void.contains(name)) _passEdge(isStyled: true);
     if (_void.contains(name)) {
-      if (!how.isHidden) _shows(tag);
+      if (!how.isHidden) _shows(tag, isUnsure: how.isUnsure);
       return to;
     }
     if (tag.isAll && (_drawing > 0 || !_known.contains(name))) return to;
@@ -1051,7 +1077,7 @@ class _Reader {
           _hasSelected |= how.isHidden; // it's this one, and nobody sees it
         }
         _hasSelected |= tag['selected'] != null;
-        _say(tag['selected'] != null ? _isChecked : _isNotChecked);
+        _check(tag['selected'] != null, isUnsure: how.isUnsure);
       case 'select':
         _firstOption = -1;
         _hasSelected = tag['multiple'] != null || (_numberOf(tag['size']) ?? 1) > 1; // (of these none need be)
@@ -1159,6 +1185,9 @@ class _Reader {
       isUnseen: style.isUnseen ?? now.isUnseen,
       isCrossed: now.isCrossed || !_formats.contains(name) && (style.crosses ?? name == 'del'),
       isOdd: now.isOdd || !_ordinary.contains(name) || _isOdd(tag, style),
+      isClipped: now.isClipped || style.isClipped,
+      isNarrow: now.isNarrow || style.isNarrow,
+      wraps: style.wraps ?? (now.wraps && name != 'nobr' && name != 'pre' && tag['nowrap'] == null),
       keeps: style.keeps ?? (name == 'pre' || name == 'listing' ? Keeps.all : now.keeps),
       script: own == 0 || blocks.contains(name) ? now.script : own * ++_scripts,
       letters: style.letters ?? NoteStyle.lettersOf(tag['face']) ?? now.letters,
@@ -1168,7 +1197,7 @@ class _Reader {
   }
 
   /// A tag with nothing in it.
-  void _shows(_Tag tag) {
+  void _shows(_Tag tag, {required bool isUnsure}) {
     switch (tag.name) {
       case 'img' || 'image':
         final alt = tag['alt'] ?? '';
@@ -1183,8 +1212,9 @@ class _Reader {
           case 'hidden' || 'password' || 'file' || 'image':
             break;
           case 'checkbox' || 'radio':
-            _say(tag['checked'] != null ? _isChecked : _isNotChecked);
+            _check(tag['checked'] != null, isUnsure: isUnsure);
           default:
+            if (isUnsure) _isUnsureLaid = true;
             _gapIn();
             _value(tag['value'] ?? '');
             _gapIn();
@@ -1216,7 +1246,8 @@ class _Reader {
     }
     if (name == 'script') _isUnsureLaid = true; // it can write anything
     if (name == 'style') {
-      final sure = NoteStyle.ofFile(_s.substring(to, end.start));
+      final (sure, isTight) = NoteStyle.ofFile(_s.substring(to, end.start));
+      _isTight |= isTight;
       if (sure == Sure.no) _isUnsureLaid = true;
       if (sure == Sure.notAtEdges) _isApart = true;
     }

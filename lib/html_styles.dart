@@ -30,6 +30,9 @@ enum Sure { all, notAtEdges, no }
 class NoteStyle {
   const NoteStyle._({
     this.sure = Sure.all,
+    this.isClipped = false,
+    this.isNarrow = false,
+    this.wraps,
     this.display,
     this.isUnseen,
     this.crosses,
@@ -42,6 +45,10 @@ class NoteStyle {
 
   /// Of all that it says, the least.
   final Sure sure;
+
+  /// Whether what has no room in it is cut off; whether it may have next to none; and whether its lines go on below.
+  final bool isClipped, isNarrow;
+  final bool? wraps;
   final String? display;
   final bool? isUnseen;
 
@@ -58,18 +65,31 @@ class NoteStyle {
   static NoteStyle of(String? said, {required String tag}) {
     if (said == null || said.isEmpty) return const NoteStyle._();
     final its = <String, (String, bool)>{};
-    var sure = Sure.all, isApart = false;
-    for (var (name, value, counts) in _parts(_withoutComments(said.toLowerCase()))) {
+    final all = _withoutComments(said.toLowerCase());
+    var sure = all.contains(_comment) ? Sure.no : Sure.all, isApart = false, isNarrow = false;
+    for (var (name, value, counts) in _parts(all)) {
       final one = _judge(name, value, tag);
       if (one.index > sure.index) sure = one;
       isApart |= one != Sure.all && _sets.hasMatch(name);
+      isNarrow |= _leavesNoRoom(name, value);
       if (name == 'font') (name, value) = ('font-family', _shortFont.firstMatch(value)?[1] ?? 'inherit');
+      if (name == 'margin') {
+        final sides = value.split(' ');
+        (name, value) = ('margin-left', sides.length == 4 ? sides[3] : sides[sides.length > 1 ? 1 : 0]);
+      }
       if (counts || !(its[name]?.$2 ?? false)) its[name] = (value, counts);
     }
     String? of(String name) => its[name]?.$1;
     final display = of('display'), lines = [?of('text-decoration'), ?of('text-decoration-line')];
+    // A first line may begin before the others, as in a list, but not before the edge
+    final begins = _pixels(of('text-indent') ?? '0') ?? 0;
+    if (begins < 0 && (begins < -100 || -begins > (_pixels(of('margin-left') ?? '') ?? 0))) sure = Sure.no;
+    final space = of('white-space');
     return NoteStyle._(
       sure: sure,
+      isClipped: of('overflow') == 'hidden',
+      isNarrow: isNarrow,
+      wraps: space == null ? null : space != 'nowrap' && space != 'pre',
       display: display,
       isUnseen: switch (of('visibility')) {
         'hidden' || 'collapse' => true,
@@ -77,7 +97,7 @@ class NoteStyle {
         _ => null,
       },
       crosses: lines.isEmpty ? null : lines.any((value) => value.contains('line-through')),
-      keeps: switch (of('white-space')) {
+      keeps: switch (space) {
         'pre' || 'pre-wrap' || 'break-spaces' => Keeps.all,
         'pre-line' => Keeps.lines,
         'normal' || 'nowrap' => Keeps.none,
@@ -102,24 +122,49 @@ class NoteStyle {
     );
   }
 
-  /// What a style of the whole file is known to do, whatever it's for.
-  static Sure ofFile(String said) {
+  /// What a style of the whole file is known to do, whatever it's for; and whether it may leave no room for words.
+  static (Sure, bool) ofFile(String said) {
     final all = _withoutComments(said.toLowerCase()).replaceAll('<!--', ' ').replaceAll('-->', ' ');
-    var sure = Sure.all;
+    if (all.contains(_comment)) return (Sure.no, true);
+    var sure = Sure.all, isTight = false;
     for (var at = 0; at < all.length;) {
       final from = all.indexOf('{', at), rule = all.substring(at, from < 0 ? all.length : from);
-      if (from < 0) return rule.trim().isEmpty ? sure : Sure.no;
-      if (rule.contains('@')) return Sure.no;
+      if (from < 0) return (rule.trim().isEmpty ? sure : Sure.no, isTight);
+      if (!_chosen.hasMatch(rule)) return (Sure.no, true);
       final end = all.indexOf('}', from), to = end < 0 ? all.length : end;
       for (final (name, value, _) in _parts(all.substring(from + 1, to))) {
         final one = _judge(name, value, null);
-        if (one == Sure.no) return one;
+        if (one == Sure.no) return (one, true);
         if (one.index > sure.index) sure = one;
+        isTight |= value == 'nowrap' || _leavesNoRoom(name, value);
       }
       at = to + 1;
     }
-    return sure;
+    return (sure, isTight);
   }
+
+  /// Whom a rule is for. With anything else in it, its "{" and the "}" before may not be what they seem.
+  static final _chosen = RegExp(r"""^(?:[^"'@;{}\\]|"[^"{}\\]*"|'[^'{}\\]*')*$""");
+  static final _comment = RegExp(r'/\*|\*/');
+
+  /// About how many on a screen: a part of its width as of 500.
+  static double? _pixels(String value) {
+    final its = _measured.firstMatch(value), unit = _units[its?[2]];
+    return unit == null ? null : double.parse(its![1]!) * unit;
+  }
+
+  static final _measured = RegExp(r'^(-?\d*\.?\d+)([a-z]*|%)$');
+  static const _units = {
+    ...{'': 1.0, 'px': 1.0, 'pt': 4 / 3, 'pc': 16.0, 'em': 16.0, 'rem': 16.0, 'ex': 8.0, 'ch': 8.0},
+    ...{'in': 96.0, 'cm': 37.8, 'mm': 3.78, '%': 5.0},
+  };
+
+  static bool _leavesNoRoom(String name, String value) => switch (name) {
+    'width' || 'max-width' => (_pixels(value) ?? 500) < 50,
+    _ when _moves.hasMatch(name) => value.split(' ').any((one) => (_pixels(one) ?? 0) >= 400),
+    _ => false,
+  };
+  static final _moves = RegExp('^(?:margin|padding|text-indent)');
 
   /// Each name and its value, and whether it goes before others. What isn't one is a name that nobody knows.
   static Iterable<(String, String, bool)> _parts(String said) sync* {
@@ -132,7 +177,7 @@ class NoteStyle {
     }
   }
 
-  /// One with a quote in it stays, and is nothing that's known: it may be in the middle of words.
+  /// One with a quote in it stays, and then nothing is known: it may be in the middle of words.
   static String _withoutComments(String said) {
     if (!said.contains('/*')) return said;
     final kept = StringBuffer();
@@ -151,7 +196,7 @@ class NoteStyle {
 
   static const _n = r'(?:\d+(?:\.\d+)?|\.\d+)(?:px|pt|pc|em|rem|ex|ch|in|cm|mm|%)?',
       _zero = r'0(?:\.0+)?(?:[a-z]{2,3}|%)?';
-  static const _all = r'[a-z0-9 .#,%()-]*', _far = '(?:width|max-width|(?:margin|padding)[a-z-]*)';
+  static const _all = r'[a-z0-9 .#,%()-]*', _far = '(?:(?:max-|min-)?width|min-height|(?:margin|padding)[a-z-]*)';
 
   /// Letters that can be read: not tiny, nor in lines that are over each other.
   static const _em = r'(?:0?\.[5-9]|[1-9]\d?(?:\.\d)?)\d*', _percent = r'(?:[5-9]\d|\d{3})(?:\.\d+)?%';
@@ -171,16 +216,25 @@ class NoteStyle {
     'line-height:$_height',
     'white-space:(?:normal|nowrap)',
     'text-decoration(?:-line|-color|-style)?:(?!.*(?:transparent|var|line-through))$_all',
+    'text-decoration-thickness:(?!$_zero\$)$_all',
+    '(?:word-break|overflow-wrap|word-wrap|line-break|page-break-[a-z]+|text-transform|clear|cursor|box-sizing):[a-z -]*',
+    'overflow:(?:visible|auto|scroll)',
+    'direction:ltr',
+    'text-indent:$_n',
     // Only what's so without them
-    '(?:(?:letter|word)-spacing|text-(?:indent|transform)|float|position|font-variant[a-z-]*):'
+    '(?:(?:letter|word)-spacing|float|position|font-variant[a-z-]*|-webkit-text-stroke-width):'
         '(?:normal|none|static|relative|$_zero)',
-    'border[a-z-]*:(?:$_zero|(?:$_zero |medium )?none)',
+    '(?:border|outline)[a-z-]*:(?:$_zero|(?:$_zero |medium )?none)',
+    // Of Word's own, which no browser knows. Its quotes and brackets have their ends, or the next ones would be in them
+    r"""mso-[a-z-]*:(?:[^"'()\[\]{}\\]|"[^"{}\\]*"|'[^'{}\\]*'|\((?:[^"'()\[\]{}\\]|"[^"{}\\]*"|'[^'{}\\]*')*\))*""",
     '$_far:(?:$_zero|auto|none)(?: (?:$_zero|auto))*',
   ]);
   static final _sameInTag = _only([
     'white-space:(?:pre|pre-wrap|pre-line|break-spaces)',
     'text-decoration(?:-line)?:(?!.*(?:transparent|var))$_all',
     'vertical-align:(?:super|sub|baseline)',
+    'overflow:hidden', // that what's in it has room is looked at where it's read
+    'text-indent:-$_n', // as above
     '(?:${_marked.pattern})',
   ]);
   static final _marked = RegExp(
@@ -188,7 +242,9 @@ class NoteStyle {
     r'(decimal|(?:lower|upper)-(?:alpha|latin|roman)|none|disc|circle|square)?(?: ?(?:inside|outside|none))?',
   );
   static final _apart = _only(['$_far:(?:$_n|auto)(?: (?:$_n|auto))*']);
-  static final _edges = _only(['border(?![a-z-]*image)[a-z-]*:$_all']);
+  static final _edges = _only(['(?:border(?![a-z-]*image)|outline)[a-z-]*:$_all']);
+  static final _dots = _only(['list-style(?:-type)?:(?:(?:none|disc|circle|square|inside|outside)(?: |\$))+']);
+  static final _tall = _only(['height:(?:$_n|auto)']), _tables = namesIn('table tr td th');
   static final _across = _only(['vertical-align:(?:top|middle|bottom)']);
   static final _gone = _only(['display:none', 'visibility:(?:visible|hidden|collapse)']);
 
@@ -208,10 +264,12 @@ class NoteStyle {
     }
     if (_same.hasMatch(said) || !isAny && _sameInTag.hasMatch(said)) return Sure.all;
     final isBlock = !isAny && blocks.contains(tag), isColumn = !isAny && tag.startsWith('col');
+    if (isAny ? _dots.hasMatch(said) : _tables.contains(tag) && _tall.hasMatch(said)) return Sure.all;
+    if (name == 'letter-spacing') return (_pixels(value)?.abs() ?? 9) <= 1 ? Sure.all : Sure.no;
     if (isBlock && name == 'vertical-align') return _across.hasMatch(said) ? Sure.all : Sure.no;
     final isKnown =
         (isAny || isBlock || isColumn || tag == 'input') && _apart.hasMatch(said) ||
-        (isAny || isBlock && _placed.contains(tag) && tag != 'li') && _edges.hasMatch(said) ||
+        _edges.hasMatch(said) ||
         isAny && _across.hasMatch(said) ||
         !isAny && !isColumn && _gone.hasMatch(said) ||
         !isAny && said == 'display:inline' && !isBlock ||
