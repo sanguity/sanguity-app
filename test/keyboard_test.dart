@@ -33,7 +33,7 @@ void main() {
         }
 
         await openTyping(tester);
-        await tester.toType('A medication');
+        await tester.toType('A medicine');
         await closes('Started', 'Name');
         await closes('Started', 'Name', then: 'Cancel');
         await closes('Started', 'Name', types: true);
@@ -46,6 +46,8 @@ void main() {
         await openMeds(tester, bensMeds());
         await tester.tapOn(find.text('Metformin 500 mg').last);
         await tester.tapOn(find.text('Add another schedule'));
+        await tester.tapOn(find.text('Choose a time'));
+        await tester.tapOn(find.text('OK'));
         for (final (what, then) in [
           ('Time 1', 'OK'),
           ('Until (optional)', 'OK'),

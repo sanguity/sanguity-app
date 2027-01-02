@@ -66,9 +66,9 @@ void main() {
         as: () => documents.more['1 $get'] = scan('unread'),
       );
       world.scans.telling = Completer(); // that it's being read comes after the document
-    await tester.openOne('Quorvane visit notes');
-    world.scans.telling!.complete();
-    await tester.drawn();
+      await tester.openOne('Quorvane visit notes');
+      world.scans.telling!.complete();
+      await tester.drawn();
       expect(there(saidIn('unread')), isTrue);
       await tester.pump(const Duration(seconds: 5));
       await tester.drawn();
@@ -89,7 +89,7 @@ void main() {
     expect(there('Belongs to'), isFalse); // one record of the same title and day: that isn't said again
     await tester.tapThe(find.text('Its record on the Timeline'));
     expect(documents.asked.last, 'GET records/240');
-    expect(there('Documents'), isTrue);
+    expect(there('Papers'), isTrue);
     await tester.tapThe(find.text('Quorvane visit notes').last);
     expect(documents.times('GET documents/$notes'), 2);
   });

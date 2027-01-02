@@ -15,8 +15,8 @@ void main() {
   setUpAll(realLetters);
 
   final said = answered('keeps.letter')['said']! as String;
-  const keep = 'POST jobs/1/keep', review = 'GET jobs/1/review', page = 'Keep it as a document?';
-  const pagesOfOne = 'Pages of one document';
+  const keep = 'POST jobs/1/keep', review = 'GET jobs/1/review', page = 'Keep it in Papers?';
+  const pagesOfOne = 'Pages of one paper';
 
   Future<void> toKeep(WidgetTester tester, {String as = 'letter', String state = 'review'}) async {
     adding.says[review] = but('keeps.$as', {'state': state});
@@ -32,13 +32,7 @@ void main() {
   ) async {
     await openAdding(tester);
     await toKeep(tester);
-    for (final it in [
-      page,
-      said,
-      'Letter from the clinic.jpg',
-      'The date on the paper',
-      "Not set. Today's date will be used.",
-    ]) {
+    for (final it in [page, said, 'Letter from the clinic.jpg', 'The date on the paper', "Not set"]) {
       expect(find.text(it), findsOneWidget, reason: it);
     }
     expect(tester.widget<TextField>(title()).controller!.text, 'Letter from the clinic');
@@ -46,6 +40,7 @@ void main() {
     await tester.enterText(title(), 'Cardiology letter');
     adding.says[keep] = 'keeps.letter.kept';
     await tester.pushes('Save');
+    await tester.undated();
     expect(sent(), {'title': 'Cardiology letter', 'day': null, 'one': true});
     // As a scan ends
     for (final it in ['Saved', '“Cardiology letter” is kept in Documents.', 'See it', 'Done']) {
@@ -72,6 +67,7 @@ void main() {
     expect([find.text(page).evaluate().length, find.text(why).evaluate().length], [1, 1]);
     adding.says[keep] = 'keeps.locked.refused';
     await tester.pushes('Save');
+    await tester.undated();
     expect(find.text(answered('keeps.locked.refused')['detail']! as String), findsOneWidget);
   });
 
@@ -80,6 +76,7 @@ void main() {
     await toKeep(tester);
     adding.says[keep] = 'keeps.gone.refused';
     await tester.pushes('Save');
+    await tester.undated();
     expect(find.text(answered('keeps.gone.refused')['detail']! as String), findsOneWidget);
     expect(find.text('Save'), findsOneWidget);
   });
@@ -89,6 +86,7 @@ void main() {
     await toKeep(tester);
     adding.says[keep] = 'keeps.letter.here';
     await tester.pushes('Save');
+    await tester.undated();
     expect(find.textContaining('is here already, as “Cardiology letter”. Nothing was saved.'), findsOneWidget);
   });
 
@@ -134,6 +132,7 @@ void main() {
     expect([find.text('28 new records').evaluate().length, photo.evaluate().length], [1, 1]);
     expect(find.text(page), findsNothing);
     await tester.pushes('Add 28 records');
+    await tester.saysTheyreBens();
     await tester.pumpAndSettle();
     expect([find.text('28 records added').evaluate().length, photo.evaluate().length], [1, 1]);
   });
@@ -152,12 +151,13 @@ void main() {
     expect(title(), findsOneWidget);
     expect(find.text(page), findsOneWidget);
     await tester.tapOn(find.text(pagesOfOne));
-    expect(find.text('Keep them as documents?'), findsOneWidget);
+    expect(find.text('Keep them in Papers?'), findsOneWidget);
     expect([title().evaluate(), find.text("Each one is called by its file's name.").evaluate().length], [isEmpty, 1]);
     await tester.tapOn(find.text(pagesOfOne));
     await tester.enterText(title(), 'Discharge letter');
     adding.says[keep] = 'keeps.pages.kept';
     await tester.pushes('Save');
+    await tester.undated();
     expect(sent(), recorded['keeps.pages.kept']!['body']);
     expect(
       [find.text('See it').evaluate().length, find.textContaining('“Discharge letter”').evaluate().length],
@@ -175,6 +175,7 @@ void main() {
     await tester.tapOn(find.text(pagesOfOne));
     adding.says[keep] = 'keeps.each.kept';
     await tester.pushes('Save');
+    await tester.undated();
     expect(sent(), recorded['keeps.each.kept']!['body']);
     for (final it in ['3 documents are kept in Documents.', 'IMG_4023', 'IMG_4024', 'leaflet']) {
       expect(find.text(it), findsOneWidget, reason: it);
@@ -192,11 +193,11 @@ void main() {
     await tester.later();
     await tester.pushes('Leave');
     await tester.pumpAndSettle();
-    await tester.pushes('Keep as a document? Letter from the clinic.jpg');
+    await tester.pushes('Keep in Papers? Letter from the clinic.jpg');
     await tester.pumpAndSettle();
     expect(find.text(page), findsOneWidget);
     await tester.back(); // nothing is typed
-    expect(find.text('Keep as a document? Letter from the clinic.jpg'), findsOneWidget);
+    expect(find.text('Keep in Papers? Letter from the clinic.jpg'), findsOneWidget);
   });
 
   testWidgets("not to be kept: asked first, and it's gone", (tester) async {
@@ -221,6 +222,7 @@ void main() {
       await tester.enterText(title(), 'Letter');
       adding.says[keep] = no;
       await tester.pushes('Save');
+      await tester.undated();
       expect(find.text(no.$2['detail'] as String), findsOneWidget);
       expect(tester.widget<TextField>(title()).controller!.text, 'Letter');
       adding.says[keep] = 'keeps.letter.kept';
@@ -237,6 +239,7 @@ void main() {
       return FakeAdding.lost;
     };
     await tester.pushes('Save');
+    await tester.undated();
     expect([find.text('1 document kept').evaluate().length, adding.all(keep).length], [1, 1]);
     expect(find.text(brokeSaid), findsNothing);
   });
@@ -246,6 +249,7 @@ void main() {
     await toKeep(tester);
     adding.says[keep] = FakeAdding.lost;
     await tester.pushes('Save');
+    await tester.undated();
     expect(find.text("That didn't work, and nothing was saved. Try again."), findsOneWidget);
     adding.says[keep] = 'keeps.letter.kept';
     await tester.pushes('Save');
@@ -259,6 +263,7 @@ void main() {
       ..says[keep] = 'keeps.letter.kept'
       ..holds[keep] = Completer();
     await tester.pushes('Save');
+    await tester.undated();
     expect(find.text('Saving…'), findsOneWidget);
     asker.answer = Asked.no;
     await appIs(AppLifecycleState.paused);
@@ -283,6 +288,7 @@ void main() {
       ..says[keep] = 'keeps.letter.kept'
       ..holds[keep] = Completer();
     await tester.pushes('Save');
+    await tester.undated();
     await tester.back();
     adding.holds[keep]!.complete();
     await tester.moves();
@@ -328,6 +334,7 @@ void main() {
       await toKeep(tester);
       adding.says[keep] = 'keeps.letter.kept';
       await tester.pushes('Save');
+      await tester.undated();
     },
   );
 }

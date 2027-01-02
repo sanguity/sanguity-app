@@ -15,6 +15,9 @@ Map<String, Object?> answered(String name) => (recorded[name]!['answer'] as Map)
     (recorded[name]!['status'] as int, {...answered(name), ...other});
 
 /// What stops a file at the check: a note of the app's own that's to be looked at.
+const toLookAtSaid = 'Two of these files have the same name.';
+
+/// That the files are another person's, as the engine says it.
 const otherName = 'These files say their records are of “Robin Example”. This profile has another name: “Ben”.';
 
 /// One of those reviews with that in it, so that it's checked and doesn't go in by itself.
@@ -25,7 +28,7 @@ const otherName = 'These files say their records are of “Robin Example”. Thi
     ...other,
     'notes': [
       ...notes.where(isUnread),
-      {'open': true, 'read': false, 'said': otherName},
+      {'open': true, 'read': false, 'said': toLookAtSaid},
       ...notes.where((note) => !isUnread(note)),
     ],
   });

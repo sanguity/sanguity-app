@@ -62,7 +62,7 @@ void main() {
       'To open it on another phone',
       'Install Sanguity there, make a person, tap Add records and choose this file. Choose the zip file itself, not one of '
           'the files in it.',
-      'Without Sanguity, any documents, photos and added files in it can be opened on a computer.',
+      'Without Sanguity, any papers, photos and added files in it can be opened on a computer.',
     ]) {
       expect(there(said), isTrue, reason: said);
     }

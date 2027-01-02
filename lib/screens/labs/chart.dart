@@ -97,8 +97,10 @@ class _LabChartState extends State<LabChart> with SingleTickerProviderStateMixin
                   child: switch (_touched) {
                     final point? => _Readout(point, widget.unit),
                     _ => Text(
-                      chart.points.length > 1
+                      plot.segments.isNotEmpty
                           ? 'Slide along the line to go back in time'
+                          : chart.points.length > 1
+                          ? 'Touch a point to see its result'
                           : 'Touch the point to see its result',
                       style: small,
                     ),
@@ -125,6 +127,11 @@ class _LabChartState extends State<LabChart> with SingleTickerProviderStateMixin
             ),
           ),
           if (chart.drawnSaid case final said?) Text(said, style: small),
+          if (chart.points.any((it) => it.bound != null))
+            _Key(
+              boundSaid,
+              (canvas, size) => _drawBound(canvas, size.topCenter(const Offset(0, 1)), 1, look.lab, look),
+            ),
           if (plot.unplaced.isNotEmpty)
             Wrap(
               spacing: 16,
@@ -383,8 +390,7 @@ class ChartPlot {
   bool _isCrossed(Rect it) {
     if (points.any(it.contains)) return true;
     if (chart.marks.any((mark) => _x(mark.t) > it.left && _x(mark.t) < it.right)) return true;
-    for (var i = 1; i < points.length; i++) {
-      final a = points[i - 1], b = points[i];
+    for (final [a, b] in segments) {
       final from = math.max(a.dx, it.left), to = math.min(b.dx, it.right);
       if (from > to) continue;
       double at(double x) => b.dx == a.dx ? a.dy : a.dy + (b.dy - a.dy) * (x - a.dx) / (b.dx - a.dx);
@@ -393,6 +399,12 @@ class ChartPlot {
     }
     return false;
   }
+
+  /// The line's parts, from one result to the next: none to or from one that's only a bound, as it isn't known how high that is.
+  late final List<List<Offset>> segments = [
+    for (var i = 1; i < points.length; i++)
+      if (chart.points[i - 1].bound == null && chart.points[i].bound == null) [points[i - 1], points[i]],
+  ];
 
   double markAt(int index) => _x(chart.marks[index].t);
   Iterable<double> get levelsAt => chart.levels.map((level) => _y(level.y));
@@ -441,6 +453,31 @@ void _drawBand(Canvas canvas, Rect band, Look look, [({bool left, bool high, boo
   if (low) _dashed(canvas, band.bottomLeft + from, band.bottomRight - to, edge);
 }
 
+/// Under a chart with results that are only a bound.
+const boundSaid = 'With an arrow: only known to be less, or more, than that';
+
+/// An arrow from a point to where its value is: [down] is 1 for less than that, -1 for more.
+void _drawBound(Canvas canvas, Offset from, double down, Color color, Look look) {
+  final tip = from + Offset(0, 11 * down);
+  final arrow = Path()
+    ..moveTo(from.dx, from.dy)
+    ..lineTo(tip.dx, tip.dy)
+    ..moveTo(tip.dx - 3.5, tip.dy - 4 * down)
+    ..lineTo(tip.dx, tip.dy)
+    ..lineTo(tip.dx + 3.5, tip.dy - 4 * down);
+  for (final (color, width) in [(look.surface, 5.0), (color, 2.0)]) {
+    canvas.drawPath(
+      arrow,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = width
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+}
+
 class _ChartPainter extends CustomPainter {
   _ChartPainter(this.it, this.touched, this._part) : super(repaint: _part);
   final ChartPlot it;
@@ -480,8 +517,14 @@ class _ChartPainter extends CustomPainter {
     for (final (words, at) in it.labels) {
       words.paint(canvas, at);
     }
-    if (points.length > 1) {
-      final line = Path()..addPolygon(points, false), part = this.part;
+    if (it.segments.isNotEmpty) {
+      final line = Path(), part = this.part;
+      Offset? end;
+      for (final [from, to] in it.segments) {
+        if (from != end) line.moveTo(from.dx, from.dy);
+        line.lineTo(to.dx, to.dy);
+        end = to;
+      }
       canvas.drawPath(
         part == 1
             ? line
@@ -521,10 +564,16 @@ class _ChartPainter extends CustomPainter {
   }
 
   /// A round one; a triangle down for low, up for high, and a square on its corner for one flagged neither way. Only an
-  /// outline where it's dated ahead.
+  /// outline where it's dated ahead, or only a bound, which has an arrow to the side the value is on.
   void _point(Canvas canvas, Offset at, ChartPoint point, double radius) {
-    final look = it.look, r = point.flag == null ? radius : radius + 1, isAhead = point.aheadSaid != null;
+    final look = it.look,
+        r = point.flag == null ? radius : radius + 1,
+        isOpen = point.aheadSaid != null || point.bound != null;
     final colour = Paint()..color = point.flag == null ? look.lab : look.crit;
+    if (point.bound case final bound?) {
+      final down = bound == Bound.below ? 1.0 : -1.0;
+      _drawBound(canvas, at + Offset(0, down * r), down, colour.color, look);
+    }
     final around = Paint()
       ..color = look.surface
       ..style = PaintingStyle.stroke
@@ -537,8 +586,8 @@ class _ChartPainter extends CustomPainter {
     if (point.flag == null) {
       canvas
         ..drawCircle(at, r, around)
-        ..drawCircle(at, r, isAhead ? (Paint()..color = look.surface) : colour);
-      if (isAhead) canvas.drawCircle(at, r, outline);
+        ..drawCircle(at, r, isOpen ? (Paint()..color = look.surface) : colour);
+      if (isOpen) canvas.drawCircle(at, r, outline);
       return;
     }
     final shape = Path()
@@ -552,8 +601,8 @@ class _ChartPainter extends CustomPainter {
       ], true);
     canvas
       ..drawPath(shape, around)
-      ..drawPath(shape, isAhead ? (Paint()..color = look.surface) : colour);
-    if (isAhead) canvas.drawPath(shape, outline);
+      ..drawPath(shape, isOpen ? (Paint()..color = look.surface) : colour);
+    if (isOpen) canvas.drawPath(shape, outline);
   }
 
   @override

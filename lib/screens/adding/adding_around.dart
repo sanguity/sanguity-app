@@ -438,11 +438,12 @@ class AddingAroundState extends State<AddingAround> {
   Future<void> changeMed(
     Profile profile,
     OwnMed own,
-    void Function(Med med, List<String> notes, {required bool isOver}) saved,
-  ) => RecordPage.push(
+    void Function(Med med, List<String> notes, {required bool isOver}) saved, {
+    bool stops = false,
+  }) => RecordPage.push(
     context,
     profile: profile,
-    page: (profile) => TypeMedScreen(profile: profile, kit: _kit, own: own, saved: saved),
+    page: (profile) => TypeMedScreen(profile: profile, kit: _kit, own: own, stops: stops, saved: saved),
   ).whenComplete(_kit.note.clear);
 
   /// To the form that a medication of the records isn't taken any more, or is again.

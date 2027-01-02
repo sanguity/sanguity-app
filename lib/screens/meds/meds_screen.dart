@@ -181,8 +181,8 @@ class _MedsScreenState extends State<MedsScreen> {
           ReminderNotes(widget.reminders, profile: widget.profile.id),
         ...switch ((_doses.list, _doses.broken)) {
           (final list?, _) when list.isEmpty => [
-            const Heading('No medications yet'),
-            const Text('Medications in the records you add show here, and you can log each dose.'),
+            const Heading('No medicines yet'),
+            const Text('Medicines in the records you add show here, and you can log each dose.'),
             _add,
           ],
           (final list?, _) => _all(list),
@@ -193,7 +193,7 @@ class _MedsScreenState extends State<MedsScreen> {
     ),
   );
 
-  Widget get _add => OutlinedButton(onPressed: widget.add, child: const Text('Add a medication'));
+  Widget get _add => OutlinedButton(onPressed: widget.add, child: const Text('Add a medicine'));
 
   Widget? _dosesOf(MedList list) => list.today.timed.isEmpty && list.today.untimed.isEmpty
       ? null
@@ -342,7 +342,7 @@ class _Ended extends StatelessWidget {
             expanded: shown,
             child: ListTile(
               title: Text('Ended', style: Look.of(context).smallHeading),
-              subtitle: Text(count == 1 ? '1 medication' : '$count medications'),
+              subtitle: Text(count == 1 ? '1 medicine' : '$count medicines'),
               trailing: RotatedBox(quarterTurns: shown ? 2 : 0, child: const LucideIcon(Lucide.chevronDown)),
               onTap: toggle,
             ),

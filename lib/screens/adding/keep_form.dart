@@ -30,6 +30,7 @@ class _KeepFormState extends State<KeepForm> {
   late final Keep _keep = widget.one.review!.keep!;
   late final _title = TextEditingController(text: _keep.title);
   DateTime? _day;
+  bool _noDay = false; // they said that they don't know it: asked once
   bool _asOne = true;
   String? _line;
 
@@ -73,7 +74,12 @@ class _KeepFormState extends State<KeepForm> {
     }
   }
 
-  void _save() {
+  Future<void> _save() async {
+    if (_day == null && !_noDay) {
+      if (!await asksTheDay(context, widget.now, _dated)) return;
+      _noDay = _day == null;
+    }
+    if (!mounted || !widget.one.takesKeep) return; // it can be another's meanwhile
     final title = _title.text.trim();
     unawaited(
       widget.one.keep(
@@ -84,6 +90,11 @@ class _KeepFormState extends State<KeepForm> {
     );
   }
 
+  void _dated(DateTime? day) {
+    setState(() => _day = day);
+    _changed();
+  }
+
   @override
   Widget build(BuildContext context) {
     final one = widget.one, small = Theme.of(context).textTheme.bodySmall, isFree = one.takesKeep;
@@ -91,7 +102,10 @@ class _KeepFormState extends State<KeepForm> {
       place: _scroll,
       foot: [
         Late(
-          child: FilledButton(onPressed: isFree ? _save : null, child: Text(one.isKeeping ? 'Saving…' : 'Save')),
+          child: FilledButton(
+            onPressed: isFree ? () => unawaited(_save()) : null,
+            child: Text(one.isKeeping ? 'Saving…' : 'Save'),
+          ),
         ),
         TextButton(
           style: TextButton.styleFrom(minimumSize: const Size(64, 52)),
@@ -101,7 +115,7 @@ class _KeepFormState extends State<KeepForm> {
       ],
       children: [
         if (one.line case final line?) Semantics(liveRegion: true, child: Note(line)),
-        Heading(_isOne ? 'Keep it as a document?' : 'Keep them as documents?'),
+        Heading(_isOne ? 'Keep it in Papers?' : 'Keep them in Papers?'),
         Text(one.title, style: small),
         if (one.review!.said case final said?) Whole(said),
         if (one.review!.notes.isNotEmpty) NotesOf(one.review!), // why it couldn't be read
@@ -109,21 +123,12 @@ class _KeepFormState extends State<KeepForm> {
           SwitchListTile(
             value: _asOne,
             onChanged: isFree ? (on) => setState(() => _asOne = on) : null,
-            title: const Text('Pages of one document'),
+            title: const Text('Pages of one paper'),
             subtitle: Text('${_keep.pictures} photos, in the order you picked them'),
             contentPadding: EdgeInsets.zero,
           ),
         if (_isOne) PaperTitle(_title, enabled: isFree) else const Text("Each one is called by its file's name."),
-        PaperDay(
-          _day,
-          now: widget.now,
-          choose: isFree
-              ? (day) {
-                  setState(() => _day = day);
-                  _changed();
-                }
-              : null,
-        ),
+        PaperDay(_day, now: widget.now, choose: isFree ? _dated : null),
       ],
     );
   }

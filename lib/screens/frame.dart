@@ -928,6 +928,9 @@ class _Top extends StatelessWidget {
   final DateTime Function() now;
   final VoidCallback openPerson;
 
+  /// Between a greeting and the initial: a long name would else touch it.
+  static const _apart = Look.gap;
+
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -942,7 +945,7 @@ class _Top extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (spot == FrameTab.today)
-                    Greeting(shown.name, now: now, beside: PersonButton.wide - 4)
+                    Greeting(shown.name, now: now, beside: PersonButton.wide - 4 + _apart)
                   else ...[
                     Heading(place.heading, small: spot is! FrameTab),
                     if (isOneOfSeveral)
@@ -961,6 +964,7 @@ class _Top extends StatelessWidget {
             ),
           ),
           if (spot == RecordsPage.timeline && !place.searches) SearchButton(place),
+          if (spot == FrameTab.today) const SizedBox(width: _apart),
           PersonButton(shown, open: openPerson),
         ],
       ),

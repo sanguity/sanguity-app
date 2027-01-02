@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../logo.dart';
 import '../look.dart';
+import 'about_screen.dart' show openPrivacy, privacyPolicyIn;
 import 'hospital/words.dart' show findHospitalSaid;
 import 'page.dart';
 
@@ -49,6 +50,21 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   String _typed = ''; // on the page for the name, which can be left and opened again
   NavigatorState? _navigator;
   Route<void>? _naming;
+  String? _policy;
+  bool _asked = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_asked) return;
+    _asked = true;
+    unawaited(_findPolicy(DefaultAssetBundle.of(context)));
+  }
+
+  Future<void> _findPolicy(AssetBundle files) async {
+    final policy = await privacyPolicyIn(files);
+    if (mounted && policy != null) setState(() => _policy = policy);
+  }
 
   /// The page for the name goes with this one, whatever comes in its place: the records, or why there are none.
   @override
@@ -140,7 +156,18 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                             FilledButton(onPressed: _name, child: const Text('Get started')),
                           TextButton(onPressed: _lookAround, child: const Text(lookAroundSaid)),
                           TextButton(onPressed: _useBackup, child: const Text('I have a backup')),
-                          Text('Not medical advice', textAlign: TextAlign.center, style: styles.bodySmall),
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text('Not medical advice', textAlign: TextAlign.center, style: styles.bodySmall),
+                              if (_policy case final policy?)
+                                TextButton(
+                                  onPressed: () => _isLeft ? null : openPrivacy(context, policy),
+                                  child: const Text('Privacy'),
+                                ),
+                            ],
+                          ),
                         ],
                       ),
                     ],

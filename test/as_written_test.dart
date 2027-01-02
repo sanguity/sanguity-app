@@ -235,7 +235,7 @@ void main() {
       await tester.on('Change');
       expect(typing.textOf(tester, 'Name'), 'Fictionamide');
       await tester.on('Cancel'); // nothing differs, so nothing is asked
-      expect(typing.there('Change this medication'), isFalse);
+      expect(typing.there('Change this medicine'), isFalse);
       for (final (typed, sent) in [('Fictionamide', name), ('Fictionamide XR', 'Fictionamide XR')]) {
         await tester.on('Change');
         await tester.type('Strength', '5 mg');

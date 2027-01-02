@@ -54,16 +54,22 @@ void main() {
     expect(notTaken, findsNothing); // it has no schedule yet
     await tester.tapOnIt(find.widgetWithText(ListTile, med).last);
     await tester.tapOn('Add a schedule');
+    Future<void> picks(String hour, String half) async {
+      await tester.tapOnIt(find.byTooltip('Switch to text input mode'));
+      final fields = find.descendant(of: find.byType(Dialog), matching: find.byType(TextField));
+      await tester.typeIn(fields.at(0), hour);
+      await tester.typeIn(fields.at(1), '00');
+      await tester.tapOnIt(find.descendant(of: find.byType(Dialog), matching: find.text(half)));
+      await tester.tapOnIt(find.descendant(of: find.byType(Dialog), matching: find.text('OK')));
+    }
+
+    await tester.tapOn('Choose a time');
+    await picks('8', 'AM');
     await tester.shown(find.text('Time 1'));
     await tester.typeIn(find.byType(TextField).at(0), '1');
     await tester.typeIn(find.byType(TextField).at(1), 'tablet');
     await tester.tapOn('Add another time');
-    await tester.tapOnIt(find.byTooltip('Switch to text input mode'));
-    final fields = find.descendant(of: find.byType(Dialog), matching: find.byType(TextField));
-    await tester.typeIn(fields.at(0), '11');
-    await tester.typeIn(fields.at(1), '00');
-    await tester.tapOnIt(find.descendant(of: find.byType(Dialog), matching: find.text('PM')));
-    await tester.tapOnIt(find.descendant(of: find.byType(Dialog), matching: find.text('OK')));
+    await picks('11', 'PM');
     await tester.shown(find.text('Time 2'));
     // Its amount and its unit are the first one's
     expect(tester.widget<TextField>(find.byType(TextField).at(2)).controller!.text, '1');

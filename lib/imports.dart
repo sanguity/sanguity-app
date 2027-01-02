@@ -26,7 +26,7 @@ typedef ReviewNote = ({bool open, String said, bool read, bool unread});
 const recordKinds = {
   'Lab results': ('lab result', 'lab results'),
   'Vital signs': ('vital sign', 'vital signs'),
-  'Medications': ('medication', 'medications'),
+  'Medications': ('medicine', 'medicines'),
   'Pharmacy fills': ('pharmacy fill', 'pharmacy fills'),
   'Visits': ('visit', 'visits'),
   'Conditions': ('condition', 'conditions'),
@@ -181,6 +181,16 @@ class Review {
   final String? stays;
   final List<ReviewGroup> groups;
   final List<ReviewNote> notes;
+
+  /// What the engine says where the files name another than the person they're added to, or more than one; null: they don't.
+  /// It has no sign of its own for that, so it's told by its words (engine/server/importers/_people.py).
+  late final String? othersSaid = notes
+      .where((note) => note.open && !note.read && !note.unread && _ofOthers.hasMatch(note.said))
+      .firstOrNull
+      ?.said;
+  static final _ofOthers = RegExp(
+    "This profile has another name|This profile's birth date is another|more than one name|hold records of",
+  );
 
   final List<Ask> asks;
 

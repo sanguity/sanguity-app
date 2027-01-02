@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/phone/phone.dart';
 import 'package:sanguity_app/scanning.dart';
+import 'package:sanguity_app/screens/adding/paper_fields.dart' show noDaySaid, whichDaySaid;
 import 'package:sanguity_app/screens/documents/document_page.dart';
 import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/screens/pages_screen.dart';
@@ -60,13 +61,14 @@ void main() {
     expect(part.height * 1273 / (part.width * 900), closeTo(1.414, .001));
 
     await tester.enterText(find.byType(TextField), 'Referral letter');
-    expect(find.text("Not set. Today's date will be used."), findsOneWidget);
+    expect(find.text("Not set"), findsOneWidget);
     await tester.tapOn(find.text('The date on the paper'));
     await tester.tapOn(find.text('OK'));
-    expect(find.text("Not set. Today's date will be used."), findsNothing);
+    expect(find.text("Not set"), findsNothing);
     await tester.tapOn(find.text('Clear the date'));
-    expect(find.text("Not set. Today's date will be used."), findsOneWidget);
+    expect(find.text("Not set"), findsOneWidget);
     await tester.tapOn(find.text('Save'));
+    await tester.undated();
     expect(world.scans.sent.single, {'title': 'Referral letter', 'day': null, 'pages': 1});
     expect(find.text('Referral letter'), findsOneWidget);
     expect(kept(), isEmpty);
@@ -79,6 +81,35 @@ void main() {
     expect(find.text(recordedScans['unreadable']!['answer']['words_said'] as String), findsOneWidget);
     await tester.back();
     expect(find.text('Today'), findsWidgets);
+  });
+
+  testWidgets('saved without a day: it asks for it, and only once', (tester) async {
+    await openAdding(tester, as: () => world.scans.comes.add('full'));
+    await tester.hasPages(1);
+    await tester.tapOn(find.text('Save'));
+    expect(find.text(whichDaySaid), findsOneWidget);
+    await tester.binding.handlePopRoute(); // neither: it isn't saved
+    await tester.pumpAndSettle();
+    expect(world.scans.sent, isEmpty);
+    await tester.tapOn(find.text('Save'));
+    await tester.tapOn(find.text('Choose the date'));
+    await tester.tapOn(find.text('Cancel'));
+    expect(world.scans.sent, isEmpty);
+    await tester.tapOn(find.text('Save'));
+    await tester.tapOn(find.text(noDaySaid));
+    expect(world.scans.sent.single['day'], isNull);
+    await tester.tapOn(find.text('Save'));
+    expect(find.text(whichDaySaid), findsNothing);
+    expect(world.scans.sent, hasLength(2));
+  });
+
+  testWidgets('saved without a day, and the day that is chosen then goes with it', (tester) async {
+    await openAdding(tester);
+    await tester.hasPages(1);
+    await tester.tapOn(find.text('Save'));
+    await tester.tapOn(find.text('Choose the date'));
+    await tester.tapOn(find.text('OK'));
+    expect(world.scans.sent.single['day'], isNotNull);
   });
 
   testWidgets('five pages: one again, turned, deleted and moved, by the names a screen reader has for them', (
@@ -116,6 +147,7 @@ void main() {
     await tester.tapOn(find.text('Delete').last);
     expect(numbers(tester), [6, 1, 4, 5]);
     await tester.tapOn(find.text('Save'));
+    await tester.undated();
     expect(world.scans.found.single, [6, 1, 4, 5]);
     expect(find.text('Scan of 5 pages'), findsOneWidget); // (the recorded answer's own words)
     semantics.dispose();
@@ -242,6 +274,7 @@ void main() {
     expect(find.text(cameraOffSaid).hitTestable(), findsOneWidget);
     expect(find.text("Open the phone's settings"), findsOneWidget);
     await tester.tapOn(find.text('Save'));
+    await tester.undated();
     expect(world.scans.found.single, [1]);
   });
 
@@ -353,6 +386,7 @@ void main() {
     await openAdding(tester, as: () => world.scans.comes.addAll(['full', 'lost!']));
     await tester.hasPages(1);
     await tester.tapOn(find.text('Save'));
+    await tester.undated();
     expect(find.text(recordedScans['full']!['answer']['detail'] as String), findsOneWidget);
     expect(numbers(tester), [1]);
     // Its answer got lost, but it took the pages: there's no number to open it by
@@ -367,6 +401,7 @@ void main() {
     await openAdding(tester, as: () => world.scans.comes.add(FakeScans.maybe));
     await tester.hasPages(1);
     await tester.tapOn(find.text('Save'));
+    await tester.undated();
     expect(find.text(maybeSaid), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.moves();
@@ -381,6 +416,7 @@ void main() {
     await openAdding(tester, as: () => world.scans.comes.addAll([FakeScans.maybe, 'again']));
     await tester.hasPages(1);
     await tester.tapOn(find.text('Save'));
+    await tester.undated();
     await tester.tapOn(find.text('Save'));
     expect([find.text(maybeSaid).evaluate(), find.text(hereAlreadySaid).evaluate().length], [isEmpty, 1]);
     await tester.binding.handlePopRoute();
@@ -394,6 +430,7 @@ void main() {
     await openAdding(tester, as: () => world.scans.comes.add(FakeScans.maybe));
     await tester.hasPages(1);
     await tester.tapOn(find.text('Save'));
+    await tester.undated();
     await tester.pressed('Turn, page 1');
     expect(find.text(maybeSaid, skipOffstage: false), findsOneWidget);
     await tester.tapOn(find.text('Save'));
@@ -410,6 +447,7 @@ void main() {
     await openAdding(tester, names: ['Ben', 'Ada'], as: () => world.scans.comes.add(FakeScans.maybe));
     await tester.hasPages(1);
     await tester.tapOn(find.text('Save'));
+    await tester.undated();
     world.data!.ids = [2];
     world.data!.names.removeAt(0);
     world
@@ -424,6 +462,7 @@ void main() {
     await tester.hasPages(2);
     world.scans.saving = Completer();
     await tester.tap(find.text('Save'));
+    await tester.undated();
     await tester.moves();
     expect(find.text('Saving…'), findsOneWidget);
     await tester.tap(saying('Delete, page 1').first, warnIfMissed: false);
@@ -441,6 +480,7 @@ void main() {
     await tester.hasPages(1);
     expect(find.descendant(of: find.byType(PagesScreen), matching: find.textContaining('Ben')), findsWidgets);
     await tester.tapOn(find.text('Save'));
+    await tester.undated();
     expect(find.textContaining("In Ben's papers now."), findsOneWidget);
   });
 
@@ -501,6 +541,7 @@ void main() {
       await tester.tapOn(find.text('Cancel'));
       expect(numbers(tester), [1, 2]);
       await tester.tapOn(find.text('Save'));
+      await tester.undated();
       expect(world.scans.found.single, [1, 2]);
     });
 
@@ -633,6 +674,7 @@ void main() {
       await openAdding(tester);
       await tester.hasPages(1);
       await tester.tapOn(find.text('Save'));
+      await tester.undated();
     },
   );
 

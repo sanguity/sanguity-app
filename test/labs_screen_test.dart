@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
-import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
 import 'package:sanguity_app/icon.dart';
 import 'package:sanguity_app/labs.dart';
 import 'package:sanguity_app/lock/lock.dart';
@@ -13,6 +12,7 @@ import 'package:sanguity_app/lucide.dart';
 import 'package:sanguity_app/screens/labs/parts.dart';
 import 'package:sanguity_app/screens/labs/value.dart';
 import 'package:sanguity_app/screens/labs/value_row.dart';
+import 'package:sanguity_app/screens/page.dart' show pageBrokeSaid;
 import 'package:sanguity_app/screens/shape.dart';
 import 'package:sanguity_app/screens/timeline/card.dart';
 import 'package:sanguity_app/screens/whole.dart';
@@ -556,8 +556,8 @@ void main() {
     onAPhone(tester);
     for (final (answer, said) in [
       ((500, <String, Object?>{'detail': 'It went wrong.'}), 'It went wrong.'),
-      ((200, <String, Object?>{'groups': 'none'}), brokeSaid),
-      ((200, {...answered('ben.all'), 'counts': null}), brokeSaid),
+      ((200, <String, Object?>{'groups': 'none'}), pageBrokeSaid),
+      ((200, {...answered('ben.all'), 'counts': null}), pageBrokeSaid),
       (
         (
           200,
@@ -576,7 +576,7 @@ void main() {
             ],
           },
         ),
-        brokeSaid,
+        pageBrokeSaid,
       ),
     ]) {
       await openLabs(tester, ['ben'], as: () => labs.fails['labs?show=all'] = answer);

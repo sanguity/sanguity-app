@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/lock/lock.dart' show Asked, LockState;
 import 'package:sanguity_app/screens/frame.dart' show MoreRow;
-import 'package:sanguity_app/screens/meds/med_page.dart' show aboutSaid;
+import 'package:sanguity_app/screens/meds/med_page.dart' show iStoppedSaid, takingAgainSaid;
 import 'package:sanguity_app/screens/meds/told.dart';
 import 'package:sanguity_app/typing.dart' show unsureLateSaid;
 
@@ -44,36 +44,36 @@ void main() {
     await tester.goes('Medicines');
     if (then == 'stopped' && !there(name)) await tester.on('Ended');
     await tester.on(name);
-    await tester.unfold(aboutSaid);
   }
 
   Future<void> form(WidgetTester tester, {List<String> names = const ['Ben']}) async {
     await open(tester, names: names);
-    await tester.on(stop['button'] as String);
+    await tester.on(iStoppedSaid);
   }
 
   List<Map<Object?, Object?>> bodies() => [for (final ask in meds.changes) ask.body as Map];
 
-  testWidgets("one of a file has “Stopped taking”: the form is the engine's, with today and why, if one likes", (
-    tester,
-  ) async {
-    await form(tester);
-    for (final said in [stop['button'], stop['under'], (stop['day'] as Map)['label'], why, save]) {
-      expect(find.text(said as String), findsWidgets, reason: said);
-    }
-    expect(find.textContaining('Dec 11'), findsOneWidget);
-    meds.next.add(() {
-      has('stopped');
-      return 'taking.stopped';
-    });
-    await tester.on(save);
-    expect(meds.changes.single.what, path);
-    expect(meds.changes.single.once, isNotNull);
-    expect(bodies().single, {'can': 'stop', 'day': '2026-12-11', 'why': '', 'was': stop['was']});
-    // Back on its page, which says what was done, and what became of its schedule
-    expect([there(save), there(doneSaid)], [false, true]);
-    expect(there(again['button'] as String), isTrue);
-  });
+  testWidgets(
+    "one of a file can be stopped from its page: the form is the engine's, with today and why, if one likes",
+    (tester) async {
+      await form(tester);
+      for (final said in [stop['button'], stop['under'], (stop['day'] as Map)['label'], why, save]) {
+        expect(find.text(said as String), findsWidgets, reason: said);
+      }
+      expect(find.textContaining('Dec 11'), findsOneWidget);
+      meds.next.add(() {
+        has('stopped');
+        return 'taking.stopped';
+      });
+      await tester.on(save);
+      expect(meds.changes.single.what, path);
+      expect(meds.changes.single.once, isNotNull);
+      expect(bodies().single, {'can': 'stop', 'day': '2026-12-11', 'why': '', 'was': stop['was']});
+      // Back on its page, which says what was done, and what became of its schedule
+      expect([there(save), there(doneSaid)], [false, true]);
+      expect(there(takingAgainSaid), isTrue);
+    },
+  );
 
   testWidgets('the day and the reason go with it, and its reminders are asked for anew', (tester) async {
     await form(tester);
@@ -89,10 +89,10 @@ void main() {
     expect(world.remindersAsked, greaterThan(reminded));
   });
 
-  testWidgets('one stopped has “Started again”, which asks for the day alone, not before it stopped', (tester) async {
+  testWidgets('one stopped can be started again, which asks for the day alone, not before it stopped', (tester) async {
     await open(tester, then: 'stopped');
-    expect(there(stop['button'] as String), isFalse);
-    await tester.on(again['button'] as String);
+    expect(there(iStoppedSaid), isFalse);
+    await tester.on(takingAgainSaid);
     expect([there(again['under'] as String), there(why)], [true, false]);
     await tester.on((again['day'] as Map)['label'] as String);
     final calendar = tester.widget<CalendarDatePicker>(find.byType(CalendarDatePicker));
@@ -106,18 +106,17 @@ void main() {
     await tester.on(again['save'] as String);
     expect(bodies().single, recorded['taking.again']!['body']);
     expect(find.textContaining(restarted['done_said'] as String), findsOneWidget);
-    expect(there(stop['button'] as String), isTrue);
+    expect(there(iStoppedSaid), isTrue);
   });
 
-  testWidgets("a pharmacy's alone that's over has neither, and one of their own has its form", (tester) async {
+  testWidgets("one of their own that they take has its form, and can be stopped", (tester) async {
     await openTyping(tester, book: 'meds');
     meds
       ..shows['GET medications'] = 'meds.list.1'
       ..has(page: 'meds.page.1', lines: 'meds.schedule.1');
     await tester.goes('Medicines');
     await tester.on(answered('meds.page.1')['name'] as String);
-    await tester.unfold(aboutSaid);
-    expect([there('Change'), there('Stopped taking'), there('Started again')], [true, false, false]);
+    expect([there('Change'), there(iStoppedSaid), there(takingAgainSaid)], [true, true, false]);
   });
 
   testWidgets("what the engine won't take is said at its field and read out, until the field is another", (
@@ -171,7 +170,7 @@ void main() {
     expect(find.textContaining('it may be saved already'), findsOneWidget);
     await tester.tapOn(find.byTooltip('Back'));
     expect([there(mayBeTyped), there(notTyped), there(save)], [false, false, false]);
-    expect(there(again['button'] as String), isTrue);
+    expect(there(takingAgainSaid), isTrue);
   });
 
   testWidgets('refused as it was changed since, after a lost answer: only that is said, and not to tap again', (
@@ -224,7 +223,7 @@ void main() {
     await form(tester);
     await tester.on('Cancel');
     expect(there(save), isFalse);
-    await tester.on(stop['button'] as String);
+    await tester.on(iStoppedSaid);
     await tester.type(why, 'Upset');
     final note = File('${folder.path}/typing.json');
     expect(jsonDecode(note.readAsStringSync()), {'profile': 1, 'saving': false});
@@ -307,7 +306,7 @@ void main() {
     }) async {
       await open(tester, then: isStop ? '' : 'stopped');
       final way = isStop ? stop : again, end = isStop ? 'stopped' : 'again';
-      await tester.on(way['button'] as String);
+      await tester.on(isStop ? iStoppedSaid : takingAgainSaid);
       meds.next.add(() {
         has(end);
         return isStop ? 'taking.stopped' : 'taking.again';
@@ -370,8 +369,7 @@ void main() {
         await tester.tapOn(find.byTooltip('Back'));
         for (final marksOther in [!isFirst, isFirst]) {
           await tester.on(marksOther ? its : name);
-          await tester.unfold(aboutSaid);
-          await tester.on(stop['button'] as String);
+          await tester.on(iStoppedSaid);
           meds.next.add(marksOther ? 'other.stopped' : 'taking.stopped');
           await tester.on(save);
           await tester.tapOn(find.byTooltip('Back'));
@@ -713,7 +711,7 @@ void main() {
   testWidgets('its button says to a screen reader what it is about', (tester) async {
     final semantics = tester.ensureSemantics();
     await open(tester);
-    expect(find.bySemanticsLabel('${stop['button']} this medication'), findsOneWidget);
+    expect(find.bySemanticsLabel('$iStoppedSaid: $name'), findsOneWidget);
     semantics.dispose();
   });
 

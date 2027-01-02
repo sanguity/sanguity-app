@@ -257,7 +257,7 @@ class _OneRecordPageState extends State<OneRecordPage> {
         ]),
       ...linesOf(it.lines),
       if (it.docs.isNotEmpty)
-        _group('Documents', [
+        _group('Papers', [
           for (final doc in it.docs)
             ListTile(
               leading: LucideIcon(Lucide.fileText, color: Look.of(context).document),

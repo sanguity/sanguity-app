@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../doses.dart' show justNow;
 import '../engine/answer.dart';
+import '../engine/engine.dart' show brokeSaid;
 import '../icon.dart';
 import '../look.dart';
 import '../lucide.dart';
@@ -205,6 +206,8 @@ class Said extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(liveRegion: true, child: Whole(text));
 }
 
+const pageBrokeSaid = "Something went wrong inside the app, so this couldn't be shown.";
+
 /// In the place of what couldn't be shown.
 class Broken extends StatelessWidget {
   const Broken(this.failure, {super.key, required this.tryAgain});
@@ -218,7 +221,8 @@ class Broken extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: Look.gap,
           children: [
-            Said(failure.said),
+            // (the sentence for anything that broke asks about saving, and nothing was saved here)
+            Said(failure.said == brokeSaid ? pageBrokeSaid : failure.said),
             OutlinedButton(onPressed: tryAgain, child: const Text('Try again')),
           ],
         );

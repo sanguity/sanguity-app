@@ -350,7 +350,7 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
         children: [
           Note(said),
           // Whichever medication's it is: its row there says so, and its page has the line
-          _To('All medications', () => widget.place.open(RecordsPage.meds)),
+          _To('All medicines', () => widget.place.open(RecordsPage.meds)),
         ],
       ),
   ];
@@ -364,7 +364,14 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
       if (widget.reminders.saysSomethingFor(widget.profile.id))
         ReminderNotes(widget.reminders, profile: widget.profile.id),
       if (doses != null && doses.saysSomething)
-        MedicineCard(_doses, doses, key: const ValueKey('doses'), now: widget.now(), openAll: widget.place.openDoses),
+        MedicineCard(
+          _doses,
+          doses,
+          key: const ValueKey('doses'),
+          now: widget.now(),
+          openAll: widget.place.openDoses,
+          setReminder: () => widget.place.open(RecordsPage.meds),
+        ),
       if (now.isEmpty)
         _BringIn(now, key: TodayScreen.headline, add: widget.add, findHospital: widget.findHospital)
       else

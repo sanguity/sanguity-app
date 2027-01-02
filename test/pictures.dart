@@ -19,7 +19,7 @@ import 'package:sanguity_app/phone/phone.dart';
 import 'package:sanguity_app/reminders.dart';
 import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/screens/meds/dose_rows.dart' show todaysDosesSaid;
-import 'package:sanguity_app/screens/meds/med_page.dart' show aboutSaid;
+import 'package:sanguity_app/screens/meds/med_page.dart' show aboutSaid, iStoppedSaid, takingAgainSaid;
 import 'package:sanguity_app/screens/records_around.dart';
 import 'package:sanguity_app/screens/timeline/timeline_screen.dart';
 
@@ -306,13 +306,13 @@ void main() {
       tester,
       FakeMeds({'GET medications': 'taking.list'})..has(page: 'taking.page', lines: 'taking.lines'),
       'Metformin 500 mg',
-      [aboutSaid, 'Stopped taking'],
+      [iStoppedSaid],
     ),
     // Its answer lost, and then the day can't be checked
     'med-stopping-unsure': (tester) async {
       final has = FakeMeds({'GET medications': 'taking.list'})..has(page: 'taking.page', lines: 'taking.lines');
       has.next.add(FakeMeds.lost);
-      await med(tester, has, 'Metformin 500 mg', [aboutSaid, 'Stopped taking', 'Mark as stopped']);
+      await med(tester, has, 'Metformin 500 mg', [iStoppedSaid, 'Mark as stopped']);
       has.shows['GET medications/c18f8cceb7aa87da'] = FakeMeds.lost;
       await tap(tester, 'Mark as stopped');
     },
@@ -320,7 +320,7 @@ void main() {
       tester,
       FakeMeds({'GET medications': 'plan.list'})..has(page: 'plan.page.added', lines: 'plan.lines.added'),
       'Metformin 500 mg',
-      [aboutSaid, 'Stopped taking'],
+      [iStoppedSaid],
     ),
     'med-stopped': (tester) => med(
       tester,
@@ -331,7 +331,7 @@ void main() {
       tester,
       FakeMeds({'GET medications': 'taking.list'})..has(page: 'taking.page.stopped', lines: 'taking.lines.stopped'),
       'Metformin 500 mg',
-      [aboutSaid, 'Started again'],
+      [takingAgainSaid],
     ),
     'med-ran-out': (tester) => med(
       tester,
@@ -421,6 +421,8 @@ void main() {
         debugDefaultTargetPlatformOverride = null;
       }
     },
+    'schedule-new-time': (tester) =>
+        med(tester, bensMeds(), 'Metformin 500 mg', ['Add another schedule', 'Choose a time', 'OK']),
     'schedule-new': (tester) => med(tester, bensMeds(), 'Metformin 500 mg', ['Add another schedule']),
     'schedule-new-lower': (tester) async {
       await med(tester, bensMeds(), 'Metformin 500 mg', ['Add another schedule']);

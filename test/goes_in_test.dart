@@ -16,7 +16,7 @@ import 'small_phone.dart';
 import 'ways.dart';
 
 /// A file that needs no answer goes in by itself, and by itself only then.
-const goesIn = "A health export goes straight into Ben's records, and you can take it back. Anything else, you check first.";
+const goesIn = "If there's something to check, you'll see it first. You can take it all back later.";
 const nothingYet = "Nothing is added yet. You'll see what's in it first.";
 const add = 'POST jobs/1/add', review = 'GET jobs/1/review';
 
@@ -435,7 +435,10 @@ void main() {
     await tester.sends(['export.zip']);
     expect(adding.all('POST phone/add'), isEmpty);
     await tester.pushes('Ada');
-    expect(find.text("A health export goes straight into Ada's records, and you can take it back. Anything else, you check first."), findsOneWidget);
+    expect(
+      find.text("If there's something to check, you'll see it first. You can take it all back later."),
+      findsOneWidget,
+    );
     await isRead(tester);
     expect([adding.all(add).single.profile, find.text('1 record added').evaluate().length], ['2', 1]);
     expect(find.textContaining("In Ada's records now."), findsOneWidget);

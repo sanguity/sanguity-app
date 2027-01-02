@@ -147,10 +147,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(whereReadingsAre),
-                      TextButton(
-                        onPressed: () => widget.place.open(RecordsPage.labs),
-                        child: const Text('Open Labs'),
-                      ),
+                      TextButton(onPressed: () => widget.place.open(RecordsPage.labs), child: const Text('Open Labs')),
                     ],
                   )
                 : null,
@@ -177,13 +174,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
         child: ListenableBuilder(
           listenable: _found,
           builder: (context, _) => _found.words.isEmpty && _soon == null
-              ? const PageBody(
-                  children: [
-                    Text(
-                      'Search titles, people, places and lab tests. From three letters on, also the words in documents.',
-                    ),
-                  ],
-                )
+              ? const PageBody(children: [Text('Search titles, people, places, lab tests and papers.')])
               : TimelineList(
                   _found,
                   isSearch: true,

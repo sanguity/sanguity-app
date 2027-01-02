@@ -219,7 +219,17 @@ class ChartPoint {
   final String said;
   final When day;
   final String? aheadSaid;
+
+  /// Of one that's only a bound, as "<6": which side of [y] its value is on.
+  late final Bound? bound = switch (_bounds.firstMatch(said)?[1]) {
+    null => null,
+    '<' || '≤' => Bound.below,
+    _ => Bound.above,
+  };
+  static final _bounds = RegExp(r'^\s*(?:=\s*)?([<≤>≥])');
 }
+
+enum Bound { below, above }
 
 /// A range, for as long as it was the results'. Without [low] or [high] it's open on that side.
 class ChartBand {

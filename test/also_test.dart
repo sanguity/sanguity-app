@@ -98,13 +98,25 @@ void main() {
       expect(order, [...order]..sort());
     });
 
-    testWidgets('two are two; without one the row has no sign, and the page no such part', (tester) async {
+    testWidgets('two are two; without one the row has no sign, and the page says that there are none to show', (
+      tester,
+    ) async {
       await open(tester, as: () => alsoSays(allergies: [('Penicillin', null), ('Peanuts', null)]));
       expect(there('2 allergies'), isTrue);
       await open(tester, as: () => alsoSays(conditions: [('Fictional rhinitis', null)]));
       expect([saidIn('allerg'), sign.evaluate()], [false, isEmpty]);
       await tester.on(row);
-      expect([there('Fictional rhinitis'), there('Allergies'), there(noteOfAllergies)], [true, false, false]);
+      expect(within('Allergies', find.text(noAllergiesSaid)), findsOneWidget);
+      expect([there('Fictional rhinitis'), there(noteOfAllergies), onPage(sign).evaluate()], [true, false, isEmpty]);
+    });
+
+    testWidgets("where the engine can't tell of allergies, it isn't said that there are none to show", (tester) async {
+      await open(
+        tester,
+        as: () => alsoSays(allergies: null, conditions: [('Fictional rhinitis', null)], counts: ['2 allergies']),
+      );
+      await tester.on(row);
+      expect([onPage(find.text('2 allergies')).evaluate().length, saidIn(noAllergiesSaid)], [1, false]);
     });
 
     const except = 'In the record\'s own words: “No known drug allergies except penicillin”.';

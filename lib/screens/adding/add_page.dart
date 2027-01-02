@@ -140,11 +140,7 @@ class _AddPageState extends State<AddPage> {
         AddStep.reading => _underWay('Reading'),
         AddStep.saving when _one.isGoingIn => _underWay('Adding'),
         AddStep.review || AddStep.saving => _review(step),
-        AddStep.keep => _paper(
-          'keep',
-          'Keep as a document',
-          KeepForm(_one, now: widget.now, throwAway: _throwAwaySoon),
-        ),
+        AddStep.keep => _paper('keep', 'Keep in Papers', KeepForm(_one, now: widget.now, throwAway: _throwAwaySoon)),
         AddStep.saved when !_one.isThere => _page(_one.title, const [GreyShape(lines: 4)]),
         AddStep.saved when _one.undone != null => _undone(_one.undone!),
         AddStep.saved when _one.kept != null => _kept(_one.kept!),
@@ -216,7 +212,7 @@ class _AddPageState extends State<AddPage> {
         _one.goesIn || _one.isGoingIn
             ? _one.from != null
                   ? "It goes straight into ${widget.profile.name}'s records, and you can take it back."
-                  : "A health export goes straight into ${widget.profile.name}'s records, and you can take it back. Anything else, you check first."
+                  : "If there's something to check, you'll see it first. You can take it all back later."
             : "Nothing is added yet. You'll see what's in it first.",
       ),
       if (_one.isSlow) Said('Still reading. ${_one.from == null ? 'A big file' : 'This'} can take several minutes.'),
@@ -283,7 +279,7 @@ class _AddPageState extends State<AddPage> {
                 child: Text(it.said ?? _goOnSaid),
               ),
             FilledButton(
-              onPressed: _one.takes ? () => unawaited(_one.save()) : null,
+              onPressed: _one.takes ? () => unawaited(_add(it)) : null,
               child: Text(step == AddStep.saving && !it.isReadAgain ? 'Adding…' : it.button ?? 'Add'),
             ),
           ],
@@ -295,6 +291,25 @@ class _AddPageState extends State<AddPage> {
         ],
       ],
     );
+  }
+
+  /// Another person's records are hard to take apart again, so where the files name one it's asked. Of a hospital's records it
+  /// was, once they were here.
+  Future<void> _add(Review it) async {
+    if (_one.from == null) {
+      if (it.othersSaid case final said?) {
+        final who = widget.profile.name;
+        final sure = await Question.ask(
+          context,
+          title: "Are these $who's records?",
+          about: [said],
+          does: "Add to $who's records",
+          isLate: true,
+        );
+        if (!sure || !mounted || !_one.takes || _one.review?.mark != it.mark) return;
+      }
+    }
+    await _one.save();
   }
 
   static final _low = TextButton.styleFrom(minimumSize: const Size(64, 52));

@@ -8,7 +8,7 @@ import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/screens/meds/dose_rows.dart';
 import 'package:sanguity_app/screens/meds/meds_screen.dart' show Warned;
 import 'package:sanguity_app/screens/meds/told.dart';
-import 'package:sanguity_app/screens/page.dart' show Note;
+import 'package:sanguity_app/screens/page.dart' show Note, pageBrokeSaid;
 import 'package:sanguity_app/screens/shape.dart';
 
 import 'fake_asker.dart';
@@ -32,7 +32,7 @@ void main() {
       final meds = bensMeds()..holds = Completer();
       await openMeds(tester, meds, settles: false);
       expect(find.descendant(of: find.byType(MedsScreen), matching: find.byType(GreyShape)), findsOneWidget);
-      expect(find.textContaining('No medications'), findsNothing);
+      expect(find.textContaining('No medicines'), findsNothing);
       meds.holds!.complete();
       await tester.pumpAndSettle();
       expect(above(todaysDosesSaid), findsOneWidget);
@@ -40,7 +40,7 @@ void main() {
 
     testWidgets('no medications: a sentence and what to do, and no card', (tester) async {
       await openMeds(tester, shows('none.list'));
-      expect(find.text('No medications yet'), findsOneWidget);
+      expect(find.text('No medicines yet'), findsOneWidget);
       for (final heading in [todaysDosesSaid, 'Taking now', 'Ended']) {
         expect(above(heading), findsNothing);
       }
@@ -130,7 +130,7 @@ void main() {
       await openMeds(tester, bensMeds());
       final week = answered('ben.list')['week_said'] as String;
       final tops = [
-        for (final it in ['Taking now', 'Add a medication', todaysDosesSaid, week, 'Ended'])
+        for (final it in ['Taking now', 'Add a medicine', todaysDosesSaid, week, 'Ended'])
           tester.getTopLeft(find.text(it)).dy,
       ];
       expect(tops, [...tops]..sort());
@@ -183,7 +183,7 @@ void main() {
         isSemantics(isButton: true, hasTapAction: true, hint: 'Opens its page'),
       );
       expect(tester.getSemantics(find.text('Ended')), isSemantics(isExpanded: false, isHeader: true));
-      expect(tester.getSemantics(find.text('Ended')).getSemanticsData().label, 'Ended\n4 medications');
+      expect(tester.getSemantics(find.text('Ended')).getSemanticsData().label, 'Ended\n4 medicines');
       semantics.dispose();
     });
 
@@ -245,20 +245,23 @@ void main() {
       final meds = shows('many.list');
       await openMeds(tester, meds);
       expect(answered('many.list')['ended'], hasLength(100));
-      expect(find.text('120 medications'), findsOneWidget);
+      expect(find.text('120 medicines'), findsOneWidget);
       meds.shows['GET medications'] = 'onlyended.list';
       engine.onZone!();
       await tester.pumpAndSettle();
-      expect(find.text('1 medication'), findsOneWidget);
+      expect(find.text('1 medicine'), findsOneWidget);
     });
 
     testWidgets('it fails: the words, a way to try again, and no empty list', (tester) async {
       final meds = shows(FakeMeds.lost);
       await openMeds(tester, meds);
-      expect([find.text(brokeSaid).evaluate().length, find.textContaining('No medications').evaluate()], [1, isEmpty]);
+      expect(
+        [find.text(pageBrokeSaid).evaluate().length, find.textContaining('No medicines').evaluate()],
+        [1, isEmpty],
+      );
       meds.shows['GET medications'] = 'ben.list';
       await tester.tapOn(find.text('Try again'));
-      expect([above(todaysDosesSaid).evaluate().length, find.text(brokeSaid).evaluate()], [1, isEmpty]);
+      expect([above(todaysDosesSaid).evaluate().length, find.text(pageBrokeSaid).evaluate()], [1, isEmpty]);
     });
 
     testWidgets("an answer that isn't as the app knows it is a fault, not an empty list", (tester) async {
@@ -267,7 +270,7 @@ void main() {
         'answer': {...answered('ben.list'), 'now': 'none'},
       };
       await openMeds(tester, shows('odd'));
-      expect(find.text(brokeSaid), findsOneWidget);
+      expect(find.text(pageBrokeSaid), findsOneWidget);
     });
 
     testWidgets("where more of what's taken now is still to come, today's doses stand above it, and stay there", (
@@ -276,7 +279,7 @@ void main() {
       final meds = shows('many.list')..shows['GET medications?now=100'] = 'many.list.now';
       await openMeds(tester, meds);
       List<double> tops() => [
-        for (final it in [todaysDosesSaid, 'Taking now', 'Add a medication'])
+        for (final it in [todaysDosesSaid, 'Taking now', 'Add a medicine'])
           tester.getTopLeft(find.text(it, skipOffstage: false)).dy,
       ];
       expect(tops(), [...tops()]..sort());
@@ -694,7 +697,7 @@ void main() {
         return FakeMeds.lost;
       });
       await tester.tapOn(called('Mark taken: $morning'));
-      expect([find.text(brokeSaid).evaluate().length, above(todaysDosesSaid).evaluate()], [1, isEmpty]);
+      expect([find.text(pageBrokeSaid).evaluate().length, above(todaysDosesSaid).evaluate()], [1, isEmpty]);
     });
   });
 
@@ -776,7 +779,7 @@ void main() {
       hold.complete();
       meds.holds = null;
       await tester.pumpAndSettle();
-      expect(find.text('No medications yet'), findsOneWidget);
+      expect(find.text('No medicines yet'), findsOneWidget);
       expect(find.byType(AlertDialog), findsNothing);
       expect(find.textContaining('Metformin', skipOffstage: false), findsNothing);
     });
@@ -934,10 +937,10 @@ void main() {
   );
   everyoneCanUse(
     "a watch's data that can't be read",
-    last: 'Add a medication',
+    last: 'Add a medicine',
     show: (tester) => openMeds(tester, unheard(), unfolds: true),
   );
-  everyoneCanUse('no medications', last: 'No medications yet', show: (tester) => openMeds(tester, shows('none.list')));
+  everyoneCanUse('no medications', last: 'No medicines yet', show: (tester) => openMeds(tester, shows('none.list')));
   everyoneCanUse('it fails', last: 'Try again', show: (tester) => openMeds(tester, FakeMeds({})));
   everyoneCanUse(
     'the other things said of a dose',

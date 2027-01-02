@@ -87,7 +87,7 @@ Future<void> _med(WidgetTester tester, {List<String> names = const ['Ben']}) asy
   typing.saved = () => meds
     ..shows['GET medications'] = 'meds.list.1'
     ..has(page: 'meds.page.1', lines: 'meds.schedule.1');
-  await tester.toType('A medication');
+  await tester.toType('A medicine');
   await tester.type('Name', 'Fictionamide');
   await tester.type('Strength', '10 mg');
   await tester.type('Dose and instructions', '1 tablet in the morning');
@@ -244,7 +244,7 @@ final typingPictures = <String, Future<void> Function(WidgetTester)>{
   },
   'typing-med': (tester) async {
     await _med(tester, names: [_long]);
-    await _to(tester, find.text('Add a medication'));
+    await _to(tester, find.text('Add a medicine'));
   },
   'typing-med-refused': (tester) async {
     await _med(tester);
