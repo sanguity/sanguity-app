@@ -318,9 +318,30 @@ class Moments {
   Future<void> fullUnpacking() async {
     _is(await _looked(), 'none');
     for (final room in [4, 0]) {
-      await adds.laid('$samples/$_ten');
-      await _fill(room);
-      _saw.add('with $room MB: ${await _noRoom(adds.post(ada, _ten))}');
+      var taken = '';
+      await _untilRefused(
+        () async {
+          await adds.laid('$samples/$_ten');
+          await _fill(room);
+          try {
+            taken = await adds.post(ada, _ten);
+            return true;
+          } on EngineRefused catch (e) {
+            _saw.add('with $room MB: ${_why(e)}');
+            return false;
+          }
+        },
+        () async {
+          // (taken in, it may still have met the full phone as it was read)
+          final its = await adds.settled(taken);
+          if (its['state'] == 'review') {
+            await engine.post('$taken/discard', const <String, Object?>{});
+          } else {
+            _expect('$its'.contains(_room), 'it ended otherwise: ${its['state']}');
+          }
+          _is(await _state(), 'none');
+        },
+      );
       _nothingPlain('after it was refused');
       await _fill();
       _is(await _state(), 'none');
@@ -745,15 +766,5 @@ class Moments {
   static String _why(EngineRefused e) {
     _expect(e.status == 507 && e.said.contains(_room), 'it says something else: ${e.status} ${e.said}');
     return '${e.status}';
-  }
-
-  /// As [_asks], for what can't be done without room.
-  Future<String> _noRoom(Future<Object?> asked) async {
-    try {
-      await asked;
-    } on EngineRefused catch (e) {
-      return _why(e);
-    }
-    throw StateError('it was taken, on a full phone');
   }
 }

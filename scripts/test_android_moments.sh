@@ -65,23 +65,23 @@ moments_room() {
     return
   fi
   want=$((want * 1024))
-  # More than one file, as the phone writes its own things meanwhile, or lets go of some: it's full once it's found so twice in a row
+  # More than one file, as the phone writes its own things meanwhile, or lets go of some: it's full once it's found so three
+  # times in a row, and the last of them counts: one more look after it found 1 MB more
   local full=0
-  for try in 1 2 3 4 5 6 7 8 9 10 11 12; do
+  for try in $(seq 24); do
     now=$(left)
     if [ "$now" -le $((want + 256)) ]; then
       full=$((full + 1))
-      if [ $full = 2 ]; then break; fi
-      sleep 0.2
+      if [ $full = 3 ]; then break; fi
+      sleep 0.3
       continue
     fi
     full=0
     n=$((n + 1))
     adb shell "su 0 fallocate -l $(((now - want) * 1024)) $filler-$try" >/dev/null 2>&1 || true
   done
-  now=$(left)
   echo "Room left: $now KB, after $n files"
-  if [ "$now" -gt $((want + 1024)) ]; then fail "the phone won't be filled: $now KB are left"; fi
+  if [ $full -lt 3 ]; then fail "the phone won't be filled: $now KB are left"; fi
 }
 
 echo "== The app ended at bad moments, and the phone full"
