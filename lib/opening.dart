@@ -19,6 +19,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io' show FileSystemException;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' hide LockState;
@@ -125,7 +126,8 @@ typedef ReplacingPage = Future<void> Function(
 class Opening extends ChangeNotifier with WidgetsBindingObserver {
   /// [_openEngine] starts Python, or joins the one that runs. It's called for each try, the last engine closed first.
   /// [broughtBack] is waited for as soon as a backup's records have taken the place of what was there. [mayBring] is told before
-  /// that can happen, and again with false once it's sure that it didn't.
+  /// that can happen, and again with false once it's sure that it didn't. Where it throws a [FileSystemException] at the first, no
+  /// backup is brought back.
   Opening(this._openEngine, this._phone, this._lock, this._example, {this._broughtBack, this._mayBring}) {
     final binding = WidgetsBinding.instance..addObserver(this);
     _inFront = (binding.lifecycleState ?? AppLifecycleState.resumed) == AppLifecycleState.resumed;
@@ -644,7 +646,12 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
     final List<String> keys;
     final bool kept;
     final putBack = _example.putAway() ?? (throw PhoneFailed(notPutAwaySaid));
-    _mayBring?.call(true);
+    try {
+      _mayBring?.call(true);
+    } on FileSystemException catch (e) {
+      putBack();
+      throw PhoneFailed(e.osError?.errorCode == 28 ? noRoomSaid : brokeSaid); // 28: the phone is full
+    }
     try {
       _openWith = null; // the engine is stopped for it
       (:keys, :kept, records: _) = await _engine!.restore(password: password, replace: replace);

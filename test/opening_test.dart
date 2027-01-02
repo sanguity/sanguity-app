@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/widgets.dart' hide LockState;
 import 'package:flutter_test/flutter_test.dart';
@@ -148,6 +149,27 @@ void main() {
         expect(await triesAgain(), home(['Zoë']));
       });
     }
+
+    test("a full phone: no backup is brought back where that can't be noted first, and it's said", () async {
+      final told = <bool>[];
+      opening = Opening(
+        world.engine,
+        world,
+        lock = newLock(asker),
+        newExample(),
+        mayBring: (may) {
+          told.add(may);
+          throw const FileSystemException('', '', OSError('', 28));
+        },
+      );
+      openings.add(opening);
+      await opening.begin();
+      world.incoming = true;
+      await expectLater(opening.useBackup(null), throwsA(isA<PhoneFailed>().having((it) => it.said, 'said', noRoomSaid)));
+      expect(told, [true]);
+      expect(world.log, isNot(contains('/host/restore')));
+      expect(opening.stage, isA<Welcome>());
+    });
 
     test("the engine couldn't even be loaded: its words, and Try again has a new one", () async {
       final channels = [];

@@ -680,12 +680,15 @@ class TheirHospitals extends ChangeNotifier {
     }
   }
 
-  /// Other records may take these ones' place from here on, or with false, surely didn't.
+  /// Other records may take these ones' place from here on, or with false, surely didn't. Throws a [FileSystemException] where the
+  /// first can't be noted: the next start wouldn't know then that the connections are to end.
   void mayBring(bool may) {
     if (!isThere) return;
     try {
       may ? _note.writeAsStringSync('', flush: true) : _note.deleteSync();
-    } on FileSystemException {} // ignore: empty_catches, as there was none, or [endAll] does it right after
+    } on FileSystemException {
+      if (may && !_note.existsSync()) rethrow;
+    }
   }
 
   /// They did: no number is who it was.

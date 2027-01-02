@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
+import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
 import 'package:sanguity_app/hospital/connection.dart';
 import 'package:sanguity_app/hospital/sender.dart';
 import 'package:sanguity_app/hospital/updating.dart';
@@ -83,12 +84,7 @@ Future<void> open(
 }
 
 /// The app opened on the same phone, with what's kept there. [isOnlyScreen]: Android had closed that and kept the process.
-Future<void> again(
-  WidgetTester tester, {
-  bool updates = false,
-  bool restarts = true,
-  bool isOnlyScreen = false,
-}) async {
+Future<void> again(WidgetTester tester, {bool updates = false, bool restarts = true, bool isOnlyScreen = false}) async {
   await tester.pumpWidget(const SizedBox());
   if (restarts || isOnlyScreen) {
     if (!isOnlyScreen) world.restart();
@@ -1047,7 +1043,9 @@ void main() {
       });
     });
 
-    testWidgets('and none of them were ever added, as by "Don\'t add" at the check: signing in asks again', (tester) async {
+    testWidgets('and none of them were ever added, as by "Don\'t add" at the check: signing in asks again', (
+      tester,
+    ) async {
       final fernanda = at(willowbrook, name: 'Maria Fernanda Lopez', born: _bensDay, whose: 1);
       await open(tester, names: ['Maria', 'Zoë'], kept: [fernanda]);
       bensDaySet();
@@ -1309,6 +1307,32 @@ void main() {
           ],
         );
       }
+    });
+
+    testWidgets("no backup is brought back where the app can't note first that it's at it", (tester) async {
+      await open(tester, kept: [bens]);
+      world
+        ..incoming = true
+        ..fileNames = ['Robin'];
+      final inTheWay = Directory('${folder.path}/hospitals-ending')..createSync(); // no file can be written there
+      await tester.bringsBack();
+      expect(
+        [world.replaces, kept, there(brokeSaid)],
+        [
+          [],
+          ['p1 of 1'],
+          true,
+        ],
+      );
+      inTheWay.deleteSync();
+      await again(tester);
+      expect(
+        [greets('Ben').evaluate().length, kept],
+        [
+          1,
+          ['p1 of 1'],
+        ],
+      );
     });
 
     testWidgets("with a backup, and it's said that they have to be connected again", (tester) async {
