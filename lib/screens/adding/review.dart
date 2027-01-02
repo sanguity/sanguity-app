@@ -202,7 +202,7 @@ class _LeftOutState extends State<LeftOut> {
           ),
           if (left != null) Whole(left),
           // Whose words they are, as a file's own can be among them
-          if (said.isNotEmpty) Text(noticedSaid, style: small),
+          if (said.isNotEmpty) Text(OfHospital.noticed(context), style: small),
           for (final (index, note) in shown.indexed) ...[if (index > 0) const Divider(), Whole(note)],
           if (shown.length < said.length)
             OutlinedButton(
@@ -235,7 +235,7 @@ class _Read extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (saysSo) Text(noticedSaid, style: Theme.of(context).textTheme.bodySmall),
+              if (saysSo) Text(OfHospital.noticed(context), style: Theme.of(context).textTheme.bodySmall),
               Whole(note.said),
             ],
           ),
@@ -248,7 +248,21 @@ class _Read extends StatelessWidget {
 /// Over what isn't added, and what else is to be looked at.
 const leftHeadingSaid = 'Left out, or to look at';
 
-const noticedSaid = 'Noticed while reading these files';
+const noticedSaid = 'Noticed while reading these files', noticedInRecordsSaid = 'Noticed while reading these records';
+
+/// Around a page about what came from a hospital: nobody there has picked a file, so the app's own words don't speak of one.
+class OfHospital extends InheritedWidget {
+  const OfHospital(this.isIt, {super.key, required super.child});
+  final bool isIt;
+
+  static bool _isIt(BuildContext context) => context.dependOnInheritedWidgetOfExactType<OfHospital>()?.isIt ?? false;
+  static String noticed(BuildContext context) => _isIt(context) ? noticedInRecordsSaid : noticedSaid;
+  static String folded(BuildContext context, int n) =>
+      '$n notes about ${_isIt(context) ? 'these records' : 'this file'}';
+
+  @override
+  bool updateShouldNotify(OfHospital old) => old.isIt != isIt;
+}
 
 /// What there's to say of it besides its records. What the reader noticed is told apart from the app's own words, as it can
 /// have a file's words in it. What needs no look is folded, where there's more than one of it.
@@ -278,7 +292,7 @@ class _NotesOfState extends State<NotesOf> {
       for (final note in notes)
         if (!note.read)
           if (!note.open) Whole(note.said) else if (widget.hasCards) Note(note.said),
-      if (notes.any((note) => note.read)) const Heading(noticedSaid, small: true),
+      if (notes.any((note) => note.read)) Heading(OfHospital.noticed(context), small: true),
       for (final note in notes)
         if (note.read) _Read(note),
     ];
@@ -294,7 +308,7 @@ class _NotesOfState extends State<NotesOf> {
             child: _Fold(
               isOpen: _isOpen,
               turn: () => setState(() => _isOpen = !_isOpen),
-              children: [Expanded(child: Text('$folded notes about this file'))],
+              children: [Expanded(child: Text(OfHospital.folded(context, folded)))],
             ),
           ),
           if (_isOpen) ...parts(all.where((note) => !note.open)),
@@ -481,7 +495,7 @@ class DetailsOf extends StatelessWidget {
                 children: [at(Heading(group.name, small: true)), ..._rowsOf(context, group)],
               ),
           ],
-          if (notes.isNotEmpty) at(const Heading(noticedSaid, small: true)),
+          if (notes.isNotEmpty) at(Heading(OfHospital.noticed(context), small: true)),
           for (final note in notes) at(Whole(note)),
         ],
       ),

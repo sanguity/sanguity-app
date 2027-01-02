@@ -189,7 +189,10 @@ class _AddPageState extends State<AddPage> {
     profile: widget.profile,
     title: name,
     hasNotes: false,
-    child: WithFoot(foot: foot, isMiddle: isMiddle, place: place, children: parts),
+    child: OfHospital(
+      _one.from != null,
+      child: WithFoot(foot: foot, isMiddle: isMiddle, place: place, children: parts),
+    ),
   );
 
   /// A hospital's records have no file's name to say.
@@ -216,7 +219,7 @@ class _AddPageState extends State<AddPage> {
                   : "A health export goes straight into ${widget.profile.name}'s records, and you can take it back. Anything else, you check first."
             : "Nothing is added yet. You'll see what's in it first.",
       ),
-      if (_one.isSlow) const Said('Still reading. A big file can take several minutes.'),
+      if (_one.isSlow) Said('Still reading. ${_one.from == null ? 'A big file' : 'This'} can take several minutes.'),
       if (_one.line case final line?) Said(line),
     ],
     foot: [

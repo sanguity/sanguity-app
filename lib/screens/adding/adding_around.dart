@@ -52,6 +52,7 @@ class AddingAround extends StatefulWidget {
     required this.lock,
     required this.now,
     this.instead,
+    this.findHospital,
     required this.child,
   });
   final Intake intake;
@@ -84,6 +85,9 @@ class AddingAround extends StatefulWidget {
   /// What everything here leads to where the records are the made-up ones: nothing of a person's own is added to those. null:
   /// they aren't.
   final Future<void> Function()? instead;
+
+  /// To the list of hospitals. null: this build can't connect to any.
+  final VoidCallback? findHospital;
 
   /// The frame.
   final Widget child;
@@ -216,14 +220,20 @@ class AddingAroundState extends State<AddingAround> {
           it.isAdded
               ? "Sanguity closed while it was adding this. ${said ?? 'It was added'}. In ${it.profile.name}'s records now. ${left ? '$leftOutSaid ' : ''}$ifAllergiesCame To take them out again, $toAddedSaid."
               : said ??
-                    'Sanguity stopped while it was reading ${it.title ?? 'a file'}${whose.replaceFirst(',', '')}. Nothing was saved.',
+                    'Sanguity stopped while it was reading ${!it.isFetched
+                        ? it.title ?? 'a file'
+                        : it.title == null
+                        ? 'what came from a hospital'
+                        : 'what came from ${it.title}'}${whose.replaceFirst(',', '')}. Nothing was saved.',
         ),
         does: !it.isAdded
-            ? 'Pick it again'
+            ? it.isFetched
+                  ? null
+                  : 'Pick it again'
             : it.one != null
             ? 'See it'
             : null,
-        then: it.isAdded && it.one == null ? null : () => again = true,
+        then: it.one == null && (it.isAdded || it.isFetched) ? null : () => again = true,
       ),
     );
     if (closed) _intake.saidCutShort(it, isAll: !left && !again);
@@ -349,7 +359,7 @@ class AddingAroundState extends State<AddingAround> {
           context,
           until: widget.lock,
           ground: Look.of(context).page,
-          builder: (_) => AddSheet(profile),
+          builder: (_) => AddSheet(profile, findHospital: widget.findHospital),
         );
     if (!mounted) return;
     switch (what) {
