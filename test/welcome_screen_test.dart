@@ -45,6 +45,16 @@ void main() {
     await tester.tap(find.text(text));
   }
 
+  testWidgets('opens before the page has any height, as on an iPhone that is just starting it', (tester) async {
+    tester.view.physicalSize = Size.zero;
+    addTearDown(tester.view.reset);
+    await show(tester);
+    expect(tester.takeException(), isNull);
+    tester.view.reset();
+    await tester.pumpAndSettle();
+    expect(find.byType(Logo), findsOneWidget);
+  });
+
   /// The page for the name.
   Future<void> toName(WidgetTester tester) async {
     await show(tester);
@@ -74,7 +84,15 @@ void main() {
       await show(tester);
       expect(
         [for (final it in tester.semantics.simulatedAccessibilityTraversal()) it.label],
-        ['Sanguity', 'Your health, in one place.', staysSaid, 'Get started', 'Look around first', 'I have a backup', foot],
+        [
+          'Sanguity',
+          'Your health, in one place.',
+          staysSaid,
+          'Get started',
+          'Look around first',
+          'I have a backup',
+          foot,
+        ],
       );
       semantics.dispose();
     });
