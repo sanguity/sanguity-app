@@ -5,12 +5,14 @@ import 'package:material_ui/material_ui.dart' hide LockState;
 import '../../changes.dart';
 import '../../document_copy.dart';
 import '../../documents.dart';
+import '../../html_text.dart' show NoteText;
 import '../../icon.dart';
 import '../../lock/lock.dart';
 import '../../look.dart';
 import '../../lucide.dart';
 import '../../opening.dart' show Profile;
 import '../../phone/phone.dart';
+import '../../plain_note.dart';
 import '../../shown.dart';
 import '../dated_row.dart';
 import '../frame.dart';
@@ -58,6 +60,9 @@ class _DocumentPageState extends State<DocumentPage> {
   late final _document = Shown(widget.lock, () => widget.documents.one(widget.id));
   late final _copy = DocumentCopy(widget.documents, widget.id, widget.phone, widget.lock, folder: widget.folder);
   late final _reading = ReadingWords(widget.lock, widget.documents)..addListener(_readOn);
+  late final _note = PlainNote(widget.lock, _copy);
+  bool _noteIsAsked = false;
+  (NoteText, List<Widget>)? _noteParts;
   final _scroll = ScrollController();
   String? _wasReading;
 
@@ -65,6 +70,7 @@ class _DocumentPageState extends State<DocumentPage> {
   void initState() {
     super.initState();
     widget.changes.addListener(_again);
+    _document.addListener(_readNote);
     unawaited(_document.again());
     unawaited(_reading.again());
   }
@@ -74,12 +80,34 @@ class _DocumentPageState extends State<DocumentPage> {
     widget.changes.removeListener(_again);
     _document.dispose();
     _reading.dispose();
+    _note.dispose();
     _copy.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
   void _again() => unawaited(_document.again());
+
+  static bool _isNote(DocumentWords it) => it.isHtml && it.shown == ShownAs.no && it.saves;
+
+  /// Once: a document's file stays as it is.
+  void _readNote() {
+    final it = _document.now;
+    if (_noteIsAsked || it == null || !_isNote(it)) return;
+    _noteIsAsked = true;
+    unawaited(_note.again());
+  }
+
+  /// A long one's are worked out once.
+  List<Widget> _partsOf(NoteText note) {
+    if (_noteParts case (final its, final parts) when identical(its, note)) return parts;
+    final parts = [
+      for (final said in [plainSaid, ...note.said]) _one(Text(said)),
+      ...textOf(note.text),
+    ];
+    _noteParts = (note, parts);
+    return parts;
+  }
 
   /// The words of one more document were read: this one's may have been, where it says something of them.
   void _readOn() {
@@ -90,7 +118,7 @@ class _DocumentPageState extends State<DocumentPage> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _document,
+    listenable: Listenable.merge([_document, _note]),
     builder: (context, _) {
       final it = _document.now, title = it?.title ?? widget.title;
       return RecordPage(
@@ -157,11 +185,13 @@ class _DocumentPageState extends State<DocumentPage> {
         },
       ),
     if (it.wordsSaid case final said?) _one(Text(said, style: Theme.of(context).textTheme.bodySmall)),
-    if (it.shown == ShownAs.no && it.said != null) _one(Text(it.said!)),
+    if (it.shown == ShownAs.no && it.said != null && !(_isNote(it) && _note.broken == null)) _one(Text(it.said!)),
     if (it.saves) _one(_SaveCopy(it, _copy)),
     // Before a text, whose end may be far
     if (it.shown == ShownAs.text && it.said != null) _one(Text(it.said!)),
     if (it.text case final text?) ...textOf(text),
+    if (_isNote(it) && _note.broken == null)
+      if (_note.now case final note?) ..._partsOf(note) else _one(const GreyShape(lines: 5, hasCard: false)),
     if (it.shown == ShownAs.pages)
       DocumentPages(
         id: widget.id,

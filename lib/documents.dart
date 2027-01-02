@@ -73,11 +73,14 @@ class DocumentWords {
       text = it['text'] as String?,
       said = it['said'] as String?,
       size = (it['file'] as Map)['size_said'] as String?,
+      isHtml = _html.hasMatch((it['file'] as Map)['name'] as String),
       saves = it['saves'] as bool,
       sharedSaid = (it['file'] as Map)['said'] as String,
       wordsSaid = it['words_said'] as String? {
     if ((shown == ShownAs.text) != (text != null)) throw const FormatException('Text without its words');
   }
+  static final _html = RegExp(r'\.html?$');
+
   final String title;
   final When day;
   final List<Line> lines;
@@ -98,6 +101,8 @@ class DocumentWords {
   /// Of its file; null where that isn't known.
   final String? size;
 
+  final bool isHtml;
+
   /// Whether a copy of its file can be made.
   final bool saves;
 
@@ -117,6 +122,9 @@ class Documents {
 
   /// For pages and counts, which the engine's reader does one at a time.
   final turns = Turns();
+
+  /// For copies ([copy]), which the engine has one place for.
+  final copies = Turns();
 
   /// A page of the list: of one kind or of all, with [words] in it, [after] the page before.
   Future<DocumentList> list({String? kind, String words = '', String? after}) async => readAnswer(
