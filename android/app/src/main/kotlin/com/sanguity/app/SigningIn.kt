@@ -61,7 +61,9 @@ class SigningIn(private val activity: Activity) {
     fun open(page: String, result: MethodChannel.Result) {
         answer(null)
         val at = Uri.parse(page)
-        val opened = at.scheme == "https" && runCatching { activity.startActivity(inBrowser(at)) }.isSuccess // it throws without a browser
+        // For a result, which nobody waits for: only so does the browser learn which app opened the page. Chrome then hands that app its
+        // address however the page led there, and else only soon after a tap. It throws without a browser
+        val opened = at.scheme == "https" && runCatching { activity.startActivityForResult(inBrowser(at), NO_RESULT) }.isSuccess
         if (!opened) return result.error("failed", null, null)
         waits = result
         going = this
@@ -104,6 +106,7 @@ class SigningIn(private val activity: Activity) {
 
     companion object {
         private var going: SigningIn? = null
+        private const val NO_RESULT = 7301
 
         /** Hands the address to the sign-in that's going on. False if there's none: it's nobody's then. */
         fun came(address: String): Boolean {

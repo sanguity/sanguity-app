@@ -105,7 +105,8 @@ file shows it. Put the pairs, without the word `SHA256:`, into [`android/release
 Put the same pairs into `https://sanguity.com/.well-known/assetlinks.json` too, **in place of** those of
 [`android/test-key.txt`](../android/test-key.txt), before the first version is published: signing in to a hospital works on Android
 only in an app whose key that file names, and the key of test builds mustn't stay there, as it's a secret of this whole repository. If
-Google Play signs the app with a key of its own, that one's fingerprint belongs there as well (Play Console says it).
+Google Play signs the app with a key of its own, that one's fingerprint belongs there as well (Play Console says it). Look at the file on the site before you publish: Android asks
+for it when the app is installed. From then on the app for Epic's practice server isn't given the address any more.
 
 ## Once: the environment on GitHub
 

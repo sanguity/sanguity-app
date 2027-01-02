@@ -115,8 +115,9 @@ own store of keys, which never gives it out; a place in that phone's secure stor
 in the phone's browser over the app and never inside it. The other side is `HospitalKeys.kt`, `SigningIn.kt` and `ConnectedActivity.kt`,
 and `PhoneHospital.swift`. On an iPhone the page leads back to `com.sanguity.app://connected`, which only that page can hand over.
 On Android it leads back to `https://sanguity.com/app/connected`, which Android gives to the app and to no other once it has seen that
-`https://sanguity.com/.well-known/assetlinks.json` names the key the app is signed with. So a build signed with another key can't
-be signed in with. Any app can still send the app such an address by its name, so it's taken only while such a page is open. An iPhone keeps the keys when the app is removed, so the app deletes them at its first
+`https://sanguity.com/.well-known/assetlinks.json` names the key the app is signed with. To a build
+signed with another key Android doesn't hand it by itself: the address, with its code, then opens on sanguity.com, where it's worth
+nothing without what only the app has. Any app can still send the app such an address by its name, so it's taken only while such a page is open. An iPhone keeps the keys when the app is removed, so the app deletes them at its first
 start.
 
 `lib/more.dart` and `lib/screens/more/` have a person's profile, the changes they made with their Undo, what else is saved of them

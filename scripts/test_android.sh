@@ -47,13 +47,13 @@ answered() {
 # leads_back <address>: what a browser does with it, as any app or web page may. sanguity.com doesn't name the key of the app that's
 # tried here, so Android is told that the person lets the app have its addresses
 leads_back() {
-  local open="-a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d '$1'"
+  local open="-a android.intent.action.VIEW -c android.intent.category.BROWSABLE -c android.intent.category.DEFAULT -d '$1'"
   if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 31 ]; then
     adb shell pm set-app-links-user-selection --user 0 --package $app true sanguity.com
   else
     adb shell pm set-app-link --user 0 $app always
   fi
-  adb shell "cmd package resolve-activity --brief $open" | grep -q "ConnectedActivity" || fail "Android doesn't give the app its address"
+  adb shell "cmd package resolve-activity --brief $open" | grep "ConnectedActivity" > /dev/null || fail "Android doesn't give the app its address"
   adb shell "am start $open"
 }
 # in_browser <what it's to do>: a hospital's page is open over the app, without the network. phone_test opens the next one only once
