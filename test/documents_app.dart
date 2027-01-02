@@ -25,6 +25,7 @@ Future<void> openDocuments(
   bool settles = true,
   void Function()? as,
   World? on,
+  String folder = '/app',
 }) async {
   await tester.pumpWidget(const SizedBox()); // another one's app goes first
   await appIs(AppLifecycleState.resumed);
@@ -39,7 +40,7 @@ Future<void> openDocuments(
   asker = FakeAsker();
   lock = newLock(asker, world.sinceStart);
   as?.call();
-  await tester.pumpWidget(SanguityApp(open: world.engine, phone: world, lock: lock, folder: '/app', cache: '/nowhere'));
+  await tester.pumpWidget(SanguityApp(open: world.engine, phone: world, lock: lock, folder: folder, cache: '/nowhere'));
   await tester.pumpAndSettle();
   await tester.go('Papers');
   settles ? await tester.pumpAndSettle() : await tester.pump(const Duration(milliseconds: 400));
