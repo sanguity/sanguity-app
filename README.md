@@ -140,7 +140,7 @@ So three things guard the records:
   and before one is added, changed or turned off; nobody can reset it. Without the file nothing brings the records back
   from a lost phone.
 
-Android 9 and up, iOS 15 and up. The Android app people install has no internet permission, only the two for the phone's
+Android 9 and up, iOS 15 and up. The Android app people install asks for the internet, which only the connections to hospitals use (`lib/hospital/`), the two for the phone's
 lock, one to show reminders, which Android 13 and up asks about once the first is turned on, one to hear of a restart and
 set them again, and one for the camera, which Android asks about the first time a page is scanned. What the camera's package
 wants beyond that, the microphone among it, is taken out again. An iPhone scans on a page of Apple's own: Flutter's `camera`

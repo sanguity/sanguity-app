@@ -30,8 +30,8 @@ WAYS_OUT = frozenset({"socket.connect", "socket.bind", "socket.sendto", "socket.
 
 def no_network(event, _):
     """Python asks this before each of these, and once added it can't be taken out. It holds for Python code, the engine's and the
-    packages', not for compiled code, ctypes or another process. On Android the app has no leave for the network anyway; an iPhone
-    knows no such leave. Nothing inside the app needs an exception: the event loop's own two sockets are made as a pair, which is
+    packages', not for compiled code, ctypes or another process. Only the app's own code asks
+    a hospital for anything (lib/hospital/sender.dart). Nothing inside the app needs an exception: the event loop's own two sockets are made as a pair, which is
     none of these, and the reader is reached by a pipe. The log never says where to."""
     if event in WAYS_OUT:
         print(f"Python was kept from the network: {event}", file=sys.stderr, flush=True)
