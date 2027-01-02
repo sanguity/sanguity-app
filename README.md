@@ -101,8 +101,9 @@ asked. It has each one's server too. `scripts/make_hospitals.py` makes it from
 
 `lib/hospital/` connects to one of them: `connection.dart` signs a person in on the hospital's own page and fetches their records,
 again later too, and says at its top by which rules; `fetching.dart` makes files of them, which the engine takes as it does any
-others. `sender.dart` is the only part of the app that sends anything, and `test/sends_test.dart` fails for any other. No screen
-uses this yet. A build has it only with the app's number at Epic (`--dart-define=EPIC_CLIENT_ID=...`, which isn't kept here), and
+others. `sender.dart` is the only part of the app that sends anything, and `test/sends_test.dart` fails for any other. `their_hospitals.dart`
+knows whose each connection is and gives the engine what came. `lib/screens/hospital/` has the pages, and `hospital_ways.dart`
+there the way from one to the next. A build has it only with the app's number at Epic (`--dart-define=EPIC_CLIENT_ID=...`, which isn't kept here), and
 knows Epic's practice server only with `--dart-define=EPIC_PRACTICE=true`. The tests have a server of their own on this computer,
 for which they make a certificate with `openssl`; the made-up patient's answers in `testdata/hospital.json` are from Epic's
 practice server, cut down.
@@ -112,7 +113,7 @@ own store of keys, which never gives it out; a place in that phone's secure stor
 in the phone's browser over the app and never inside it. The other side is `HospitalKeys.kt`, `SigningIn.kt` and `ConnectedActivity.kt`,
 and `PhoneHospital.swift`. The page leads back to `com.sanguity.app://connected`. On Android any app can open that address, so it's
 taken only while such a page is open. An iPhone keeps the keys when the app is removed, so the app deletes them at its first
-start. No screen uses this yet either.
+start.
 
 `lib/more.dart` and `lib/screens/more/` have a person's profile, the changes they made with their Undo, what else is saved of them
 that has no page of its own, their allergies and conditions first, and an export of everything, which `lib/export.dart` has the
