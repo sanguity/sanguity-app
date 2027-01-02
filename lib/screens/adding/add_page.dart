@@ -283,7 +283,7 @@ class _AddPageState extends State<AddPage> {
                 child: Text(it.said ?? _goOnSaid),
               ),
             FilledButton(
-              onPressed: _one.takes ? () => unawaited(_one.save()) : null,
+              onPressed: _one.takes ? () => unawaited(_add(it)) : null,
               child: Text(step == AddStep.saving && !it.isReadAgain ? 'Adding…' : it.button ?? 'Add'),
             ),
           ],
@@ -295,6 +295,25 @@ class _AddPageState extends State<AddPage> {
         ],
       ],
     );
+  }
+
+  /// Another person's records are hard to take apart again, so where the files name one it's asked. Of a hospital's records it
+  /// was, once they were here.
+  Future<void> _add(Review it) async {
+    if (_one.from == null) {
+      if (it.othersSaid case final said?) {
+        final who = widget.profile.name;
+        final sure = await Question.ask(
+          context,
+          title: "Are these $who's records?",
+          about: [said],
+          does: "Add to $who's records",
+          isLate: true,
+        );
+        if (!sure || !mounted || !_one.takes || _one.review?.mark != it.mark) return;
+      }
+    }
+    await _one.save();
   }
 
   static final _low = TextButton.styleFrom(minimumSize: const Size(64, 52));

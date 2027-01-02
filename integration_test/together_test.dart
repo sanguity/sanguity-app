@@ -80,6 +80,10 @@ void main() {
       await tester.shown(find.text('Check before adding'), seconds: 600);
       await tester.picture('together-review');
       await tester.tapOnIt(find.textContaining(RegExp(r'^Add [\d,]+ records$')));
+      // The export says that it's somebody else's
+      await tester.shown(find.text("Are these $name's records?"));
+      await tester.pump(const Duration(seconds: 1)); // it takes no tap at once
+      await tester.tapOn("Add to $name's records");
       await tester.shown(find.textContaining(RegExp(r'^[\d,]+ records added$')), seconds: 600);
       await tester.tapOn('Done');
     },

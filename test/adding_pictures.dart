@@ -47,6 +47,13 @@ Future<void> _undo(WidgetTester tester, String title) async {
   await tester.pumpAndSettle();
 }
 
+/// A chart whose files name somebody else.
+final _others = but('mychart.review', {
+  'notes': [
+    {'open': true, 'read': false, 'said': otherName},
+  ],
+});
+
 /// A file that's being read, as far as [review].
 Future<void> _reads(
   WidgetTester tester, [
@@ -132,7 +139,12 @@ Future<void> _ended(WidgetTester tester) async {
 final addingPictures = <String, Future<void> Function(WidgetTester)>{
   'straight-reading': _reads,
   'straight-question': (tester) => _reads(tester, 'unit.review'),
-  'straight-whose': (tester) => _reads(tester, stops('mychart.review')),
+  'straight-whose': (tester) => _reads(tester, _others),
+  'straight-whose-asked': (tester) async {
+    await _reads(tester, _others);
+    await tester.pushes('Add 18 records');
+    await tester.pump(const Duration(seconds: 1));
+  },
   'straight-left-out': (tester) => _chart(tester),
   'straight-left-out-lower': (tester) async {
     await _chart(tester);
