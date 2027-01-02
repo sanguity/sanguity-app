@@ -1,7 +1,7 @@
 """What's inside a built Android app that the manifest doesn't tell: libraries that load on a phone with memory pages of 16 KB, no
 address of another machine in our own parts, no test and no record, and no more megabytes than app_sizes.txt allows.
-It guards against a mistake, not against a build made to get past it, which can always split or encode an address: that the app
-has no internet permission is the wall. scripts/check_apk.sh runs it:
+It guards against a mistake, not against a build made to get past it, which can always split or encode an address.
+scripts/check_apk.sh runs it:
     python3 -I scripts/check_inside.py <apk> [--main-part]
 --main-part: of the parts a bundle comes to a phone in, the one without the libraries"""
 import gzip, io, json, os, re, struct, sys, zipfile, zlib
@@ -10,8 +10,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SIZES = os.path.join(HERE, "app_sizes.txt")
 PAGE = 16384
 
-# Every address in our own parts, but for the hospitals' servers (HOSPITALS). Sanguity asks no other machine for anything: it has no
-# leave to. The first two are opened in the phone's own browser, when a person taps for it; a page about a test is below the first one, and the engine's list has which
+# Every address in our own parts, but for the hospitals' servers (HOSPITALS). Sanguity asks no other machine
+# for anything. The first two are opened in the phone's own browser, when a person taps for it; a page about a test is below the first one, and the engine's list has which
 TEST_PAGES = "https://medlineplus.gov/"                         # the Timeline and Labs: "about this test"
 ISSUES = "https://github.com/sanguity/sanguity-app/issues"      # About Sanguity: "report a problem"
 KNOWN = {
@@ -23,6 +23,7 @@ KNOWN = {
         "https://docs.flutter.dev/release/breaking-changes/network-policy-ios-android.", "https://pub.dev/",
         # Names of lists of codes in the made-up records (lib/example.dart), as FHIR writes them. Nothing opens them
         "http://loinc.org", "http://hl7.org/fhir/sid/cvx", "https://github.com/sanguity/sanguity/blob/main/docs/fhir-export.md#record-kinds",
+        "com.sanguity.app://connected",   # where a hospital's page for signing in leads back to: this app
         "dart.io", "plugins.flutter.io",
         "flutter.io",   # the start of a name the camera's package gives its way to the phone's own side ("flutter.io/cameraPlugin/device")
     },
@@ -146,7 +147,7 @@ def unfit(data):
 
 def part_of(name):
     """Which of our own parts a file is, for its addresses. The engine isn't one: it names the sources of what it explains, and the
-    services a self-hosted Sanguity can use. That the app has no internet permission is what holds there."""
+    services a self-hosted Sanguity can use. On a phone its Python is kept from making a connection (python/phone_host/)."""
     if re.fullmatch(r"lib/[^/]+/libapp\.so", name):
         return "Dart"
     if re.fullmatch(r"lib/[^/]+/lib(?:reader|words)\.so", name):

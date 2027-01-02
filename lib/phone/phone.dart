@@ -115,13 +115,13 @@ abstract interface class Phone {
   /// Python starts.
   Future<void> keepOutOfBackups();
 
-  /// Has the phone's own browser open [page], one of [testPages]. The app itself never goes on the internet.
+  /// Has the phone's own browser open [page], one of [testPages]. The app itself only ever asks the hospitals that a person connects to.
   Future<void> openPage(String page);
 
   /// The app's version, and what kind of phone this is with its system. Never the name a person gave it.
   Future<({String version, String phone})> about();
 
-  /// Opens the page where faults are reported, in the phone's browser: the app itself has no internet. The address is in the
+  /// Opens the page where faults are reported, in the phone's browser: the app itself doesn't go there. The address is in the
   /// phone's own code, so nothing here can have another one opened, or one that tells something.
   Future<void> openIssues();
 }

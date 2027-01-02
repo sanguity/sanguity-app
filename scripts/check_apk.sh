@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fails unless the app asks for exactly its six permissions, none of them the internet or the microphone, doesn't look for apps
+# Fails unless the app asks for exactly its seven permissions, none of them the microphone or the place, doesn't look for apps
 # to hand selected text to, lets other apps reach only its screen, what takes the files they send, and where a hospital's page for
 # signing in leads back to, keeps its data out of Android's backups, and has the reader for a person's files: walled off, with its Python, and without the check that runs
 # inside the app or its jobs (scripts/reader_check/); that nothing of Google's is in it; and that what reads pictures and words is
@@ -11,11 +11,12 @@
 set -euo pipefail
 apk=${1:?Usage: $0 <apk> [--main-part]}
 [[ ${2:-} =~ ^(--main-part)?$ && $# -le 2 ]] || { echo "Usage: $0 <apk> [--main-part]" >&2; exit 2; }
-# The phone's own lock, by its new name and its old one, and word of a restart, to set the reminders again: Android asks the
+# The internet, for the hospitals a person connects to (lib/hospital/). The phone's own lock, by its new name and its old one, and word of a restart, to set the reminders again: Android asks the
 # person nothing for these. It asks them for the notifications, and for the
 # camera once they scan a page. The last AndroidX adds; only the app itself can use it
 allowed=$(sort <<'NAMES'
 android.permission.CAMERA
+android.permission.INTERNET
 android.permission.POST_NOTIFICATIONS
 android.permission.RECEIVE_BOOT_COMPLETED
 android.permission.USE_BIOMETRIC
