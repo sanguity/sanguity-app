@@ -101,7 +101,8 @@ asked. It has each one's server too. `scripts/make_hospitals.py` makes it from
 
 `lib/hospital/` connects to one of them: `connection.dart` signs a person in on the hospital's own page and fetches their records,
 again later too, and says at its top by which rules; `fetching.dart` makes files of them, which the engine takes as it does any
-others. `sender.dart` is the only part of the app that sends anything, and `test/sends_test.dart` fails for any other. `their_hospitals.dart`
+others. `sender.dart` is the only part of the app that sends anything, and `test/sends_test.dart` fails for any other, in Dart, Kotlin,
+Swift or C; Python is kept from it as it runs (`python/main.py`). `their_hospitals.dart`
 knows whose each connection is and gives the engine what came. `lib/screens/hospital/` has the pages, and `hospital_ways.dart`
 there the way from one to the next. A build has it only with the app's number at Epic (`--dart-define=EPIC_CLIENT_ID=...`, which isn't kept here), and
 knows Epic's practice server only with `--dart-define=EPIC_PRACTICE=true`. The tests have a server of their own on this computer,
