@@ -291,6 +291,9 @@ class TheirHospitals extends ChangeNotifier {
     _going[which]?._isStopped = true;
     await _connections.disconnect(one);
     _asked.remove(which);
+  /// They went back while it was signing them in: nothing comes of that.
+  void leaveSigningIn() => _connections.leaveSigningIn();
+
     _failed.remove(which);
     _tried.remove(which);
     _tell();

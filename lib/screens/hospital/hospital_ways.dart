@@ -99,7 +99,10 @@ class HospitalWays {
       SignInPage(
         hospital,
         signIn: (isBack) => _signIn(hospital, isBack, () => isLeft),
-        left: () => isLeft = true,
+        left: () {
+          isLeft = true;
+          _theirs.leaveSigningIn();
+        },
         updates: _theirs.updates,
       ),
     );

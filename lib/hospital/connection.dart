@@ -260,6 +260,13 @@ class Connections extends ChangeNotifier {
 
   final HospitalPhone _phone;
   final Hospitals _hospitals;
+/// Somebody signs in.
+class _Signing {
+  Sender? sender;
+  bool isLeft = false;
+  final cutOff = <(Uri, String)>{}; // disconnected meanwhile
+}
+
   final String _client;
   final Uri? _practiceServer;
   final Directory _cache;
@@ -276,8 +283,7 @@ class Connections extends ChangeNotifier {
   Future<void> _storing = Future.value();
   final _brought = <String, ({String id, DateTime at, Set<String> whole})>{}; // by the folder of the fetch
   Future<void>? _begun;
-  bool _signing = false;
-  final _cutOff = <(Uri, String)>{}; // disconnected while somebody signs in
+  _Signing? _signing;
 
   /// Whether this build can connect to a hospital at all.
   bool get isThere => _client.isNotEmpty;
@@ -337,16 +343,13 @@ class Connections extends ChangeNotifier {
   /// Signs in on the hospital's own page. Null where the person closed it or said no, or disconnected this one meanwhile.
   /// [isBack] is told once they're back from there, signed in: the phone then gets to know the hospital, which can take a while.
   Future<Connection?> connect(Hospital hospital, {void Function()? isBack}) async {
-    if (_signing) throw const HospitalFault(signingInSaid);
-    _signing = true;
-    _cutOff.clear();
-    Sender? sender;
+    if (_signing != null) throw const HospitalFault(signingInSaid);
+    final mine = _signing = _Signing();
     try {
       await begin();
       final server = hospital.server;
       await _sureOf(server);
-      sender = Sender(server);
-      final places = await findPlaces(sender, server);
+      final sender = mine.sender = Sender(server), places = await findPlaces(sender, server);
       final signing = SigningIn(places, server, _client);
       final back = await _asked(() => _phone.signIn(signing.page));
       final code = back == null ? null : signing.codeOf(back);
@@ -356,17 +359,28 @@ class Connections extends ChangeNotifier {
       sender.allowPost(places.access);
       final hour = await signing.accessFor(sender, code), patient = hour.patient;
       if (patient == null || !isNumber(patient)) throw const HospitalFault(notSharedSaid, Trouble.signIn);
-      return await _connected(sender, places, hour, _Kept(byChance(16), hospital, patient, DateTime.now()));
+      return await _connected(mine, sender, places, hour, _Kept(byChance(16), hospital, patient, DateTime.now()));
+    } catch (_) {
+      if (mine.isLeft) return null;
+      rethrow;
     } finally {
-      sender?.close();
-      _signing = false;
+      mine.sender?.close();
+      if (_signing == mine) _signing = null;
     }
   }
 
-  Future<Connection?> _connected(Sender sender, Places places, Access hour, _Kept one) async {
+  /// Ends the sign-in that goes on, if one does: nothing comes of it, and the next may begin at once.
+  void leaveSigningIn() {
+    _signing
+      ?..isLeft = true
+      ..sender?.close();
+    _signing = null;
+  }
+
+  Future<Connection?> _connected(_Signing mine, Sender sender, Places places, Access hour, _Kept one) async {
     final server = one.hospital.server, who = one.who;
     _Kept? before() => _all.where((it) => it.isFor(server, one.patient)).firstOrNull;
-    bool isCutOff() => _cutOff.contains(who);
+    bool isCutOff() => mine.isLeft || mine.cutOff.contains(who);
     Connection? still(_Kept it) => _gone.contains(it.id) ? null : _now(it);
 
     Access? access;
@@ -695,7 +709,7 @@ class Connections extends ChangeNotifier {
     await begin();
     final it = _find(one);
     if (it == null) return;
-    if (_signing) _cutOff.add(it.who);
+    _signing?.cutOff.add(it.who);
     if (_pending.remove(it.who) case final other?) {
       _gone.add(other.id);
       _replaced[other.id] = other.who;

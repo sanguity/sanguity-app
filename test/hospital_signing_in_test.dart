@@ -238,6 +238,59 @@ void main() {
       expect(await all.connect(willowbrook), isNotNull);
     });
 
+    test('one that is left ends at once, leaves nothing, and the next may go', () async {
+      for (final step in ['token', 'register']) {
+        for (final isAgain in [false, true]) {
+          phone = FakeHospitalPhone();
+          final all = started();
+          if (isAgain) await all.belongs((await all.connect(willowbrook))!, 3);
+          final keys = {...phone.keyIds}, there = Completer<void>(), gate = Completer<void>();
+          hospital.instead[step] = (it) async {
+            there.complete();
+            await gate.future; // it says nothing more
+          };
+          final first = all.connect(willowbrook);
+          await there.future;
+          all.leaveSigningIn();
+          hospital.instead.clear();
+          expect(await first.timeout(const Duration(seconds: 5)), isNull, reason: step);
+          expect([all.all.length, phone.keyIds], [isAgain ? 1 : 0, keys], reason: step);
+          final one = await all.connect(willowbrook);
+          expect([one?.whose, all.all.length, phone.keyIds.length], [isAgain ? 3 : null, 1, 1], reason: step);
+          all.leaveSigningIn(); // none goes on
+          expect(all.all, hasLength(1));
+          gate.complete();
+        }
+      }
+    });
+
+    test("one that is left doesn't end the next, nor is it kept, however late its end comes", () async {
+      final all = started(), there = Completer<void>(), gate = Completer<void>();
+      phone.onKeep = () {
+        there.complete();
+        return gate.future;
+      };
+      final first = all.connect(willowbrook);
+      await there.future;
+      all.leaveSigningIn();
+      phone.works();
+      final shown = Completer<void>(), back = Completer<void>();
+      phone.person = (page) async {
+        shown.complete();
+        await back.future;
+        return FakeHospitalPhone.allows(page);
+      };
+      final next = all.connect(willowbrook);
+      await shown.future;
+      gate.complete();
+      expect(await first, isNull);
+      expect(all.all, isEmpty);
+      await expectLater(all.connect(willowbrook), fault(signingInSaid));
+      back.complete();
+      expect(await next, isNotNull);
+      expect([all.all.length, phone.keyIds.length, phone.storage.length], [1, 1, 1]);
+    });
+
     test('a code the hospital refuses, or whose answer is none, leaves nothing', () async {
       for (final (body, status, said) in [
         ({'error': 'invalid_grant'}, 400, notSignedInSaid),
