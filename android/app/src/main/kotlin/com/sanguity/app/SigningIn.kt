@@ -90,12 +90,15 @@ class SigningIn(private val activity: Activity) {
     }
 
     /**
-     * In a Custom Tab, which a browser makes of an intent with a session's place in it, and else in the browser itself. The
+     * In a Custom Tab, which a browser makes of an intent with a session's place in it, and else in the browser itself. Where the
+     * browser knows how, the tab has cookies of its own, gone with it: nobody is signed in there from before, and nobody stays
+     * signed in on the hospital's site afterwards. Any other takes no notice, and has them stay as on its other pages. The
      * selector has Android look for what opens any page, as for a browser: else it could be a hospital's own app, which takes
      * its pages and never comes back here.
      */
     private fun inBrowser(page: Uri) = Intent(Intent.ACTION_VIEW, page).apply {
         putExtras(Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null) })
+        putExtra("androidx.browser.customtabs.extra.ENABLE_EPHEMERAL_BROWSING", true)
         selector = Intent(Intent.ACTION_VIEW, Uri.fromParts("http", "", null)).addCategory(Intent.CATEGORY_BROWSABLE)
     }
 

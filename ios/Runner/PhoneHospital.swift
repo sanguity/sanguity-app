@@ -74,9 +74,9 @@ final class PhoneHospital: NSObject, ASWebAuthenticationPresentationContextProvi
     }
   }
 
-  /// The hospital's page, in the iPhone's own sheet for signing in, which asks first whether the app may. It comes back here
-  /// alone: the app takes no such address from anywhere else, so Info.plist has none. It shares Safari's cookies, so that
-  /// somebody who's signed in there already needn't again.
+  /// The hospital's page, in the iPhone's own sheet for signing in. It comes back here alone: the app takes no such address
+  /// from anywhere else, so Info.plist has none. It asks the browser for a session of its own: nobody is signed in there from
+  /// before, and nobody stays signed in on the hospital's site afterwards.
   private func signIn(_ address: String?, _ answer: @escaping FlutterResult) {
     page?.cancel()
     finish(nil)
@@ -95,7 +95,7 @@ final class PhoneHospital: NSObject, ASWebAuthenticationPresentationContextProvi
       }
     }
     session.presentationContextProvider = self
-    session.prefersEphemeralWebBrowserSession = false
+    session.prefersEphemeralWebBrowserSession = true
     page = session
     waits = answer
     if !session.start() { finish(failed) }
