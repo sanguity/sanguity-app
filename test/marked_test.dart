@@ -91,7 +91,7 @@ void main() {
       expect(read, [dayWrong]);
 
       await openTyping(tester);
-      await tester.toType('A medication');
+      await tester.toType('A medicine');
       await tester.type('Name', 'Fictionamide');
       typing.next['med'] = ['meds.nostart'];
       await tester.on('Save');
@@ -259,7 +259,7 @@ void main() {
 
   testWidgets('what "Route" is stands below it, until something is wrong with it', (tester) async {
     await openTyping(tester);
-    await tester.toType('A medication');
+    await tester.toType('A medicine');
     expect(
       find.descendant(of: field('Route'), matching: find.text('How it\'s taken, like “by mouth”')),
       findsOneWidget,

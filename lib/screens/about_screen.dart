@@ -13,6 +13,23 @@ import 'over.dart';
 import 'page.dart';
 import 'question.dart';
 
+/// The privacy policy, where this app has one: scripts/check_privacy_policy.sh says whether an app that's to be released does.
+Future<String?> privacyPolicyIn(AssetBundle files) async {
+  try {
+    return await files.loadString('assets/privacy-policy.md');
+  } catch (_) {
+    return null; // so there's no way to one either
+  }
+}
+
+void openPrivacy(BuildContext context, String policy) => _open(context, 'Privacy', written(policy));
+
+void _open(BuildContext context, String title, List<Widget> children) => Navigator.of(context).push(
+  MaterialPageRoute<void>(
+    builder: (context) => StepPage(title: title, back: () => Navigator.maybePop(context), children: children),
+  ),
+);
+
 /// What the app is, by whose rules it can be used, and the way to say that something in it is wrong.
 class AboutScreen extends StatefulWidget {
   const AboutScreen({super.key, required this.phone, required this.engine});
@@ -53,14 +70,9 @@ class _AboutScreenState extends State<AboutScreen> {
     }
   }
 
-  /// scripts/check_privacy_policy.sh says whether an app that's to be released has one.
   Future<void> _findPolicy(AssetBundle files) async {
-    try {
-      final policy = await files.loadString('assets/privacy-policy.md');
-      if (mounted) setState(() => _policy = policy);
-    } catch (_) {
-      return; // there's none in this app, so no way to one
-    }
+    final policy = await privacyPolicyIn(files);
+    if (mounted && policy != null) setState(() => _policy = policy);
   }
 
   bool get _isTest => widget.engine?.endsWith(' (draft)') ?? false;
@@ -70,17 +82,11 @@ class _AboutScreenState extends State<AboutScreen> {
     final engine => engine,
   };
 
-  void _open(String title, List<Widget> children) => Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (context) => StepPage(title: title, back: () => Navigator.maybePop(context), children: children),
-    ),
-  );
-
   Future<void> _openLicense() async {
     final files = DefaultAssetBundle.of(context);
     final exception = await files.loadString('LICENSE-EXCEPTION.md'), agpl = await files.loadString('LICENSE');
     if (!mounted) return;
-    _open(_licenseSaid, [...written(exception), for (final part in _paragraphs(agpl)) Text(part)]);
+    _open(context, _licenseSaid, [...written(exception), for (final part in _paragraphs(agpl)) Text(part)]);
   }
 
   void _report() => unawaited(
@@ -122,7 +128,9 @@ class _AboutScreenState extends State<AboutScreen> {
         "Sanguity isn't a medical device. It shows what your records say and doesn't diagnose, treat, cure or prevent "
         'anything. Ask your doctor before you act on it.',
       ),
-      const Text('Everything you add stays on this phone, unless you save a backup, an export or a copy of a document somewhere else.'),
+      const Text(
+        'Everything you add stays on this phone, unless you save a backup, an export or a copy of a paper somewhere else.',
+      ),
       const Text(
         "It's free software. Its source, the text its programmers write and the app is made from, is at "
         'github.com/sanguity/sanguity-app. Anyone may read it, change it and pass it on.',
@@ -132,7 +140,7 @@ class _AboutScreenState extends State<AboutScreen> {
         child: Column(
           children: [
             if (_policy case final policy?) ...[
-              _Row(Lucide.lock, 'Privacy', () => _open('Privacy', written(policy))),
+              _Row(Lucide.lock, 'Privacy', () => openPrivacy(context, policy)),
               const Divider(indent: Look.edge, endIndent: Look.edge),
             ],
             _Row(Lucide.fileText, _licenseSaid, _openLicense),

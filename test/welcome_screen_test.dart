@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sanguity_app/engine/engine.dart';
@@ -74,10 +76,37 @@ void main() {
       await show(tester);
       expect(
         [for (final it in tester.semantics.simulatedAccessibilityTraversal()) it.label],
-        ['Sanguity', 'Your health, in one place.', staysSaid, 'Get started', 'Look around first', 'I have a backup', foot],
+        [
+          'Sanguity',
+          'Your health, in one place.',
+          staysSaid,
+          'Get started',
+          'Look around first',
+          'I have a backup',
+          foot,
+        ],
       );
       semantics.dispose();
     });
+
+    for (final policy in ['# Privacy policy\n\nYour records stay.\n', null]) {
+      testWidgets('${policy == null ? 'no privacy policy' : 'a privacy policy'} in this app', (tester) async {
+        await tester.pumpWidget(
+          alone(
+            DefaultAssetBundle(
+              bundle: _Policy(policy),
+              child: WelcomeScreen(start: (_) async => null, lookAround: () {}, useBackup: () {}),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect([there('Privacy'), there(foot)], [policy != null, true]);
+        if (policy == null) return;
+        await tap(tester, 'Privacy');
+        await tester.pumpAndSettle();
+        expect(there('Your records stay.'), isTrue);
+      });
+    }
 
     testWidgets('"I have a backup" asks for it', (tester) async {
       await show(tester);
@@ -367,4 +396,15 @@ void main() {
 
     everyoneCanUse('the first page with hospitals', last: foot, show: shows);
   });
+}
+
+/// The app's own files, with this policy among them, or none.
+class _Policy extends CachingAssetBundle {
+  _Policy(this.policy);
+  final String? policy;
+
+  @override
+  Future<ByteData> load(String key) async => key == 'assets/privacy-policy.md'
+      ? ByteData.sublistView(utf8.encode(policy ?? (throw FlutterError('There is no $key'))))
+      : rootBundle.load(key);
 }

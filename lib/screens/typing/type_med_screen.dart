@@ -43,7 +43,7 @@ class TypeMedScreen extends StatefulWidget {
 
 class _TypeMedScreenState extends TypeState<TypeMedScreen> {
   late final _before = widget.own?.fields ?? const <String, String>{};
-  late final title = widget.own == null ? 'Add a medication' : 'Change this medication';
+  late final title = widget.own == null ? 'Add a medicine' : 'Change this medicine';
   late final _texts = {
     for (final field in ['name', 'strength', 'dose', 'route', 'prescriber', 'note', 'reason'])
       field: CameField(_before[field] ?? ''),

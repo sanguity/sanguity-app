@@ -17,6 +17,7 @@ Future<void> _keeps(WidgetTester tester, String as, {Object? answer}) async {
   if (answer == null) return;
   adding.says['POST jobs/1/keep'] = answer;
   await tester.pushes('Save');
+  await tester.undated();
 }
 
 /// The review of a lot of files of which one was read.

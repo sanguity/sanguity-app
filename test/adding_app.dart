@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
+import 'package:sanguity_app/screens/adding/paper_fields.dart' show noDaySaid, whichDaySaid;
 import 'package:sanguity_app/main.dart';
 import 'package:sanguity_app/phone/phone.dart';
 
@@ -126,6 +127,15 @@ extension AddTaps on WidgetTester {
       ..data = Kept(world.data!.key, names)
       ..openKey = null
       ..tellAgain();
+    await moves();
+  }
+
+  /// Asked for the day of the paper that's to be saved: they don't know it.
+  Future<void> undated() async {
+    await pumpAndSettle();
+    expect(find.text(whichDaySaid), findsOneWidget);
+    await tap(find.text(noDaySaid));
+    await pump(const Duration(milliseconds: 400));
     await moves();
   }
 

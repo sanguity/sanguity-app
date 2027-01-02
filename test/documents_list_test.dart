@@ -89,7 +89,7 @@ void main() {
     expect(there("Add to Ben's records"), isTrue);
     await tester.tap(way('Type it in'));
     await tester.pumpAndSettle();
-    expect(there('A medication'), isTrue);
+    expect(there('A medicine'), isTrue);
   });
 
   testWidgets('a list that went wrong is tried again', (tester) async {

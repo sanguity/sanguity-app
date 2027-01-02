@@ -56,6 +56,7 @@ class _PagesScreenState extends State<PagesScreen> with WidgetsBindingObserver {
   final _scroll = ScrollController();
   String _told = ''; // what went wrong with the scan, as it was last drawn
   DateTime? _day;
+  bool _noDay = false; // they said that they don't know it: asked once
   bool _scans = false; // the camera is open
   PhoneFailed? _why; // it can't be
   ScannedPage? _again; // the page it was to take anew
@@ -192,6 +193,11 @@ class _PagesScreenState extends State<PagesScreen> with WidgetsBindingObserver {
 
   Future<void> _save() async {
     if (_scan.isAnother && !await asksToSaveAgain(context, 'in Records, under Papers,')) return;
+    if (!mounted) return;
+    if (_day == null && !_noDay) {
+      if (!await asksTheDay(context, widget.now, (day) => setState(() => _day = day))) return;
+      _noDay = _day == null;
+    }
     if (mounted) await _scan.save(title: _title.text, day: _day);
   }
 
@@ -270,7 +276,7 @@ class _PagesScreenState extends State<PagesScreen> with WidgetsBindingObserver {
                   ),
                   _one(
                     _scan.isFull
-                        ? const Text('One document can have up to $mostPages pages.')
+                        ? const Text('One paper can have up to $mostPages pages.')
                         : OutlinedButton(onPressed: _takes, child: const Text('Add a page')),
                   ),
                 ],

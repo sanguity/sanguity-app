@@ -391,7 +391,7 @@ void main() {
       expect(find.widgetWithText(Note, damaged('damaged')), findsOneWidget);
       expect([there('Lisinopril 10 mg'), there('Metformin 500 mg'), there('Mark taken')], [true, true, true]);
       expect(tester.getTopLeft(find.text(damaged('damaged'))).dy, lessThan(tester.getTopLeft(theCard).dy));
-      await tester.tapOn(find.text('All medications'));
+      await tester.tapOn(find.text('All medicines'));
       expect(tester.widget<TodayScreen>(find.byType(TodayScreen, skipOffstage: false)).place.spot, RecordsPage.meds);
       expect(find.widgetWithText(Note, damaged('damaged')), findsOneWidget); // there too
       expect(find.text('Taking now'), findsOneWidget);
@@ -400,8 +400,8 @@ void main() {
     testWidgets('is said where it is all there is, and never that there is nothing to take', (tester) async {
       await openOverview(tester, bookOf('unreadable'));
       expect(there(damaged('unreadable')), isTrue);
-      await tester.tapOn(find.text('All medications'));
-      expect([there(damaged('unreadable')), there('No medications yet')], [true, false]);
+      await tester.tapOn(find.text('All medicines'));
+      expect([there(damaged('unreadable')), there('No medicines yet')], [true, false]);
     });
   });
 

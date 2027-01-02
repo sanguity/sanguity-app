@@ -350,7 +350,7 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
         children: [
           Note(said),
           // Whichever medication's it is: its row there says so, and its page has the line
-          _To('All medications', () => widget.place.open(RecordsPage.meds)),
+          _To('All medicines', () => widget.place.open(RecordsPage.meds)),
         ],
       ),
   ];

@@ -60,7 +60,7 @@ void main() {
     await tester.shown(find.text('Saved'));
     await tester.tapOn('Done');
 
-    await begin(tester, 'A medication');
+    await begin(tester, 'A medicine');
     await tester.typeIn(field('Name'), med);
     await tester.tapOn('Started');
     await tester.tapOn('OK');

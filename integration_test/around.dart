@@ -305,6 +305,7 @@ extension OnThePhone on WidgetTester {
     await typeIn(find.byType(TextField), title);
     if (picture != null) await this.picture(picture);
     await tapOn('Save');
+    await tapOn("I don't know"); // what date is on it
     await shown(find.text('Saved'), seconds: 120);
     await tapOn('Done');
   }

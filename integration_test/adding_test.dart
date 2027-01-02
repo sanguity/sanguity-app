@@ -128,12 +128,13 @@ void main() {
 
     CopyingPhone.toAdd = (letterFile, base64.decode(letter));
     await tester.adds('A file');
-    await tester.shown(find.text('Keep it as a document?'), seconds: 180);
+    await tester.shown(find.text('Keep it in Papers?'), seconds: 180);
     expect(find.text("Sanguity can't read results out of this file. You can keep it as a document."), findsOneWidget);
     expect(find.widgetWithText(TextField, letterTitle), findsOneWidget);
     await tester.picture('adding-keep');
     await tester.pump(const Duration(seconds: 1)); // it takes no tap at once
     await tester.tapOn('Save');
+    await tester.tapOn("I don't know"); // what date is on it
     await tester.shown(find.text('See it'), seconds: 180);
     await tester.tapOn('Done');
     await gone(tester, find.text('See it'));

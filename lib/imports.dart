@@ -26,7 +26,7 @@ typedef ReviewNote = ({bool open, String said, bool read, bool unread});
 const recordKinds = {
   'Lab results': ('lab result', 'lab results'),
   'Vital signs': ('vital sign', 'vital signs'),
-  'Medications': ('medication', 'medications'),
+  'Medications': ('medicine', 'medicines'),
   'Pharmacy fills': ('pharmacy fill', 'pharmacy fills'),
   'Visits': ('visit', 'visits'),
   'Conditions': ('condition', 'conditions'),

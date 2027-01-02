@@ -193,7 +193,7 @@ void main() {
       final semantics = tester.ensureSemantics();
       await openTimeline(tester, clinic()..shows['records/$letter'] = 'doc');
       await tester.open('After-visit letter');
-      expect(there('Documents'), isTrue);
+      expect(there('Papers'), isTrue);
       expect(
         tester.getSemantics(find.text('After-visit summary.pdf')),
         isSemantics(hasTapAction: true, isButton: true),

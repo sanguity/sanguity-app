@@ -10,7 +10,7 @@ import '../adding/adding_around.dart' show IconBox;
 enum TypeKind {
   labs('Lab results', Lucide.testTubeDiagonal),
   visit('A visit', Lucide.stethoscope),
-  med('A medication', Lucide.pill);
+  med('A medicine', Lucide.pill);
 
   const TypeKind(this.said, this.icon);
   final String said;

@@ -33,7 +33,7 @@ void main() {
         }
 
         await openTyping(tester);
-        await tester.toType('A medication');
+        await tester.toType('A medicine');
         await closes('Started', 'Name');
         await closes('Started', 'Name', then: 'Cancel');
         await closes('Started', 'Name', types: true);

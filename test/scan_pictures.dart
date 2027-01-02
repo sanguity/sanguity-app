@@ -67,7 +67,13 @@ final scanPictures = <String, Future<void> Function(WidgetTester)>{
   'scan-full': (tester) async {
     await _pages(tester, 1, comes: ['full']);
     await tester.tap(find.text('Save'));
+    await tester.undated();
     await tester.drawn();
+  },
+  'scan-asks-day': (tester) async {
+    await _pages(tester, 1);
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
   },
   'scan-throw-away': (tester) async {
     await _pages(tester, 2);
@@ -76,6 +82,7 @@ final scanPictures = <String, Future<void> Function(WidgetTester)>{
   'scan-saved': (tester) async {
     await _pages(tester, 1);
     await tester.tap(find.text('Save'));
+    await tester.undated();
     await tester.drawn();
   },
   'scan-saved-long': (tester) async {
@@ -83,6 +90,7 @@ final scanPictures = <String, Future<void> Function(WidgetTester)>{
     await tester.hasPages(1);
     await tester.enterText(find.byType(TextField), _long);
     await tester.tap(find.text('Save'));
+    await tester.undated();
     await tester.pumpAndSettle();
   },
   'scan-gone': (tester) async {
@@ -100,6 +108,7 @@ final scanPictures = <String, Future<void> Function(WidgetTester)>{
     );
     await tester.hasPages(1);
     await tester.tap(find.text('Save'));
+    await tester.undated();
     await tester.pumpAndSettle();
     await tester.tap(find.text('See it'));
     await tester.drawn();

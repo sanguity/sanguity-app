@@ -611,7 +611,7 @@ void main() {
       hold.complete();
       meds.holds = null;
       await tester.pumpAndSettle();
-      expect(find.text('No medications yet'), findsOneWidget);
+      expect(find.text('No medicines yet'), findsOneWidget);
       expect(find.text(done('plan.on')), findsNothing);
     });
   });
@@ -1954,7 +1954,7 @@ void main() {
       hold();
       await tester.pumpAndSettle();
       expect(
-        [find.text('No medications yet').evaluate().length, find.textContaining('Not logged').evaluate()],
+        [find.text('No medicines yet').evaluate().length, find.textContaining('Not logged').evaluate()],
         [1, isEmpty],
       );
       await showPerson(tester, 'Ada');

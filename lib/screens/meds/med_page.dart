@@ -26,9 +26,9 @@ import 'meds_screen.dart' show Warned, divided;
 import 'schedule_form.dart';
 import 'told.dart';
 
-const aboutSaid = 'About this medication';
+const aboutSaid = 'About this medicine';
 const iStoppedSaid = 'I stopped taking this', takingAgainSaid = "I'm taking this again";
-const removedSaid = 'This medication is removed.';
+const removedSaid = 'This medicine is removed.';
 
 /// To the form for a medication of the person's own. Ends once that's closed, and tells [saved] of a change.
 /// [stops]: it asks at once for the day it stopped.
@@ -468,7 +468,7 @@ class _MedPageBodyState extends State<MedPageBody> {
     child: TextButton(
       style: TextButton.styleFrom(padding: const EdgeInsets.only(right: 16), alignment: Alignment.centerLeft),
       onPressed: _isOnOwn || _saving != null ? null : () => unawaited(then()),
-      child: Text(does, semanticsLabel: '$does this medication'),
+      child: Text(does, semanticsLabel: '$does this medicine'),
     ),
   );
 
