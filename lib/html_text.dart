@@ -408,6 +408,7 @@ class _Reader {
       _isCrossedNow = false;
     }
     final spaces = math.max(_space ? 1 : 0, _hard);
+    if (_hard > 1 && _last != 0) _isUnsureLaid = true; // they may make columns, in letters of one width
     if (spaces > 0) {
       _line.write(' ' * spaces);
       if (_last != 0) _last = 0x20;
@@ -643,7 +644,7 @@ class _Reader {
   }
 
   void _spaceOf(int many) {
-    if (!_how.isHidden) _hard = math.min(_hard + many, _how.keeps == _Keeps.all ? 40 : 8);
+    if (!_how.isHidden) _hard += many;
   }
 
   /// What the "&" at [i] stands for, and where that ends. One that isn't known is as it's written.

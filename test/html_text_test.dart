@@ -31,8 +31,9 @@ void main() {
     '<h2>Plan</h2><p>Rest.<p>Drink.': 'Plan\n\nRest.\n\nDrink.',
     'a <b> b</b>\n\t c': 'a b c',
     '5<span>0</span> mg': '50 mg',
-    '<pre>\nA  1\nB  2</pre>': 'A  1\nB  2',
-    '<div style="white-space: pre-wrap">A  1\n  B</div>': 'A  1\n  B',
+    '<pre>\nA 1\n  B 2  \n</pre>': 'A 1\n  B 2',
+    '<div style="white-space: pre-wrap">A 1\n  B</div>': 'A 1\n  B',
+    'No falls.&nbsp; Sleeps': 'No falls. Sleeps',
     '<span style="display:block">120</span><span>80</span>': '120\n80',
     '<span>5</span><span style="display:inline-block">10</span>': '5 10',
     '<span>5</span><span style="margin-left: 1px">10</span>': '5 10',
@@ -216,6 +217,20 @@ void main() {
       '<span style="font-size:0px">7</span>': '7',
       'a <!x 5 mg>b': 'a b',
       'a <?x 5 mg>b': 'a b',
+    },
+    also: [layoutSaid],
+  );
+
+  const columns = 'Test      Mon   Tue\nIron            7';
+  shows(
+    'several spaces in a row, which may be columns: all of them, and that they may not stand so',
+    {
+      '<pre>$columns</pre>': columns,
+      '<div style="white-space:pre-wrap">$columns</div>': columns,
+      '<textarea>$columns</textarea>': columns,
+      '<pre>Test\tMon\tTue\nIron\t\t7</pre>': 'Test    Mon    Tue\nIron        7',
+      'Test&nbsp;&nbsp;Mon<br>Iron${'&nbsp;' * 50}7': 'Test  Mon\nIron${' ' * 50}7',
+      'Iron<span>&nbsp; </span><b>&nbsp;</b>7': 'Iron  7',
     },
     also: [layoutSaid],
   );
