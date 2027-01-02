@@ -7,6 +7,7 @@ import '../lucide.dart';
 import '../opening.dart' show Profile;
 import 'adding/add_sheet.dart' show SheetBody;
 import 'frame.dart';
+import 'hospital/words.dart' show hospitalsSaid;
 import 'page.dart';
 
 /// Behind the initial: everyone whose records are on the phone, and what the two places have no room for. It ends with the
@@ -19,6 +20,7 @@ class PersonSheet extends StatelessWidget {
     required this.lock,
     required this.adds,
     required this.hasTheirs,
+    this.hospitals,
   });
   static const another = 'another';
   final List<Profile> profiles;
@@ -30,6 +32,9 @@ class PersonSheet extends StatelessWidget {
 
   /// Whether the pages that are this person's can be opened.
   final bool hasTheirs;
+
+  /// To the hospitals of who shows, once this is closed. null: this build can't connect to any.
+  final VoidCallback? hospitals;
 
   @override
   Widget build(BuildContext context) {
@@ -59,6 +64,11 @@ class PersonSheet extends StatelessWidget {
         ]),
         const SizedBox(height: Look.gap),
         _card([
+          if (hospitals case final open? when hasTheirs)
+            _row(Lucide.hospital, hospitalsSaid, () {
+              Navigator.pop(context);
+              open();
+            }),
           own(MorePage.backups),
           own(MorePage.lock, under: '$afterSaid: ${lockAfterSaid[lock.after]}'),
           if (hasTheirs) _row(Lucide.history, MoreRow.changes, () => end(PersonPage.changes)),

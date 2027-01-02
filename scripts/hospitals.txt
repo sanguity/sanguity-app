@@ -1,0 +1,1336 @@
+# 1335 organisations, 97589 places, 8aebe0a993860fedb8dd7defe3c5bfcf1b6015fc21f62836142e848e227df141: what assets/hospitals.Z has, by scripts/make_hospitals.py
+AACI	CA	https://webprd.ochin.org/prd-fhir/MyChartAACI/api/FHIR/R4
+Access Community Health Centers		https://epicproxy.hosp.wisc.edu/FhirProxy/api/FHIR/R4
+Access Community Health Network	IL	https://eprescribing.accesscommunityhealth.net/FHIR/ACCESS/api/FHIR/R4
+Access Health		https://epicproxy.et1439.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Acumen Physician Solutions	AK; AL; AR; AZ; CA; CO; CT; DC; FL; GA; HI; IA; IL; IN; KS; KY; LA; MA; MD; MI; MN; MO; MS; NC; NH; NJ; NM; NV; NY; OH; OK; OR; PA; PR; SC; TN; TX; UT; VA; VT; WI; WV	https://epicproxy.et1041.epichosted.com/FHIRProxy/api/FHIR/R4
+Adams Memorial Hospital	IN	https://epicprod-mobile.parkview.com/FHIR/api/FHIR/R4
+Adams School of Dentistry for UNC	NC	https://epicfe.unch.unc.edu/FHIR/UNCADAMSDENTISTRY/api/FHIR/R4
+Adapt Integrated Health Care		https://webprd.ochin.org/prd-fhir/MYCHARTADAPTIHC/api/FHIR/R4
+Advanced Radiology	CT	https://epicproxy.hhchealth.org/FHIR/api/FHIR/R4
+Advanced Spine and Pain Specialists		https://epicproxy.et1326.epichosted.com/FHIRProxy/MHCC/api/FHIR/R4
+Advanced Vascular Surgery	MI	https://hygieia.bronsonhg.org/FHIRProxy/api/FHIR/R4
+AdvantageCare Physicians	NY	https://epwebapps.acpny.com/FHIRproxy/ACPNY/api/FHIR/R4
+AdventHealth	CO; FL; GA; IL; KS; KY; MO; MT; NC; SD; TX; WI; WY	https://mobile.adventhealth.com/oauth2-PRD/api/FHIR/R4
+Adventist Health	CA; HI; OR	https://epicproxy.et1438.epichosted.com/apiproxyprd/api/FHIR/R4
+Adventist Health Columbia Gorge	OR	https://epicmobile.ohsu.edu/FHIRPRD/api/FHIR/R4
+Advocate Aurora Health	IL; IN; MI; WI	https://epicproxy.et0301.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Agape Health Services	NC	https://webprd.ochin.org/prd-fhir/MYCHARTAGAPE/api/FHIR/R4
+AIHS Guide	IN	https://epicprod-mobile.parkview.com/FHIR/api/FHIR/R4
+Akron Children's	OH	https://haiku-canto-prod.chmca.org/ARR-FHIR-PRD/api/FHIR/R4
+Al-Aqsa Community Clinic		https://epsoap.conehealth.com/FHIRProxy/api/FHIR/R4
+Alamance County Health Department		https://epsoap.conehealth.com/FHIRProxy/api/FHIR/R4
+Alameda Health System	CA	https://epicproxy.et1075.epichosted.com/FHIRProxy/api/FHIR/R4
+Alaska Neurology Center	AK	https://haikuak.providence.org/fhirproxy/api/FHIR/R4
+Alaska Regional Hospital		https://mountainstarhealthfhirprd.app.medcity.net/fhir-proxy/api/FHIR/R4
+Albany County Department of Health	NY	https://webprd.ochin.org/prd-fhir/MYCHARTACH/api/FHIR/R4
+Albany Med Health System	NY	https://epicproxy.et1299.epichosted.com/FHIRProxy/api/FHIR/R4
+Aligned Geriatrics	CA	https://epicproxy.et0502.epichosted.com/FhirProxy/RAW/api/FHIR/R4
+Alignment Corporation	NC	https://epicfe.unch.unc.edu/FHIR/Alignment/api/FHIR/R4
+All Care Health Center		https://webprd.ochin.org/prd-fhir/ALLCAREHEALTHCENTER/api/FHIR/R4
+Allegheny Health Network	NY; PA; TX; WV	https://epicprisfd.ahn.org/PRD-FHIR/MYCHART/api/FHIR/R4
+Alliance Health Centers	IN	https://epicprod-mobile.parkview.com/FHIR/api/FHIR/R4
+Alliance Medical Associates		https://epsoap.conehealth.com/FHIRProxy/api/FHIR/R4
+Alliance Medical Center	CA	https://webprd.ochin.org/prd-fhir/MYCHARTAMC/api/FHIR/R4
+Allina	MN; ND; WI	https://webproxy.allina.com/FHIR/api/FHIR/R4
+Alomere Health		https://epicproxy.et0515.epichosted.com/APIProxyPRD/api/FHIR/R4
+Altais Health Solutions	CA; ME	https://epicproxy.et1138.epichosted.com/FHIRProxy/api/FHIR/R4
+AltaMed	CA	https://epicproxy.et1123.epichosted.com/APIProxyPRD/api/FHIR/R4
+Altru	MN; ND	https://epicproxy.et0714.epichosted.com/APIProxyPRD/STANDARD/api/FHIR/R4
+Amplify Health	NC	https://webprd.ochin.org/prd-fhir/MYCHARTADVANCECH/api/FHIR/R4
+Anchorage Neighborhood Health Center	AK	https://haikuak.providence.org/fhirproxy/api/FHIR/R4
+Anchorage Neurosurgical Associates	AK	https://haikuak.providence.org/fhirproxy/api/FHIR/R4
+AnMed Health	GA; SC	https://epicproxy.et0971.epichosted.com/FHIRProxy/ANMED/api/FHIR/R4
+Ann & Robert H. Lurie Children's Hospital of Chicago	IL	https://epicmobile.luriechildrens.org/Interconnect-FHIRPRD/api/FHIR/R4
+Appleton Health		https://epicproxy.et0515.epichosted.com/APIProxyPRD/api/FHIR/R4
+Arizona Community Physicians	AZ	https://epicproxy.et1186.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Arkansas Children's	AR	https://epicproxy.et1036.epichosted.com/APIProxyPRD/AC/api/FHIR/R4
+Arlington Maternal Fetal Specialists		https://stdavidsfhirprd.app.medcity.net/fhir-proxy/api/FHIR/R4
+Array	NJ	https://epicproxy.et1284.epichosted.com/FHIRProxy/KEYCARE/api/FHIR/R4
+Arrowhead Regional Medical Center	CA	https://epicproxy.et1152.epichosted.com/fhirproxy/ARMC/api/FHIR/R4
+Articularis	SC	https://epicproxy.et4006.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Asante Health System	OR	https://epicmobile.asante.org/FHIR-PRD/HOME/api/FHIR/R4
+Ascension Illinois	IL	https://epicmobile.presencehealth.org/fhirPRD/api/FHIR/R4
+Ascension - Providence HealthCare Network	TX	https://stofo.providence-waco.org/FHIRProxy/api/FHIR/R4
+Ascension Wisconsin	WI	https://eprescribe.wfhc.org/FHIRproxy/api/FHIR/R4
+Asian Counseling and Referral Service	WA	https://webprd.ochin.org/prd-fhir/MYCHARTACRS/api/FHIR/R4
+Asian Health Services	CA	https://webprd.ochin.org/prd-fhir/MYCHARTAHS/api/FHIR/R4
+Aspen Valley Health	CO	https://epicproxy.et1254.epichosted.com/FHIRProxy/api/FHIR/R4
+Aspire	MI	https://epichaiku.chs-mi.com/FHIRPROXY/api/FHIR/R4
+Aspirus	MI; MN; WI	https://erx.aspirus.org/FHIR/api/FHIR/R4
+Astera Health		https://epicproxy.et0515.epichosted.com/APIProxyPRD/api/FHIR/R4
+Atlantic Health	NJ; PA	https://epicproxy.et0907.epichosted.com/FHIRProxyPRD/MYCHARTATLANTICHEALTH/api/FHIR/R4
+Atrium Health	AL; GA; NC; SC	https://epicproxy.et0905.epichosted.com/FHIRProxy/api/FHIR/R4
+Atrius Health	MA	https://iatrius.atriushealth.org/FHIR/api/FHIR/R4
+Audubon County Memorial Hospital & Clinics	IA	https://myepicapps.uihealthcare.org/FHIRProxy/api/FHIR/R4
+Austin Regional Clinic	TX	https://mobileprod.arcmd.com/FHIR/api/FHIR/R4
+Authoracare Collective		https://epsoap.conehealth.com/FHIRProxy/api/FHIR/R4
+AvanceCare	NC	https://epicproxy.et1190.epichosted.com/FHIRProxyPRD/AvanceCare/api/FHIR/R4
+Avenue 360	TX	https://webprd.ochin.org/prd-fhir/MYCHARTA360/api/FHIR/R4
+Avera Health	IA; MN; ND; NE; SD	https://epicproxy.et1439.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Avera Health Plans		https://epicproxy.et1439.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Avita Health System	OH	https://ihismufhir.osumc.edu/fhir-prd/api/FHIR/R4
+Axis Community Health	CA	https://webprd.ochin.org/prd-fhir/MYCHARTAXIS/api/FHIR/R4
+Bailey Medical Center	OK	https://epicproxy.ardenthealth.com/fhir/BMC/api/FHIR/R4
+Ballad Health	NC; TN; VA	https://soap.wellmont.org/FHIRPRD/api/FHIR/R4
+Baptist Health	AR; OK	https://api.baptist-health.org/Interconnect-FHIR/api/FHIR/R4
+Baptist Health	AL	https://epicproxy.et1131.epichosted.com/FHIRProxy/api/FHIR/R4
+Baptist Health - Northeast Florida	FL; GA	https://epicproxy.et1206.epichosted.com/FHIRProxy/BHJ/api/FHIR/R4
+Baptist Healthcare	IL; IN; KY	https://epicproxy.bhsi.com/PRD-FHIR/BHSI/api/FHIR/R4
+Baptist Memorial Health Care	AR; AZ; LA; MS; TN	https://rxedi.bmhcc.org/prd-fhir/api/FHIR/R4
+Barrett Hospital and Healthcare	MT	https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Barton Health	CA; NV	https://fhir.renown.org/FHIRProxy/BMH/api/FHIR/R4
+Bartz-Altadonna Community Health Center	CA	https://webprd.ochin.org/prd-fhir/MYCHARTBACHC/api/FHIR/R4
+Bassett Healthcare	NY	https://soap.bassett.org/FHIR/api/FHIR/R4
+Baton Rouge General	LA	https://epicproxy.et1355.epichosted.com/APIPROXYPRD/BRG/api/FHIR/R4
+Baton Rouge Orthopaedic Clinic		https://epicproxy.et0830.epichosted.com/FHIRProxy/api/FHIR/R4
+Bay Area Community Health	CA	https://webprd.ochin.org/prd-fhir/MYCHARTBACH/api/FHIR/R4
+Bay Area Hospital		https://epicproxy.et1030.epichosted.com/FHIRProxy/api/FHIR/R4
+Bay Clinic		https://epicproxy.et1030.epichosted.com/FHIRProxy/SCHS/api/FHIR/R4
+BayCare Clinic	WI	https://epicproxy.et0301.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Bayhealth Medical Center	DE	https://epproxy.bayhealth.org/FHIR/HOME/api/FHIR/R4
+Baylor	TX	https://fhir.clinical.bcm.edu/Stage1Fhir/BCMMYC/api/FHIR/R4
+Baylor Scott & White Health	TX	https://epicproxy.bswhealth.org/FHIR-PRD/api/FHIR/R4
+Baywell Health	CA	https://webprd.ochin.org/prd-fhir/MYCHARTBAYWELL/api/FHIR/R4
+Bear Lake Memorial Clinic		https://webprd.ochin.org/prd-fhir/BLMHOSPITAL/api/FHIR/R4
+Bee Busy Wellness Center	TX	https://webprd.ochin.org/prd-fhir/MYCHARTBBWC/api/FHIR/R4
+Beebe Healthcare	DE	https://icfg-p.beebehealthcare.org/oauth2prdproxy/api/FHIR/R4
+Bellaire Allergy & Asthma	TX	https://epicproxy.et1326.epichosted.com/FHIRProxy/MHCC/api/FHIR/R4
+Bellin		https://arr.thedacare.org/FHIR/api/FHIR/R4
+Beloved Community Family Wellness Center	IL	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Ben Archer Health Center	NM	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Benefis Health System	MT	https://epicproxy.et1334.epichosted.com/FHIRProxy/BENEFIS/api/FHIR/R4
+Bertie County Rural Health		https://webprd.ochin.org/prd-fhir/BCRHA/api/FHIR/R4
+BestCare Treatment		https://webprd.ochin.org/prd-fhir/BESTCARETREATMENT/api/FHIR/R4
+Beth Israel Lahey Health	MA; NH; OK	https://fhir.laheyhealth.org/proxy-prd-fhir/api/FHIR/R4
+Bethlehem Health Bureau	PA	https://proxy.lvh.com/FHIR/api/FHIR/R4
+Bigfork Valley		https://webprd.ochin.org/prd-fhir/api/FHIR/R4
+Billings OBGYN	MT	https://epicproxy.et0645.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+BioSpine Institute		https://epicproxy.et1233.epichosted.com/FHIRProxy/AFFILIATE/api/FHIR/R4
+BJC Healthcare & Washington University	IL; MO	https://epicproxy.et0965.epichosted.com/FHIRProxy/api/FHIR/R4
+Bon Secours Health System		https://carepath.health-partners.org/Proxy-FHIR/BBSHSI/api/FHIR/R4
+Boston Children's Hospital	MA; NH	https://epicproxy.et1351.epichosted.com/APIProxyPRD/HOME/api/FHIR/R4
+Boston Medical Center	MA	https://emerge-soap1.bmc.org/FHIR-PRD/HOME/api/FHIR/R4
+Boulder Community Health	CO	https://prevprox.bch.org/FHIRproxyPRD/api/FHIR/R4
+Boulder Medical Center	CO	https://prevprox.bch.org/FHIRproxyPRD/api/FHIR/R4
+Bowdle Healthcare Center		https://epicproxy.et1439.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Boys Town		https://epic-fhir.mercy.net/prdfhirstl/api/FHIR/R4
+Bozeman Health	MT	https://revproxy.bh.bozemanhealth.org/Interconnect-OAuth2-PRD/api/FHIR/R4
+Broadway	MN	https://minerva.northmemorial.com/fhir/api/FHIR/R4
+Brockton Neighborhood Health Center		https://epicproxy.et1290.epichosted.com/FHIRProxy/api/FHIR/R4
+Bronson	MI	https://hygieia.bronsonhg.org/FHIRProxy/api/FHIR/R4
+Brookings Health System		https://epicproxy.et1439.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Brooklyn Health	NY	https://epicproxy.et1043.epichosted.com/FHIRProxy/api/FHIR/R4
+Brookwood Baptist Health	AL	https://epicproxy.bhsala.com/FHIRProxy/HOME/api/FHIR/R4
+Broward Community and Family Health Centers	FL	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Broward Health	FL	https://epicproxy.et1369.epichosted.com/APIProxyPRD/api/FHIR/R4
+Bruce W Moskowitz	FL	https://epicproxy.et4001.epichosted.com/APIProxyPRD/BWM/api/FHIR/R4
+Bryan Health	IA; KS; MO; NE	https://epicproxy.et1031.epichosted.com/FHIRProxy/BHS/api/FHIR/R4
+BSA	TX	https://epicproxy.ardenthealth.com/fhir/BSA/api/FHIR/R4
+Buffalo Medical Group	NY	https://fhir.buffalomedicalgroup.com/fhir-arr/api/FHIR/R4
+Buffalo Neuromusculoskeletal Medicine		https://epicproxy.et1144.epichosted.com/FHIRProxy/api/FHIR/R4
+Burnett Medical Center		https://webprd.ochin.org/prd-fhir/BURNETTMEDICALCENTER/api/FHIR/R4
+Burnsville Family Physicians	MN	https://sfd.fairview.org/FHIR/BFP/api/FHIR/R4
+Caldera Family Medicine	OR	https://epicproxy.et4001.epichosted.com/APIProxyPRD/CFM/api/FHIR/R4
+Cambridge Health Alliance	MA	https://epicmobile.challiance.org/Interconnect-OAuth2/api/FHIR/R4
+CamCare		https://webprd.ochin.org/prd-fhir/CAMCARE/api/FHIR/R4
+Cameron Health	IN	https://epicprod-mobile.parkview.com/FHIR/api/FHIR/R4
+Camillus Health Concern	FL	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Camino Health Center		https://epicproxy.et0905.epichosted.com/FHIRProxy/api/FHIR/R4
+Cancer Care NorthWest	WA	https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+CancerCare Specialists	IL; MI	https://ssproxy.osfhealthcare.org/fhir-proxy/api/FHIR/R4
+Cape Cod Healthcare	MA	https://epicproxy.et1149.epichosted.com/FHIRProxy/api/FHIR/R4
+Cape Fear Valley	NC	https://epicproxy.et1094.epichosted.com/FHIRProxy/api/FHIR/R4
+Capital Medical Group	DC; MD; VA	https://epicproxy.et1222.epichosted.com/FHIRProxy/api/FHIR/R4
+Care Alliance Health Center	OH	https://webprd.ochin.org/prd-fhir/MYCHARTCA/api/FHIR/R4
+Care New England	MA; RI	https://cnesp001.carene.org/FHIR/api/FHIR/R4
+CareArc	KS	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Carelon	AL; AR; AZ; CA; CO; CT; DC; DE; FL; GA; HI; IA; ID; IL; IN; KS; KY; LA; MA; MD; ME; MI; MN; MO; MS; MT; NC; ND; NE; NH; NJ; NM; NV; NY; OH; OK; OR; PA; RI; SC; SD; TN; TX; UT; VA; VT; WA; WI; WV; WY	https://interconnect.carelon.com/Interconnect-PRD-OAuth2/api/FHIR/R4
+Carilion Clinic	VA	https://epicproxy.et0600.epichosted.com/APIProxyPRD/api/FHIR/R4
+Carle	IL	https://epicproxy.et0316.epichosted.com/FHIRProxy/api/FHIR/R4
+Carol Milgard Breast Center	WA	https://soapprod.multicare.org/FHIRProxy/api/FHIR/R4
+Carolina Family Health Centers	NC	https://webprd.ochin.org/prd-fhir/MYCHARTCFHC/api/FHIR/R4
+Carolina Health Centers	SC	https://webprd.ochin.org/prd-fhir/MYCHARTCHC/api/FHIR/R4
+CarolinaEast Health System	NC	https://epicproxy.et1385.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Carolinas Nephrology and Hypertension Associates		https://epsoap.conehealth.com/FHIRProxy/api/FHIR/R4
+CaroMont Health	NC; SC	https://spp.caromonthealth.org/FhirProxy/CAROMONT/api/FHIR/R4
+Carson Tahoe	CA; NV	https://webproxyprd.med.utah.edu/FHIRMyChart/api/FHIR/R4
+Carson Valley Health	NV	https://fhir.renown.org/FHIRProxy/CVH/api/FHIR/R4
+Cascade Community Health	WA	https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Cascade Internal Medicine	OR	https://epicproxy.et4001.epichosted.com/APIProxyPRD/CIM/api/FHIR/R4
+Cascade Medical Center		https://webprd.ochin.org/prd-fhir/CASCADEMEDICALCENTER/api/FHIR/R4
+Cascadia Health		https://webprd.ochin.org/prd-fhir/CASCADIAHEALTH/api/FHIR/R4
+Cass County Health System	IA	https://myepicapps.uihealthcare.org/FHIRProxy/api/FHIR/R4
+Catholic Health	NY	https://epicproxy.et1144.epichosted.com/FHIRProxy/api/FHIR/R4
+Catholic Health Services of Long Island	NY	https://epx1.chsli.org/FHIR/api/FHIR/R4
+CCM Health		https://epicproxy.et0515.epichosted.com/APIProxyPRD/api/FHIR/R4
+Cedars-Sinai	CA	https://epicproxy.et0612.epichosted.com/APIProxyPRD/api/FHIR/R4
+CEENTA	NC; SC	https://epicproxy.et1001.epichosted.com/FHIRProxyPRD/CEENTA/api/FHIR/R4
+Celebration	FL	https://epicproxy.et1434.epichosted.com/APIPROXYPRD/api/FHIR/R4
+Cempa Community Care	TN	https://webprd.ochin.org/prd-fhir/MYCHARTCEMPA/api/FHIR/R4
+Center for Comprehensive Care & Diagnosis of Inherited Blood Disorders		https://webprd.ochin.org/prd-fhir/api/FHIR/R4
+CentraCare	MN	https://epicproxy.et0515.epichosted.com/APIProxyPRD/api/FHIR/R4
+Central City Concern		https://webprd.ochin.org/prd-fhir/CENTRALCITYCONCERN/api/FHIR/R4
+Central Coast Nephrology		https://epicproxy.et1146.epichosted.com/FHIRProxy/api/FHIR/R4
+Central Health		https://epicproxy.et1164.epichosted.com/fhirproxy/api/FHIR/R4
+Central Michigan University	MI	https://epichaiku.chs-mi.com/FHIRPROXY/api/FHIR/R4
+Central Ohio Primary Care Physicians	OH	https://rp-prd.copcp.com/fhirProxy/HOME/api/FHIR/R4
+Central Outreach Wellness Center		https://webprd.ochin.org/prd-fhir/CENTRALOUTREACH/api/FHIR/R4
+Central Peninsula Hospital	AK	https://haikuak.providence.org/fhirproxy/api/FHIR/R4
+Central Surgical Associates	MS	https://rxedi.bmhcc.org/prd-fhir/CSA/api/FHIR/R4
+Centralus Health	NY	https://epicrpprd.xtensys.com/oauth2-prd/api/FHIR/R4
+Cereal City Pediatrics	MI	https://hygieia.bronsonhg.org/FHIRProxy/api/FHIR/R4
+CGH Medical Center	IL	https://epicproxy.et1437.epichosted.com/APIProxyPRD/api/FHIR/R4
+ChapCare		https://webprd.ochin.org/prd-fhir/MYCHARTCHAP/api/FHIR/R4
+Charles B. Wang Community Health Center		https://webprd.ochin.org/prd-fhir/CBWCHC/api/FHIR/R4
+Charles River Community Health	MA; NC	https://epicproxy.et1290.epichosted.com/FHIRProxy/api/FHIR/R4
+Chehalis Tribal Wellness Center		https://webprd.ochin.org/prd-fhir/CHEHALISTRIBEMYCHART/api/FHIR/R4
+Cherry Hill Free Clinic	NJ	https://epicproxy.et1017.epichosted.com/FHIRProxy/CHFC/api/FHIR/R4
+Chesapeake Regional Healthcare	VA	https://carepath.health-partners.org/Proxy-FHIR/CRH/api/FHIR/R4
+Cheyenne Regional Medical Center	WY	https://soap.crmcwy.org/fhirproxy/HOME/api/FHIR/R4
+CHI Franciscan Health	OR; WA	https://rp.catholichealth.net/fhir/api/FHIR/R4
+CHI Health	IA; KS; MN; ND; NE; SD	https://rp.chihealth.com/fhir/api/FHIR/R4
+CHI Memorial	GA; TN	https://rpsouth.catholichealth.net/fhir/api/FHIR/R4
+CHI St. Alexius Health		https://rp.chihealth.com/fhir/api/FHIR/R4
+CHI St. Joseph's Health	KY	https://rpsouth.catholichealth.net/fhir/api/FHIR/R4
+CHI St. Vincent		https://epic-fhir.mercy.net/PRDFHIRSGF/CHI/api/FHIR/R4
+Chicago Family Health Center	IL	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Chickasaw Nation Health	OK	https://epicintconn.chickasawnationhealth.net/Interconnect-OAuth2-PRD/api/FHIR/R4
+Child Guidance and Family Solutions	OH	https://haiku-canto-prod.chmca.org/ARR-FHIR-PRD/api/FHIR/R4
+Children's Health	TX	https://fhir.childrens.com/Interconnect-OAuth2PRD/api/FHIR/R4
+Children's Healthcare of Atlanta	GA	https://wpprod.choa.org/FHIR_PRD/PRD/api/FHIR/R4
+Children's Heart Clinic of LA		https://epicproxy.et0779.epichosted.com/APIPROXYPRD/LCMC/api/FHIR/R4
+Children's Hospital Colorado	CO; MT; WY	https://fhir.childrenscolorado.org/fhirprd/api/FHIR/R4
+Children's Mercy Kansas City	KS; MO	https://epicproxy.et1422.epichosted.com/fhirproxyPRD/api/FHIR/R4
+Children's Minnesota	MN	https://epicproxy.et1444.epichosted.com/APIPROXYPRD/HOME/api/FHIR/R4
+Children's Nebraska	IA; NE; SD	https://eproxy1.chsomaha.org/FHIRPROXY/api/FHIR/R4
+Children's of Alabama	AL	https://epicproxy.et1246.epichosted.com/FHIRProxy/api/FHIR/R4
+Children's Wisconsin	WI	https://epicproxy.et0815.epichosted.com/FHIRProxy/HOME/api/FHIR/R4
+Choctaw Nation	OK	https://epicproxy.et1380.epichosted.com/APIPROXYPRD/api/FHIR/R4
+CHOP	NJ; PA	https://epicnsproxy.chop.edu/fhir/api/FHIR/R4
+Christian Community Health Center	IL	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+ChristianaCare	DE; MD; NJ; PA	https://epicproxy.et1461.epichosted.com/FHIRProxyPRD/MYCHART/api/FHIR/R4
+Christie Clinic	IL	https://epicproxy.et0316.epichosted.com/FHIRProxy/api/FHIR/R4
+Christus Health	AR; LA; NM; OK; TX	https://proxy.christushealth.org/FHIRPRD/api/FHIR/R4
+Cincinnati Children's	IN; KY; OH; TN	https://boomer.cchmc.org/fhir/CCHMC/api/FHIR/R4
+Citizen Potawatomi Nation	OK	https://epicproxy.et1447.epichosted.com/APIProxyPRD/api/FHIR/R4
+Citizens Health		https://webprd.ochin.org/prd-fhir/CMCIKS/api/FHIR/R4
+CITTHS		https://webprd.ochin.org/prd-fhir/api/FHIR/R4
+City of Allentown Pennsylvania	PA	https://proxy.lvh.com/FHIR/api/FHIR/R4
+City of Hope	AZ; CA; GA; IL	https://epic-rproxyprod.coh.org/Interconnect-FHIR-PRD/api/FHIR/R4
+City of Milwaukee Health Department		https://webprd.ochin.org/prd-fhir/MHDMYCHART/api/FHIR/R4
+Clackamas County Health Centers	OR	https://webprd.ochin.org/prd-fhir/MYCHARTCLACKAMAS/api/FHIR/R4
+Clark Fork Valley Hospital	MT	https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Cleveland Clinic	FL; NC; NV; OH; PA	https://api.ccf.org/mu/api/FHIR/R4
+Clinica Romero	CA	https://webprd.ochin.org/prd-fhir/MYCHARTCR/api/FHIR/R4
+Clinica Sierra Vista	CA	https://epicproxy.et1430.epichosted.com/APIPROXYPRD/CSV/api/FHIR/R4
+Clinicas Del Camino Real		https://webprd.ochin.org/prd-fhir/CLINICAS/api/FHIR/R4
+CMH	MN	https://epicproxy.et0714.epichosted.com/APIProxyPRD/api/FHIR/R4
+CNMRI	DE	https://epproxy.bayhealth.org/FHIR/HOME/api/FHIR/R4
+Coast Community Health Center	OR	https://webprd.ochin.org/prd-fhir/MYCHARTCCHC/api/FHIR/R4
+Coastal Carolina Health Care	NC	https://epicproxy.et4001.epichosted.com/APIProxyPRD/CCHC/api/FHIR/R4
+Codman Square Health Center		https://emerge-soap1.bmc.org/FHIR-PRD/HOME/api/FHIR/R4
+Cody Regional Health	WY	https://epicproxy.et0645.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Coeur OBGYN	ID	https://soapprod.multicare.org/FHIRProxy/api/FHIR/R4
+Columbia Basin Hospital	WA	https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Columbia Community Mental Health		https://webprd.ochin.org/prd-fhir/CCMH1/api/FHIR/R4
+Columbia Gorge Family Medicine	OR	https://haikuor.providence.org/fhirproxy/api/FHIR/R4
+Columbia River Health	OR	https://webprd.ochin.org/prd-fhir/MYCHARTCRH/api/FHIR/R4
+Columbia University Irving Medical Center	CT; NJ; NY	https://epicproxy-pub.et1089.epichosted.com/FHIRProxy/api/FHIR/R4
+Columbus Public Health	OH	https://ihismufhir.osumc.edu/fhir-prd/api/FHIR/R4
+Columbus Regional Health	IN	https://epicprdproxy.crh.org/FHIRPRD/HOME/api/FHIR/R4
+CommonSpirit - AR/GA/KY/TN/TX	AR; GA; KY; TN; TX	https://rpsouth.catholichealth.net/fhir/api/FHIR/R4
+CommonSpirit Health	AR; GA; IL; KY; TN; TX; WA	https://epicproxy.et1482.epichosted.com/APIProxyPRD/api/FHIR/R4
+CommonSpirit Mountain Region	CO; KS; NM; UT	https://epic-p-foreground.centura.org/prd-fhir/api/FHIR/R4
+Community Health Care, Inc		https://webprd.ochin.org/prd-fhir/CHCQCA/api/FHIR/R4
+Community Health Center of Fort Dodge		https://webprd.ochin.org/prd-fhir/CHCFD/api/FHIR/R4
+Community Health Center of Franklin County		https://epicproxy.et1290.epichosted.com/FHIRProxy/api/FHIR/R4
+Community Health Center of Lubbock	TX	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Community Health Center of Southeastern Iowa		https://webprd.ochin.org/prd-fhir/CHCSEIA/api/FHIR/R4
+Community Health Centers Burlington		https://webprd.ochin.org/prd-fhir/api/FHIR/R4
+Community Health Connections		https://epicproxy.et0978.epichosted.com/FHIRProxy/api/FHIR/R4
+Community Health Network	IL; IN	https://esp.ecommunity.com/FHIRProxy/api/FHIR/R4
+Community Health Northwest Florida	FL	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Community Health of Central Washington	WA	https://webprd.ochin.org/prd-fhir/MYCHARTCHCW/api/FHIR/R4
+Community Health of South Florida	DC; FL; HI; IL; MI; MO; MT; NC; NM; PR; RI; TX	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Community Health Partners	MT	https://revproxy.bh.bozemanhealth.org/Interconnect-OAuth2-PRD/api/FHIR/R4
+Community Health Services, Inc		https://webprd.ochin.org/prd-fhir/CHSIMYCHART/api/FHIR/R4
+Community Health Systems	WI	https://webprd.ochin.org/prd-fhir/MYCHARTCHSOFWI/api/FHIR/R4
+Community Hospital for Anaconda	MT	https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Community Medical Center	NE	https://epicproxy.et1031.epichosted.com/FHIRProxy/CMC/api/FHIR/R4
+Community Medical Centers	CA	https://epicsoapprd.communitymedical.org/arr_fhir/api/FHIR/R4
+Community Medical Centers		https://webprd.ochin.org/prd-fhir/CMCENTERS/api/FHIR/R4
+Community Memorial Healthcare	CA	https://haikuor.providence.org/fhirproxy/api/FHIR/R4
+Community Memorial Hospital	SD	https://eprescribe.sanfordhealth.org/FHIR/api/FHIR/R4
+Community Memorial Hospital and Redfield Clinic		https://epicproxy.et1439.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Community Mental Health Affiliates		https://webprd.ochin.org/prd-fhir/CMHACC/api/FHIR/R4
+CommUnityCare	TX	https://epicproxy.et1164.epichosted.com/fhirproxy/CUC/api/FHIR/R4
+CommunityCare		https://geisapi.geisinger.edu/FHIR_PROD/api/FHIR/R4
+Communitycare PLAN	FL	https://mhssp.mhs.net/fhir/api/FHIR/R4
+CommWell Health	NC	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Compassionate Care Medical Center	CA	https://epicproxy.et0502.epichosted.com/FhirProxy/CCMC/api/FHIR/R4
+Complete Cardiovascular Care	LA; MS	https://epicproxy.et0830.epichosted.com/FHIRProxy/api/FHIR/R4
+Comprehensive Orthopaedics	CT	https://epicproxy.hhchealth.org/FHIR/api/FHIR/R4
+Concentra		https://epicproxy.et0948.epichosted.com/FhirProxy/api/FHIR/R4
+Concierge Health Partners		https://epicproxy.et1326.epichosted.com/FHIRProxy/MHCC/api/FHIR/R4
+Cone Health	NC	https://epsoap.conehealth.com/FHIRProxy/HOME/api/FHIR/R4
+Conemaugh Health System	PA	https://epicproxy.et0962.epichosted.com/APIPROXYPRD/api/FHIR/R4
+Confluence Health	WA	https://epicproxy.et0764.epichosted.com/FHIRProxy/api/FHIR/R4
+Connect PBC	FL	https://mhssp.mhs.net/fhir/api/FHIR/R4
+Connecticut Children's	CT; MA	https://epicproxy.connecticutchildrens.org/FHIR/api/FHIR/R4
+Connecticut Ear, Nose & Throat Associates	CT	https://epicproxy.hhchealth.org/FHIR/api/FHIR/R4
+Connecticut GI	CT	https://epicproxy.hhchealth.org/FHIR/api/FHIR/R4
+Connecticut Orthopaedics	CT	https://epicproxy.hhchealth.org/FHIR/api/FHIR/R4
+Contra Costa Health Services	CA	https://epicproxy.et0421.epichosted.com/APIPROXYPRD/api/FHIR/R4
+Cook Children's	OK; TX	https://cookicfg.cookchildrens.org/CookFHIR/api/FHIR/R4
+Cooper	NJ; PA	https://epicproxy.et0578.epichosted.com/FHIRProxy/api/FHIR/R4
+Corewell Health	IN; MI	https://epicarr02.spectrumhealth.org/EpicFHIR/HOME/api/FHIR/R4
+Coteau des Prairie Medical Center	MN; SD	https://eprescribe.sanfordhealth.org/FHIR/api/FHIR/R4
+Cottage Health System	CA	https://eparp.sbch.org/FHIR/SBCH/api/FHIR/R4
+County of San Mateo	CA	https://epicproxy.et1356.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Covenant Health	MA	https://carepath.health-partners.org/Proxy-FHIR/COV/api/FHIR/R4
+Covenant Health	NM; TX	https://haikuor.providence.org/fhirproxy/api/FHIR/R4
+Covenant HealthCare	MI	https://epichaiku.chs-mi.com/FHIRPROXY/api/FHIR/R4
+Covington County Hospital	MS	https://epicproxy.et1453.epichosted.com/FHIRProxyPRD/COVINGTON/api/FHIR/R4
+CoxHealth	AR; MO	https://epicproxy.et1402.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Credena Health - Alaska		https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Credena Health, Pharmacy Home Delivery	CA; OR	https://haikuor.providence.org/fhirproxy/api/FHIR/R4
+Credena Health - Washington/Montana		https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Crescent Community Health Center		https://webprd.ochin.org/prd-fhir/CRESCENTCHC/api/FHIR/R4
+Crossing Rivers Health	IA; WI	https://scproxy.gundersenhealth.org/FHIRARR/GHS/api/FHIR/R4
+Crouse Health	NY	https://epicrpprd.xtensys.com/oauth2-prd/api/FHIR/R4
+Culicchia Neurological		https://epicproxy.et0779.epichosted.com/APIPROXYPRD/LCMC/api/FHIR/R4
+Curry Health Network	OR	https://haikuor.providence.org/fhirproxy/api/FHIR/R4
+Cuyuna Regional Medical Center		https://webproxy.allina.com/FHIR/api/FHIR/R4
+DAP	CA	https://webprd.ochin.org/prd-fhir/MYCHARTDAP/api/FHIR/R4
+Dartmouth	NH; VT	https://edhwebportal.hitchcock.org/FHIRProxy/api/FHIR/R4
+DaVita Physician Solutions	AL; AR; CA; CO; CT; FL; GA; IL; IN; KY; LA; MD; ME; MI; MN; MO; MS; NC; NE; NJ; NM; NV; NY; OH; OK; OR; PA; TN; TX; VA; WA; WI; WV	https://epicproxy.et1087.epichosted.com/FHIRProxy/DAVITA/api/FHIR/R4
+Dayton Children's Hospital	OH	https://appprd.childrensdayton.org/interconnect-prd-fhir/HOME/api/FHIR/R4
+DCO Public Health	NC	https://epicfe.unch.unc.edu/FHIR/DCOPUBLICHEALTH/api/FHIR/R4
+Deaconess	IL; IN; KY; MI; MO	https://eprp.deaconess.com/FHIR/api/FHIR/R4
+Dedicated to Women	DE	https://epproxy.bayhealth.org/FHIR/HOME/api/FHIR/R4
+Denver Health	CO	https://webservices.dhha.org/PRD-FHIR/DH/api/FHIR/R4
+Dialysis Center of Lincoln	NE	https://epicproxy.et1031.epichosted.com/FHIRProxy/DCL/api/FHIR/R4
+Dickson Medical Associates	TN	https://epicproxy.et4001.epichosted.com/APIProxyPRD/DMA/api/FHIR/R4
+Digestive Specialists PA	TX	https://epicproxy.et1326.epichosted.com/FHIRProxy/MHCC/api/FHIR/R4
+District Health Care Services	DC	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+District One Hospital		https://webproxy.allina.com/FHIR/api/FHIR/R4
+Doctors on Duty	CA	https://epicproxy.et1146.epichosted.com/FHIRProxy/api/FHIR/R4
+DotHouse Health		https://emerge-soap1.bmc.org/FHIR-PRD/HOME/api/FHIR/R4
+Douglas County Memorial Hospital	SD	https://eprescribe.sanfordhealth.org/FHIR/api/FHIR/R4
+Drexel	PA; WI	https://epicproxy.et4001.epichosted.com/APIProxyPRD/api/FHIR/R4
+Driscoll Children's Hospital	TX	https://hubble.dchstx.org/fhir/HOME/api/FHIR/R4
+Duffy Health Center		https://epicproxy.et1290.epichosted.com/FHIRProxy/api/FHIR/R4
+Duke University Health System	NC; VA	https://health-apis.duke.edu/FHIR/api/FHIR/R4
+Duly Health and Care	IL; IN; TX	https://epicproxy.et1296.epichosted.com/APIProxyPRD/api/FHIR/R4
+Eagle View Community Health Center	IL	https://webprd.ochin.org/prd-fhir/MYCHARTEAGLEVIEWHEALTH/api/FHIR/R4
+Ear, Nose, & Throat Surgical		https://epicproxy.et0830.epichosted.com/FHIRProxy/api/FHIR/R4
+East Adams Rural Hospital	WA	https://soapprod.multicare.org/FHIRProxy/api/FHIR/R4
+East Cascade Women's Group	OR	https://epicproxy.et4001.epichosted.com/APIProxyPRD/ECWG/api/FHIR/R4
+Eaton Rapids Medical Center / Michigan Joint Replacement	MI	https://epicprod-mobile.parkview.com/FHIR/api/FHIR/R4
+Eau Claire GI Associates – OakLeaf Medical Network	WI	https://epicproxy.et4001.epichosted.com/APIProxyPRD/api/FHIR/R4
+ECMC		https://epicproxy.et1455.epichosted.com/APIProxyPRD/api/FHIR/R4
+ECU Health	NC	https://prd-proxy.vidanthealth.com/FHIR/api/FHIR/R4
+Eden Primary Care		https://epicproxy.et1144.epichosted.com/FHIRProxy/api/FHIR/R4
+Eisenhower Health	CA	https://epicarr.emc.org/EMC_FHIR_PRD/HOME/api/FHIR/R4
+El Camino		https://rwebproxy.elcaminohospital.org/FHIR/HOME/api/FHIR/R4
+El Camino Health	AZ; CA; MI; NE; TN	https://rwebproxy.elcaminohospital.org/FHIR/HOME/api/FHIR/R4
+El Centro de Corazón		https://webprd.ochin.org/prd-fhir/ECDC/api/FHIR/R4
+El Rio Health	AZ	https://epicproxy.et1240.epichosted.com/FHIRProxy/api/FHIR/R4
+eleHealth	LA	https://epicproxy.et4001.epichosted.com/APIProxyPRD/api/FHIR/R4
+Elevated Community Health		https://webprd.ochin.org/prd-fhir/ELEVATEDCH/api/FHIR/R4
+Elica Health Centers	CA	https://webprd.ochin.org/prd-fhir/MYCHARTEHC/api/FHIR/R4
+Elyussif Orthopedic & Knee Pain Center		https://epicprod-mobile.parkview.com/FHIR/api/FHIR/R4
+Emory Healthcare	GA	https://epicrp-prd.eushc.org/OAUTH2-PRD/api/FHIR/R4
+Emplify Health	IA; MI; MN; WI	https://scproxy.gundersenhealth.org/FHIRARR/GHS/api/FHIR/R4
+Empower U	FL	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Endeavor Health	IL	https://epicprdproxy.nch.org/prd-fhir/api/FHIR/R4
+Endeavor Health – NorthShore University HealthSystem	IL	https://epicproxy.et0431.epichosted.com/FHIRProxyPRD/HOME/api/FHIR/R4
+Endoscopy Center of Connecticut	CT	https://epicproxy.hhchealth.org/FHIR/api/FHIR/R4
+Englewood	NJ	https://epicproxy.et1073.epichosted.com/FHIRProxy/api/FHIR/R4
+Enloe Medical Center	CA	https://epicproxy.et1034.epichosted.com/FHIRProxy/STANDARD/api/FHIR/R4
+ENT and Allergy Associates	NJ; NY; PA; TX	https://proxy.entandallergy.com/Interconnect-OAuth2-PRD/api/FHIR/R4
+Equitas Health	OH	https://webprd.ochin.org/prd-fhir/MYCHARTEQUITAS/api/FHIR/R4
+Eranga Cardiology	DE	https://epproxy.bayhealth.org/FHIR/HOME/api/FHIR/R4
+Erlanger Health System	GA; NC; TN	https://epicproxy.et0967.epichosted.com/FHIRProxy/EHS/api/FHIR/R4
+Eskenazi	IN	https://proxy.eskenazihealth.edu/FHIR-Proxy/HOME/api/FHIR/R4
+Essentia Health	MN; ND; WI	https://m.essentiahealth.org/FHIR/api/FHIR/R4
+ETSU Health	TN	https://soap.wellmont.org/FHIRPRD/COMMUNITY/api/FHIR/R4
+Eureka Community Health Services Avera and Clinics		https://epicproxy.et1439.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Evangelical Community Hospital		https://geisapi.geisinger.edu/FHIR_PROD/api/FHIR/R4
+Evara Health	FL	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Everett Bone and Joint	WA	https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Evergreen Surgical – OakLeaf Medical Network	WI	https://epicproxy.et4001.epichosted.com/APIProxyPRD/api/FHIR/R4
+EvergreenHealth	WA	https://epicproxy.et1270.epichosted.com/apiproxyprd/api/FHIR/R4
+Evernorth Care Group	AZ; CA; MD; NC; OH; TX; VA	https://epicarr.healthcare.cigna.com/FHIR-PRD/api/FHIR/R4
+Evernorth Home-Based Care	AL; AZ; IL; MD; PA; TN; TX	https://epicarr.healthcare.cigna.com/FHIR-PRD/api/FHIR/R4
+Evernorth Workplace Care	AL; AZ; CA; CO; CT; DC; FL; GA; IA; IL; IN; KS; KY; LA; MA; MD; MI; MO; MS; NC; NE; NH; NJ; NY; OH; OK; PA; RI; SC; TN; TX; VA; VI; VT; WA	https://epicarr.healthcare.cigna.com/FHIR-PRD/api/FHIR/R4
+EverWell Precision Health	FL	https://epicproxy.et1233.epichosted.com/FHIRProxy/api/FHIR/R4
+Exact Sciences	WI	https://epicproxy.et1126.epichosted.com/FHIRProxy/EXACT/api/FHIR/R4
+Excelsior Family Medicine	WA	https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Fairchild Medical Center	CA	https://haikuor.providence.org/fhirproxy/api/FHIR/R4
+Fairview Range	MN	https://sfd.fairview.org/FHIR/Range/api/FHIR/R4
+Fall Creek Internal Medicine	OR	https://epicproxy.et4001.epichosted.com/APIProxyPRD/FCIM/api/FHIR/R4
+Family and Aging Center		https://epicproxy.et1326.epichosted.com/FHIRProxy/MHCC/api/FHIR/R4
+Family Care Health Centers of St. Louis	MO	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Family Care Network	WA	https://epicproxy.fcn.net/fhir/api/FHIR/R4
+Family Christian Health Center	IL	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Family Health Center	MI	https://hygieia.bronsonhg.org/FHIRProxy/api/FHIR/R4
+Family Health Center of Marshfield		https://webprd.ochin.org/prd-fhir/FAMILYHEALTHCENTER/api/FHIR/R4
+Family Health Center of Worcester		https://epicproxy.et1290.epichosted.com/FHIRProxy/api/FHIR/R4
+Family Health Centers	IL	https://webprd.ochin.org/prd-fhir/MYERIE/api/FHIR/R4
+Family Health West		https://epicproxy.et0645.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Family Healthcare	ND	https://eprescribe.sanfordhealth.org/FHIR/api/FHIR/R4
+Family Medical Group	OR	https://haikuor.providence.org/fhirproxy/api/FHIR/R4
+Fare Well Medical Practice		https://epicproxy.et1144.epichosted.com/FHIRProxy/api/FHIR/R4
+FastMed	AZ; NC	https://epicproxy.et1190.epichosted.com/FHIRProxyPRD/FastMed/api/FHIR/R4
+Father Joe's Villages	CA	https://webprd.ochin.org/prd-fhir/MYCHARTSVDP/api/FHIR/R4
+Fenway Health		https://epicproxy.et1290.epichosted.com/FHIRProxy/api/FHIR/R4
+First State Infectious Diseases	DE	https://epproxy.bayhealth.org/FHIR/HOME/api/FHIR/R4
+FirstHealth of the Carolinas	NC	https://epicrp.firsthealth.org/FHIR-PRD/FHMYCHART/api/FHIR/R4
+Florida Advanced Gastroenterology Center	FL	https://mobile.adventhealth.com/oauth2-PRD/api/FHIR/R4
+Florida Community Health Centers	FL	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Florida Health Care Plans	FL	https://epicproxy.et1359.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Floyd Valley Healthcare		https://epicproxy.et1439.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+FMOL Health | Our Lady of Lourdes		https://epicproxy.et0830.epichosted.com/FHIRProxy/api/FHIR/R4
+FMOL Health | Our Lady of the Angels		https://epicproxy.et0830.epichosted.com/FHIRProxy/api/FHIR/R4
+FMOL Health | Our Lady of the Lake	LA	https://epicproxy.et0830.epichosted.com/FHIRProxy/api/FHIR/R4
+FMOL Health | Our Lady of the Lake Children's		https://epicproxy.et0830.epichosted.com/FHIRProxy/api/FHIR/R4
+FMOL Health | St. Dominic		https://epicproxy.et0830.epichosted.com/FHIRProxy/api/FHIR/R4
+FMOL Health | St. Francis		https://epicproxy.et0830.epichosted.com/FHIRProxy/api/FHIR/R4
+Foot and Ankle Clinic – OakLeaf Medical Network	WI	https://epicproxy.et4001.epichosted.com/APIProxyPRD/FAC/api/FHIR/R4
+Foothill Family Clinic	UT	https://epicproxy.et4001.epichosted.com/APIProxyPRD/FFC/api/FHIR/R4
+Forks Community Hospital	WA	https://soapprod.multicare.org/FHIRProxy/api/FHIR/R4
+FoundCare	FL	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Franciscan Alliance	IL; IN; MI; WI	https://ema.franciscanalliance.org/FHIR_PROXY/api/FHIR/R4
+Franciscan Children's Hospital	MA	https://epicproxy.et1351.epichosted.com/APIProxyPRD/api/FHIR/R4
+Franciscan HealthConnect		https://ema.franciscanalliance.org/FHIR_PROXY/api/FHIR/R4
+Franklin Primary Health Center	AL	https://webprd.ochin.org/prd-fhir/MYCHARTFPHC/api/FHIR/R4
+Free Clinic of Rockingham County		https://epsoap.conehealth.com/FHIRProxy/api/FHIR/R4
+Freeman Health	KS; MO; OK	https://epicproxy.et1491.epichosted.com/APIProxyPRD/api/FHIR/R4
+Freeman Regional Health Services		https://epicproxy.et1439.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Friends of Family Health Center		https://webprd.ochin.org/prd-fhir/FOFHEALTHCENTER/api/FHIR/R4
+Froedtert	AZ; IL; WI	https://epicservicegw.froedtert.com/FHIRproxyPRD/api/FHIR/R4
+Froedtert South	WI	https://epicservicegw.froedtert.com/FHIRproxyPRD/api/FHIR/R4
+Full Circle Health	ID	https://webprd.ochin.org/prd-fhir/MYCHARTFCH/api/FHIR/R4
+GA Carmichael		https://soapproxy.umc.edu/FHIRProxy/GAC/api/FHIR/R4
+Gaddi Family Medicine PLLC		https://epicproxy.et1144.epichosted.com/FHIRProxy/api/FHIR/R4
+Gardner Health Services	CA	https://webprd.ochin.org/prd-fhir/MYCHARTGHS/api/FHIR/R4
+Garnet Health	NY	https://epic.garnethealth.org/FHIR/api/FHIR/R4
+Geisinger	NJ; PA	https://geisapi.geisinger.edu/FHIR_PROD/api/FHIR/R4
+Genesis	OH	https://fhir.genesishcs.org/api/FHIR/R4
+Genesis Community Health	FL	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Gentle Pediatrics	TX	https://epicproxy.et1326.epichosted.com/FHIRProxy/MHCC/api/FHIR/R4
+Gerald L. Ignace Indian Health Center		https://webprd.ochin.org/prd-fhir/MYCHARTGLIIHC/api/FHIR/R4
+GHC	WI	https://linkpoint.ghcscw.com/Interconnect-PRD-FHIR/api/FHIR/R4
+Glencoe Regional Health Services		https://webproxy.allina.com/FHIR/api/FHIR/R4
+Go East Medical Services	NV	https://epicproxy.et1332.epichosted.com/FHIRProxy/api/FHIR/R4
+GoHealth Urgent Care	DE; GA; MD; PA; WV	https://epicproxy.et1462.epichosted.com/FHIRProxyPRD/GOHEALTHUC/api/FHIR/R4
+Golden Valley Health Centers	CA	https://ep-rps.gvhc.org/FHIR-PRD/HOME/api/FHIR/R4
+GoldenShore Medical	CA	https://webprd.ochin.org/prd-fhir/MYCHARTGSM/api/FHIR/R4
+Good Samaritan		https://eprp.deaconess.com/FHIR/api/FHIR/R4
+Grace Health		https://webprd.ochin.org/prd-fhir/GRACEHEALTHKY/api/FHIR/R4
+Grace Medical Home	FL	https://mobile.adventhealth.com/oauth2-PRD/api/FHIR/R4
+Gracelight Community Health	CA	https://webprd.ochin.org/prd-fhir/MYCHARTGCH/api/FHIR/R4
+Grady Health System	GA	https://surescripts.gmh.edu/OAuth2PRD/GHSMYC/api/FHIR/R4
+Grande Ronde	OR	https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Great Lakes Surgical Associates		https://arrprod.midmichigan.net/ProdFHIR/api/FHIR/R4
+Great River Health	IA	https://epicproxy.et1475.epichosted.com/APIPROXYPRD/api/FHIR/R4
+Greater Baltimore Medical Center	MD; PA	https://eportal.gbmc.org/fhir/api/FHIR/R4
+Greater Orange County Ear, Nose, Throat, Head & Neck Surgeons	CA	https://haikuor.providence.org/fhirproxy/api/FHIR/R4
+Gritman Medical Center		https://webprd.ochin.org/prd-fhir/GRITMAN/api/FHIR/R4
+Guthrie	NY; PA	https://fhir.guthrie.org/FHIR-PRD/api/FHIR/R4
+Habitat Health		https://webprd.ochin.org/prd-fhir/HABITATHEALTH/api/FHIR/R4
+Hackensack Meridian Health	NJ	https://mepic.hmhn.org/fhir/api/FHIR/R4
+Halifax Hospital Medical Center	FL	https://epicproxy.et1393.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Hannahville Indian Community Health and Human Services	MI	https://ssproxy.osfhealthcare.org/fhir-proxy/api/FHIR/R4
+Hannibal Regional Healthcare System	MO	https://ssproxy.osfhealthcare.org/fhir-proxy/api/FHIR/R4
+Harbor Health	MA	https://webprd.ochin.org/prd-fhir/MYCHARTHH/api/FHIR/R4
+Harmony	CA; FL	https://epicproxy.et1434.epichosted.com/APIPROXYPRD/api/FHIR/R4
+Harmony	AR	https://rxedi.bmhcc.org/prd-fhir/api/FHIR/R4
+Harmony Health Medical Clinic	CA	https://webprd.ochin.org/prd-fhir/MYHARMONYHEALTH/api/FHIR/R4
+Harness Health Pharmacy	IN; KY; ME; MI; NC; NH; OH; PA; SC; VA	https://carepath.health-partners.org/Proxy-FHIR/api/FHIR/R4
+Harney District Hospital		https://epicproxy.et1030.epichosted.com/FHIRProxy/api/FHIR/R4
+Harris County Public Health		https://fhir.harrishealth.org/fhir/api/FHIR/R4
+Harris Health	LA; TX	https://fhir.harrishealth.org/fhir/api/FHIR/R4
+Hartford Healthcare	CT; GA; MA; RI	https://epicproxy.hhchealth.org/FHIR/api/FHIR/R4
+Hattiesburg	MS	https://soapprod.hattiesburgclinic.com/OAuth2/api/FHIR/R4
+Hawaii Health Systems Corp	HI	https://epicproxy.et1454.epichosted.com/APIProxyPRD/api/FHIR/R4
+Hawaii Island Community Health Center	HI	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Hawaii Pacific Health	HI	https://epicproxy.et0471.epichosted.com/APIPROXYPRD/api/FHIR/R4
+HCA	AK; UT; WY	https://mountainstarhealthfhirprd.app.medcity.net/fhir-proxy/api/FHIR/R4
+Head and Neck Associates of Orange County	CA	https://haikuor.providence.org/fhirproxy/api/FHIR/R4
+Health Care District of Palm Beach County	FL	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Health Center, powered by Mount Sinai		https://epicproxy.et0513.epichosted.com/APIProxyPRD/api/FHIR/R4
+Health First	FL	https://epicproxy.et1426.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Health First Family Care Center		https://epicproxy.et1290.epichosted.com/FHIRProxy/api/FHIR/R4
+Health Ventures	IA	https://emrproxy.mcfarlandclinic.com/FHIRProxy/MYCHART/api/FHIR/R4
+Healthcare for the Homeless Houston		https://fhir.harrishealth.org/fhir/api/FHIR/R4
+Healthier Moms and Babies	IN	https://epicprod-mobile.parkview.com/FHIR/api/FHIR/R4
+HealthPartners	MN; WI	https://proxy.healthpartners.com/FHIRProxy/api/FHIR/R4
+HealthPoint	WA	https://epicproxy.et1395.epichosted.com/APIProxyPRD/api/FHIR/R4
+HealthRIGHT 360	CA	https://webprd.ochin.org/prd-fhir/MYCHARTHEALTHRIGHT360/api/FHIR/R4
+Healthy Living Heart and Vein		https://epicproxy.et1326.epichosted.com/FHIRProxy/MHCC/api/FHIR/R4
+Heart of Ohio Family Health	OH	https://ihismufhir.osumc.edu/fhir-prd/api/FHIR/R4
+Heart of Texas		https://epicrpx.shannonhealth.org/FHIR_ARR/api/FHIR/R4
+Heartland Health Services	IL	https://ssproxy.osfhealthcare.org/fhir-proxy/api/FHIR/R4
+Hegg Health Center		https://epicproxy.et1439.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Helen Newberry Joy	MI	https://arrprod.midmichigan.net/ProdFHIR/api/FHIR/R4
+Hemophilia Outreach Center		https://scripts.prevea.com/FHIR-ARR-PRD/api/FHIR/R4
+Hendricks Community Hospital Association		https://epicproxy.et1439.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Hendricks Regional Health	IN	https://sehproxy.stelizabeth.com/arr-fhir/api/FHIR/R4
+Hennepin	MN	https://hie.hcmed.org/FHIR/api/FHIR/R4
+Henry Ford Health	GA; MI	https://fhir.hfhs.org/tesseractproxy/HFH/api/FHIR/R4
+Heritage Medical Associates	TN	https://arr01.service.vumc.org/FHIR-PRD/api/FHIR/R4
+High Country Community Health		https://epicproxy.et1290.epichosted.com/FHIRProxy/api/FHIR/R4
+Highland District Hospital	OH	https://epicscripts.trihealth.com/fhirproxy/HOME/api/FHIR/R4
+Highland Health Providers	OH	https://epicscripts.trihealth.com/fhirproxy/HOME/api/FHIR/R4
+Hill Physicians Medical Group	CA	https://epicproxy.et1013.epichosted.com/FHIRProxy/MYCHART/api/FHIR/R4
+Hillcrest	OK	https://epicproxy.ardenthealth.com/fhir/HMC/api/FHIR/R4
+Hillsdale Hospital	MI	https://epicprod-mobile.parkview.com/FHIR/api/FHIR/R4
+Hilltown Community Health Center		https://epicproxy.et1290.epichosted.com/FHIRProxy/api/FHIR/R4
+Hoag Memorial Hospital Presbyterian	CA	https://epicproxy.et1197.epichosted.com/FHIRProxy/HOAG/api/FHIR/R4
+Hocking Valley	OH	https://ihismufhir.osumc.edu/fhir-prd/api/FHIR/R4
+Holyoke Health		https://epicproxy.et1290.epichosted.com/FHIRProxy/api/FHIR/R4
+Homestead Community Health Center	FL	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Hometown Health Clinic	TN	https://rxedi.bmhcc.org/prd-fhir/api/FHIR/R4
+Honor Community Health	MI	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Honor Health	AZ	https://interconnect.honorhealth.com/Interconnect-FHIR-PRD/api/FHIR/R4
+Hope Digestive and Liver Disease Clinic		https://epicproxy.et1326.epichosted.com/FHIRProxy/MHCC/api/FHIR/R4
+Hospice of the Piedmont		https://epsoap.conehealth.com/FHIRProxy/api/FHIR/R4
+Hospital for Special Surgery	CT; FL; NJ; NY	https://epicproxy.et0927.epichosted.com/FHIRProxy/api/FHIR/R4
+Hospital Sisters Health System	IL; MI; WI	https://scripts.prevea.com/FHIR-ARR-PRD/api/FHIR/R4
+Hot Springs Health Program	NC	https://webprd.ochin.org/prd-fhir/MYCHARTHSH/api/FHIR/R4
+Hot Springs Pediatric Clinic	AR	https://epicproxy.et1036.epichosted.com/APIProxyPRD/api/FHIR/R4
+Houston Foot and Ankle Professional Group		https://epicproxy.et1326.epichosted.com/FHIRProxy/MHCC/api/FHIR/R4
+Houston Methodist	TX	https://epicproxy.et0922.epichosted.com/FHIRProxy/HM/api/FHIR/R4
+Howard Brown Health	IL	https://webprd.ochin.org/prd-fhir/MYCHARTHBH/api/FHIR/R4
+HPI		https://fhir.integrisok.com/Interconnect-FHIR/api/FHIR/R4
+HSHS Medical Group		https://scripts.prevea.com/FHIR-ARR-PRD/api/FHIR/R4
+HSS at NCH	FL	https://epicproxy.et1233.epichosted.com/FHIRProxy/api/FHIR/R4
+Huntington Hospital		https://epicproxy.et0612.epichosted.com/APIProxyPRD/api/FHIR/R4
+Hurley Medical Center	MI	https://fhir.hurleymc.com/fhir/api/FHIR/R4
+Hutchinson Health		https://webproxy.allina.com/FHIR/api/FHIR/R4
+Illinois Bone & Joint Institute	IL; IN	https://epicproxy.et1195.epichosted.com/fhirproxy/api/FHIR/R4
+Immanuel PACE		https://webprd.ochin.org/prd-fhir/IMMANUEL/api/FHIR/R4
+Indian Health Board of Minneapolis		https://webprd.ochin.org/prd-fhir/IHB/api/FHIR/R4
+Indian Health Center of Santa Clara Valley	CA	https://webprd.ochin.org/prd-fhir/MYCHARTIHCSCV/api/FHIR/R4
+Indian Health Council		https://webprd.ochin.org/prd-fhir/INDIANHEALTH/api/FHIR/R4
+Infectious Disease Associates of Naples		https://epicproxy.et1233.epichosted.com/FHIRProxy/AFFILIATE/api/FHIR/R4
+Infinity Cancer Care	WA	https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Infinity Health Care	IA	https://webprd.ochin.org/prd-fhir/WEAREINFINITYHEALTH/api/FHIR/R4
+Infirmary	AL; MS	https://ihproxyprod.infirmaryhealth.org/epicFHIR/MYCPRD/api/FHIR/R4
+Inland Behavioral and Health Services		https://webprd.ochin.org/prd-fhir/api/FHIR/R4
+InnovAge	CA; CO; FL; NM; PA; VA	https://rp.innovage.com/OAUTH2-PRD/INNV/api/FHIR/R4
+Innovista Medical Center	TX	https://epicproxy.et4001.epichosted.com/APIProxyPRD/INV/api/FHIR/R4
+Inova Health System	MD; VA; WV	https://epicproxy.et0816.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+InspiraHealth	NJ	https://epicproxy.et1473.epichosted.com/APIProxyPRD/api/FHIR/R4
+INTEGRIS Health	AR; KS; LA; OK	https://fhir.integrisok.com/Interconnect-FHIR/api/FHIR/R4
+Integris Physician Group		https://epicproxy.et1233.epichosted.com/FHIRProxy/AFFILIATE/api/FHIR/R4
+InterCommunity Health Care	CT	https://webprd.ochin.org/prd-fhir/MYCHARTINTERCOMMUNITY/api/FHIR/R4
+Intermountain Health	CO; ID; MT; NV; UT; WY	https://epicproxy.et0645.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+International Health Community Services	WA	https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Iowa Specialty Hospitals and Clinics	IA	https://myepicapps.uihealthcare.org/FHIRProxy/api/FHIR/R4
+Iridescent Health	MI	https://epicprod-mobile.parkview.com/FHIR/api/FHIR/R4
+Island Health Care		https://epicproxy.et1290.epichosted.com/FHIRProxy/api/FHIR/R4
+Ivinson Memorial Hospital		https://ss.uch.edu/FHIRProxy/api/FHIR/R4
+Jackson County Regional Health Center		https://webprd.ochin.org/prd-fhir/api/FHIR/R4
+Jackson Pulmonary Associates		https://epicproxy.et0830.epichosted.com/FHIRProxy/api/FHIR/R4
+Jacksonville Lung Clinic	FL	https://epicproxy.et1206.epichosted.com/FHIRProxy/api/FHIR/R4
+Jacobson Memorial Hospital	ND	https://eprescribe.sanfordhealth.org/FHIR/api/FHIR/R4
+Jamestown Family Health Clinic	WA	https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Jamestown Regional Medical Center	ND	https://eprescribe.sanfordhealth.org/FHIR/api/FHIR/R4
+JAMHI		https://webprd.ochin.org/prd-fhir/api/FHIR/R4
+Jane Pauley Community Health Center	IN	https://webprd.ochin.org/prd-fhir/MYCHARTJPCHC/api/FHIR/R4
+Janning ENT		https://epicproxy.et0515.epichosted.com/APIProxyPRD/MOBILE/api/FHIR/R4
+Jefferson County Health Center	IA	https://myepicapps.uihealthcare.org/FHIRProxy/api/FHIR/R4
+Jefferson Healthcare	WA	https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Jessie Trice Community Health System	FL	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Jewish Community Free Clinic		https://webprd.ochin.org/prd-fhir/JEWISHFREECLINIC/api/FHIR/R4
+JOHN IKE, MD, MPH, PA		https://epicproxy.et1326.epichosted.com/FHIRProxy/api/FHIR/R4
+John Muir Health	CA	https://fhir.johnmuirhealth.com/fhir-prd/JMH/api/FHIR/R4
+Johnny Blanchard, MD	CA	https://epicproxy.et1146.epichosted.com/FHIRProxy/api/FHIR/R4
+Johns Hopkins Medicine	DC; FL; MD; PA; UT; VA	https://epicproxy.et0842.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Johnson Memorial Health Services		https://epicproxy.et0515.epichosted.com/APIProxyPRD/api/FHIR/R4
+Jordan Valley Community Health Center		https://webprd.ochin.org/prd-fhir/JORDANVALLEYMYCHART/api/FHIR/R4
+JPS Health Network	TX	https://oauth2.revprxprd.jpshealth.org/epoauth2/api/FHIR/R4
+Jupiter Medical Center	FL	https://epicrp.jupitermed.com/oauth2-prd/api/FHIR/R4
+JW Family Medicine		https://epicproxy.et1326.epichosted.com/FHIRProxy/MHCC/api/FHIR/R4
+Kadlec Health System	OR; WA	https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Kahuku Medical Center		https://webprd.ochin.org/prd-fhir/KAHUKUMEDICALCENTER/api/FHIR/R4
+Kaiser Permanente - Colorado	CO; NV	https://fhir.kp.org/service/ptnt_care/EpicEdiFhirRoutingSvc/v2014/esb-envlbl/140/api/FHIR/R4
+Kaiser Permanente - Georgia	GA	https://fhir.kp.org/service/ptnt_care/EpicEdiFhirRoutingSvc/v2014/esb-envlbl/200/api/FHIR/R4
+Kaiser Permanente - Hawaii	HI	https://fhir.kp.org/service/ptnt_care/EpicEdiFhirRoutingSvc/v2014/esb-envlbl/130/api/FHIR/R4
+Kaiser Permanente - Mid-Atlantic	DC; MD; VA	https://fhir.kp.org/service/ptnt_care/EpicEdiFhirRoutingSvc/v2014/esb-envlbl/170/api/FHIR/R4
+Kaiser Permanente - Northern California	CA	https://fhir.kp.org/service/ptnt_care/EpicEdiFhirRoutingSvc/v2014/esb-envlbl/326/api/FHIR/R4
+Kaiser Permanente - Northwest	OR; WA	https://fhir.kp.org/service/ptnt_care/EpicEdiFhirRoutingSvc/v2014/esb-envlbl/190/api/FHIR/R4
+Kaiser Permanente - Southern California	CA; GA	https://fhir.kp.org/service/ptnt_care/EpicEdiFhirRoutingSvc/v2014/esb-envlbl/226/api/FHIR/R4
+Kaiser Permanente - Washington	WA	https://fhir.kp.org/Interconnect-FHIR-PRD/api/FHIR/R4
+Kalamazoo College	MI	https://hygieia.bronsonhg.org/FHIRProxy/api/FHIR/R4
+Kalamazoo Foot Surgery	MI	https://hygieia.bronsonhg.org/FHIRProxy/api/FHIR/R4
+Kaleida	CT; NY; PA	https://epicproxy.et1455.epichosted.com/APIProxyPRD/api/FHIR/R4
+Karu Medical Associates		https://arrprod.midmichigan.net/ProdFHIR/api/FHIR/R4
+Kelsey-Seybold	TX	https://ssrx.ksnet.com/FHIRproxy/MKO/api/FHIR/R4
+Kennedy Krieger Institute	MD	https://epicproxy.et1095.epichosted.com/FHIRProxy/KKI/api/FHIR/R4
+Kenosha Community Health Center	WI	https://webprd.ochin.org/prd-fhir/MYCHARTKCHC/api/FHIR/R4
+Kettering	OH	https://khnarr.ketthealth.com/FHIR-PROD/api/FHIR/R4
+KeyCare	CA; FL; IA; IL; IN; LA; MN; MO; NC; NE; NJ; OR; PA; VA; WA; WI	https://epicproxy.et1284.epichosted.com/FHIRProxy/api/FHIR/R4
+Keystone Health		https://interconnect.wellspan.org/interconnect-prd-oauth2/api/FHIR/R4
+Khumalo Foot and Ankle Clinic	TN	https://rxedi.bmhcc.org/prd-fhir/api/FHIR/R4
+Kids First Pediatrics		https://epicproxy.et1326.epichosted.com/FHIRProxy/MHCC/api/FHIR/R4
+K'ima:w Medical Center		https://webprd.ochin.org/prd-fhir/api/FHIR/R4
+King County Public Health	WA	https://webprd.ochin.org/prd-fhir/MYCHARTKINGCOUNTY/api/FHIR/R4
+Kintegra Health	NC	https://webprd.ochin.org/prd-fhir/MYCHARTKINTEGRA/api/FHIR/R4
+Kinwell	WA	https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Kittson Healthcare	MN	https://eprescribe.sanfordhealth.org/FHIR/api/FHIR/R4
+Ko-Kwel Wellness Center	OR	https://webprd.ochin.org/prd-fhir/MYCHARTKOKWELWELLNESS/api/FHIR/R4
+Kootenai Health	ID	https://soapprod.multicare.org/FHIRProxy/api/FHIR/R4
+La Casa Family Health Centers	NM	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+La Clinica	OR	https://webprd.ochin.org/prd-fhir/MYCHARTLACLINICAHEALTH/api/FHIR/R4
+La Clinica	CA	https://webprd.ochin.org/prd-fhir/MYCHARTLCLR/api/FHIR/R4
+La Esperanza Clinic		https://epicrpx.shannonhealth.org/FHIR_ARR/api/FHIR/R4
+La Pine Community Health Center	OR	https://webprd.ochin.org/prd-fhir/MYCHARTLPCHC/api/FHIR/R4
+LaGrange Internal Medicine		https://epicsoap.wellstar.org/fhirproxy/api/FHIR/R4
+Laguna Beach	CA	https://webprd.ochin.org/prd-fhir/MYCHARTLBCC/api/FHIR/R4
+Lake Charles Memorial Health System	LA	https://epicproxy.et0830.epichosted.com/FHIRProxy/api/FHIR/R4
+Lake Region Healthcare	MN	https://eprescribe.sanfordhealth.org/FHIR/api/FHIR/R4
+Lake Superior Community Health Center		https://webprd.ochin.org/prd-fhir/LSCHC/api/FHIR/R4
+Lakeland Regional Health	FL	https://epicapp.mylrh.org/OAuth2/LRH/api/FHIR/R4
+Lakes Regional Healthcare		https://epicproxy.et1439.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Lakeshore Community Health Center	WI	https://webprd.ochin.org/prd-fhir/MYCHARTLCHC/api/FHIR/R4
+Lakewood Health System	MN	https://webprd.ochin.org/prd-fhir/MYCHARTLHS/api/FHIR/R4
+LALGBT Center		https://webprd.ochin.org/prd-fhir/api/FHIR/R4
+Lallie Kemp Regional Medical Center	LA; MS	https://epicproxy.et0779.epichosted.com/APIPROXYPRD/LCMC/api/FHIR/R4
+Lancaster	PA	https://epicproxy.lghealth.org/fhirproxy/api/FHIR/R4
+Landmann Jungman Memorial Hospital Avera and Scotland Medical Clinic Avera		https://epicproxy.et1439.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Lane Regional Medical Center		https://epicproxy.et0830.epichosted.com/FHIRProxy/api/FHIR/R4
+Lawndale Christian Health Center	IL	https://webprd.ochin.org/prd-fhir/MYLAWNDALE/api/FHIR/R4
+LCMC Health	LA; MS; TX	https://epicproxy.et0779.epichosted.com/APIPROXYPRD/LCMC/api/FHIR/R4
+Lee Health Systems, Inc	FL	https://epicproxy.et0523.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Legacy Community Health	TX	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Legacy Health System	OR; WA	https://lhspdxfhirprd.lhs.org/FHIR/api/FHIR/R4
+Lehigh Valley Health Network	NJ; PA	https://proxy.lvh.com/FHIR/api/FHIR/R4
+Leon Medical Centers	FL	https://prodinterconnect.leonmedicalcenters.com/FHIR-PRD/MYLEON/api/FHIR/R4
+Lexington County Health Services	SC	https://lmcrcs.lexmed.com/FHIR/api/FHIR/R4
+Licking Memorial Health System	OH	https://epicproxy.et1168.epichosted.com/FHIRProxy/LMHPRD/api/FHIR/R4
+LifeCare Alliance	OH	https://ihismufhir.osumc.edu/fhir-prd/api/FHIR/R4
+LifeLong Medical	CA	https://webprd.ochin.org/prd-fhir/MYCHARTLLMC/api/FHIR/R4
+Lifescape	SD	https://eprescribe.sanfordhealth.org/FHIR/api/FHIR/R4
+Lifespan	MA; RI	https://lsepprdsoap.lifespan.org/fhirproxy/api/FHIR/R4
+Lincoln Hospital & Clinics	WA	https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Lincoln Medical Education Partnership	NE	https://epicproxy.et1031.epichosted.com/FHIRProxy/LMEP/api/FHIR/R4
+Lindner Center of Hope	OH	https://epic-soap.uchealth.com/FHIRProxy/api/FHIR/R4
+Linke Urology and Robotics	IN	https://epicprod-mobile.parkview.com/FHIR/api/FHIR/R4
+Little Traverse Bay Bands		https://webprd.ochin.org/prd-fhir/LTBBHEALTH/api/FHIR/R4
+Loma Linda	CA; NV	https://prd.lluh.org/fhir/api/FHIR/R4
+Longstreet Clinic		https://wpprod.nghs.com/fhir/NGHS/api/FHIR/R4
+Louisiana Orthopaedic Specialists		https://epicproxy.et0830.epichosted.com/FHIRProxy/api/FHIR/R4
+Lovelace Health	FL; ID; KS; NJ; NM; OK; TN; TX	https://epicproxy.ardenthealth.com/fhir/LHS/api/FHIR/R4
+Lowell Community Health Center		https://epicproxy.et1290.epichosted.com/FHIRProxy/api/FHIR/R4
+Lower Lights Christian Health Center		https://webprd.ochin.org/prd-fhir/LOWERLIGHTSHEALTH/api/FHIR/R4
+LSU Health Network	LA	https://epicproxy.et0779.epichosted.com/APIPROXYPRD/LCMC/api/FHIR/R4
+Lumina	OH	https://fhir.metrohealth.org/fhir_prd/api/FHIR/R4
+Luminis Health	MD	https://epicarr.aahs.org/fhir/api/FHIR/R4
+Lummi Tribal Health Center	WA	https://webprd.ochin.org/prd-fhir/MYCHARTLTHS/api/FHIR/R4
+Lynn Community Health Center		https://webprd.ochin.org/prd-fhir/LYNNCHC/api/FHIR/R4
+Lyon Martin	CA	https://webprd.ochin.org/prd-fhir/MYCHARTLMHS/api/FHIR/R4
+M Health Fairview	MN; SD; WI	https://sfd.fairview.org/FHIR/api/FHIR/R4
+Macie Medical		https://epicproxy.et1326.epichosted.com/FHIRProxy/MHCC/api/FHIR/R4
+Mackinac Straits Health System	MI	https://arrprod.midmichigan.net/ProdFHIR/api/FHIR/R4
+Madison Health	OH	https://ihismufhir.osumc.edu/fhir-prd/api/FHIR/R4
+Madison Regional Health System		https://webprd.ochin.org/prd-fhir/MRHSMYCHART/api/FHIR/R4
+Madison Ridgeland Medical Clinic		https://epicproxy.et0830.epichosted.com/FHIRProxy/api/FHIR/R4
+Maeville Pediatrics		https://epicproxy.et1326.epichosted.com/FHIRProxy/MHCC/api/FHIR/R4
+Magee General Hospital	MS	https://epicproxy.et1453.epichosted.com/FHIRProxyPRD/MAGEE/api/FHIR/R4
+Magnolia Lane Pediatrics	TX	https://epicproxy.et1326.epichosted.com/FHIRProxy/MHCC/api/FHIR/R4
+Mahnomen Health Center	MN	https://eprescribe.sanfordhealth.org/FHIR/api/FHIR/R4
+Main Line Health	PA	https://epicproxy.et1007.epichosted.com/FHIRProxy/LAUNCH/api/FHIR/R4
+MaineHealth	ME; NH	https://fhir.mainehealth.org/FHIRPRD/api/FHIR/R4
+Malama I Ke Ola Health Center	HI	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Maple City Health Care Center	IN	https://webprd.ochin.org/prd-fhir/MYCHARTMCHCC/api/FHIR/R4
+Maren Medical Group	CA	https://prd.lluh.org/fhir/api/FHIR/R4
+Marimn Health		https://webprd.ochin.org/prd-fhir/MARIMNHEALTH/api/FHIR/R4
+Marin Community Clinic	CA	https://webprd.ochin.org/prd-fhir/MYCHARTMCC/api/FHIR/R4
+Marshall County Healthcare Center Avera		https://epicproxy.et1439.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Marshall Medical Center	CA	https://emrrp.ucdmc.ucdavis.edu/FHIR/api/FHIR/R4
+Mary Free Bed	MI	https://epichaiku.chs-mi.com/FHIRPROXY/api/FHIR/R4
+Mary Washington	VA	https://epicproxy.et1055.epichosted.com/FHIRProxy/MWHC/api/FHIR/R4
+Maryland Primary Care Physicians	MD	https://fhir.umm.edu/fhir/api/FHIR/R4
+Mass General Brigham	MA; ME; NH; RI	https://ws-interconnect-fhir.partners.org/Interconnect-FHIR-MU-PRD/api/FHIR/R4
+Mayo Clinic	AZ; FL; IA; MN; WI	https://tls.mcc.apix.mayo.edu/epic-fhir/api/FHIR/R4
+MCAM	MS	https://rxedi.bmhcc.org/prd-fhir/api/FHIR/R4
+MCHC Health Centers	CA	https://webprd.ochin.org/prd-fhir/MYCHARTMC/api/FHIR/R4
+McKenzie County Healthcare	ND	https://eprescribe.sanfordhealth.org/FHIR/api/FHIR/R4
+McKenzie Health System	MI	https://arrprod.midmichigan.net/ProdFHIR/api/FHIR/R4
+McLeod Health	NC; SC	https://epicproxy.et1267.epichosted.com/FHIRProxy/api/FHIR/R4
+MEA Medical Clinic		https://epicproxy.et0830.epichosted.com/FHIRProxy/api/FHIR/R4
+Med Center Health	KY	https://epicproxy.et1514.epichosted.com/APIPROXYPRD/api/FHIR/R4
+Med Centro	PR	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Medical Care of Western New York		https://epicproxy.et1144.epichosted.com/FHIRProxy/api/FHIR/R4
+MediSys Health Network	NY	https://eprescribe-p.medisys.org/fhir-prd/MED/api/FHIR/R4
+MedNorth		https://epicfe.unch.unc.edu/FHIR/api/FHIR/R4
+Memorial Health	OH	https://ihismufhir.osumc.edu/fhir-prd/api/FHIR/R4
+Memorial Health	FL; GA; SC	https://memorialhealthfhirprd.app.medcity.net/fhir-proxy/api/FHIR/R4
+Memorial Healthcare System	FL; NM	https://mhssp.mhs.net/fhir/api/FHIR/R4
+Memorial Hermann Health System	GA; TX	https://epicproxy.et1326.epichosted.com/FHIRProxy/MYMH/api/FHIR/R4
+Memorial Hospital and Healthcare Center	IN	https://arrprd.mhhcc.org/OAuth2/api/FHIR/R4
+Memorial Regional Health	CO	https://epicproxy.et0645.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Memorial Sloan Kettering Cancer Center	NJ; NY	https://epicproxy.et1353.epichosted.com/APIPROXYPRD/api/FHIR/R4
+MemorialCare	CA	https://epicproxy.et0498.epichosted.com/APIProxyPRD/api/FHIR/R4
+Men's Mental Health		https://epicproxy.et1206.epichosted.com/FHIRProxy/api/FHIR/R4
+Mercer Health	OH	https://ihismufhir.osumc.edu/fhir-prd/api/FHIR/R4
+Mercy		https://epic-fhir.mercy.net/prdfhirstl/api/FHIR/R4
+Mercy Care	GA	https://webprd.ochin.org/prd-fhir/MYCHARTSJMC/api/FHIR/R4
+Mercy Health	OH	https://carepath.health-partners.org/Proxy-FHIR/MYCHART/api/FHIR/R4
+Mercy Health Services	MD	https://epicproxy.et0876.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Mercy Medical Center	IA	https://eproxy.mercycare.org/oauth2/api/FHIR/R4
+Meritus	MD; PA	https://epicproxy.et1062.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Methodist Health System	PR; TX	https://epcapp.mhd.com/arr-prd-fhir/api/FHIR/R4
+Methodist Hospitals	IL; IN	https://arr.methodisthospitals.org/FHIR/api/FHIR/R4
+Methodist Le Bonheur Healthcare	AR; MS; TN	https://epicproxy.et1342.epichosted.com/APIProxyPRD/MLH/api/FHIR/R4
+Metro Imaging		https://epic-fhir.mercy.net/prdfhirstl/api/FHIR/R4
+MetroHealth OH	OH	https://fhir.metrohealth.org/fhir_prd/api/FHIR/R4
+MHS	IL; WI	https://epicproxy.mhsjvl.org/FHIRproxy/api/FHIR/R4
+Miami Beach Community Health Center	FL	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Middlesex Health	CT	https://epicproxy.et1124.epichosted.com/FHIRProxy/api/FHIR/R4
+Midwestern University Clinics	AZ; IL	https://epicproxy.et1329.epichosted.com/APIProxyPRD/HOME/api/FHIR/R4
+Mille Lacs Band of Ojibwe		https://epicproxy.et0515.epichosted.com/APIProxyPRD/api/FHIR/R4
+Milwaukee Health Services	WI	https://webprd.ochin.org/prd-fhir/MYCHARTMHS/api/FHIR/R4
+Minidoka Memorial Hospital	ID	https://webprd.ochin.org/prd-fhir/MYCHARTMINIDOKA/api/FHIR/R4
+Minneapolis Clinic of Neurology MyChart	MN	https://minerva.northmemorial.com/fhir/api/FHIR/R4
+Minnesota Community Care		https://webprd.ochin.org/prd-fhir/MCC/api/FHIR/R4
+Minute Clinic	AK; AL; AR; AZ; CA; CO; CT; DC; DE; FL; GA; HI; IA; ID; IL; IN; KS; KY; LA; MA; MD; ME; MI; MN; MO; MS; MT; NC; NE; NH; NJ; NM; NV; NY; OH; OK; OR; PA; RI; SC; TN; TX; UT; VA; WA; WI	https://retailepicfhir.cvshealth.com/FhirProxy/api/FHIR/R4
+Mission Neighborhood Health Center	CA	https://webprd.ochin.org/prd-fhir/MYCHARTMNHC/api/FHIR/R4
+Mississippi Arthritis Clinic		https://epicproxy.et0830.epichosted.com/FHIRProxy/api/FHIR/R4
+Mississippi Pediatric Endocrine Care, PLLC	MS; TN	https://rxedi.bmhcc.org/prd-fhir/api/FHIR/R4
+Mississippi State Department of Health		https://soapproxy.umc.edu/FHIRProxy/MSDH/api/FHIR/R4
+Missoula Surgical Associates	MT	https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Missouri Ozarks		https://webprd.ochin.org/prd-fhir/MISSOURIOZARKS/api/FHIR/R4
+Mitchell Family Medicine and The Ark Children's Clinic	AR	https://rxedi.bmhcc.org/prd-fhir/api/FHIR/R4
+Mohawk Valley Health System	NY	https://fhir.mvhealthsystem.org/FHIRproxy/MVHS/api/FHIR/R4
+Molina Healthcare	CA; TX; WA	https://epicproxy.et1057.epichosted.com/FHIRProxy/api/FHIR/R4
+Monarch Medicine	IN	https://epicprod-mobile.parkview.com/FHIR/api/FHIR/R4
+Montage Health	CA	https://epicproxy.et1058.epichosted.com/FHIRProxy/api/FHIR/R4
+Montefiore Health System, Inc	CT; NY	https://soapepic.montefiore.org/FhirProxyPrd/api/FHIR/R4
+Monterey County Health Department Clinic Services	CA	https://webprd.ochin.org/prd-fhir/MYCHARTMCHD/api/FHIR/R4
+Monument Health	SD; WY	https://ehrmobile.monument.health/interconnect-prd-fhir/api/FHIR/R4
+Moonat Med Associates	TX	https://epicproxy.et1326.epichosted.com/FHIRProxy/MHCC/api/FHIR/R4
+Morehouse Medicine	GA	https://epicproxy.et0905.epichosted.com/FHIRProxy/api/FHIR/R4
+Mosaic Life Care	IA; KS; MO; TX	https://epicproxy.et1274.epichosted.com/FHIRproxy/api/FHIR/R4
+Mosaic Medical	OR	https://webprd.ochin.org/prd-fhir/MYCHARTMOSAIC/api/FHIR/R4
+Mount Nittany Health	PA	https://arr.mountnittany.org/FHIR/api/FHIR/R4
+Mount Sinai Florida	FL	https://epicfhir.msmc.com/proxysite-prd/api/FHIR/R4
+Mount Sinai New York - Concierge Care		https://epicproxy.et0513.epichosted.com/APIProxyPRD/api/FHIR/R4
+Mountain Valleys Health Centers		https://webprd.ochin.org/prd-fhir/MOUNTAINVALLEYSHEALTHCENTERS/api/FHIR/R4
+Mountain West Surgical Specialists	WY	https://soap.crmcwy.org/fhirproxy/api/FHIR/R4
+Mountainside Medical Center	NJ	https://epicproxy.ardenthealth.com/fhir/MMC/api/FHIR/R4
+MountSinai	FL; NJ; NY	https://epicproxy.et0513.epichosted.com/APIProxyPRD/api/FHIR/R4
+MRI of Louisiana		https://epicproxy.et0779.epichosted.com/APIPROXYPRD/LCMC/api/FHIR/R4
+MSU Health Care		https://fhir.hfhs.org/tesseractproxy/MSU/api/FHIR/R4
+MTOSC	VA	https://epicproxy.et1015.epichosted.com/FHIRProxy/api/FHIR/R4
+MTS		https://epic-fhir.mercy.net/prdfhirstl/api/FHIR/R4
+Muckleshoot Tribal Health & Wellness Center		https://webprd.ochin.org/prd-fhir/api/FHIR/R4
+MultiCare	ID; OR; WA	https://soapprod.multicare.org/FHIRProxy/api/FHIR/R4
+Multnomah County Health Department	OR	https://webprd.ochin.org/prd-fhir/MYCHARTMULTCO/api/FHIR/R4
+Murray County Medical Center	MN	https://eprescribe.sanfordhealth.org/FHIR/api/FHIR/R4
+MUSC Health	SC	https://fhirprod.musc.edu/fhirprod/api/FHIR/R4
+Muscogee Creek Nation	OK	https://epicproxy.et1221.epichosted.com/FHIRProxy/MCNDH/api/FHIR/R4
+Muskegon Family Care	MI	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Muslim Community and Health Care	WI	https://webprd.ochin.org/prd-fhir/MYCHARTMCHCWI/api/FHIR/R4
+Mustard Seed Community Health		https://epsoap.conehealth.com/FHIRProxy/api/FHIR/R4
+MY DR NOW	AZ; TX	https://epicproxy.et4001.epichosted.com/APIProxyPRD/MDN/api/FHIR/R4
+MyCare Health Center	MI	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+MyConnect Health Portal	PA	https://proxy.lvh.com/FHIR/api/FHIR/R4
+MyMichigan Health	MI	https://arrprod.midmichigan.net/ProdFHIR/api/FHIR/R4
+Myrtue Medical Center	IA	https://myepicapps.uihealthcare.org/FHIRProxy/api/FHIR/R4
+MyUPMC	MD; NY; OH; PA; WV	https://epicent-prd-rp.upmc.com/PRD-OAUTH2/api/FHIR/R4
+Naples Concierge Cardiology and Internal Medicine	FL	https://epicproxy.et1233.epichosted.com/FHIRProxy/api/FHIR/R4
+National Jewish Health	CO	https://epicproxy.et0645.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Nationwide Children's Hospital	OH	https://hkc.nationwidechildrens.org/FHIR/MYCHART/api/FHIR/R4
+Native American Community Clinic	MN	https://webprd.ochin.org/prd-fhir/NACC/api/FHIR/R4
+Native American Health Center	CA	https://webprd.ochin.org/prd-fhir/MYCHARTNAHC/api/FHIR/R4
+NCH Healthcare System	FL	https://epicproxy.et1233.epichosted.com/FHIRProxy/api/FHIR/R4
+Nehalem Bay Health Center	OR	https://webprd.ochin.org/prd-fhir/NEHALEMBAYHEALTH/api/FHIR/R4
+Neighborcare Health	WA	https://webprd.ochin.org/prd-fhir/MYCHARTNCH/api/FHIR/R4
+NeighborHealth	MA	https://host8.ebnhc.org/FHIR/api/FHIR/R4
+Neighborhood Family Medicine	OR	https://epicproxy.et4001.epichosted.com/APIProxyPRD/BKT/api/FHIR/R4
+Neighborhood Health Center	OR	https://webprd.ochin.org/prd-fhir/MYCHARTNHC/api/FHIR/R4
+Neighborhood Health Center		https://webprd.ochin.org/prd-fhir/api/FHIR/R4
+Neighborhood Health Clinic		https://epicproxy.et0830.epichosted.com/FHIRProxy/api/FHIR/R4
+Neighbors Pediatrics Health		https://fhirprod.musc.edu/fhirprod/api/FHIR/R4
+Nemours Children's Health	DE; FL; NJ; PA	https://iconnect.nemours.org/fhir/NEMOURS/api/FHIR/R4
+NeoMed Center	PR	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Nephrology Practice of Niagara		https://epicproxy.et1144.epichosted.com/FHIRProxy/api/FHIR/R4
+Neuroscience Group		https://arr.thedacare.org/FHIR/api/FHIR/R4
+Nevada Health Centers	NV	https://webprd.ochin.org/prd-fhir/NVHC/api/FHIR/R4
+New Bedford Community Health		https://epicproxy.et1290.epichosted.com/FHIRProxy/api/FHIR/R4
+New Life Clinic	NE	https://epicproxy.et1031.epichosted.com/FHIRProxy/NLC/api/FHIR/R4
+New Orleans Nephrology Associates		https://epicproxy.et0779.epichosted.com/APIPROXYPRD/LAK/api/FHIR/R4
+New York Presbyterian	NY	https://epicproxy-pub.et1089.epichosted.com/FHIRProxy/api/FHIR/R4
+Newport Hospital & Health Services	WA	https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Nimkee	MI	https://arrprod.midmichigan.net/ProdFHIR/api/FHIR/R4
+NOAH	AZ	https://webprd.ochin.org/prd-fhir/NOAHHELPS/api/FHIR/R4
+NOMS	NY; OH; PA	https://prdproxy.nomshealthcare.com/PRD-OAuth2/NOMS/api/FHIR/R4
+Nor-Lea Hospital District	NM	https://haikuor.providence.org/fhirproxy/api/FHIR/R4
+North Carolina Department of Health and Human Services	NC	https://epicproxy.et1364.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+North Coast Family Medical Group	CA	https://epicproxy.et0502.epichosted.com/FhirProxy/NCFMG/api/FHIR/R4
+North East Medical Services	CA	https://epicproxy.et1332.epichosted.com/FHIRProxy/api/FHIR/R4
+North Lake Rheumatology		https://epicproxy.et1270.epichosted.com/apiproxyprd/api/FHIR/R4
+North Lakes	WI	https://webprd.ochin.org/prd-fhir/MYCHARTNORTHLAKES/api/FHIR/R4
+North Memorial	MN	https://minerva.northmemorial.com/fhir/api/FHIR/R4
+North Mississippi Health Services	AL; MS	https://eiclbext.nmhs.net/interconnect-generaloauth2services-prd/api/FHIR/R4
+North Oaks Health System	LA	https://soapproxyprd.northoaks.org/NOHSFHIR/NOHS/api/FHIR/R4
+North Olympic Healthcare Network	WA	https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+North Shore Community Health		https://epicproxy.et1290.epichosted.com/FHIRProxy/api/FHIR/R4
+North Sunflower Medical Center		https://epicproxy.et0830.epichosted.com/FHIRProxy/api/FHIR/R4
+NorthBay Health	CA	https://epicproxy.et1510.epichosted.com/APIProxyPRD/NBH/api/FHIR/R4
+Northeast Georgia Health System	GA	https://wpprod.nghs.com/fhir/NGHS/api/FHIR/R4
+NorthEast Wisconsin Community Clinic	WI	https://scproxy.gundersenhealth.org/FHIRARR/api/FHIR/R4
+Northwell Health	CT; FL; NJ; NY; PA	https://call.api.northwell.io/epic-proxy/api/fhir/R4
+Northwest Iowa Surgeons, PC		https://epicproxy.et1439.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Northwest Orthopaedic Specialists	ID; WA	https://epicproxy.et4006.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Northwestern Medicine	FL; IL; IN; WI	https://nmepicproxy.nm.org/FHIR-PRD/api/FHIR/R4
+Norton Healthcare	IN; KY	https://epicproxy.et0819.epichosted.com/APIPROXYPRD/Norton/api/FHIR/R4
+Nottawaseppi Huron Band of the Potawatomi		https://webprd.ochin.org/prd-fhir/api/FHIR/R4
+Nova Medical Associates		https://epsoap.conehealth.com/FHIRProxy/api/FHIR/R4
+Novant	NC; SC; VA	https://epicproxy.et0798.epichosted.com/APIProxyPRD/api/FHIR/R4
+Novant Health Partners	NC; SC	https://epicproxy.et0798.epichosted.com/APIProxyPRD/api/FHIR/R4
+Nurture Women's Care	TX	https://epicproxy.et1326.epichosted.com/FHIRProxy/MHCC/api/FHIR/R4
+NWIA Bone, Joint & Sports Surgeons		https://epicproxy.et1439.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+NYC Health and Hospitals	NY	https://epicproxypda.nychhc.org/FHIRProxy/HOME/api/FHIR/R4
+NYU Langone	CT; FL; NJ; NY	https://epicfhir.nyumc.org/FHIRPRD/api/FHIR/R4
+OakLeaf Clinics – OakLeaf Medical Network	WI	https://epicproxy.et4001.epichosted.com/APIProxyPRD/OAK/api/FHIR/R4
+Ocean Beach Hospital & Medical Center	WA	https://haikuor.providence.org/fhirproxy/api/FHIR/R4
+OCHIN	AK; AL; AR; AZ; CA; CO; CT; DE; GA; HI; IA; ID; IL; IN; KS; KY; LA; MA; MD; ME; MI; MN; MO; MT; NC; ND; NE; NJ; NV; NY; OH; OK; OR; PA; SC; SD; TN; TX; UT; VT; WA; WI; WY	https://webprd.ochin.org/prd-fhir/MYCHART/api/FHIR/R4
+Ochsner Health System	AL; FL; GA; LA; MS; SC; TX	https://myc.ochsner.org/FHIR/api/FHIR/R4
+Ochsner Health System Digital Medicine		https://myc.ochsner.org/FHIR/api/FHIR/R4
+Ohio Department of Behavioral Health	OH	https://epicproxy.et1316.epichosted.com/APIPROXYPRD/api/FHIR/R4
+OhioHealth	OH	https://ccpintconfg.ohiohealth.com/Interconnect-PRD-OAUTH2/api/FHIR/R4
+Oklahoma Heart Hospital	OK	https://epicrp.okheart.com/Oauth2Proxy/MYCHART/api/FHIR/R4
+Oklahoma Heart Institute	OK	https://epicproxy.ardenthealth.com/fhir/OHI/api/FHIR/R4
+Oklahoma State University		https://eprdsoap000.saintfrancis.com/FHIRProxy/api/FHIR/R4
+Old Naples Concierge Medicine		https://epicproxy.et1233.epichosted.com/FHIRProxy/api/FHIR/R4
+OLE		https://webprd.ochin.org/prd-fhir/CCOLEMYCHART/api/FHIR/R4
+Olmsted Medical Center	MN	https://epicproxy.et1077.epichosted.com/APIPROXYPRD/HOME/api/FHIR/R4
+Olympic Medical Center	WA	https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+On Lok	CA	https://webprd.ochin.org/prd-fhir/MYCHARTOL/api/FHIR/R4
+One Brooklyn Health System	NY	https://epicproxy.et0883.epichosted.com/FHIRProxy/api/FHIR/R4
+One Community Health	CA	https://webprd.ochin.org/prd-fhir/MYCHARTOCH/api/FHIR/R4
+One Community Health	OR	https://webprd.ochin.org/prd-fhir/MYCHARTOCHOR/api/FHIR/R4
+One Health Center	CA	https://webprd.ochin.org/prd-fhir/api/FHIR/R4
+OneChart		https://ocsoapprd.nebraskamed.com/FHIR-PRD/api/FHIR/R4
+Onvida	AZ	https://yrmccare1.yumaregional.org/FHIR/Onvida/api/FHIR/R4
+Open Door Health Center	MN	https://webprd.ochin.org/prd-fhir/ODHCMYCHART/api/FHIR/R4
+OpenDoor Community Health Center	CA	https://webprd.ochin.org/prd-fhir/MYCHARTOPENDOOR/api/FHIR/R4
+Optimcurea Renal and Vascular Access Care		https://epicproxy.et1326.epichosted.com/FHIRProxy/MHCC/api/FHIR/R4
+Optum Care Washington	WA	https://fhir.myeverettclinic.com/fhir/api/FHIR/R4
+Optum Medical Care of Inland Empire and San Diego	CA	https://epicproxy.et1038.epichosted.com/FHIRProxy/api/FHIR/R4
+Orange Blossom Family Health	FL	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Orange City Area Health System	IA	https://eprescribe.sanfordhealth.org/FHIR/api/FHIR/R4
+Orange County Neurosurgical Associates	CA	https://haikuor.providence.org/fhirproxy/api/FHIR/R4
+Orange County Thoracic and Cardiovascular Surgeons	CA	https://haikuor.providence.org/fhirproxy/api/FHIR/R4
+Oregon Health and Science University	OR; WA	https://epicmobile.ohsu.edu/FHIRPRD/api/FHIR/R4
+Oregon Heart Center	OR	https://haikuor.providence.org/fhirproxy/api/FHIR/R4
+Orlando Health	AL; FL	https://epicproxy.et1131.epichosted.com/FHIRProxy/api/FHIR/R4
+OrthoCarolina	NC; SC	https://epwebapps.orthocarolina.com/fhir-prd/api/FHIR/R4
+Orthopaedic & Spine Center of the Rockies	CO	https://ss.uch.edu/FHIRProxy/api/FHIR/R4
+Orthopedic Associates of Hartford	CT	https://epicproxy.hhchealth.org/FHIR/api/FHIR/R4
+OrthoVirginia	VA	https://epicproxy.et1015.epichosted.com/FHIRProxy/api/FHIR/R4
+Ortonville Area Health Services	MN	https://eprescribe.sanfordhealth.org/FHIR/api/FHIR/R4
+Osage Nation Health System	OK	https://epicproxy.et1221.epichosted.com/FHIRProxy/OSAGE/api/FHIR/R4
+Osceola Medical Center	WI	https://webprd.ochin.org/prd-fhir/OMC/api/FHIR/R4
+Osceola Regional Health Center		https://epicproxy.et1439.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+OSF HealthCare	IL; MI; MO	https://ssproxy.osfhealthcare.org/fhir-proxy/api/FHIR/R4
+OU Health	OK	https://epicproxy.et1181.epichosted.com/FHIRProxy/HOME/api/FHIR/R4
+Our Lady of the Lake LSU		https://epicproxy.et0830.epichosted.com/FHIRProxy/api/FHIR/R4
+Outer Cape Health Services	MA	https://webprd.ochin.org/prd-fhir/MYCHARTOCHS/api/FHIR/R4
+Ovatient	OH	https://fhir.metrohealth.org/fhir_prd/api/FHIR/R4
+Over the Moon Pediatrics	TX	https://epicproxy.et1326.epichosted.com/FHIRProxy/MHCC/api/FHIR/R4
+Overlake	WA	https://sfd.overlakehospital.org/FHIRproxy/POSM/api/FHIR/R4
+Owensboro	IN; KY	https://fhir.omhs.org/rp-prd-fhir/api/FHIR/R4
+Oxford Neurology	MS	https://rxedi.bmhcc.org/prd-fhir/api/FHIR/R4
+PA Health Center Technology Alliance	PA	https://epicproxy.et1528.epichosted.com/APIProxyPRD/api/FHIR/R4
+Pacific Medical Center	WA	https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Pacific University Oregon	OR	https://webprd.ochin.org/prd-fhir/MYCHARTPUO/api/FHIR/R4
+PacificSource PACE	OR	https://webprd.ochin.org/prd-fhir/api/FHIR/R4
+Packard Health	MI	https://arrprd.metrohealth.net/fhir/api/FHIR/R4
+Palouse Specialty Physicians		https://webprd.ochin.org/prd-fhir/PSP/api/FHIR/R4
+Parkland	TX	https://pmh-vmhaiku-01.pmh.org/FHIR/PARKLAND/api/FHIR/R4
+Parkview Bryan and Montpelier Hospitals		https://epicprod-mobile.parkview.com/FHIR/api/FHIR/R4
+Parkview Health	IN; MI; OH	https://epicprod-mobile.parkview.com/FHIR/api/FHIR/R4
+Partnership Community Health		https://arr.thedacare.org/FHIR/api/FHIR/R4
+Partnership Health Center	MT	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Pascack Valley Medical Center	NJ	https://epicproxy.ardenthealth.com/fhir/PVC/api/FHIR/R4
+Paulding County Hospital	OH	https://epicprod-mobile.parkview.com/FHIR/api/FHIR/R4
+PeaceHealth	AK; OR; WA	https://soapproxy.peacehealth.org/FHIRProxy/PeaceHealth/api/FHIR/R4
+Peak Vista		https://webprd.ochin.org/prd-fhir/PEAKVISTA/api/FHIR/R4
+Pearland Family Wellness Clinic	TX	https://epicproxy.et1326.epichosted.com/FHIRProxy/MHCC/api/FHIR/R4
+Pediatric Digestive Care		https://epicproxy.et1326.epichosted.com/FHIRProxy/MHCC/api/FHIR/R4
+Pediatric Physicians' Organization at Children's	MA	https://ppocrp.chppoc.org/fhir-external-prd/api/FHIR/R4
+PediaTrust		https://epicproxy.et0301.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Penn Medicine	DE; MD; NJ; PA	https://ssproxy.pennhealth.com/PRD-FHIR/api/FHIR/R4
+Pennington Biomedical	LA	https://epicproxy.et0779.epichosted.com/APIPROXYPRD/LCMC/api/FHIR/R4
+PennState Health	PA	https://epicproxy.et1407.epichosted.com/FHIRPROXYPRD/PSH/api/FHIR/R4
+People's Community Clinic	TX	https://webprd.ochin.org/prd-fhir/MYCHARTAUSTINPCC/api/FHIR/R4
+Perham Health	MN	https://eprescribe.sanfordhealth.org/FHIR/api/FHIR/R4
+Perlman Clinic	CA	https://epicproxy.et0502.epichosted.com/FhirProxy/MPC/api/FHIR/R4
+Petaluma Health Center	CA	https://webprd.ochin.org/prd-fhir/PHEALTHCENTER/api/FHIR/R4
+Phelps Health	MO	https://epicproxy.et1134.epichosted.com/FHIRProxy/api/FHIR/R4
+Physicians Alliance of Connecticut	CT	https://epicproxy.hhchealth.org/FHIR/api/FHIR/R4
+Piedmont Health	NC	https://webprd.ochin.org/prd-fhir/api/FHIR/R4
+Piedmont Healthcare	AL; GA; IL; SC	https://webproxy.piedmont.org/ARR-FHIR/api/FHIR/R4
+Pikeville Medical Center	KY; VA	https://epicproxy.et1225.epichosted.com/FHIRProxy/PMC/api/FHIR/R4
+Pine Rest	IA; MI	https://epicproxy.et1086.epichosted.com/APIProxyPRD/api/FHIR/R4
+Pine Springs Health	OR	https://epicproxy.et4001.epichosted.com/APIProxyPRD/PSH/api/FHIR/R4
+Pines Health Services	ME	https://webprd.ochin.org/prd-fhir/MYCHARTPHS/api/FHIR/R4
+Pinnacle Primary Care	TX	https://epicproxy.et1326.epichosted.com/FHIRProxy/MHCC/api/FHIR/R4
+Pioneer Ambulatory Surgery Center		https://epsoap.conehealth.com/FHIRProxy/api/FHIR/R4
+Pioneer Memorial Hospital	SD	https://eprescribe.sanfordhealth.org/FHIR/api/FHIR/R4
+Pipestone County Medical Center and Family Clinic Avera		https://epicproxy.et1439.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Planned Parenthood	AK; AR; AZ; CA; CT; DC; DE; FL; HI; IA; ID; IL; IN; KS; KY; LA; MA; MD; ME; MI; MN; MO; MT; NC; NE; NH; NJ; NY; OH; OK; OR; PA; RI; SC; SD; TN; TX; UT; VA; VT; WA; WI; WV	https://epicproxy.et1154.epichosted.com/FHIRProxy/MYCHARTPP/api/FHIR/R4
+Planned Parenthood of Northern California	CA	https://webprd.ochin.org/prd-fhir/MYCHARTPPNORCAL/api/FHIR/R4
+Platte Health Center Avera		https://epicproxy.et1439.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Pocano Ambulatory Surgery Center	PA	https://proxy.lvh.com/FHIR/api/FHIR/R4
+Point Coupee General Hospital		https://epicproxy.et0830.epichosted.com/FHIRProxy/api/FHIR/R4
+Portneuf Medical Center	ID	https://epicproxy.ardenthealth.com/fhir/PMC/api/FHIR/R4
+Powers Health	IN	https://webproxy.comhs.org/FHIR/POWERS/api/FHIR/R4
+Pozitiv Wellness		https://epicproxy.et1326.epichosted.com/FHIRProxy/MHCC/api/FHIR/R4
+Prairie Cardiovascular	IL	https://scripts.prevea.com/FHIR-ARR-PRD/api/FHIR/R4
+Premier Community HealthCare	FL	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Premier Health	OH	https://rx.premierhealthpartners.org/fhir/PREMIER/api/FHIR/R4
+Premise Health	AL; AR; AZ; CA; CO; CT; DE; FL; GA; GU; IA; ID; IL; IN; KS; KY; LA; MA; MD; MI; MN; MO; MS; MT; NC; NE; NH; NJ; NM; NV; NY; OH; OK; OR; PA; RI; SC; TN; TX; UT; VA; VT; WA; WI; WV; WY	https://epicproxy.et1052.epichosted.com/FHIRProxy/PREMISE/api/FHIR/R4
+Presbyterian Healthcare Services	NM	https://epicfhir.phs.org/FHIR/PHSMAIN/api/FHIR/R4
+Prestige Medical Sai	TX	https://epicproxy.et1326.epichosted.com/FHIRProxy/MHCC/api/FHIR/R4
+Prevea Health		https://scripts.prevea.com/FHIR-ARR-PRD/api/FHIR/R4
+Primary Health Care	IA	https://webprd.ochin.org/prd-fhir/PHCIOWA/api/FHIR/R4
+Prime Health Medical Clinic, P.A.		https://epsoap.conehealth.com/FHIRProxy/api/FHIR/R4
+Prime Health Plus	CO	https://webprd.ochin.org/prd-fhir/MYCHARTPRIMEHEALTHPLUS/api/FHIR/R4
+Prime Healthcare	AL; CA; FL; GA; IL; KS; ME; MI; MO; NJ; NV; OH; PA; RI; TX	https://phsfhir.primehealthcare.com/PHS-PRD-FHIR/api/FHIR/R4
+Prince George's County Health Department	MD	https://webprd.ochin.org/prd-fhir/MYCHARTPGCHD/api/FHIR/R4
+Prisma Health	OK; SC; TN	https://epicproxy.et0915.epichosted.com/FHIRProxy/api/FHIR/R4
+Progressive Community Health Centers	CA	https://webprd.ochin.org/prd-fhir/PROGRESSIVECHC/api/FHIR/R4
+ProHealth Care	WI	https://soap.phci.org/Interconnect-FHIR/api/FHIR/R4
+ProHealth Physicians	CT	https://fhirprd.reliantmedicalgroup.org/FHIRPRD/api/FHIR/R4
+Proliance Hand, Wrist & Elbow Physicians	WA	https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Proliance Orthopedics & Sports Medicine	WA	https://sfd.overlakehospital.org/FHIRproxy/POSM/api/FHIR/R4
+ProMedica	MI; OH	https://fhir.promedica.org/FHIR/MYCHART/api/FHIR/R4
+ProOrtho Orthopedics and Sports Medicine	WA	https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Prosser Memorial Health	WA	https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Providence, Alaska	AK; WA	https://haikuak.providence.org/fhirproxy/api/FHIR/R4
+Providence Cedars Sinai Tarzana	CA	https://haikuor.providence.org/fhirproxy/api/FHIR/R4
+Providence Community Health Centers	RI	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Providence, Greater Portland Area	CA; MT; NM; OR; TX; WA	https://haikuor.providence.org/fhirproxy/api/FHIR/R4
+Providence, Oregon, California	CA	https://haikuor.providence.org/fhirproxy/api/FHIR/R4
+Providence Swedish	WA	https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Providence, Washington, Idaho, Montana	CA; ID; MT; OR; WA	https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Public Health Management Corporation	PA	https://webprd.ochin.org/prd-fhir/MYPHMCHEALTH/api/FHIR/R4
+Pueblo Community Health Center	CO	https://webprd.ochin.org/prd-fhir/api/FHIR/R4
+Puget Sound Orthopaedics		https://rp.catholichealth.net/fhir/api/FHIR/R4
+Pullman Regional Hospital		https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Puyallup Tribal Health Authority	WA	https://webprd.ochin.org/prd-fhir/api/FHIR/R4
+Quadmed	AR; CA; FL; GA; IL; IN; KY; MD; MI; MO; MS; NC; NM; NY; OH; PA; SC; TX; VA; WI; WV	https://epicicfore.quadmedical.com/FHIRPRD/api/FHIR/R4
+Quality of Life Health Services	AL	https://webprd.ochin.org/prd-fhir/MYCHARTQOL/api/FHIR/R4
+Quartz		https://epicproxy.hosp.wisc.edu/FhirProxy/QUARTZ/api/FHIR/R4
+Queen's Connect	HI	https://mobileapps.queens.org/FHIR/MYCHART/api/FHIR/R4
+Quest Behavioral Health		https://interconnect.wellspan.org/interconnect-prd-oauth2/api/FHIR/R4
+Quileute Tribe		https://webprd.ochin.org/prd-fhir/api/FHIR/R4
+Radiant Health Centers	CA	https://webprd.ochin.org/prd-fhir/MYCHARTRADIANTHEALTHCENTERS/api/FHIR/R4
+Rady Children's	CA	https://epicproxy.et0637.epichosted.com/APIProxyPRD/api/FHIR/R4
+Rainy Lake Medical Center	MN	https://eprescribe.sanfordhealth.org/FHIR/api/FHIR/R4
+Randolph Primary Care		https://epsoap.conehealth.com/FHIRProxy/api/FHIR/R4
+Ravenswood Family Health Network	CA	https://webprd.ochin.org/prd-fhir/MYCHARTRFHC/api/FHIR/R4
+Ray County Hospital and Healthcare		https://webprd.ochin.org/prd-fhir/RCHH/api/FHIR/R4
+RC Hospitals & Clinics		https://epicproxy.et0515.epichosted.com/APIProxyPRD/api/FHIR/R4
+Rebound Orthopedic and Neurosurgery	OR; WA	https://epicproxy.et4006.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Redwoods Rural Health Center	CA	https://webprd.ochin.org/prd-fhir/RRHCMYCHART/api/FHIR/R4
+Regional Health Services of Howard County		https://epicproxy.et1439.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Reid Health	IN; OH	https://epicproxy.et1220.epichosted.com/FHIRProxy/api/FHIR/R4
+Reliant Medical Group	MA	https://fhirprd.reliantmedicalgroup.org/FHIRPRD/api/FHIR/R4
+Reno Orthopedic Center	NV	https://epicproxy.et4006.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Renown	NV	https://fhir.renown.org/FHIRProxy/RENOWN/api/FHIR/R4
+Respiratory Consultants	MN	https://minerva.northmemorial.com/fhir/api/FHIR/R4
+Rice Memorial Hospital		https://epicproxy.et0515.epichosted.com/APIProxyPRD/api/FHIR/R4
+Richfield Medical Group	MN	https://sfd.fairview.org/FHIR/RMG/api/FHIR/R4
+Ritual Medical	OR	https://epicproxy.et4001.epichosted.com/APIProxyPRD/RIT/api/FHIR/R4
+River Hills Community Health Center	IA	https://webprd.ochin.org/prd-fhir/RIVERHILLSHEALTH/api/FHIR/R4
+River People Health Center	AZ	https://webprd.ochin.org/prd-fhir/RPHC/api/FHIR/R4
+River Valley Primary Care Services	AR	https://webprd.ochin.org/prd-fhir/MYCHARTRVPCS/api/FHIR/R4
+Riverland Community Health	MN	https://webprd.ochin.org/prd-fhir/RCHEALTH/api/FHIR/R4
+River's Edge Hospital & Clinic		https://webproxy.allina.com/FHIR/api/FHIR/R4
+Riverside Health System	VA	https://ep-rpfg.rivhs.com/Interconnect-FHIR-PRD/RHSMYCHART/api/FHIR/R4
+Riverside Medical Center	IL	https://rpprod.riversidehealthcare.net/FHIRPRD/api/FHIR/R4
+Riverside Medical Clinic	CA	https://sf1.rmcps.com/FHIRProxy/RMC/api/FHIR/R4
+Riverside University Health System	CA	https://prd.lluh.org/fhir/api/FHIR/R4
+RiverView Health		https://epic-fhir.mercy.net/PRDFHIRSTL/RVH/api/FHIR/R4
+Riverview Health	IN	https://epicprod-mobile.parkview.com/FHIR/api/FHIR/R4
+Riverview Health	MN	https://eprescribe.sanfordhealth.org/FHIR/api/FHIR/R4
+Riverwood Healthcare Center	MN	https://webprd.ochin.org/prd-fhir/RWHEALTH/api/FHIR/R4
+Robeson Health Care	NC	https://epicfe.unch.unc.edu/FHIR/RHCC/api/FHIR/R4
+Rochelle Community Hospital	IL	https://ssproxy.osfhealthcare.org/fhir-proxy/api/FHIR/R4
+Rochester Regional Health	NY	https://epicarr.rochesterregional.org/FHIR/MYCARE/api/FHIR/R4
+Rockcastle Regional	KY	https://ukepicproxy.mc.uky.edu/Interconnect-PRD-OAuth2/RC/api/FHIR/R4
+Rocky Boy Health Center		https://webprd.ochin.org/prd-fhir/api/FHIR/R4
+Rocky Mountain ENT	MT	https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Rogue Community Health	OR	https://webprd.ochin.org/prd-fhir/MYCHARTROGUE/api/FHIR/R4
+Root Center for Advanced Recovery	CT	https://webprd.ochin.org/prd-fhir/ROOTCENTERMYCHART/api/FHIR/R4
+Roper St. Francis	SC	https://carepath.health-partners.org/Proxy-FHIR/RSF/api/FHIR/R4
+Rukmini D. Kumar MD		https://epicproxy.et1326.epichosted.com/FHIRProxy/MHCC/api/FHIR/R4
+Rush University Medical Center	CA; IL; IN; NJ; NY	https://epicproxy.rush.edu/fhir-prd/api/FHIR/R4
+Rutgers Health University Behavioral Health Care	NJ	https://epicproxy.et1157.epichosted.com/FHIRProxy/api/FHIR/R4
+RWJBarnabas Health	NJ	https://epicproxy.et1157.epichosted.com/FHIRProxy/api/FHIR/R4
+Saban	CA	https://webprd.ochin.org/prd-fhir/MYCHARTSABAN/api/FHIR/R4
+SAC Health System	CA	https://prd.lluh.org/fhir/api/FHIR/R4
+Sacramento County Public Health	CA	https://webprd.ochin.org/prd-fhir/SCPH/api/FHIR/R4
+Saint Francis Health System	OK	https://eprdsoap000.saintfrancis.com/FHIRProxy/api/FHIR/R4
+Saint Francis Healthcare System	MO	https://reverseproxy.sfmc.net/fhirproxyprd/HOME/api/FHIR/R4
+Saint James Health	NJ	https://epicproxy.et1157.epichosted.com/FHIRProxy/api/FHIR/R4
+Saint Luke's Health System	KS; MO	https://epicproxy.et0877.epichosted.com/APIProxyPRD/HOME/api/FHIR/R4
+Salem Clinic	OR	https://epicproxy.et4001.epichosted.com/APIProxyPRD/api/FHIR/R4
+Salem Health	OR	https://epicproxy.et0516.epichosted.com/APIProxyPRD/STANDARD/api/FHIR/R4
+Salem Township Hospital	IL	https://ssproxy.osfhealthcare.org/fhir-proxy/api/FHIR/R4
+Salinas Valley Health	CA	https://epicproxy.et1146.epichosted.com/FHIRProxy/api/FHIR/R4
+Samaritan Health Services	OR	https://fhir.samhealth.org/fhir-arr/api/FHIR/R4
+Samaritan Healthcare	WA	https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+San Diego County		https://webprd.ochin.org/prd-fhir/api/FHIR/R4
+San Francisco Community Clinic Consortium	CA	https://webprd.ochin.org/prd-fhir/MYCHARTSFSOS/api/FHIR/R4
+San Francisco Community Health Center	CA	https://webprd.ochin.org/prd-fhir/MYCHARTSFCHC/api/FHIR/R4
+San Francisco Dept of Public Health	CA	https://epicproxy.et1082.epichosted.com/FHIRProxy/api/FHIR/R4
+San Luis Obispo Public Health Department		https://webprd.ochin.org/prd-fhir/SLOPUBLICHEALTH/api/FHIR/R4
+San Ysidro Health	CA	https://epicproxy.et1327.epichosted.com/FHIRProxy/api/FHIR/R4
+Sanford	CA; IA; MN; MT; ND; NE; OR; SD; WY	https://eprescribe.sanfordhealth.org/FHIR/api/FHIR/R4
+Sanford Health Plan		https://eprescribe.sanfordhealth.org/FHIR/api/FHIR/R4
+Sansum	CA	https://epicproxy.et0278.epichosted.com/APIProxyLEGPRD/api/FHIR/R4
+Santa Clara	CA	https://epicproxy.et0855.epichosted.com/APIProxyPRD/api/FHIR/R4
+Santa Cruz Community Health	CA	https://webprd.ochin.org/prd-fhir/SCHEALTHCENTERS/api/FHIR/R4
+Santa Fe Imaging		https://proxy.christushealth.org/FHIRPRD/api/FHIR/R4
+Santa Lucia Medical Group	CA	https://epicproxy.et1146.epichosted.com/FHIRProxy/api/FHIR/R4
+Santa Rosa Community Health	CA	https://webprd.ochin.org/prd-fhir/SRHEALTH/api/FHIR/R4
+Santiam Hospital		https://epicproxy.et1030.epichosted.com/FHIRProxy/api/FHIR/R4
+Sarasota Memorial Health MyChart	FL	https://epicproxy.et1465.epichosted.com/APIProxyPRD/HOME/api/FHIR/R4
+Sawtooth Mountain Clinic	MN	https://webprd.ochin.org/prd-fhir/SMC/api/FHIR/R4
+SCA Health		https://epicproxy.hhchealth.org/FHIR/api/FHIR/R4
+Scenic Rivers Health Services	MN	https://webprd.ochin.org/prd-fhir/SCENICRIVERSHEALTH/api/FHIR/R4
+Scheurer	MI	https://epichaiku.chs-mi.com/FHIRPROXY/api/FHIR/R4
+School Health Clinics of Santa Clara County	CA	https://webprd.ochin.org/prd-fhir/MYCHARTSHC/api/FHIR/R4
+Scotland Health Care System	NC	https://epicproxy.et0905.epichosted.com/FHIRProxy/api/FHIR/R4
+Scripps Health	CA	https://epicproxy.et0964.epichosted.com/APIProxyPRD/api/FHIR/R4
+Sea Mar	WA	https://soapprod.multicare.org/FHIRProxy/api/FHIR/R4
+Seattle Childrens Community Connect	WA	https://fhir.seattlechildrens.org/fhir/api/FHIR/R4
+Seattle Children's MyChart	AK; MT; WA	https://fhir.seattlechildrens.org/fhir/api/FHIR/R4
+Seattle Indian Health Board	WA	https://webprd.ochin.org/prd-fhir/MYCHARTSIHB/api/FHIR/R4
+Seattle Medical Associates	WA	https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Seattle Premier Health	WA	https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Seattle Roots Community Health	WA	https://webprd.ochin.org/prd-fhir/MYCHARTSEATTLEROOTS/api/FHIR/R4
+Select Medical	AL; AR; AZ; CA; DE; FL; GA; IA; IL; IN; KS; KY; LA; MA; MI; MN; MO; MS; NC; NE; NJ; NV; OH; OK; PA; SC; SD; TN; TX; VA; WI; WV	https://epicproxy.et0948.epichosted.com/FhirProxy/api/FHIR/R4
+Self Regional	SC	https://epicproxy.et1235.epichosted.com/FHIRProxy/api/FHIR/R4
+Sentara Health	NC; VA	https://epicfhir.sentara.com/ARR-FHIR-PRD/api/FHIR/R4
+Seton Medical Center and Wellstone Health Partners	TX	https://epicproxy.ardenthealth.com/fhir/SMC/api/FHIR/R4
+Seward Community Health Center	AK	https://haikuak.providence.org/fhirproxy/api/FHIR/R4
+SGMC	GA	https://epicproxy.et1024.epichosted.com/FHIRProxy/api/FHIR/R4
+Shannon	TX	https://epicrpx.shannonhealth.org/FHIR_ARR/api/FHIR/R4
+Share Our Selves	CA	https://webprd.ochin.org/prd-fhir/MYCHARTSOS/api/FHIR/R4
+Sharp Health Plan	CA	https://epicproxy.et1297.epichosted.com/FHIRProxy/api/FHIR/R4
+Sharp Healthcare	CA	https://epicproxy.et1275.epichosted.com/fhirproxy/api/FHIR/R4
+Shepherd Center	GA	https://webproxy.piedmont.org/ARR-FHIR/api/FHIR/R4
+Shepherd's Hope	FL	https://mobile.adventhealth.com/oauth2-PRD/api/FHIR/R4
+Shodair Children's Hospital	MT	https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Shriner's Childrens	CA; FL; HI; IL; KY; LA; MA; MN; MO; NV; OH; OR; PA; QC; SC; TX; UT; WA	https://epicproxy.et1283.epichosted.com/FHIRProxy/SHC/api/FHIR/R4
+Sidney Health Center	MT	https://eprescribe.sanfordhealth.org/FHIR/api/FHIR/R4
+Signature Health	OH	https://webprd.ochin.org/prd-fhir/MYCHARTSH/api/FHIR/R4
+SIH Affiliates	IL	https://epicproxy.et0986.epichosted.com/FHIRProxy/api/FHIR/R4
+Simpson General Hospital	MS	https://epicproxy.et1453.epichosted.com/FHIRProxyPRD/SIMPSON/api/FHIR/R4
+Sinai Chicago	IL	https://ssproxy.osfhealthcare.org/fhir-proxy/api/FHIR/R4
+Singing River Health System	MS	https://arr.mysrhs.com/FHIR/MYSRHS/api/FHIR/R4
+Sioux Center Health		https://epicproxy.et1439.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Siouxland Community Health Center	IA	https://webprd.ochin.org/prd-fhir/SLANDCHC/api/FHIR/R4
+Siskiyou Community Health Center	OR	https://webprd.ochin.org/prd-fhir/api/FHIR/R4
+Sixteenth Street	WI	https://webprd.ochin.org/prd-fhir/MYCHARTSCHC/api/FHIR/R4
+Skagit	WA	https://epicproxy.et1005.epichosted.com/FHIRProxy/api/FHIR/R4
+Sky Lakes	OR	https://epicmobile.asante.org/FHIR-PRD/HOME/api/FHIR/R4
+Slocum-Dickson Medical Group	NY	https://fhir.mvhealthsystem.org/FHIRproxy/api/FHIR/R4
+Smile Generation MyChart	AZ; CA; CO; FL; GA; ID; IL; KS; KY; LA; MA; MD; MI; MN; MO; NC; NM; NV; OH; OK; OR; SC; TN; TX; UT; VA; WA	https://epicproxy.et1079.epichosted.com/FHIRProxy/api/FHIR/R4
+Snoqualmie Valley Health	WA	https://sfd.overlakehospital.org/FHIRproxy/SVH/api/FHIR/R4
+SoHum Health	CA	https://webprd.ochin.org/prd-fhir/MYCHARTSHCHD/api/FHIR/R4
+Solano County	CA	https://webprd.ochin.org/prd-fhir/SOLANOCOUNTYHEALTH/api/FHIR/R4
+SolutionHealth	MA; NH	https://epicproxyprd.solutionhealth.org/FHIR_PRD/MYCHART/api/FHIR/R4
+Sonoma County Indian Health Project		https://webprd.ochin.org/prd-fhir/SCIHP/api/FHIR/R4
+Sonoma Valley Community Health Center	CA	https://webprd.ochin.org/prd-fhir/SVCHC/api/FHIR/R4
+Sonoma Valley Hospital	CA	https://haikuor.providence.org/fhirproxy/api/FHIR/R4
+South Boston Community Health Center	MA	https://webprd.ochin.org/prd-fhir/MYCHARTSBCHC/api/FHIR/R4
+South Central Regional Medical Center	MS	https://epicproxy.et1453.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+South of Market Health Center	CA	https://webprd.ochin.org/prd-fhir/MYCHARTEQUITYHEALTH/api/FHIR/R4
+South Peninsula Hospital	AK	https://haikuak.providence.org/fhirproxy/api/FHIR/R4
+South Shore Health	MA	https://sshic.southshorehealth.org/FHIR/SSH/api/FHIR/R4
+South Tabor Family Physicians & Services	OR	https://haikuor.providence.org/fhirproxy/api/FHIR/R4
+Southcoast Health System	MA; RI	https://epicpproxy.southcoast.org/FHIR/api/FHIR/R4
+Southeast Health	AL	https://arrprd.southeasthealth.org/FHIR/api/FHIR/R4
+Southern California Multi Specialty Center	CA	https://haikuor.providence.org/fhirproxy/api/FHIR/R4
+Southern Coos Hospital & Health Center	OR	https://haikuor.providence.org/fhirproxy/api/FHIR/R4
+Southern Illinois Healthcare	IL	https://epicproxy.et0986.epichosted.com/FHIRProxy/api/FHIR/R4
+Southern Jersey Family Medical Centers	NJ	https://webprd.ochin.org/prd-fhir/MYCHARTSJFMC/api/FHIR/R4
+Southern Oregon Orthopedics	OR	https://haikuor.providence.org/fhirproxy/api/FHIR/R4
+Southside Health Center	MN	https://webprd.ochin.org/prd-fhir/SOUTHSIDECHS/api/FHIR/R4
+Southtowns Neurology of Western New York		https://epicproxy.et1144.epichosted.com/FHIRProxy/api/FHIR/R4
+Southwest Community Health Center	CT	https://webprd.ochin.org/prd-fhir/MYCHARTSWCHC/api/FHIR/R4
+Southwest Mississippi Regional Medical Center		https://epicproxy.et0830.epichosted.com/FHIRProxy/api/FHIR/R4
+Spartanburg Regional Healthcare System	NC; SC	https://epicproxy.et0939.epichosted.com/FHIRProxy/SRMYCHART/api/FHIR/R4
+Specialty Physicians of Illinois	IL	https://ema.franciscanalliance.org/FHIR_PROXY/api/FHIR/R4
+Spencer Hospital		https://epicproxy.et1439.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Spooner Health	WI	https://m.essentiahealth.org/FHIR/AFFHOME/api/FHIR/R4
+Spry Health	OH	https://fhir.metrohealth.org/fhir_prd/api/FHIR/R4
+SprySenior	OH	https://fhir.metrohealth.org/fhir_prd/api/FHIR/R4
+Squaxin Island Tribal Health Center	WA	https://webprd.ochin.org/prd-fhir/api/FHIR/R4
+SSM Health	CA; IA; IL; LA; MN; MO; NY; OH; OK; UT; WA; WI; WV	https://fhir.ssmhc.com/Fhir/MyChart/api/FHIR/R4
+St. Anthony's	CA	https://webprd.ochin.org/prd-fhir/MYCHARTSA/api/FHIR/R4
+St. Barnabas Health	NY	https://sbhepicrevprox.barnabas.network/FHIRProxy/api/FHIR/R4
+St. Charles Health System	OR	https://epicproxy.et1030.epichosted.com/FHIRProxy/api/FHIR/R4
+St. Croix Health		https://webproxy.allina.com/FHIR/api/FHIR/R4
+St. David's	TX	https://stdavidsfhirprd.app.medcity.net/fhir-proxy/api/FHIR/R4
+St. Elizabeth Healthcare	IN; KY; OH	https://sehproxy.stelizabeth.com/arr-fhir/api/FHIR/R4
+St. Gabriel's Health		https://epicproxy.et0515.epichosted.com/APIProxyPRD/api/FHIR/R4
+St. Jude	TN	https://epicproxy.et1234.epichosted.com/APIPROXYPRD/api/FHIR/R4
+St Luke's	NJ; PA	https://fhir.slhn.org/fhir/api/FHIR/R4
+St. Luke's	ID; OR	https://epincoming.slhs.org/Interconnect-FHIR/api/FHIR/R4
+St. Michael's Hospital Avera and Bon Homme Family Practice		https://epicproxy.et1439.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+St. Peter's Health	MT	https://epicproxy.et0645.epichosted.com/FHIRProxyPRD/MOBILE/api/FHIR/R4
+St. Tammany	LA	https://myc.ochsner.org/FHIR/api/FHIR/R4
+St Thomas Community Health Center		https://epicproxy.et0779.epichosted.com/APIPROXYPRD/LCMC/api/FHIR/R4
+Stamford Health	CT	https://epicproxy.et1378.epichosted.com/APIProxyPRD/api/FHIR/R4
+Stanford	CA; NV	https://sfd.stanfordmed.org/FHIR/api/FHIR/R4
+Stanford Children's Health	CA; NV	https://epicproxy.et0857.epichosted.com/FHIRProxy/api/FHIR/R4
+Star Valley Health	WY	https://webprd.ochin.org/prd-fhir/MYCHARTSVH/api/FHIR/R4
+Starling	CT	https://epicproxy.hhchealth.org/FHIR/api/FHIR/R4
+Steindler Orthopedic Clinic	IA	https://eproxy.mercycare.org/oauth2/STEINDLER/api/FHIR/R4
+Stellis Health		https://epicproxy.et0515.epichosted.com/APIProxyPRD/api/FHIR/R4
+Stellis Health	MN	https://minerva.northmemorial.com/fhir/api/FHIR/R4
+Stevens Community Medical Center		https://epicproxy.et0515.epichosted.com/APIProxyPRD/api/FHIR/R4
+Stigler Health and Wellness Center		https://webprd.ochin.org/prd-fhir/HEALTHWELLNSSOKMYCHART/api/FHIR/R4
+Stillaguamish Tribe of Indians	WA	https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Stormont Vail Health Care	KS	https://epicsoap.stormontvail.org/FHIRproxy/HOME/api/FHIR/R4
+Sublette County Health	WY	https://webprd.ochin.org/prd-fhir/SUBLETTE/api/FHIR/R4
+Sugar Land Pain and Spine Specialists	TX	https://epicproxy.et1326.epichosted.com/FHIRProxy/MHCC/api/FHIR/R4
+Summa Health	OH	https://epicproxy.et1289.epichosted.com/FHIRProxy/api/FHIR/R4
+Summit County Public Health	OH	https://haiku-canto-prod.chmca.org/ARR-FHIR-PRD/api/FHIR/R4
+Summit Health	NJ; PA	https://epicproxy.et1153.epichosted.com/FHIRProxy/api/FHIR/R4
+Summit Health - Oregon	OR	https://epicsoap.bmctotalcare.com/fhir/SUMMIT/api/FHIR/R4
+Summit Pacific Medical Center		https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Summit Surgical Center	NJ	https://epicproxy.et1017.epichosted.com/FHIRProxy/api/FHIR/R4
+SUNY	NY	https://epicedge.upstate.edu/fhir/api/FHIR/R4
+Surgical Associates of Western New York		https://epicproxy.et1144.epichosted.com/FHIRProxy/api/FHIR/R4
+Surgical Clinic Associates	MS	https://rxedi.bmhcc.org/prd-fhir/api/FHIR/R4
+Surgical Institute of South Dakota, PC		https://epicproxy.et1439.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Susquehanna Valley Medical Specialties		https://geisapi.geisinger.edu/FHIR_PROD/api/FHIR/R4
+Sutter Health	CA; NV; OR; UT	https://apiservices.sutterhealth.org/ifs/api/FHIR/R4
+SwedishAmerican		https://epicproxy.hosp.wisc.edu/FhirProxy/api/FHIR/R4
+Syracuse Community Health	NY	https://webprd.ochin.org/prd-fhir/SYRACUSECOMMUNITYHEALTHMYCHART/api/FHIR/R4
+Tahoe Forest Health System		https://epic-fhir.mercy.net/PRDFHIRAOK2/TAO/api/FHIR/R4
+Tallahassee Memorial Healthcare	FL	https://epicproxy.et1387.epichosted.com/FHIRProxyPRD/HOME/api/FHIR/R4
+Tampa Family Health Centers	FL	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Tampa General Hospital	FL	https://epicproxy.et0761.epichosted.com/FHIRProxy/api/FHIR/R4
+Tanner Health System	AL; GA	https://epicproxy.et1098.epichosted.com/APIProxyPRD/STANDARD/api/FHIR/R4
+Tarzana Treatment Center	CA	https://webprd.ochin.org/prd-fhir/MYCHARTTTC/api/FHIR/R4
+TCA Health	IL	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+TempleHealth	NJ; PA	https://epicaccess.templehealth.org/FhirProxyPrd/MTH/api/FHIR/R4
+Terrebonne General Medical Center	LA	https://myc.ochsner.org/FHIR/api/FHIR/R4
+Terry Reilly Health Services	ID	https://webprd.ochin.org/prd-fhir/MYCHARTTRHS/api/FHIR/R4
+Texas A&M Health	TX	https://epicproxy.et4001.epichosted.com/APIProxyPRD/api/FHIR/R4
+Texas Children's	TX	https://mobileapps.texaschildrens.org/FHIR/api/FHIR/R4
+Texas Family Clinic		https://epicproxy.et1326.epichosted.com/FHIRProxy/MHCC/api/FHIR/R4
+Texas Health Resources	TX	https://epproxy.texashealth.org/FHIR/api/FHIR/R4
+Texas Scottish Rite Hospital for Children	TX	https://epicproxy.et0970.epichosted.com/FHIRProxy/HOME/api/FHIR/R4
+The Baton Rouge Clinic		https://epicproxy.et0830.epichosted.com/FHIRProxy/api/FHIR/R4
+The Center	OR; WI	https://epicproxy.et4006.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+The Centers	OH	https://webprd.ochin.org/prd-fhir/MYCHARTCHS/api/FHIR/R4
+The Christ Hospital	IN; KY; OH	https://soapproxyprod.thechristhospital.com/fhir/MOBILE/api/FHIR/R4
+The Health Center at Hudson Yards		https://epicproxy.et0513.epichosted.com/APIProxyPRD/api/FHIR/R4
+The Healthcare Connection		https://webprd.ochin.org/prd-fhir/api/FHIR/R4
+The Institute for Family Health	NY	https://epicproxy.institute.org/fhir/api/FHIR/R4
+The NATIVE Project	WA	https://webprd.ochin.org/prd-fhir/NATIVEPROJECT/api/FHIR/R4
+The Nebraska Medical Center	IA; KS; MO; NE; SD	https://ocsoapprd.nebraskamed.com/FHIR-PRD/api/FHIR/R4
+The Ohio State University Wexner Medical Center	OH	https://ihismufhir.osumc.edu/fhir-prd/api/FHIR/R4
+The Oregon Clinic	OR	https://haikuor.providence.org/fhirproxy/api/FHIR/R4
+The Pediatric Center Boulder	CO	https://prevprox.bch.org/FHIRproxyPRD/api/FHIR/R4
+The Portland Clinic	OR	https://epicproxy.et4001.epichosted.com/APIProxyPRD/api/FHIR/R4
+The Queen's Health System	HI	https://mobileapps.queens.org/FHIR/MYCHART/api/FHIR/R4
+The University of Kansas Health System	KS; MO	https://fhir.kansashealthsystem.com/interconnect-PRD_FHIR/api/FHIR/R4
+The Woman's Clinic		https://epicproxy.et0830.epichosted.com/FHIRProxy/api/FHIR/R4
+Thedacare	MI; WI	https://arr.thedacare.org/FHIR/api/FHIR/R4
+Thomas Jefferson University Health System	DE; NJ; PA	https://fhir.jefferson.edu/FHIRProxy/HOME/api/FHIR/R4
+Thunder Basin	WY	https://soap.crmcwy.org/fhirproxy/api/FHIR/R4
+Thunder Bay Community Health Service Inc	MI	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Tiburcio Vasquez Health Center	CA	https://webprd.ochin.org/prd-fhir/MYCHARTTIBURCIO/api/FHIR/R4
+TidalHealth	DE; MD	https://eweb.tidalhealth.org/Oauth2/api/FHIR/R4
+Tidelands Health		https://fhirprod.musc.edu/fhirprod/TIDELANDS/api/FHIR/R4
+Tillamook County Community Health Centers	OR	https://webprd.ochin.org/prd-fhir/MYCHARTTILLAMOOK/api/FHIR/R4
+Titus Regional Medical Center	TX	https://myc.ochsner.org/FHIR/api/FHIR/R4
+Tomah Health	WI	https://scproxy.gundersenhealth.org/FHIRARR/GHS/api/FHIR/R4
+Tower Health	DE; NJ; PA; WI	https://epicsoap.readinghospital.org/FHIR-PRD/api/FHIR/R4
+Treasure Coast Community Health	FL	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Triad Adult & Pediatric Medicine	NC	https://webprd.ochin.org/prd-fhir/TAPMEDICINE/api/FHIR/R4
+TriHealth	IN; KY; OH	https://epicscripts.trihealth.com/fhirproxy/HOME/api/FHIR/R4
+Trinity Health	AL; CA; CT; DE; FL; GA; IA; ID; IL; IN; LA; MA; MD; MI; NC; NJ; NY; OH; OR; PA; TX	https://epic-ext.trinity-health.org/FHIR/MYCHART/api/FHIR/R4
+True Health	FL	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+TrueCare	CA	https://webprd.ochin.org/prd-fhir/MYCHARTTC/api/FHIR/R4
+Tuality Healthcare	OR	https://epicmobile.ohsu.edu/FHIRPRD/api/FHIR/R4
+Tucson Independent Physicians and Surgeons	AZ	https://fhir.tmcaz.com/FHIRProxy/TIPS/api/FHIR/R4
+Tucson Medical Center	AZ	https://fhir.tmcaz.com/FHIRProxy/api/FHIR/R4
+Tufts Medicine	MA; NH	https://intconfg-p.well-net.org/PRD-OAUTH2/api/FHIR/R4
+Tulalip Health System	WA	https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Tulsa Bone and Joint Associates		https://eprdsoap000.saintfrancis.com/FHIRProxy/api/FHIR/R4
+Tulsa Spine & Specialty Hospital	OK	https://epicproxy.ardenthealth.com/fhir/TSSH/api/FHIR/R4
+UAB Medicine	AL	https://epicproxy.et1460.epichosted.com/APIPROXYPRD/api/FHIR/R4
+UBMD	NY	https://epicproxy.et1455.epichosted.com/APIProxyPRD/api/FHIR/R4
+UC Davis	CA	https://emrrp.ucdmc.ucdavis.edu/FHIR/api/FHIR/R4
+UC Health	IN; KY; OH	https://epic-soap.uchealth.com/FHIRProxy/api/FHIR/R4
+UC Irvine	CA	https://epicproxy.et1448.epichosted.com/APIProxyPRD/api/FHIR/R4
+UC San Diego	CA	https://epicproxy.et0502.epichosted.com/FhirProxy/UCSD/api/FHIR/R4
+UCHealth	CO; NE; NM; WY	https://ss.uch.edu/FHIRProxy/MHC/api/FHIR/R4
+UCHealth Affiliated Clinics and Hospitals MyChart		https://ss.uch.edu/FHIRProxy/api/FHIR/R4
+UCI Health Archive	CA	https://epicproxy.et0502.epichosted.com/FhirProxy/UCIHEALTH/api/FHIR/R4
+UCLA Health Medicare Advantage Plan		https://arrprox.mednet.ucla.edu/FHIRPRD/HEALTHPLAN/api/FHIR/R4
+UCLA Medical Center	CA	https://arrprox.mednet.ucla.edu/FHIRPRD/api/FHIR/R4
+UConn Health	CT	https://epicproxy.et0996.epichosted.com/FHIRProxy/api/FHIR/R4
+UCSF Health	CA; HI; NV	https://unified-api.ucsf.edu/clinical/apex/api/FHIR/R4
+UHI	CT	https://epicproxy.et0996.epichosted.com/FHIRProxy/api/FHIR/R4
+UI Health	IL	https://epicproxy.et1085.epichosted.com/FHIRProxy/api/FHIR/R4
+UIHC	IA; MN	https://myepicapps.uihealthcare.org/FHIRProxy/api/FHIR/R4
+UK Healthcare	KY; OH	https://ukepicproxy.mc.uky.edu/Interconnect-PRD-OAuth2/api/FHIR/R4
+UMass Memorial Health	MA	https://epicproxy.et0978.epichosted.com/FHIRProxy/HOMEPAGE/api/FHIR/R4
+UMC Health System	TX	https://epicproxy.et1442.epichosted.com/APIProxyPRD/api/FHIR/R4
+UMC Southern Nevada	NV	https://epicproxy.et1023.epichosted.com/FHIRProxy/api/FHIR/R4
+UNC Health Care	NC	https://epicfe.unch.unc.edu/FHIR/api/FHIR/R4
+UNCG School of Nursing Minerva's Mobile Health		https://epsoap.conehealth.com/FHIRProxy/api/FHIR/R4
+UND Center for Family Medicine	ND	https://eprescribe.sanfordhealth.org/FHIR/api/FHIR/R4
+United Community & Family Services Healthcare	CT	https://webprd.ochin.org/prd-fhir/MYCHARTUCFS/api/FHIR/R4
+United Community Health Center	IA	https://webprd.ochin.org/prd-fhir/UNITEDCOMMUNITYHEALTH/api/FHIR/R4
+United Health Services	NY	https://epicproxy.et1127.epichosted.com/FHIRproxy/api/FHIR/R4
+United Hospital District	MN	https://eprescribe.sanfordhealth.org/FHIR/api/FHIR/R4
+United Indian Health Services		https://webprd.ochin.org/prd-fhir/UIHS/api/FHIR/R4
+United Regional	TX	https://epicproxy.et1096.epichosted.com/FHIRProxy/URMYCHART/api/FHIR/R4
+Unity	WI	https://scproxy.gundersenhealth.org/FHIRARR/api/FHIR/R4
+Unity Care NW	WA	https://webprd.ochin.org/prd-fhir/UNITYCARENW/api/FHIR/R4
+Unity Health Care	DC	https://epicproxy.et1432.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+UnityPoint Health	IA; IL; MO; NE; SD; WI	https://epicfhir.unitypoint.org/ProdFHIR/api/FHIR/R4
+University Clinical Health	TN	https://rxedi.bmhcc.org/prd-fhir/api/FHIR/R4
+University Health System	TX	https://epicproxy.et1130.epichosted.com/FHIRProxy/api/FHIR/R4
+University Hospital	NJ	https://epicproxy.et0434.epichosted.com/APIProxyPRD/UHNJ/api/FHIR/R4
+University Hospitals Cleveland	GA; OH	https://uhhsportal.uhhospitals.org/oauth2-prd/api/FHIR/R4
+University of Arkansas for Medical Sciences	AR	https://ucsoap.uams.edu/FHIRProxy/HOME/api/FHIR/R4
+University of Chicago Hospitals	IL; IN	https://epicproxy.et0169.epichosted.com/APIProxyPRD/UCM/api/FHIR/R4
+University of Florida	FL; GA	https://epicsoap.shands.ufl.edu/FHIR/api/FHIR/R4
+University of Kansas Health System	KS	https://epicproxy.ardenthealth.com/fhir/UKH/api/FHIR/R4
+University of Louisville Physicians	IN; KY	https://epicproxy.et1193.epichosted.com/FHIRProxy/ULP/api/FHIR/R4
+University of Maryland Medical System	DC; MD; PA; VA	https://fhir.umm.edu/fhir/api/FHIR/R4
+University of Miami	FL	https://epicproxy.et0747.epichosted.com/APIProxyPRD/api/FHIR/R4
+University of Michigan Health	MI; OH	https://mcproxyprd.med.umich.edu/FHIR-PRD/UMICH/api/FHIR/R4
+University of Michigan Health-Sparrow	MI	https://haiku.sparrow.org/fhir-prd/api/FHIR/R4
+University of Michigan Health-West	MI	https://arrprd.metrohealth.net/fhir/api/FHIR/R4
+University of Minnesota	MN	https://webprd.ochin.org/prd-fhir/MYCHARTCUHCC/api/FHIR/R4
+University of Minnesota Physicians	MN	https://sfd.fairview.org/FHIR/UMP/api/FHIR/R4
+University of Mississippi Medical Center	MS	https://soapproxy.umc.edu/FHIRProxy/api/FHIR/R4
+University of Rochester	NY	https://ercd-sproxy.urmc.rochester.edu/mips/api/FHIR/R4
+University of South Florida	FL	https://epicproxy.et0761.epichosted.com/FHIRProxy/api/FHIR/R4
+University of Texas MD Anderson Cancer Center	TX	https://epicproxy.et0909.epichosted.com/APIProxyPRD/api/FHIR/R4
+University of Toledo	OH	https://icon.utoledo.edu/ic-oa2-prd/api/FHIR/R4
+University of Utah	ID; NV; UT; WY	https://webproxyprd.med.utah.edu/FHIRMyChart/api/FHIR/R4
+University of Vermont Health Network	NY; VT	https://epicproxy.uvmhealth.org/FHIR-ARR/UVMMYCHART/api/FHIR/R4
+University of Virginia	VA	https://hscsesoap.hscs.virginia.edu/oauth2/UVAHEALTH/api/FHIR/R4
+UNLV Health	NV	https://epicproxy.et1023.epichosted.com/FHIRProxy/api/FHIR/R4
+Uptown Community Health Center	CO	https://epicproxy.et0645.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Upwell Primary Care		https://epicproxy.et1233.epichosted.com/FHIRProxy/AFFILIATE/api/FHIR/R4
+Urgent Care - Lake/Lourdes/St. Francis		https://epicproxy.et0830.epichosted.com/FHIRProxy/api/FHIR/R4
+Urology Associates of Green Bay	WI	https://scproxy.gundersenhealth.org/FHIRARR/api/FHIR/R4
+UT Dell Medicine	TX	https://interconnect.utmedicine.org/OAuth2-prd/api/FHIR/R4
+UT Health East Texas	TX	https://epicproxy.ardenthealth.com/fhir/UTHET/api/FHIR/R4
+UT Medicine San Antonio	TX	https://epicproxy.et0582.epichosted.com/FHIRProxy/UTHP/api/FHIR/R4
+UTHealth Houston	TX	https://epicproxy.et1178.epichosted.com/FHIRProxy/api/FHIR/R4
+Utica Park Clinic	OK	https://epicproxy.ardenthealth.com/fhir/UPC/api/FHIR/R4
+UTMB	TX	https://epic-arr.utmb.edu/fhir-prd/api/FHIR/R4
+UTSW	TX	https://epicintprxyprd.swmed.edu/FHIR/api/FHIR/R4
+UW Health	IL; MN; WI	https://epicproxy.hosp.wisc.edu/FhirProxy/api/FHIR/R4
+UW Medicine	AK; WA	https://fhir.epic.medical.washington.edu/FHIR-Proxy/UWM/api/FHIR/R4
+Vail Health	CO	https://ss.uch.edu/FHIRProxy/api/FHIR/R4
+Valley Children's Hospital	CA	https://ic.valleychildrens.org/fhir/api/FHIR/R4
+Valley Family Health Care	ID	https://webprd.ochin.org/prd-fhir/MYCHARTVFHC/api/FHIR/R4
+Valley Health	KY; OH; WV	https://api.valleyhealth.org/fhirproxy/api/FHIR/R4
+Valley Health		https://epicproxy.et0816.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Valley Health Partners	PA	https://proxy.lvh.com/FHIR/api/FHIR/R4
+Valley Health System	MD; VA; WV	https://epicproxy.et1320.epichosted.com/FHIRProxy/api/FHIR/R4
+Valley Medical Center	WA	https://fhir.valleymed.org/FHIR-PRD/VMC/api/FHIR/R4
+Valley View Hospital	CO	https://ss.uch.edu/FHIRProxy/api/FHIR/R4
+Valleywise	AZ	https://esoap.valleywisehealth.org/FHIR/api/FHIR/R4
+Van Buren County Hospital	IA	https://myepicapps.uihealthcare.org/FHIRProxy/api/FHIR/R4
+Vancouver Clinic	OR; WA	https://soapprod.tvc.org/ARR-FHIR/api/FHIR/R4
+Vanderbilt University Medical Center	AL; IN; KY; TN	https://arr01.service.vumc.org/FHIR-PRD/MHAV/api/FHIR/R4
+Variety Care Health Centers	OK	https://webprd.ochin.org/prd-fhir/MYCHARTVCHC/api/FHIR/R4
+VCU Health	VA	https://epicproxy.et1200.epichosted.com/oauth2-PRD/MOBILE/api/FHIR/R4
+Vecino Health Centers		https://fhir.harrishealth.org/fhir/api/FHIR/R4
+Vernon Memorial Healthcare	WI	https://scproxy.gundersenhealth.org/FHIRARR/GHS/api/FHIR/R4
+Veterans Memorial Hospital	IA	https://myepicapps.uihealthcare.org/FHIRProxy/api/FHIR/R4
+VHC Health	VA	https://common.virginiahospitalcenter.com/FHIRPRD/api/FHIR/R4
+Virginia Garcia Memorial Health Center	OR	https://webprd.ochin.org/prd-fhir/MYCHARTVG/api/FHIR/R4
+Virtua Health	DE; NJ	https://epicproxy.et1017.epichosted.com/FHIRProxy/api/FHIR/R4
+Vitruvian Health	GA; TN	https://epicproxy.et1336.epichosted.com/FHIRProxy/HOME/api/FHIR/R4
+Vivent Health	WI	https://webprd.ochin.org/prd-fhir/VIVENTHEALTH/api/FHIR/R4
+Vivo Pharmacy		https://call.api.northwell.io/epic-proxy/api/FHIR/R4
+VNA Health Care	IL	https://webprd.ochin.org/prd-fhir/MYCHARTVNAHEALTH/api/FHIR/R4
+Volunteers in Medicine Cascades	OR	https://epicproxy.et1030.epichosted.com/FHIRProxy/api/FHIR/R4
+Wabash General Hospital	IL	https://ssproxy.osfhealthcare.org/fhir-proxy/api/FHIR/R4
+Waco Family Medicine	TX	https://haiku.wacofhc.org/FHIR/api/FHIR/R4
+Wagner Community Memorial Hospital Avera		https://epicproxy.et1439.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Waianae Coast Comprehensive Care	HI	https://webprd.ochin.org/prd-fhir/api/FHIR/R4
+WakeMed Health and Hospitals	NC	https://epic-soap.wakemed.org/FHIR/api/FHIR/R4
+Wallace	OR	https://webprd.ochin.org/prd-fhir/MYCHARTWALLACE/api/FHIR/R4
+Wallowa Memorial Hospital and Medical Center		https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Wallowa Valley Center for Wellness	OR	https://webprd.ochin.org/prd-fhir/WVCENTERFORWELLNESS/api/FHIR/R4
+Washington County Hospital and Clinics	IA	https://myepicapps.uihealthcare.org/FHIRProxy/api/FHIR/R4
+Washington County Public Health	OR	https://webprd.ochin.org/prd-fhir/MYCHARTWC/api/FHIR/R4
+Washington Health	CA	https://psacesoap.whhs.com/interconnect-fhir-prd/WHHS/api/FHIR/R4
+Washington Regional Medical System	AR	https://epicproxy.et1440.epichosted.com/APIProxyPRD/api/FHIR/R4
+Washoe Tribal Health Center	NV	https://webprd.ochin.org/prd-fhir/WASHOEMYCHART/api/FHIR/R4
+Watson Clinic	FL	https://epic-arr.watsonclinicad.com/FHIRProxy/WATSONCLINIC/api/FHIR/R4
+Waverly Health Center	IA	https://myepicapps.uihealthcare.org/FHIRProxy/api/FHIR/R4
+Wayne Healthcare	OH	https://rx.premierhealthpartners.org/fhir/WAYNE/api/FHIR/R4
+Weill Cornell Medicine	FL; NJ; NY	https://epicproxy-pub.et1089.epichosted.com/FHIRProxy/api/FHIR/R4
+Welia Health		https://webproxy.allina.com/FHIR/api/FHIR/R4
+WellSpace Health	CA	https://webprd.ochin.org/prd-fhir/WELLSPACEHEALTHMYCHART/api/FHIR/R4
+WellSpan	MD; PA	https://interconnect.wellspan.org/interconnect-prd-oauth2/api/FHIR/R4
+WellStar	AL; GA; SC	https://epicsoap.wellstar.org/fhirproxy/HOME/api/FHIR/R4
+West Ascension Parish Hospital		https://epicproxy.et0830.epichosted.com/FHIRProxy/api/FHIR/R4
+West Bend Family Medicine	OR	https://epicproxy.et4001.epichosted.com/APIProxyPRD/WBFM/api/FHIR/R4
+West Michigan Cancer Center	MI	https://hygieia.bronsonhg.org/FHIRProxy/api/FHIR/R4
+West Side Family Healthcare	DE	https://webprd.ochin.org/prd-fhir/api/FHIR/R4
+West Tennessee Healthcare	MO; TN	https://epicproxy.et1243.epichosted.com/OAuth2-PRD/api/FHIR/R4
+West Virginia University	MD; OH; PA; VA; WV	https://apps.mywvuchart.com/FHIRproxy/api/FHIR/R4
+Western Michigan University	MI	https://hygieia.bronsonhg.org/FHIRProxy/api/FHIR/R4
+Western Montana Clinics	MT	https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Western North Carolina Community Health Services		https://webprd.ochin.org/prd-fhir/WNCCHS/api/FHIR/R4
+Western University	OR	https://webprd.ochin.org/prd-fhir/MYCHARTWESTERNU/api/FHIR/R4
+Western Washington Medical Group	WA	https://soapprod.multicare.org/FHIRProxy/api/FHIR/R4
+Western Wayne Family Health Centers	MI	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Western Wisconsin Health		https://webproxy.allina.com/FHIR/api/FHIR/R4
+Western Wisconsin Urology – OakLeaf Medical Network	MN; WI	https://epicproxy.et4001.epichosted.com/APIProxyPRD/WWU/api/FHIR/R4
+Whatley Health Services	AL	https://webprd.ochin.org/prd-fhir/MYCHARTWHATLEYHEALTH/api/FHIR/R4
+Whiteside County Community Health Clinic	IL	https://epicproxy.et1256.epichosted.com/FHIRProxy/api/FHIR/R4
+Whitman Hospital Medical Clinics		https://haikuwa.providence.org/fhirproxy/api/FHIR/R4
+Whitman Walker Health		https://epicproxy.et1432.epichosted.com/FHIRProxyPRD/api/FHIR/R4
+Whole Care Pediatrics	TX	https://epicproxy.et1326.epichosted.com/FHIRProxy/MHCC/api/FHIR/R4
+Willapa Harbor Hospital	WA	https://soapprod.multicare.org/FHIRProxy/api/FHIR/R4
+Wilmington Community Clinic	CA	https://webprd.ochin.org/prd-fhir/WILMINGTONCC/api/FHIR/R4
+Wilson Health System	OH	https://ihismufhir.osumc.edu/fhir-prd/api/FHIR/R4
+Windom Area Health	MN	https://eprescribe.sanfordhealth.org/FHIR/api/FHIR/R4
+Winmind Behavioral Health & Addiction Medicine	FL	https://epicproxy.et1233.epichosted.com/FHIRProxy/AFFILIATE/api/FHIR/R4
+Winner Regional Healthcare	SD	https://eprescribe.sanfordhealth.org/FHIR/api/FHIR/R4
+Winneshiek Medical Center	IA	https://myepicapps.uihealthcare.org/FHIRProxy/api/FHIR/R4
+Winters Healthcare	CA	https://webprd.ochin.org/prd-fhir/WINTERSHEALTH/api/FHIR/R4
+Wiregrass Student Health Clinic		https://epicproxy.et1024.epichosted.com/FHIRProxy/api/FHIR/R4
+Wishing Well Pediatrics	TX	https://epicproxy.et1326.epichosted.com/FHIRProxy/MHCC/api/FHIR/R4
+Woman's	LA	https://epicproxy.et1339.epichosted.com/FHIRproxy/HOME/api/FHIR/R4
+Woodlawn Health	IN	https://epicprod-mobile.parkview.com/FHIR/api/FHIR/R4
+Wyandot Memorial Hospital	OH	https://carepath.health-partners.org/Proxy-FHIR/WMH/api/FHIR/R4
+XO Wellness		https://epicproxy.et1326.epichosted.com/FHIRProxy/MHCC/api/FHIR/R4
+Yakima Neighborhood Health	WA	https://webprd.ochin.org/prd-fhir/api/FHIR/R4
+Yakima Valley Farm Workers Clinic	OR; WA	https://epicproxy.et0943.epichosted.com/FHIRProxy/HOME/api/FHIR/R4
+Yale New Haven Health/Yale Medical Group	CT; NY; RI	https://patientfhirapis.ynhh.org/PFF/api/FHIR/R4
+Yazoo City Medical Clinic	MS	https://rxedi.bmhcc.org/prd-fhir/api/FHIR/R4
+Yelm Family Medicine		https://haikuwa.providence.org/fhirproxy/api/FHIR/R4

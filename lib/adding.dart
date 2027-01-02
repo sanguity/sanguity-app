@@ -126,6 +126,33 @@ class Adding extends ChangeNotifier {
     return it;
   }
 
+  /// Files that the app fetched itself go to where the engine looks, as the next lot. false: another one is there.
+  /// They're moved. Throws a [FileSystemException] where the phone won't; what's left is then still theirs to delete.
+  bool put(List<File> files) {
+    if (!_isOpen || _taken) return false;
+    try {
+      _delete(_place);
+      _place.createSync(recursive: true);
+      for (final (index, file) in files.indexed) {
+        final to = '${_place.path}/$index';
+        try {
+          file.renameSync(to);
+        } on FileSystemException {
+          file.copySync(to); // the phone's cache can be another disk
+        }
+      }
+    } on FileSystemException {
+      _delete(_place);
+      rethrow;
+    }
+    _taken = true;
+    _changed();
+    return true;
+  }
+
+  /// Whether [put] would find its place free.
+  bool get takesPut => _isOpen && !_taken;
+
   /// The files taken aren't needed any more: the engine has them, or they aren't to be added.
   void done() {
     if (!_taken) return;

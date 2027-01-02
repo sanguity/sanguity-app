@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
-    <!-- The app people install can't open a network connection, whatever a package asks for. -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove"/>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- For the hospitals a person connects to. lib/hospital/sender.dart is the only thing that sends: test/sends_test.dart -->
+    <uses-permission android:name="android.permission.INTERNET"/>
 </manifest>

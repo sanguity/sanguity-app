@@ -95,6 +95,28 @@ has each page drawn elsewhere, and what comes is looked at before it's decoded (
 the screen are kept, and none at the lock. `lib/document_copy.dart` saves a copy of a file, and says at its top when the app's
 own goes. The tests go by `testdata/documents.json`, which `scripts/make_document_answers.py` makes.
 
+`lib/hospitals.dart` finds a hospital by its name or town in a list the app brings along, `assets/hospitals.Z`, so nobody is
+asked. It has each one's server too. `scripts/make_hospitals.py` makes it from
+[Epic's public list](https://open.epic.com/Endpoints/Brands), anew for each release; its first lines say how. `scripts/hospitals.txt`
+has the same for reading, so a change of it can be looked through.
+
+`lib/hospital/` connects to one of them: `connection.dart` signs a person in on the hospital's own page and fetches their records,
+again later too, and says at its top by which rules; `fetching.dart` makes files of them, which the engine takes as it does any
+others. `sender.dart` is the only part of the app that sends anything, and `test/sends_test.dart` fails for any other, in Dart, Kotlin,
+Swift or C; Python is kept from it as it runs (`python/main.py`). `their_hospitals.dart`
+knows whose each connection is and gives the engine what came. `lib/screens/hospital/` has the pages, and `hospital_ways.dart`
+there the way from one to the next. A build has it only with the app's number at Epic (`--dart-define=EPIC_CLIENT_ID=...`, which isn't kept here), and
+knows Epic's practice server only with `--dart-define=EPIC_PRACTICE=true`. The tests have a server of their own on this computer,
+for which they make a certificate with `openssl`; the made-up patient's answers in `testdata/hospital.json` are from Epic's
+practice server, cut down.
+
+`lib/hospital/phone_side.dart` has what a connection to a hospital needs of the phone: a key that signs for it, made by the phone's
+own store of keys, which never gives it out; a place in that phone's secure storage; and the hospital's page for signing in,
+in the phone's browser over the app and never inside it. The other side is `HospitalKeys.kt`, `SigningIn.kt` and `ConnectedActivity.kt`,
+and `PhoneHospital.swift`. The page leads back to `com.sanguity.app://connected`. On Android any app can open that address, so it's
+taken only while such a page is open. An iPhone keeps the keys when the app is removed, so the app deletes them at its first
+start.
+
 `lib/more.dart` and `lib/screens/more/` have a person's profile, the changes they made with their Undo, what else is saved of them
 that has no page of its own, their allergies and conditions first, and an export of everything, which `lib/export.dart` has the
 engine make, hands to the phone's save sheet, and has deleted whatever came of it.
@@ -121,17 +143,17 @@ So three things guard the records:
   and before one is added, changed or turned off; nobody can reset it. Without the file nothing brings the records back
   from a lost phone.
 
-Android 9 and up, iOS 15 and up. The Android app people install has no internet permission, only the two for the phone's
+Android 9 and up, iOS 15 and up. The Android app people install asks for the internet, which only the connections to hospitals use (`lib/hospital/`), the two for the phone's
 lock, one to show reminders, which Android 13 and up asks about once the first is turned on, one to hear of a restart and
 set them again, and one for the camera, which Android asks about the first time a page is scanned. What the camera's package
 wants beyond that, the microphone among it, is taken out again. An iPhone scans on a page of Apple's own: Flutter's `camera`
 isn't used, as it brings its iPhone side, which can record sound; `scripts/check_iphone.py` fails if that comes in. The app
 keeps its data out of Android's backups and its transfers to a new phone; `scripts/check_apk.sh <apk>` checks all of that,
-that other apps can only open the app and send it files, that the reader of files is walled off, and that the licence of
+that other apps can only open the app, send it files and lead back from a hospital's page, that the reader of files is walled off, and that the licence of
 every part is in the app. It also looks at what's inside (`scripts/check_inside.py`): every library loads on a
 phone with memory pages of 16 KB, our own parts have no address of another machine but the few that are named there, which open
-in the phone's browser or are only said, there's no test and no record, and the file has no more megabytes than
-`scripts/app_sizes.txt` allows. GitHub writes each file's size in the run's summary.
+in the phone's browser or are only said, and the hospitals' servers, all https, in a file of their own, there's no test and
+no record, and the file has no more megabytes than `scripts/app_sizes.txt` allows. GitHub writes each file's size in the run's summary.
 
 About Sanguity, behind the initial, has the versions, the license, the licenses of the parts, and the way to report a problem: the
 phone's browser opens one page, which only the phone's own code names, and the app sends nothing. With an engine that has

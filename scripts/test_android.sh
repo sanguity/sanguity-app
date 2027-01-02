@@ -44,6 +44,35 @@ answered() {
   adb shell input tap "$x" "$y"
   return 1
 }
+# leads_back <address>: what a browser does with it, as any app or web page may
+leads_back() { adb shell "am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d '$1'"; }
+# in_browser <what it's to do>: a hospital's page is open over the app, without the network. phone_test opens the next one only once
+# app-in-front is there, so nothing meant for the first page can come to the second
+in_browser() {
+  local browser
+  until_so 60 "the browser to be in front of the app" browser_stands
+  if [ "$1" = "close it" ]; then
+    adb shell input keyevent KEYCODE_BACK   # once: another could come to the app. At its first start Back may not close the browser
+    for _ in {1..20}; do ! was_closed || break; sleep 0.5; done
+    was_closed || adb shell am force-stop "$browser"
+    until_so 60 "the app to say that the page was closed" was_closed
+    until_so 30 "the app to be back, with the page closed" in_front
+    adb shell touch /data/local/tmp/app-in-front
+  else
+    leads_back 'com.sanguity.app://connected?code=a%2Bb&state=x'
+    until_so 30 "the app to be back, with its address" in_front
+  fi
+}
+was_closed() { grep -q 'Browser: was closed' "$said"; }
+# browser_stands: whether the same screen of another app is in front twice in a row, as a browser opens one after the other. $browser
+# is that app
+browser_stands() {
+  local now; now=$(front) && [ -n "$now" ] && [[ $now != $app/* ]] || return 1
+  sleep 2
+  [ "$(front)" = "$now" ] || return 1
+  browser=${now%%/*}
+}
+front() { adb shell dumpsys activity activities | grep -E "ResumedActivity" | grep -oE '[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+' | sed -n 1p; }
 # What a test says, and a picture of the screen where it asks for one
 pictures_of() {
   local line
@@ -51,8 +80,10 @@ pictures_of() {
     printf '%s\n' "$line"
     if [[ $line =~ Picture:\ ([a-z-]+) ]]; then adb exec-out screencap -p < /dev/null > "$out/${BASH_REMATCH[1]}.png" || true; fi
     if [[ $line =~ Allow:\ (the camera|reminders) ]]; then allow "${BASH_REMATCH[1]}" < /dev/null; fi
+    if [[ $line =~ Browser:\ (close\ it|lead\ back) ]]; then in_browser "${BASH_REMATCH[1]}" < /dev/null; fi
   done
 }
+adb shell rm -f /data/local/tmp/app-in-front   # a former run's
 in_the_app phone_test
 in_the_app first_opening_test
 in_the_app reminders_test
@@ -450,6 +481,29 @@ stopped
 there /data/data/$app/no_backup/data-key || fail "the key isn't where it's looked for"
 adb shell am start -a android.intent.action.VIEW -t application/json -d "file:///data/data/$app/no_backup/data-key" -n $app/.SentActivity
 refused "a file of the app's own, by its path" "Sanguity couldn.{1,6}t copy that|has no file in it"
+
+echo "== A hospital's answer that nobody waits for"
+# The app closed, behind, and in front: it isn't opened, nothing shows, and it stays as it is
+stray='com.sanguity.app://connected?code=x&state=y'
+stopped
+leads_back "$stray"
+sleep 5
+[ "$(screens)" = 0 ] || fail "an address nobody waits for opened the app"
+tap_icon
+home_again
+pid=$(process) opened=$(readies)
+adb shell input keyevent KEYCODE_HOME
+until_so 30 "the app to go behind" behind
+leads_back "$stray"
+sleep 5
+behind || fail "an address nobody waits for brought the app to the front"
+tap_icon
+until_so 60 "$home" says "$home" "$name"
+leads_back "$stray"
+sleep 3
+on_screen "after an address nobody waits for" "$home" "$name"
+same_process "after an address nobody waits for"
+[ "$(readies)" = "$opened" ] || fail "an address nobody waits for had the engine opened again"
 
 echo "== Files from another app, for one of two people"
 stopped

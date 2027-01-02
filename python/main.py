@@ -25,19 +25,37 @@ sys.unraisablehook = lambda e: broke("Python went on after", e.exc_type, e.exc_v
 
 # The last is another interpreter in this process, which would be without the hook, asked for from C. Python then ends the process
 WAYS_OUT = frozenset({"socket.connect", "socket.bind", "socket.sendto", "socket.sendmsg", "socket.getaddrinfo", "socket.getnameinfo",
-                      "socket.gethostbyname", "socket.gethostbyaddr", "urllib.Request", "cpython.PyInterpreterState_New"})
+                      "socket.gethostbyname", "socket.gethostbyaddr", "urllib.Request", "subprocess.Popen", "_posixsubprocess.fork_exec",
+                      "os.system", "os.posix_spawn", "os.exec", "os.fork", "os.forkpty", "cpython.PyInterpreterState_New"})
+NAMED = frozenset({"ctypes.dlsym", "ctypes.dlsym/handle"})
+# All that C is asked for by name: the reader and the eyes (phone_host/), what stops a reader's thread (the engine's reader.py), and
+# which Android it is (platform). One that's missing here is in the log, and fails the phones' scripts (scripts/network_log.py)
+OURS = frozenset({"reader_start", "reader_stop", "reader_page", "reader_grey", "reader_english", "reader_free", "words_in", "words_free",
+                  "eyes_page", "eyes_words", "eyes_stop", "eyes_free", "os_proc_available_memory", "PyThreadState_SetAsyncExc",
+                  "__system_property_get"})
 
 
-def no_network(event, _):
+def no_network(event, args):
     """Python asks this before each of these, and once added it can't be taken out. It holds for Python code, the engine's and the
-    packages', not for compiled code, ctypes or another process. On Android the app has no leave for the network anyway; an iPhone
-    knows no such leave. Nothing inside the app needs an exception: the event loop's own two sockets are made as a pair, which is
-    none of these, and the reader is reached by a pipe. The log never says where to."""
-    if event in WAYS_OUT:
-        print(f"Python was kept from the network: {event}", file=sys.stderr, flush=True)
-        raise OSError("Nothing in this app reaches the network")
+    packages', which gets no socket but a local one, no other program or process, and nothing of C but what the app needs (OURS). It
+    doesn't hold for compiled code. Only the app's own code asks a hospital for anything (lib/hospital/sender.dart). Nothing inside the
+    app needs an exception: the event loop's own two sockets are local ones, made as a pair, and the reader is reached by a pipe. The
+    log never says where to."""
+    if event in NAMED:
+        name = args[1]
+        if type(name) is str and name in OURS:
+            return
+        event += f" {name}" if type(name) is str and name.isidentifier() else " ?"
+    elif event not in WAYS_OUT and (event != "socket.__new__" or args[1] == 1):   # AF_UNIX, on Android and an iPhone too
+        return
+    print(f"Python was kept from the network: {event}", file=sys.stderr, flush=True)
+    raise OSError("Nothing in this app reaches the network")
 
 
+# Which phone it is: some of Python's library and the packages want to know that as they're imported, and Python keeps the answer. An
+# iPhone is asked by what reaches all of Apple's code, so it can't be later
+import platform   # noqa: E402
+platform.uname()
 # Before the host, the engine or any package is imported
 sys.addaudithook(no_network)
 # Python 3.14's own way to make another interpreter doesn't ask the hook, so what makes one asks here. All of Python's library makes
@@ -45,7 +63,7 @@ sys.addaudithook(no_network)
 # imports it at every start where it can't read its own source, as in the app
 _interpreters.create = lambda *_, **__: no_network("cpython.PyInterpreterState_New", ())
 
-import contextlib, functools, logging, os, platform, queue, types   # noqa: E402
+import contextlib, functools, logging, os, queue, types   # noqa: E402
 
 sessions = queue.SimpleQueue()   # each new screen's ports, by label. Dart's thread only leaves them here
 dart_bridge.add_session_restart_handler(sessions.put)

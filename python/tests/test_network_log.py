@@ -27,6 +27,11 @@ class NetworkLog(unittest.TestCase):
             with self.subTest(logs=logs):
                 self.assertIn("refused: socket.connect\n", self.run_on(*logs, tried=len(logs[0]) > 2))
 
+    def test_a_name_that_c_was_asked_for(self):
+        for kind in ("ctypes.dlsym", "ctypes.dlsym/handle"):
+            self.assertIn(f"refused: {kind} objc_msgSend\n", self.run_on(["ready", f"Python was kept from the network: {kind} objc_msgSend"]))
+        self.assertIn("refused: socket.connect\n", self.run_on([KEPT + " and more"]))   # no other kind has a name
+
     def test_a_part_that_never_ended(self):
         for lines in [BEGINS, KEPT], [KEPT, ENDS], [BEGINS, BEGINS, ENDS]:
             self.assertIn("don't fit", self.run_on(lines))

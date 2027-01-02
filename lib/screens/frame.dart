@@ -288,6 +288,7 @@ class Frame extends StatelessWidget {
     this.add,
     this.addPerson,
     this.openTheirs,
+    this.openHospitals,
     this.instead,
     this.around,
     this.now = DateTime.now,
@@ -308,6 +309,9 @@ class Frame extends StatelessWidget {
 
   /// Opens one of the pages that are this person's. null: there's none, and no button for them.
   final void Function(PersonPage page, Profile profile)? openTheirs;
+
+  /// To this person's hospitals. null: this build can't connect to any, or these are the made-up records.
+  final void Function(Profile profile)? openHospitals;
 
   /// What all that adds somebody or saves the records leads to, where they're the made-up ones. null: they aren't.
   final VoidCallback? instead;
@@ -334,7 +338,14 @@ class Frame extends StatelessWidget {
       settings: OpenPages.everyone,
       until: lock,
       ground: Look.of(context).page,
-      builder: (_) => PersonSheet(profiles, shown, lock: lock, adds: addPerson != null, hasTheirs: openTheirs != null),
+      builder: (_) => PersonSheet(
+        profiles,
+        shown,
+        lock: lock,
+        adds: addPerson != null,
+        hasTheirs: openTheirs != null,
+        hospitals: openHospitals == null ? null : () => openHospitals!(shown),
+      ),
     );
     switch (what) {
       case PersonSheet.another || MorePage.backups || PersonPage.export when instead != null:

@@ -26,6 +26,15 @@ import 'review.dart';
 String _at(BuildContext context, int seconds) =>
     When.at(DateTime.fromMillisecondsSinceEpoch(seconds * 1000)).said(context);
 
+typedef FromThere = ({String title, bool known});
+const fromHospitalSaid = 'From your hospital';
+
+/// What it's called, and what kind of thing it is where that doesn't say.
+(String, String?) _calledOf(Added it, FromThere? from) => switch (from) {
+  (:final title, :final known) => (title, known ? fromHospitalSaid : null),
+  null => (it.title, it.kind),
+};
+
 /// All that was added to one person's records, the newest first.
 class AddedFiles extends StatefulWidget {
   const AddedFiles({
@@ -35,12 +44,17 @@ class AddedFiles extends StatefulWidget {
     required this.lock,
     required this.changes,
     required this.intake,
+    this.fromHospital = _never,
   });
   final Engine engine;
   final Profile profile;
   final Lock lock;
   final Changes changes;
   final Intake intake;
+
+  /// What one is called that came from a hospital, and whether that's surely its name. null: it's something else.
+  final FromThere? Function(Added it) fromHospital;
+  static FromThere? _never(Added it) => null;
 
   @override
   State<AddedFiles> createState() => _AddedFilesState();
@@ -76,6 +90,7 @@ class _AddedFilesState extends State<AddedFiles> {
       lock: widget.lock,
       changes: widget.changes,
       intake: widget.intake,
+      fromHospital: widget.fromHospital,
     ),
   );
 
@@ -92,13 +107,15 @@ class _AddedFilesState extends State<AddedFiles> {
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Column(
           children: [
-            for (final (index, it) in all.indexed) ...[
+            for (final (index, it, (title, kind)) in [
+              for (final (index, it) in all.indexed) (index, it, _calledOf(it, widget.fromHospital(it))),
+            ]) ...[
               if (index > 0) const Divider(indent: Look.edge, endIndent: Look.edge),
               ListTile(
-                title: Text(it.undoneAt == null ? it.title : 'Undone: ${it.title}'),
+                title: Text(it.undoneAt == null ? title : 'Undone: $title'),
                 subtitle: Text(
                   [
-                    ?it.kind,
+                    ?kind,
                     'Added ${_at(context, it.at)}',
                     if (it.undoneAt case final at?) 'Undone ${_at(context, at)}',
                   ].join('\n'),
@@ -125,6 +142,7 @@ class _AddedPage extends StatefulWidget {
     required this.lock,
     required this.changes,
     required this.intake,
+    required this.fromHospital,
   });
   final Added it;
   final Profile profile;
@@ -132,6 +150,7 @@ class _AddedPage extends StatefulWidget {
   final Lock lock;
   final Changes changes;
   final Intake intake;
+  final FromThere? Function(Added it) fromHospital;
 
   @override
   State<_AddedPage> createState() => _AddedPageState();
@@ -174,10 +193,13 @@ class _AddedPageState extends State<_AddedPage> {
 
   bool get _isHere => mounted && (ModalRoute.of(context)?.isActive ?? false);
 
+  FromThere? get _from => widget.fromHospital(_it);
   String _what() => _it.isNamed ? '“${_it.title}”' : 'What this brought';
 
   /// What goes, and whether there's another copy of it somewhere.
   String _goes(String who) => switch (_it.from) {
+    _ when _from != null =>
+      "What ${_from!.known ? 'came from ${_from!.title}' : 'this brought'} goes from $who's records.",
     CameFrom.scan => "${_what()} goes from $who's records for good. Sanguity has the only copy.",
     CameFrom.keptFile =>
       "“${_it.title}” goes from $who's records. Sanguity's copy goes. You can add the file again if you still have it.",
@@ -223,7 +245,7 @@ class _AddedPageState extends State<_AddedPage> {
       widget.intake.tell(who, failure?.said ?? brokeSaid);
     } else if (now!.notes.isNotEmpty) {
       // What it did to a schedule, first: there may be room for little
-      widget.intake.tell(who, [...now.notes, 'Undone: ${now.title}'].join('\n'));
+      widget.intake.tell(who, [...now.notes, 'Undone: ${_calledOf(now, _from).$1}'].join('\n'));
     }
     if (done || !(failure?.refused ?? false)) widget.intake.changed(); // it's gone, or nobody knows
   }
@@ -233,13 +255,14 @@ class _AddedPageState extends State<_AddedPage> {
     listenable: _brought,
     builder: (context, _) {
       final brought = _brought.now, broken = _brought.broken, undone = _it.undoneAt;
+      final (title, kind) = _calledOf(_it, _from);
       return RecordPage(
         profile: widget.profile,
-        title: _it.title,
+        title: title,
         child: PageBody(
           children: [
-            Heading(_it.title),
-            if (_it.kind case final kind?) Text(kind),
+            Heading(title),
+            if (kind != null) Text(kind),
             Text('Added ${_at(context, _it.at)}'),
             if (undone != null) ...[
               _justUndone ? const Said('Undone. What it brought is gone.') : Text('Undone ${_at(context, undone)}'),

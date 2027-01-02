@@ -1,17 +1,17 @@
 """What's inside a built Android app that the manifest doesn't tell: libraries that load on a phone with memory pages of 16 KB, no
 address of another machine in our own parts, no test and no record, and no more megabytes than app_sizes.txt allows.
-It guards against a mistake, not against a build made to get past it, which can always split or encode an address: that the app
-has no internet permission is the wall. scripts/check_apk.sh runs it:
+It guards against a mistake, not against a build made to get past it, which can always split or encode an address.
+scripts/check_apk.sh runs it:
     python3 -I scripts/check_inside.py <apk> [--main-part]
 --main-part: of the parts a bundle comes to a phone in, the one without the libraries"""
-import io, json, os, re, struct, sys, zipfile
+import gzip, io, json, os, re, struct, sys, zipfile, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SIZES = os.path.join(HERE, "app_sizes.txt")
 PAGE = 16384
 
-# Every address in our own parts. Sanguity asks no other machine for anything: it has no leave to. The first two are opened in the
-# phone's own browser, when a person taps for it; a page about a test is below the first one, and the engine's list has which
+# Every address in our own parts, but for the hospitals' servers (HOSPITALS). Sanguity asks no other machine
+# for anything. The first two are opened in the phone's own browser, when a person taps for it; a page about a test is below the first one, and the engine's list has which
 TEST_PAGES = "https://medlineplus.gov/"                         # the Timeline and Labs: "about this test"
 ISSUES = "https://github.com/sanguity/sanguity-app/issues"      # About Sanguity: "report a problem"
 KNOWN = {
@@ -23,6 +23,8 @@ KNOWN = {
         "https://docs.flutter.dev/release/breaking-changes/network-policy-ios-android.", "https://pub.dev/",
         # Names of lists of codes in the made-up records (lib/example.dart), as FHIR writes them. Nothing opens them
         "http://loinc.org", "http://hl7.org/fhir/sid/cvx", "https://github.com/sanguity/sanguity/blob/main/docs/fhir-export.md#record-kinds",
+        "com.sanguity.app://connected",   # where a hospital's page for signing in leads back to: this app
+        "com.sanguity.app",   # the start of it, by itself: the app looks whether an address that comes back has it
         "dart.io", "plugins.flutter.io",
         "flutter.io",   # the start of a name the camera's package gives its way to the phone's own side ("flutter.io/cameraPlugin/device")
     },
@@ -58,11 +60,18 @@ ADDRESS = re.compile(rb"(?:(?i:https?|wss?)|(?<![a-zA-Z0-9+.-])(?!file:|content:
 SHORT = {"t.co", "g.co", "x.ai", "t.me", "m.me", "j.mp"}
 WIDE = re.compile(rb"(?:[!-~]\0){6,}")   # text with two bytes to a letter
 
+# The hospitals and their servers (scripts/make_hospitals.py): hundreds of addresses, in this file only. They're not named above, but each
+# has to be one of https, of a machine with a name that's the same for everybody, and nothing else in the file may be a whole address
+HOSPITALS = "assets/flutter_assets/assets/hospitals.Z"
+SERVER = re.compile(r"https://(?!(?:[a-z0-9-]+\.)*(?:xn--|(?:(?:local|localdomain|internal|intranet|private|localhost|lan|corp|home|test|example|invalid|arpa)"
+                    r"|(?:nip|sslip|xip)\.io|(?:localtest|lvh|traefik)\.me)(?:/|\Z)))"
+                    r"(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?:/(?!\.\.?(?:/|\Z))[A-Za-z0-9._~-]+)*")
+
 # The zips serious_python makes, and one it leaves empty
 ZIPS = {f"assets/{name}.zip": f"{name}.zip: " for name in ("app", "sitepackages", "stdlib", "extract")}
 # All the files that aren't code, where ours are. Python's packages and library: only the kinds that records come in are looked for
 ASSETS = {
-    *ZIPS, "assets/libraries.txt",
+    *ZIPS, "assets/libraries.txt", HOSPITALS,
     "assets/eng.traineddata",   # what Tesseract reads English by. check_apk.sh holds it against the hash it was fetched by
     *(f"assets/flutter_assets/{name}" for name in (
         "AssetManifest.bin", "FontManifest.json", "NativeAssetsManifest.json", "NOTICES.Z", "LICENSE", "LICENSE-EXCEPTION.md",
@@ -139,7 +148,7 @@ def unfit(data):
 
 def part_of(name):
     """Which of our own parts a file is, for its addresses. The engine isn't one: it names the sources of what it explains, and the
-    services a self-hosted Sanguity can use. That the app has no internet permission is what holds there."""
+    services a self-hosted Sanguity can use. On a phone its Python is kept from making a connection (python/phone_host/)."""
     if re.fullmatch(r"lib/[^/]+/libapp\.so", name):
         return "Dart"
     if re.fullmatch(r"lib/[^/]+/lib(?:reader|words)\.so", name):
@@ -222,6 +231,20 @@ def texts(name, data):
     if name.endswith(".arsc"):   # each text's length is before it, twice
         data = re.sub(rb"(?s)\0([^\x80-\xff]|[\x80-\xff].)\1", b"\0\n", data)
     return data
+
+
+def among_hospitals(data):
+    """What's wrong with the list of hospitals, or None."""
+    try:
+        head, *lines = gzip.decompress(data).decode().removesuffix("\n").split("\n")
+        what, version, servers, organisations, places = head.split("\t")
+        if (what, version) != ("hospitals", "2") or len(lines) != int(servers) + int(organisations) + int(places):
+            raise ValueError
+    except (ValueError, EOFError, OSError, zlib.error):
+        return "can't be read, so nobody knows what addresses it has"
+    strange = [it for it in lines[:int(servers)] if not SERVER.fullmatch(it)] + [it for it in lines[int(servers):] if "://" in it]
+    if strange:
+        return f"has {', '.join(strange[:5])}: only whole addresses of https may be in it, and only as servers"
 
 
 def is_text(data, start, end):
@@ -318,6 +341,8 @@ def check(apk, sizes=SIZES, main_part=False):
                 wrong.append(f"{name} can't be read, so nobody knows what addresses it has")
             elif part and (strange := addresses(part, said_in)):
                 wrong.append(f"{name} has {', '.join(strange[:5])}: every address in our own parts has to be named (KNOWN in scripts/check_inside.py)")
+            if name == HOSPITALS and (why := among_hospitals(data)):
+                wrong.append(f"{name} {why}")
             small = data.lower()
             if people := [word.decode() for word in MADE_UP if word in small]:
                 wrong.append(f"{name} has something of a made up person of our tests: {', '.join(people)}")

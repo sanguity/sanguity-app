@@ -16,7 +16,7 @@ javac -nowarn -source 17 -target 17 -classpath "$sdk" -d "$work/classes" "$here/
 "$tools/d8" --release --min-api 28 --lib "$sdk" --output "$work/apk" "$work"/classes/com/sanguity/app/check/*.class
 for abi in x86_64 arm64-v8a; do
   "$ndk"/toolchains/llvm/prebuilt/*/bin/clang --target="${abi/arm64-v8a/aarch64}-linux-android28" -std=c11 -Wall -shared -fPIC \
-    -Wl,-z,max-page-size=16384 -Wl,-soname,libreadercheck.so -o "$work/apk/lib/$abi/libreadercheck.so" "$here/check.c" -ldl
+    -Wl,-z,max-page-size=16384 -Wl,-soname,libreadercheck.so -o "$work/apk/lib/$abi/libreadercheck.so" "$here/check.c" "$here/ways.c" -ldl
 done
 cp "$here/reader_check.py" "$here/reader_hello.py" "$work/assets/"
 cp -r "$here/../../testdata/papers" "$here/papers.py" "$work/assets/"

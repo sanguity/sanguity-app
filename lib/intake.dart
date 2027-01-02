@@ -34,6 +34,7 @@ import 'changes.dart';
 import 'doses.dart' show justNow;
 import 'engine/answer.dart';
 import 'engine/engine.dart';
+import 'hospital/from_hospital.dart';
 import 'imports.dart';
 import 'lock/lock.dart';
 import 'meds.dart' show Meds;
@@ -98,6 +99,8 @@ class OneImport extends ChangeNotifier implements Answering {
     this._several = false,
     this._job,
     this._isRead = false,
+    this.from,
+    this._checks = false,
     DateTime? since,
   }) : _since = since ?? DateTime.now() {
     if (!_isRead) _startSlow(DateTime.now().difference(_since));
@@ -120,10 +123,24 @@ class OneImport extends ChangeNotifier implements Answering {
 
   /// The file's name. Once it's known what several of them were, only what was read is named, as the engine has it.
   String get title => switch (_review) {
+    _ when from != null => from!.hospital,
     final it? when _several && it.keep == null && step != AddStep.reading => it.title,
     _ => _picked,
   };
   final String _picked;
+
+  /// The hospital they were fetched from; null: they're files that somebody picked.
+  FromHospital? from;
+
+  /// The engine's number for it; null: it has none yet.
+  int? get job => _job;
+
+  /// Whether nobody else's records are on this phone: then they're called "you".
+  bool get isOnlyPerson => _in.people.length == 1;
+
+  /// Whether the person threw it away.
+  bool get isDiscarded => _isDiscarded;
+  bool _isDiscarded = false;
   final bool _several;
   final DateTime _since;
   final _once = Meds.newOnce();
@@ -720,6 +737,7 @@ class OneImport extends ChangeNotifier implements Answering {
       _tell();
       return !_disposed && (step == AddStep.nothing || step == AddStep.failed);
     }
+    _isDiscarded = true;
     because == null ? _in._remove(this) : _end(because);
     return true;
   }
@@ -743,11 +761,15 @@ class OneImport extends ChangeNotifier implements Answering {
 
 /// A reading that a stop of the app cut short, or what was added by itself meanwhile, to be said once.
 class CutShort {
-  CutShort._(this.profile, this.title, this.said, this._noted, {this.isAdded = false, this.one});
+  CutShort._(this.profile, this.title, this.said, this._noted, {this.isAdded = false, this.one})
+    : isFetched = _noted['fetched'] == true;
   final Profile profile;
 
-  /// The file's name, where the engine still has it.
+  /// The file's name, or the hospital's, where that's still known.
   final String? title;
+
+  /// Whether it was fetched from a hospital.
+  final bool isFetched;
 
   /// The engine's words; null: it doesn't know of it.
   final String? said;
@@ -903,6 +925,35 @@ class Intake extends ChangeNotifier {
     return one;
   }
 
+  /// What the app fetched [from] a hospital goes to this person's records. null: they aren't there any more, or it's not the
+  /// moment for it ([Adding.takesPut]). Throws as [Adding.put]. [checks]: it's never added before the person has looked at it.
+  OneImport? startFetched(Profile profile, List<File> files, {required FromHospital from, required bool checks}) {
+    final engine = _engine;
+    if (engine == null || !_isOpen || !_people.any((it) => it.person == profile.person)) return null;
+    if (_opening.stage case Home(isExample: true)) return null;
+    if (!adding.put(files)) return null;
+    final names = [for (final file in files) file.uri.pathSegments.last];
+    final one = OneImport._(
+      this,
+      Imports(engine, profile.id),
+      profile,
+      titleOf(names),
+      several: names.length > 1,
+      from: from,
+      checks: checks,
+    );
+    _all.add(one);
+    _told();
+    unawaited(one._send(names));
+    return one;
+  }
+
+  /// Whether it's still at it, or has something to say of it.
+  bool has(OneImport one) => _all.contains(one);
+
+  /// The hospital that this person's import [job] was fetched from, as far as it's known after a start.
+  FromHospital? Function(Profile profile, int job)? fromJob;
+
   /// What another app sent isn't to be added.
   void refuse() {
     adding
@@ -933,13 +984,16 @@ class Intake extends ChangeNotifier {
     _told();
   }
 
-  OneImport _one(Engine engine, Profile profile, Job job, {DateTime? since}) => OneImport._(
+  /// What [isFetched] from a hospital is always looked at then: nobody knows any more whether it had to be.
+  OneImport _one(Engine engine, Profile profile, Job job, {DateTime? since, bool isFetched = false}) => OneImport._(
     this,
     Imports(engine, profile.id),
     profile,
     job.title ?? 'File',
     job: job.id,
     isRead: job.state == 'preview',
+    from: fromJob?.call(profile, job.id),
+    checks: isFetched || fromJob?.call(profile, job.id) != null,
     since: since,
   );
 
@@ -1115,11 +1169,14 @@ class Intake extends ChangeNotifier {
         }
       }
       if (_disposed || engine != _engine || !_before.contains(noted)) return;
+      final from = job == null ? null : fromJob?.call(profile, job.id);
+      // (a fetched file's own name says nothing to anybody)
+      final title = from?.hospital ?? (noted['fetched'] == true ? null : job?.title);
       switch (job?.state) {
         case 'queued' || 'running' || 'preview':
           _before.remove(noted);
           if (_all.any((one) => one._job == job!.id)) break;
-          final one = _one(engine, profile, job!, since: since).._byItself = true;
+          final one = _one(engine, profile, job!, since: since, isFetched: noted['fetched'] == true).._byItself = true;
           _all.add(one);
           if (!one._isRead) unawaited(one.again());
         case 'done':
@@ -1127,14 +1184,14 @@ class Intake extends ChangeNotifier {
           if (saved?.state == ReviewState.saved && !_all.any((one) => one._job == job!.id)) {
             _all.add(one = _one(engine, profile, job!, since: since).._put(saved!));
           }
-          _cut.add(CutShort._(profile, job?.title, said, noted, isAdded: true, one: one));
+          _cut.add(CutShort._(profile, title, said, noted, isAdded: true, one: one));
         case 'discarded':
           _before.remove(noted);
         case null when !_ended.contains(noted) && DateTime.now().difference(since) < _takesIn:
           // The engine is still at taking it in, and has no number for it yet
           _recoverLater(engine);
         case _:
-          _cut.add(CutShort._(profile, job?.title, said, noted));
+          _cut.add(CutShort._(profile, title, said, noted));
       }
     }
     _told();
@@ -1166,7 +1223,12 @@ Added? _undoneOf(List<Added> all, int job, int? import) {
 int _seconds(DateTime at) => at.millisecondsSinceEpoch ~/ 1000;
 
 extension on OneImport {
-  Json get _noted => {'profile': profile.id, 'job': _job, 'at': _seconds(_since)};
+  Json get _noted => {
+    'profile': profile.id,
+    'job': _job,
+    'at': _seconds(_since),
+    if (from != null) 'fetched': true,
+  };
 }
 
 class _Teller extends ChangeNotifier {

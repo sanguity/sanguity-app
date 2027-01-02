@@ -7,7 +7,7 @@ on:
     # Of the iPhone's only the bad moments
     inputs:
       api-level: {description: "Android's API level: 28 is Android 9, the oldest the app is for, 37.0 is Android 17", default: '28'}
-      only: {description: 'Which of them', type: choice, options: [all, the reader's filter on arm64, the one with 16 KB pages, from one version to the next, the app ended at bad moments, the app ended at bad moments on an iPhone, how long the biggest files take], default: all}
+      only: {description: 'Which of them', type: choice, options: [all, the reader's filter on arm64, the one with 16 KB pages, from one version to the next, the app ended at bad moments, the app ended at bad moments on an iPhone, how long the biggest files take, an app for Epic's practice server], default: all}
 permissions:
   contents: read
 concurrency:
@@ -112,7 +112,7 @@ jobs:
         run: |
           source scripts/env.sh
           flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64
-      - name: No permissions but the lock's, the reminders' and the camera's, no backups, a walled-off reader, every licence, 16 KB pages, no address, no test, its size
+      - name: No permissions but the internet's, the lock's, the reminders' and the camera's, no backups, a walled-off reader, every licence, 16 KB pages, no address, no test, its size
         run: |
           bash scripts/check_apk.sh build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
           bash scripts/check_apk.sh build/app/outputs/flutter-apk/app-x86_64-release.apk
@@ -199,6 +199,34 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: {name: android-run, path: out/}
+  # To try the connection to a hospital by hand, with Epic's made-up patients. It can't reach any real hospital's records: the number is
+  # the one for practice. It's in no other build, and no check looks at this one
+  practice:
+    if: inputs.only == 'an app for Epic''s practice server'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - *flutter
+      - run: bash scripts/fetch_engine.sh
+      - run: bash scripts/package_python.sh Android
+      - *tesseract-kept
+      - *tesseract
+      - *gradle-kept
+      - name: Build the app
+        run: |
+          source scripts/env.sh
+          [ -n "$EPIC_CLIENT_ID" ] || { echo "The secret EPIC_PRACTICE_CLIENT_ID isn't set" >&2; exit 1; }
+          flutter build apk --release --split-per-abi --target-platform android-arm64 --dart-define=EPIC_PRACTICE=true --dart-define=EPIC_CLIENT_ID="$EPIC_CLIENT_ID"
+        env:
+          EPIC_CLIENT_ID: ${{ secrets.EPIC_PRACTICE_CLIENT_ID }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-practice
+          path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          if-no-files-found: error
+          retention-days: 1   # anybody with an account at GitHub can download it
   android-moments-run:
     if: ${{ !inputs.only || inputs.only == 'all' || inputs.only == 'the app ended at bad moments' }}
     needs: samples   # it builds an app of its own

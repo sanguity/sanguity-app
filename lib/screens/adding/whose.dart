@@ -114,10 +114,13 @@ class _WhoseSheetState extends State<WhoseSheet> {
 
 /// Asks for a name, and stays until there's a profile with it or the person thinks better of it.
 class SomeoneNewDialog extends StatefulWidget {
-  const SomeoneNewDialog({super.key, this.title, required this.add});
+  const SomeoneNewDialog({super.key, this.title, this.refused, required this.add});
 
   /// null: they're for files that wait.
   final String? title;
+
+  /// Why another name wasn't taken, said from the beginning.
+  final String? refused;
 
   /// null: something else goes on just now. Throws what the engine does.
   final Future<Profile?> Function(String name) add;
@@ -128,7 +131,7 @@ class SomeoneNewDialog extends StatefulWidget {
 
 class _SomeoneNewDialogState extends State<SomeoneNewDialog> {
   final _name = TextEditingController();
-  String? _refused;
+  late String? _refused = widget.refused;
   bool _saving = false;
   final _mayBe = MaySave();
 

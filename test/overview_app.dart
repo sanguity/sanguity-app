@@ -70,6 +70,8 @@ Future<void> alongside(
   bool kept = false,
   void Function(int import)? openAdded,
   void Function(AddWay way)? add,
+  VoidCallback? findHospital,
+  Widget? under,
 }) async {
   final it = tester.widget<TodayScreen>(find.byType(TodayScreen));
   final place = Place(), changes = Changes(), engine = app.world.engine(), reminders = Reminders(FakeReminderPhone());
@@ -96,6 +98,8 @@ Future<void> alongside(
             kept: kept,
             openAdded: openAdded == null ? null : (news) => openAdded(news.import),
             add: add,
+            findHospital: findHospital,
+            under: under,
           ),
         ),
       ),

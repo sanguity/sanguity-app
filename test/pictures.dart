@@ -37,6 +37,7 @@ import 'fake_records.dart';
 import 'fake_reminder_phone.dart';
 import 'fake_world.dart';
 import 'frame_pictures.dart';
+import 'hospital_pictures.dart';
 import 'labs_pictures.dart';
 import 'more_pictures.dart';
 import 'overview_app.dart' show bookOf;
@@ -862,6 +863,7 @@ void main() {
       await tap(tester, 'Allow reminders');
     },
     ...framePictures,
+    ...hospitalPictures,
     ...labsPictures,
     ...documentsPictures,
     ...morePictures,

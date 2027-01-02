@@ -110,18 +110,29 @@ class Reads(unittest.TestCase):
     reader isn't one."""
     # Run before main.py: the engine's reader is a process that starts as Android's does (reader_start.py)
     READER = """
-import os, subprocess, sys
+import ctypes, os, signal, sys
 from phone_host import reading
+spawn = ctypes.CDLL(None).posix_spawn   # asked for before main.py, as Python starts nothing after it
+def texts(all):
+    return (ctypes.c_char_p * (len(all) + 1))(*all)
 def start(job, files):
     mine, its = os.pipe()
     handed = [os.open(f"/proc/self/fd/{{fd}}", os.O_RDONLY) for fd in (job, files)] + [its]
     code = {code!r} + f"import reader_start; reader_start.main({{', '.join(map(str, handed))}})"
-    reader = subprocess.Popen([sys.executable, "-B", "-c", code], pass_fds=handed)
+    for fd in handed:
+        os.set_inheritable(fd, True)
+    reader = ctypes.c_int()
+    error = spawn(ctypes.byref(reader), os.fsencode(sys.executable), None, None, texts([os.fsencode(sys.executable), b"-B", b"-c", code.encode()]),
+                  texts([name + b"=" + value for name, value in os.environb.items()]))
     for fd in handed:
         os.close(fd)
-    def stop():
-        reader.kill()
-        reader.wait()
+    if error:
+        raise OSError(error, "no reader")
+    there = [reader.value]
+    def stop():   # also twice
+        while there:
+            os.kill(there[0], signal.SIGKILL)
+            os.waitpid(there.pop(), 0)
     print("a sealed reader", file=sys.stderr, flush=True)
     return mine, stop
 reading.reader_for_this_phone = lambda: start

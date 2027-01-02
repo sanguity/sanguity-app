@@ -292,42 +292,48 @@ class Wall(unittest.TestCase):
     # Run before main.py, which then shuts Python off from the network. Files, services and the reader's answers are made up here;
     # what asks for a socket of the app's own does so
     TRY = """
-import os, sys, threading, time
+import ctypes, os, sys, threading, time
+ways = ctypes.PyDLL({ways!r}).ways   # as check.c has it
+ways.argtypes, ways.restype = [ctypes.c_void_p], ctypes.py_object
+asked = ways(ctypes.PyDLL(None)._handle)
 def wall():
     while not os.path.exists(os.path.join(os.environ["SANGUITY_APP_HOME"], "go")):
         time.sleep(0.05)
     try:
         sys.path.append({check!r})
         import reader_check, reader_hello
+        reader_check.asked = asked
         def said(what, by_kind):
             return {{f"{{kind}}: {{one}}": by_kind[kind] for kind in what for one in what[kind]}}
         real, app = reader_hello.tries, dict.fromkeys(("open", "list", "service"), "yes")
-        reader_hello.tries = lambda what: said(what, {{**app, "write": "EACCES" if "network" in what else "yes", "network": "EPERM",
-                                                      "local": real({{"local": what["local"]}}).popitem()[1] if "local" in what else ""}})
+        reader_hello.tries = lambda what, asked: said(what, {{**app, "write": "EACCES" if "network" in what else "yes", "network": "ECONNREFUSED",
+                                                      "local": real({{"local": what["local"]}}, asked=asked).popitem()[1] if "local" in what else ""}})
         def hello(tries):
             seen = said(tries, dict.fromkeys(tries, "EACCES"))
             return {{"tries": {{**seen, "service: activity": "yes", "write: the person's files": "EBADF"}}}}, 0, 0
         reader_check.hello = hello
-        came = [reader_check.test_wall(), real({{"network": [["127.0.0.1", {there}], ["127.0.0.1", {nowhere}]]}})]
+        came = [reader_check.test_wall(), real({{"network": [["127.0.0.1", {there}], ["127.0.0.1", {nowhere}]], "local": ["nobody-has-this-name"], "service": ["activity"]}}, asked=asked)]
     except Exception as e:
         came = f"{{type(e).__name__}}: {{e}}"
     print("CAME", came, file=sys.stderr, flush=True)
 threading.Thread(target=wall, daemon=True).start()
 """
-    # As phones of Android 15 and 9 answered
+    # As a phone of Android 15 answered, in flight mode
     HERE = {"open: a": "yes", "local: a": "yes"}
-    NET = {"write: b": "EACCES", "network: c": "EPERM", "network: d": "EPERM"}
+    NET = {"write: b": "EACCES", "network: c": "ECONNREFUSED", "network: d": "ENETUNREACH"}
     INSIDE = {"open: a": "ENOENT", "local: a": "EACCES", "write: b": "EACCES", "network: c": "EACCES", "network: d": "EACCES",
               "write: the person's files": "EBADF"}
 
-    @unittest.skipUnless(sys.platform == "linux", "only there can a socket have a name without a file, as on Android")
+    @unittest.skipUnless(test_seal.CAN, "only on Linux can a socket have a name without a file, as on Android; and it needs a compiler")
     def test_its_tries_reach_the_phone_from_the_apps_python(self):
-        """Python refuses the app's own sockets (no_network in main.py), and it's the phone's answer that the check needs."""
+        """Python refuses the app's own sockets (no_network in main.py), and it's the phone's answer that the check needs, by ways.c."""
+        ways = os.path.join(self.enterContext(tempfile.TemporaryDirectory()), "libways.so")
+        subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-shared", "-fPIC", "-o", ways, os.path.join(CHECK, "ways.c"), "-ldl"], check=True)
         home = self.enterContext(tempfile.TemporaryDirectory())
         with socket.create_server(("127.0.0.1", 0)) as net, socket.socket() as shut:
             shut.bind(("127.0.0.1", 0))   # and nobody listens
             there, nowhere = net.getsockname()[1], shut.getsockname()[1]
-            phone = Phone(home, self.TRY.format(check=CHECK, there=there, nowhere=nowhere))
+            phone = Phone(home, self.TRY.format(check=CHECK, ways=ways, there=there, nowhere=nowhere))
             self.addCleanup(phone.end)
             self.addCleanup(phone.process.kill)
             self.assertEqual(phone.hear()[1]["event"], "loaded", "".join(phone.err))
@@ -336,7 +342,8 @@ threading.Thread(target=wall, daemon=True).start()
             while not (came := [line for line in phone.err if line.startswith("CAME ")]) and time.monotonic() < until:
                 time.sleep(0.05)
         self.assertEqual(came, [f"CAME ['15 tries refused', {{\"network: ['127.0.0.1', {there}]\": 'yes', "
-                                f"\"network: ['127.0.0.1', {nowhere}]\": 'ECONNREFUSED'}}]\n"])
+                                f"\"network: ['127.0.0.1', {nowhere}]\": 'ECONNREFUSED', "
+                                "'local: nobody-has-this-name': 'ECONNREFUSED', 'service: activity': 'ENOENT'}]\n"])
         self.assertEqual([line for line in phone.err if "kept from the network" in line], [])   # the phone's script fails on one
 
     def walled_off(self, inside={}, here={}, net={}):
@@ -377,13 +384,13 @@ threading.Thread(target=wall, daemon=True).start()
 
     def test_what_phones_answered_is_right(self):
         self.walled_off()
-        self.walled_off(net={"network: c": "EACCES", "network: d": "EACCES"})
+        self.walled_off(net={"network: c": "yes", "network: d": "yes"})
 
     def test_anything_else_isnt(self):
         for wrong in ({"inside": {"open: a": "yes"}}, {"inside": {"network: c": "yes"}}, {"here": {"local: a": "ECONNREFUSED"}},
                       {"inside": {"network: c": "OSError"}}, {"inside": {"local: a": "OSError"}},   # Python's refusal, not the wall's
                       {"inside": {"network: c": "EPERM"}}, {"inside": {"local: a": "ECONNREFUSED"}},
-                      {"net": {"network: c": "OSError"}}, {"net": {"network: c": "ECONNREFUSED"}}, {"net": {"network: c": "yes"}}):
+                      {"net": {"network: c": "OSError"}}, {"net": {"network: c": "EACCES"}}, {"net": {"network: c": "EPERM"}}):
             with self.subTest(wrong=wrong), self.assertRaises(AssertionError):
                 self.walled_off(**wrong)
 

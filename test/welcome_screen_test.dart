@@ -324,4 +324,47 @@ void main() {
       });
     }
   });
+
+  group('where a hospital can be found', () {
+    late int finds;
+    Future<void> shows(WidgetTester tester) async {
+      finds = looks = backups = 0;
+      await tester.pumpWidget(
+        alone(
+          WelcomeScreen(
+            start: (_) async => null,
+            lookAround: () => looks++,
+            useBackup: () => backups++,
+            findHospital: (_) => finds++,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('that comes first, and nothing says that the app never connects', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await shows(tester);
+      expect(
+        [for (final it in tester.semantics.simulatedAccessibilityTraversal()) it.label],
+        [
+          ...['Sanguity', 'Your health, in one place.', 'Your records stay on this phone.', 'Find my hospital'],
+          ...['Start another way', 'Look around first', 'I have a backup', foot],
+        ],
+      );
+      await tap(tester, 'Find my hospital');
+      await tap(tester, 'I have a backup');
+      expect([finds, backups, looks], [1, 1, 0]);
+      semantics.dispose();
+    });
+
+    testWidgets('"Start another way" asks for the name, as "Get started" does without it', (tester) async {
+      await shows(tester);
+      await tap(tester, 'Start another way');
+      await tester.pumpAndSettle();
+      expect(there(asks), isTrue);
+    });
+
+    everyoneCanUse('the first page with hospitals', last: foot, show: shows);
+  });
 }

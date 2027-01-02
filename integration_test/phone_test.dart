@@ -1,7 +1,7 @@
 /// The phone's own side, on a phone that holds no key yet: scripts/test_android.sh and scripts/test_iphone.sh run it on
 /// simulated ones. It leaves its key behind, as the app has no way to remove one. On Android the key goes with the app.
 /// An iPhone keeps it, so scripts/test_iphone.sh runs this again after the app was removed and installed, with
-/// --dart-define=INSTALLED_AGAIN=true, and then empties the phone's keychain.
+/// --dart-define=INSTALLED_AGAIN=true, and then empties the phone's keychain. What was for a hospital is gone then on both.
 library;
 
 import 'dart:convert';
@@ -10,6 +10,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:sanguity_app/hospital/phone_side.dart';
 import 'package:sanguity_app/phone/phone.dart';
 import 'package:sanguity_app/reminders.dart';
 import 'package:serious_python/serious_python.dart';
@@ -52,6 +53,64 @@ void main() {
     await phone.keepKeys([two]);
     await holds([two]);
   }, skip: installedAgain);
+
+  const hospital = RealHospitalPhone();
+
+  testWidgets('no key of a hospital, and nothing kept for one, at a first start', (tester) async {
+    expect(await hospital.keys(), isEmpty);
+    expect(await hospital.kept(), isEmpty);
+  });
+
+  testWidgets('a key for a hospital signs, as its public half shows, until it is dropped', (tester) async {
+    final what = utf8.encode('Signed on a phone');
+    final first = await hospital.makeKey('https://a.example|é');
+    expect(isSignedBy(first, await hospital.sign('https://a.example|é', what)), isTrue);
+    expect(isSignedBy(first, await hospital.sign('https://a.example|é', utf8.encode('Another text'))), isFalse);
+    await expectLater(hospital.makeKey('https://a.example|é'), throwsA(isA<PhoneFailed>()));
+    expect(isSignedBy(first, await hospital.sign('https://a.example|é', what)), isTrue, reason: 'the key is still there');
+    final second = await hospital.makeKey('b');
+    expect(isSignedBy(second, await hospital.sign('b', what)), isTrue);
+    expect(isSignedBy(first, await hospital.sign('b', what)), isFalse);
+    expect(await hospital.keys(), unorderedEquals(['https://a.example|é', 'b']));
+    await hospital.dropKey('https://a.example|é');
+    await hospital.dropKey('https://a.example|é');
+    expect(await hospital.keys(), ['b']);
+    await expectLater(hospital.sign('https://a.example|é', what), throwsA(isA<KeyGone>()));
+    // (that of b stays, for the app that's installed again)
+  }, skip: installedAgain);
+
+  testWidgets("what's kept for hospitals is there as it was given, until it is dropped", (tester) async {
+    final long = jsonEncode({'who': 'Zoë', 'more': 'x' * 5000});
+    await hospital.keep('a', '{}');
+    await hospital.keep('a', long);
+    await hospital.keep('b', '{"b":1}');
+    expect(await hospital.kept(), {'a': long, 'b': '{"b":1}'});
+    await hospital.dropKept('a');
+    await hospital.dropKept('a');
+    expect(await hospital.kept(), {'b': '{"b":1}'});
+  }, skip: installedAgain);
+
+  // scripts/test_android.sh does what the lines say, in the browser over the app. On an iPhone nobody can tap its sheet here
+  testWidgets("a hospital's page, closed, and one that leads back to the app", (tester) async {
+    final page = Uri.parse('https://hospital.example/authorize?state=x'), seen = File('/data/local/tmp/app-in-front');
+    // ignore: avoid_print
+    void say(String what) => print('Browser: $what');
+    const limit = Duration(minutes: 3);
+    await tester.runAsync(() async {
+      final closed = hospital.signIn(page);
+      say('close it');
+      expect(await closed.timeout(limit), isNull);
+      say('was closed');
+      // The script's word that it saw the app in front: from there on it touches nothing until the next line
+      for (final waited = Stopwatch()..start(); !seen.existsSync();) {
+        expect(waited.elapsed, lessThan(limit), reason: "the script didn't see the app in front");
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      }
+      final back = hospital.signIn(page);
+      say('lead back');
+      expect(await back.timeout(limit), Uri.parse('com.sanguity.app://connected?code=a%2Bb&state=x'));
+    });
+  }, skip: !Platform.isAndroid);
 
   testWidgets('the time since the phone started goes up with the time', (tester) async {
     final before = await phone.sinceStart(), waited = Stopwatch()..start();
@@ -178,4 +237,19 @@ void main() {
     skip: repository.isEmpty,
     timeout: const Timeout(Duration(minutes: 8)),
   );
+}
+
+/// Whether [signature] is this key's, by RS384, of "Signed on a phone". By hand, as the app has nothing that would check one.
+bool isSignedBy(({String modulus, String exponent}) key, String signature) {
+  BigInt number(String letters) => BigInt.parse(
+    [for (final byte in base64Url.decode(base64Url.normalize(letters))) byte.toRadixString(16).padLeft(2, '0')].join(),
+    radix: 16,
+  );
+  const hash =
+      '284b89c05f11f637b0b8f9b0d6a977a9619e9a6f4dc7118e'
+      '6fa1664dffa00e4d008bf1811eb087e1d647a425f54de52d';
+  // PKCS#1 v1.5: 0001, as many ff as there's room for, 00, which hash it is, and the hash
+  const end = '003041300d060960864801650304020205000430$hash';
+  final whole = '0001${'ff' * (256 - 2 - end.length ~/ 2)}$end';
+  return number(signature).modPow(number(key.exponent), number(key.modulus)) == BigInt.parse(whole, radix: 16);
 }

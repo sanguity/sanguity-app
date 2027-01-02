@@ -208,7 +208,7 @@ def java(name):
 
 ANDROID_JAR = next(iter(glob.glob(os.path.join(os.environ.get("ANDROID_HOME") or "none", "platforms", "*", "android.jar"))), None)
 MANIFEST = """<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{package}" android:versionCode="{code}"
-  android:versionName="{name}"><uses-sdk android:minSdkVersion="28"/><uses-permission android:name="android.permission.INTERNET"/><application/></manifest>"""
+  android:versionName="{name}"><uses-sdk android:minSdkVersion="28"/><uses-permission android:name="android.permission.RECORD_AUDIO"/><application/></manifest>"""
 
 
 @unittest.skipUnless(os.environ.get("CI") or newest("apksigner") and ANDROID_JAR and java("jarsigner"), "needs the Android SDK and Java")
@@ -423,13 +423,13 @@ class Signing(unittest.TestCase):
         self.assertIn("one.pyc isn't what its source makes", self.out.getvalue())
 
     def test_built_without_the_walls(self):
-        """The real check_apk.sh, on apps that ask for the internet."""
+        """The real check_apk.sh, on apps that ask for the microphone."""
         self.bundle()
         wrong = self.built()
         self.assertEqual([sentence.split()[0] for sentence in wrong], release_check.names("v0.2.0"))
         for sentence in wrong:
             self.assertIn("walls", sentence)
-        self.assertIn("android.permission.INTERNET", self.out.getvalue())
+        self.assertIn("android.permission.RECORD_AUDIO", self.out.getvalue())
         # And its list of licences is looked at too, in each of the files
         self.assertEqual(self.out.getvalue().count("assets/licences.json isn't in it"), len(wrong))
 
@@ -638,6 +638,15 @@ class Workflow(unittest.TestCase):
         for action in re.findall(r"uses: (.*)", text(".github", "workflows", "release.yml")):
             self.assertRegex(action, r"@[0-9a-f]{40} # v")
             self.assertIn(action, checks)
+
+    def test_the_app_for_practice_is_kept_for_a_day(self):
+        """Anybody with an account at GitHub can download it. It has the number for Epic's practice server, and no other build has."""
+        kept = []
+        for name, said in yaml.safe_load(text(".github", "workflows", "check.yml"))["jobs"].items():
+            uses = [step for step in said["steps"] if "EPIC_" in json.dumps(step)]
+            if uses:
+                kept.append((name, [step["with"].get("retention-days") for step in said["steps"] if step.get("uses") == UPLOAD]))
+        self.assertEqual(kept, [("practice", [1])])
 
 
 if __name__ == "__main__":

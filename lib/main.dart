@@ -14,6 +14,11 @@ import 'engine/bridge.dart';
 import 'engine/engine.dart';
 import 'example.dart';
 import 'export.dart';
+import 'hospital/connection.dart';
+import 'hospital/phone_side.dart';
+import 'hospital/their_hospitals.dart';
+import 'hospital/updating.dart';
+import 'hospitals.dart';
 import 'intake.dart';
 import 'last_profile.dart';
 import 'lock/lock.dart';
@@ -28,6 +33,7 @@ import 'phone/phone.dart';
 import 'reminders.dart';
 import 'scanning.dart';
 import 'screens/about_screen.dart';
+import 'screens/adding/add_sheet.dart' show AddWay;
 import 'screens/adding/added_files.dart';
 import 'screens/adding/adding_around.dart';
 import 'screens/adding/lines.dart';
@@ -37,6 +43,8 @@ import 'screens/couldnt_open_screen.dart';
 import 'screens/documents/documents_page.dart';
 import 'screens/doses_around.dart';
 import 'screens/frame.dart';
+import 'screens/hospital/hospital_line.dart';
+import 'screens/hospital/hospital_ways.dart';
 import 'screens/labs/labs_screen.dart';
 import 'screens/made_up.dart';
 import 'screens/meds/meds_screen.dart';
@@ -118,6 +126,8 @@ class SanguityApp extends StatefulWidget {
     this.now = DateTime.now,
     this.mostToAdd = 2 << 30,
     this.camera = RealPageCamera.new,
+    this.connections = connectionsOf,
+    this.updates = updatesRecords,
   });
 
   /// Called once, and again for each new try; the engine is closed first, and with the app's screen.
@@ -144,6 +154,15 @@ class SanguityApp extends StatefulWidget {
   /// What the app's own page for scanning takes its photos with, a new one each time.
   final PageCamera Function() camera;
 
+  /// The connections to hospitals, given the list of those and a folder that no phone puts in a backup.
+  final Connections Function(Hospitals list, Directory cache) connections;
+
+  /// Whether records are fetched from a hospital again once they're here.
+  final bool updates;
+
+  static Connections connectionsOf(Hospitals list, Directory cache) =>
+      Connections(const RealHospitalPhone(), list, cache: cache);
+
   /// The phone's clock.
   final DateTime Function() now;
 
@@ -162,8 +181,9 @@ class _SanguityAppState extends State<SanguityApp> {
     Example(widget.folder, widget.now),
     broughtBack: () {
       _forget(); // of what was there, where a backup took its place
-      return _reminders.clear();
+      return Future.wait([_reminders.clear(), _hospitals.endAll()]);
     },
+    mayBring: (may) => _hospitals.mayBring(may),
   );
   late final _startOwn = StartOwn(_opening, _say);
   late final _adding = Adding(widget.phone, widget.lock, _opening, folder: widget.folder, most: widget.mostToAdd);
@@ -174,6 +194,18 @@ class _SanguityAppState extends State<SanguityApp> {
   late final Intake _intake;
   late final _typing = TypingNote(File('${widget.folder}/typing.json'));
   late final Scanning _scanning;
+  final _hospitalList = Hospitals();
+  late final TheirHospitals _hospitals;
+  late final _hospitalWays = HospitalWays(
+    _hospitals,
+    _hospitalList,
+    _opening,
+    _pages,
+    _place,
+    _last,
+    openImport: _openImport,
+  );
+  final _addingAround = GlobalKey<AddingAroundState>();
   final _around = <int, GlobalKey<RecordsAroundState>>{}; // each person's own, so that nothing of one is another's
   final _place = Place();
   final _pages = OpenPages();
@@ -207,7 +239,18 @@ class _SanguityAppState extends State<SanguityApp> {
       _changes,
       File('${widget.folder}/reading.json'),
       isNewProcess: widget.newProcess,
+    );
+    _hospitals = TheirHospitals(
+      widget.connections(_hospitalList, Directory(widget.cache)),
+      _opening,
+      _intake,
+      widget.lock,
+      _changes,
+      File('${widget.folder}/hospitals-ending'),
+      now: widget.now,
+      updates: widget.updates,
     )..begin();
+    _intake.begin();
     _opening
       ..addListener(_dropLeftCopy)
       ..addListener(_remind)
@@ -217,6 +260,15 @@ class _SanguityAppState extends State<SanguityApp> {
     _scanning.addListener(_openTapped);
     widget.lock.addListener(_openTapped);
   }
+
+  /// The page of what's being added, over the tabs; they can come with the next frame only, as the first person is there.
+  void _openImport(OneImport one) => WidgetsBinding.instance
+    ..addPostFrameCallback((_) => _addingAround.currentState?.open(one))
+    ..ensureVisualUpdate();
+
+  /// To the list of hospitals, and from there to another way of adding something.
+  void _findHospital() => _hospitalWays.find(other: _addAnotherWay);
+  void _addAnotherWay(AddWay way) => unawaited(_addingAround.currentState?.add(way));
 
   bool _wasOpen = false; // the lock
 
@@ -398,6 +450,7 @@ class _SanguityAppState extends State<SanguityApp> {
 
   @override
   void dispose() {
+    _hospitals.dispose();
     _intake.dispose();
     _scanning.dispose();
     widget.lock
@@ -468,6 +521,7 @@ class _SanguityAppState extends State<SanguityApp> {
       start: _opening.start,
       lookAround: () => unawaited(_opening.lookAround()),
       useBackup: () => _useBackup(context),
+      findHospital: _hospitals.isThere ? (otherWay) => _hospitalWays.find(other: (_) => otherWay()) : null,
       said: said,
     ),
     Home(:final profiles, :final kept, :final isExample) => BackupScreen(
@@ -479,6 +533,7 @@ class _SanguityAppState extends State<SanguityApp> {
       changed: _intake.brought,
       bringBack: () => unawaited(_replace()),
       home: (backup) => AddingAround(
+        key: _addingAround,
         intake: _intake,
         pages: _pages,
         place: _place,
@@ -502,6 +557,7 @@ class _SanguityAppState extends State<SanguityApp> {
         lock: widget.lock,
         now: widget.now,
         instead: isExample ? _askToStart : null,
+        findHospital: _hospitals.isThere && !isExample ? _findHospital : null,
         child: Builder(
           builder: (context) => Frame(
             place: _place,
@@ -512,6 +568,9 @@ class _SanguityAppState extends State<SanguityApp> {
             add: () => unawaited(AddingAround.of(context).add()),
             addPerson: () => unawaited(AddingAround.of(context).addPerson()),
             instead: isExample ? () => unawaited(_askToStart()) : null,
+            openHospitals: _hospitals.isThere && !isExample
+                ? (profile) => _hospitalWays.openAll(profile, other: _addAnotherWay)
+                : null,
             openTheirs: (page, profile) => _around[profile.person]?.currentState?.openTheirs(page),
             around: (profile, parts) => RecordsAround(
               key: _around.putIfAbsent(profile.person, GlobalKey.new),
@@ -544,8 +603,9 @@ class _SanguityAppState extends State<SanguityApp> {
               ),
             ),
             screen: (spot, profile) => switch (spot) {
-              FrameTab.today => Builder(
-                builder: (context) => TodayScreen(
+              FrameTab.today => ListenableBuilder(
+                listenable: _hospitals,
+                builder: (context, _) => TodayScreen(
                   engine: _opening.engine!,
                   profile: profile,
                   place: _place,
@@ -558,6 +618,18 @@ class _SanguityAppState extends State<SanguityApp> {
                   asksForBackup: !isExample,
                   openAdded: (news) => RecordsAround.of(context).openAdded(context, import: news.import),
                   add: (way) => unawaited(AddingAround.of(context).add(way)),
+                  findHospital: _hospitals.isThere && !isExample ? _findHospital : null,
+                  under: switch (_hospitals.of(profile)) {
+                    [] => null,
+                    final all => HospitalLine(
+                      all,
+                      now: widget.now(),
+                      updates: widget.updates,
+                      open: () => _hospitalWays.openFromToday(profile, other: _addAnotherWay),
+                    ),
+                  },
+                  hospitalsEnded: _hospitals.hasEnded,
+                  pulled: () => unawaited(_hospitals.pulled(profile)),
                   now: widget.now,
                 ),
               ),
@@ -608,6 +680,7 @@ class _SanguityAppState extends State<SanguityApp> {
                   lock: widget.lock,
                   changes: _changes,
                   intake: _intake,
+                  fromHospital: (it) => _hospitals.nameOf(profile, it),
                 ),
                 backup: backup,
                 about: AboutScreen(phone: widget.phone, engine: _opening.engine!.version),
@@ -785,7 +858,8 @@ class _SanguityAppState extends State<SanguityApp> {
     } catch (_) {} // the engine has, there was none, or the phone won't
   }
 
-  /// What an ended run had copied by then of a file that was picked. (The iPhone's side does so by itself.)
+  /// What an ended run had copied by then of a file that was picked (the iPhone's side does so by itself), and what it had
+  /// fetched from a hospital: the connections do that too, but only once the records are open.
   void _deleteParts() {
     try {
       for (final it in Directory(widget.cache).listSync(followLinks: false)) {
@@ -795,5 +869,8 @@ class _SanguityAppState extends State<SanguityApp> {
         } catch (_) {} // the phone won't, and the next may go
       }
     } catch (_) {} // there's no such folder
+    try {
+      Directory('${widget.cache}/hospital').deleteSync(recursive: true);
+    } catch (_) {} // there was none
   }
 }
