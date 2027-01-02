@@ -120,8 +120,8 @@ const _beyond = 17 << 16;
 /// Around what's crossed out until the words for it take their place. None can be the file's: there they're [_unknown].
 const _crossed = '\x01', _crossedEnd = '\x02';
 
-/// A line with nothing on it, whose place counts within a cell; and one that a browser draws without any height.
-const _emptyLine = '\x03', _thinLine = '\x04', _emptySaid = '(empty)';
+/// A line with nothing on it, whose place counts within a cell.
+const _emptyLine = '\x03', _emptySaid = '(empty)';
 
 /// A line longer than this is shown as more than one.
 const _lineMost = 1000;
@@ -284,11 +284,8 @@ enum _Breaks { no, space, line, blank }
 
 /// A tag that was opened.
 class _Open {
-  _Open(this.name, this.before, this.breaks, {this.table, this.row, this.cell, this.isLimit = false, this.seen = 0});
+  _Open(this.name, this.before, this.breaks, {this.table, this.row, this.cell, this.isLimit = false});
   final String name;
-
-  /// [_Reader._seen] as it began.
-  final int seen;
   final _How before;
   final _Breaks breaks;
   final _Table? table;
@@ -336,7 +333,10 @@ class _Cell {
 
   /// How many lines with words there were before it.
   final int words;
-  late final bool isEmpty;
+
+  /// How many it has itself.
+  late final int lines;
+  bool get isEmpty => lines == 0;
   final int across, down;
 
   /// What goes on outside it ([_Reader._formats]).
@@ -386,8 +386,7 @@ class _Reader {
   int _script = 0; // that the last letter was in
   String? _mark; // a list's, before the next letter
   bool _blank = false; // before the next line
-  int _empties = 0, _thins = 0; // empty lines before it, and those without any height
-  int _seen = 0; // lines so far, with and without words
+  int _empties = 0; // empty lines before it
   bool _isFresh = true; // no line yet, here or in this cell
   int _words = 0; // lines
   int _real = 0, _bad = 0; // letters of the file's, and those that can't be read
@@ -415,6 +414,7 @@ class _Reader {
     }
     _space = false;
     _hard = 0;
+    if (one == 0x7C && _isInCell) _isUnsureLaid = true; // it could be the end of a cell
     if (_mark case final mark?) _line.write(mark);
     _mark = null;
     if (isCrossed && !_isCrossedNow) {
@@ -459,18 +459,16 @@ class _Reader {
       if (evenEmpty || _hard > 0) {
         _blank = true;
         _empties++;
-        _seen++;
       }
     } else {
       if (_isCrossedNow) _line.write(_crossedEnd);
       if (_blank && !_isFresh) _out.add('');
       if (_isInCell) _addEmpties();
-      _empties = _thins = 0;
+      _empties = 0;
       _out.add(_line.toString());
       _line.clear();
       _blank = _isFresh = false;
       _words++;
-      _seen++;
     }
     _last = _hard = _script = _turned = 0;
     _space = _isCrossedNow = false;
@@ -487,9 +485,6 @@ class _Reader {
     for (; _empties > 0; _empties--) {
       _out.add(_emptyLine);
     }
-    for (; _thins > 0; _thins--) {
-      if (!_isFresh) _out.add(_thinLine);
-    }
   }
 
   /// Where the lines begin and end that stand in a column: an empty one's place counts there.
@@ -501,15 +496,7 @@ class _Reader {
     var isBlank = true, columns = 0;
     for (final (index, one) in _out.indexed) {
       columns += _columns[index] ?? 0;
-      var line = one;
-      if (line == _emptyLine || line == _thinLine) {
-        if (columns > 0) {
-          if (line == _thinLine) _isUnsureLaid = true;
-          line = _emptySaid;
-        } else {
-          line = line == _emptyLine ? '' : null;
-        }
-      }
+      final line = one == _emptyLine ? (columns > 0 ? _emptySaid : '') : one;
       if (line == null || line.isEmpty && isBlank) continue;
       if (text.isNotEmpty) text.write('\n');
       isBlank = line.isEmpty;
@@ -919,10 +906,6 @@ class _Reader {
     if (_specials.contains(it.name)) _ownEnds.removeLast();
     if (it.name == 'svg' || it.name == 'math') _drawing--;
     _breakBy(it.breaks);
-    if ((it.name == 'div' || it.name == 'p') && it.seen == _seen && !_how.isHidden && _isInCell) {
-      _thins++;
-      _seen++;
-    }
     if (it.name == 'li') _mark = null;
     if (it.name == 'select') _endSelect();
     if (it.cell case final cell?) _endCell(cell);
@@ -1036,7 +1019,7 @@ class _Reader {
           how.but(list: _List(_numberOf(tag['start']) ?? 1, marks ?? (name == 'ol' ? _Marks.numbers : _Marks.dots))),
         );
       default:
-        _push(_Open(name, _how, breaks, isLimit: _holds.contains(name), seen: _seen), how);
+        _push(_Open(name, _how, breaks, isLimit: _holds.contains(name)), how);
     }
     if (_formats.contains(name)) {
       final crosses = style.crosses ?? (name == 's' || name == 'strike');
@@ -1292,7 +1275,7 @@ class _Reader {
     );
     _isCrossedOutside = _isCrossedOutside || _crossing > 0;
     _formatted = {};
-    _crossing = _empties = _thins = 0;
+    _crossing = _empties = 0;
     _blank = false;
     _isFresh = true;
     _mark = null;
@@ -1303,13 +1286,13 @@ class _Reader {
     _formatted = formatted;
     _crossing = crossing;
     _isCrossedOutside = isCrossedOutside;
-    _empties = _thins = 0;
+    _empties = 0;
     _blank = false;
     _isFresh = true; // what stands between two cells begins anew too
     _mark = null;
     cell
       ..to = _out.length
-      ..isEmpty = _words == cell.words;
+      ..lines = _words - cell.words;
     final row = _tables.last.row!..cell = null;
     if (!_how.isGone) row.cells.add(cell);
   }
@@ -1348,22 +1331,26 @@ class _Reader {
       }
     }
 
-    final counts = <int>[]; // of the lines of each that has any
+    final counts = <int>{}; // of the lines of those that have any
+    var filled = 0;
     for (final cell in row.cells) {
       pass();
+      var lines = cell.lines;
+      if (lines > 0) filled++;
       if (hasTable && !isAlone) {
         over.add(cell.isEmpty ? '[Column ${column + 1}: empty]' : '[Column ${column + 1}]');
         _out[cell.from] = over.join('\n');
         over.clear();
-        if (!cell.isEmpty) counts.add(0);
         _columns
           ..update(cell.from, (n) => n + 1, ifAbsent: () => 1)
           ..update(cell.to, (n) => n - 1, ifAbsent: () => -1);
       } else if (!isAlone) {
-        final (said, lines) = _inOneLine(cell);
+        final String said;
+        (said, lines) = _inOneLine(cell);
         if (lines > 0) counts.add(lines);
         add(said);
       }
+      if (cell.down > 1 && lines > 1) _isUnsureLaid = true; // which of them is beside which row
       for (var i = 0; i < cell.across; i++, column++) {
         if (i > 0) {
           blanks++;
@@ -1387,14 +1374,11 @@ class _Reader {
       fill();
     }
     table.reach = next;
-    // Which line of one cell belongs to which of another. It's plain where one or more with a
-    // single line come first: a name, and words on it
-    final several = counts.skipWhile((n) => n == 1);
-    if (hasTable ? counts.length > 1 : several.any((n) => n != several.first)) _isUnsureLaid = true;
+    // Which line of one cell belongs to which of another
+    if (hasTable ? filled > 1 : counts.length > 1) _isUnsureLaid = true;
     final isEmpty = row.cells.every((cell) => cell.isEmpty);
     if (isEmpty && row.cells.isNotEmpty) {
       _empties++; // its place counts where this table is in a cell
-      _seen++;
     }
     if (isAlone) return;
     if (hasTable) {
@@ -1425,19 +1409,15 @@ class _Reader {
     if (!isEmpty) _out.add(line.toString());
   }
 
-  static final _ended = RegExp('[.,;:!?]$_crossedEnd?\$');
-
   /// And how many lines it has.
   (String, int) _inOneLine(_Cell cell) {
     final said = StringBuffer();
-    var before = '', lines = 0;
+    var lines = 0;
     for (var i = cell.from; i < cell.to; i++) {
-      var line = _out[i]?.trim() ?? '';
+      final line = _out[i]?.trim() ?? '';
       if (line.isEmpty) continue;
-      if (line == _thinLine) _isUnsureLaid = true;
-      if (line == _emptyLine || line == _thinLine) line = _emptySaid;
-      if (lines++ > 0) said.write(_ended.hasMatch(before.substring(math.max(0, before.length - 2))) ? ' ' : '; ');
-      said.write(before = line);
+      if (lines++ > 0) said.write('; ');
+      said.write(line == _emptyLine ? _emptySaid : line);
     }
     final all = said.toString();
     // By itself, or the cells after it would stand before it

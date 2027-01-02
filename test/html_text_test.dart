@@ -78,7 +78,9 @@ void main() {
         'Iron; Zinc; Lead; Gold | 7; (empty); (empty); 9',
     '<table><tr><td>Iron<br>Zinc<br>Copper<td><div>7</div><div>&nbsp;</div><div>9</div></table>':
         'Iron; Zinc; Copper | 7; (empty); 9',
-    '<table><tr><td>Plan<td>Rest.<br>Drink<br>Sleep</table>': 'Plan | Rest. Drink; Sleep', // a name, and words on it
+    '<table><tr><td>Dose:<br>Route:<br>Time:<td>5 mg<br>oral<br>8:00</table>': 'Dose:; Route:; Time: | 5 mg; oral; 8:00',
+    '<table><tr><td rowspan=3>Iron<td>Mon<td>7<tr><td>Tue<td>8</table>': 'Iron | Mon | 7\n(same as above) | Tue | 8',
+    '<table><tr><td>Iron<br>Zinc<td>7<br>9<td></table>': 'Iron; Zinc | 7; 9 | ',
     '<table><tr><td>7<br></td><td>mg</table>': '7 | mg',
     '<table><tr><td>One<br>&nbsp;<br>two<tr><td><tr><td>three</table>': 'One\n\ntwo\n\nthree',
     // A cell over two columns and two rows keeps both free in the next row
@@ -200,8 +202,18 @@ void main() {
     {
       '<table><tr><td>Iron<br>Zinc<td>7</table>': 'Iron; Zinc | 7',
       '<table><tr><td>Iron<br>Zinc<br>Copper<td>7<br>9</table>': 'Iron; Zinc; Copper | 7; 9',
+      // (a browser gives the one without anything in it no height)
       '<table><tr><td>Iron<br>Zinc<br>Copper<td><div>7</div><div></div><div>9</div></table>':
-          'Iron; Zinc; Copper | 7; (empty); 9',
+          'Iron; Zinc; Copper | 7; 9',
+      '<table><tr><td>Plan<td>Rest.<br>Drink<br>Sleep</table>': 'Plan | Rest.; Drink; Sleep',
+      // Lines of a cell beside more than one row
+      '<tr><td>Iron<td rowspan=2>7<br>9<tr><td>Zinc': 'Iron | 7; 9\nZinc | (same as above)',
+      '<tr><td>Iron<td rowspan=3>7<br><br>9<tr><td>Zinc<tr><td>Lead':
+          'Iron | 7; (empty); 9\nZinc | (same as above)\nLead | (same as above)',
+      '<tr><td>Iron<td rowspan=2><div>7</div><div>9</div><tr><td>Zinc': 'Iron | 7; 9\nZinc | (same as above)',
+      '<tr><td rowspan=2>7<br>9<tr><td>Iron': '7\n9\n(same as above) | Iron',
+      '<tr><td>Iron | Zinc<td>7': 'Iron | Zinc | 7',
+      '<tr><td>Iron<td>7<tr><td colspan=2>Zinc | 9': 'Iron | 7\nZinc | 9',
       '<table><tr><td>Iron<br>Zinc<br>Copper<td><table><tr><td>7<tr><td><tr><td>9</table></table>':
           '[Column 1]\nIron\nZinc\nCopper\n[Column 2]\n7\n(empty)\n9',
       '<table><tr><td>Iron<br>Zinc<br>Copper<td><table><tr><td>7<td>mg<tr><td><td><tr><td>9<td>mg</table></table>':
@@ -504,6 +516,7 @@ void main() {
     quick('one number', '&#${many('1')};a');
     quick('crossed out a letter at a time', many('<s>a</s>b'));
     quick('cells', '<table>${many('<td>')}a', endsWith('a'));
+    quick('cells of one line, then of two', '${'<td>a' * 200000}${'<td>a<br>b' * 100000}', endsWith('| a; b'));
     quick(
       'rows under cells that go on for ever',
       '<table><tr>${'<td rowspan=0>a' * 2000}${'<tr><td>b' * 100000}',
