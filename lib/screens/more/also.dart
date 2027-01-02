@@ -50,7 +50,11 @@ Widget _row(BuildContext context, AlsoSaved now, VoidCallback open) {
 const alsoSaid = 'Also saved';
 
 /// Said under the allergies: no other page of the app has all of them.
-const noteOfAllergies = 'Allergies are shown only here and on Today. Keep your own note of them too.';
+const noteOfAllergies =
+    'Allergies are shown only here and on Today. Keep your own note of them too: records can miss some.';
+
+/// In their place where the records name none: silence would read as if there were none.
+const noAllergiesSaid = "No allergies to show. There can be some that these records don't name.";
 
 /// The other kinds, and what's said of those.
 List<Widget> _rest(BuildContext context, AlsoSaved now) => [
@@ -132,7 +136,8 @@ class _AlsoPageState extends State<AlsoPage> {
             if (now.tellsOfAllergies) ...[
               _Named('Allergies', now.allergies, key: _allergies, said: now.allergiesSaid, warns: now.warnsOfAllergies),
               if (now.warnsOfAllergies) const Text(noteOfAllergies),
-            ],
+            ] else if (now.allergies != null)
+              const _Named('Allergies', null, said: noAllergiesSaid),
             if (now.tellsOfConditions) _Named('Conditions', now.conditions, said: now.conditionsSaid),
             if (now.isEmpty && now.unread == null) const Text('Nothing else is saved.'),
             if (now.kinds.isNotEmpty) const Heading(alsoSaid, small: true),

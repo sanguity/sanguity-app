@@ -208,6 +208,70 @@ void main() {
     expect(shown(tester), containsAllInOrder(['130 mg/L', 'High', 'Mar 1, 2027', 'Dated after today']));
   });
 
+  /// The recorded results, each with these words in the place of its own.
+  Chart saying(String page, List<String> said) {
+    final it = answered(page)['chart']! as Map, points = it['points'] as List;
+    return Chart({
+      ...it,
+      'points': [
+        for (final (index, one) in points.indexed) {...one as Map, if (index < said.length) 'said': said[index]},
+      ],
+    });
+  }
+
+  testWidgets("one that's only a bound is an outline with an arrow to its side, no line goes to it, and that's said", (
+    tester,
+  ) async {
+    final chart = saying('chart.Many', ['5', '6', '<6', '7', '8', '> OR = 90', '9']);
+    await show(tester, chart);
+    final plot = plotOf(chart), points = plot.points;
+    expect(
+      [for (final point in chart.points.take(7)) point.bound],
+      [null, null, Bound.below, null, null, Bound.above, null],
+    );
+    expect(plot.segments.take(3), [
+      [points[0], points[1]],
+      [points[3], points[4]],
+      [points[6], points[7]],
+    ]);
+    expect(find.text(boundSaid), findsOneWidget);
+    await show(tester, chartOf('chart.Many'));
+    expect(find.text(boundSaid), findsNothing);
+  });
+
+  testWidgets('a line never says that a result rose to a bound: two results, one of them "<6"', (tester) async {
+    final chart = chartOf('odd.No range (fictional)');
+    expect(chart.points.map((it) => it.said), contains('<6'));
+    await show(tester, chart);
+    expect(plotOf(chart).segments, isEmpty);
+    expect(shown(tester), contains('Touch a point to see its result'));
+    final index = chart.points.indexWhere((it) => it.bound != null), at = plotOf(chart).points[index];
+    final arrow = shapes(look.lab, PaintingStyle.stroke).map((it) => it.getBounds()).where((it) => it.top > at.dy);
+    expect(arrow, isNotEmpty);
+    final filled = [
+      for (final (method, args) in painted())
+        if (method == #drawCircle &&
+            (args[2] as Paint).style == PaintingStyle.fill &&
+            (args[2] as Paint).color.toARGB32() == look.lab.toARGB32())
+          args[0] as Offset,
+    ];
+    expect(filled, isNot(contains(at)));
+  });
+
+  test('a bound is told however a report writes it', () {
+    final it = (answered('chart.One')['chart']! as Map)['points'] as List;
+    Bound? of(String said) => ChartPoint({...it.first as Map, 'said': said}).bound;
+    expect([
+      for (final said in ['<6', ' ≤ 0.5', '=<5', '< OR = 5']) of(said),
+    ], everyElement(Bound.below));
+    expect([
+      for (final said in ['>90', '≥ 60', '=>5']) of(said),
+    ], everyElement(Bound.above));
+    expect([
+      for (final said in ['6', '-2', '5 <']) of(said),
+    ], everyElement(isNull));
+  });
+
   testWidgets('a tap shows the nearest value, its flag and its day over the chart, read out, and nothing moves', (
     tester,
   ) async {

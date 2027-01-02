@@ -4,6 +4,7 @@ import 'package:sanguity_app/opening.dart' show Profile;
 import 'package:sanguity_app/hospital/their_hospitals.dart' show AtHospital;
 import 'package:sanguity_app/screens/hospital/hospital_page.dart';
 import 'package:sanguity_app/screens/hospital/hospitals_page.dart';
+import 'package:sanguity_app/screens/hospital/words.dart';
 import 'package:sanguity_app/screens/hospital/sent_page.dart';
 
 import 'hospital_app.dart';
@@ -83,9 +84,9 @@ void main() {
   ) async {
     await show(tester, at(willowbrook, lastGood: tuesday, signInNeeded: true), updates: false, failed: true);
     expect([there('Update'), there('Sign in again'), there("didn't work")], [false, false, false]);
-    expect([there('Records from Dec 29, 2026, 6:00'), there('updated')], [true, false]);
+    expect([there('Records from Dec 29, 2026, 6:00'), there('updated'), there(onlyOnceSaid)], [true, false, true]);
     await show(tester, at(willowbrook), updates: false);
-    expect(there('No records yet'), isTrue);
+    expect([there('No records yet'), there(onlyOnceSaid)], [true, false]);
     await tester.tap(find.text('Get the records'));
     await show(tester, at(willowbrook, signInNeeded: true), updates: false);
     await tester.tap(find.text('Sign in again'));
