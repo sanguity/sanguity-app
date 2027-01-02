@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart';
 import 'package:sanguity_app/lock/lock.dart' show Asked;
+import 'package:sanguity_app/screens/page.dart' show pageBrokeSaid;
 
 import 'fake_asker.dart';
 import 'fake_more.dart';
@@ -94,7 +95,7 @@ void main() {
     final more = await openMore(tester);
     more.shows[get] = 'broken';
     await tester.openProfile();
-    expect([there(brokeSaid), there('Try again')], [true, true]);
+    expect([there(pageBrokeSaid), there('Try again')], [true, true]);
   });
 
   testWidgets('a choice is sent as it is made, once, and what shows is the answer', (tester) async {

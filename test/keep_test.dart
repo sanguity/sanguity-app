@@ -134,6 +134,7 @@ void main() {
     expect([find.text('28 new records').evaluate().length, photo.evaluate().length], [1, 1]);
     expect(find.text(page), findsNothing);
     await tester.pushes('Add 28 records');
+    await tester.saysTheyreBens();
     await tester.pumpAndSettle();
     expect([find.text('28 records added').evaluate().length, photo.evaluate().length], [1, 1]);
   });

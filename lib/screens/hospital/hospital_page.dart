@@ -78,6 +78,7 @@ class HospitalPage extends StatelessWidget {
                     'Records from ${dayShort(context, last, now)}, ${TimeOfDay.fromDateTime(last).format(context)}',
                 }, small: true),
                 Text("In ${profile.name}'s records", style: small),
+                if (!updates && last != null) const Text(onlyOnceSaid),
                 // (an hour's access is nothing to plan by)
                 if (until != null && until.difference(now) > const Duration(days: 1))
                   Text('Until ${When.onDay(until).said(context)}', style: small),

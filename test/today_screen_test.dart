@@ -20,7 +20,7 @@ import 'package:sanguity_app/screens/meds/dose_rows.dart' show todaysDosesSaid;
 import 'package:sanguity_app/screens/meds/today_card.dart';
 import 'package:sanguity_app/screens/more/also.dart' show AlsoPage;
 import 'package:sanguity_app/screens/today_screen.dart';
-import 'package:sanguity_app/screens/page.dart' show Group, Note, Waiting;
+import 'package:sanguity_app/screens/page.dart' show Group, Note, Waiting, pageBrokeSaid;
 import 'package:sanguity_app/screens/reminders.dart' show blockedSaid, notAskedSaid;
 import 'package:sanguity_app/screens/shape.dart';
 import 'package:sanguity_app/screens/typing/type_sheet.dart';
@@ -306,7 +306,7 @@ void main() {
       ].indexed) {
         answers('odd$index', 'bens.overview', its);
         await openOverview(tester, FakeMeds({'GET overview': 'odd$index'}));
-        expect([there(brokeSaid), theCard.evaluate().isNotEmpty], [true, false], reason: '$its');
+        expect([there(pageBrokeSaid), theCard.evaluate().isNotEmpty], [true, false], reason: '$its');
       }
     });
 
@@ -464,7 +464,7 @@ void main() {
     for (final MapEntry(:key, :value) in missing.entries) {
       recorded['without'] = {'status': 200, 'answer': value};
       await openOverview(tester, FakeMeds({'GET overview': 'without'}));
-      expect([there(brokeSaid), theCard.evaluate().isNotEmpty], [true, false], reason: key);
+      expect([there(pageBrokeSaid), theCard.evaluate().isNotEmpty], [true, false], reason: key);
     }
   });
 

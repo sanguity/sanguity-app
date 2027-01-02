@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sanguity_app/screens/adding/review.dart';
+import 'package:sanguity_app/screens/question.dart';
 
 import 'adding_app.dart';
 import 'fake_adding.dart';
@@ -23,6 +24,7 @@ void main() {
       await tester.tap(button);
       await tester.moves();
       await tester.later();
+      if (find.byType(Question).evaluate().isNotEmpty) await tester.saysTheyreBens();
     }
     await tester.pumpAndSettle();
   }

@@ -16,6 +16,7 @@ import 'package:sanguity_app/screens/meds/med_page.dart';
 import 'package:sanguity_app/screens/meds/meds_screen.dart' show Warned;
 import 'package:sanguity_app/screens/meds/schedule_form.dart';
 import 'package:sanguity_app/screens/meds/told.dart';
+import 'package:sanguity_app/screens/page.dart' show pageBrokeSaid;
 import 'package:sanguity_app/screens/records_around.dart';
 import 'package:sanguity_app/screens/reminders.dart'
     show BlockedNote, ReminderNotes, blockedSaid, notAskedSaid, zoneSaid;
@@ -170,7 +171,7 @@ void main() {
       hold.complete();
       meds.holds = null;
       await tester.pumpAndSettle();
-      expect([find.text(brokeSaid).evaluate().length, find.text('Add a schedule').evaluate()], [1, isEmpty]);
+      expect([find.text(pageBrokeSaid).evaluate().length, find.text('Add a schedule').evaluate()], [1, isEmpty]);
       meds.has(page: 'ben.metformin', lines: 'ben.metformin.schedule');
       await tester.tapOn(find.text('Try again'));
       expect(find.text('Schedule'), findsOneWidget);

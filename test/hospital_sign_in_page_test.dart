@@ -6,6 +6,7 @@ import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
 import 'package:sanguity_app/hospital/sender.dart';
 import 'package:sanguity_app/hospitals.dart';
 import 'package:sanguity_app/screens/hospital/sign_in_page.dart';
+import 'package:sanguity_app/screens/hospital/words.dart' show onlyOnceSaid;
 
 import 'hospital_app.dart';
 import 'small_phone.dart';
@@ -52,11 +53,12 @@ void main() {
     for (final said in ['Willowbrook Health', 'Omaha, NE', onItsPageSaid, neverSeesSaid, chooseYearSaid]) {
       expect(find.text(said), findsOneWidget, reason: said);
     }
+    expect(there(onlyOnceSaid), isFalse);
   });
 
-  testWidgets("nothing is said of staying up to date where the app doesn't update", (tester) async {
+  testWidgets("where the app doesn't update it says that the records come once", (tester) async {
     await show(tester, updates: false);
-    expect([there(neverSeesSaid), there(chooseYearSaid)], [true, false]);
+    expect([there(neverSeesSaid), there(chooseYearSaid), there(onlyOnceSaid)], [true, false, true]);
   });
 
   testWidgets('two quick taps open one page, and until it comes back there is no way to leave', (tester) async {

@@ -10,6 +10,9 @@ const findHospitalSaid = 'Find my hospital', hospitalsSaid = 'Hospitals';
 const whatWasSentSaid = 'What was sent';
 const signInAgainToSaid = 'Sign in again to update', signInAgainButtonSaid = 'Sign in again';
 
+/// Where the records are fetched only once, which "connected" alone wouldn't say.
+const onlyOnceSaid = "Newer records don't come by themselves yet.";
+
 /// Of a hospital whose records came and aren't fetched again in this version.
 /// [whose]: as [ownerSaid].
 String alreadyHereSaid(Hospital hospital, String whose) =>

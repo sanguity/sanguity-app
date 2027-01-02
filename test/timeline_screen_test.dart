@@ -2,12 +2,12 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
-import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
 import 'package:sanguity_app/labs.dart' show Flag;
 import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/screens/frame.dart' show FrameTab;
 import 'package:sanguity_app/screens/labs/lab_page.dart';
 import 'package:sanguity_app/screens/labs/value.dart';
+import 'package:sanguity_app/screens/page.dart' show pageBrokeSaid;
 import 'package:sanguity_app/screens/records_around.dart';
 import 'package:sanguity_app/screens/shape.dart';
 import 'package:sanguity_app/screens/timeline/record_page.dart';
@@ -204,10 +204,10 @@ void main() {
     testWidgets('it fails: the words, and a way to try again', (tester) async {
       final records = FakeRecords({});
       await openTimeline(tester, records);
-      expect([there(brokeSaid), there('No records yet')], [true, false]);
+      expect([there(pageBrokeSaid), there('No records yet')], [true, false]);
       records.shows['timeline'] = 'ben.list';
       await tester.tapOn(find.text('Try again'));
-      expect([there(brokeSaid), there('Office visit')], [false, true]);
+      expect([there(pageBrokeSaid), there('Office visit')], [false, true]);
     });
 
     testWidgets("an answer the app doesn't know is a fault, not a guess", (tester) async {
@@ -239,7 +239,7 @@ void main() {
           'answer': {...answered('ben.list'), ...change},
         };
         await openTimeline(tester, FakeRecords({'timeline': 'odd.$name'}));
-        expect([there(brokeSaid), there('Unknown')], [true, false], reason: name);
+        expect([there(pageBrokeSaid), there('Unknown')], [true, false], reason: name);
         await tester.pumpWidget(const SizedBox());
       }
     });
@@ -523,7 +523,7 @@ void main() {
 
     testWidgets("an engine that doesn't know of it never has the whole Timeline pass for new", (tester) async {
       await opens(tester, 'clinic.found.iron');
-      expect([there(brokeSaid), there('Try again')], [true, true]);
+      expect([there(pageBrokeSaid), there('Try again')], [true, true]);
     });
 
     testWidgets('undone meanwhile: that is said, with nothing to try again', (tester) async {

@@ -82,7 +82,7 @@ class _SignInPageState extends State<SignInPage> {
             children: [
               _line(Lucide.user, onItsPageSaid),
               _line(Lucide.eyeOff, neverSeesSaid),
-              if (widget.updates) _line(Lucide.rotateCw, chooseYearSaid),
+              _line(Lucide.rotateCw, widget.updates ? chooseYearSaid : onlyOnceSaid),
             ],
           ),
         ),

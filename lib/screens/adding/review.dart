@@ -14,14 +14,15 @@ import 'asks.dart';
 
 /// Said under the allergies a file would bring: what's added is found under Medications, Labs and so on, but these aren't.
 const whereAllergiesAre =
-    "Once added, they're in Records, under Allergies and conditions. Keep your own note of them too.";
+    "Once added, they're in Records, under Allergies and conditions. Keep your own note of them too: records can miss some.";
 
 /// The same, once they were.
-const whereAllergiesAreNow = "They're in Records, under Allergies and conditions. Keep your own note of them too.";
+const whereAllergiesAreNow =
+    "They're in Records, under Allergies and conditions. Keep your own note of them too: records can miss some.";
 
 /// Where nobody here knows whether any came, as after a restart.
 const ifAllergiesCame =
-    "If it had allergies, they're in Records, under Allergies and conditions. Keep your own note of them too.";
+    "If it had allergies, they're in Records, under Allergies and conditions. Keep your own note of them too: records can miss some.";
 
 /// What a file would bring, in the engine's words. Any of them can come out of the file: they're plain text here. First which
 /// files weren't read, and what has to be answered or looked at before it's added; then the records, and under them the
@@ -446,10 +447,7 @@ class KindsOf extends StatelessWidget {
           ),
           if (group.name == 'Allergies') const _AllergiesSaid(whereAllergiesAreNow),
           if (group.name == 'Vital signs')
-            const Padding(
-              padding: EdgeInsets.fromLTRB(Look.edge, 0, Look.edge, 12),
-              child: Text(whereReadingsAre),
-            ),
+            const Padding(padding: EdgeInsets.fromLTRB(Look.edge, 0, Look.edge, 12), child: Text(whereReadingsAre)),
         ],
       ],
     ),
