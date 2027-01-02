@@ -59,6 +59,10 @@ class Connection {
     required this.lastGood,
     required this.staysConnected,
     required this.signInNeeded,
+    this.whose,
+    this.last,
+    this.jobs = const {},
+    this.isPaused = false,
   });
 
   final Hospital hospital;
@@ -80,6 +84,19 @@ class Connection {
   /// Whether nothing more comes until the person signs in again: it has ended, or was for a while only, or the hospital didn't
   /// know this phone the last time.
   final bool signInNeeded;
+
+  /// The engine's number for the person here whose records these are; null: nobody has said yet.
+  final int? whose;
+
+  /// What was missing of the last fetch that the engine was given, without its files.
+  final Fetched? last;
+  List<String> get refused => last?.refused ?? const [];
+
+  /// The engine's numbers for what it was given, and that as far as anybody knows wasn't turned down or taken out again.
+  final Set<int> jobs;
+
+  /// Whether some of it was taken out again: nothing more is fetched by itself then.
+  final bool isPaused;
 }
 
 /// What's kept of one.
@@ -99,6 +116,10 @@ class _Kept {
   bool isNew = false; // registered, and its key hasn't worked yet
   DateTime? until, lastGood;
   final whole = <String, DateTime>{}; // when all there is last came in full, of each kind
+  int? whose;
+  Fetched? last;
+  final jobs = <int>{}; // the earliest first
+  bool isPaused = false;
 
   Connection now({required bool hasAccess}) => Connection(
     hospital: hospital,
@@ -109,17 +130,25 @@ class _Kept {
     lastGood: lastGood,
     staysConnected: number != null,
     signInNeeded: !hasAccess && (number == null || isUnknown),
+    whose: whose,
+    last: last,
+    jobs: {...jobs},
+    isPaused: isPaused,
   );
 
   bool get mayWork => number != null && !isUnknown;
 
   (Uri, String) get who => (hospital.server, patient);
 
-  /// Takes over what's known of the one before. Not what came of that: the person may have allowed more now.
+  /// Takes over what's known of the one before. Not what came in full: the person may have allowed more now.
   void follow(_Kept? before) {
     if (before == null) return;
     since = before.since ?? before.made;
     lastGood = before.lastGood;
+    whose = before.whose;
+    last = before.last;
+    jobs.addAll(before.jobs);
+    isPaused = before.isPaused;
     if (name.isEmpty) {
       name = before.name;
       born = before.born;
@@ -141,6 +170,18 @@ class _Kept {
     'until': until?.toIso8601String(),
     'lastGood': lastGood?.toIso8601String(),
     'whole': {for (final MapEntry(:key, :value) in whole.entries) key: value.toIso8601String()},
+    'whose': whose,
+    'last': switch (last) {
+      (files: _, :final refused, :final skipped, :final papersLeft, :final namesLeft) => [
+        refused,
+        skipped,
+        papersLeft,
+        namesLeft,
+      ],
+      null => null,
+    },
+    'jobs': [...jobs],
+    'isPaused': isPaused,
   });
 
   static _Kept? of(String id, String json) {
@@ -174,7 +215,19 @@ class _Kept {
               ..isNew = all['isNew'] == true
               ..since = time(all['since'])
               ..until = time(all['until'])
-              ..lastGood = time(all['lastGood']);
+              ..lastGood = time(all['lastGood'])
+              ..isPaused = all['isPaused'] == true;
+        if (all['whose'] case final int whose) one.whose = whose;
+        if (all['jobs'] case final List<Object?> jobs) one.jobs.addAll(jobs.whereType<int>());
+        if (all['last'] case [final List<Object?> refused, final int skipped, final int papers, final int names]) {
+          one.last = (
+            files: const [],
+            refused: [...refused.whereType<String>()],
+            skipped: skipped,
+            papersLeft: papers,
+            namesLeft: names,
+          );
+        }
         if (all['whole'] case final Map<String, Object?> whole) {
           for (final MapEntry(:key, :value) in whole.entries) {
             if (time(value) case final at?) one.whole[key] = at;
@@ -541,13 +594,72 @@ class Connections extends ChangeNotifier {
   static bool _isWhole(DateTime? last, DateTime now) =>
       last == null || last.isAfter(now) || now.difference(last) > const Duration(days: 30);
 
-  /// The files of [came] aren't needed any more. [added]: the engine has them. Only then does the next fetch build on this one.
-  Future<void> done(Fetched came, {required bool added}) async {
+  /// Ends the fetch that goes on, as its fault then says.
+  void stop(Connection one) {
+    if (_find(one) case final it?) _going[it.id]?.at.stop();
+  }
+
+  /// Whose records they are, by the engine's number for that person.
+  Future<void> belongs(Connection one, int whose) async {
+    final it = _find(one);
+    if (it == null) return;
+    it.whose = whose;
+    notifyListeners();
+    await _keep(it);
+  }
+
+  /// The engine has the files of [came], by its number [job] for them. That says nothing of whether they're added: [done] does.
+  Future<void> given(Fetched came, int job) async {
+    final of = _brought[came.files.first.parent.path];
+    final one = _all.where((one) => one.id == of?.id).firstOrNull;
+    if (one == null) return;
+    one
+      ..jobs.add(job)
+      ..last = (
+        files: const [],
+        refused: came.refused,
+        skipped: came.skipped,
+        papersLeft: came.papersLeft,
+        namesLeft: came.namesLeft,
+      );
+    notifyListeners();
+    await _keep(one);
+  }
+
+  /// What the engine has of its [jobs] by now: those that are [there], the last of them since [at], and those that were taken
+  /// out again. Then the next fetch is one of all there is, once the person asks.
+  Future<void> compared(Connection one, {required Set<int> there, required Set<int> out, DateTime? at}) async {
+    final it = _find(one);
+    if (it == null) return;
+    if (it.jobs.any(out.contains)) {
+      it
+        ..jobs.removeAll(out)
+        ..isPaused = true
+        ..whole.clear();
+      if (!it.jobs.any(there.contains)) it.lastGood = null;
+    } else if (it.lastGood == null && it.jobs.any(there.contains)) {
+      it.lastGood = at; // the app ended before it was told
+    } else {
+      return;
+    }
+    notifyListeners();
+    await _keep(it);
+  }
+
+  /// The files of [came] aren't needed any more. [added]: the engine has what's in them, also where that was nothing new. Only
+  /// then does the next fetch build on this one. Else [job] is what it was called there, if it came that far.
+  Future<void> done(Fetched came, {required bool added, int? job}) async {
     final folder = came.files.first.parent, of = _brought.remove(folder.path);
     _delete(folder);
     final one = _all.where((one) => one.id == of?.id).firstOrNull;
-    if (!added || of == null || one == null) return;
-    one.lastGood = of.at;
+    if (of == null || one == null) return;
+    if (!added) {
+      if (one.jobs.remove(job)) await _keep(one);
+      return;
+    }
+    one
+      ..lastGood = of.at
+      ..isPaused = false;
     for (final kind in of.whole) {
       one.whole[kind] = of.at;
     }
