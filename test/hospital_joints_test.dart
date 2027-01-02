@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -13,12 +14,13 @@ import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/screens/hospital/getting_page.dart';
 import 'package:sanguity_app/screens/hospital/hospital_line.dart';
 import 'package:sanguity_app/screens/hospital/whose_page.dart';
-
 import 'package:sanguity_app/screens/hospital/words.dart' show connectAgainSaid;
+
 import 'adding_app.dart';
 import 'fake_adding.dart';
 import 'fake_asker.dart';
 import 'fake_connections.dart';
+import 'fake_more.dart';
 import 'fake_reminder_phone.dart';
 import 'fake_world.dart';
 import 'hospital_app.dart';
@@ -723,6 +725,25 @@ void main() {
     expect([hospitals.all, hospitals.fetches, greets('Ben').evaluate().length], [isEmpty, isEmpty, 1]);
   });
 
+  testWidgets('going back while it signs them in ends that, so that they can begin anew at once', (tester) async {
+    await open(tester);
+    bensDaySet();
+    hospitals.registering = Completer(); // a hospital that never answers
+    await tester.signIn(ben);
+    await tester.back();
+    hospitals.registering = null;
+    await tester.goThere();
+    await tester.nextLook();
+    expect(
+      [there(signingInSaid), given, there('18 records added')],
+      [
+        false,
+        ['1'],
+        true,
+      ],
+    );
+  });
+
   testWidgets("it didn't finish: why, and again without signing in; the next one is the one that counts", (
     tester,
   ) async {
@@ -942,6 +963,138 @@ void main() {
           [(false, null)],
         ],
       );
+    });
+
+    group('and all of them were taken out again:', () {
+      final fernanda = at(willowbrook, name: 'Maria Fernanda Lopez', born: _bensDay, whose: 1, lastGood: tuesday);
+      Future<void> opens(WidgetTester tester) async {
+        await open(
+          tester,
+          names: ['Maria', 'Zoë'],
+          kept: [
+            changed(fernanda, jobs: {1}),
+          ],
+          says: {'GET imports': 'mychart.imports.undone'},
+        );
+        bensDaySet();
+        expect(there('Willowbrook Health: no records yet'), isTrue);
+      }
+
+      testWidgets('signing in there again asks whose they are, as the first time', (tester) async {
+        await opens(tester);
+        hospitals.registering = Completer();
+        await tester.signIn(fernanda);
+        await tester.back(); // they think better of it: then it's as it was
+        expect(kept, ['p1 of 1']);
+        hospitals.registering = null;
+        await tester.goThere();
+        expect([find.byType(WhosePage).evaluate().length, hospitals.fetches, given], [1, isEmpty, isEmpty]);
+        await tester.answers("Add to Zoë's records");
+        await tester.nextLook();
+        expect(
+          [kept, given],
+          [
+            ['p1 of 2'],
+            ['2'],
+          ],
+        );
+      });
+
+      testWidgets("signing in at another asks too: the name that came with them isn't this person's", (tester) async {
+        await opens(tester);
+        await tester.signIn(at(lakeside, patient: 'p8', name: 'Maria Fernanda Lopez', born: _bensDay));
+        expect([find.byType(WhosePage).evaluate().length, hospitals.fetches, given], [1, isEmpty, isEmpty]);
+      });
+
+      testWidgets("from its own page too, and that page isn't there any more where they want none", (tester) async {
+        await opens(tester);
+        hospitals
+          ..all = [changed(hospitals.all.single, signInNeeded: true)]
+          ..signsIn = fernanda;
+        await tester.openHospital();
+        await tester.pushes('Sign in again');
+        await tester.pumpAndSettle();
+        await tester.pushes('Go to sign in');
+        expect(find.byType(WhosePage), findsOneWidget);
+        await tester.answers("Don't add");
+        await tester.pumpAndSettle();
+        expect([greets('Maria').evaluate().length, hospitals.all, there('Willowbrook')], [1, isEmpty, false]);
+      });
+    });
+
+    group('the birth date that came with them', () {
+      const sets = 'PUT phone/profile {"key":"birthDate","value":"1980-04-30"}';
+      const empties = 'PUT phone/profile {"key":"birthDate","value":""}';
+      final undo = recorded['mychart.undo']!['asked'] as String;
+
+      /// Ben's, whose profile has none, and then has the hospital's.
+      Future<void> comes(WidgetTester tester, {List<Connection> kept = const []}) async {
+        await open(tester, kept: kept);
+        world.more.next.add('ben.birth.set');
+        await tester.signIn(ben);
+        await tester.answers("Add to Ben's records");
+        await tester.nextLook();
+        expect(world.more.sentSaid, [sets]);
+        bensDaySet();
+        await tester.answers('Done');
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> undoes(WidgetTester tester) async {
+        adding.says['GET imports'] = 'mychart.imports';
+        adding.says[undo] = () {
+          adding.says['GET imports'] = 'mychart.imports.undone';
+          return 'mychart.undo';
+        };
+        await tester.openPersons();
+        for (final said in ['What you added', 'Willowbrook Health', 'Undo']) {
+          await tester.pushes(said);
+          await tester.pumpAndSettle();
+        }
+        await tester.answers('Undo');
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets("goes with them, and where the engine can't just then, later", (tester) async {
+        await comes(tester);
+        world.more.next.addAll([FakeMore.lost, 'none.profile']);
+        await undoes(tester);
+        await again(tester);
+        expect(world.more.sentSaid.skip(1).toSet(), {empties});
+        final n = world.more.sent.length;
+        await again(tester);
+        expect([world.more.sent.length, hospitals.all.single.gaveBorn], [n, isNull]);
+      });
+
+      testWidgets('stays where somebody has set another one since', (tester) async {
+        await comes(tester);
+        final day = jsonDecode(jsonEncode(answeredMore('ben.birth.set'))) as Map<String, Object?>;
+        ((day['fields']! as List)[1] as Map)['value'] = '1980-05-01';
+        world.more.shows['1 GET phone/profile'] = 'other.birth';
+        recordedMore['other.birth'] = {'status': 200, 'answer': day};
+        addTearDown(() => recordedMore.remove('other.birth'));
+        await undoes(tester);
+        expect(world.more.sentSaid, [sets]);
+      });
+
+      testWidgets('stays as long as another hospital of theirs says the same', (tester) async {
+        final other = at(lakeside, patient: 'p8', born: _bensDay, whose: 1, lastGood: tuesday, jobs: {9});
+        await comes(tester, kept: [other]);
+        await undoes(tester);
+        expect(world.more.sentSaid, [sets]);
+        expect(hospitals.all.firstWhere((it) => it.patient == 'p8').gaveBorn, _bensDay);
+      });
+
+      testWidgets("stays where it was there before they came", (tester) async {
+        await open(tester);
+        bensDaySet();
+        await tester.signIn(ben);
+        await tester.nextLook();
+        await tester.answers('Done');
+        await tester.pumpAndSettle();
+        await undoes(tester);
+        expect([hospitals.all.single.isPaused, world.more.sent], [true, isEmpty]);
+      });
     });
 
     testWidgets('the app ended before the word that they were added: the engine has them', (tester) async {

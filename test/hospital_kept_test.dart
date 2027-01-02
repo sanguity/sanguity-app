@@ -167,6 +167,33 @@ void main() {
     );
   });
 
+  test("the birth date that the app wrote by it stays with it, and not where it's somebody else's now", () async {
+    final day = DateTime(1980, 4, 30);
+    await all.belongs(one(), 3);
+    await all.bornGiven(one(), day);
+    await starts();
+    await all.connect(willowbrook);
+    await starts();
+    expect(one().gaveBorn, day);
+    await all.belongs(one(), 3);
+    expect(one().gaveBorn, day);
+    await all.belongs(one(), 2);
+    await starts();
+    expect(one().gaveBorn, isNull);
+  });
+
+  test("nothing is left of it once all that came was taken out, and then something is again", () async {
+    expect(one().isTakenOut, isFalse); // nothing came yet
+    await all.done(await gives(5), added: true);
+    await all.done(await gives(6), added: true);
+    await all.compared(one(), there: {6}, out: {5});
+    expect(one().isTakenOut, isFalse);
+    await all.compared(one(), there: {}, out: {5, 6});
+    expect(one().isTakenOut, isTrue);
+    await gives(7);
+    expect(one().isTakenOut, isFalse);
+  });
+
   test("nobody's again: so it's kept", () async {
     await all.belongs(one(), 3);
     await all.belongs(one(), null);

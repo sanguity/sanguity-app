@@ -237,11 +237,15 @@ class TheirHospitals extends ChangeNotifier {
   ];
 
   /// Whether this surely is the one the hospital means, and nobody has to be asked: born that day, of the same whole name, here or
-  /// at a hospital, and not another patient at this one.
+  /// at a hospital whose records are theirs, and not another patient at this one.
   Future<bool> isSurely(Connection one, Profile profile) async {
     if (!isSameDay(await _bornOf(profile), one.born) || !_isReady) return false;
     final all = _all(profile);
-    return [profile.name, for (final it in all) it.name].any((name) => isSameName(name, one.name)) &&
+    return [
+          profile.name,
+          for (final it in all)
+            if (!it.isTakenOut) it.name,
+        ].any((name) => isSameName(name, one.name)) &&
         !all.any((it) => it.hospital.server == one.hospital.server && it.patient != one.patient);
   }
 
@@ -274,12 +278,14 @@ class TheirHospitals extends ChangeNotifier {
       await _settle();
       if (!_isReady || _unwanted.isNotEmpty) throw const HospitalFault(phoneCantSaid);
       final one = await _connections.connect(hospital, isBack: isBack);
-      if (one != null) {
-        _hasEnded = false;
-        _failed.remove(_of(one));
-        if (one.whose == null) _asked.add(_of(one));
-      }
-      return one;
+      if (one == null) return null;
+      _hasEnded = false;
+      _failed.remove(_of(one));
+      // All of it was taken out again, maybe as it was somebody else's: then it's as a new one
+      final isAsNew = one.isTakenOut && !_going.containsKey(_of(one)) && waiting(one) == null;
+      if (one.whose == null || isAsNew) _asked.add(_of(one));
+      if (isAsNew) await _kept(_connections.belongs(one, null));
+      return still(one);
     } finally {
       _signing--;
     }
@@ -429,9 +435,35 @@ class TheirHospitals extends ChangeNotifier {
       final more = More(engine, profile.id);
       if (_dayOf(await more.page()) case final field? when field.day == null) {
         await more.set(field.key, isoDay(born));
+        await _kept(_connections.bornGiven(one, born));
         _changes.told();
       }
     } catch (_) {} // without it the records are the same
+  }
+
+  /// Takes it out again where all that came with it was, if it's still that one. Where another hospital of theirs says the same,
+  /// it's by that one from then on.
+  Future<void> _takeBorn() async {
+    for (final profile in people) {
+      for (final one in _all(profile)) {
+        final born = one.gaveBorn, engine = _opening.engine;
+        if (born == null || !one.isTakenOut) continue;
+        if (engine == null || !_isOpen) return; // it's asked again once it's open
+        final other = _all(profile).where((it) => !it.isTakenOut && isSameDay(it.born, born)).firstOrNull;
+        try {
+          if (other != null) {
+            await _connections.bornGiven(other, born);
+          } else {
+            final more = More(engine, profile.id);
+            if (_dayOf(await more.page()) case final field? when isSameDay(field.day, born)) {
+              await more.set(field.key, '');
+              _changes.told();
+            }
+          }
+          await _connections.bornGiven(one, null);
+        } catch (_) {} // it's tried again with the next change
+      }
+    }
   }
 
   /// Whether some of what this person has may be from that hospital, as far as anybody can tell: then it's for them to check.
@@ -610,6 +642,7 @@ class TheirHospitals extends ChangeNotifier {
     _isReady = true;
     _nameThem();
     await _compare();
+    await _takeBorn();
   }
 
   /// What the engine still has of what it was given.

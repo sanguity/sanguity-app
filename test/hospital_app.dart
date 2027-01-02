@@ -60,6 +60,7 @@ Connection changed(
   Fetched? last,
   Set<int>? jobs,
   bool? isPaused,
+  DateTime? Function()? gaveBorn,
 }) => Connection(
   hospital: it.hospital,
   patient: it.patient,
@@ -74,4 +75,5 @@ Connection changed(
   jobs: jobs ?? it.jobs,
   brought: {...it.brought, ...?jobs},
   isPaused: isPaused ?? it.isPaused,
+  gaveBorn: gaveBorn == null ? it.gaveBorn : gaveBorn(),
 );

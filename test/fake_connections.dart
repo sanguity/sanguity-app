@@ -129,7 +129,12 @@ class FakeConnections extends ChangeNotifier implements Connections {
 
   @override
   Future<void> belongs(Connection one, int? whose) async {
-    if (_find(one) case final it?) _set(it, made_up.changed(it, whose: () => whose));
+    if (_find(one) case final it?) _set(it, made_up.changed(it, whose: () => whose, gaveBorn: () => null));
+  }
+
+  @override
+  Future<void> bornGiven(Connection one, DateTime? born) async {
+    if (_find(one) case final it?) _set(it, made_up.changed(it, gaveBorn: () => born));
   }
 
   Connection? _lastOf(Fetched came) => all.where((it) => fetches.any((one) => one.patient == it.patient)).lastOrNull;

@@ -64,6 +64,7 @@ class Connection {
     this.jobs = const {},
     this.brought = const {},
     this.isPaused = false,
+    this.gaveBorn,
   });
 
   final Hospital hospital;
@@ -101,6 +102,12 @@ class Connection {
 
   /// Whether some of it was taken out again: nothing more is fetched by itself then.
   final bool isPaused;
+
+  /// Whether all that came was taken out again, and nothing has come since.
+  bool get isTakenOut => isPaused && jobs.isEmpty && lastGood == null;
+
+  /// The birth date that the app wrote into that person's profile, as the hospital had it.
+  final DateTime? gaveBorn;
 }
 
 /// What's kept of one.
@@ -124,6 +131,7 @@ class _Kept {
   Fetched? last;
   final jobs = <int>{}, brought = <int>{}; // the earliest first
   bool isPaused = false;
+  DateTime? gaveBorn;
 
   Connection now({required bool hasAccess}) => Connection(
     hospital: hospital,
@@ -139,6 +147,7 @@ class _Kept {
     jobs: {...jobs},
     brought: {...brought, ...jobs},
     isPaused: isPaused,
+    gaveBorn: gaveBorn,
   );
 
   bool get mayWork => number != null && !isUnknown;
@@ -155,6 +164,7 @@ class _Kept {
     jobs.addAll(before.jobs);
     brought.addAll(before.brought);
     isPaused = before.isPaused;
+    gaveBorn = before.gaveBorn;
     if (name.isEmpty) {
       name = before.name;
       born = before.born;
@@ -189,6 +199,7 @@ class _Kept {
     'jobs': [...jobs],
     'brought': [...brought],
     'isPaused': isPaused,
+    'gaveBorn': gaveBorn?.toIso8601String(),
   });
 
   static _Kept? of(String id, String json) {
@@ -223,7 +234,8 @@ class _Kept {
               ..since = time(all['since'])
               ..until = time(all['until'])
               ..lastGood = time(all['lastGood'])
-              ..isPaused = all['isPaused'] == true;
+              ..isPaused = all['isPaused'] == true
+              ..gaveBorn = time(all['gaveBorn']);
         if (all['whose'] case final int whose) one.whose = whose;
         if (all['jobs'] case final List<Object?> jobs) one.jobs.addAll(jobs.whereType<int>());
         if (all['brought'] case final List<Object?> brought) one.brought.addAll(brought.whereType<int>());
@@ -340,7 +352,7 @@ class _Signing {
     notifyListeners();
   }
 
-  /// Signs in on the hospital's own page. Null where the person closed it or said no, or disconnected this one meanwhile.
+  /// Signs in on the hospital's own page. Null where the person closed it or said no, or left or disconnected this one meanwhile.
   /// [isBack] is told once they're back from there, signed in: the phone then gets to know the hospital, which can take a while.
   Future<Connection?> connect(Hospital hospital, {void Function()? isBack}) async {
     if (_signing != null) throw const HospitalFault(signingInSaid);
@@ -627,8 +639,17 @@ class _Signing {
   Future<void> belongs(Connection one, int? whose) async {
     final it = _find(one);
     if (it == null) return;
+    if (it.whose != whose) it.gaveBorn = null;
     it.whose = whose;
     notifyListeners();
+    await _keep(it);
+  }
+
+  /// The app wrote this birth date into their profile, by what the hospital says; null: it's out of it again.
+  Future<void> bornGiven(Connection one, DateTime? born) async {
+    final it = _find(one);
+    if (it == null) return;
+    it.gaveBorn = born;
     await _keep(it);
   }
 
