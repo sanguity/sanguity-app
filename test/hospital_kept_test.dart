@@ -183,15 +183,15 @@ void main() {
   });
 
   test("nothing is left of it once all that came was taken out, and then something is again", () async {
-    expect(one().isTakenOut, isFalse); // nothing came yet
+    expect(one().hasRecords, isFalse); // nothing came yet
     await all.done(await gives(5), added: true);
     await all.done(await gives(6), added: true);
     await all.compared(one(), there: {6}, out: {5});
-    expect(one().isTakenOut, isFalse);
+    expect(one().hasRecords, isTrue);
     await all.compared(one(), there: {}, out: {5, 6});
-    expect(one().isTakenOut, isTrue);
+    expect(one().hasRecords, isFalse);
     await gives(7);
-    expect(one().isTakenOut, isFalse);
+    expect(one().hasRecords, isTrue);
   });
 
   test("nobody's again: so it's kept", () async {

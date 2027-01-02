@@ -244,7 +244,7 @@ class TheirHospitals extends ChangeNotifier {
     return [
           profile.name,
           for (final it in all)
-            if (!it.isTakenOut) it.name,
+            if (it.hasRecords) it.name,
         ].any((name) => isSameName(name, one.name)) &&
         !all.any((it) => it.hospital.server == one.hospital.server && it.patient != one.patient);
   }
@@ -281,8 +281,8 @@ class TheirHospitals extends ChangeNotifier {
       if (one == null) return null;
       _hasEnded = false;
       _failed.remove(_of(one));
-      // All of it was taken out again, maybe as it was somebody else's: then it's as a new one
-      final isAsNew = one.isTakenOut && !_going.containsKey(_of(one)) && waiting(one) == null;
+      // None of it is here, maybe as it was somebody else's: then it's as a new one
+      final isAsNew = !one.hasRecords && !_going.containsKey(_of(one)) && waiting(one) == null;
       if (one.whose == null || isAsNew) _asked.add(_of(one));
       if (isAsNew) await _kept(_connections.belongs(one, null));
       return still(one);
@@ -447,9 +447,9 @@ class TheirHospitals extends ChangeNotifier {
     for (final profile in people) {
       for (final one in _all(profile)) {
         final born = one.gaveBorn, engine = _opening.engine;
-        if (born == null || !one.isTakenOut) continue;
+        if (born == null || one.hasRecords) continue;
         if (engine == null || !_isOpen) return; // it's asked again once it's open
-        final other = _all(profile).where((it) => !it.isTakenOut && isSameDay(it.born, born)).firstOrNull;
+        final other = _all(profile).where((it) => it.hasRecords && isSameDay(it.born, born)).firstOrNull;
         try {
           if (other != null) {
             await _connections.bornGiven(other, born);

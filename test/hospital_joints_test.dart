@@ -1022,6 +1022,18 @@ void main() {
       });
     });
 
+    testWidgets('and none of them were ever added, as by "Don\'t add" at the check: signing in asks again', (tester) async {
+      final fernanda = at(willowbrook, name: 'Maria Fernanda Lopez', born: _bensDay, whose: 1);
+      await open(tester, names: ['Maria', 'Zoë'], kept: [fernanda]);
+      bensDaySet();
+      await tester.signIn(fernanda);
+      expect([find.byType(WhosePage).evaluate().length, hospitals.fetches, given], [1, isEmpty, isEmpty]);
+      await tester.answers("Don't add");
+      await tester.pumpAndSettle();
+      await tester.signIn(at(lakeside, patient: 'p8', name: 'Maria Fernanda Lopez', born: _bensDay));
+      expect([find.byType(WhosePage).evaluate().length, hospitals.fetches, given], [1, isEmpty, isEmpty]);
+    });
+
     group('the birth date that came with them', () {
       const sets = 'PUT phone/profile {"key":"birthDate","value":"1980-04-30"}';
       const empties = 'PUT phone/profile {"key":"birthDate","value":""}';

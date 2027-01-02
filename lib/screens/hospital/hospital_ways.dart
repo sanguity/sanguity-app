@@ -455,7 +455,7 @@ class HospitalWays {
               update: () => one.lastGood == null ? _get(one, profile) : unawaited(_update(one, profile)),
               signIn: () {
                 // (signing in may make it somebody else's, or nobody's)
-                if (one.isTakenOut) OpenPages.close(_navigator, ModalRoute.of(context)!);
+                if (!one.hasRecords) OpenPages.close(_navigator, ModalRoute.of(context)!);
                 _toSignIn(one.hospital);
               },
               disconnect: () => unawaited(_disconnect(context, one)),

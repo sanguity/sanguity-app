@@ -103,8 +103,9 @@ class Connection {
   /// Whether some of it was taken out again: nothing more is fetched by itself then.
   final bool isPaused;
 
-  /// Whether all that came was taken out again, and nothing has come since.
-  bool get isTakenOut => isPaused && jobs.isEmpty && lastGood == null;
+  /// Whether any of its records are here, or on their way in. Where none are, as nothing came, or it was turned down or taken out
+  /// again, whoever was said to have them may have been the wrong one.
+  bool get hasRecords => jobs.isNotEmpty || lastGood != null;
 
   /// The birth date that the app wrote into that person's profile, as the hospital had it.
   final DateTime? gaveBorn;
