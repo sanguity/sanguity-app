@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sanguity_app/doses.dart' show justNow;
@@ -22,9 +24,11 @@ import 'package:sanguity_app/screens/person_sheet.dart';
 import 'package:sanguity_app/screens/search_field.dart' show searchPause;
 import 'package:sanguity_app/screens/welcome_screen.dart';
 
+import 'adding_app.dart' show AddTaps, world;
 import 'fake_asker.dart';
 import 'hospital_app.dart';
 import 'hospital_came_test.dart' show cameFrom;
+import 'hospital_joints_test.dart' show HospitalTaps, open;
 import 'small_phone.dart';
 
 // What pictures.dart shows of connecting to a hospital. All of it is made up.
@@ -137,6 +141,39 @@ Future<void> _today(WidgetTester tester, List<AtHospital> all, {bool updates = t
   ),
 );
 
+/// While the phone gets to know the hospital.
+Future<void> _signsIn(WidgetTester tester) async {
+  Future<bool> signs(void Function() isBack) {
+    isBack();
+    return Completer<bool>().future;
+  }
+
+  await _page(tester, SignInPage(willowbrook, left: () {}, signIn: signs));
+  await tester.ensureVisible(find.text(goToSignInSaid));
+  await tester.tap(find.text(goToSignInSaid));
+  await tester.pumpAndSettle();
+  await tester.ensureVisible(find.text(signsInSaid));
+  await tester.pumpAndSettle();
+}
+
+final _done = at(willowbrook, whose: 1, lastGood: tuesday, jobs: {1});
+
+Future<void> _added(WidgetTester tester) async {
+  await open(tester, kept: [_done], says: {'GET imports': 'mychart.imports'});
+  await tester.openPersons();
+  await tester.pushes('What you added');
+  await tester.pumpAndSettle();
+}
+
+/// Today, after a backup took the place of records with a hospital.
+Future<void> _broughtBack(WidgetTester tester) async {
+  await open(tester, kept: [_done]);
+  world
+    ..incoming = true
+    ..fileNames = ['Robin'];
+  await tester.bringsBack();
+}
+
 AtHospital _is(Connection it, {bool failed = false}) => (connection: it, failed: failed, isUpdating: false);
 
 Future<void> _hospital(
@@ -181,6 +218,7 @@ final hospitalPictures = <String, Future<void> Function(WidgetTester)>{
   'hospital-3-long-name': (tester) => _signIn(tester, hospital: longest),
   'hospital-3-not-finished': (tester) => _signIn(tester, ends: false),
   'hospital-3-clock': (tester) => _signIn(tester, ends: const HospitalFault(_clock, Trouble.clock)),
+  'hospital-3-signing-in': _signsIn,
   'hospital-4-whose': (tester) => _whose(tester, born: DateTime(2015, 3, 3)),
   'hospital-4-whose-known': (tester) => _whose(tester, born: DateTime(2015, 3, 3), same: _ben),
   'hospital-4-whose-nobody': (tester) => _whose(tester, name: ''),
@@ -205,6 +243,7 @@ final hospitalPictures = <String, Future<void> Function(WidgetTester)>{
   'hospital-7-today-two': (tester) => _today(tester, [_mayas.first, _is(at(lakeside, lastGood: tuesday))]),
   'hospital-7-today-ended': (tester) => _today(tester, [_is(at(willowbrook, lastGood: tuesday, signInNeeded: true))]),
   'hospital-7-today-failed': (tester) => _today(tester, [_is(at(willowbrook, lastGood: tuesday), failed: true)]),
+  'hospital-7-today-brought-back': _broughtBack,
   'hospital-8-page': (tester) => _hospital(tester, at(willowbrook, lastGood: thisMorning)),
   'hospital-8-page-once': (tester) => _hospital(tester, at(willowbrook, lastGood: thisMorning), updates: false),
   'hospital-8-page-ended': (tester) => _hospital(tester, at(willowbrook, lastGood: tuesday, signInNeeded: true)),
@@ -216,6 +255,7 @@ final hospitalPictures = <String, Future<void> Function(WidgetTester)>{
   },
   'hospital-8-all': (tester) =>
       _page(tester, HospitalsPage(_mayas, profile: _maya, now: now, updates: true, open: (_) {}, find: () {})),
+  'hospital-8-what-you-added': _added,
   'hospital-8-initial': (tester) => _sheet(
     tester,
     PersonSheet(const [_maya, _ben], _maya, lock: newLock(FakeAsker()), adds: true, hasTheirs: true, hospitals: () {}),

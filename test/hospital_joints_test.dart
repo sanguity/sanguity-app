@@ -123,7 +123,7 @@ List<String> get given => [for (final ask in adding.all('POST phone/add')) ask.p
 int get added => adding.all('POST jobs/1/add').length;
 List<String> get kept => [for (final one in hospitals.all) '${one.patient} of ${one.whose}'];
 
-extension on WidgetTester {
+extension HospitalTaps on WidgetTester {
   /// From "+" to the page before the hospital's own, and its button; [as] signs in there.
   Future<void> signIn([Connection? as]) async {
     hospitals.signsIn = as;
