@@ -208,6 +208,44 @@ void main() {
       nothingCame();
     });
 
+    test(
+      'an answer that names another hospital than the one that was asked is not taken, nor is its code used',
+      () async {
+        final own = willowbrook.server.host;
+        for (final (iss, isOurs) in [
+          ('iss=https%3A%2F%2F$own%2FPRD%2Foauth2', true),
+          ('iss=https%3A%2F%2Ffhir.another.example%2FPRD%2Foauth2', false),
+          ('iss=https%3A%2F%2F$own&iss=https%3A%2F%2Ffhir.another.example', false),
+          ('iss=https%3A%2F%2F$own%40fhir.another.example', false),
+          ('iss=', false),
+          ('iss=%5B', false),
+        ]) {
+          phone = FakeHospitalPhone()
+            ..person = (page) async => Uri.parse('${await FakeHospitalPhone.allows(page)}&$iss');
+          hospital.forms.clear();
+          if (isOurs) {
+            expect(await started().connect(willowbrook), isNotNull, reason: iss);
+          } else {
+            await expectLater(started().connect(willowbrook), fault(notBackSaid), reason: iss);
+            nothingCame();
+          }
+        }
+      },
+    );
+
+    test('where the place for access has no path, there is none beside it to register: for now only', () async {
+      hospital.says['token_endpoint'] = 'https://${willowbrook.server.host}';
+      hospital.instead[''] = (it) => it.say({
+        'access_token': 'access-1',
+        'token_type': 'Bearer',
+        'expires_in': 3600,
+        'patient': camilasId,
+        'scope': hospital.scope,
+      });
+      expect((await started().connect(willowbrook))!.staysConnected, isFalse);
+      expect(phone.keyIds, isEmpty);
+    });
+
     test("a code from another sign-in, with that one's word, isn't taken", () async {
       late Uri first;
       phone.person = (page) async {

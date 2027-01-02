@@ -2,7 +2,8 @@
 /// what it came back with, and the access given for it. connection.dart says when.
 ///
 ///   - Where to sign in, where to ask for access and where to register the phone is the hospital's word, and is believed only of
-///     the machine its records are on. So no hospital can have a person sign in at another, and get that one's code or access.
+///     the machine its records are on. Where its page leads from there isn't seen here. An answer that says it's from another
+///     machine isn't taken, and its code goes nowhere (RFC 9207); a hospital needn't say.
 ///   - A code is taken only with the word this app sent along, which another app that sends the address doesn't have. And one
 ///     that another app caught is worth nothing without the verifier, which is only in memory until the code is used.
 library;
@@ -73,7 +74,7 @@ Future<Uri> findRegister(Sender sender, Uri server, Places places, {required Str
     return _believed(Uri.tryParse(named), server);
   }
   final parts = places.access.pathSegments.toList();
-  if (parts.last != 'token') throw const HospitalFault(noSuchWaySaid);
+  if (parts.lastOrNull != 'token') throw const HospitalFault(noSuchWaySaid);
   return places.access.replace(pathSegments: parts..last = 'register');
 }
 
@@ -133,6 +134,10 @@ class SigningIn {
     final Uri(:scheme, :host, :userInfo, :hasPort, :path) = back;
     final ours = Uri.parse(cameBackAt);
     if (scheme != ours.scheme || host != ours.host || userInfo != '' || hasPort || path != '' && path != '/') {
+      throw wrong;
+    }
+    // By the machine, and not by what its description calls itself, which is only its own word
+    if (said['iss'] case final from? when from.length != 1 || Uri.tryParse(from.single)?.host != _server.host) {
       throw wrong;
     }
     final state = said['state'];
