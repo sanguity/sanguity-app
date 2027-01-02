@@ -10,8 +10,9 @@
 ///   - A connection ends where the hospital says that the key doesn't count any more, with the clock right, or where the phone
 ///     lost it. Then the key goes and the records stay. Where the hospital doesn't know the app or the phone, the key stays and
 ///     signing in again is asked for. Anything else is tried again later, and nothing is dropped for it.
-///   - Signing in anew for the same person at the same hospital is a new one in the earlier one's place, once it's kept. Until
-///     then, and where its key isn't to be had, the earlier one goes on as it was. Two people at one hospital are two, as is one
+///   - Signing in anew for the same person at the same hospital is a new one in the earlier one's place, once its key has worked.
+///     Until then, and where it's refused, the earlier one goes on as it was. So a sign-in that got as far as registering the
+///     phone is kept, and finished by the next fetch. Two people at one hospital are two, as is one
 ///     person at two.
 ///   - Once disconnecting has begun, nothing is kept of that one any more, whatever else is still on its way.
 ///   - The app may be stopped at any moment. A code not used yet is lost with it, a key that nothing goes with is dropped at the
@@ -95,7 +96,9 @@ class _Kept {
   DateTime? since; // the first of those whose place it took: they're listed by it
   String? number; // that the hospital gave this phone: null where it isn't to stay connected
   bool isUnknown = false; // to the hospital, the last time
-  DateTime? until, lastGood, lastWhole;
+  bool isNew = false; // registered, and its key hasn't worked yet
+  DateTime? until, lastGood;
+  final whole = <String, DateTime>{}; // when all there is last came in full, of each kind
 
   Connection now({required bool hasAccess}) => Connection(
     hospital: hospital,
@@ -108,6 +111,21 @@ class _Kept {
     signInNeeded: !hasAccess && (number == null || isUnknown),
   );
 
+  bool get mayWork => number != null && !isUnknown;
+
+  (Uri, String) get who => (hospital.server, patient);
+
+  /// Takes over what's known of the one before. Not what came of that: the person may have allowed more now.
+  void follow(_Kept? before) {
+    if (before == null) return;
+    since = before.since ?? before.made;
+    lastGood = before.lastGood;
+    if (name.isEmpty) {
+      name = before.name;
+      born = before.born;
+    }
+  }
+
   bool isFor(Uri server, String who) => hospital.server == server && patient == who;
 
   String get json => jsonEncode({
@@ -119,9 +137,10 @@ class _Kept {
     'since': since?.toIso8601String(),
     'number': number,
     'isUnknown': isUnknown,
+    'isNew': isNew,
     'until': until?.toIso8601String(),
     'lastGood': lastGood?.toIso8601String(),
-    'lastWhole': lastWhole?.toIso8601String(),
+    'whole': {for (final MapEntry(:key, :value) in whole.entries) key: value.toIso8601String()},
   });
 
   static _Kept? of(String id, String json) {
@@ -141,20 +160,27 @@ class _Kept {
                 'number': final String? number,
               } &&
               final Map<String, Object?> all) {
-        return _Kept(
-            id,
-            (name: hospital, site: site, city: city, state: state, server: Uri.parse(server)),
-            patient,
-            time(all['made']) ?? DateTime(0),
-          )
-          ..name = name
-          ..born = time(all['born'])
-          ..number = number
-          ..isUnknown = all['isUnknown'] == true
-          ..since = time(all['since'])
-          ..until = time(all['until'])
-          ..lastGood = time(all['lastGood'])
-          ..lastWhole = time(all['lastWhole']);
+        final one =
+            _Kept(
+                id,
+                (name: hospital, site: site, city: city, state: state, server: Uri.parse(server)),
+                patient,
+                time(all['made']) ?? DateTime(0),
+              )
+              ..name = name
+              ..born = time(all['born'])
+              ..number = number
+              ..isUnknown = all['isUnknown'] == true
+              ..isNew = all['isNew'] == true
+              ..since = time(all['since'])
+              ..until = time(all['until'])
+              ..lastGood = time(all['lastGood']);
+        if (all['whole'] case final Map<String, Object?> whole) {
+          for (final MapEntry(:key, :value) in whole.entries) {
+            if (time(value) case final at?) one.whole[key] = at;
+          }
+        }
+        return one;
       }
     } on FormatException {} // ignore: empty_catches, as what's damaged is as good as not there
     return null;
@@ -179,6 +205,7 @@ class Connections extends ChangeNotifier {
   final Directory _folder;
 
   final _all = <_Kept>[];
+  final _pending = <(Uri, String), _Kept>{}; // new ones, of whom an earlier one goes on until they work
   final _access = <String, Access>{}; // by the connection's id, as all below
   final _renewing = <String, Future<Access>>{};
   final _going = <String, ({Future<Fetched> it, Fetching at})>{};
@@ -186,7 +213,7 @@ class Connections extends ChangeNotifier {
   final _replaced =
       <String, (Uri, String)>{}; // whose place another took, while the phone still keeps something of them
   Future<void> _storing = Future.value();
-  final _brought = <String, ({String id, DateTime at, bool whole})>{}; // by the folder of the fetch
+  final _brought = <String, ({String id, DateTime at, Set<String> whole})>{}; // by the folder of the fetch
   Future<void>? _begun;
   bool _signing = false;
   final _cutOff = <(Uri, String)>{}; // disconnected while somebody signs in
@@ -222,24 +249,26 @@ class Connections extends ChangeNotifier {
   Future<void> _begin() async {
     _delete(_folder);
     _all.clear();
+    _pending.clear();
     final kept = await _asked(_phone.kept), keys = await _asked(_phone.keys), there = <_Kept>[];
     for (final MapEntry(key: id, value: json) in kept.entries) {
       final one = _Kept.of(id, json);
       one == null ? await _dropKept(id) : there.add(one);
     }
-    // The app ended just as a new one was there: of two for the same person the later one counts
+    // Of several for the same person the last one counts. Where that hasn't worked yet, so does the one before that may
     there.sort((a, b) => a.made.compareTo(b.made));
-    for (final one in there) {
-      if (there.last != one &&
-          there.skip(there.indexOf(one) + 1).any((it) => it.isFor(one.hospital.server, one.patient))) {
-        await _dropKept(one.id);
-      } else {
-        _all.add(one);
+    for (final who in {for (final one in there) one.who}) {
+      final own = there.where((one) => one.who == who).toList(), last = own.removeLast();
+      final before = last.isNew ? own.where((one) => one.mayWork && !one.isNew).lastOrNull : null;
+      _all.add(before ?? last);
+      if (before != null) _pending[who] = last;
+      for (final one in own) {
+        if (one != before) await _dropKept(one.id);
       }
     }
     _all.sort((a, b) => (a.since ?? a.made).compareTo(b.since ?? b.made));
     for (final id in keys) {
-      if (!_all.any((one) => one.id == id && one.number != null)) await _dropKey(id);
+      if (![..._all, ..._pending.values].any((one) => one.id == id && one.number != null)) await _dropKey(id);
     }
     notifyListeners();
   }
@@ -255,7 +284,7 @@ class Connections extends ChangeNotifier {
       final server = hospital.server;
       await _sureOf(server);
       sender = Sender(server);
-      final places = await findPlaces(sender, server, (at) => _mayBe(at, server));
+      final places = await findPlaces(sender, server);
       final signing = SigningIn(places, server, _client);
       final back = await _asked(() => _phone.signIn(signing.page));
       final code = back == null ? null : signing.codeOf(back);
@@ -272,37 +301,52 @@ class Connections extends ChangeNotifier {
   }
 
   Future<Connection?> _connected(Sender sender, Places places, Access hour, _Kept one) async {
-    final server = one.hospital.server;
+    final server = one.hospital.server, who = one.who;
     _Kept? before() => _all.where((it) => it.isFor(server, one.patient)).firstOrNull;
-    bool isCutOff() => _cutOff.contains((server, one.patient));
+    bool isCutOff() => _cutOff.contains(who);
+    Connection? still(_Kept it) => _gone.contains(it.id) ? null : _now(it);
 
     Access? access;
+    var isRefused = false;
     try {
-      if (await _register(sender, places, hour, one)) access = await _byNewKey(sender, places, one);
-      if (one.number == null && !isCutOff()) {
-        final had = before();
-        if (had?.number != null && !had!.isUnknown) return _now(had); // its key may still be good
+      if (await _register(sender, places, hour, one)) {
+        // Kept before it's tried: the access for the code is used up, so the key is all there is of this sign-in
+        one
+          ..isNew = true
+          ..follow(before());
+        await _keep(one);
+        (access, isRefused) = isCutOff() ? (null, false) : await _byNewKey(sender, places, one);
+      }
+      final had = before();
+      if (isCutOff()) {
+        await _drop(one);
+        return null;
+      }
+      if (had != null && had.mayWork && (isRefused || one.number == null)) {
+        await _drop(one);
+        return still(had);
+      }
+      if (had != null && had.mayWork && access == null) {
+        final other = _pending[who];
+        _pending[who] = one;
+        if (other != null) await _drop(other);
+        return still(had);
+      }
+      if (one.number == null) {
         await _readWho(sender, hour, one, const HospitalFault(noRecordsNowSaid));
-        if (had != null && had.number != null && !isCutOff()) {
+        if (had != null && had.number != null && !_gone.contains(had.id)) {
+          await _drop(one);
           _access[had.id] = hour;
           notifyListeners();
-          return _now(had);
+          return still(had);
         }
         access = hour;
         one.until = hour.until;
       }
-      if (!isCutOff()) {
-        final had = before();
-        one
-          ..since = had?.since ?? had?.made
-          ..lastGood = had?.lastGood;
-        if (one.name.isEmpty) {
-          one
-            ..name = had?.name ?? ''
-            ..born = had?.born;
-        }
-        await _keep(one);
-      }
+      one
+        ..isNew = access == null
+        ..follow(before());
+      if (!isCutOff()) await _keep(one);
     } catch (_) {
       await _drop(one);
       rethrow;
@@ -313,56 +357,111 @@ class Connections extends ChangeNotifier {
     }
 
     if (access != null) _access[one.id] = access;
-    final had = before();
+    final other = _pending.remove(who);
+    await _takesPlace(one, before());
+    if (other != null) await _drop(other);
+    return still(one);
+  }
+
+  Future<void> _takesPlace(_Kept one, _Kept? had) async {
     if (had == null) {
       _all.add(one);
     } else {
       _all[_all.indexOf(had)] = one;
-      _replaced[had.id] = (server, one.patient);
+      _replaced[had.id] = had.who;
       try {
         await _forget(had);
       } on HospitalFault {} // ignore: empty_catches, as the next start drops it
     }
     notifyListeners();
-    return _gone.contains(one.id) ? null : _now(one);
   }
 
-  /// Has the hospital know a new key. False where that's not to be had; where it may be later, that's a fault.
+  /// Has the hospital know a new key. False where it won't; where it may later, or the phone can't make one, that's a fault.
   Future<bool> _register(Sender sender, Places places, Access hour, _Kept one) async {
-    final server = one.hospital.server;
+    final Uri at;
     try {
-      final at = await findRegister(sender, server, places, (at) => _mayBe(at, server), client: _client);
+      at = await findRegister(sender, one.hospital.server, places, client: _client);
+    } on Passing {
+      rethrow;
+    } on HospitalFault {
+      return false;
+    }
+    final ({String modulus, String exponent}) key;
+    try {
+      key = await _phone.makeKey(one.id);
+    } catch (e) {
+      throw HospitalFault(e is PhoneFailed ? e.said : hospitalKeySaid);
+    }
+    try {
       sender.allowPost(at);
-      final key = await _asked(() => _phone.makeKey(one.id));
       one.number = await register(sender, at, client: _client, access: hour.token, id: one.id, key: key);
       return true;
     } on Passing {
       rethrow;
-    } catch (_) {
+    } on HospitalFault {
       await _dropKey(one.id);
       return false;
     }
   }
 
-  /// Access by the key that's just been registered, and who it is. From here on only the hospital's no to the key, a key that's
-  /// lost, or a patient that isn't the one who signed in undoes it. For anything else it stays, and goes on later.
-  Future<Access?> _byNewKey(Sender sender, Places places, _Kept one) async {
+  /// Access by the key that's just been registered, and who it is; or whether the hospital refused it. One it ended for good, or
+  /// that the phone has lost, is dropped. Where there's no answer, or none that says so, it's tried again later.
+  Future<(Access?, bool isRefused)> _byNewKey(Sender sender, Places places, _Kept one) async {
     final Access access;
     try {
       access = await _byKey(sender, places.access, one);
-    } on HospitalFault catch (e) {
-      if (e.said == otherPatientSaid) rethrow;
-      return null;
     } catch (e) {
-      if (e is! KeyGone && !(e is AccessRefused && _isOver(e))) return null;
-      one.number = null;
-      await _dropKey(one.id);
-      return null;
+      if (e is HospitalFault && e.said == otherPatientSaid) rethrow;
+      if (e is! KeyGone && e is! AccessRefused) return (null, false);
+      if (e is AccessRefused && !_isOver(e)) {
+        one.isUnknown = _isUnknown(e);
+      } else {
+        one.number = null;
+        await _dropKey(one.id);
+      }
+      return (null, true);
     }
     try {
       await _readWho(sender, access, one, const HospitalFault(notSharedSaid, Trouble.signIn));
     } on Passing {} // ignore: empty_catches, as the first fetch reads it
-    return access;
+    return (access, false);
+  }
+
+  /// The one to fetch by: a new one that hasn't worked yet, if it does now, in place of [had].
+  Future<_Kept> _finished(_Kept had, Sender sender) async {
+    final one = _pending[had.who];
+    if (one == null) return had;
+    final Access access;
+    try {
+      final places = await findPlaces(sender, one.hospital.server);
+      if (_gone.contains(one.id)) return had;
+      sender.allowPost(places.access);
+      access = await _byKey(sender, places.access, one);
+    } catch (e) {
+      final isNo = e is KeyGone || e is AccessRefused || e is HospitalFault && e.said == otherPatientSaid;
+      if (isNo) await _dropPending(one);
+      return had;
+    }
+    one
+      ..isNew = false
+      ..follow(had);
+    try {
+      await _keep(one);
+    } on HospitalFault {
+      one.isNew = true;
+      return had;
+    }
+    if (_gone.contains(one.id) || !_all.contains(had)) return had;
+    _pending.remove(one.who);
+    _access[one.id] = access;
+    if (_going.remove(had.id) case final going?) _going[one.id] = going;
+    await _takesPlace(one, had);
+    return one;
+  }
+
+  Future<void> _dropPending(_Kept one) async {
+    if (_pending[one.who] == one) _pending.remove(one.who);
+    await _drop(one);
   }
 
   Future<void> _readWho(Sender sender, Access access, _Kept one, HospitalFault shut) async {
@@ -390,8 +489,9 @@ class Connections extends ChangeNotifier {
     await begin();
     final it = _find(one);
     if (it == null) throw const HospitalFault(signInAgainSaid, Trouble.signIn);
+    var by = it;
     if (_going[it.id] case final going?) return going.it;
-    final server = it.hospital.server, now = DateTime.now(), whole = _isWhole(it, now);
+    final server = it.hospital.server, now = DateTime.now(), whole = <String>{};
     final Directory folder;
     try {
       folder = (_folder..createSync(recursive: true)).createTempSync();
@@ -403,40 +503,43 @@ class Connections extends ChangeNotifier {
       sender,
       server: server,
       patient: it.patient,
-      access: ({not}) => _accessOf(it, sender, not: not),
+      access: ({not}) => _accessOf(by, sender, not: not),
       folder: folder,
-      since: whole ? null : DateTime(now.year - 1, now.month, now.day),
+      since: (kind) {
+        if (!_isWhole(by.whole[kind], now)) return DateTime(now.year - 1, now.month, now.day);
+        whole.add(kind);
+        return null;
+      },
       told: told,
     );
     Future<Fetched> all() async {
       try {
         await _sureOf(server);
-        final (:came, :who, :isWhole) = await at.all();
-        if (it.name.isEmpty) {
-          it
+        by = await _finished(it, sender);
+        final (:came, :who, :full) = await at.all();
+        if (by.name.isEmpty) {
+          by
             ..name = who.name
             ..born = who.born;
         }
-        _brought[folder.path] = (id: it.id, at: now, whole: whole && isWhole);
+        _brought[folder.path] = (id: by.id, at: now, whole: whole.intersection(full));
         return came;
       } catch (_) {
         _delete(folder);
         rethrow;
       } finally {
         sender.close();
-        _going.remove(it.id);
+        _going.removeWhere((_, going) => going.at == at);
       }
     }
 
     return (_going[it.id] = (it: all(), at: at)).it;
   }
 
-  /// All there is: the first time, and every 30 days, as a hospital adds to old records too. Else the last 12 months, where a
-  /// kind is long.
-  static bool _isWhole(_Kept one, DateTime now) {
-    final last = one.lastWhole;
-    return last == null || last.isAfter(now) || now.difference(last) > const Duration(days: 30);
-  }
+  /// Of a long kind all there is: until that came in full, and every 30 days, as a hospital adds to old records too. Else the
+  /// last 12 months.
+  static bool _isWhole(DateTime? last, DateTime now) =>
+      last == null || last.isAfter(now) || now.difference(last) > const Duration(days: 30);
 
   /// The files of [came] aren't needed any more. [added]: the engine has them. Only then does the next fetch build on this one.
   Future<void> done(Fetched came, {required bool added}) async {
@@ -445,7 +548,9 @@ class Connections extends ChangeNotifier {
     final one = _all.where((one) => one.id == of?.id).firstOrNull;
     if (!added || of == null || one == null) return;
     one.lastGood = of.at;
-    if (of.whole) one.lastWhole = of.at;
+    for (final kind in of.whole) {
+      one.whole[kind] = of.at;
+    }
     notifyListeners();
     await _keep(one);
   }
@@ -466,7 +571,12 @@ class Connections extends ChangeNotifier {
     await begin();
     final it = _find(one);
     if (it == null) return;
-    if (_signing) _cutOff.add((it.hospital.server, it.patient));
+    if (_signing) _cutOff.add(it.who);
+    if (_pending.remove(it.who) case final other?) {
+      _gone.add(other.id);
+      _replaced[other.id] = other.who;
+      await _dropKey(other.id);
+    }
     try {
       await _forget(it);
     } finally {
@@ -483,7 +593,7 @@ class Connections extends ChangeNotifier {
     for (final id in {
       one.id,
       for (final MapEntry(:key, :value) in _replaced.entries)
-        if (one.isFor(value.$1, value.$2)) key,
+        if (one.who == value) key,
     }) {
       await _stored(() => _phone.dropKept(id));
       _replaced.remove(id);
@@ -497,26 +607,35 @@ class Connections extends ChangeNotifier {
   Future<Access> _accessOf(_Kept one, Sender sender, {String? not}) async {
     final have = _access[one.id], soon = DateTime.now().add(const Duration(minutes: 1));
     if (have != null && have.token != not && have.until.isAfter(soon)) return have;
+    if (have != null && have.token == not) {
+      _access.remove(one.id);
+      notifyListeners();
+    }
     if (one.number == null) throw const HospitalFault(signInAgainSaid, Trouble.signIn);
     return _renewing[one.id] ??= _renew(one, sender).whenComplete(() => unawaited(_renewing.remove(one.id)));
   }
 
   Future<Access> _renew(_Kept one, Sender sender) async {
     final server = one.hospital.server;
-    final places = await findPlaces(sender, server, (at) => _mayBe(at, server));
+    final places = await findPlaces(sender, server);
     if (_gone.contains(one.id)) throw const HospitalFault(stoppedSaid); // disconnected meanwhile
     sender.allowPost(places.access);
     final Access access;
     try {
       access = await _byKey(sender, places.access, one);
-    } on KeyGone {
-      await _end(one);
-      throw const HospitalFault(signInAgainSaid, Trouble.signIn);
-    } on AccessRefused catch (refused) {
-      if (_isOver(refused)) {
+    } catch (e) {
+      if (e is! KeyGone && e is! AccessRefused) rethrow;
+      if (e is! AccessRefused || _isOver(e)) {
+        if (one.isNew && one.lastGood == null) {
+          // Nothing ever came by it
+          _all.remove(one);
+          await _drop(one);
+          notifyListeners();
+          throw const HospitalFault(notSignedInSaid, Trouble.signIn);
+        }
         await _end(one);
-      } else if (const {'invalid_client', 'unauthorized_client', 'invalid_grant'}.contains(refused.error)) {
-        await _setUnknown(one, true);
+      } else if (_isUnknown(e)) {
+        await _mark(one, isUnknown: true);
       } else {
         throw const HospitalFault(notNowSaid);
       }
@@ -524,18 +643,26 @@ class Connections extends ChangeNotifier {
     }
     if (_gone.contains(one.id)) throw const HospitalFault(stoppedSaid);
     _access[one.id] = access;
-    await _setUnknown(one, false);
+    await _mark(one, isUnknown: false);
     return access;
   }
 
-  Future<void> _setUnknown(_Kept one, bool isUnknown) async {
-    if (one.isUnknown == isUnknown) return;
-    one.isUnknown = isUnknown;
+  /// What came of its key. One that has worked isn't new any more.
+  Future<void> _mark(_Kept one, {required bool isUnknown}) async {
+    final isNew = one.isNew && isUnknown;
+    if (one.isUnknown == isUnknown && one.isNew == isNew) return;
+    one
+      ..isUnknown = isUnknown
+      ..isNew = isNew;
     notifyListeners();
     try {
       await _keep(one);
     } on HospitalFault {} // ignore: empty_catches, as the next time says it again
   }
+
+  /// Whether the hospital doesn't know the app or the phone, or may not.
+  static bool _isUnknown(AccessRefused refused) =>
+      const {'invalid_client', 'unauthorized_client', 'invalid_grant'}.contains(refused.error);
 
   /// Whether the hospital ended it for good. Without its time nobody can tell that from a wrong clock.
   static bool _isOver(AccessRefused refused) => refused.error == 'invalid_grant' && refused.date != null;
@@ -600,9 +727,6 @@ class Connections extends ChangeNotifier {
     if (server == _practiceServer) return;
     if (await _onList(() => _hospitals.serverOf(server)) != server) throw const HospitalFault(notOnListSaid);
   }
-
-  Future<bool> _mayBe(Uri at, Uri server) async =>
-      at.host == server.host || await _onList(() => _hospitals.isOnList(at));
 
   static Future<T> _onList<T>(Future<T> Function() ask) async {
     try {

@@ -52,6 +52,11 @@ class Passing extends HospitalFault {
   const Passing(super.said);
 }
 
+/// The hospital wasn't to be had at all: no connection, no answer in time, or a machine that can't show it's the hospital's.
+class NoAnswer extends Passing {
+  const NoAnswer(super.said);
+}
+
 class TooLarge extends HospitalFault {
   const TooLarge() : super(tooLargeSaid);
 }
@@ -166,11 +171,11 @@ class Sender {
     } on HospitalFault {
       rethrow;
     } on TimeoutException {
-      throw const Passing(tooSlowToSaid);
+      throw const NoAnswer(tooSlowToSaid);
     } on TlsException {
-      throw Passing(_closed ? stoppedSaid : notSureSaid);
+      throw NoAnswer(_closed ? stoppedSaid : notSureSaid);
     } on Exception {
-      throw Passing(_closed ? stoppedSaid : notThereSaid);
+      throw NoAnswer(_closed ? stoppedSaid : notThereSaid);
     } finally {
       over = true;
       asked?.abort(); // nothing, once it's all there

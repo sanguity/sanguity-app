@@ -59,13 +59,6 @@ class Hospitals {
 
   Future<bool> isKnown(Uri address) async => await serverOf(address) != null;
 
-  /// Whether a server of the list is on the machine that [address] is on, whatever its path.
-  Future<bool> isOnList(Uri address) async {
-    final servers = _servers ??= _away(_serversIn);
-    final all = await _orNone(servers, () => identical(_servers, servers) ? _servers = null : null);
-    return all.any((server) => isUnder(address, server.replace(path: '')));
-  }
-
   static Future<T> _orNone<T>(Future<T> read, void Function() forget) async {
     try {
       return await read;

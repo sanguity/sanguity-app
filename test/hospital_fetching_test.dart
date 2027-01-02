@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sanguity_app/hospital/connection.dart';
 import 'package:sanguity_app/hospital/fetching.dart';
@@ -122,9 +122,9 @@ void main() {
         for (final type in ['Observation', 'DiagnosticReport', 'Encounter', 'Procedure', 'DocumentReference'])
           '$type ge$since',
       };
-      Object? lastWhole() => (jsonDecode(phone.storage.values.single) as Map)['lastWhole'];
+      Map<Object?, Object?> lastWhole() => (jsonDecode(phone.storage.values.single) as Map)['whole'] as Map;
       final whole = lastWhole();
-      expect(whole, isNotNull);
+      expect(whole, hasLength(6)); // the long ones
       expect(await dates(), year);
       expect(lastWhole(), whole); // a year of them isn't all there is
 
@@ -135,7 +135,10 @@ void main() {
         (const Duration(days: 31), <String>{}),
         (const Duration(days: -2), <String>{}), // the clock was ahead then
       ]) {
-        phone.storage[phone.made.single] = jsonEncode({...kept, 'lastWhole': now.subtract(ago).toIso8601String()});
+        phone.storage[phone.made.single] = jsonEncode({
+          ...kept,
+          'whole': {for (final kind in whole.keys) kind: now.subtract(ago).toIso8601String()},
+        });
         all = started();
         await all.begin();
         expect(await dates(), expected, reason: '$ago');
@@ -422,6 +425,7 @@ void main() {
         (200, '{"resourceType":"Bundle","entry":{"resource":{}}}'),
         (200, '{"resourceType":"Bundle","entry":["x"]}'),
         (200, '{"resourceType":"Bundle","total":500}'),
+        (200, jsonEncode({...hospital.bundle(hospital.records['Encounter']!), 'total': 500})),
       ]) {
         hospital.instead['Encounter'] = (it) => it.say(body, status: status);
         await named();
@@ -430,19 +434,126 @@ void main() {
       expect((await all.fetch(one)).refused, isEmpty);
     });
 
-    test('a kind that came short has all of it fetched again the next time', () async {
-      Future<bool> isWhole() async {
+    test('a kind that did not come in full is asked for in full until it does, and only that one', () async {
+      /// The types of which a year was asked for.
+      Future<Set<String>> years() async {
         hospital.heads.clear();
-        await all.done(await all.fetch(one), added: true);
-        return !hospital.heads.any((it) => it['query']!.contains('date='));
+        hospital.asked.clear();
+        final came = await all.fetch(one);
+        await all.done(came, added: true);
+        return {
+          for (final (i, asked) in hospital.asked.indexed)
+            if (hospital.heads[i]['query']!.contains('date=')) asked.substring(4),
+        };
       }
 
-      hospital.instead['Encounter'] = (it) => it.say('{"resourceType":"Bundle","link":5}');
-      expect(await isWhole(), isTrue);
-      expect(all.all.single.lastGood, isNotNull);
-      hospital.instead['Encounter'] = (it) => it.say('', status: 404); // that is its word, and not a part of it
-      expect(await isWhole(), isTrue);
-      expect(await isWhole(), isFalse);
+      const others = {'Observation', 'DiagnosticReport', 'Procedure', 'DocumentReference'};
+      final more = [
+        for (var i = 0; i < 3; i++) {...lab('e$i'), 'resourceType': 'Encounter'},
+      ];
+      hospital.records['Encounter'] = more;
+      for (final does in <Answering>[
+        (it) => it.say('{"resourceType":"Bundle","link":5}'),
+        (it) => it.say({...hospital.bundle(more), 'total': 4}),
+        (it) => it.say({'resourceType': 'OperationOutcome'}),
+        for (final status in [302, 400, 403, 404, 408]) ...[
+          (it) => it.say('', status: status),
+          (it) => it.uri.query.contains('from=') ? it.say('', status: status) : hospital.usual(it), // the second page
+        ],
+      ]) {
+        phone = FakeHospitalPhone();
+        hospital.instead.clear();
+        all = started();
+        one = (await all.connect(willowbrook))!;
+        hospital.instead['Encounter'] = does;
+        expect(await years(), isEmpty);
+        expect(all.all.single.lastGood, isNotNull);
+        expect(await years(), others);
+        all = started(); // kept over a restart
+        await all.begin();
+        expect(await years(), others);
+        hospital.instead.clear();
+        expect(await years(), others);
+        expect(await years(), {...others, 'Encounter'});
+      }
+    });
+
+    test('so is one that is granted later', () async {
+      hospital.scope = 'patient/Patient.r patient/Binary.r patient/Observation.rs';
+      phone = FakeHospitalPhone();
+      all = started();
+      one = (await all.connect(willowbrook))!;
+      await all.done(await all.fetch(one), added: true);
+      hospital.scope = 'patient/*.rs';
+      all = started();
+      await all.begin();
+      hospital.heads.clear();
+      hospital.asked.clear();
+      await all.fetch(one);
+      expect(
+        {
+          for (final (i, asked) in hospital.asked.indexed)
+            if (hospital.heads[i]['query']!.contains('date=')) asked,
+        },
+        {'GET Observation'},
+      );
+    });
+
+    test('a page with fewer than it says is the fault of the kind, and the pages after it come all the same', () async {
+      hospital.records['Encounter'] = [
+        for (var i = 0; i < 6; i++) {...lab('e$i'), 'resourceType': 'Encounter'},
+      ];
+      hospital.instead['Encounter'] = (it) => it.uri.query.contains('from=')
+          ? hospital.usual(it)
+          : it.say({
+              ...hospital.bundle(
+                hospital.records['Encounter']!.take(2).toList(),
+                next: '${FakeHospital.base}/Encounter?from=2',
+              ),
+              'total': 3,
+            });
+      expect(recordsOf(await named()).keys.where((key) => key.startsWith('Encounter/')), hasLength(6));
+    });
+
+    test('one answer at a time is taken apart', () async {
+      for (final type in ['Observation?laboratory', 'Observation?vital-signs', 'Encounter', 'Procedure']) {
+        hospital.records[type] = [
+          for (var i = 0; i < 90; i++) {...lab('${type.hashCode}-$i'), 'resourceType': type.split('?').first},
+        ];
+      }
+      hospital.perPage = 100;
+      var now = 0, most = 0, n = 0;
+      // Between the records of a page the screen has its turn: that's made long here, so that another page would get in
+      await runZoned(
+        () => all.fetch(one),
+        zoneSpecification: ZoneSpecification(
+          createTimer: (self, parent, zone, duration, f) {
+            if (duration > Duration.zero || !'${StackTrace.current}'.contains('hospital/fetching.dart')) {
+              return parent.createTimer(zone, duration, f);
+            }
+            n++;
+            if (++now > most) most = now;
+            return parent.createTimer(zone, const Duration(milliseconds: 20), () {
+              now--;
+              f();
+            });
+          },
+        ),
+      );
+      expect(n, greaterThanOrEqualTo(16));
+      expect(most, 1);
+    });
+
+    test("what breaks has none of the words of its error in the log", () async {
+      final said = <String>[], before = debugPrint;
+      debugPrint = (text, {wrapWidth}) => said.add('$text');
+      try {
+        await expectLater(all.fetch(one, told: (_, _) => throw StateError('Camila $camilasId')), fault(strangeSaid));
+      } finally {
+        debugPrint = before;
+      }
+      expect(said.single, contains('a fetch: StateError'));
+      expect(said.single, isNot(anyOf(contains('Camila'), contains(camilasId))));
     });
 
     test('with 5xx, or not at all, or not with this access: that ends it', () async {
@@ -607,7 +718,14 @@ void main() {
         ..heads.clear();
       hospital.records['DocumentReference']!.length = 10;
       await all.fetch(one); // the others are fetched the next time
-      expect(hospital.heads.where((it) => it['query']!.contains('date=')), isEmpty);
+      expect(
+        {
+          for (final it in hospital.heads)
+            if (it['query']!.contains('date=')) Uri.splitQueryString(it['query']!)['category'],
+        },
+        {'laboratory', 'vital-signs', null},
+      ); // and of notes all
+      expect(hospital.heads.where((it) => it['query']!.contains('date=')), hasLength(4));
     });
   });
 
@@ -787,6 +905,48 @@ void main() {
         expect(urls(came, 'bad'), ['not-fetched.pdf']);
         expect(names(came), contains(urls(came, 'good').single));
       }
+    });
+
+    test('however many fail by themselves, all the others are asked for, and that holds nothing back', () async {
+      has(
+        [
+          for (var i = 0; i < 30; i++) note('n$i', [('application/pdf', 'Binary/b$i')], date: '${2026 - i}-01-01'),
+        ],
+        {for (var i = 0; i < 30; i++) 'b$i': ('application/pdf', pdf)},
+      );
+      for (final status in [400, 401, 404, 429, 500, 503]) {
+        phone = FakeHospitalPhone();
+        all = started();
+        one = (await all.connect(willowbrook))!;
+        for (var i = 0; i < 20; i++) {
+          hospital.instead['Binary/b$i'] = (it) => it.say('', status: status, heads: {'retry-after': '0'});
+        }
+        final tokens = hospital.forms.length, came = await all.fetch(one);
+        expect((came.papersLeft, came.files.length), (20, 11), reason: '$status');
+        expect(hospital.forms.length - tokens, lessThan(5)); // no new access for each of them
+        await all.done(came, added: true);
+        hospital.heads.clear();
+        await all.fetch(one);
+        expect(hospital.heads.where((it) => it['query']!.contains('date=')), hasLength(6), reason: '$status');
+      }
+    });
+
+    test('where the connection was lost, notes and reports are asked for in full again', () async {
+      has([
+        note('a', [('application/pdf', 'Binary/a')]),
+      ], {});
+      hospital.instead['Binary/a'] = hangUp;
+      await all.done(await all.fetch(one), added: true);
+      hospital.heads.clear();
+      hospital.asked.clear();
+      await all.fetch(one);
+      expect(
+        {
+          for (final (i, asked) in hospital.asked.indexed)
+            if (hospital.heads[i]['query']!.contains('date=')) asked,
+        },
+        {'GET Observation', 'GET Encounter', 'GET Procedure'},
+      );
     });
 
     test('a hospital that is gone by then is not asked for each of them', () async {

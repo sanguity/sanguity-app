@@ -2,8 +2,7 @@
 /// what it came back with, and the access given for it. connection.dart says when.
 ///
 ///   - Where to sign in, where to ask for access and where to register the phone is the hospital's word, and is believed only of
-///     its own machine, or of one that the list of hospitals has; and all three have to be on one. So no hospital can have a
-///     code or an access of another's sent to itself.
+///     the machine its records are on. So no hospital can have a person sign in at another, and get that one's code or access.
 ///   - A code is taken only with the word this app sent along, which another app that sends the address doesn't have. And one
 ///     that another app caught is worth nothing without the verifier, which is only in memory until the code is used.
 library;
@@ -50,40 +49,28 @@ String _letters(List<int> bytes) => base64Url.encode(bytes).replaceAll('=', '');
 
 typedef Places = ({Uri signIn, Uri access, Uri? register});
 
-/// Where the hospital at [server] says each is. [mayBe] says of which addresses it's believed.
-Future<Places> findPlaces(Sender sender, Uri server, Future<bool> Function(Uri) mayBe) async {
+/// Where the hospital at [server] says each is.
+Future<Places> findPlaces(Sender sender, Uri server) async {
   final answer = await sender.get(_below(server, '.well-known/smart-configuration'), most: 1 << 20);
   sureOf(answer);
   final said = await readBeside(answer.bytes);
-  Future<Uri?> place(String name) async {
+  Uri? place(String name) {
     final it = said?[name];
-    return it is String ? _believed(Uri.tryParse(it), mayBe) : null;
+    return it is String ? _believed(Uri.tryParse(it), server) : null;
   }
 
-  final signIn = await place('authorization_endpoint'), access = await place('token_endpoint');
-  final register = await place('registration_endpoint');
+  final signIn = place('authorization_endpoint'), access = place('token_endpoint');
   if (signIn == null || access == null) throw const HospitalFault(noSuchWaySaid);
-  if (signIn.host != access.host || register != null && register.host != access.host) {
-    throw const HospitalFault(elsewhereSaid);
-  }
-  return (signIn: signIn, access: access, register: register);
+  return (signIn: signIn, access: access, register: place('registration_endpoint'));
 }
 
 /// Where a phone's key is registered: as [places] has it, else as the server's long description does, else beside where access
 /// is.
-Future<Uri> findRegister(
-  Sender sender,
-  Uri server,
-  Places places,
-  Future<bool> Function(Uri) mayBe, {
-  required String client,
-}) async {
+Future<Uri> findRegister(Sender sender, Uri server, Places places, {required String client}) async {
   if (places.register case final named?) return named;
   final answer = await sender.get(_below(server, 'metadata'), client: client, most: 8 << 20);
   if (_register(await readBeside(answer.bytes)) case final named? when answer.status == 200) {
-    final at = await _believed(Uri.tryParse(named), mayBe);
-    if (at.host != places.access.host) throw const HospitalFault(elsewhereSaid);
-    return at;
+    return _believed(Uri.tryParse(named), server);
   }
   final parts = places.access.pathSegments.toList();
   if (parts.last != 'token') throw const HospitalFault(noSuchWaySaid);
@@ -104,8 +91,8 @@ String? _register(Map<String, Object?>? described) {
 
 Iterable<Map<String, Object?>> _all(Object? it) => it is List ? it.whereType<Map<String, Object?>>() : const [];
 
-Future<Uri> _believed(Uri? at, Future<bool> Function(Uri) mayBe) async {
-  if (at == null || !isPlain(at) || at.hasFragment || !await mayBe(at)) throw const HospitalFault(elsewhereSaid);
+Uri _believed(Uri? at, Uri server) {
+  if (at == null || !isPlain(at) || at.hasFragment || at.host != server.host) throw const HospitalFault(elsewhereSaid);
   return at;
 }
 

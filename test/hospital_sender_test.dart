@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sanguity_app/hospital/as_sent.dart';
 import 'package:sanguity_app/hospital/sender.dart';
+import 'package:sanguity_app/running.dart';
 
 import 'fake_hospital.dart';
 
@@ -160,28 +161,35 @@ void main() {
   });
 
   test('the app itself gives a silent one a minute, and one that drips five', () async {
-    var n = 0;
     await answers((it) async {
       it.response
         ..bufferOutput = false
         ..contentLength = 1 << 20;
-      for (; !it.uri.path.endsWith('silent') && n < 1000; n++) {
-        it.response.add([65]);
+      while (!it.uri.path.endsWith('silent')) {
+        it.response.add([65]); // for as long as somebody listens
         await it.response.flush();
         await Future<void>.delayed(const Duration(milliseconds: 20));
       }
       await Completer<void>().future;
     });
-    Future<Duration> until(Uri at) => hurried(second: const Duration(milliseconds: 4), () async {
-      final it = Sender(server), took = Stopwatch()..start();
-      await expectLater(it.get(at, most: 1 << 20), fault(tooSlowToSaid));
-      it.close();
-      return took.elapsed;
-    });
 
-    expect((await until(Uri.parse('$server/silent'))).inMilliseconds, inInclusiveRange(200, 1000)); // 60 of 4 ms
-    expect((await until(record)).inMilliseconds, greaterThan(1200)); // 300
-    expect(n, greaterThan(30));
+    /// Given up after [early] and before [late], by the same clock.
+    Future<void> endsBetween(Uri at, Duration early, Duration late) =>
+        hurried(second: const Duration(milliseconds: 4), () async {
+          final it = Sender(server), past = <Duration>{};
+          final marks = [
+            for (final mark in [early, late]) RunningTimer(mark, () => past.add(mark)),
+          ];
+          await expectLater(it.get(at, most: 1 << 20), fault(tooSlowToSaid));
+          it.close();
+          for (final mark in marks) {
+            mark.cancel();
+          }
+          expect(past, {early});
+        });
+
+    await endsBetween(Uri.parse('$server/silent'), const Duration(seconds: 45), const Duration(seconds: 100));
+    await endsBetween(record, const Duration(minutes: 4), const Duration(minutes: 6, seconds: 30));
   });
 
   test("what fails on the way says nothing of the address, and isn't a fault of the phone's", () async {
