@@ -65,7 +65,7 @@ class PersonSheet extends StatelessWidget {
         const SizedBox(height: Look.gap),
         _card([
           if (hospitals case final open? when hasTheirs)
-            _row(Lucide.stethoscope, hospitalsSaid, () {
+            _row(Lucide.hospital, hospitalsSaid, () {
               Navigator.pop(context);
               open();
             }),

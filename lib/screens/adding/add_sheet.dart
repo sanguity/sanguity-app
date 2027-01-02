@@ -50,7 +50,7 @@ class FindHospitalRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListTile(
-    leading: const IconBox(LucideIcon(Lucide.stethoscope)),
+    leading: const IconBox(LucideIcon(Lucide.hospital)),
     title: const Text(findHospitalSaid),
     subtitle: const Text('Sign in there, and your records come'),
     onTap: onTap,
