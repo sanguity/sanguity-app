@@ -499,20 +499,31 @@ void main() {
       );
     });
 
-    test('a page with fewer than it says is the fault of the kind, and the pages after it come all the same', () async {
-      hospital.records['Encounter'] = [
-        for (var i = 0; i < 6; i++) {...lab('e$i'), 'resourceType': 'Encounter'},
+    test('what it says there is counts at the end of the list only, whether of the page or of all of them', () async {
+      final visits = hospital.records['Encounter'] = [
+        for (var i = 0; i < 5; i++) {...lab('e$i'), 'resourceType': 'Encounter'},
       ];
-      hospital.instead['Encounter'] = (it) => it.uri.query.contains('from=')
-          ? hospital.usual(it)
-          : it.say({
-              ...hospital.bundle(
-                hospital.records['Encounter']!.take(2).toList(),
-                next: '${FakeHospital.base}/Encounter?from=2',
-              ),
-              'total': 3,
-            });
-      expect(recordsOf(await named()).keys.where((key) => key.startsWith('Encounter/')), hasLength(6));
+      visits.add(visits.first); // sent twice, and counted twice by the server
+      for (final (total, isShort) in <(int? Function(int onPage), bool)>[
+        ((_) => 6, false),
+        ((onPage) => onPage, false),
+        ((_) => null, false),
+        ((_) => 7, true),
+      ]) {
+        hospital.instead['Encounter'] = (it) {
+          final from = int.parse(it.uri.queryParameters['from'] ?? '0'), page = visits.skip(from).take(2).toList();
+          final next = from + 2 < visits.length ? '${FakeHospital.base}/Encounter?from=${from + 2}' : null;
+          return it.say({...hospital.bundle(page, next: next), 'total': total(page.length)});
+        };
+        final came = await all.fetch(one);
+        expect(came.refused, isShort ? ['visits'] : isEmpty);
+        expect(recordsOf(came).keys.where((key) => key.startsWith('Encounter/')), hasLength(5));
+      }
+      hospital.instead['Encounter'] = (it) => it.say({
+        ...hospital.bundle([visits.first]),
+        'total': 500,
+      });
+      await named();
     });
 
     test('one answer at a time is taken apart', () async {
@@ -706,9 +717,12 @@ void main() {
         ..papers.addAll({
           for (var i = 0; i < 3000; i++) 'b$i': ('text/plain', [65]),
         });
-      final takes = Timer(const Duration(milliseconds: 1500), () => hospital.takes = const Duration(milliseconds: 20));
+      // From the first paper on it's slow: all of them would take far longer than the limit
+      hospital.instead['Binary/b0'] = (it) {
+        hospital.takes = const Duration(milliseconds: 20);
+        return hospital.usual(it);
+      };
       final came = await hurried(() => all.fetch(one), second: second);
-      takes.cancel();
       expect(recordsOf(came), hasLength(3001));
       expect(came.papersLeft, inInclusiveRange(1, 2999));
       expect(came.files, hasLength(3001 - came.papersLeft));
