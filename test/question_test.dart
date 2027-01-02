@@ -59,6 +59,7 @@ const _losesNothing = {
   'doses_around.dart: Yes', // a dose, which one tap takes back; late all the same
   'whose.dart: Add',
   'whose.dart: Add another',
+  '''add_page.dart: "Add to \$who''', // the files name somebody else; late all the same, and it can be taken back
 };
 
 void main() {
