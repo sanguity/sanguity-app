@@ -4,10 +4,15 @@ import 'package:material_ui/material_ui.dart';
 
 import '../logo.dart';
 import '../look.dart';
+import 'hospital/words.dart' show findHospitalSaid;
 import 'page.dart';
 
 /// The first page's words, in the two lines they have; a screen reader reads them as one.
 const firstSaid = 'Your health,\nin one place.', staysSaid = 'It stays on this phone, and only there.';
+
+/// The same where a hospital can be asked for records: then the app connects to that.
+const keptHereSaid = 'Your records stay on this phone.';
+const otherWaySaid = 'Start another way';
 const lookAroundSaid = 'Look around first';
 
 /// Where there are no records: from here the first profile is made, on a page of its own over this one, or a backup brought back.
@@ -17,6 +22,7 @@ class WelcomeScreen extends StatefulWidget {
     required this.start,
     required this.lookAround,
     required this.useBackup,
+    this.findHospital,
     this.said,
   });
 
@@ -26,6 +32,9 @@ class WelcomeScreen extends StatefulWidget {
   /// Makes the made-up records, and another screen takes this one's place meanwhile.
   final VoidCallback lookAround;
   final VoidCallback useBackup;
+
+  /// To the list of hospitals. null: this build can't connect to any.
+  final VoidCallback? findHospital;
 
   /// Why there are no made-up records, where they were asked for.
   final String? said;
@@ -65,6 +74,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     if (!_isLeft) widget.useBackup();
   }
 
+  void _findHospital() {
+    if (!_isLeft) widget.findHospital!();
+  }
+
   void _lookAround() {
     if (!_isLeft) widget.lookAround();
   }
@@ -72,6 +85,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   @override
   Widget build(BuildContext context) {
     final said = firstSaid.replaceAll('\n', ' '), styles = Theme.of(context).textTheme;
+    final connects = widget.findHospital != null;
     return Named(
       said,
       child: Scaffold(
@@ -104,7 +118,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                               ),
                             ),
                             const SizedBox(height: 12),
-                            Text(staysSaid, style: styles.bodyMedium!.copyWith(color: Look.of(context).muted)),
+                            Text(
+                              connects ? keptHereSaid : staysSaid,
+                              style: styles.bodyMedium!.copyWith(color: Look.of(context).muted),
+                            ),
                           ],
                         ),
                       ),
@@ -113,7 +130,11 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                         spacing: 8,
                         children: [
                           if (widget.said case final said?) Wrong(said),
-                          FilledButton(onPressed: _name, child: const Text('Get started')),
+                          if (connects) ...[
+                            FilledButton(onPressed: _findHospital, child: const Text(findHospitalSaid)),
+                            TextButton(onPressed: _name, child: const Text(otherWaySaid)),
+                          ] else
+                            FilledButton(onPressed: _name, child: const Text('Get started')),
                           TextButton(onPressed: _lookAround, child: const Text(lookAroundSaid)),
                           TextButton(onPressed: _useBackup, child: const Text('I have a backup')),
                           Text('Not medical advice', textAlign: TextAlign.center, style: styles.bodySmall),

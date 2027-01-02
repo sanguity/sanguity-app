@@ -6,6 +6,7 @@ import '../../icon.dart';
 import '../../look.dart';
 import '../../lucide.dart';
 import '../../opening.dart' show Profile;
+import '../hospital/words.dart' show findHospitalSaid;
 import '../page.dart';
 import 'adding_around.dart';
 
@@ -42,24 +43,48 @@ class AddWayRow extends StatelessWidget {
       ListTile(leading: IconBox(LucideIcon(way.icon)), title: Text(way.said), subtitle: Text(way.about), onTap: onTap);
 }
 
+/// The way to the list of hospitals, as another of those rows. It comes first.
+class FindHospitalRow extends StatelessWidget {
+  const FindHospitalRow({super.key, required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    leading: const IconBox(LucideIcon(Lucide.stethoscope)),
+    title: const Text(findHospitalSaid),
+    subtitle: const Text('Sign in there, and your records come'),
+    onTap: onTap,
+  );
+}
+
 /// Asks which. It ends with it.
 class AddSheet extends StatelessWidget {
-  const AddSheet(this.profile, {super.key});
+  const AddSheet(this.profile, {super.key, this.findHospital});
   final Profile profile;
+
+  /// To the list of hospitals, once this is closed. null: this build can't connect to any.
+  final VoidCallback? findHospital;
 
   @override
   Widget build(BuildContext context) => SheetBody(
     "Add to ${profile.name}'s records",
     children: [
-      for (final way in AddWay.values)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(Look.edge, 0, Look.edge, 12),
-          child: Group(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: AddWayRow(way, onTap: () => Navigator.pop(context, way)),
+      if (findHospital case final find?)
+        _card(
+          FindHospitalRow(
+            onTap: () {
+              Navigator.pop(context);
+              find();
+            },
           ),
         ),
+      for (final way in AddWay.values) _card(AddWayRow(way, onTap: () => Navigator.pop(context, way))),
     ],
+  );
+
+  static Widget _card(Widget row) => Padding(
+    padding: const EdgeInsets.fromLTRB(Look.edge, 0, Look.edge, 12),
+    child: Group(padding: const EdgeInsets.symmetric(vertical: 10), child: row),
   );
 }
 

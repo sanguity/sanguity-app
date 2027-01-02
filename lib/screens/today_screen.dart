@@ -58,6 +58,8 @@ class TodayScreen extends StatefulWidget {
     this.asksForBackup = true,
     this.openAdded,
     this.add,
+    this.findHospital,
+    this.under,
     this.now = DateTime.now,
   });
   final Engine engine;
@@ -80,6 +82,12 @@ class TodayScreen extends StatefulWidget {
 
   /// Adds records in one of the ways. null: there are none, and no buttons for them.
   final void Function(AddWay way)? add;
+
+  /// To the list of hospitals. null: this build can't connect to any.
+  final VoidCallback? findHospital;
+
+  /// What stands right under the greeting: how new the records from the person's hospitals are.
+  final Widget? under;
 
   /// The phone's clock.
   final DateTime Function() now;
@@ -292,6 +300,7 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
     final now = _now.now, broken = now == null ? _now.broken : null, isDamaged = broken?.damaged ?? false;
     final failure = broken == null ? null : Broken(broken, tryAgain: _tryAgain);
     return [
+      ?widget.under,
       if (isDamaged) ?failure,
       if (now != null) ..._damaged(context, now),
       if (widget.kept) const Note(keptSaid),
@@ -342,7 +351,7 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
       if (doses != null && doses.saysSomething)
         MedicineCard(_doses, doses, key: const ValueKey('doses'), now: widget.now(), openAll: widget.place.openDoses),
       if (now.isEmpty)
-        _BringIn(now, key: TodayScreen.headline, add: widget.add)
+        _BringIn(now, key: TodayScreen.headline, add: widget.add, findHospital: widget.findHospital)
       else
         Padding(
           key: TodayScreen.headline,
@@ -396,9 +405,10 @@ const bringInSaid = 'Bring in your records';
 
 /// For a person without records: what the engine says of that, and the ways to add some, those of "+".
 class _BringIn extends StatelessWidget {
-  const _BringIn(this.now, {super.key, required this.add});
+  const _BringIn(this.now, {super.key, required this.add, required this.findHospital});
   final Overview now;
   final void Function(AddWay way)? add;
+  final VoidCallback? findHospital;
 
   @override
   Widget build(BuildContext context) => Group(
@@ -420,7 +430,14 @@ class _BringIn extends StatelessWidget {
             ],
           ),
         ),
-        if (add case final add?)
+        if (add case final add?) ...[
+          if (findHospital case final find?) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: FindHospitalRow(onTap: find),
+            ),
+            const Divider(indent: Look.edge, endIndent: Look.edge),
+          ],
           for (final (index, way) in AddWay.values.indexed) ...[
             if (index > 0) const Divider(indent: Look.edge, endIndent: Look.edge),
             Padding(
@@ -428,6 +445,7 @@ class _BringIn extends StatelessWidget {
               child: AddWayRow(way, onTap: () => add(way)),
             ),
           ],
+        ],
       ],
     ),
   );
