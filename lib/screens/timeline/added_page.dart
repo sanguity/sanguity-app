@@ -79,6 +79,7 @@ class _AddedRecordsPageState extends State<AddedRecordsPage> {
                   ],
                 ],
                 open: (row) => widget.around.open(context, id: row.id, title: row.title),
+                end: _list.kind == null ? const Text(whereReadingsAre) : null,
                 none: [Text(_list.kind == null ? 'Nothing of it is in the Timeline.' : 'Nothing of this kind')],
               ),
             ),

@@ -60,6 +60,18 @@ void main() {
       expect(later, findsOneWidget);
     });
 
+    testWidgets('where readings are is said at the end of all of it, with the way there', (tester) async {
+      const said = 'Any blood pressure, pulse or other readings are in Records, under Labs.';
+      await openTimeline(tester, clinic());
+      await tester.tapOn(find.widgetWithText(ChoiceChip, 'Letters & docs'));
+      expect(there(said), isFalse); // of one kind
+      await tester.tapOn(find.widgetWithText(ChoiceChip, 'All'));
+      await tester.scrollUntilVisible(find.text('Open Labs'), 300, scrollable: find.byType(Scrollable).last);
+      expect(there(said), isTrue);
+      await tester.tapOn(find.text('Open Labs'));
+      expect(find.text('Open Labs').hitTestable(), findsNothing);
+    });
+
     testWidgets('a screen reader hears of a row its kind, title, line and day', (tester) async {
       final semantics = tester.ensureSemantics();
       await openTimeline(tester, bens());

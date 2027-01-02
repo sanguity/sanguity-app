@@ -13,6 +13,10 @@ import '../whole.dart';
 import 'card.dart';
 import 'shown_list.dart';
 
+/// The Timeline has no single readings, and of an import with little else it looks as if most were missing. Nobody here knows
+/// whether there are any.
+const whereReadingsAre = 'Any blood pressure, pulse or other readings are in Records, under Labs.';
+
 /// Everything, or one of the kinds the person has. The chosen one is brought into sight: as the page opens, as it's chosen,
 /// and where the chips or their size change. Else they stay where they were scrolled to.
 class KindChips extends StatefulWidget {
@@ -97,6 +101,7 @@ class TimelineList extends StatefulWidget {
     this.openTest,
     required this.none,
     this.saysLater = false,
+    this.end,
     this.isSearch = false,
   });
   final ShownList list;
@@ -113,6 +118,9 @@ class TimelineList extends StatefulWidget {
 
   /// Whether it's said that there are records this version has no screen for.
   final bool saysLater;
+
+  /// Under all of it, once the last is there.
+  final Widget? end;
 
   /// Whether it's for words typed over it: then each wait comes after typing, and there's no page that comes first.
   final bool isSearch;
@@ -149,6 +157,7 @@ class _TimelineListState extends State<TimelineList> {
   @override
   Widget build(BuildContext context) {
     final list = widget.list;
+    final end = widget.end;
     final later = widget.saysLater && (list.now?.hasLater ?? false)
         ? const Text("Some records are saved, but not shown in this version. They're in every backup.")
         : null;
@@ -157,6 +166,7 @@ class _TimelineListState extends State<TimelineList> {
         children: [
           ...widget.top,
           if (later == null) ...widget.none else ...[const Heading('Nothing to show here yet'), later],
+          ?end,
         ],
       ),
       (final now?, _) => LongPage(
@@ -169,7 +179,12 @@ class _TimelineListState extends State<TimelineList> {
             child: switch (list.moreBroken) {
               final broken? => Broken(broken, tryAgain: () => unawaited(list.more(again: true))),
               _ when list.asksMore => const Waiting(), // only then: it moves, also where nobody sees it
-              _ => now.next == null ? later : null,
+              _ when now.next == null && (later != null || end != null) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: Look.gap,
+                children: [?later, ?end],
+              ),
+              _ => null,
             },
           ),
         ],
