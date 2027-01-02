@@ -124,8 +124,9 @@ typedef ReplacingPage = Future<void> Function(
 
 class Opening extends ChangeNotifier with WidgetsBindingObserver {
   /// [_openEngine] starts Python, or joins the one that runs. It's called for each try, the last engine closed first.
-  /// [broughtBack] is waited for as soon as a backup's records have taken the place of what was there.
-  Opening(this._openEngine, this._phone, this._lock, this._example, {this._broughtBack}) {
+  /// [broughtBack] is waited for as soon as a backup's records have taken the place of what was there. [mayBring] is told before
+  /// that can happen, and again with false once it's sure that it didn't.
+  Opening(this._openEngine, this._phone, this._lock, this._example, {this._broughtBack, this._mayBring}) {
     final binding = WidgetsBinding.instance..addObserver(this);
     _inFront = (binding.lifecycleState ?? AppLifecycleState.resumed) == AppLifecycleState.resumed;
     _lock.addListener(_changed);
@@ -136,6 +137,7 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
   final Lock _lock;
   final Example _example;
   final Future<void> Function()? _broughtBack;
+  final void Function(bool may)? _mayBring;
 
   Stage _stage = StillOpening();
   Engine? _engine;
@@ -642,17 +644,24 @@ class Opening extends ChangeNotifier with WidgetsBindingObserver {
     final List<String> keys;
     final bool kept;
     final putBack = _example.putAway() ?? (throw PhoneFailed(notPutAwaySaid));
+    _mayBring?.call(true);
     try {
       _openWith = null; // the engine is stopped for it
       (:keys, :kept, records: _) = await _engine!.restore(password: password, replace: replace);
-    } on EngineRefused {
+    } on EngineRefused catch (e) {
       putBack();
+      if (e.status >= 400 && e.status < 500) _mayBring?.call(false); // (any other is no clear no)
       rethrow;
     } on EngineFailed catch (e) {
       _show(CouldntOpen(e.said));
       return false;
     }
-    kept ? putBack() : await _broughtBack?.call();
+    if (kept) {
+      putBack();
+      _mayBring?.call(false);
+    } else {
+      await _broughtBack?.call();
+    }
     _people = {};
     _backupKey = keys.first;
     _kept = kept;
