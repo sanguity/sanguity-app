@@ -166,6 +166,43 @@ void main() {
       expect(came.namesLeft, 0);
     });
 
+    test('so many are only named that not all are read: the medicines first, and the others are counted', () async {
+      hospital.records
+        ..removeWhere((kind, _) => kind != 'Patient')
+        ..['Procedure'] = [
+          {
+            'resourceType': 'Procedure',
+            'id': 'p1',
+            'subject': {'reference': 'Patient/$camilasId'},
+            'performer': [
+              for (var i = 0; i < 2100; i++) {'reference': 'Location/l$i'},
+            ],
+          },
+        ]
+        ..['MedicationRequest'] = [
+          for (var i = 0; i < 5; i++)
+            {
+              'resourceType': 'MedicationRequest',
+              'id': 'r$i',
+              'subject': {'reference': 'Patient/$camilasId'},
+              'medicationReference': {'reference': 'Medication/m$i'},
+            },
+        ]
+        ..['Medication'] = [
+          for (var i = 0; i < 5; i++)
+            {
+              'resourceType': 'Medication',
+              'id': 'm$i',
+              // named once more, by what's read last
+              'manufacturer': {'reference': 'Location/l2099'},
+            },
+        ];
+      final came = await all.fetch(one);
+      int asked(String kind) => hospital.asked.where((one) => one.startsWith('GET $kind/')).length;
+      expect([asked('Medication'), asked('Location'), came.namesLeft], [5, 1995, 105]);
+      expect(recordsOf(came).keys, containsAll([for (var i = 0; i < 5; i++) 'Medication/m$i']));
+    });
+
     test('of what is only named another than the one asked for is not taken', () async {
       final drug = idsOf('Medication').single;
       for (final wrong in [
@@ -1005,6 +1042,20 @@ void main() {
       final came = await all.fetch(one);
       expect(urls(came, 'a'), ['not-fetched.pdf']);
       expect(came.papersLeft, 1);
+    });
+
+    test("those there's no room for any more aren't fetched", () async {
+      final big = Uint8List(19 << 20)..setAll(0, pdf);
+      has(
+        [
+          for (var i = 0; i < 20; i++) note('n$i', [('application/pdf', 'Binary/b$i')]),
+        ],
+        {for (var i = 0; i < 20; i++) 'b$i': ('application/pdf', big)},
+      );
+      final came = await all.fetch(one);
+      final asked = hospital.asked.where((one) => one.contains('Binary/')).length;
+      expect([came.files.length - 1, came.papersLeft], [10, 10]);
+      expect(asked, inInclusiveRange(11, 13)); // three go at once
     });
 
     test('200 MB in all, the newest first', () async {

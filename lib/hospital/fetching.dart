@@ -43,7 +43,7 @@ const nothingSharedSaid =
 /// records.json (a FHIR Bundle) and its papers, for the engine's ordinary way, each called as its file is. [refused]: the kinds
 /// of records that the hospital didn't give, or not all of, in words. [skipped]: how many were left out, as they aren't this
 /// patient's. [papersLeft]: how many papers the records name that couldn't be had. [namesLeft]: of how many doctors, places and
-/// medicines no more than the name in the record could be had, as the hospital failed.
+/// medicines no more than the name in the record could be had, as the hospital failed or there are too many.
 typedef Fetched = ({List<File> files, List<String> refused, int skipped, int papersLeft, int namesLeft});
 
 /// A kind of records, as it's asked for. [byDate]: in an ordinary fetch only the last year of it.
@@ -68,7 +68,7 @@ const _papers = 'papers', _withPapers = {'reports', 'notes'};
 /// Every kind a person's asked to share, in words.
 final kindsAsked = List<String>.unmodifiable([for (final kind in _kinds) kind.name, _papers]);
 
-/// What a record only names, and is read for it.
+/// What a record only names, and is read for it, the most wanted first.
 const _named = {
   'Medication': 'names of medicines',
   'Practitioner': 'names of doctors',
@@ -108,7 +108,7 @@ const _mostAnswer = 8 * _mb, _mostPaper = 20 * _mb, _mostPapers = 200 * _mb;
 
 /// The engine reads at most 512 MB of memory's worth, and JSON takes about 12 times its size there.
 const _mostRecords = 40 * _mb;
-const _mostPages = 1000, _mostFiles = 4000;
+const _mostPages = 1000, _mostFiles = 4000, _mostNamed = 2000;
 
 /// So many of the small ones in a row without an answer, and the others aren't asked for any more.
 const _mostInARow = 6;
@@ -215,6 +215,8 @@ class Fetching {
   final _refused = <String>{};
   final _have = <String>{}; // "Observation/abc", of what's written or read
   final _toRead = <String>{}; // the same, of what's only named so far
+  final _seen = <String>{}; // all that were ever in there
+  int _asked = 0; // of them
   final _held = <_Held>[];
 
   final _fetched = <Uri, Future<String?>>{}; // each once, whatever names it
@@ -267,8 +269,7 @@ class Fetching {
         }
         _hasRecords = true;
         while (_toRead.isNotEmpty) {
-          final next = _toRead.toList();
-          _toRead.clear();
+          final next = _nextNamed();
           await _together([for (final one in next) () => _readNamed(one)]);
         }
         await _readPapers();
@@ -381,8 +382,15 @@ class Fetching {
 
   /// For what may fail by itself: null where no answer is to be had. What the hospital says to one is that one's own, however many
   /// it says it to. After a few in a row that it says nothing to, or once the time is up, it isn't asked any more: then [of]
-  /// are the kinds that came short.
-  Future<Answer?> _try(Uri at, {required int most, required Iterable<String> of, String? accept}) => _turn(() async {
+  /// are the kinds that came short. Nor is it where [unless] says so once its turn has come.
+  Future<Answer?> _try(
+    Uri at, {
+    required int most,
+    required Iterable<String> of,
+    String? accept,
+    bool Function()? unless,
+  }) => _turn(() async {
+    if (unless?.call() ?? false) return null;
     if (_unanswered < _mostInARow && !_late.isCompleted) {
       try {
         final answer = await _ask(at, most: most, accept: accept);
@@ -553,14 +561,32 @@ class Fetching {
         all.forEach(_lookFor);
       case final Map<String, Object?> all:
         final one = _numberOf(all['reference']);
-        if (one != null && _named.containsKey(one.split('/').first) && !_have.contains(one)) _toRead.add(one);
+        if (one != null && _named.containsKey(one.split('/').first) && !_have.contains(one) && _seen.add(one)) {
+          _toRead.add(one);
+        }
         all.values.forEach(_lookFor);
     }
   }
 
+  /// What's to be read next of what's only named, as long as it isn't too many in all. The others are counted.
+  List<String> _nextNamed() {
+    final next = <String>[];
+    for (final MapEntry(key: type, value: name) in _named.entries) {
+      final its = _toRead.where((one) => one.startsWith('$type/')).toList();
+      if (its.isEmpty) continue;
+      if (!_access.isFor(type)) _refused.add(name);
+      if (_refused.contains(name)) continue;
+      final now = its.take(_mostNamed - _asked).toList();
+      _asked += now.length;
+      _namesLeft += its.length - now.length;
+      next.addAll(now);
+    }
+    _toRead.clear();
+    return next;
+  }
+
   Future<void> _readNamed(String one) async {
-    final type = one.split('/').first, name = _named[type]!;
-    if (!_access.isFor(type)) _refused.add(name);
+    final name = _named[one.split('/').first]!;
     if (_refused.contains(name)) return;
     final answer = await _try(_at(server, one), most: _mostAnswer, of: _kinds.map((kind) => kind.name));
     if (answer?.status == 403) _refused.add(name);
@@ -651,15 +677,15 @@ class Fetching {
   /// The name of its file: our own, as the hospital's is never one.
   Future<String?> _readPaper(_File one) async {
     bool isFull(int more) => _files.length >= _mostFiles || _paperBytes + more > _mostPapers;
-    if ((one.size ?? 0) > _mostPaper || isFull(1)) return null;
-    final answer = await _try(one.from, most: _mostPaper, of: _withPapers, accept: '*/*');
+    if ((one.size ?? 0) > _mostPaper) return null;
+    final answer = await _try(one.from, most: _mostPaper, of: _withPapers, accept: '*/*', unless: () => isFull(1));
     if (answer?.status == 403) _refused.add(_papers);
     if (answer == null || answer.status != 200) return null;
-    final bytes = answer.bytes;
-    if (!_isOne(answer, one.ending) || isFull(bytes.length)) return null;
+    final bytes = answer.bytes, fits = !isFull(bytes.length);
+    _paperBytes += bytes.length; // also of what isn't kept: so much was fetched
+    if (!_isOne(answer, one.ending) || !fits) return null;
     final name = 'paper-${_files.length + 1}.${one.ending}';
     _files[one.from] = name;
-    _paperBytes += bytes.length;
     File('${folder.path}/$name').writeAsBytesSync(bytes);
     told?.call(_papers, _files.length);
     return name;
