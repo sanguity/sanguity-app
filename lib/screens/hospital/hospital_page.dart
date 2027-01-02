@@ -44,6 +44,7 @@ class HospitalPage extends StatelessWidget {
       about: [
         if (hasCome) "The records that came from it stay in ${profile.name}'s records.",
         'Sanguity forgets its access to the hospital. To connect again, sign in again.',
+        'The hospital may still list Sanguity among your connected apps. You can take it off there.',
       ],
       does: 'Disconnect',
       loses: true,

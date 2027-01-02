@@ -102,6 +102,7 @@ void main() {
 
     await asks();
     expect([there('Disconnect from Willowbrook Health?'), there("The records that came from it stay")], [true, true]);
+    expect(there('The hospital may still list Sanguity among your connected apps. You can take it off there.'), isTrue);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(did, isEmpty);
