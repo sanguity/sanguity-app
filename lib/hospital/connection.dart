@@ -245,17 +245,17 @@ class Connections extends ChangeNotifier {
   Connections(
     this._phone,
     this._hospitals, {
-    required Directory cache,
+    required this._cache,
     this._client = const String.fromEnvironment('EPIC_CLIENT_ID'),
     String practice = _practice,
-  }) : _practiceServer = practice.isEmpty ? null : Uri.parse(practice),
-       _folder = Directory('${cache.path}/hospital');
+  }) : _practiceServer = practice.isEmpty ? null : Uri.parse(practice);
 
   final HospitalPhone _phone;
   final Hospitals _hospitals;
   final String _client;
   final Uri? _practiceServer;
-  final Directory _folder;
+  final Directory _cache;
+  late final _folder = Directory('${_cache.path}/hospital');
 
   final _all = <_Kept>[];
   final _pending = <(Uri, String), _Kept>{}; // new ones, of whom an earlier one goes on until they work
