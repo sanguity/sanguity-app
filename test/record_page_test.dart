@@ -8,7 +8,7 @@ import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
 import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/screens/frame.dart';
-import 'package:sanguity_app/screens/page.dart' show Note;
+import 'package:sanguity_app/screens/page.dart' show Note, pageBrokeSaid;
 
 import 'fake_asker.dart';
 import 'fake_records.dart';
@@ -257,7 +257,7 @@ void main() {
       final records = clinic()..shows['records/$visit'] = FakeRecords.lost;
       await openTimeline(tester, records);
       await tester.open('Office visit');
-      expect(there(brokeSaid), isTrue);
+      expect(there(pageBrokeSaid), isTrue);
       records.shows['records/$visit'] = 'clinic.record.$visit';
       await tester.tapOn(find.text('Try again'));
       expect(there('Riverbend Clinic'), isTrue);

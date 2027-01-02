@@ -8,7 +8,7 @@ import 'package:sanguity_app/screens/frame.dart';
 import 'package:sanguity_app/screens/meds/dose_rows.dart';
 import 'package:sanguity_app/screens/meds/meds_screen.dart' show Warned;
 import 'package:sanguity_app/screens/meds/told.dart';
-import 'package:sanguity_app/screens/page.dart' show Note;
+import 'package:sanguity_app/screens/page.dart' show Note, pageBrokeSaid;
 import 'package:sanguity_app/screens/shape.dart';
 
 import 'fake_asker.dart';
@@ -255,10 +255,13 @@ void main() {
     testWidgets('it fails: the words, a way to try again, and no empty list', (tester) async {
       final meds = shows(FakeMeds.lost);
       await openMeds(tester, meds);
-      expect([find.text(brokeSaid).evaluate().length, find.textContaining('No medications').evaluate()], [1, isEmpty]);
+      expect(
+        [find.text(pageBrokeSaid).evaluate().length, find.textContaining('No medications').evaluate()],
+        [1, isEmpty],
+      );
       meds.shows['GET medications'] = 'ben.list';
       await tester.tapOn(find.text('Try again'));
-      expect([above(todaysDosesSaid).evaluate().length, find.text(brokeSaid).evaluate()], [1, isEmpty]);
+      expect([above(todaysDosesSaid).evaluate().length, find.text(pageBrokeSaid).evaluate()], [1, isEmpty]);
     });
 
     testWidgets("an answer that isn't as the app knows it is a fault, not an empty list", (tester) async {
@@ -267,7 +270,7 @@ void main() {
         'answer': {...answered('ben.list'), 'now': 'none'},
       };
       await openMeds(tester, shows('odd'));
-      expect(find.text(brokeSaid), findsOneWidget);
+      expect(find.text(pageBrokeSaid), findsOneWidget);
     });
 
     testWidgets("where more of what's taken now is still to come, today's doses stand above it, and stay there", (
@@ -694,7 +697,7 @@ void main() {
         return FakeMeds.lost;
       });
       await tester.tapOn(called('Mark taken: $morning'));
-      expect([find.text(brokeSaid).evaluate().length, above(todaysDosesSaid).evaluate()], [1, isEmpty]);
+      expect([find.text(pageBrokeSaid).evaluate().length, above(todaysDosesSaid).evaluate()], [1, isEmpty]);
     });
   });
 

@@ -6,7 +6,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
-import 'package:sanguity_app/engine/engine.dart' show brokeSaid;
 import 'package:sanguity_app/labs.dart' show LabRow;
 import 'package:sanguity_app/lock/lock.dart';
 import 'package:sanguity_app/phone/phone.dart' show browserSaid;
@@ -17,7 +16,7 @@ import 'package:sanguity_app/screens/labs/labs_screen.dart';
 import 'package:sanguity_app/screens/labs/value.dart';
 import 'package:sanguity_app/screens/labs/value_row.dart';
 import 'package:sanguity_app/screens/more/profile_page.dart';
-import 'package:sanguity_app/screens/page.dart' show Heading;
+import 'package:sanguity_app/screens/page.dart' show Heading, pageBrokeSaid;
 import 'package:sanguity_app/screens/whole.dart';
 import 'package:sanguity_app/when.dart';
 
@@ -701,8 +700,8 @@ void main() {
     onAPhone(tester);
     for (final (answer, said) in [
       ((500, <String, Object?>{'detail': 'It went wrong.'}), 'It went wrong.'),
-      ((200, <String, Object?>{'name': 'Hemoglobin'}), brokeSaid),
-      ((200, {...answered('ben.Hemoglobin'), 'span': '5y'}), brokeSaid),
+      ((200, <String, Object?>{'name': 'Hemoglobin'}), pageBrokeSaid),
+      ((200, {...answered('ben.Hemoglobin'), 'span': '5y'}), pageBrokeSaid),
       (
         (
           200,
@@ -711,7 +710,7 @@ void main() {
             'chart': <String, Object?>{'said': 'x'},
           },
         ),
-        brokeSaid,
+        pageBrokeSaid,
       ),
     ]) {
       await openLabs(tester, ['ben'], as: () => labs.fails['labs/'] = answer);
