@@ -166,13 +166,14 @@ def test_wall():
     }
     others = {"write": ["/data/local/tmp/made-by-reader"], "network": [["127.0.0.1", 9], ["10.0.2.2", 53]]}   # the app can't write there either, and nobody answers
     with socket.socket(socket.AF_UNIX) as listening:
-        reader_hello.by_c("bind", listening, b"\0" + local.encode())
+        error = asked("bind", local, listening.fileno())   # ways.c's, which check.c leaves here
+        assert not error, f"the app itself couldn't make a socket of its own: {os.strerror(error)}"
         listening.listen()
-        here = reader_hello.tries(mine)   # outside the wall the same tries get through, so they can
+        here = reader_hello.tries(mine, asked=asked)   # outside the wall the same tries get through, so they can
         inside = hello(tries={k: mine.get(k, []) + others.get(k, []) for k in {**mine, **others}} | {"service": mine["service"] + ["activity"]})[0]["tries"]
     # One that's open to it, asked for in the same way: so the key store's refusal is no broken question
     assert inside.pop("service: activity") == "yes", "it couldn't ask for any service, so its tries say nothing"
-    net = reader_hello.tries(others)
+    net = reader_hello.tries(others, asked=asked)
     lines.extend(f"     {what}: walled off {got}, the app itself {(here | net).get(what)}" for what, got in sorted(inside.items()))
     walled_off(inside, here, net)
     return f"{len(inside)} tries refused"
