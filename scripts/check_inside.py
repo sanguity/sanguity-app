@@ -24,6 +24,7 @@ KNOWN = {
         # Names of lists of codes in the made-up records (lib/example.dart), as FHIR writes them. Nothing opens them
         "http://loinc.org", "http://hl7.org/fhir/sid/cvx", "https://github.com/sanguity/sanguity/blob/main/docs/fhir-export.md#record-kinds",
         "com.sanguity.app://connected",   # where a hospital's page for signing in leads back to: this app
+        "com.sanguity.app",   # the start of it, by itself: the app looks whether an address that comes back has it
         "dart.io", "plugins.flutter.io",
         "flutter.io",   # the start of a name the camera's package gives its way to the phone's own side ("flutter.io/cameraPlugin/device")
     },
