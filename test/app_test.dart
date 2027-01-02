@@ -504,6 +504,23 @@ void main() {
         await tester.pumpAndSettle();
       });
 
+      testWidgets("so is what a hospital had sent, also where the records don't open", (tester) async {
+        File sent() => File('${cache.path}/hospital/abc/records.json')
+          ..createSync(recursive: true)
+          ..writeAsStringSync('{}');
+        for (final keys in [KeyUnreadable(), KeyNone()]) {
+          world.keys = keys;
+          final its = sent();
+          await starts(tester, newProcess: true);
+          expect(its.existsSync(), isFalse, reason: '$keys');
+          await tester.pumpWidget(const SizedBox());
+        }
+        final its = sent();
+        await starts(tester, newProcess: false); // it may be on its way still
+        expect(its.existsSync(), isTrue);
+        await tester.pumpAndSettle();
+      });
+
       testWidgets('stays where only the screen is new, as it can be on its way still', (tester) async {
         final its = part('${pickedPart}123.tmp');
         await starts(tester, newProcess: false);

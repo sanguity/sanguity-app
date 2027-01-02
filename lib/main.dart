@@ -858,7 +858,8 @@ class _SanguityAppState extends State<SanguityApp> {
     } catch (_) {} // the engine has, there was none, or the phone won't
   }
 
-  /// What an ended run had copied by then of a file that was picked. (The iPhone's side does so by itself.)
+  /// What an ended run had copied by then of a file that was picked (the iPhone's side does so by itself), and what it had
+  /// fetched from a hospital: the connections do that too, but only once the records are open.
   void _deleteParts() {
     try {
       for (final it in Directory(widget.cache).listSync(followLinks: false)) {
@@ -868,5 +869,8 @@ class _SanguityAppState extends State<SanguityApp> {
         } catch (_) {} // the phone won't, and the next may go
       }
     } catch (_) {} // there's no such folder
+    try {
+      Directory('${widget.cache}/hospital').deleteSync(recursive: true);
+    } catch (_) {} // there was none
   }
 }
