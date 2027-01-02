@@ -495,7 +495,13 @@ class _WordsState extends State<_Words> {
         textInputAction: TextInputAction.done,
         onChanged: (_) => _typed(),
         onSubmitted: (_) => unawaited(_save()),
-        decoration: InputDecoration(labelText: widget.field.label, errorText: widget.wrong, errorMaxLines: 20),
+        decoration: InputDecoration(
+          labelText: widget.field.label,
+          error: switch (widget.wrong) {
+            final said? => Wrong(said),
+            null => null,
+          },
+        ),
       ),
       if (widget.under case final under?) _Under(under),
       if (_differs)
