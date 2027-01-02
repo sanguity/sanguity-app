@@ -298,8 +298,7 @@ home_again() {
 # With files that were sent, the question whose they are is over the records
 question_again() {
   unlock
-  until_so 90 "the question whose records these are" asks_whose
-  mentions Quorvelin || fail "the question doesn't name the file"
+  until_so 90 "the question whose records these are, with the file's name" mentions 'Sent by another app:' Quorvelin
 }
 until_so 120 "a PIN, without Android's own lock screen" has_pin
 
