@@ -10,6 +10,7 @@ import '../../lucide.dart';
 import '../../may_save.dart';
 import '../../opening.dart' show Profile;
 import '../frame.dart';
+import '../page.dart';
 import '../question.dart';
 import 'add_sheet.dart';
 
@@ -199,7 +200,7 @@ class _SomeoneNewDialogState extends State<SomeoneNewDialog> {
       textInputAction: TextInputAction.done,
       onChanged: (name) => _holds(name.isNotEmpty),
       onSubmitted: (_) => unawaited(_add()),
-      decoration: InputDecoration(labelText: 'Name', errorText: all.isEmpty ? null : all.join('\n'), errorMaxLines: 20),
+      decoration: InputDecoration(labelText: 'Name', error: all.isEmpty ? null : Wrong(all.join('\n'))),
     ),
     does: 'Add',
     yes: _saving ? null : _add,
