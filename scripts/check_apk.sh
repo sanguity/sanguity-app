@@ -62,6 +62,13 @@ echo "  Open to other apps: ${exported:-nothing}"
 if [ "$exported" != "androidx.profileinstaller.ProfileInstallReceiver (android.permission.DUMP) com.sanguity.app.ConnectedActivity com.sanguity.app.MainActivity com.sanguity.app.SentActivity" ]; then
   echo "  FAIL: only the app's screen, what takes the files that are sent, and where a hospital's page leads back to may be open to other apps"; bad=1
 fi
+# "content" is a file another app sends. An address by a name of the app's own could be taken by any other app, and a hospital's code with it
+addresses=$(awk '/^ *E: /{ours = / E: data /} ours && /^ *A: /{sub(/^ *A: [^(]*:/, ""); sub(/ \(Raw: .*/, ""); if (!/^mimeType\(/) print}' <<<"$manifest" | sort | xargs -d '\n')
+echo "  Opens addresses of: ${addresses:-nothing}"
+verified=$(grep -cE ':autoVerify\(0x010104ee\)=(true|\(type 0x12\)0xffffffff)' <<<"$manifest" || true)
+if [ "$addresses" != 'host(0x01010028)="sanguity.com" path(0x0101002a)="/app/connected" scheme(0x01010027)="content" scheme(0x01010027)="https"' ] || [ "$verified" != 1 ]; then
+  echo "  FAIL: a hospital's page must lead back by https://sanguity.com/app/connected, which Android looks up, and by no other address"; bad=1
+fi
 # Else Flutter takes a page's address from whatever app opens this one
 links=$(grep -A2 'flutter_deeplinking_enabled' <<<"$manifest" | grep -E ':value\(0x01010024\)=(false|\(type 0x12\)0x0)' || true)
 [ -n "$links" ] || { echo "  FAIL: flutter_deeplinking_enabled must be false"; bad=1; }

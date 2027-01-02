@@ -135,7 +135,8 @@
                 <data android:mimeType="application/octet-stream"/>
             </intent-filter>
         </activity>
-        <!-- Where a hospital's page for signing in leads back to (SigningIn.kt). It takes an address only while one is open -->
+        <!-- Where a hospital's page for signing in leads back to (SigningIn.kt). It takes an address only while one is open. Android gives it
+             the address once https://sanguity.com/.well-known/assetlinks.json names the key this app is signed with; no other app gets it -->
         <activity
             android:name=".ConnectedActivity"
             android:exported="true"
@@ -143,11 +144,11 @@
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay">
-            <intent-filter>
+            <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="com.sanguity.app" android:host="connected"/>
+                <data android:scheme="https" android:host="sanguity.com" android:path="/app/connected"/>
             </intent-filter>
         </activity>
         <!-- Not exported: Android's own broadcasts come all the same. -->

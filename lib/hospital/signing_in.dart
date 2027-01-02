@@ -17,9 +17,6 @@ import 'package:crypto/crypto.dart' show sha256;
 import 'as_sent.dart';
 import 'sender.dart';
 
-/// Where the hospital's page sends the person afterwards: the app's own address.
-const cameBackAt = 'com.sanguity.app://connected';
-
 const notBackSaid = "Signing in didn't come back as it should, so nothing was added. Try again.";
 const notSignedInSaid = "The hospital didn't let Sanguity in, so nothing was added. Try signing in again.";
 const signInAgainSaid = 'The hospital ended the access you gave Sanguity. Sign in again to update. Your records stay.';
@@ -101,11 +98,14 @@ Uri _below(Uri server, String path) => server.replace(path: '${server.path}/$pat
 
 /// One sign-in. Only in memory, and for one use.
 class SigningIn {
-  SigningIn(this._places, this._server, this._client);
+  SigningIn(this._places, this._server, this._client, this._backTo);
 
   final Places _places;
   final Uri _server;
   final String _client;
+
+  /// Where the hospital's page sends the person afterwards: [HospitalPhone.backTo].
+  final Uri _backTo;
   final _state = byChance(32), _verifier = byChance(48);
 
   Uri get page => _places.signIn.replace(
@@ -113,7 +113,7 @@ class SigningIn {
       ..._places.signIn.queryParametersAll,
       'response_type': 'code',
       'client_id': _client,
-      'redirect_uri': cameBackAt,
+      'redirect_uri': '$_backTo',
       'scope': _scopes,
       'state': _state,
       'aud': '$_server',
@@ -132,8 +132,8 @@ class SigningIn {
       throw wrong; // not letters
     }
     final Uri(:scheme, :host, :userInfo, :hasPort, :path) = back;
-    final ours = Uri.parse(cameBackAt);
-    if (scheme != ours.scheme || host != ours.host || userInfo != '' || hasPort || path != '' && path != '/') {
+    final isThere = path == _backTo.path || _backTo.path == '' && path == '/';
+    if (scheme != _backTo.scheme || host != _backTo.host || userInfo != '' || hasPort || !isThere) {
       throw wrong;
     }
     // By the machine, and not by what its description calls itself, which is only its own word
@@ -153,7 +153,7 @@ class SigningIn {
       return await _access(sender, _places.access, {
         'grant_type': 'authorization_code',
         'code': code,
-        'redirect_uri': cameBackAt,
+        'redirect_uri': '$_backTo',
         'client_id': _client,
         'code_verifier': _verifier,
       });

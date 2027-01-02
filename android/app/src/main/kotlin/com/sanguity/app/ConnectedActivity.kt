@@ -22,7 +22,7 @@ class ConnectedActivity : Activity() {
     private fun isOurs(address: String): Boolean {
         if (address.length > MOST_LETTERS) return false
         val at = Uri.parse(address)
-        return at.scheme == "com.sanguity.app" && at.encodedAuthority == "connected"
+        return at.scheme == "https" && at.encodedAuthority == "sanguity.com" && at.encodedPath == "/app/connected"
     }
 
     private companion object {

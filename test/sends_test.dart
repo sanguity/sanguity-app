@@ -55,6 +55,9 @@ const _known = {
   'lib/hospital/connection.dart': [
     r'https://fhir.epic.com/interconnect-fhir-oauth/api/FHIR/R4',
   ], // only in a build for trying
+  'lib/hospital/phone_side.dart': [
+    'https://sanguity.com/app/connected',
+  ], // a hospital's page leads back to it, and Android gives it to the app
 };
 
 /// The addresses the phones' own parts may have: the phone's browser opens them.

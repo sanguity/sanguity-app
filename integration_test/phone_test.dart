@@ -108,7 +108,7 @@ void main() {
       }
       final back = hospital.signIn(page);
       say('lead back');
-      expect(await back.timeout(limit), Uri.parse('com.sanguity.app://connected?code=a%2Bb&state=x'));
+      expect(await back.timeout(limit), Uri.parse('https://sanguity.com/app/connected?code=a%2Bb&state=x'));
     });
   }, skip: !Platform.isAndroid);
 
