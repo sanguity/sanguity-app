@@ -46,6 +46,7 @@ Connection at(
   signInNeeded: signInNeeded,
   whose: whose,
   jobs: jobs,
+  brought: jobs,
 );
 
 /// The same one with these changed.
@@ -55,7 +56,7 @@ Connection changed(
   DateTime? born,
   DateTime? Function()? lastGood,
   bool? signInNeeded,
-  int? whose,
+  int? Function()? whose,
   Fetched? last,
   Set<int>? jobs,
   bool? isPaused,
@@ -68,8 +69,9 @@ Connection changed(
   lastGood: lastGood == null ? it.lastGood : lastGood(),
   staysConnected: it.staysConnected,
   signInNeeded: signInNeeded ?? it.signInNeeded,
-  whose: whose ?? it.whose,
+  whose: whose == null ? it.whose : whose(),
   last: last ?? it.last,
   jobs: jobs ?? it.jobs,
+  brought: {...it.brought, ...?jobs},
   isPaused: isPaused ?? it.isPaused,
 );

@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sanguity_app/hospital/connection.dart';
+import 'package:sanguity_app/hospital/fetching.dart';
 import 'package:sanguity_app/hospital/sender.dart';
 
 import 'fake_hospital.dart';
@@ -149,6 +150,48 @@ void main() {
     await all.compared(was, there: {5}, out: {});
     await all.done(came, added: true);
     expect([all.all, phone.storage], [isEmpty, isEmpty]);
+  });
+
+  test('all that ever came is known by its numbers, but what was turned down', () async {
+    await all.done(await gives(5), added: true);
+    await all.compared(one(), there: {}, out: {5});
+    await all.done(await gives(6), added: false, job: 6);
+    await starts();
+    await all.connect(willowbrook);
+    expect(
+      [one().jobs, one().brought],
+      [
+        isEmpty,
+        {5},
+      ],
+    );
+  });
+
+  test("nobody's again: so it's kept", () async {
+    await all.belongs(one(), 3);
+    await all.belongs(one(), null);
+    await starts();
+    expect(one().whose, isNull);
+  });
+
+  test("it's told as the person is back from the hospital's page, and not where they came to nothing", () async {
+    final asked = <int>[];
+    await all.connect(willowbrook, isBack: () => asked.add(hospital.forms.length));
+    expect(asked, hasLength(1));
+    phone.person = (_) async => null;
+    asked.clear();
+    expect(await all.connect(willowbrook, isBack: () => asked.add(1)), isNull);
+    expect(asked, isEmpty);
+  });
+
+  test("that the phone is full is said only where it is", () {
+    FileSystemException of(int? code) => FileSystemException('', '', code == null ? null : OSError('', code));
+    expect(
+      [
+        for (final code in [28, 2, null]) notKept(of(code)).said,
+      ],
+      [noRoomForRecordsSaid, recordsNotKeptSaid, recordsNotKeptSaid],
+    );
   });
 
   test('what an earlier version kept is read, and what makes no sense of it is not', () async {

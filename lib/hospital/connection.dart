@@ -62,6 +62,7 @@ class Connection {
     this.whose,
     this.last,
     this.jobs = const {},
+    this.brought = const {},
     this.isPaused = false,
   });
 
@@ -95,6 +96,9 @@ class Connection {
   /// The engine's numbers for what it was given, and that as far as anybody knows wasn't turned down or taken out again.
   final Set<int> jobs;
 
+  /// The same, with what was taken out again.
+  final Set<int> brought;
+
   /// Whether some of it was taken out again: nothing more is fetched by itself then.
   final bool isPaused;
 }
@@ -118,7 +122,7 @@ class _Kept {
   final whole = <String, DateTime>{}; // when all there is last came in full, of each kind
   int? whose;
   Fetched? last;
-  final jobs = <int>{}; // the earliest first
+  final jobs = <int>{}, brought = <int>{}; // the earliest first
   bool isPaused = false;
 
   Connection now({required bool hasAccess}) => Connection(
@@ -133,6 +137,7 @@ class _Kept {
     whose: whose,
     last: last,
     jobs: {...jobs},
+    brought: {...brought, ...jobs},
     isPaused: isPaused,
   );
 
@@ -148,6 +153,7 @@ class _Kept {
     whose = before.whose;
     last = before.last;
     jobs.addAll(before.jobs);
+    brought.addAll(before.brought);
     isPaused = before.isPaused;
     if (name.isEmpty) {
       name = before.name;
@@ -181,6 +187,7 @@ class _Kept {
       null => null,
     },
     'jobs': [...jobs],
+    'brought': [...brought],
     'isPaused': isPaused,
   });
 
@@ -219,6 +226,7 @@ class _Kept {
               ..isPaused = all['isPaused'] == true;
         if (all['whose'] case final int whose) one.whose = whose;
         if (all['jobs'] case final List<Object?> jobs) one.jobs.addAll(jobs.whereType<int>());
+        if (all['brought'] case final List<Object?> brought) one.brought.addAll(brought.whereType<int>());
         if (all['last'] case [final List<Object?> refused, final int skipped, final int papers, final int names]) {
           one.last = (
             files: const [],
@@ -327,7 +335,8 @@ class Connections extends ChangeNotifier {
   }
 
   /// Signs in on the hospital's own page. Null where the person closed it or said no, or disconnected this one meanwhile.
-  Future<Connection?> connect(Hospital hospital) async {
+  /// [isBack] is told once they're back from there, signed in: the phone then gets to know the hospital, which can take a while.
+  Future<Connection?> connect(Hospital hospital, {void Function()? isBack}) async {
     if (_signing) throw const HospitalFault(signingInSaid);
     _signing = true;
     _cutOff.clear();
@@ -342,6 +351,7 @@ class Connections extends ChangeNotifier {
       final back = await _asked(() => _phone.signIn(signing.page));
       final code = back == null ? null : signing.codeOf(back);
       if (code == null) return null;
+      isBack?.call();
 
       sender.allowPost(places.access);
       final hour = await signing.accessFor(sender, code), patient = hour.patient;
@@ -548,8 +558,8 @@ class Connections extends ChangeNotifier {
     final Directory folder;
     try {
       folder = (_folder..createSync(recursive: true)).createTempSync();
-    } on FileSystemException {
-      throw const HospitalFault(noRoomForRecordsSaid);
+    } on FileSystemException catch (e) {
+      throw notKept(e);
     }
     final sender = Sender(server);
     final at = Fetching(
@@ -599,8 +609,8 @@ class Connections extends ChangeNotifier {
     if (_find(one) case final it?) _going[it.id]?.at.stop();
   }
 
-  /// Whose records they are, by the engine's number for that person.
-  Future<void> belongs(Connection one, int whose) async {
+  /// Whose records they are, by the engine's number for that person; null: nobody's.
+  Future<void> belongs(Connection one, int? whose) async {
     final it = _find(one);
     if (it == null) return;
     it.whose = whose;
@@ -615,6 +625,7 @@ class Connections extends ChangeNotifier {
     if (one == null) return;
     one
       ..jobs.add(job)
+      ..brought.add(job)
       ..last = (
         files: const [],
         refused: came.refused,
@@ -654,6 +665,7 @@ class Connections extends ChangeNotifier {
     final one = _all.where((one) => one.id == of?.id).firstOrNull;
     if (of == null || one == null) return;
     if (!added) {
+      one.brought.remove(job);
       if (one.jobs.remove(job)) await _keep(one);
       return;
     }

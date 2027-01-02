@@ -26,6 +26,9 @@ class FakeConnections extends ChangeNotifier implements Connections {
   Connection? signsIn;
   HospitalFault? signInFault;
   Completer<void>? signing;
+
+  /// While it's set the hospital's page is closed, and the phone is getting to know the hospital.
+  Completer<void>? registering;
   int signedIn = 0;
 
   /// What's missing of what comes next, or why nothing does. While [coming] is set it's on its way.
@@ -62,12 +65,14 @@ class FakeConnections extends ChangeNotifier implements Connections {
   }
 
   @override
-  Future<Connection?> connect(Hospital hospital) async {
+  Future<Connection?> connect(Hospital hospital, {void Function()? isBack}) async {
     await signing?.future;
     signedIn++;
     if (signInFault case final fault?) throw fault;
     final came = signsIn;
     if (came == null) return null;
+    isBack?.call();
+    await registering?.future;
     final had = _find(came);
     if (had == null) {
       all = [...all, came];
@@ -105,8 +110,9 @@ class FakeConnections extends ChangeNotifier implements Connections {
   }
 
   @override
-  Future<void> belongs(Connection one, int whose) async =>
-      _set(_find(one)!, made_up.changed(_find(one)!, whose: whose));
+  Future<void> belongs(Connection one, int? whose) async {
+    if (_find(one) case final it?) _set(it, made_up.changed(it, whose: () => whose));
+  }
 
   Connection? _lastOf(Fetched came) => all.where((it) => fetches.any((one) => one.patient == it.patient)).lastOrNull;
 

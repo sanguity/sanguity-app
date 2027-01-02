@@ -126,8 +126,8 @@ class Adding extends ChangeNotifier {
     return it;
   }
 
-  /// Files that the app fetched itself go to where the engine looks, as the next lot. false: another one is there, or the phone
-  /// won't. They're moved, and where that fails in the middle, what's left is still theirs to delete.
+  /// Files that the app fetched itself go to where the engine looks, as the next lot. false: another one is there.
+  /// They're moved. Throws a [FileSystemException] where the phone won't; what's left is then still theirs to delete.
   bool put(List<File> files) {
     if (!_isOpen || _taken) return false;
     try {
@@ -143,7 +143,7 @@ class Adding extends ChangeNotifier {
       }
     } on FileSystemException {
       _delete(_place);
-      return false;
+      rethrow;
     }
     _taken = true;
     _changed();

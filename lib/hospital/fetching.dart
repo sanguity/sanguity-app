@@ -27,6 +27,12 @@ import 'signing_in.dart';
 
 const noRoomForRecordsSaid =
     "There isn't enough space on this phone for your records. Free some space, then try again.";
+const recordsNotKeptSaid =
+    "Sanguity couldn't keep what the hospital sent on this phone. Try again, and if that doesn't help, restart your phone.";
+
+/// Why a file couldn't be written or moved: a full phone says so itself.
+HospitalFault notKept(FileSystemException fault) =>
+    HospitalFault(fault.osError?.errorCode == 28 ? noRoomForRecordsSaid : recordsNotKeptSaid);
 const otherPatientSaid = "The hospital sent somebody else's records, so nothing was added. Try signing in again.";
 const notSharedSaid =
     "The hospital didn't share whose records these are, so nothing was added. Sign in again, and allow it there.";
@@ -296,7 +302,7 @@ class Fetching {
     if (error is! HospitalFault && error is! FileSystemException) logBroke('a fetch', error, stack);
     stop(switch (error) {
       final HospitalFault why => why,
-      FileSystemException() => const HospitalFault(noRoomForRecordsSaid),
+      final FileSystemException fault => notKept(fault),
       _ => const HospitalFault(strangeSaid),
     });
   }
