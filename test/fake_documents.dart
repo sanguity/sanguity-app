@@ -35,6 +35,9 @@ class FakeDocuments {
   /// Other answers, by the same.
   final more = <String, (int, Object?)>{};
 
+  /// Answers given once, before any other, by the same.
+  final once = <String, (int, Object?)>{};
+
   /// What a page comes to: its PNG, or a refusal. null: a page of the width asked for.
   FutureOr<(int, Object?)> Function(String id, int n, int width)? page;
 
@@ -82,6 +85,7 @@ class FakeDocuments {
     }
     final name = shows['$profile $what'];
     await holds[what]?.future;
+    if (once.remove('$profile $what') case final it?) return it;
     if (what.endsWith('/copy/done')) {
       if (doneFails-- > 0) return (500, {'detail': brokeSaid});
       if (folder != null && copied.existsSync()) copied.deleteSync(recursive: true);

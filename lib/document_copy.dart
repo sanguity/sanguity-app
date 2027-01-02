@@ -109,9 +109,7 @@ class DocumentCopy extends ChangeNotifier {
         _isThere = true;
         final name = await _documents.copy(_id);
         _isThere = true;
-        final file = File('$_files/$name');
-        if (await file.length() > most) throw const FormatException('Too large');
-        return await file.readAsBytes();
+        return await bytesOf(File('$_files/$name'), most: most);
       } finally {
         await _delete();
       }
@@ -146,3 +144,7 @@ class DocumentCopy extends ChangeNotifier {
     super.dispose();
   }
 }
+
+/// An error for a file of more than [most], before any of it is read.
+Future<Uint8List> bytesOf(File file, {required int most}) async =>
+    await file.length() > most ? throw const FormatException('Too large') : await file.readAsBytes();

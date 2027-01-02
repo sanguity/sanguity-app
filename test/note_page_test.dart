@@ -57,8 +57,9 @@ Future<Sheet> openNote(WidgetTester tester, {String html = words, void Function(
 extension on WidgetTester {
   /// Until the note is there, or why it isn't. It's read outside a test's own clock.
   Future<void> read() async {
-    for (var i = 0; i < 200 && find.byType(GreyShape).evaluate().isNotEmpty; i++) {
-      await drawn(3);
+    for (var i = 0; i < 600 && find.byType(GreyShape).evaluate().isNotEmpty; i++) {
+      await runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await pump(const Duration(milliseconds: 10));
     }
     expect(find.byType(GreyShape), findsNothing);
   }
@@ -164,6 +165,20 @@ void main() {
     await tester.read();
     await tester.down(400);
     expect([there('Falls: none\n\nIron | [crossed out: 7] 8'), isCopied], [true, false]);
+  });
+
+  testWidgets('locked and open again before its copy came, which that lock took away: it is asked for again', (
+    tester,
+  ) async {
+    final held = Completer<void>();
+    await openNote(tester, isRead: false, as: () => documents.holds[copied] = held);
+    await tester.locks();
+    await tester.unlocks();
+    documents.once['1 $copied'] = (200, {'name': 'x.html'}); // it isn't there
+    held.complete();
+    await tester.read();
+    expect([there(plainSaid), there(cantSaid), isCopied], [true, false, false]);
+    expect(copies().where((ask) => ask == copied).length, 2);
   });
 
   testWidgets('a copy that could not be deleted goes at the lock', (tester) async {
