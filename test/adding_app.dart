@@ -102,6 +102,12 @@ extension AddTaps on WidgetTester {
     await later();
   }
 
+  /// The files name somebody else, and they're Ben's all the same.
+  Future<void> saysTheyreBens() async {
+    await pump(const Duration(seconds: 1)); // the question takes no tap at first
+    await pushes("Add to Ben's records");
+  }
+
   /// Another app sends these, and the question whose they are is up and takes taps.
   Future<void> sends(List<String> names) async {
     world.send(names);

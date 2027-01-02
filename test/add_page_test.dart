@@ -12,6 +12,7 @@ import 'package:sanguity_app/phone/phone.dart';
 import 'package:sanguity_app/screens/adding/add_page.dart' show Foot;
 import 'package:sanguity_app/screens/adding/review.dart' show whereAllergiesAre;
 import 'package:sanguity_app/screens/page.dart' show Group, Note;
+import 'package:sanguity_app/screens/question.dart';
 
 import 'adding_app.dart';
 import 'fake_adding.dart';
@@ -22,7 +23,8 @@ import 'small_phone.dart';
 import 'ways.dart';
 
 const minute = Duration(minutes: 1);
-const goesIn = "A health export goes straight into Ben's records, and you can take it back. Anything else, you check first.";
+const goesIn =
+    "A health export goes straight into Ben's records, and you can take it back. Anything else, you check first.";
 const stillReading = 'Still reading. A big file can take several minutes.';
 
 /// Whether a button can be tapped.
@@ -104,6 +106,47 @@ void main() {
     expect([find.text("What's new").evaluate().length, find.text('Phone visit').evaluate().length], [1, 1]);
     await tester.back();
     expect(find.textContaining('MyChart.zip'), findsNothing); // it's done with
+  });
+
+  group("files that name another than the person they're for", () {
+    Future<void> shows(WidgetTester tester, String said) async {
+      await openAdding(tester);
+      await tester.toReview(
+        but('mychart.review', {
+          'notes': [
+            {'open': true, 'read': false, 'said': said},
+          ],
+        }),
+      );
+    }
+
+    for (final said in [
+      otherName,
+      'These files say their records are of someone born Apr 2, 1980. This profile\'s birth date is another: Jan 2, 1950.',
+      'These files give more than one name: “Ben”; “Robin”. If they aren\'t one person, adding it puts them all in this profile.',
+      'These files hold records of 2 people: “Ben”, born Jan 2, 1950; “Robin”, born Apr 2, 1980. Adding it puts them all in this profile.',
+    ]) {
+      testWidgets('are added only after a yes: $said', (tester) async {
+        await shows(tester, said);
+        await tester.pushes('Add 18 records');
+        expect(find.text("Are these Ben's records?"), findsOneWidget);
+        expect(find.descendant(of: find.byType(Question), matching: find.text(said)), findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect([adding.all('POST jobs/1/add'), find.text('Add 18 records').evaluate().length], [isEmpty, 1]);
+        adding.says['POST jobs/1/add'] = 'mychart.review.saved';
+        await tester.pushes('Add 18 records');
+        await tester.saysTheyreBens();
+        expect(adding.all('POST jobs/1/add'), hasLength(1));
+      });
+    }
+
+    testWidgets('a sentence of something else asks nothing', (tester) async {
+      await shows(tester, toLookAtSaid);
+      adding.says['POST jobs/1/add'] = 'mychart.review.saved';
+      await tester.pushes('Add 18 records');
+      expect(adding.all('POST jobs/1/add'), hasLength(1));
+    });
   });
 
   testWidgets('every tab asks again once something was added', (tester) async {
@@ -662,6 +705,7 @@ void main() {
       await tester.later();
       adding.says['POST jobs/1/add'] = 'mixed.review.saved';
       await tester.pushes('Add 19 records');
+      await tester.saysTheyreBens();
       await tester.pumpAndSettle();
       expect([find.text(letter).evaluate().length, find.textContaining('My labs.csv and').evaluate()], [1, isEmpty]);
       expect(top(text), lessThan(tester.getTopLeft(find.textContaining("In Ben's records now.")).dy));
@@ -683,6 +727,7 @@ void main() {
     ], everyElement(isTrue));
     adding.says['POST jobs/1/add'] = 'damaged.review.saved';
     await tester.pushes('Add 15 records');
+    await tester.saysTheyreBens();
     await tester.pumpAndSettle();
     expect([find.text(unread).evaluate().length, top(unread) < top(other)], [1, true]);
   });
@@ -703,6 +748,7 @@ void main() {
       ..['POST jobs/1/add'] = 'damaged.review.add'
       ..['GET jobs/1/review'] = 'damaged.review.add';
     await tester.pushes('Add 15 records');
+    await tester.saysTheyreBens();
     expect(find.text('Adding…'), findsOneWidget);
     expect(find.text(answered('damaged.review')['left'] as String), findsNothing);
     isOver();
