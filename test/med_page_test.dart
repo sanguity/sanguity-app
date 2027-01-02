@@ -237,6 +237,7 @@ void main() {
           its['found'] as String,
           'Log a dose',
           'Schedule',
+          iStoppedSaid,
           'Supply',
           'Running low',
           'Doses logged',
@@ -247,13 +248,9 @@ void main() {
       ];
       expect(tops, [...tops]..sort());
       expect([for (final fold in folds) isUnfolded(tester, fold)], everyElement(isFalse));
-      for (final said in [its['kind_said'] as String, 'Stopped taking']) {
-        expect(find.text(said), findsNothing);
-      }
+      expect(find.text(its['kind_said'] as String), findsNothing);
       await tester.unfold(aboutSaid);
-      for (final said in [its['kind_said'] as String, 'Stopped taking']) {
-        expect(find.text(said), findsOneWidget);
-      }
+      expect(find.text(its['kind_said'] as String), findsOneWidget);
       semantics.dispose();
     });
 
@@ -623,6 +620,9 @@ void main() {
       await openPage(tester, meds, 'Metformin 500 mg');
       await tester.tapOn(isNew ? find.text('Add another schedule') : called('Change Metformin 500 mg: '));
       expect(find.byType(ScheduleForm), findsOneWidget);
+      if (!isNew) return;
+      await tester.tapOn(find.text('Choose a time'));
+      await tester.pickTime(8, 0, 'AM');
     }
 
     Finder field(int index) => find.byType(TextField).at(index);
@@ -801,6 +801,26 @@ void main() {
       expect(find.text(more), findsNothing);
     });
 
+    testWidgets('a new one has no time until one is chosen, and says how the medicine is taken', (tester) async {
+      final meds = planned()..next.addAll(['plan.no.times', 'plan.added']);
+      await openPage(tester, meds, 'Metformin 500 mg');
+      final directions = answered('plan.page')['dose_said'] as String;
+      await tester.tapOn(find.text('Add another schedule'));
+      expect(find.descendant(of: find.byType(ScheduleForm), matching: find.text(directions)), findsOneWidget);
+      expect([find.text('Time 1').evaluate(), find.text('Add another time').evaluate()], [isEmpty, isEmpty]);
+      await tester.tapOn(find.text('Save'));
+      expect(sent(meds)['times'], isEmpty);
+      expect(find.text(refused('plan.no.times')), findsOneWidget);
+      await tester.tapOn(find.text('Choose a time'));
+      await tester.pickTime(8, 0, 'PM');
+      await tester.enterText(field(0), '1');
+      await tester.enterText(field(1), 'tablet');
+      await tester.tapOn(find.text('Save'));
+      expect(sent(meds)['times'], [
+        {'at': '20:00', 'amount': '1', 'unit': 'tablet'},
+      ]);
+    });
+
     testWidgets('Until opens on today, never on the day it starts', (tester) async {
       final fresh = answered('plan.lines')['new'] as Map, was = fresh['from'];
       addTearDown(() => fresh['from'] = was);
@@ -906,11 +926,12 @@ void main() {
       tester,
     ) async {
       final meds = planned()..next.add('plan.added');
-      await openForm(tester, meds, isNew: true);
+      await openPage(tester, meds, 'Metformin 500 mg');
+      await tester.tapOn(find.text('Add another schedule'));
       bool on() => tester.widget<SwitchListTile>(find.widgetWithText(SwitchListTile, 'Remind me').last).value;
       double top(String text) => tester.getTopLeft(find.text(text).last).dy;
       expect(on(), isTrue);
-      expect([top('Remind me') > top('Add another time'), top('Remind me') < top('Days')], [true, true]);
+      expect([top('Remind me') > top('Choose a time'), top('Remind me') < top('Days')], [true, true]);
       await tester.tapOn(find.text('Cancel')); // nothing was changed, so nothing is asked
       expect(find.byType(ScheduleForm), findsNothing);
       await tester.tapOn(find.text('Add another schedule'));
@@ -1983,7 +2004,7 @@ void main() {
   FakeMeds long() => FakeMeds({'GET medications': 'long.list'})..has(page: 'long.page', lines: 'long.lines');
   everyoneCanUse(
     "a medication's page",
-    last: 'Stopped taking',
+    last: aboutSaid,
     show: (tester) => openPage(
       tester,
       bensMeds(),
@@ -2008,7 +2029,7 @@ void main() {
   );
   everyoneCanUse(
     "the page of one where a watch's data can't be read, with all of it open",
-    last: 'Stopped taking',
+    last: aboutSaid,
     show: (tester) async {
       final meds = FakeMeds({'GET medications': 'idle.unheard.list'})
         ..has(page: 'idle.unheard', lines: 'idle.unsure.schedule');
@@ -2033,7 +2054,7 @@ void main() {
   );
   everyoneCanUse(
     'one with a very long name, with all of it open',
-    last: 'Stopped taking',
+    last: aboutSaid,
     show: (tester) async {
       await openPage(tester, long(), longName);
       await tester.unfoldAll();

@@ -23,12 +23,15 @@ const routeHelp = 'How it\'s taken, like “by mouth”';
 
 /// A medication of the person's own, typed in, or changed. It ends on the medication's page, where its schedule can be set.
 class TypeMedScreen extends StatefulWidget {
-  const TypeMedScreen({super.key, required this.profile, required this.kit, this.own, this.saved});
+  const TypeMedScreen({super.key, required this.profile, required this.kit, this.own, this.stops = false, this.saved});
   final Profile profile;
   final TypeKit kit;
 
   /// The one to change, whose page this was opened from; null: a new one.
   final OwnMed? own;
+
+  /// Whether it was opened to say that it isn't taken any more: the day is asked for at once.
+  final bool stops;
 
   /// Told what a changed one is now, and what that made of its schedule ([notesIn]), and whether it's
   /// over by today.
@@ -67,6 +70,17 @@ class _TypeMedScreenState extends TypeState<TypeMedScreen> {
   Profile get profile => widget.profile;
   @override
   bool get differs => _now.entries.any((it) => it.value != (_before[it.key] ?? ''));
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.stops) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_keys['stop']!.currentContext case final at?) unawaited(Scrollable.ensureVisible(at, alignment: .3));
+      unawaited(_chooseStop());
+    });
+  }
 
   @override
   void dispose() {

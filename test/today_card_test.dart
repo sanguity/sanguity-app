@@ -12,8 +12,9 @@ import 'package:sanguity_app/lucide.dart';
 import 'package:sanguity_app/meds.dart';
 import 'package:sanguity_app/screens/meds/dose_rows.dart' show TodayCard, pastSaid, savingSaid, todaysDosesSaid;
 import 'package:sanguity_app/screens/meds/today_card.dart';
-import 'package:sanguity_app/screens/frame.dart' show FootBar, PersonButton;
+import 'package:sanguity_app/screens/frame.dart' show FootBar, PersonButton, RecordsPage;
 import 'package:sanguity_app/screens/greeting.dart';
+import 'package:sanguity_app/screens/today_screen.dart';
 
 import 'fake_meds.dart';
 import 'meds_app.dart' show isTicked;
@@ -135,6 +136,29 @@ void main() {
       expect([there(yourMedicinesSaid), there('Mint drops'), there('Log a dose')], [true, true, true]);
       expect(find.bySemanticsLabel(RegExp('logged today')), findsNothing);
       expect(there(allDoneSaid), isFalse);
+    });
+
+    testWidgets('where none of them has a time, a way to set a reminder leads to Medicines', (tester) async {
+      dosesAre('any', const [], untimed: [untimedAs('Any time', 'Oat syrup')]);
+      await opens(tester, 'any');
+      await tester.tapOn(find.text(setReminderSaid));
+      expect(tester.widget<TodayScreen>(find.byType(TodayScreen, skipOffstage: false)).place.spot, RecordsPage.meds);
+    });
+
+    testWidgets("none is offered where one has a time, or only isn't due", (tester) async {
+      dosesAre('timed', timedAs([null]), untimed: [untimedAs('Any time', 'Oat syrup')]);
+      dosesAre(
+        'later',
+        const [],
+        untimed: [
+          untimedAs('Not today', 'Oat syrup', does: null),
+          untimedAs('As needed', 'Mint drops', does: 'Log a dose'),
+        ],
+      );
+      for (final name in ['timed', 'later']) {
+        await opens(tester, name);
+        expect([there('Oat syrup'), there(setReminderSaid)], [true, false], reason: name);
+      }
     });
 
     testWidgets("none on a day of so many that only some are here, and that isn't said to be done", (tester) async {

@@ -29,6 +29,7 @@ class ScheduleForm extends StatefulWidget {
     required this.med,
     required this.schedule,
     required this.line,
+    this.directions,
     required this.told,
     required this.reminders,
     this.willRemind,
@@ -40,6 +41,9 @@ class ScheduleForm extends StatefulWidget {
 
   /// null: a new one.
   final ScheduleLine? line;
+
+  /// How it's taken, as far as that's known: what the times are chosen by.
+  final String? directions;
   final ToldList told;
   final Reminders reminders;
 
@@ -98,7 +102,12 @@ class _Time extends _Amount {
 
 class _ScheduleFormState extends FormOnPage<ScheduleForm> {
   late final LineFields _start = widget.line ?? widget.schedule.fresh!;
-  late final _times = [for (final time in _start.times) _Time(time.at, time.amount, time.unit)];
+
+  /// None in a new one: an hour that nobody chose would pass for the right one, and for the only one.
+  late final _times = [
+    if (widget.line != null)
+      for (final time in _start.times) _Time(time.at, time.amount, time.unit),
+  ];
   late final _usual = _Amount(_start.usual.amount, _start.usual.unit);
   late final _days = {..._start.days};
   late String? _from = _start.from, _until = _start.until;
@@ -235,7 +244,11 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
   Future<void> _addTime() async {
     final at = await chooseTime(context, nextHour(DateTime.now()));
     if (at == null || !mounted) return;
-    final time = _Time.after(_times.last, isoTime(at));
+    final usual = _start.times.firstOrNull;
+    final time = switch (_times.lastOrNull) {
+      final above? => _Time.after(above, isoTime(at)),
+      _ => _Time(isoTime(at), usual?.amount ?? '', usual?.unit ?? ''),
+    };
     changed(() => _times.add(time));
     showAt(time.place); // an amount that nobody typed has to be seen
   }
@@ -288,6 +301,7 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
         spacing: Look.gap,
         children: [
           Whole(widget.med.name),
+          if (widget.directions case final said?) Whole(said, style: Theme.of(context).textTheme.bodySmall),
           _switch('As needed', _asNeeded, (on) {
             _asNeeded = on;
             _wrong.remove('amount'); // the other kind's
@@ -323,7 +337,7 @@ class _ScheduleFormState extends FormOnPage<ScheduleForm> {
               ),
             ?wrong('times'),
             if (!hasPlace) ?wrong('amount'),
-            OutlinedButton(onPressed: _addTime, child: const Text('Add another time')),
+            OutlinedButton(onPressed: _addTime, child: Text(_times.isEmpty ? 'Choose a time' : 'Add another time')),
             _switch('Remind me', _reminds, (on) => _reminds = on, instead: widget.instead),
           ],
           const Heading('Days', small: true),

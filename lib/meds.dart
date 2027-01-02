@@ -228,6 +228,10 @@ class TodayInShort {
   /// The engine's words for one of those. (Should it ever say it otherwise, the day isn't said to be done.)
   static const _asNeededSaid = 'As needed';
 
+  /// Whether what's taken today has no times at all, as after a hospital's came: no schedule says when. (As above: should the
+  /// engine ever say it otherwise, none is offered.)
+  bool get hasNoTimes => today.timed.isEmpty && today.untimed.any((row) => row.atSaid == 'Any time');
+
   /// Whether there's anything to show of it.
   bool get saysSomething =>
       today.timed.isNotEmpty || today.untimed.isNotEmpty || [today.weekSaid, moreSaid, noneSaid].nonNulls.isNotEmpty;

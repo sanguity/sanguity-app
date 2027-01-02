@@ -27,14 +27,17 @@ import 'schedule_form.dart';
 import 'told.dart';
 
 const aboutSaid = 'About this medication';
+const iStoppedSaid = 'I stopped taking this', takingAgainSaid = "I'm taking this again";
 const removedSaid = 'This medication is removed.';
 
 /// To the form for a medication of the person's own. Ends once that's closed, and tells [saved] of a change.
+/// [stops]: it asks at once for the day it stopped.
 typedef ChangeMed = Future<void> Function(
   Profile profile,
   OwnMed own,
-  void Function(Med med, List<String> notes, {required bool isOver}) saved,
-);
+  void Function(Med med, List<String> notes, {required bool isOver}) saved, {
+  bool stops,
+});
 
 /// To the form that says that a medication the records brought isn't taken any more, or is again.
 typedef TakeMed = Future<void> Function(
@@ -265,11 +268,12 @@ class _MedPageBodyState extends State<MedPageBody> {
     if (sure && mounted) await widget.told.undo(widget.meds, row.id!, widget.med);
   }
 
-  Future<void> _changeOwn(OwnMed own) => widget.change(widget.profile, own, (med, notes, {required isOver}) {
-    // What it made of a schedule can say "today", which another day isn't
-    final day = notes.isEmpty ? null : widget.told.day, till = notes.isEmpty ? Till.next : Till.closed;
-    widget.told.add([savedSaid, ...notes].join('\n'), med, day: day, did: Did.itself, till: till, isOff: isOver);
-  });
+  Future<void> _changeOwn(OwnMed own, {bool stops = false}) =>
+      widget.change(widget.profile, own, stops: stops, (med, notes, {required isOver}) {
+        // What it made of a schedule can say "today", which another day isn't
+        final day = notes.isEmpty ? null : widget.told.day, till = notes.isEmpty ? Till.next : Till.closed;
+        widget.told.add([savedSaid, ...notes].join('\n'), med, day: day, did: Did.itself, till: till, isOff: isOver);
+      });
 
   Future<void> _take(Taking taking) {
     final MedPageBody(:meds, :med, :told) = widget;
@@ -358,6 +362,7 @@ class _MedPageBodyState extends State<MedPageBody> {
         med: widget.med,
         schedule: schedule,
         line: line,
+        directions: _page?.doseSaid,
         told: widget.told,
         reminders: widget.reminders,
         willRemind: () => reminds = true,
@@ -420,6 +425,11 @@ class _MedPageBodyState extends State<MedPageBody> {
           child: RoomyWords(schedule.lines.isEmpty ? 'Add a schedule' : 'Add another schedule'),
         ),
     ],
+    if (_endsOrGoesOn(page) case (:final said, :final then)?)
+      OutlinedButton(
+        onPressed: _isOnOwn || _saving != null ? null : () => unawaited(then()),
+        child: Text(said, semanticsLabel: '$said: ${widget.med.name}', textAlign: TextAlign.center),
+      ),
     if (page.supply case final supply?) ...[const Heading('Supply', small: true), _SupplyCard(supply)],
     ..._list(MedRows.log, 'Doses logged', page.weekSaid),
     ..._list(MedRows.changes, 'Dose changes'),
@@ -434,15 +444,20 @@ class _MedPageBodyState extends State<MedPageBody> {
     ),
   ];
 
+  /// That it isn't taken any more, or is again. One of their own has the day among its fields, and any other a form for that.
+  ({String said, Future<void> Function() then})? _endsOrGoesOn(MedPage page) => switch ((page.own, page.taking)) {
+    (final own?, _) =>
+      own.fields['stop']!.isEmpty ? (said: iStoppedSaid, then: () => _changeOwn(own, stops: true)) : null,
+    (_, final taking?) => (said: taking.can == 'stop' ? iStoppedSaid : takingAgainSaid, then: () => _take(taking)),
+    _ => null,
+  };
+
   Widget _about(MedPage page) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     spacing: 6,
     children: [
       _About(page),
-      if (page.own case final own?)
-        _way('Remove', () => _removeOwn(own))
-      else if (page.taking case final taking?)
-        _way(taking.button, () => _take(taking)),
+      if (page.own case final own?) _way('Remove', () => _removeOwn(own)),
       if (_isRemoving) const Said('Removing…'),
     ],
   );
