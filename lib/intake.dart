@@ -984,7 +984,8 @@ class Intake extends ChangeNotifier {
     _told();
   }
 
-  OneImport _one(Engine engine, Profile profile, Job job, {DateTime? since}) => OneImport._(
+  /// What [isFetched] from a hospital is always looked at then: nobody knows any more whether it had to be.
+  OneImport _one(Engine engine, Profile profile, Job job, {DateTime? since, bool isFetched = false}) => OneImport._(
     this,
     Imports(engine, profile.id),
     profile,
@@ -992,6 +993,7 @@ class Intake extends ChangeNotifier {
     job: job.id,
     isRead: job.state == 'preview',
     from: fromJob?.call(profile, job.id),
+    checks: isFetched || fromJob?.call(profile, job.id) != null,
     since: since,
   );
 
@@ -1174,7 +1176,7 @@ class Intake extends ChangeNotifier {
         case 'queued' || 'running' || 'preview':
           _before.remove(noted);
           if (_all.any((one) => one._job == job!.id)) break;
-          final one = _one(engine, profile, job!, since: since).._byItself = true;
+          final one = _one(engine, profile, job!, since: since, isFetched: noted['fetched'] == true).._byItself = true;
           _all.add(one);
           if (!one._isRead) unawaited(one.again());
         case 'done':

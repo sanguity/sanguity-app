@@ -82,11 +82,16 @@ Future<void> open(
   await again(tester, updates: updates, restarts: false);
 }
 
-/// The app opened on the same phone, with what's kept there.
-Future<void> again(WidgetTester tester, {bool updates = false, bool restarts = true}) async {
+/// The app opened on the same phone, with what's kept there. [isOnlyScreen]: Android had closed that and kept the process.
+Future<void> again(
+  WidgetTester tester, {
+  bool updates = false,
+  bool restarts = true,
+  bool isOnlyScreen = false,
+}) async {
   await tester.pumpWidget(const SizedBox());
-  if (restarts) {
-    world.restart();
+  if (restarts || isOnlyScreen) {
+    if (!isOnlyScreen) world.restart();
     final before = hospitals;
     hospitals = FakeConnections(before.cache)
       ..practice = willowbrook
@@ -102,7 +107,7 @@ Future<void> again(WidgetTester tester, {bool updates = false, bool restarts = t
       lock: lock,
       folder: folder.path,
       cache: cameras.folder,
-      newProcess: restarts,
+      newProcess: restarts && !isOnlyScreen,
       reminders: reminders = FakeReminderPhone(),
       camera: cameras.call,
       connections: (_, _) => hospitals,
@@ -877,6 +882,26 @@ void main() {
         ],
       );
       await tester.signIn(ben);
+      await tester.nextLook();
+      expect([given.length, added, there('Add 18 records')], [1, 0, true]);
+    });
+
+    testWidgets('and so it is where the screen was closed while they were being read', (tester) async {
+      await open(tester, kept: [done], says: {'GET imports': 'mychart.imports'});
+      bensDaySet();
+      await tester.openHospital();
+      await tester.pushes('Disconnect');
+      await tester.pumpAndSettle();
+      await tester.answers('Disconnect');
+      await tester.pumpAndSettle();
+      adding.says['GET jobs/1/review'] = 'mychart.reading';
+      await tester.signIn(ben);
+      adding.says['GET jobs/1'] = 'mychart.jobs.reading';
+      await again(tester, isOnlyScreen: true);
+      await tester.tap(find.textContaining('Reading ').first);
+      await tester.moves();
+      adding.says['GET jobs/1/review'] = 'mychart.review';
+      await tester.nextLook();
       await tester.nextLook();
       expect([given.length, added, there('Add 18 records')], [1, 0, true]);
     });
