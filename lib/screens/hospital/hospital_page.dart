@@ -1,0 +1,111 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../hospital/fetching.dart' show kindsAsked;
+import '../../hospital/from_hospital.dart';
+import '../../hospital/updating.dart';
+import '../../opening.dart' show Profile;
+import '../../when.dart';
+import '../frame.dart' show RecordPage;
+import '../page.dart';
+import '../question.dart';
+import 'hospital_line.dart' show AtHospital;
+import 'words.dart';
+
+/// One of a person's hospitals: when its records last came, what it gives, and the way to let go of it.
+class HospitalPage extends StatelessWidget {
+  const HospitalPage(
+    this.its, {
+    super.key,
+    required this.profile,
+    required this.now,
+    this.updates = updatesRecords,
+    required this.refused,
+    required this.update,
+    required this.signIn,
+    required this.disconnect,
+  });
+  final AtHospital its;
+  final Profile profile;
+  final DateTime now;
+
+  /// Whether the records are fetched again later. Without that there's only the first time, which may still be to come.
+  final bool updates;
+
+  /// What it didn't give the last time, by lib/hospital's names for the kinds.
+  final List<String> refused;
+  final VoidCallback update, signIn, disconnect;
+
+  Future<void> _ask(BuildContext context, String name) async {
+    final sure = await Question.ask(
+      context,
+      title: 'Disconnect from $name?',
+      about: [
+        "The records that came from it stay in ${profile.name}'s records.",
+        'Sanguity forgets its access to the hospital. To connect again, sign in again.',
+      ],
+      does: 'Disconnect',
+      loses: true,
+    );
+    if (sure) disconnect();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final (:connection, :failed, :isUpdating) = its;
+    final name = nameOf(connection.hospital), last = connection.lastGood, until = connection.until;
+    final small = Theme.of(context).textTheme.bodySmall, fetches = updates || last == null;
+    final ended = fetches && connection.signInNeeded;
+    return RecordPage(
+      profile: profile,
+      title: name,
+      hasNotes: false,
+      child: PageBody(
+        children: [
+          Heading(name),
+          Group(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 4,
+              children: [
+                Heading(last == null ? 'No records yet' : 'Last updated ${agoSaid(context, last, now)}', small: true),
+                Text("In ${profile.name}'s records", style: small),
+                // (an hour's access is nothing to plan by)
+                if (until != null && until.difference(now) > const Duration(days: 1))
+                  Text('Until ${When.onDay(until).said(context)}', style: small),
+                if (ended) Text("Sanguity's access has ended.${last == null ? '' : ' Your records stay.'}"),
+                if (fetches && failed && !ended && !isUpdating) const Text("The last try didn't work."),
+              ],
+            ),
+          ),
+          if (fetches)
+            ended
+                ? FilledButton(onPressed: signIn, child: const Text(signInAgainButtonSaid))
+                : FilledButton(
+                    onPressed: isUpdating ? null : update,
+                    child: Text(
+                      isUpdating
+                          ? 'Updating…'
+                          : last == null
+                          ? 'Get the records'
+                          : 'Update',
+                    ),
+                  ),
+          Group(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 8,
+              children: [
+                const Heading('What Sanguity asks it for', small: true),
+                Text('${capital(kindsAsked.join(', '))}.'),
+                if (refused.isNotEmpty) Text(refusedSaid('It', refused)),
+              ],
+            ),
+          ),
+          OutlinedButton(onPressed: () => unawaited(_ask(context, name)), child: const Text('Disconnect')),
+        ],
+      ),
+    );
+  }
+}
