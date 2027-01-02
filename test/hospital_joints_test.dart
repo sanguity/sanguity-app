@@ -1242,8 +1242,10 @@ void main() {
         await tester.bringsBack();
         expect(greets('Robin'), findsOneWidget);
         expect([there('Willowbrook'), note.existsSync()], [false, holdsOn]);
+        expect(there(connectAgainSaid), !holdsOn); // not before they've ended
         await again(tester);
         expect([kept, there('Willowbrook'), note.existsSync()], [isEmpty, false, false]);
+        expect(there(connectAgainSaid), holdsOn);
       }
     });
 
@@ -1322,5 +1324,3 @@ void main() {
     });
   });
 }
-        expect(there(connectAgainSaid), !holdsOn); // not before they've ended
-        expect(there(connectAgainSaid), holdsOn);

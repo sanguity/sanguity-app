@@ -260,6 +260,13 @@ class _Kept {
   }
 }
 
+/// Somebody signs in.
+class _Signing {
+  Sender? sender;
+  bool isLeft = false;
+  final cutOff = <(Uri, String)>{}; // disconnected meanwhile
+}
+
 class Connections extends ChangeNotifier {
   /// [cache] is a folder that the phone keeps out of its backups. [client] is the app's number at Epic, which a build is given.
   Connections(
@@ -272,13 +279,6 @@ class Connections extends ChangeNotifier {
 
   final HospitalPhone _phone;
   final Hospitals _hospitals;
-/// Somebody signs in.
-class _Signing {
-  Sender? sender;
-  bool isLeft = false;
-  final cutOff = <(Uri, String)>{}; // disconnected meanwhile
-}
-
   final String _client;
   final Uri? _practiceServer;
   final Directory _cache;

@@ -291,15 +291,15 @@ class TheirHospitals extends ChangeNotifier {
     }
   }
 
+  /// They went back while it was signing them in: nothing comes of that.
+  void leaveSigningIn() => _connections.leaveSigningIn();
+
   /// Nothing is kept of it any more. The records stay. Throws a [HospitalFault] where the phone couldn't.
   Future<void> disconnect(Connection one) async {
     final which = _of(one);
     _going[which]?._isStopped = true;
     await _connections.disconnect(one);
     _asked.remove(which);
-  /// They went back while it was signing them in: nothing comes of that.
-  void leaveSigningIn() => _connections.leaveSigningIn();
-
     _failed.remove(which);
     _tried.remove(which);
     _tell();
@@ -695,6 +695,8 @@ class TheirHospitals extends ChangeNotifier {
       await _connections.begin();
       for (final one in _connections.all) {
         await disconnect(one);
+        _hasEnded = true;
+        _tell();
       }
       if (_note.existsSync()) _note.deleteSync();
     } on HospitalFault {
@@ -716,5 +718,3 @@ class TheirHospitals extends ChangeNotifier {
     super.dispose();
   }
 }
-        _hasEnded = true;
-        _tell();
