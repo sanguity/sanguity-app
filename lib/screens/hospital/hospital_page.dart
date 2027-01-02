@@ -4,13 +4,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../hospital/fetching.dart' show kindsAsked;
 import '../../hospital/from_hospital.dart';
+import '../../hospital/their_hospitals.dart' show AtHospital;
 import '../../hospital/updating.dart';
 import '../../opening.dart' show Profile;
 import '../../when.dart';
 import '../frame.dart' show RecordPage;
 import '../page.dart';
 import '../question.dart';
-import 'hospital_line.dart' show AtHospital;
 import 'words.dart';
 
 /// One of a person's hospitals: when its records last came, what it gives, and the way to let go of it.
@@ -69,7 +69,12 @@ class HospitalPage extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 4,
               children: [
-                Heading(last == null ? 'No records yet' : 'Last updated ${agoSaid(context, last, now)}', small: true),
+                Heading(switch (last) {
+                  null => 'No records yet',
+                  final last when updates => 'Last updated ${agoSaid(context, last, now)}',
+                  final last =>
+                    'Records from ${dayShort(context, last, now)}, ${TimeOfDay.fromDateTime(last).format(context)}',
+                }, small: true),
                 Text("In ${profile.name}'s records", style: small),
                 // (an hour's access is nothing to plan by)
                 if (until != null && until.difference(now) > const Duration(days: 1))

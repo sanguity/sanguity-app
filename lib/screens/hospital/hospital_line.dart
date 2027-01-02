@@ -1,14 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../hospital/connection.dart';
+import '../../hospital/their_hospitals.dart' show AtHospital;
 import '../../hospital/updating.dart';
 import '../../icon.dart';
 import '../../look.dart';
 import '../../lucide.dart';
 import 'words.dart';
-
-/// One of a person's hospitals, whether the last fetch [failed], and whether one is going on.
-typedef AtHospital = ({Connection connection, bool failed, bool isUpdating});
 
 /// Under the greeting on Today: when the records last came from the person's hospitals, or what's wrong with one, in one line. A
 /// tap opens the hospital's page, and does nothing else.
@@ -22,24 +20,29 @@ class HospitalLine extends StatelessWidget {
   final VoidCallback open;
 
   String _said(BuildContext context) {
-    String nameIf(AtHospital it) => all.length > 1 ? ' ${nameOf(it.connection.hospital)}' : '';
     if (updates) {
-      if (all.any((it) => it.isUpdating)) return 'Updating…';
-      final ended = all.where((it) => it.connection.signInNeeded).firstOrNull;
-      if (ended != null) return '$signInAgainToSaid${nameIf(ended)}';
-      final failed = all.where((it) => it.failed).firstOrNull;
-      if (failed != null) {
-        final last = failed.connection.lastGood;
-        return "Couldn't update${nameIf(failed)}."
+      if (all.where((it) => it.isUpdating).firstOrNull case final it?) return '${_name(it)}: updating…';
+      if (all.where((it) => it.connection.signInNeeded).firstOrNull case final it?) {
+        return '${_name(it)}: sign in again to update';
+      }
+      if (all.where((it) => it.failed).firstOrNull case final it?) {
+        final last = it.connection.lastGood;
+        return "${_name(it)}: couldn't update."
             '${last == null ? '' : ' Last updated ${agoSaid(context, last, now)}.'}';
       }
     }
     // The one that's the longest behind: none may look newer than it is
-    final its = all.map((it) => it.connection).reduce((one, other) => _isBefore(other, one) ? other : one);
-    final last = its.lastGood;
-    final when = last == null ? 'no records yet' : 'updated ${agoSaid(context, last, now)}';
-    return '${nameOf(its.hospital)}, $when${all.length > 1 ? ', and ${all.length - 1} more' : ''}';
+    final its = all.reduce((one, other) => _isBefore(other.connection, one.connection) ? other : one);
+    final last = its.connection.lastGood, name = _name(its);
+    final said = last == null
+        ? '$name: no records yet'
+        : updates
+        ? '$name, updated ${agoSaid(context, last, now)}'
+        : 'From $name, ${dayShort(context, last, now)}';
+    return '$said${all.length > 1 ? ', and ${all.length - 1} more' : ''}';
   }
+
+  static String _name(AtHospital it) => nameOf(it.connection.hospital);
 
   static bool _isBefore(Connection one, Connection other) => switch ((one.lastGood, other.lastGood)) {
     (_, null) => false,

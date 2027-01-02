@@ -27,17 +27,49 @@ final thisMorning = DateTime(2027, 1, 1, 9, 12), tuesday = DateTime(2026, 12, 29
 
 Connection at(
   Hospital hospital, {
+  String patient = 'p1',
   String name = 'Maya Fairweather',
+  DateTime? born,
   DateTime? lastGood,
   DateTime? until,
   bool signInNeeded = false,
+  int? whose,
+  Set<int> jobs = const {},
 }) => Connection(
   hospital: hospital,
-  patient: 'p1',
+  patient: patient,
   name: name,
-  born: DateTime(1987, 9, 12),
+  born: born ?? (name.isEmpty ? null : DateTime(1987, 9, 12)),
   until: until,
   lastGood: lastGood,
   staysConnected: !signInNeeded,
   signInNeeded: signInNeeded,
+  whose: whose,
+  jobs: jobs,
+);
+
+/// The same one with these changed.
+Connection changed(
+  Connection it, {
+  String? name,
+  DateTime? born,
+  DateTime? Function()? lastGood,
+  bool? signInNeeded,
+  int? whose,
+  Fetched? last,
+  Set<int>? jobs,
+  bool? isPaused,
+}) => Connection(
+  hospital: it.hospital,
+  patient: it.patient,
+  name: name ?? it.name,
+  born: born ?? it.born,
+  until: it.until,
+  lastGood: lastGood == null ? it.lastGood : lastGood(),
+  staysConnected: it.staysConnected,
+  signInNeeded: signInNeeded ?? it.signInNeeded,
+  whose: whose ?? it.whose,
+  last: last ?? it.last,
+  jobs: jobs ?? it.jobs,
+  isPaused: isPaused ?? it.isPaused,
 );

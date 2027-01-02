@@ -335,7 +335,7 @@ void main() {
             start: (_) async => null,
             lookAround: () => looks++,
             useBackup: () => backups++,
-            findHospital: () => finds++,
+            findHospital: (_) => finds++,
           ),
         ),
       );

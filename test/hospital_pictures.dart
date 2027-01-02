@@ -11,6 +11,7 @@ import 'package:sanguity_app/screens/frame.dart' show PersonButton;
 import 'package:sanguity_app/screens/greeting.dart';
 import 'package:sanguity_app/screens/hospital/find_page.dart';
 import 'package:sanguity_app/screens/hospital/getting_page.dart';
+import 'package:sanguity_app/hospital/their_hospitals.dart' show AtHospital;
 import 'package:sanguity_app/screens/hospital/hospital_line.dart';
 import 'package:sanguity_app/screens/hospital/hospital_page.dart';
 import 'package:sanguity_app/screens/hospital/hospitals_page.dart';
@@ -164,7 +165,7 @@ final _mayas = [_is(at(willowbrook, lastGood: thisMorning)), _is(at(lakeside, la
 
 final hospitalPictures = <String, Future<void> Function(WidgetTester)>{
   'hospital-1-first-page': (tester) =>
-      _page(tester, WelcomeScreen(start: (_) async => null, lookAround: () {}, useBackup: () {}, findHospital: () {})),
+      _page(tester, WelcomeScreen(start: (_) async => null, lookAround: () {}, useBackup: () {}, findHospital: (_) {})),
   'hospital-1-plus': (tester) => _sheet(tester, AddSheet(_maya, findHospital: () {})),
   'hospital-2-find': (tester) => _find(tester, '', (found: <Hospital>[], more: false)),
   'hospital-2-found': (tester) => _find(tester, 'will', (found: [willowbrook, noTown, longest], more: false)),

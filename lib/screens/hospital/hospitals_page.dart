@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../hospital/connection.dart' show Connection;
+import '../../hospital/their_hospitals.dart' show AtHospital;
 import '../../hospital/updating.dart';
 import '../../icon.dart';
 import '../../look.dart';
@@ -8,7 +9,6 @@ import '../../lucide.dart';
 import '../../opening.dart' show Profile;
 import '../frame.dart' show RecordPage;
 import '../page.dart';
-import 'hospital_line.dart' show AtHospital;
 import 'words.dart';
 
 /// The hospitals a person's records come from, each with the way to its page.
@@ -34,6 +34,7 @@ class HospitalsPage extends StatelessWidget {
   String _under(BuildContext context, AtHospital it) => switch (it.connection) {
     _ when updates && it.isUpdating => 'Updating…',
     Connection(signInNeeded: true) when updates => signInAgainToSaid,
+    Connection(lastGood: final last?) when !updates => 'Records from ${dayShort(context, last, now)}',
     Connection(lastGood: final last?) => 'Updated ${agoSaid(context, last, now)}',
     _ => 'No records yet',
   };

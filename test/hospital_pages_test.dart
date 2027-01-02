@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sanguity_app/hospital/connection.dart';
 import 'package:sanguity_app/opening.dart' show Profile;
-import 'package:sanguity_app/screens/hospital/hospital_line.dart' show AtHospital;
+import 'package:sanguity_app/hospital/their_hospitals.dart' show AtHospital;
 import 'package:sanguity_app/screens/hospital/hospital_page.dart';
 import 'package:sanguity_app/screens/hospital/hospitals_page.dart';
 
@@ -82,7 +82,7 @@ void main() {
   ) async {
     await show(tester, at(willowbrook, lastGood: tuesday, signInNeeded: true), updates: false, failed: true);
     expect([there('Update'), there('Sign in again'), there("didn't work")], [false, false, false]);
-    expect(there('Last updated Tuesday'), isTrue);
+    expect([there('Records from Dec 29, 2026, 6:00'), there('updated')], [true, false]);
     await show(tester, at(willowbrook), updates: false);
     expect(there('No records yet'), isTrue);
     await tester.tap(find.text('Get the records'));
@@ -112,9 +112,9 @@ void main() {
     expect(did, ['disconnect']);
   });
 
-  Future<void> list(WidgetTester tester, List<AtHospital> all) async {
+  Future<void> list(WidgetTester tester, List<AtHospital> all, {bool updates = true}) async {
     await tester.pumpWidget(
-      alone(HospitalsPage(all, profile: maya, now: now, updates: true, open: did.add, find: () => did.add('find'))),
+      alone(HospitalsPage(all, profile: maya, now: now, updates: updates, open: did.add, find: () => did.add('find'))),
     );
     await tester.pumpAndSettle();
   }
@@ -128,6 +128,17 @@ void main() {
     await tester.tap(find.text("Lakeside Children's Hospital"));
     await tester.tap(find.text('Find another hospital'));
     expect(did, [other, 'find']);
+  });
+
+  testWidgets("where the app doesn't update, each says since when its records are here", (tester) async {
+    await list(tester, [
+      (connection: at(willowbrook, lastGood: thisMorning, signInNeeded: true), failed: false, isUpdating: false),
+      (connection: at(lakeside), failed: true, isUpdating: false),
+    ], updates: false);
+    expect(
+      [there('Records from Jan 1'), there('No records yet'), there('pdated'), there('Sign in again')],
+      [true, true, false, false],
+    );
   });
 
   testWidgets('with none there is the way to the first', (tester) async {

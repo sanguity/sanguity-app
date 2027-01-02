@@ -60,6 +60,7 @@ class TodayScreen extends StatefulWidget {
     this.add,
     this.findHospital,
     this.under,
+    this.pulled,
     this.now = DateTime.now,
   });
   final Engine engine;
@@ -88,6 +89,9 @@ class TodayScreen extends StatefulWidget {
 
   /// What stands right under the greeting: how new the records from the person's hospitals are.
   final Widget? under;
+
+  /// What a pull down does besides asking the engine anew.
+  final VoidCallback? pulled;
 
   /// The phone's clock.
   final DateTime Function() now;
@@ -191,6 +195,11 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
     _isTab ? unawaited(_again()) : _outside?.value = null;
   }
 
+  Future<void> _pull() {
+    widget.pulled?.call();
+    return _again();
+  }
+
   /// What was told on another day isn't there any more meanwhile.
   Future<void> _again() {
     final day = widget.changes.day;
@@ -290,7 +299,7 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
       },
       child: ListenableBuilder(
         listenable: Listenable.merge([_now, _doses, widget.lock, widget.told, widget.reminders]),
-        builder: (context, _) => TabBody(FrameTab.today.said, refresh: _again, children: _parts(context)),
+        builder: (context, _) => TabBody(FrameTab.today.said, refresh: _pull, children: _parts(context)),
       ),
     ),
   );

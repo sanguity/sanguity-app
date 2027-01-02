@@ -8,6 +8,10 @@ const noTownSaid = 'No town given';
 const findHospitalSaid = 'Find my hospital', hospitalsSaid = 'Hospitals';
 const signInAgainToSaid = 'Sign in again to update', signInAgainButtonSaid = 'Sign in again';
 
+/// Of a hospital whose records came and aren't fetched again in this version.
+String alreadyHereSaid(Hospital hospital) =>
+    'Your records from ${nameOf(hospital)} are already here. Updating them comes with a later version.';
+
 /// What it's called, on one line.
 String nameOf(Hospital hospital) => oneLine(hospital.name);
 
@@ -26,6 +30,10 @@ String agoSaid(BuildContext context, DateTime at, DateTime now) {
     _ => When.onDay(at).said(context),
   };
 }
+
+/// "Jan 2", or with its year where that's another one.
+String dayShort(BuildContext context, DateTime at, DateTime now) =>
+    at.year == now.year ? When.onDay(at).short(context) : When.onDay(at).said(context);
 
 /// With a large letter at its beginning.
 String capital(String said) => said.isEmpty ? said : '${said[0].toUpperCase()}${said.substring(1)}';

@@ -33,8 +33,9 @@ class WelcomeScreen extends StatefulWidget {
   final VoidCallback lookAround;
   final VoidCallback useBackup;
 
-  /// To the list of hospitals. null: this build can't connect to any.
-  final VoidCallback? findHospital;
+  /// To the list of hospitals, whose page is given the way to the name, for who has records some other way. null: this build
+  /// can't connect to any.
+  final void Function(VoidCallback otherWay)? findHospital;
 
   /// Why there are no made-up records, where they were asked for.
   final String? said;
@@ -75,7 +76,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 
   void _findHospital() {
-    if (!_isLeft) widget.findHospital!();
+    if (!_isLeft) widget.findHospital!(_name);
   }
 
   void _lookAround() {
