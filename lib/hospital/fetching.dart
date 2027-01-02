@@ -414,7 +414,7 @@ class Fetching {
       '_count': '100',
     });
     final pages = <Uri>{};
-    var n = 0, isShort = false;
+    var n = 0, had = 0;
     while (at != null) {
       final here = at;
       if (!isUnder(here, server) || !pages.add(here) || pages.length > _mostPages) throw const _WentWrong();
@@ -438,7 +438,6 @@ class Fetching {
         if (page == null || page['resourceType'] != 'Bundle') throw const _WentWrong();
         final entries = page['entry'] ?? const <Object?>[];
         if (entries is! List) throw const _WentWrong();
-        var had = 0;
         for (final (i, entry) in entries.indexed) {
           if (i % 20 == 19) await Future<void>.delayed(Duration.zero); // the screen's turn
           if (entry is! Map) throw const _WentWrong();
@@ -456,11 +455,12 @@ class Fetching {
           }
         }
         told?.call(kind.name, n);
-        if (had < (wholeOf(page['total']) ?? 0)) isShort = true; // Epic's is of this page, not of all
-        return _next(page, here);
+        final next = _next(page, here);
+        // By FHIR that's of all pages, but some count the one. So it says something only at the end
+        if (next == null && had < (wholeOf(page['total']) ?? 0)) throw const _WentWrong();
+        return next;
       });
     }
-    if (isShort) throw const _WentWrong();
   }
 
   /// Whether the server says with the records that it didn't give them all: Epic does so in a warning, with a number of its own.
