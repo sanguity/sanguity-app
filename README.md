@@ -97,7 +97,8 @@ own goes. The tests go by `testdata/documents.json`, which `scripts/make_documen
 
 `lib/hospitals.dart` finds a hospital by its name or town in a list the app brings along, `assets/hospitals.Z`, so nobody is
 asked. It has each one's server too. `scripts/make_hospitals.py` makes it from
-[Epic's public list](https://open.epic.com/Endpoints/Brands), anew for each release; its first lines say how.
+[Epic's public list](https://open.epic.com/Endpoints/Brands), anew for each release; its first lines say how. `scripts/hospitals.txt`
+has the same for reading, so a change of it can be looked through.
 
 `lib/hospital/` connects to one of them: `connection.dart` signs a person in on the hospital's own page and fetches their records,
 again later too, and says at its top by which rules; `fetching.dart` makes files of them, which the engine takes as it does any

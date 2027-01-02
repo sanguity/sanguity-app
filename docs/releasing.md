@@ -132,7 +132,18 @@ GitHub never shows a secret again, not even to you: it isn't one of the two copi
    It's signed with the same key, so later versions go over it. The very first one should be such a test.
 2. For any other version: `engine.txt` names the commit of a [released Sanguity](https://github.com/sanguity/sanguity/releases), and
    `assets/privacy-policy.md` has the approved privacy policy. Make the list of hospitals anew
-   (`scripts/make_hospitals.py` says how), and look at the servers it says are new or gone.
+   (`scripts/make_hospitals.py` says how), and look at the servers it says are new or gone. Then ask each machine in it whether it's
+   still there, and make the list once more without those that don't answer, with `silent.txt` after `brands.json`:
+
+   ```
+   cut -sf3 scripts/hospitals.txt | sort -t/ -uk3,3 | while read -r server; do
+     curl -so /dev/null --max-time 30 --retry 2 "$server/.well-known/smart-configuration" </dev/null || cut -d/ -f3 <<<"$server"
+   done > silent.txt
+   ```
+
+   Anything a machine says counts as an answer. If more than some twenty don't, it's more likely your own network. What changes in
+   the packed list, `assets/hospitals.Z`, can be read in `scripts/hospitals.txt`: look through it in the pull request, above all
+   where an organisation has another server than before. The tests fail if the two don't say the same.
 3. Merge that into `main` and wait until its **Check** has a green tick: up to an hour or so. GitHub cancels the checks of a commit on
    `main` when others are merged soon after it, so merge nothing else meanwhile. If they were cancelled: **Actions → Check**, that run,
    **Re-run all jobs**.

@@ -27,16 +27,16 @@ def place(name, called, *towns, at=None, of=None, **more):
 class Hospitals(unittest.TestCase):
     def setUp(self):
         self.folder = self.enterContext(tempfile.TemporaryDirectory())
-        self.out = os.path.join(self.folder, "hospitals.Z")
+        self.out, self.text = (os.path.join(self.folder, name) for name in ("hospitals.Z", "hospitals.txt"))
 
-    def make(self, *resources, places=1, servers=1):
+    def make(self, *resources, places=1, servers=1, silent=()):
         """What was said, and the lines of the file."""
         given = os.path.join(self.folder, "brands.json")
         with open(given, "w", encoding="utf-8") as f:
             json.dump({"resourceType": "Bundle", "entry": [{"resource": it} for it in resources]}, f)
         said = io.StringIO()
         with contextlib.redirect_stdout(said):
-            make_hospitals.main(given, self.out, places, servers)
+            make_hospitals.main(given, silent, self.out, self.text, places, servers)
         with open(self.out, "rb") as f:
             lines = gzip.decompress(f.read()).decode().split("\n")
         self.assertEqual(lines.pop(), "")
@@ -149,6 +149,66 @@ class Hospitals(unittest.TestCase):
         self.assertEqual(made[0], made[1])
         self.assertEqual(made[0][:10], bytes([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 2, 255]))   # the last says which system: each Python has its own idea of it
 
+    def test_the_same_as_text(self):
+        """A line for each organisation at each server, with the towns and states it has itself."""
+        other = "https://other.example.org/R4"
+        self.make(endpoint("e"), endpoint("f", other), place("a", "A", ("OMAHA", "NE"), ("", "IA"), at="e"), place("b", "B", at="f"), place("c", "A", at="f"),
+                  place("d", "D", ("Boston", "MA"), of="b"))
+        with open(self.text, encoding="utf-8", newline="") as f:
+            first, *lines = f.read().split("\n")
+        self.assertEqual(lines, [f"A\tIA; Omaha, NE\t{SERVER}", f"A\t\t{other}", f"B\t\t{other}", ""])
+        self.assertRegex(first, "^# 3 organisations, 5 places, [0-9a-f]{64}: ")
+
+    def test_a_site_that_moves_is_seen_in_the_text(self):
+        seen = set()
+        for of in "ab":
+            self.make(endpoint("e"), place("a", "A", at="e"), place("b", "B", at="e"), place("c", "C", ("Omaha", "NE"), of=of))
+            with open(self.text, encoding="utf-8") as f:
+                seen.add(f.read())
+        self.assertEqual(len(seen), 2)
+
+    def test_the_list_in_the_app_is_the_one_in_the_text(self):
+        """Nobody can read what changes in the packed one, so the text says it, and has to be right: all that's in one is in the other."""
+        with open(make_hospitals.OUT, "rb") as f:
+            packed = make_hospitals.as_text(f.read()).split("\n")
+        with open(make_hospitals.TEXT, encoding="utf-8", newline="") as f:
+            text = f.read().split("\n")
+        self.assertEqual(sorted(set(packed) - set(text)), [], "only in assets/hospitals.Z")
+        self.assertEqual(sorted(set(text) - set(packed)), [], "only in scripts/hospitals.txt")
+        self.assertEqual(packed, text)
+        self.assertGreater(len(text), 1000)
+        for line in text[1:-1]:
+            name, where, server = line.split("\t")
+            self.assertEqual((make_hospitals.clean(name), make_hospitals.clean(where), make_hospitals.server(server)), (name, where, server))
+
+    def test_a_damaged_list_has_no_text(self):
+        good = "hospitals\t2\t1\t1\t1\nhttps://a.example.org\nA\t0\t1\n\tOmaha\tNE\n"
+        self.assertIn("A\tOmaha, NE\thttps://a.example.org\n", make_hospitals.as_text(gzip.compress(good.encode())))
+        for old, new in (("2\t1\t1\t1", "2\t1\t1\t2"), ("2\t1\t1\t1", "2\t1\t2\t1"), ("A\t0\t1", "A\t0\t2"), ("A\t0", "A\t1"), ("A\t0", "A\t-1"), ("\tNE\n", "\tNE\nB\t0\t0\n"),
+                         ("\tNE\n", "\tNE"), ("\t2\t", "\t3\t")):
+            with self.subTest(new=new), self.assertRaises(ValueError):
+                make_hospitals.as_text(gzip.compress(good.replace(old, new, 1).encode()))
+
+    def test_machines_that_dont_answer(self):
+        """What's there only is left out, and doesn't go to another server."""
+        silent, other = "https://silent.example.org", "https://other.example.org"
+        given = [endpoint("e", other), endpoint("f", f"{silent}/a"), endpoint("g", f"{silent}/b"), place("a", "A", at="e"), place("b", "B", at="f", of="a"), place("c", "C", at="g")]
+        said, lines = self.make(*given, silent={"silent.example.org"})
+        self.assertEqual(lines[1:], [other, "A\t0\t1", "\t\t"])
+        self.assertIn("Servers that don't answer: 2\n", said)
+        self.assertIn("Addresses refused: 0\n", said)
+        self.assertIn("Servers that don't answer: 0\n", self.make(*given)[0])
+
+    def test_the_machines_by_a_file(self):
+        path = os.path.join(self.folder, "silent.txt")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("a.example.org\n\nB.example.org\n")
+        self.assertEqual(make_hospitals.machines(path), {"a.example.org", "b.example.org"})
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("https://a.example.org/R4\n")
+        with self.assertRaises(SystemExit):
+            make_hospitals.machines(path)
+
     def test_half_a_download(self):
         """Nothing is written, and what was there stays."""
         with open(self.out, "wb") as f:
@@ -159,6 +219,7 @@ class Hospitals(unittest.TestCase):
             self.assertIn("nothing was written", str(stopped.exception))
         with open(self.out, "rb") as f:
             self.assertEqual(f.read(), b"before")
+        self.assertFalse(os.path.exists(self.text))
         self.assertEqual((make_hospitals.PLACES, make_hospitals.SERVERS), (90_000, 700))
 
 
