@@ -67,9 +67,10 @@ void main() {
     await tester.typeIn(find.byType(TextField), 'web page');
     await tester.tapOn(html);
     await tester.shown(save);
-    final words = find.text('Hello');
+    final words = find.textContaining('≥ ≤ μ →');
     await tester.scrollUntilVisible(words, 100, scrollable: find.byType(Scrollable).last, maxScrolls: 600);
     expect(find.text(plainSaid), findsOneWidget);
+    await tester.picture('note-signs'); // the app's own letters have none of these: the phone's do
     expect(own.existsSync() ? own.listSync() : const <Object>[], isEmpty);
   });
 }

@@ -106,13 +106,13 @@ def many():
         got = b.list(f"list.{n}", after=got["next"])
 
 
-def ben(pages=400):
+def ben(pages=400, page="<p>Hello</p>"):
     """In the spirit of the design's pictures, with one of so many pages."""
     pid = made.tl.profile("Ben")
     made.TMP = os.path.join(os.environ["SANGUITY_DATA"], "profiles", str(pid), "imported", "1")   # a backup takes no file from elsewhere
     os.makedirs(made.TMP)
     notes = "Quorvane clinic, visit notes\n\nIron tablets each morning, with water.\nAnother blood test in spring.\n\nBring this page to the next visit.\n"
-    made.bring(pid, {"notes.txt": notes.encode(), "scan.png": made.png(600, 850), "book.pdf": made.pdf(pages), "letter.pdf": made.pdf(2), "page.html": b"<p>Hello</p>"},
+    made.bring(pid, {"notes.txt": notes.encode(), "scan.png": made.png(600, 850), "book.pdf": made.pdf(pages), "letter.pdf": made.pdf(2), "page.html": page.encode()},
                file_of(1, "2026-12-09T10:00:00", "Quorvane visit notes", "notes.txt", "visit"),
                file_of(2, "2026-12-02", "After-visit letter", "letter.pdf", "letter"),
                file_of(3, "2026-10-21", "Chest X-ray report", "scan.png", "imaging"),
@@ -173,10 +173,11 @@ def main():
 
 
 def backup():
-    """One profile, Ben, as in the pictures."""
+    """One profile, Ben, as in the pictures. His note has signs that the app's own letters lack, so that a picture of a phone shows
+    what it has for them."""
     made.setUpModule()
     try:
-        ben(3)
+        ben(3, "<p>Hello</p><p>Signs: \u2265 \u2264 \u03bc \u2192</p>")
         name = made.inside("POST", "/api/phone/backup", {}).json()["name"]
         with open(os.path.join(tempfile.gettempdir(), phone_backup._folder(), name), "rb") as f:
             file = f.read()
