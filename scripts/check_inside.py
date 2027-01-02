@@ -23,7 +23,7 @@ KNOWN = {
         "https://docs.flutter.dev/release/breaking-changes/network-policy-ios-android.", "https://pub.dev/",
         # Names of lists of codes in the made-up records (lib/example.dart), as FHIR writes them. Nothing opens them
         "http://loinc.org", "http://hl7.org/fhir/sid/cvx", "https://github.com/sanguity/sanguity/blob/main/docs/fhir-export.md#record-kinds",
-        "com.sanguity.app://connected",   # where a hospital's page for signing in leads back to: this app
+        "https://sanguity.com/app/connected", "com.sanguity.app://connected",   # where a hospital's page for signing in leads back to: this app, on Android and on an iPhone
         "com.sanguity.app",   # the start of it, by itself: the app looks whether an address that comes back has it
         "dart.io", "plugins.flutter.io",
         "flutter.io",   # the start of a name the camera's package gives its way to the phone's own side ("flutter.io/cameraPlugin/device")
@@ -40,6 +40,7 @@ KNOWN = {
         # ask that a fault of a phone's camera be reported. Neither opens it
         "https://github.com/flutter/flutter/issues/.", "https://issuetracker.google.com/issues/new?component=618491&template=1257717",
         "com.sanguity.app",   # the app's own name
+        "sanguity.com",   # looked for in the address a hospital's page leads back to
     },
     "C": {
         "https://android.googlesource.com/toolchain/llvm-project",   # the compiler's, which signs what it makes

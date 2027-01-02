@@ -44,8 +44,18 @@ answered() {
   adb shell input tap "$x" "$y"
   return 1
 }
-# leads_back <address>: what a browser does with it, as any app or web page may
-leads_back() { adb shell "am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d '$1'"; }
+# leads_back <address>: what a browser does with it, as any app or web page may. sanguity.com doesn't name the key of the app that's
+# tried here, so Android is told that the person lets the app have its addresses
+leads_back() {
+  local open="-a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d '$1'"
+  if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 31 ]; then
+    adb shell pm set-app-links-user-selection --user 0 --package $app true sanguity.com
+  else
+    adb shell pm set-app-link --user 0 $app always
+  fi
+  adb shell "cmd package resolve-activity --brief $open" | grep -q "ConnectedActivity" || fail "Android doesn't give the app its address"
+  adb shell "am start $open"
+}
 # in_browser <what it's to do>: a hospital's page is open over the app, without the network. phone_test opens the next one only once
 # app-in-front is there, so nothing meant for the first page can come to the second
 in_browser() {
@@ -59,7 +69,7 @@ in_browser() {
     until_so 30 "the app to be back, with the page closed" in_front
     adb shell touch /data/local/tmp/app-in-front
   else
-    leads_back 'com.sanguity.app://connected?code=a%2Bb&state=x'
+    leads_back 'https://sanguity.com/app/connected?code=a%2Bb&state=x'
     until_so 30 "the app to be back, with its address" in_front
   fi
 }
@@ -484,7 +494,7 @@ refused "a file of the app's own, by its path" "Sanguity couldn.{1,6}t copy that
 
 echo "== A hospital's answer that nobody waits for"
 # The app closed, behind, and in front: it isn't opened, nothing shows, and it stays as it is
-stray='com.sanguity.app://connected?code=x&state=y'
+stray='https://sanguity.com/app/connected?code=x&state=y'
 stopped
 leads_back "$stray"
 sleep 5

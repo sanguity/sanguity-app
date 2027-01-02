@@ -203,10 +203,14 @@ void main() {
       '<action android:name="android.intent.action.VIEW"/>',
       '<category android:name="android.intent.category.DEFAULT"/>',
       '<category android:name="android.intent.category.BROWSABLE"/>',
-      '<data android:scheme="com.sanguity.app" android:host="connected"/>',
+      '<data android:scheme="https" android:host="sanguity.com" android:path="/app/connected"/>',
     ]);
     expect('BROWSABLE'.allMatches(manifest), hasLength(1));
-    expect('com.sanguity.app"'.allMatches(manifest), hasLength(1));
+    expect('android:scheme="com.'.allMatches(manifest), isEmpty);
+    expect(screen, contains('<intent-filter android:autoVerify="true">')); // else Android asks nobody whose it is
+    final back = backToOn(android: true);
+    expect('$back', 'https://sanguity.com/app/connected');
+    expect('${backToOn(android: false)}', 'com.sanguity.app://connected');
   });
 
   test('on an iPhone no app can send it an address: only the page that is open hands one over', () {

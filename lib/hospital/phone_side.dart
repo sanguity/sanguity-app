@@ -5,6 +5,7 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 
 import 'package:flutter/services.dart';
 
@@ -43,18 +44,29 @@ abstract class HospitalPhone {
   /// No error if there's none.
   Future<void> dropKept(String id);
 
-  /// Opens the hospital's [page] over the app. The address it came back with, from `com.sanguity.app://connected`; null: the
-  /// person closed the page. Any app can send such an address on Android while the page is open, so it's only worth something
-  /// with the state this sign-in was begun with. A second call ends the first, with null.
+  /// Where a hospital's page leads back to this app. On Android an address of sanguity.com, which Android hands to the app that
+  /// the site names and to no other. On an iPhone one only the open page can hand over.
+  Uri get backTo;
+
+  /// Opens the hospital's [page] over the app. The address it came back with, from [backTo]; null: the person closed the page.
+  /// Any app can send such an address on Android while the page is open, so it's only worth something with the state this
+  /// sign-in was begun with. A second call ends the first, with null.
   Future<Uri?> signIn(Uri page);
 }
 
 /// The phone has no key with that id, for good.
 class KeyGone implements Exception {}
 
+/// [HospitalPhone.backTo]. Both are registered at Epic, letter for letter.
+Uri backToOn({required bool android}) =>
+    Uri.parse(android ? 'https://sanguity.com/app/connected' : 'com.sanguity.app://connected');
+
 /// The phone the app runs on. What a fault says goes nowhere: it may hold an address, and that a code.
 class RealHospitalPhone implements HospitalPhone {
   const RealHospitalPhone();
+
+  @override
+  Uri get backTo => backToOn(android: Platform.isAndroid);
 
   static const _channel = MethodChannel('sanguity/hospital');
 
@@ -111,7 +123,7 @@ class RealHospitalPhone implements HospitalPhone {
     final (back,) = await _ask('signIn', {'page': '$page'}, browserSaid, null, (came) {
       if (came == null) return (null,);
       final at = Uri.tryParse(came as String);
-      return at != null && at.isScheme('com.sanguity.app') && at.host == 'connected' ? (at,) : null;
+      return at != null && at.isScheme(backTo.scheme) && at.host == backTo.host ? (at,) : null;
     });
     return back;
   }

@@ -64,7 +64,7 @@ void main() {
       expect('$page', startsWith('${FakeHospital.root}/oauth2/authorize?'));
       expect(asked['response_type'], 'code');
       expect(asked['client_id'], client);
-      expect(asked['redirect_uri'], 'com.sanguity.app://connected');
+      expect(asked['redirect_uri'], 'https://sanguity.com/app/connected');
       expect(asked['aud'], '${willowbrook.server}');
       expect(asked['code_challenge_method'], 'S256');
       final scopes = asked['scope']!.split(' ');
@@ -85,7 +85,7 @@ void main() {
       expect(form, {
         'grant_type': 'authorization_code',
         'code': 'the-code',
-        'redirect_uri': 'com.sanguity.app://connected',
+        'redirect_uri': 'https://sanguity.com/app/connected',
         'client_id': client,
         'code_verifier': verifier,
       });
@@ -173,8 +173,8 @@ void main() {
       final all = started();
       for (final said in <Uri? Function(String state)>[
         (_) => null,
-        (state) => Uri.parse('com.sanguity.app://connected?error=access_denied&state=$state'),
-        (state) => Uri.parse('com.sanguity.app://connected?error=access_denied'),
+        (state) => Uri.parse('https://sanguity.com/app/connected?error=access_denied&state=$state'),
+        (state) => Uri.parse('https://sanguity.com/app/connected?error=access_denied'),
       ]) {
         phone.person = (page) async => said(page.queryParameters['state']!);
         expect(await all.connect(willowbrook), isNull);
@@ -185,27 +185,49 @@ void main() {
 
     test('a code is taken only with our own word, and only once there', () async {
       for (final no in [
-        'com.sanguity.app://connected?code=x',
-        'com.sanguity.app://connected?code=x&state=',
-        'com.sanguity.app://connected?code=x&state=STATEx',
-        'com.sanguity.app://connected?code=x&state=STATE&state=STATE',
-        'com.sanguity.app://connected?code=x&code=y&state=STATE',
-        'com.sanguity.app://connected?code=&state=STATE',
-        'com.sanguity.app://connected?state=STATE',
-        'com.sanguity.app://connected?code=x&state=STATE&error=server_error',
-        'com.sanguity.app://connected?error=access_denied&state=other',
-        'com.sanguity.app://connected.evil?code=x&state=STATE',
-        'com.sanguity.app://connected:80?code=x&state=STATE',
-        'com.sanguity.app://me@connected?code=x&state=STATE',
-        'com.sanguity.app://connected/there?code=x&state=STATE',
-        'com.sanguity.application://connected?code=x&state=STATE',
-        'https://connected?code=x&state=STATE',
-        'com.sanguity.app://connected?code=%ff&state=STATE',
+        'https://sanguity.com/app/connected?code=x',
+        'https://sanguity.com/app/connected?code=x&state=',
+        'https://sanguity.com/app/connected?code=x&state=STATEx',
+        'https://sanguity.com/app/connected?code=x&state=STATE&state=STATE',
+        'https://sanguity.com/app/connected?code=x&code=y&state=STATE',
+        'https://sanguity.com/app/connected?code=&state=STATE',
+        'https://sanguity.com/app/connected?state=STATE',
+        'https://sanguity.com/app/connected?code=x&state=STATE&error=server_error',
+        'https://sanguity.com/app/connected?error=access_denied&state=other',
+        'https://sanguity.com.evil.example/app/connected?code=x&state=STATE',
+        'https://sanguity.com:80/app/connected?code=x&state=STATE',
+        'https://me@sanguity.com/app/connected?code=x&state=STATE',
+        'https://sanguity.com/app/connected/there?code=x&state=STATE',
+        'com.sanguity.app://connected?code=x&state=STATE',
+        'http://sanguity.com/app/connected?code=x&state=STATE',
+        'https://sanguity.com/?code=x&state=STATE',
+        'https://sanguity.com/app/connected/?code=x&state=STATE',
+        'https://sanguity.com/app/connected?code=%ff&state=STATE',
       ]) {
         phone.person = (page) async => Uri.parse(no.replaceAll('STATE', page.queryParameters['state']!));
         await expectLater(started().connect(willowbrook), fault(notBackSaid), reason: no);
       }
       nothingCame();
+    });
+
+    test('on an iPhone it comes back by the name of the app, and by nothing else', () async {
+      phone.backTo = backToOn(android: false);
+      for (final no in [
+        'https://sanguity.com/app/connected?code=x&state=STATE',
+        'com.sanguity.app://connected.evil?code=x&state=STATE',
+        'com.sanguity.app://connected:80?code=x&state=STATE',
+        'com.sanguity.app://me@connected?code=x&state=STATE',
+        'com.sanguity.app://connected/there?code=x&state=STATE',
+        'com.sanguity.application://connected?code=x&state=STATE',
+      ]) {
+        phone.person = (page) async => Uri.parse(no.replaceAll('STATE', page.queryParameters['state']!));
+        await expectLater(started().connect(willowbrook), fault(notBackSaid), reason: no);
+      }
+      nothingCame();
+      phone.person = FakeHospitalPhone.allows;
+      expect(await started().connect(willowbrook), isNotNull);
+      expect(phone.pages.last.queryParameters['redirect_uri'], 'com.sanguity.app://connected');
+      expect(hospital.forms.first['redirect_uri'], 'com.sanguity.app://connected');
     });
 
     test(

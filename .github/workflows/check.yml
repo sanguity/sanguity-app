@@ -218,13 +218,28 @@ jobs:
         run: |
           source scripts/env.sh
           [ -n "$EPIC_CLIENT_ID" ] || { echo "The secret EPIC_PRACTICE_CLIENT_ID isn't set" >&2; exit 1; }
-          flutter build apk --release --split-per-abi --target-platform android-arm64 --dart-define=EPIC_PRACTICE=true --dart-define=EPIC_CLIENT_ID="$EPIC_CLIENT_ID"
+          flutter build apk --release --split-per-abi --target-platform android-arm64 -P unsigned=true --dart-define=EPIC_PRACTICE=true --dart-define=EPIC_CLIENT_ID="$EPIC_CLIENT_ID"
         env:
           EPIC_CLIENT_ID: ${{ secrets.EPIC_PRACTICE_CLIENT_ID }}
+      # sanguity.com names this key, so Android gives the app the address a hospital's page leads back to. It's not the releases' key
+      - name: Sign it with the key of test builds
+        run: |
+          umask 077
+          key="$RUNNER_TEMP/test-key" app=build/practice/sanguity-practice.apk tool=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$TEST_KEY" | base64 -d > "$key"
+          mkdir -p build/practice
+          "$tool" sign --ks "$key" --ks-pass env:TEST_KEY_PASSWORD --ks-key-alias sanguity-test --v1-signing-enabled false --v4-signing-enabled false \
+            --out "$app" build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          is=$("$tool" verify --print-certs "$app" | sed -nE 's/.*certificate SHA-256 digest: ([0-9a-f]{64})$/\1/p')
+          [ "$is" = "$(tr -d ':[:space:]' < android/test-key.txt | tr '[:upper:]' '[:lower:]')" ] || { echo "Not signed with the key android/test-key.txt names" >&2; exit 1; }
+        env:
+          TEST_KEY: ${{ secrets.TEST_KEY }}
+          TEST_KEY_PASSWORD: ${{ secrets.TEST_KEY_PASSWORD }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-practice
-          path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          path: build/practice/sanguity-practice.apk
           if-no-files-found: error
           retention-days: 1   # anybody with an account at GitHub can download it
   android-moments-run:

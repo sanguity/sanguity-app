@@ -102,6 +102,11 @@ Among the answer is a line like `SHA256: 4C:71:EC:...`, 32 pairs. That's the cer
 file shows it. Put the pairs, without the word `SHA256:`, into [`android/release-key.txt`](../android/release-key.txt) in place of
 `none yet`, as the file's only line, and merge that into `main`. From then on the workflow refuses any other key.
 
+Put the same pairs into `https://sanguity.com/.well-known/assetlinks.json` too, **in place of** those of
+[`android/test-key.txt`](../android/test-key.txt), before the first version is published: signing in to a hospital works on Android
+only in an app whose key that file names, and the key of test builds mustn't stay there, as it's a secret of this whole repository. If
+Google Play signs the app with a key of its own, that one's fingerprint belongs there as well (Play Console says it).
+
 ## Once: the environment on GitHub
 
 An environment keeps the key and gives it to a job only after a yes. Do this before you push a tag, on

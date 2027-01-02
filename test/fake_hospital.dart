@@ -305,11 +305,15 @@ class FakeHospitalPhone implements HospitalPhone {
     onMakeKey = onSign = onKeys = onKeep = onceKept = onKept = onDropKept = onDropKey = null;
   }
 
+  /// An Android phone's, unless it's an iPhone.
+  @override
+  Uri backTo = backToOn(android: true);
+
   /// What the person does on the hospital's page.
   Future<Uri?> Function(Uri page) person = allows;
 
   static Future<Uri?> allows(Uri page) async =>
-      Uri.parse('com.sanguity.app://connected?code=the-code&state=${page.queryParameters['state']}');
+      Uri.parse('${page.queryParameters['redirect_uri']}?code=the-code&state=${page.queryParameters['state']}');
 
   static String signature(String id, List<int> what) =>
       base64Url.encode(Hmac(sha256, utf8.encode(id)).convert(what).bytes).replaceAll('=', '');
