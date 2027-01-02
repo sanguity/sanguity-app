@@ -164,7 +164,7 @@ def test_wall():
         "local": [local],
         "service": ["android.system.keystore2.IKeystoreService/default" if platform.android_ver().api_level >= 31 else "android.security.keystore"],
     }
-    others = {"write": ["/data/local/tmp/made-by-reader"], "network": [["127.0.0.1", 9], ["10.0.2.2", 53]]}   # the app can't either
+    others = {"write": ["/data/local/tmp/made-by-reader"], "network": [["127.0.0.1", 9], ["10.0.2.2", 53]]}   # the app can't write there either, and nobody answers
     with socket.socket(socket.AF_UNIX) as listening:
         reader_hello.by_c("bind", listening, b"\0" + local.encode())
         listening.listen()
@@ -183,12 +183,12 @@ def walled_off(inside, here, net):
     for what it may not either."""
     assert set(here.values()) == {"yes"}, "the app itself couldn't do what it may, so the wall isn't what refused it"
     assert len(inside) == len(here) + len(net) + 1 and "yes" not in inside.values(), "the wall let something through"
-    # The app has no permission for the network, so Android refuses it too: as EPERM on newer ones, where EACCES is the wall's own.
-    # On Android 9 both are EACCES, and only the phone's log tells them apart (avc: denied, isolated_app, tcp_socket)
+    # The app may use the network (for a hospital, lib/hospital/), so its own tries get past Android, and end as nobody's there, or as
+    # the phone is in flight mode. EACCES is the wall's own then
     refused = {got for what, got in inside.items() if what.startswith(("network", "local"))}
     assert refused == {"EACCES"}, f"what refused the network or the app's own socket wasn't the wall: {refused}"
     app = {got for what, got in net.items() if what.startswith("network")}
-    assert app and app <= {"EACCES", "EPERM"}, f"it wasn't Android that refused the app itself the network: {app}"
+    assert app and app <= {"yes", "ECONNREFUSED", "ENETUNREACH"}, f"Android refused the app itself the network, so the wall isn't what kept the reader from it: {app}"
 
 
 def test_sealed():
