@@ -11,6 +11,7 @@ class SearchField extends StatelessWidget {
   const SearchField({
     super.key,
     required this.words,
+    this.label = 'Search',
     this.focus,
     this.opensKeyboard = false,
     required this.typed,
@@ -18,6 +19,9 @@ class SearchField extends StatelessWidget {
     this.endSaid = 'Close search',
   });
   final TextEditingController words;
+
+  /// What can be typed.
+  final String label;
   final FocusNode? focus;
   final bool opensKeyboard;
   final ValueChanged<String> typed;
@@ -39,7 +43,7 @@ class SearchField extends StatelessWidget {
     enableIMEPersonalizedLearning: false,
     autofillHints: null,
     decoration: InputDecoration(
-      labelText: 'Search',
+      labelText: label,
       counterText: '',
       suffixIcon: end == null ? null : IconButton(onPressed: end, tooltip: endSaid, icon: const LucideIcon(Lucide.x)),
     ),
