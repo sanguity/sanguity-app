@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/semantics.dart' show FocusSemanticEvent;
 import 'package:material_ui/material_ui.dart';
 
+import '../../hospital/from_hospital.dart';
 import '../../icon.dart';
 import '../../imports.dart' show Added, KeptAs, Review, ReviewState;
 import '../../intake.dart';
@@ -191,16 +192,28 @@ class _AddPageState extends State<AddPage> {
     child: WithFoot(foot: foot, isMiddle: isMiddle, place: place, children: parts),
   );
 
+  /// A hospital's records have no file's name to say.
+  String _doing(String does) =>
+      _one.from == null ? '$does ${_one.title}' : "Adding to ${widget.profile.name}'s records";
+
+  /// Of a hospital's, what an empty list would be taken for.
+  List<Widget> get _emptyLists => [
+    if (_one.from case final from?)
+      if (emptyListsSaid(from) case final said?) Note(said),
+  ];
+
   /// It's read, or added without a tap: nothing to do but to stop the reading.
   Widget _underWay(String does) => _page(
-    '$does ${_one.title}',
+    _doing(does),
     [
       const Align(alignment: AlignmentDirectional.centerStart, child: IconBox(LucideIcon(Lucide.fileText))),
-      Heading('$does ${_one.title}'),
+      Heading(_doing(does)),
       const ExcludeSemantics(child: LinearProgressIndicator()), // that it's read was said as the page came
       Text(
         _one.goesIn || _one.isGoingIn
-            ? "A health export goes straight into ${widget.profile.name}'s records, and you can take it back. Anything else, you check first."
+            ? _one.from != null
+                  ? "It goes straight into ${widget.profile.name}'s records, and you can take it back."
+                  : "A health export goes straight into ${widget.profile.name}'s records, and you can take it back. Anything else, you check first."
             : "Nothing is added yet. You'll see what's in it first.",
       ),
       if (_one.isSlow) const Said('Still reading. A big file can take several minutes.'),
@@ -294,12 +307,18 @@ class _AddPageState extends State<AddPage> {
     [
       const Heading('Taken out again'),
       Text(_one.title, style: Theme.of(context).textTheme.bodySmall),
-      Text("What this file brought isn't in ${widget.profile.name}'s records any more."),
+      Text(
+        "What ${_one.from == null ? 'this file brought' : 'came from ${_one.title}'} isn't in "
+        "${widget.profile.name}'s records any more.",
+      ),
       for (final said in it.notes) Note(said),
     ],
     foot: _late([
-      FilledButton(onPressed: () => _close(widget.pickAnother), child: const Text('Choose another file')),
-      OutlinedButton(onPressed: _close, child: const Text('Done')),
+      if (_one.from == null) ...[
+        FilledButton(onPressed: () => _close(widget.pickAnother), child: const Text('Choose another file')),
+        OutlinedButton(onPressed: _close, child: const Text('Done')),
+      ] else
+        FilledButton(onPressed: _close, child: const Text('Done')),
     ]),
     isMiddle: true,
   );
@@ -330,6 +349,7 @@ class _AddPageState extends State<AddPage> {
         Heading(it.headline ?? 'Added'),
         Text(_one.title, style: Theme.of(context).textTheme.bodySmall),
         if (_one.notUndone case final said?) Semantics(liveRegion: true, child: Note(said)),
+        ..._emptyLists,
         ...unreadIn(it),
         ...toLookAt(it),
         Text("In $who's records now."),
@@ -339,7 +359,7 @@ class _AddPageState extends State<AddPage> {
         if (added != null && added.groups.isNotEmpty) KindsOf(added.groups),
         if (it.later case final later?) Whole(later, style: Theme.of(context).textTheme.bodySmall),
         Text("To take them out again${it.import == null ? ',' : ': Undo here, or later'} $toAddedSaid."),
-        DetailsOf(added, it),
+        DetailsOf(added, it, from: _one.from),
       ],
       foot: _late([
         if (it.import case final import?) ...[
@@ -381,13 +401,19 @@ class _AddPageState extends State<AddPage> {
           if (it.left case final left?) Note(left),
           NotesOf(it),
         ],
+        ..._emptyLists,
+        if (_one.from case final from?)
+          for (final said in missingIn(from.hospital, from.fetched)) Text(said),
       ],
       foot: [
         if (_one.isBackup)
           FilledButton(onPressed: () => _close(widget.bringBack), child: const RoomyWords(bringBackSaid))
-        else
+        else if (_one.from == null)
           FilledButton(onPressed: () => _close(widget.pickAnother), child: const Text('Choose another file')),
-        TextButton(style: _low, onPressed: _close, child: const Text('Close')),
+        if (_one.from == null)
+          TextButton(style: _low, onPressed: _close, child: const Text('Close'))
+        else
+          FilledButton(onPressed: _close, child: const Text('Done')),
       ],
     );
   }

@@ -34,6 +34,7 @@ import 'changes.dart';
 import 'doses.dart' show justNow;
 import 'engine/answer.dart';
 import 'engine/engine.dart';
+import 'hospital/from_hospital.dart';
 import 'imports.dart';
 import 'lock/lock.dart';
 import 'meds.dart' show Meds;
@@ -120,10 +121,14 @@ class OneImport extends ChangeNotifier implements Answering {
 
   /// The file's name. Once it's known what several of them were, only what was read is named, as the engine has it.
   String get title => switch (_review) {
+    _ when from != null => from!.hospital,
     final it? when _several && it.keep == null && step != AddStep.reading => it.title,
     _ => _picked,
   };
   final String _picked;
+
+  /// The hospital they were fetched from; null: they're files that somebody picked.
+  FromHospital? from;
   final bool _several;
   final DateTime _since;
   final _once = Meds.newOnce();

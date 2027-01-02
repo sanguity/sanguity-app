@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../hospital/from_hospital.dart';
 import '../../icon.dart';
 import '../../imports.dart';
 import '../../intake.dart';
@@ -90,7 +91,7 @@ class _ReviewBodyState extends State<ReviewBody> {
             if (_inShort(context, it.groups) case final said?) Text(said),
             // (several files have no name of their own)
             if (widget.one.title != it.title) Text(widget.one.title, style: small),
-            Text(_kindAndDays(context, it)),
+            Text(_kindAndDays(context, it, from: widget.one.from?.hospital)),
             if (it.already case final already?) Whole(already),
           ],
         ),
@@ -117,9 +118,9 @@ class _ReviewBodyState extends State<ReviewBody> {
   ];
 }
 
-/// What kind of file it is, and from when to when its records are.
-String _kindAndDays(BuildContext context, Review it) =>
-    it.title +
+/// What kind of file it is, or which hospital it's [from], and from when to when its records are.
+String _kindAndDays(BuildContext context, Review it, {String? from}) =>
+    (from ?? it.title) +
     switch ((it.from?.said(context), it.to?.said(context))) {
       (final from?, final to?) => from == to ? ', $from' : ', $from to $to',
       (final day?, _) || (_, final day?) => ', $day',
@@ -438,13 +439,16 @@ class KindsOf extends StatelessWidget {
 /// All else there's to say of what was added, a tap away: the first records of each kind, and what its reader noticed that
 /// needs no look. What does is never in here, nor are the app's [ownNotes].
 class DetailsOf extends StatelessWidget {
-  const DetailsOf(this.added, this.saved, {super.key});
+  const DetailsOf(this.added, this.saved, {super.key, this.from});
 
   /// Its review before it was added; null: nobody here has it.
   final Review? added;
 
   /// Its review as it is now.
   final Review saved;
+
+  /// The hospital it came from, of which there's what it didn't give.
+  final FromHospital? from;
 
   @override
   Widget build(BuildContext context) {
@@ -456,7 +460,8 @@ class DetailsOf extends StatelessWidget {
         for (final note in it.notes)
           if (note.read && !note.open && !note.unread && said.add(note.said)) note.said,
     ];
-    if (added == null && notes.isEmpty) return const SizedBox.shrink();
+    final missing = from == null ? const <String>[] : missingIn(from!.hospital, from!.fetched);
+    if (added == null && notes.isEmpty && missing.isEmpty) return const SizedBox.shrink();
     const inset = EdgeInsets.symmetric(horizontal: Look.edge);
     Widget at(Widget child) => Padding(padding: inset, child: child);
     return Fold(
@@ -466,8 +471,9 @@ class DetailsOf extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 10,
         children: [
+          for (final said in missing) at(Text(said)),
           if (added != null) ...[
-            at(Text(_kindAndDays(context, added), style: small)),
+            at(Text(_kindAndDays(context, added, from: from?.hospital), style: small)),
             if (added.already case final already?) at(Whole(already)),
             for (final group in added.groups)
               Column(
