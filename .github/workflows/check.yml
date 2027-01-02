@@ -226,6 +226,7 @@ jobs:
           name: android-practice
           path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
           if-no-files-found: error
+          retention-days: 1   # anybody with an account at GitHub can download it
   android-moments-run:
     if: ${{ !inputs.only || inputs.only == 'all' || inputs.only == 'the app ended at bad moments' }}
     needs: samples   # it builds an app of its own
