@@ -35,11 +35,31 @@ void main() {
     '<div style="white-space: pre-wrap">A 1\n  B</div>': 'A 1\n  B',
     'No falls.&nbsp; Sleeps': 'No falls. Sleeps',
     '<span style="display:block">120</span><span>80</span>': '120\n80',
-    '<span>5</span><span style="display:inline-block">10</span>': '5 10',
-    '<span>5</span><span style="margin-left: 1px">10</span>': '5 10',
-    '<span style="padding:0 2px">5</span><span>10</span>': '5 10',
     '<span>1</span><span style="margin:0">0</span>': '10',
     '<div>One</div>two': 'One\ntwo',
+  });
+
+  // What doctors' programs write most: nothing in it is anything but letters, colours and edges
+  shows('an ordinary note, of which nothing has to be said', {
+    '<div style="max-width: 100%; line-height: normal"><span style="font-family: &quot;Segoe UI&quot;, sans-serif; '
+            'font-size: 11pt; color: #000000">BP <b>12</b>0/80<br></span></div><div style="text-align:left;widows:1;orphans:1">'
+            '<font size="2" color="navy" face="Arial"><span style="background-color:rgb(255, 255, 0);font-weight:700">5</span>0 mg'
+            '</font></div><p class="x" id="y" style="margin:0 0 8px;white-space:normal">One<u>1</u>2</p>':
+        'BP 120/80\n50 mg\n\nOne12',
+    '<style>/* Ours */ body, td { font: 10pt/1.2 Arial, "Times New Roman"; color: #333 }\n'
+            'table.labs td { border: 1px solid #ccc; padding: 2px 4px; vertical-align: top }</style>'
+            '<table class=labs border=1 cellpadding=2 width="100%" style="border-collapse:collapse;width:100%">'
+            '<colgroup><col style="width:40%"><col></colgroup><tr style="background:#eee"><th style="text-align:left">Test<th>Result'
+            '<tr><td style="border-top:solid windowtext 1.0pt;padding:0in 5.4pt;width:20px" nowrap valign=top>Iron<td>70</table>':
+        'Test | Result\nIron | 70',
+    '<h1 style="font-size:14pt;margin-top:1em">Plan</h1><ul style="margin-left:20px"><li style="padding:2px">Rest'
+            '<li><span style="text-decoration:underline">Drink</span></ul><h3>Next</h3><ol type=1><li>Iron, <i>10</i> mg</ol>':
+        'Plan\n\n• Rest\n• Drink\n\nNext\n\n1. Iron, 10 mg',
+    // As a browser pastes it, with what's so anyway
+    '<span style="color: rgb(0, 0, 0); font-variant-ligatures: normal; letter-spacing: normal; text-indent: 0px; '
+            'text-transform: none; float: none; position: relative; display: inline !important;">Falls: no</span>':
+        'Falls: no',
+    '<div style="position:absolute;height:9px"></div>a<o:p>&nbsp;</o:p>': 'a', // no words in it
   });
 
   shows('lists', {
@@ -78,7 +98,8 @@ void main() {
         'Iron; Zinc; Lead; Gold | 7; (empty); (empty); 9',
     '<table><tr><td>Iron<br>Zinc<br>Copper<td><div>7</div><div>&nbsp;</div><div>9</div></table>':
         'Iron; Zinc; Copper | 7; (empty); 9',
-    '<table><tr><td>Dose:<br>Route:<br>Time:<td>5 mg<br>oral<br>8:00</table>': 'Dose:; Route:; Time: | 5 mg; oral; 8:00',
+    '<table><tr><td>Dose:<br>Route:<br>Time:<td>5 mg<br>oral<br>8:00</table>':
+        'Dose:; Route:; Time: | 5 mg; oral; 8:00',
     '<table><tr><td rowspan=3>Iron<td>Mon<td>7<tr><td>Tue<td>8</table>': 'Iron | Mon | 7\n(same as above) | Tue | 8',
     '<table><tr><td>Iron<br>Zinc<td>7<br>9<td></table>': 'Iron; Zinc | 7; 9 | ',
     '<table><tr><td>7<br></td><td>mg</table>': '7 | mg',
@@ -112,6 +133,12 @@ void main() {
     '<s>a <s>b</s> c</s> d': '[crossed out: a b c] d',
   });
 
+  shows(
+    'whether it is crossed out there too is said not to be sure',
+    {'<s>5 mg <span style="display:inline-block">10 mg</span></s>': '[crossed out: 5 mg 10 mg]'},
+    also: [layoutSaid],
+  );
+
   test('crossed out, and too long for one line: each of its lines says so', () {
     final lines = said('<s>${'word ' * 1000}</s>')!.split('\n');
     expect(lines.length, greaterThan(2));
@@ -128,21 +155,45 @@ void main() {
     '1<sup>st</sup> visit, 5<sup>a</sup>': '1st visit, 5^a',
     '10<span style="vertical-align: super">3</span>': '10^3',
     '10<sup></sup>3': '103',
-    '10<span style="position:relative; top:-4px">3</span>': '10^3',
-    '10<span style="position:relative; bottom:.4em">3</span>': '10^3',
-    '10<span style="position:relative; top:4px">3</span>': '10_3',
-    '10<span style="position:relative; top:0">3</span>': '103',
-    for (final how in ['5px', '30%', 'text-top']) '10<span style="vertical-align: $how">3</span>': '10^3',
-    '10<span style="vertical-align: -5px">3</span>': '10_3',
+    '10<span style="vertical-align: sub">3</span>': '10_3',
     '10<span style="vertical-align: baseline">3</span>': '103',
-    '<ruby>10<rt>3</rt></ruby>': '10^3',
-    '<div style="position:relative; top:4px">3</div>': '3',
+    '10<sup style="vertical-align: baseline">3</sup>': '103',
+    '<p style="vertical-align: super">3</p>': '3',
   });
+
+  // Only a picture of it could tell a number raised from one that's moved a little
+  shows(
+    'moved up or down by some other way',
+    {
+      for (final how in [
+        ...[
+          'vertical-align:top;font-size:60%',
+          'vertical-align:bottom',
+          'vertical-align:text-top',
+          'vertical-align:5px',
+        ],
+        ...[
+          'vertical-align:30%',
+          'font-variant-position:super',
+          'position:relative;top:-4px',
+          'position:relative;bottom:.4em',
+        ],
+      ])
+        '10<span style="$how">3</span>': '103',
+      '10<small style="vertical-align:top">3</small>': '103',
+      for (final how in ['vertical-align:-1px', 'vertical-align:1px', 'position:relative;top:1px'])
+        '10<span style="$how">0</span> mg': '100 mg',
+      '10<sup style="position:relative;top:1px">3</sup>': '10^3',
+      '<ruby>10<rt>3</rt></ruby>': '10^3',
+      '<div style="position:relative; top:4px">3</div>': '3',
+    },
+    also: [layoutSaid],
+  );
 
   shows('pictures and forms', {
     'a<img src="http://x.test/1.png" onerror="x()">b': 'a [Picture] b',
     'a <img alt="An ECG &amp; more" src=x>': 'a [Picture: An ECG & more]',
-    'a <svg><title>t</title><path d="M0"/><text>V1</text></svg>': 'a [Picture] V1',
+    'a <svg><title>t</title><path d="M0"/></svg>': 'a [Picture]',
     '<input type=checkbox checked> Falls<br><input type="radio"> Smokes': '[checked] Falls\n[not checked] Smokes',
     'Weight <input value="70 kg"><input type=hidden value=x>': 'Weight 70 kg',
     '<select><option>No<option>Yes</select>': '[checked] No\n[not checked] Yes', // as a browser shows it
@@ -151,16 +202,33 @@ void main() {
     '<select size=4><option>Falls<option selected>Smokes</select>': '[not checked] Falls\n[checked] Smokes',
     '<select size=1><option disabled>Choose<option>No</select>': '[not checked] Choose\n[checked] No',
     '<select><option disabled>No</select>': '[not checked] No',
-    'Pain <meter value=7 max=10></meter> <progress value=0.5></progress>': 'Pain 7 of 10 0.5',
-    '5<button>10</button>20': '5 10 20',
-    'a<object>b</object><div>c</div>d': 'a [Something that only the original shows] b\nc\nd',
+    'a<object></object><div>c</div>d': 'a [Something that only the original shows]\nc\nd',
     '<select><option>No<option selected>Yes</select>': '[not checked] No\n[checked] Yes',
     'a<iframe src="http://x.test"></iframe>': 'a [Something that only the original shows]',
   });
 
+  shows(
+    'words in a tag that is none of text, lists or tables',
+    {
+      'a <svg><title>t</title><path d="M0"/><text>V1</text></svg>': 'a [Picture] V1',
+      'Pain <meter value=7 max=10></meter> <progress value=0.5></progress>': 'Pain 7 of 10 0.5',
+      '5<button>10</button>20': '5 10 20',
+      'a<object>b</object><div>c</div>d': 'a [Something that only the original shows] b\nc\nd',
+      '<details><summary>Falls</summary>none</details>': 'Falls\nnone',
+      '5<q>0</q>': '50',
+      '5<x:y></x:y>0': '50',
+      '<o:p>a</o:p>': 'a',
+      '<noscript>a</noscript>': 'a',
+      '<bdo dir=rtl>12</bdo>': '12',
+      '<p dir=RTL>5 - 10 mg</p>': '5 - 10 mg',
+      '<html dir=rtl>5 - 10 mg': '5 - 10 mg',
+      'a<script>if(a<b)x("<p>")</script>b': 'ab', // it can write anything
+    },
+    also: [layoutSaid],
+  );
+
   shows('left out', {
-    '<html><head><title>T</title><style>p{color:red}</style><meta x></head><body>a<script>if(a<b)x("<p>")</script>b':
-        'ab',
+    '<html><head><title>T</title><style>p{color:red}</style><meta x></head><body>ab': 'ab',
     'a<!-- b > <p>c</p> -->d<!-->e<!--->f<!DOCTYPE x><?xml a?>g': 'adefg',
     'a<div hidden></div>b': 'ab',
     'a<o:p></o:p>b': 'ab',
@@ -169,7 +237,6 @@ void main() {
   shows(
     'hidden, which is said once',
     {
-      '1<span hidden>x</span>0<i style="display : none">y</i>': '1 0',
       '<p hidden>x<p>a': 'a',
       '<div style="visibility:hidden">x<b style="visibility:visible">a</b></div>': 'a',
       '<table><tr><td>a<td style="display:none">x<td>b</table>': 'a | b',
@@ -180,8 +247,34 @@ void main() {
     also: [hiddenSaid],
   );
 
+  shows(
+    'hidden between digits that may be one number',
+    {'1<span hidden>x</span>0<i style="display : none">y</i>': '1 0'},
+    also: [hiddenSaid, layoutSaid],
+  );
+
   group('a style of the whole file that can change what the words mean is said to be there:', () {
     for (final style in [
+      '.a{display:grid}',
+      'div{display:flex}',
+      'div{column-count:2}',
+      '.a{display:table-cell}',
+      'p{margin-left:-900px}',
+      'p{font-size:1px}',
+      'p{color:transparent}',
+      'p{color:rgba(0, 0, 0, 0)}',
+      'p{background:url(x.png)}',
+      '.a{white-space:pre}',
+      'p{anything:else}',
+      '@import url(x);',
+      '@import url(x); p{color:red}',
+      '@media print{p{color:red}}',
+      'p{color:red; .a{color:red;display:none}}',
+      '[a="{"]{display:none}',
+      '.a{font-family:"}"}.a{color:red}',
+      '.a{font-family:"/*";display:none;color:"*/"}',
+      '.a{d\\isplay:none}',
+      'color:red',
       '.a{text-decoration:line-through}',
       '.a{display:none}',
       '.a { visibility : hidden }',
@@ -197,8 +290,10 @@ void main() {
       test(style, () => expect(textOfHtml('<style>$style</style>a')!.said, [layoutSaid]));
     }
     test('linked', () => expect(textOfHtml('<link rel="StyleSheet" href="x">a')!.said, [layoutSaid]));
-    test('one that only colours is not', () {
-      expect(textOfHtml('<style>p{color:red;font-size:0.9em;margin:0}</style>a')!.said, isEmpty);
+    test('one that only colours, or gives the blocks their edges, is not', () {
+      const style =
+          '<!-- p, .a > b {color:RED;font-size:0.9em;margin:0} td:first-child{border:1px solid;padding:4px;} --> p{}';
+      expect(textOfHtml('<style>$style</style>a <b>b</b> 1<sup>2</sup>')!.said, isEmpty);
     });
   });
 
@@ -228,10 +323,36 @@ void main() {
       '<table><tr><td rowspan=2>Iron<td>7<tr><td><table><tr><td>8<td>mg</table><td>x</table>':
           'Iron | 7\n[Column 1] (same as above)\n[Column 2]\n8 | mg\n[Column 3]\nx',
       '<table><tr><td>a<td rowspan=2>b<tr><td colspan=2>c<td>d</table>': 'a | b\nc |  | d',
+      // Next to each other in the original
+      for (final how in ['display:grid;grid-template-columns:1fr 1fr', 'display:flex', 'column-count:2'])
+        '<div style="$how"><div>Iron</div><div>Zinc</div><div>7</div><div>9</div></div>': 'Iron\nZinc\n7\n9',
+      '<div style="display:table-cell">Iron</div><div style="display:table-cell"></div><div style="display:table-cell">7</div>':
+          'Iron\n7',
+      '<div style="display:inline-block">Iron<br>Zinc</div><div style="display:inline-block">7<br>9</div>':
+          'Iron\nZinc\n7\n9',
+      '<table align=left><tr><td>Iron<tr><td>Zinc</table><table><tr><td>7<tr><td>9</table>': 'Iron\nZinc\n\n7\n9',
+      '<table><tr><td>Iron<td style="position:absolute"><td>7</table>': 'Iron |  | 7',
+      '<table><tr><td style="display:block">Iron<td>7</table>': 'Iron | 7',
+      '<table><col style="visibility:collapse"><tr><td>Iron<td>7</table>': 'Iron | 7',
+      '<input style="float:right" value=7>Iron': '7 Iron',
       '<div style="float:right">7</div>Iron': '7\nIron',
       '<div style="position:absolute;top:9px">7</div>Iron': '7\nIron',
       '<span style="opacity: 0">7</span>': '7',
       '<span style="font-size:0px">7</span>': '7',
+      '<font face="Arial, Symbol">m</font>': 'm', // whichever of them is there
+      for (final how in [
+        ...['font-size:1px', 'font:1px Arial', 'line-height:0', 'color:transparent', 'opacity:.1', 'width:calc(1px)'],
+        ...[
+          'margin-left:-99px',
+          'text-decoration:var(--x)',
+          'color',
+          'foo:bar',
+          'letter-spacing:5px',
+          'list-style:url(x)',
+          'border:1px solid',
+        ],
+      ])
+        '<p style="$how">7 mg</p>': '7 mg',
       'a <!x 5 mg>b': 'a b',
       'a <?x 5 mg>b': 'a b',
     },
@@ -251,6 +372,32 @@ void main() {
     },
     also: [layoutSaid],
   );
+
+  shows(
+    'digits that meet where a style may hold them apart',
+    {
+      '<style>.v{padding:0 4px}</style>BP <span class=v>120</span><span class=v>80</span>': 'BP 12080',
+      '<style>.v{margin-left:1em}</style>5<span class=v>10</span>': '510',
+      '1<b>2</b>0<style>b{border-left:1px solid}</style>': '120',
+      '<style>.v{padding:4px}</style>5<span class=v>.10</span>': '5.10',
+      '<style>.v{padding:4px}</style><span class=v>5</span>10': '510',
+      '5<img style="visibility:hidden" width=40>10': '510',
+      '5<span style="visibility:hidden">&nbsp;&nbsp;</span>10': '5 10',
+      '5<span style="display:none">&nbsp;</span>10': '510',
+      '5<span style="letter-spacing:9px">10</span>': '510',
+      '5<u hidden></u>0': '50',
+      '5<span style="display:inline-block;width:9px"></span>10': '5 10',
+      '5<br style="display:none">10': '5\n10',
+      for (final how in ['position:relative;left:20px', 'border:1px solid', 'margin-left: 1px', 'display:inline-block'])
+        '5<span style="$how">10</span>': '5 10',
+      '<span style="padding:0 2px">5</span><span>10</span>': '5 10',
+    },
+    also: [layoutSaid],
+  );
+
+  shows('and those with a space between them', {
+    '<style>.v{padding:0 4px}</style><b class=v>120</b> <b class=v>80 </b><i>5</i> a<b>b</b>': '120 80 5 ab',
+  });
 
   shows('signs by name or number', {
     '&lt;b&gt; &amp;lt; &deg;C &micro;g &ge;5 &frac12; &Omega; &apos;': '<b> &lt; °C µg ≥5 ½ Ω \'',
@@ -298,6 +445,8 @@ void main() {
     '<span style="font: 10pt Symbol">m</span>g': 'µg',
     '<span style="font-family:Symbol">m<span style="font-family:Arial">m</span></span>': 'µm',
     '<p><span style="font-family:Symbol">·<span style="font:7pt Times">&nbsp; </span></span>Rest': '• Rest',
+    '<span style="font-family:Symbol;font:700 10pt Arial">m</span>': 'm', // the later one counts
+    '<font face=Symbol style="font-family:Arial">m</font>': 'm', // and a style before all else
     '<font face="Wingdings">&sect;</font> Rest, &#xF0B7; drink': '• Rest, • drink',
     for (final font in ['Segoe UI Symbol', 'Noto Sans Symbols', 'Wingdings Plain'])
       '<span style="font-family:\'$font\'">5 mg</span>': '5 mg',
@@ -533,9 +682,14 @@ void main() {
       ('spaces', 'color:a${many(' ')}b'),
       ('comments that never end', many('/*')),
       ('values', many('a:b;')),
+      ('a font', 'font-family:${many('a')}'),
+      ('quotes', 'font-family:${many("'a'")}'),
     ]) {
       quick('a style of $what', '<p style="$style">a', equals('a'));
     }
+    quick('a style of the whole file with many rules', '<style>${many('p{color:red}')}</style>a', equals('a'));
+    quick('many styles of the whole file', many('<style>/*a*/</style>', 'a'), equals('a'));
+    quick('many tags with styles', many('<i style="margin:1px 1px;font:9px x">1</i>'));
     quick('half tags', many('<'), startsWith('<<'));
 
     test('no line is longer than a page can draw at once, and no number is torn', () {

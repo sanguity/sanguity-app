@@ -3,8 +3,10 @@
 /// twice over the same part.
 ///
 /// A browser makes something of any html, and leaves out what it can't. Here the same mistakes are read as it reads them
-/// where that loses no words; where it would, they stay as written and [mistakesSaid] is said. Where plain text can't be sure
-/// to keep a value with its name, or a number whole, [layoutSaid] is, rather than that every style is worked out.
+/// where that loses no words; where it would, they stay as written and [mistakesSaid] is said.
+///
+/// Plain text can't be sure to keep a value with its name, or a number whole. So it's the other way round: [layoutSaid] is
+/// said of any tag, style or table that isn't on the lists here of what's known to read the same.
 library;
 
 import 'dart:convert';
@@ -12,6 +14,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'html_signs.dart';
+import 'html_styles.dart';
 
 /// A note's words, and what has to be said of them.
 class NoteText {
@@ -129,61 +132,54 @@ const _lineMost = 1000;
 /// How many cells may be put in for those that reach over others, before it's no table anybody made.
 const _fillMost = 100000;
 
-Set<String> _names(String all) => all.split(' ').toSet();
-
-final _void = _names(
+final _void = namesIn(
   'area base basefont bgsound br col embed frame hr image img input keygen link meta param source track wbr',
 );
 
-/// Each has lines of its own.
-final _blocks = _names(
-  'address article aside blockquote body caption center dd details dialog dir div dl dt fieldset figcaption figure footer form '
-  'frameset h1 h2 h3 h4 h5 h6 header hgroup html legend li listing main menu nav ol optgroup option p plaintext pre search '
-  'section select summary table tbody td tfoot th thead tr ul xmp',
-);
-
-/// And a blank one before and after.
-final _apart = _names('p h1 h2 h3 h4 h5 h6 table blockquote pre listing xmp figure dl');
+/// These of the [blocks] have a blank line before and after.
+final _apart = namesIn('p h1 h2 h3 h4 h5 h6 table blockquote pre listing xmp figure dl');
 
 /// A browser goes on with these after the block they were begun in has ended.
-final _formats = _names('a b big code em font i nobr s small strike strong tt u');
+final _formats = namesIn('a b big code em font i nobr s small strike strong tt u');
 
-final _lists = _names('ul ol menu dir');
+final _lists = namesIn('ul ol menu dir');
 
 /// An end tag in one of these can't end what it is in; nor in a table and its cells.
-final _holds = _names('caption object applet marquee template button');
+final _holds = namesIn('caption object applet marquee template button');
 
 /// Ended only by their own ends, or by those of what they're in.
-final _specials = _blocks.union(_names('applet button marquee object template textarea'));
+final _specials = blocks.union(namesIn('applet button marquee object template textarea'));
 
-final _others = _names(
-  'abbr acronym audio bdi bdo blink canvas cite colgroup data datalist del dfn head iframe ins kbd label layer map mark math '
-  'menuitem meter multicol nextid noembed noframes noscript output picture portal progress q rb rp rt rtc ruby samp script '
-  'slot spacer span style sub sup svg time title var video',
+/// Those of text, lists and tables, and of forms: what's in them reads as it stands here.
+final _ordinary = namesIn(
+  'a abbr acronym address article aside b big blockquote body br caption center cite code col colgroup dd del dfn dir div dl '
+  'dt em fieldset figcaption figure font footer form h1 h2 h3 h4 h5 h6 header hgroup i img image input ins kbd label legend '
+  'li main map mark menu nav nobr ol option p pre s samp section select small span strike strong sub sup table tbody td '
+  'textarea tfoot th thead time tr tt u ul var wbr',
 );
-final _known = _void.union(_specials).union(_formats).union(_others);
+
+/// What else has been a tag. Any other one isn't.
+final _rare = namesIn(
+  'audio bdi bdo blink canvas data datalist head iframe layer math menuitem meter multicol nextid noembed noframes '
+  'noscript output picture portal progress q rb rp rt rtc ruby script slot spacer style svg title video',
+);
+final _known = _ordinary.union(_void).union(_specials).union(_rare);
 
 /// Attributes that come without a value; in one of these a value may have a tag in it.
-final _bare = _names(
+final _bare = namesIn(
   'hidden checked selected disabled nowrap noshade compact readonly open ismap multiple reversed required autofocus controls '
   'href name id class style title target',
 );
 final _mayHaveTags = RegExp(r'^(alt|title|value|content|srcdoc|summary|placeholder|on.*|data-.*|aria-.*)$');
 
 /// Those that are looked at.
-final _wanted = _names(
-  'style hidden alt value max type checked selected disabled multiple size colspan rowspan start reversed rel open face',
+final _wanted = namesIn(
+  'style hidden alt value max type checked selected disabled multiple size colspan rowspan start reversed rel open face dir '
+  'align',
 );
 
 final _named = RegExp(r'^[a-z][a-z0-9]*:[a-z]'); // `o:p`, of Word
 final _plainName = RegExp(r'^[a-z][a-z-]*$');
-
-/// What a style of the whole file can do to the meaning of the words. Which of them it's for isn't worked out.
-final _changes = RegExp(
-  r'line-through|(?<![-\w])(display|visibility|content|float|position|vertical-align|opacity|transform|unicode-bidi)\s*:'
-  r'|(?<![-\w])list-style|font-size\s*:\s*0(?![.\d])|symbol|wingdings|webdings|@import|\\',
-  caseSensitive: false,
-);
 
 /// Nothing in these is text for anybody.
 final _calm = RegExp(r'<(!doctype|\?xml|!\[(if|endif))', caseSensitive: false);
@@ -198,9 +194,10 @@ class _How {
     this.isGone = false,
     this.isUnseen = false,
     this.isCrossed = false,
-    this.keeps = _Keeps.none,
+    this.isOdd = false,
+    this.keeps = Keeps.none,
     this.script = 0,
-    this.letters = _Letters.usual,
+    this.letters = Letters.usual,
     this.list,
     this.depth = 0,
   });
@@ -208,59 +205,46 @@ class _How {
   /// Not there at all, and there with nothing to see.
   final bool isGone, isUnseen;
   final bool isCrossed;
-  final _Keeps keeps;
+
+  /// Whether what it's for may be elsewhere than in its place here, or not to be seen.
+  final bool isOdd;
+  final Keeps keeps;
 
   /// Which piece above the line (over 0) or below it (under 0) this is in.
   final int script;
-  final _Letters letters;
+  final Letters letters;
   final _List? list;
   final int depth;
 
   bool get isHidden => isGone || isUnseen;
 
-  _How but({
-    bool? isGone,
-    bool? isUnseen,
-    bool? isCrossed,
-    _Keeps? keeps,
-    int? script,
-    _Letters? letters,
-    _List? list,
-  }) => _How(
-    isGone: isGone ?? this.isGone,
-    isUnseen: isUnseen ?? this.isUnseen,
-    isCrossed: isCrossed ?? this.isCrossed,
+  _How but({Keeps? keeps, _List? list}) => _How(
+    isGone: isGone,
+    isUnseen: isUnseen,
+    isCrossed: isCrossed,
+    isOdd: isOdd,
     keeps: keeps ?? this.keeps,
-    script: script ?? this.script,
-    letters: letters ?? this.letters,
+    script: script,
+    letters: letters,
     list: list ?? this.list,
     depth: list == null ? depth : depth + 1,
   );
 }
 
-/// What's kept of spaces and line ends.
-enum _Keeps { none, lines, all }
-
-/// What a font makes of the letters.
-enum _Letters { usual, symbol, dings }
-
-/// How a list's items are marked.
-enum _Marks { dots, numbers, small, large, smallRoman, largeRoman }
-
 class _List {
   _List(this.next, this.marks);
   int next;
-  final _Marks marks;
+  final Marks marks;
 
-  String mark(int? n, _Marks? own) {
+  String mark(int? n, Marks? own) {
     final mine = n ?? next, marks = own ?? this.marks;
     next = mine + 1;
-    if (marks == _Marks.dots) return '• ';
+    if (marks == Marks.dots) return '• ';
     final said = switch (marks) {
-      _Marks.small when mine >= 1 && mine <= 26 => String.fromCharCode(0x60 + mine),
-      _Marks.large when mine >= 1 && mine <= 26 => String.fromCharCode(0x40 + mine),
-      _Marks.smallRoman when mine >= 1 && mine < 4000 => _roman(mine),
-      _Marks.largeRoman when mine >= 1 && mine < 4000 => _roman(mine).toUpperCase(),
+      Marks.small when mine >= 1 && mine <= 26 => String.fromCharCode(0x60 + mine),
+      Marks.large when mine >= 1 && mine <= 26 => String.fromCharCode(0x40 + mine),
+      Marks.smallRoman when mine >= 1 && mine < 4000 => _roman(mine),
+      Marks.largeRoman when mine >= 1 && mine < 4000 => _roman(mine).toUpperCase(),
       _ => '$mine',
     };
     return '$said. ';
@@ -280,20 +264,21 @@ class _List {
   }
 }
 
-enum _Breaks { no, space, line, blank }
-
 /// A tag that was opened.
 class _Open {
   _Open(this.name, this.before, this.breaks, {this.table, this.row, this.cell, this.isLimit = false});
   final String name;
   final _How before;
-  final _Breaks breaks;
+  final Breaks breaks;
   final _Table? table;
   final _Row? row;
   final _Cell? cell;
 
   /// Whether an end tag in it can't end what it is in.
   final bool isLimit;
+
+  /// Whether digits on both sides of its edge may be two numbers, for what it says itself.
+  bool isStyled = false;
 }
 
 class _Table {
@@ -369,7 +354,7 @@ class _Reader {
     final text = _whole(); // (first: it may be only now that something has to be said)
     return NoteText(text, [
       if (_hadHidden) hiddenSaid,
-      if (_isUnsureLaid) layoutSaid,
+      if (_isUnsureLaid || _hasMet && _isApart) layoutSaid,
       if (_isUnsure || _bad > 0 || _hasSigns) lettersSaid,
       if (_hasMistakes) mistakesSaid,
     ]);
@@ -391,6 +376,15 @@ class _Reader {
   int _words = 0; // lines
   int _real = 0, _bad = 0; // letters of the file's, and those that can't be read
 
+  /// Since the last letter: the edge of a tag that may hold two numbers apart (2), or of another one (1); -1: a space.
+  int _edge = 0;
+  bool _hasMet = false; // digits, at the edge of a tag
+  bool _isApart = false; // a style of the whole file may hold them apart
+
+  void _passEdge({required bool isStyled}) {
+    if (_edge >= 0) _edge = math.max(_edge, isStyled ? 2 : 1);
+  }
+
   /// One letter or sign, or half of one, or [words] of ours.
   void _put(int one, [String? words]) {
     final how = _how;
@@ -401,6 +395,12 @@ class _Reader {
       }
       return;
     }
+    final isPoint = one == 0x2E || one == 0x2C;
+    if (words == null && how.isOdd) _isUnsureLaid = true;
+    if (_edge > 0 && _isDigit(one) && how.script == _script && (_isDigit(_last) || _last == 0x2E || _last == 0x2C)) {
+      _edge > 1 ? _isUnsureLaid = true : _hasMet = true;
+    }
+    if (_edge < 0 || !isPoint) _edge = 0;
     final isCrossed = how.isCrossed || _crossing > 0 || _isCrossedOutside;
     if (_isCrossedNow && !isCrossed) {
       _line.write(_crossedEnd);
@@ -474,11 +474,11 @@ class _Reader {
     _space = _isCrossedNow = false;
   }
 
-  void _breakBy(_Breaks how) {
-    if (_how.isHidden || how == _Breaks.no) return;
-    if (how == _Breaks.space) return _gapIn();
+  void _breakBy(Breaks how) {
+    if (_how.isHidden || how == Breaks.no) return;
+    if (how == Breaks.space) return _gapIn();
     _endLine();
-    if (how == _Breaks.blank) _blank = true;
+    if (how == Breaks.blank) _blank = true;
   }
 
   void _addEmpties() {
@@ -556,7 +556,7 @@ class _Reader {
         _letter(0x10000 + ((unit & 0x3FF) << 10) + (s.codeUnitAt(i + 1) & 0x3FF));
         i += 2;
       } else {
-        if (unit == 0x0D && _how.keeps != _Keeps.none && i + 1 < to && s.codeUnitAt(i + 1) == 0x0A) {
+        if (unit == 0x0D && _how.keeps != Keeps.none && i + 1 < to && s.codeUnitAt(i + 1) == 0x0A) {
           i++; // one line end
           continue;
         }
@@ -568,19 +568,19 @@ class _Reader {
 
   void _letter(int one) {
     switch (one) {
-      case 0x0A || 0x0D when _how.keeps != _Keeps.none:
+      case 0x0A || 0x0D when _how.keeps != Keeps.none:
         _endLine(evenEmpty: true);
-      case 0x20 when _how.keeps == _Keeps.all:
+      case 0x20 when _how.keeps == Keeps.all:
         _spaceOf(1);
-      case 0x09 when _how.keeps == _Keeps.all:
+      case 0x09 when _how.keeps == Keeps.all:
         _spaceOf(4);
       case 0x20 || 0x0A || 0x09 || 0x0D || 0x0C || 0x0B:
-        if (!_how.isHidden) _gapIn();
+        _spaceOf(0);
       case 0x2028 || 0x2029:
         _endLine(evenEmpty: true);
       case 0xA0 || 0x1680 || >= 0x2000 && <= 0x200A || 0x202F || 0x205F || 0x3000:
         _spaceOf(1);
-      case 0xAD when _how.letters != _Letters.usual:
+      case 0xAD when _how.letters != Letters.usual:
         _pictured(one); // no soft hyphen there
       // Nobody sees these, and they can turn the text around them so that 1.2 reads 2.1. Left out, as the engine does:
       // the letters then stand in the order they have in the file. Those written from the right still are
@@ -593,7 +593,7 @@ class _Reader {
       // What no sign stands for is said to be there, or 1 and 0 with one between them would read 10
       case < 0x20 || >= 0x7F && < 0xA0 || >= 0xD800 && <= 0xDFFF || >= 0xFFF9 && <= 0xFFFB || 0xFFFE || 0xFFFF || < 0:
         _put(_unknown);
-      case _ when _how.letters != _Letters.usual || one >= 0xE000 && one <= 0xF8FF:
+      case _ when _how.letters != Letters.usual || one >= 0xE000 && one <= 0xF8FF:
         _pictured(one);
       default:
         _put(one);
@@ -615,8 +615,8 @@ class _Reader {
   void _pictured(int one) {
     if (one > 0xFF && (one < 0xE000 || one > 0xF8FF)) return _put(one); // it's what it looks like
     final its = one >= 0xF000 && one < 0xF100 ? one - 0xF000 : one; // as Word writes them
-    final isBullet = one == 0x2022 || its == 0xB7 || _how.letters != _Letters.symbol && its == 0xA7;
-    final known = isBullet ? 0x2022 : (_how.letters == _Letters.symbol ? _symbols[its] : null);
+    final isBullet = one == 0x2022 || its == 0xB7 || _how.letters != Letters.symbol && its == 0xA7;
+    final known = isBullet ? 0x2022 : (_how.letters == Letters.symbol ? _symbols[its] : null);
     if (known != null) {
       final isNext = _last != 0 && !_space && _hard == 0 && _turned == _line.length;
       _put(known);
@@ -630,8 +630,13 @@ class _Reader {
     _put(0, '[sign]');
   }
 
+  /// So [many] that each count; 0: one that's the same as several.
   void _spaceOf(int many) {
-    if (!_how.isHidden) _hard += many;
+    if (_how.isGone) return;
+    if (many == 0 || _how.isUnseen) _gapIn();
+    if (_how.isUnseen) return;
+    _hard += many;
+    _edge = -1;
   }
 
   /// What the "&" at [i] stands for, and where that ends. One that isn't known is as it's written.
@@ -906,6 +911,7 @@ class _Reader {
     if (_specials.contains(it.name)) _ownEnds.removeLast();
     if (it.name == 'svg' || it.name == 'math') _drawing--;
     _breakBy(it.breaks);
+    _passEdge(isStyled: it.isStyled);
     if (it.name == 'li') _mark = null;
     if (it.name == 'select') _endSelect();
     if (it.cell case final cell?) _endCell(cell);
@@ -950,7 +956,7 @@ class _Reader {
       case 'h1' || 'h2' || 'h3' || 'h4' || 'h5' || 'h6':
         final at = [for (var n = 1; n < 7; n++) _lastOf('h$n')].reduce(math.max);
         if (at > _limit) return _closeTo(at);
-        return _breakBy(_Breaks.line);
+        return _breakBy(Breaks.line);
     }
     if (_formats.contains(name)) {
       if (_formatted[name] case final all? when all.isNotEmpty && all.removeLast()) _crossing--;
@@ -958,7 +964,7 @@ class _Reader {
     final at = _lastOf(name), isSpecial = _specials.contains(name);
     // (one that holds the ends within it has its own)
     if (isSpecial ? at >= 0 && at >= _limit : at > (_ownEnds.lastOrNull ?? -1)) return _closeTo(at);
-    if (_blocks.contains(name)) _breakBy(name == 'p' ? _Breaks.blank : _Breaks.line);
+    if (blocks.contains(name)) _breakBy(name == 'p' ? Breaks.blank : Breaks.line);
   }
 
   /// Of a tag that ends at [to]: where to go on.
@@ -968,24 +974,31 @@ class _Reader {
       case 'script' || 'style' || 'title' || 'textarea' || 'xmp':
         return _asWritten(tag, to);
       case 'html' || 'head':
+        if (_isOdd(tag, NoteStyle.of(tag['style'], tag: tag.name))) _isUnsureLaid = true;
         return to;
       case 'br':
+        if (NoteStyle.of(tag['style'], tag: tag.name).sure != Sure.all) _isUnsureLaid = true;
         _endLine(evenEmpty: true);
         return to;
       case 'hr':
         _closeOpen('p');
-        _breakBy(_Breaks.blank);
+        _breakBy(Breaks.blank);
         return to;
       case 'link':
         if (tag['rel']?.toLowerCase().contains('stylesheet') ?? false) _isUnsureLaid = true;
         return to;
       case 'plaintext':
-        _breakBy(_Breaks.line);
+        _breakBy(Breaks.line);
         _text(to, _s.length, hasSigns: false);
         return _s.length;
     }
     _closeBefore(name);
-    final style = _Style.of(tag['style']), how = _howOf(tag, style, to);
+    final style = NoteStyle.of(tag['style'], tag: tag.name), how = _howOf(tag, style, to);
+    final isStyled = style.sure != Sure.all || tag['hidden'] != null || !_ordinary.contains(name);
+    // (of a picture only that there's one is said. A column has no words, and hides those of others)
+    final isSeen = !how.isHidden && name != 'img' || name.startsWith('col');
+    if (isSeen && style.sure == Sure.no && (_tables.isNotEmpty || name == 'input')) _isUnsureLaid = true;
+    if (isStyled && _void.contains(name)) _passEdge(isStyled: true);
     if (_void.contains(name)) {
       if (!how.isHidden) _shows(tag);
       return to;
@@ -994,13 +1007,13 @@ class _Reader {
 
     final isList = _lists.contains(name);
     final breaks = switch (name) {
-      _ when _apart.contains(name) || isList && _how.depth == 0 => _Breaks.blank,
-      _ when _blocks.contains(name) => _Breaks.line,
-      _ when _drawing > 0 || name == 'button' => _Breaks.space,
+      _ when _apart.contains(name) || isList && _how.depth == 0 => Breaks.blank,
+      _ when blocks.contains(name) => Breaks.line,
+      _ when _drawing > 0 || name == 'button' => Breaks.space,
       _ => style.breaks,
     };
     if (!how.isGone) _breakBy(breaks);
-    if (!how.isHidden && (style.isOdd || name == 'bdo')) _isUnsureLaid = true;
+    _passEdge(isStyled: isStyled);
     if (isList || name == 'table' || name == 'tr') _ownMark();
     switch (name) {
       case 'table':
@@ -1013,14 +1026,15 @@ class _Reader {
         _tables.lastOrNull?.part = _open.length;
         _push(_Open(name, _how, breaks), how);
       case _ when isList:
-        final marks = tag['reversed'] != null ? _Marks.dots : _marksOf(tag, style);
+        final marks = tag['reversed'] != null ? Marks.dots : _marksOf(tag, style);
         _push(
           _Open(name, _how, breaks),
-          how.but(list: _List(_numberOf(tag['start']) ?? 1, marks ?? (name == 'ol' ? _Marks.numbers : _Marks.dots))),
+          how.but(list: _List(_numberOf(tag['start']) ?? 1, marks ?? (name == 'ol' ? Marks.numbers : Marks.dots))),
         );
       default:
         _push(_Open(name, _how, breaks, isLimit: _holds.contains(name)), how);
     }
+    _open.last.isStyled = isStyled;
     if (_formats.contains(name)) {
       final crosses = style.crosses ?? (name == 's' || name == 'strike');
       (_formatted[name] ??= []).add(crosses);
@@ -1028,7 +1042,7 @@ class _Reader {
     }
     switch (name) {
       case 'li' when !how.isHidden:
-        final list = how.list ?? _List(1, _Marks.dots);
+        final list = how.list ?? _List(1, Marks.dots);
         _mark =
             '  ' * math.min(math.max(how.depth - 1, 0), 4) + list.mark(_numberOf(tag['value']), _marksOf(tag, style));
       case 'option':
@@ -1083,20 +1097,20 @@ class _Reader {
     _endLine();
   }
 
-  static _Marks? _marksOf(_Tag tag, _Style style) =>
+  static Marks? _marksOf(_Tag tag, NoteStyle style) =>
       style.marks ??
       switch (tag['type']) {
-        '1' => _Marks.numbers,
-        'a' => _Marks.small,
-        'A' => _Marks.large,
-        'i' => _Marks.smallRoman,
-        'I' => _Marks.largeRoman,
+        '1' => Marks.numbers,
+        'a' => Marks.small,
+        'A' => Marks.large,
+        'i' => Marks.smallRoman,
+        'I' => Marks.largeRoman,
         _ => null,
       };
 
   /// What ends as [name] begins, without an end of its own.
   void _closeBefore(String name) {
-    if (_blocks.contains(name)) _closeOpen('p');
+    if (blocks.contains(name)) _closeOpen('p');
     final table = _tables.lastOrNull;
     switch (name) {
       case 'table':
@@ -1110,7 +1124,7 @@ class _Reader {
           _closeTo(row.at + 1);
         } else {
           _toRows();
-          _breakBy(_Breaks.line);
+          _breakBy(Breaks.line);
           _beginRow(_how);
         }
       case 'li':
@@ -1123,41 +1137,34 @@ class _Reader {
     }
   }
 
-  _How _howOf(_Tag tag, _Style style, int to) {
+  /// Whether what's in it may not read as it stands here.
+  static bool _isOdd(_Tag tag, NoteStyle style) =>
+      style.sure == Sure.no ||
+      tag['dir']?.toLowerCase() == 'rtl' ||
+      tag.name == 'table' && const ['left', 'right'].contains(tag['align']?.toLowerCase()) ||
+      !NoteStyle.areUsual(tag['face'] ?? '');
+
+  _How _howOf(_Tag tag, NoteStyle style, int to) {
     final name = tag.name, now = _how;
-    final isGone =
-        now.isGone ||
-        style.display == 'none' ||
-        style.display == null && tag['hidden'] != null ||
-        name == 'template' ||
-        name == 'dialog' && tag['open'] == null;
-    final isUnseen = style.isUnseen ?? now.isUnseen;
-    final isCrossed = now.isCrossed || !_formats.contains(name) && (style.crosses ?? name == 'del');
-    final keeps = style.keeps ?? (name == 'pre' || name == 'listing' ? _Keeps.all : now.keeps);
     // "1st": the one that's never taken for a number
     final isNth = name == 'sup' && _isDigit(_last) && !_space && _hard == 0 && _nth.matchAsPrefix(_s, to) != null;
-    final own = _blocks.contains(name) ? 0 : style.script; // (a whole part that's moved a little is no raised text)
-    final script = own > 0 || name == 'rt' || name == 'sup' && !isNth
-        ? ++_scripts
-        : own < 0 || name == 'sub'
-        ? -++_scripts
-        : now.script;
-    final letters = _Style.lettersOf(tag['face']) ?? style.letters ?? now.letters;
-    return isGone == now.isGone &&
-            isUnseen == now.isUnseen &&
-            isCrossed == now.isCrossed &&
-            keeps == now.keeps &&
-            script == now.script &&
-            letters == now.letters
-        ? now
-        : now.but(
-            isGone: isGone,
-            isUnseen: isUnseen,
-            isCrossed: isCrossed,
-            keeps: keeps,
-            script: script,
-            letters: letters,
-          );
+    final own = style.script ?? (name == 'sup' && !isNth || name == 'rt' ? 1 : (name == 'sub' ? -1 : 0));
+    return _How(
+      isGone:
+          now.isGone ||
+          style.display == 'none' ||
+          style.display == null && tag['hidden'] != null ||
+          name == 'template' ||
+          name == 'dialog' && tag['open'] == null,
+      isUnseen: style.isUnseen ?? now.isUnseen,
+      isCrossed: now.isCrossed || !_formats.contains(name) && (style.crosses ?? name == 'del'),
+      isOdd: now.isOdd || !_ordinary.contains(name) || _isOdd(tag, style),
+      keeps: style.keeps ?? (name == 'pre' || name == 'listing' ? Keeps.all : now.keeps),
+      script: own == 0 || blocks.contains(name) ? now.script : own * ++_scripts,
+      letters: style.letters ?? NoteStyle.lettersOf(tag['face']) ?? now.letters,
+      list: now.list,
+      depth: now.depth,
+    );
   }
 
   /// A tag with nothing in it.
@@ -1189,7 +1196,7 @@ class _Reader {
 
   void _value(String its) {
     final before = _how;
-    if (before.keeps != _Keeps.none) _how = before.but(keeps: _Keeps.none);
+    if (before.keeps != Keeps.none) _how = before.but(keeps: Keeps.none);
     _textOf(its, 0, its.length, hasSigns: false);
     _space = false;
     _how = before;
@@ -1207,11 +1214,16 @@ class _Reader {
       _hasMistakes = true;
       return to; // or all that follows would go in silence
     }
-    if (name == 'style' && _changes.hasMatch(_s.substring(to, end.start))) _isUnsureLaid = true;
+    if (name == 'script') _isUnsureLaid = true; // it can write anything
+    if (name == 'style') {
+      final sure = NoteStyle.ofFile(_s.substring(to, end.start));
+      if (sure == Sure.no) _isUnsureLaid = true;
+      if (sure == Sure.notAtEdges) _isApart = true;
+    }
     if (name == 'textarea' || name == 'xmp') {
-      final before = _how, style = _Style.of(tag['style']);
-      _breakBy(_Breaks.line);
-      _how = _howOf(tag, style, to).but(keeps: _Keeps.all);
+      final before = _how, style = NoteStyle.of(tag['style'], tag: tag.name);
+      _breakBy(Breaks.line);
+      _how = _howOf(tag, style, to).but(keeps: Keeps.all);
       _text(to, end.start, hasSigns: name == 'textarea');
       _endLine();
       _how = before;
@@ -1232,7 +1244,7 @@ class _Reader {
   static const _sameSaid = '(same as above)';
 
   /// Rows and cells without a table are in one that isn't [isReal]: it's over with what it's in.
-  void _beginTable(_Breaks breaks, _How how, {required bool isReal}) {
+  void _beginTable(Breaks breaks, _How how, {required bool isReal}) {
     if (_tables.lastOrNull?.row case final row?) row.hasTable = true;
     final table = _Table(_open.length);
     _tables.add(table);
@@ -1242,8 +1254,8 @@ class _Reader {
   /// To where a row can begin.
   void _toRows() {
     if (_tables.isEmpty) {
-      _breakBy(_Breaks.line);
-      return _beginTable(_Breaks.line, _how, isReal: false);
+      _breakBy(Breaks.line);
+      return _beginTable(Breaks.line, _how, isReal: false);
     }
     final table = _tables.last;
     _closeTo((table.part ?? table.at) + 1);
@@ -1257,7 +1269,7 @@ class _Reader {
     if (!how.isHidden) _addEmpties();
     final row = _Row(_open.length, _out.length, isFresh: _isFresh, words: _words);
     _tables.last.row = row;
-    _push(_Open('tr', _how, _Breaks.line, row: row), how);
+    _push(_Open('tr', _how, Breaks.line, row: row), how);
   }
 
   void _beginCell(_Tag tag, _How how) {
@@ -1272,10 +1284,7 @@ class _Reader {
     );
     _out.add(null);
     table.row!.cell = cell;
-    _push(
-      _Open(tag.name, _how, _Breaks.line, cell: cell, isLimit: _limits.isNotEmpty && _limits.last >= table.at),
-      how,
-    );
+    _push(_Open(tag.name, _how, Breaks.line, cell: cell, isLimit: _limits.isNotEmpty && _limits.last >= table.at), how);
     _isCrossedOutside = _isCrossedOutside || _crossing > 0;
     _formatted = {};
     _crossing = _empties = 0;
@@ -1447,139 +1456,4 @@ class _Tag {
   }
 
   String? operator [](String name) => _its[name];
-}
-
-/// What a tag's own style says of what's looked at here.
-class _Style {
-  const _Style._({
-    this.display,
-    this.isUnseen,
-    this.crosses,
-    this.keeps,
-    this.script = 0,
-    this.breaks = _Breaks.no,
-    this.isOdd = false,
-    this.letters,
-    this.marks,
-  });
-  final String? display;
-  final bool? isUnseen;
-
-  /// null: it says nothing of it.
-  final bool? crosses;
-  final _Keeps? keeps;
-
-  /// 1: above the line; -1: below it.
-  final int script;
-  final _Breaks breaks;
-
-  /// Whether what it's for may be elsewhere than in its place here, or not to be seen.
-  final bool isOdd;
-  final _Letters? letters;
-  final _Marks? marks;
-
-  static String _withoutComments(String said) {
-    if (!said.contains('/*')) return said;
-    final kept = StringBuffer();
-    for (var at = 0; at < said.length;) {
-      final from = said.indexOf('/*', at), to = from < 0 ? -1 : said.indexOf('*/', from + 2);
-      kept.write(said.substring(at, from < 0 ? said.length : from));
-      if (to < 0) break; // (the rest of it, as a browser has it)
-      at = to + 2;
-    }
-    return kept.toString();
-  }
-
-  static final _notZero = RegExp('[1-9]');
-
-  /// A font in short: its size, the height of its lines, and its names.
-  static final _shortFont = RegExp(
-    r'^(?:[a-z0-9-]+\s+)*?([\d.]+(?:px|pt|em|rem|%)|(?:xx?-)?(?:small|large)|medium|smaller|larger)(?:\s*/\s*([\w.%]+))?'
-    r'\s+(\S.*)$',
-  );
-
-  /// The fonts of signs, by their whole names: there are others with the usual letters whose names begin so.
-  static final _signs = RegExp(r'^(?:(symbol(?: ?mt)?|standard symbols(?: l| ps)?)|wingdings(?: ?[123])?|webdings)$');
-  static final _quotes = RegExp('["\']'), _spaces = RegExp(r'\s+');
-
-  /// By the first font it names.
-  static _Letters? lettersOf(String? fonts) {
-    final first = fonts?.split(',').first.toLowerCase().replaceAll(_quotes, '').replaceAll(_spaces, ' ').trim();
-    if (first == null || first == 'inherit') return null;
-    final its = _signs.firstMatch(first);
-    return its == null ? _Letters.usual : (its[1] == null ? _Letters.dings : _Letters.symbol);
-  }
-
-  /// Over 0 or under, by the sign of what it says; 0 for a word or nothing.
-  static int _side(String? said) => said == null || !_notZero.hasMatch(said)
-      ? 0
-      : said.startsWith('-')
-      ? -1
-      : 1;
-
-  static _Style of(String? said) {
-    if (said == null || said.isEmpty) return const _Style._();
-    final its = <String, (String, bool)>{};
-    for (final one in _withoutComments(said.toLowerCase()).split(';')) {
-      final colon = one.indexOf(':');
-      if (colon < 0) continue;
-      final name = one.substring(0, colon).trim(), value = one.substring(colon + 1).trim();
-      final counts = value.endsWith('important');
-      if (!counts && (its[name]?.$2 ?? false)) continue;
-      its[name] = (counts ? value.substring(0, value.lastIndexOf('!').clamp(0, value.length)).trim() : value, counts);
-    }
-    String? of(String name) => its[name]?.$1;
-    final display = of('display'), space = of('white-space'), position = of('position'), raised = of('vertical-align');
-    final lines = [?of('text-decoration'), ?of('text-decoration-line')];
-    final isMoved = (of('float') ?? 'none') != 'none' || position == 'absolute' || position == 'fixed';
-    bool isNone(String name) => of(name) != null && RegExp(r'^[0.]+[a-z%]*$').hasMatch(of(name)!);
-    return _Style._(
-      display: display,
-      isUnseen: switch (of('visibility')) {
-        'hidden' || 'collapse' => true,
-        'visible' => false,
-        _ => null,
-      },
-      crosses: lines.isEmpty ? null : lines.any((value) => value.contains('line-through')),
-      keeps: switch (space) {
-        'pre' || 'pre-wrap' || 'break-spaces' => _Keeps.all,
-        'pre-line' => _Keeps.lines,
-        'normal' || 'nowrap' => _Keeps.none,
-        _ => null,
-      },
-      script: switch (raised) {
-        'super' || 'text-top' => 1,
-        'sub' || 'text-bottom' => -1,
-        _ when position == 'relative' && _side(raised) == 0 => _side(of('bottom')) - _side(of('top')),
-        _ => _side(raised),
-      },
-      breaks: switch (display) {
-        'block' || 'flex' || 'grid' || 'table' || 'table-row' || 'list-item' || 'flow-root' => _Breaks.line,
-        _ when isMoved => _Breaks.line,
-        'inline-block' || 'inline-flex' || 'inline-grid' || 'inline-table' || 'table-cell' => _Breaks.space,
-        _
-            when its.entries.any(
-              (it) => (it.key.startsWith('margin') || it.key.startsWith('padding')) && _notZero.hasMatch(it.value.$1),
-            ) =>
-          _Breaks.space,
-        _ => _Breaks.no,
-      },
-      isOdd:
-          isMoved ||
-          isNone('opacity') ||
-          isNone('font-size') ||
-          const ['transform', 'unicode-bidi', 'order'].any(its.containsKey),
-      letters: lettersOf(of('font-family') ?? _shortFont.firstMatch(of('font') ?? '')?[3]),
-      marks: switch (of('list-style-type') ?? of('list-style')) {
-        null => null,
-        final said when said.contains('decimal') => _Marks.numbers,
-        final said when said.contains('lower-alpha') || said.contains('lower-latin') => _Marks.small,
-        final said when said.contains('upper-alpha') || said.contains('upper-latin') => _Marks.large,
-        final said when said.contains('lower-roman') => _Marks.smallRoman,
-        final said when said.contains('upper-roman') => _Marks.largeRoman,
-        final said when RegExp('none|disc|circle|square').hasMatch(said) => _Marks.dots,
-        _ => null, // only where the mark stands
-      },
-    );
-  }
 }
