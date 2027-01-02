@@ -434,7 +434,7 @@ jobs:
           target: google_apis_ps16k
           arch: x86_64
           profile: pixel_7
-          ram-size: 4096M
+          ram-size: 6144M   # with pages of 16 KB Android itself needs more: with 4096M it ended the app behind its own save sheet
           disk-size: 8G
           emulator-build: 16740729   # a newer one dies after a test
           script: bash scripts/test_android_pages.sh apks/app-x86_64-release.apk
