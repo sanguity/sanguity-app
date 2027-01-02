@@ -65,6 +65,7 @@ class Connection {
     this.brought = const {},
     this.isPaused = false,
     this.gaveBorn,
+    this.sent = const {},
   });
 
   final Hospital hospital;
@@ -109,7 +110,12 @@ class Connection {
 
   /// The birth date that the app wrote into that person's profile, as the hospital had it.
   final DateTime? gaveBorn;
+
+  /// What the app sent there, as [Sender.sent], by when it began: the last [sentKept] times.
+  final Map<DateTime, Set<String>> sent;
 }
+
+const sentKept = 20;
 
 /// What's kept of one.
 class _Kept {
@@ -133,6 +139,16 @@ class _Kept {
   final jobs = <int>{}, brought = <int>{}; // the earliest first
   bool isPaused = false;
   DateTime? gaveBorn;
+  final sent = <DateTime, Set<String>>{};
+
+  void addSent(Map<DateTime, Set<String>> more) {
+    for (final MapEntry(key: at, value: what) in more.entries) {
+      if (what.isNotEmpty) (sent[at] ??= {}).addAll(what);
+    }
+    while (sent.length > sentKept) {
+      sent.remove(sent.keys.reduce((a, b) => a.isBefore(b) ? a : b));
+    }
+  }
 
   Connection now({required bool hasAccess}) => Connection(
     hospital: hospital,
@@ -149,6 +165,9 @@ class _Kept {
     brought: {...brought, ...jobs},
     isPaused: isPaused,
     gaveBorn: gaveBorn,
+    sent: {
+      for (final MapEntry(:key, :value) in sent.entries) key: {...value},
+    },
   );
 
   bool get mayWork => number != null && !isUnknown;
@@ -166,6 +185,7 @@ class _Kept {
     brought.addAll(before.brought);
     isPaused = before.isPaused;
     gaveBorn = before.gaveBorn;
+    addSent(before.sent);
     if (name.isEmpty) {
       name = before.name;
       born = before.born;
@@ -201,6 +221,9 @@ class _Kept {
     'brought': [...brought],
     'isPaused': isPaused,
     'gaveBorn': gaveBorn?.toIso8601String(),
+    'sent': {
+      for (final MapEntry(:key, :value) in sent.entries) key.toIso8601String(): [...value],
+    },
   });
 
   static _Kept? of(String id, String json) {
@@ -253,6 +276,12 @@ class _Kept {
           for (final MapEntry(:key, :value) in whole.entries) {
             if (time(value) case final at?) one.whole[key] = at;
           }
+        }
+        if (all['sent'] case final Map<String, Object?> sent) {
+          one.addSent({
+            for (final MapEntry(:key, :value) in sent.entries)
+              if ((time(key), value) case (final at?, final List<Object?> what)) at: {...what.whereType<String>()},
+          });
         }
         return one;
       }
@@ -372,7 +401,11 @@ class Connections extends ChangeNotifier {
       sender.allowPost(places.access);
       final hour = await signing.accessFor(sender, code), patient = hour.patient;
       if (patient == null || !isNumber(patient)) throw const HospitalFault(notSharedSaid, Trouble.signIn);
-      return await _connected(mine, sender, places, hour, _Kept(byChance(16), hospital, patient, DateTime.now()));
+      try {
+        return await _connected(mine, sender, places, hour, _Kept(byChance(16), hospital, patient, DateTime.now()));
+      } finally {
+        await _keepSent(sender, server, patient);
+      }
     } catch (_) {
       if (mine.isLeft) return null;
       rethrow;
@@ -619,11 +652,22 @@ class Connections extends ChangeNotifier {
         rethrow;
       } finally {
         sender.close();
+        await _keepSent(sender, server, it.patient);
         _going.removeWhere((_, going) => going.at == at);
       }
     }
 
     return (_going[it.id] = (it: all(), at: at)).it;
+  }
+
+  /// Of a sign-in that didn't get as far as whose records they are, there's nothing to keep it with.
+  Future<void> _keepSent(Sender sender, Uri server, String patient) async {
+    final one = _all.where((one) => one.isFor(server, patient)).firstOrNull;
+    if (one == null || sender.sent.isEmpty) return;
+    one.addSent({sender.began: sender.sent});
+    try {
+      await _keep(one);
+    } on HospitalFault {} // ignore: empty_catches, as the next time it's kept with the rest
   }
 
   /// Of a long kind all there is: until that came in full, and every 30 days, as a hospital adds to old records too. Else the

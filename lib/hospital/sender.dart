@@ -5,6 +5,7 @@
 ///   - It follows no redirect: where one points, nobody has looked at yet.
 ///   - A certificate that isn't right ends it. Nothing here can pass over one.
 ///   - An answer has a size it may have, unpacked, and a time.
+///   - It notes what each request was for, for the person to read: the kind alone, as the address can say whose records they are.
 ///   - What goes wrong is said in our own words. Those of the system can have the address in them, and with it the patient.
 library;
 
@@ -97,6 +98,35 @@ class Sender {
     ..findProxy = (_) => 'DIRECT';
   bool _closed = false;
 
+  /// Since when it has been there, and what its requests were for, each kind once: "Observation laboratory", or "code", "access",
+  /// "register" and "connect" for the way there. [sentSaid] has words for them.
+  final began = DateTime.now();
+  final sent = <String>{};
+
+  static final _type = RegExp(r'^[A-Za-z]{1,40}$'), _category = RegExp(r'^[a-z-]{1,40}$');
+
+  /// The hospital's answers name further addresses, so that nothing of one is taken as it is but short plain words.
+  void _note(Uri at, List<int>? body, String? type) {
+    final String what;
+    if (body != null) {
+      final isCode = utf8.decode(body, allowMalformed: true).startsWith('grant_type=authorization_code&');
+      what = type != 'application/x-www-form-urlencoded'
+          ? 'register'
+          : isCode
+          ? 'code'
+          : 'access';
+    } else {
+      final path = at.path.substring(_server.path.length).split('/').where((part) => part.isNotEmpty);
+      final first = path.firstOrNull ?? '', category = at.queryParametersAll['category']?.firstOrNull;
+      what = switch (first) {
+        '.well-known' || 'metadata' => 'connect',
+        _ when !_type.hasMatch(first) => 'other',
+        _ => [first, if (category != null && _category.hasMatch(category)) category].join(' '),
+      };
+    }
+    sent.add(sent.length < 40 ? what : 'other');
+  }
+
   /// [post] may send to [at] from here on. Whoever says so has looked at whose it is.
   void allowPost(Uri at) {
     if (!isPlain(at)) throw const HospitalFault(elsewhereSaid);
@@ -142,6 +172,7 @@ class Sender {
       final request = asked = await _client.openUrl(how, at);
       going(); // it may have taken until after the limit
       request.followRedirects = false;
+      _note(at, body, heads['content-type']);
       heads.forEach(request.headers.set);
       if (access != null) request.headers.set('authorization', 'Bearer $access');
       if (body != null) {

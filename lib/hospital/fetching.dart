@@ -68,6 +68,31 @@ const _papers = 'papers', _withPapers = {'reports', 'notes'};
 /// Every kind a person's asked to share, in words.
 final kindsAsked = List<String>.unmodifiable([for (final kind in _kinds) kind.name, _papers]);
 
+/// What was sent at one time, by [Sender.sent], in sentences.
+List<String> sentSaid(Set<String> sent) {
+  final names = {
+    'Patient': 'name, birth date and contact details',
+    for (final kind in _kinds) [kind.type, ?kind.category].join(' '): kind.name,
+    ..._named,
+    'Binary': _papers,
+  };
+  // (a further page's address may lack the category)
+  bool isMore(String one) => names.keys.any((name) => name.startsWith('$one ') && sent.contains(name));
+  const way = {'connect', 'code', 'access', 'register'};
+  final asked = [
+    for (final MapEntry(key: one, value: name) in names.entries)
+      if (sent.contains(one)) name,
+    if (sent.any((one) => !names.containsKey(one) && !way.contains(one) && !isMore(one))) 'other files it named',
+  ];
+  return [
+    if (sent.contains('code')) 'You signed in.',
+    if (sent.contains('register')) 'Sanguity registered this phone there, to stay connected.',
+    if (asked.isNotEmpty) 'Asked for ${asked.join(', ')}.',
+    if (asked.isEmpty && sent.contains('access')) 'Asked to be let in.',
+    if (sent.length == 1 && sent.single == 'connect') 'Asked how to connect.',
+  ];
+}
+
 /// What a record only names, and is read for it, the most wanted first.
 const _named = {
   'Medication': 'names of medicines',

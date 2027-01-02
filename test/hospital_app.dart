@@ -35,7 +35,9 @@ Connection at(
   bool signInNeeded = false,
   int? whose,
   Set<int> jobs = const {},
+  Map<DateTime, Set<String>> sent = const {},
 }) => Connection(
+  sent: sent,
   hospital: hospital,
   patient: patient,
   name: name,
@@ -62,6 +64,7 @@ Connection changed(
   bool? isPaused,
   DateTime? Function()? gaveBorn,
 }) => Connection(
+  sent: it.sent,
   hospital: it.hospital,
   patient: it.patient,
   name: name ?? it.name,
