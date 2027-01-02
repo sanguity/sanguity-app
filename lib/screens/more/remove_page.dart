@@ -116,8 +116,7 @@ class _RemovePageState extends State<RemovePage> {
                 // Else nothing says why the button waits
                 helperText: 'Type it exactly as above, with capitals and accents.',
                 helperMaxLines: 20,
-                errorText: broken == null || broken.damaged ? null : broken.said,
-                errorMaxLines: 20,
+                error: broken == null || broken.damaged ? null : Wrong(broken.said),
               ),
             ),
             FilledButton(

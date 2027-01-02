@@ -199,7 +199,13 @@ class _RangePageState extends FormOnPage<RangePage> {
                 keyboardType: _numbers.contains(column.key) ? numberKeyboard : TextInputType.text,
                 textInputAction: TextInputAction.next,
                 onChanged: (_) => changed(() => _unread.remove(column.key)),
-                decoration: InputDecoration(labelText: column.label, errorText: _unread[column.key], errorMaxLines: 20),
+                decoration: InputDecoration(
+                  labelText: column.label,
+                  error: switch (_unread[column.key]) {
+                    final said? => Wrong(said),
+                    null => null,
+                  },
+                ),
               ),
           if (mayBe.and(_wrong) case final all when all.isNotEmpty) Wrongs(all),
           buttons(() => unawaited(_save())),

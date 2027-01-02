@@ -47,6 +47,16 @@ void main() {
     await tester.tap(find.text(text));
   }
 
+  testWidgets('opens before the page has any height, as on an iPhone that is just starting it', (tester) async {
+    tester.view.physicalSize = Size.zero;
+    addTearDown(tester.view.reset);
+    await show(tester);
+    expect(tester.takeException(), isNull);
+    tester.view.reset();
+    await tester.pumpAndSettle();
+    expect(find.byType(Logo), findsOneWidget);
+  });
+
   /// The page for the name.
   Future<void> toName(WidgetTester tester) async {
     await show(tester);

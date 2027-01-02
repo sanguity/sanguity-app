@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show max;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -112,7 +113,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               padding: const EdgeInsets.all(Look.edge),
               child: Center(
                 child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: Look.widest, minHeight: room.maxHeight - 2 * Look.edge),
+                  // (an iPhone can open the app before the page has any height)
+                  constraints: BoxConstraints(maxWidth: Look.widest, minHeight: max(0, room.maxHeight - 2 * Look.edge)),
                   // The buttons at the foot, and the words in the middle of what's left, as long as all of it has room
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
