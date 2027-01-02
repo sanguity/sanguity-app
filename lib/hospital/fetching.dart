@@ -59,6 +59,9 @@ const _kinds = <_Kind>[
 ];
 const _papers = 'papers';
 
+/// Every kind a person's asked to share, in words.
+final kindsAsked = List<String>.unmodifiable([for (final kind in _kinds) kind.name, _papers]);
+
 /// What a record only names, and is read for it.
 const _named = {
   'Medication': 'names of medicines',
