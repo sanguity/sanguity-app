@@ -261,19 +261,28 @@ void main() {
   });
 
   shows('letters that a font draws as others', {
-    '<font face="Symbol">&#179; &#163; m &#177; &#180; &#176; - abw 12</font>': '≥ ≤ µ ± × ° − αβω 12',
+    '<font face="Symbol">&#179; &#163; m &#177; &#180; &#176; - a b w 12</font>': '≥ ≤ µ ± × ° − α β ω 12',
     '<span style="font-family:Symbol">&#xF0B3;</span>5': '≥5',
     '<span style="font: 10pt Symbol">m</span>g': 'µg',
     '<span style="font-family:Symbol">m<span style="font-family:Arial">m</span></span>': 'µm',
     '<p><span style="font-family:Symbol">·<span style="font:7pt Times">&nbsp; </span></span>Rest': '• Rest',
     '<font face="Wingdings">&sect;</font> Rest, &#xF0B7; drink': '• Rest, • drink',
-    '<span style="font-family:\'Segoe UI Symbol\'">m</span>': 'm',
+    for (final font in ['Segoe UI Symbol', 'Noto Sans Symbols', 'Wingdings Plain'])
+      '<span style="font-family:\'$font\'">5 mg</span>': '5 mg',
+    for (final font in ['SymbolMT', '&quot;Symbol&quot;, serif', "'standard  symbols'", 'Symbol !important'])
+      '<span style="font-family:$font">m</span>g': 'µg',
+    '<span style="font-family:Symbol">≥</span>5 <font face=Wingdings>→</font>': '≥5 →', // they're what they look like
+    '<span style="font-family:Symbol"><b style="font-family:inherit">m</b></span>g': 'µg',
   });
   shows(
     'and those that could be anything',
     {
       '<font face=Wingdings>&#252;</font> Falls': '[sign] Falls',
       '<font face=Symbol>A</font>5': '[sign]5',
+      '<font face=Symbol>5 mg</font>': '5 µγ', // words that never were meant to be signs
+      '<font face=Symbol>m</font><span style="font-family:Symbol">g</span>': 'µγ',
+      '<font face=Symbol>a&#173;b</font>': 'α[sign]β', // no soft hyphen there
+      '<font face="Wingdings 2">&#173;</font>5': '[sign]5',
       'dose &#xF0B3;5 \uE001': 'dose [sign]5 [sign]',
     },
     also: [lettersSaid],

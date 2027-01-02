@@ -471,7 +471,7 @@ class _Reader {
       _words++;
       _seen++;
     }
-    _last = _hard = _script = 0;
+    _last = _hard = _script = _turned = 0;
     _space = _isCrossedNow = false;
   }
 
@@ -592,6 +592,8 @@ class _Reader {
         _endLine(evenEmpty: true);
       case 0xA0 || 0x1680 || >= 0x2000 && <= 0x200A || 0x202F || 0x205F || 0x3000:
         _spaceOf(1);
+      case 0xAD when _how.letters != _Letters.usual:
+        _pictured(one); // no soft hyphen there
       // Nobody sees these, and they can turn the text around them so that 1.2 reads 2.1. Left out, as the engine does:
       // the letters then stand in the order they have in the file. Those written from the right still are
       case 0x202D || 0x202E:
@@ -619,12 +621,23 @@ class _Reader {
     ...{0x6D: 0xB5, 0xB3: 0x2265, 0xA3: 0x2264, 0xB1: 0xB1, 0xB4: 0xD7, 0xB0: 0xB0, 0x2D: 0x2212},
   };
 
+  int _turned = 0; // how long the line was after the last letter that became another one
+
   /// A letter that's a small picture, by its font or as it's nobody's. Which one is known for few of them.
   void _pictured(int one) {
+    if (one > 0xFF && (one < 0xE000 || one > 0xF8FF)) return _put(one); // it's what it looks like
     final its = one >= 0xF000 && one < 0xF100 ? one - 0xF000 : one; // as Word writes them
     final isBullet = one == 0x2022 || its == 0xB7 || _how.letters != _Letters.symbol && its == 0xA7;
     final known = isBullet ? 0x2022 : (_how.letters == _Letters.symbol ? _symbols[its] : null);
-    if (known != null) return _put(known);
+    if (known != null) {
+      final isNext = _last != 0 && !_space && _hard == 0 && _turned == _line.length;
+      _put(known);
+      if (known == its || _how.isHidden) return;
+      // Two in a row are more like a word, in a font that was never there
+      if (isNext && _isLetter(its)) _hasSigns = true;
+      if (_isLetter(its)) _turned = _line.length;
+      return;
+    }
     if (!_how.isHidden) _hasSigns = true;
     _put(0, '[sign]');
   }
@@ -634,7 +647,7 @@ class _Reader {
   }
 
   /// What the "&" at [i] stands for, and where that ends. One that isn't known is as it's written.
-  (int, int) _sign(String s, int i, int to) {
+  static (int, int) _sign(String s, int i, int to) {
     const itself = 0x26;
     var at = i + 1;
     if (at < to && s.codeUnitAt(at) == 0x23) {
@@ -674,6 +687,18 @@ class _Reader {
       }
     }
     return (itself, i + 1);
+  }
+
+  /// What's in an attribute, with what each "&" in it stands for.
+  static String _plain(String said) {
+    if (!said.contains('&')) return said;
+    final plain = StringBuffer();
+    for (var i = 0; i < said.length;) {
+      final (one, to) = said.codeUnitAt(i) == 0x26 ? _sign(said, i, said.length) : (said.codeUnitAt(i), i + 1);
+      plain.writeCharCode(one < 0 ? _unknown : one);
+      i = to;
+    }
+    return '$plain';
   }
 
   // ---------------------------------------------------------------- tags
@@ -1178,7 +1203,7 @@ class _Reader {
   void _value(String its) {
     final before = _how;
     if (before.keeps != _Keeps.none) _how = before.but(keeps: _Keeps.none);
-    _textOf(its, 0, its.length);
+    _textOf(its, 0, its.length, hasSigns: false);
     _space = false;
     _how = before;
   }
@@ -1434,7 +1459,7 @@ class _Tag {
   bool hasWords = false;
 
   void has(String name, String value) {
-    if (_wanted.contains(name)) _its.putIfAbsent(name, () => value);
+    if (_wanted.contains(name)) _its.putIfAbsent(name, () => _Reader._plain(value));
   }
 
   String? operator [](String name) => _its[name];
@@ -1483,16 +1508,22 @@ class _Style {
 
   static final _notZero = RegExp('[1-9]');
 
+  /// A font in short: its size, the height of its lines, and its names.
+  static final _shortFont = RegExp(
+    r'^(?:[a-z0-9-]+\s+)*?([\d.]+(?:px|pt|em|rem|%)|(?:xx?-)?(?:small|large)|medium|smaller|larger)(?:\s*/\s*([\w.%]+))?'
+    r'\s+(\S.*)$',
+  );
+
+  /// The fonts of signs, by their whole names: there are others with the usual letters whose names begin so.
+  static final _signs = RegExp(r'^(?:(symbol(?: ?mt)?|standard symbols(?: l| ps)?)|wingdings(?: ?[123])?|webdings)$');
+  static final _quotes = RegExp('["\']'), _spaces = RegExp(r'\s+');
+
   /// By the first font it names.
   static _Letters? lettersOf(String? fonts) {
-    final first = fonts?.split(',').first.toLowerCase();
-    return first == null
-        ? null
-        : first.contains('wingdings') || first.contains('webdings')
-        ? _Letters.dings
-        : first.contains('symbol') && !first.contains('segoe')
-        ? _Letters.symbol
-        : _Letters.usual;
+    final first = fonts?.split(',').first.toLowerCase().replaceAll(_quotes, '').replaceAll(_spaces, ' ').trim();
+    if (first == null || first == 'inherit') return null;
+    final its = _signs.firstMatch(first);
+    return its == null ? _Letters.usual : (its[1] == null ? _Letters.dings : _Letters.symbol);
   }
 
   /// Over 0 or under, by the sign of what it says; 0 for a word or nothing.
@@ -1554,7 +1585,7 @@ class _Style {
           isNone('opacity') ||
           isNone('font-size') ||
           const ['transform', 'unicode-bidi', 'order'].any(its.containsKey),
-      letters: lettersOf(of('font-family') ?? of('font')),
+      letters: lettersOf(of('font-family') ?? _shortFont.firstMatch(of('font') ?? '')?[3]),
       marks: switch (of('list-style-type') ?? of('list-style')) {
         null => null,
         final said when said.contains('decimal') => _Marks.numbers,
