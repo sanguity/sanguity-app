@@ -266,6 +266,42 @@ os.uname = uname
         self.read_a_file(phone)
         self.assertEqual(phone.err, ["ASKED open\n"])
 
+    def test_cffi_is_not_there(self):
+        """It would ask C for anything by name without the hook. What's compiled with it, as cryptography is, goes on."""
+        phone = self.phone("""
+import os, sys, threading, time
+def later():
+    while not os.path.exists(os.path.join(os.environ["SANGUITY_APP_HOME"], "go")):
+        time.sleep(0.01)
+    try:
+        from cffi import FFI
+        FFI().dlopen(None)
+        said = "went"
+    except Exception as error:
+        said = type(error).__name__
+    print("WAY cffi", said, file=sys.stderr, flush=True)
+    print("WAY over", file=sys.stderr, flush=True)
+threading.Thread(target=later, daemon=True).start()
+""")
+        self.read_a_file(phone)
+        open(os.path.join(self.home, "go"), "w").close()
+        self.assertEqual(self.ways(phone), {"cffi": "ModuleNotFoundError"})
+
+    def test_what_python_asked_an_iphone_by_is_gone(self):
+        """Python's own _ios_support holds functions of Objective-C, which reach all of Apple's code, once the iPhone was asked for its system."""
+        phone = self.phone("""
+import os, sys, threading, time, types
+sys.modules["_ios_support"] = types.ModuleType("_ios_support")
+def later():
+    while not os.path.exists(os.path.join(os.environ["SANGUITY_APP_HOME"], "go")):
+        time.sleep(0.01)
+    print("WAY held", "_ios_support" in sys.modules, file=sys.stderr, flush=True)
+    print("WAY over", file=sys.stderr, flush=True)
+threading.Thread(target=later, daemon=True).start()
+""")
+        open(os.path.join(self.home, "go"), "w").close()
+        self.assertEqual(self.ways(phone), {"held": "False"})
+
     def read_a_file(self, phone):
         self.assertEqual(phone.settled(phone.add(phone.person("Ada Test"), {"labs.csv": LABS}))["state"], "review")
 
