@@ -14,6 +14,7 @@ import 'package:sanguity_app/screens/hospital/getting_page.dart';
 import 'package:sanguity_app/screens/hospital/hospital_line.dart';
 import 'package:sanguity_app/screens/hospital/whose_page.dart';
 
+import 'package:sanguity_app/screens/hospital/words.dart' show connectAgainSaid;
 import 'adding_app.dart';
 import 'fake_adding.dart';
 import 'fake_asker.dart';
@@ -1168,3 +1169,5 @@ void main() {
     });
   });
 }
+        expect(there(connectAgainSaid), !holdsOn); // not before they've ended
+        expect(there(connectAgainSaid), holdsOn);

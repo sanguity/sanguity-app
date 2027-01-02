@@ -112,13 +112,20 @@ void main() {
     expect(did, ['disconnect']);
   });
 
-  testWidgets('disconnecting where nothing came speaks of no records', (tester) async {
-    await show(tester, at(willowbrook));
-    await tester.ensureVisible(find.text('Disconnect'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Disconnect'));
-    await tester.pumpAndSettle();
-    expect([there('Disconnect from Willowbrook Health?'), there('that came from it stay')], [true, false]);
+  testWidgets('disconnecting where nothing came, or it only waits at the check, speaks of no records', (tester) async {
+    for (final jobs in [
+      <int>{},
+      {1},
+    ]) {
+      await show(tester, at(willowbrook, jobs: jobs));
+      await tester.ensureVisible(find.text('Disconnect'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Disconnect'));
+      await tester.pumpAndSettle();
+      expect([there('Disconnect from Willowbrook Health?'), there('that came from it stay')], [true, false]);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+    }
   });
 
   Future<void> list(WidgetTester tester, List<AtHospital> all, {bool updates = true}) async {

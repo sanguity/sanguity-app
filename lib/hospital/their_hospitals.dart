@@ -660,7 +660,6 @@ class TheirHospitals extends ChangeNotifier {
     if (!isThere) return;
     try {
       await _connections.begin();
-      _hasEnded |= _connections.all.isNotEmpty;
       for (final one in _connections.all) {
         await disconnect(one);
       }
@@ -684,3 +683,5 @@ class TheirHospitals extends ChangeNotifier {
     super.dispose();
   }
 }
+        _hasEnded = true;
+        _tell();

@@ -110,7 +110,7 @@ class HospitalPage extends StatelessWidget {
             ),
           ),
           OutlinedButton(
-            onPressed: () => unawaited(_ask(context, name, hasCome: last != null || connection.jobs.isNotEmpty)),
+            onPressed: () => unawaited(_ask(context, name, hasCome: last != null)),
             child: const Text('Disconnect'),
           ),
         ],
