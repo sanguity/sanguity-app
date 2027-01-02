@@ -248,6 +248,7 @@ class FakeHospital {
   Map<String, Object?> bundle(List<Object?> records, {String? next}) => {
     'resourceType': 'Bundle',
     'type': 'searchset',
+    'total': records.length, // on this page, as Epic counts
     'link': [
       {'relation': 'self', 'url': '$base/x'},
       if (next != null) {'relation': 'next', 'url': next},

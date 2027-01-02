@@ -101,25 +101,13 @@ void main() {
       expect(phone.pages.single.queryParameters, containsPair('site', 'a b'));
     });
 
-    test("is the hospital's own, or one on the list", () async {
-      final all = started();
+    test("isn't shown where all of it is at another hospital of the list", () async {
       hospital.says.addAll({
-        'authorization_endpoint': 'https://other.example/login',
+        'authorization_endpoint': 'https://other.example/PRD/oauth2/authorize',
         'token_endpoint': 'https://other.example/PRD/oauth2/token',
+        'registration_endpoint': 'https://other.example/PRD/oauth2/register',
       });
-      expect((await all.connect(willowbrook))!.staysConnected, isTrue);
-      expect(hospital.asked, contains('POST other.example register'));
-      // and what was given there reads only at the hospital it was asked for
-      expect(hospital.asked.where((one) => one.startsWith('GET other')), isEmpty);
-    });
-
-    test('and where access is given and the phone registered are on one machine', () async {
-      const names = ['authorization_endpoint', 'token_endpoint', 'registration_endpoint'];
-      for (final away in names) {
-        hospital.says.addAll({for (final name in names) name: '${FakeHospital.root}/oauth2/x'});
-        hospital.says[away] = 'https://other.example/PRD/oauth2/x';
-        await expectLater(started().connect(willowbrook), fault(elsewhereSaid), reason: away);
-      }
+      await expectLater(started().connect(willowbrook), fault(elsewhereSaid));
       expect(phone.pages, isEmpty);
       nothingCame();
     });
@@ -128,6 +116,7 @@ void main() {
       test('is not shown where the $name is elsewhere', () async {
         for (final no in [
           'https://evil.example/oauth2/x',
+          'https://other.example/PRD/oauth2/x',
           'http://fhir.willowbrook.example/PRD/oauth2/x',
           'https://fhir.willowbrook.example:8443/PRD/oauth2/x',
           'https://me:word@fhir.willowbrook.example/PRD/oauth2/x',
@@ -457,11 +446,14 @@ void main() {
       // One that's elsewhere is never told of the phone's key, nor given the access
       hospital.says.remove('registration_endpoint');
       hospital.asked.clear();
-      phone = FakeHospitalPhone();
       hospital.hourReads = true;
-      answer('metadata', described('https://evil.example/register'));
-      expect((await started().connect(willowbrook))!.staysConnected, isFalse);
-      expect(hospital.asked.where((one) => one.startsWith('POST')), ['POST token']);
+      for (final no in ['https://evil.example/register', 'https://other.example/PRD/oauth2/register']) {
+        answer('metadata', described(no));
+        phone = FakeHospitalPhone();
+        hospital.asked.clear();
+        expect((await started().connect(willowbrook))!.staysConnected, isFalse);
+        expect(hospital.asked.where((one) => one.startsWith('POST')), ['POST token'], reason: no);
+      }
     });
 
     test('where the phone is refused, the connection is for now only', () async {
@@ -488,13 +480,52 @@ void main() {
       }
     });
 
-    test("where the phone can't make a key too; and where it can't keep a word, nothing is left", () async {
-      hospital.hourReads = true;
-      phone.onMakeKey = () async => throw StateError('no');
-      expect((await started().connect(willowbrook))!.staysConnected, isFalse);
-      phone = FakeHospitalPhone()..onKeep = () async => throw StateError('no');
+    test("where the phone can't make a key that's said, and not that the hospital refused", () async {
+      for (final (error, said) in [(PhoneFailed('Restart it.'), 'Restart it.'), (StateError('no'), hospitalKeySaid)]) {
+        for (final reads in [true, false]) {
+          hospital.hourReads = reads;
+          phone.onMakeKey = () async => throw error;
+          await expectLater(started().connect(willowbrook), fault(said, Trouble.later));
+        }
+      }
+      expect(phone.storage, isEmpty);
+    });
+
+    test("where the phone can't keep a word, nothing is left", () async {
+      phone.onKeep = () async => throw StateError('no');
       await expectLater(started().connect(willowbrook), fault(phoneCantSaid));
       expect(phone.keyIds, isEmpty);
+    });
+
+    test("a new key that the hospital doesn't know: signing in is asked for at once", () async {
+      hospital.instead['token'] = (it) => hospital.asked.contains('POST register')
+          ? it.say({'error': 'invalid_client'}, status: 400)
+          : hospital.usual(it);
+      final one = (await started().connect(willowbrook))!;
+      expect((one.staysConnected, one.signInNeeded), (true, true));
+      final later = started();
+      await later.begin();
+      expect(later.all.single.signInNeeded, isTrue);
+    });
+
+    test('one that never had its first access, and is refused it, is gone', () async {
+      for (final ends in [
+        () => answer('token', {'error': 'invalid_grant'}, status: 400),
+        () => phone.keyIds.clear(),
+      ]) {
+        phone = FakeHospitalPhone()..onSign = () async => throw PhoneFailed('Later.');
+        await started().connect(willowbrook);
+        phone.works();
+        final all = started();
+        await all.begin();
+        expect(all.all.single.staysConnected, isTrue);
+        ends();
+        await expectLater(all.fetch(all.all.single), fault(notSignedInSaid, Trouble.signIn));
+        expect(all.all, isEmpty);
+        expect(phone.keyIds, isEmpty);
+        expect(phone.storage, isEmpty);
+        hospital.instead.clear();
+      }
     });
   });
 
@@ -596,6 +627,14 @@ void main() {
       },
     );
 
+    test('access that is refused within its hour is let go at once', () async {
+      final all = started(), one = (await all.connect(willowbrook))!;
+      answer('token', {'error': 'invalid_client'}, status: 400);
+      answer('Patient/$camilasId', '', status: 401);
+      await expectLater(all.fetch(one), fault(signInAgainSaid, Trouble.signIn));
+      expect((all.all.single.signInNeeded, all.accessesHeld), (true, 0));
+    });
+
     test("with the clock wrong it's the clock's, whatever it calls that", () async {
       await started().connect(willowbrook);
       hospital.clock = const Duration(hours: 2);
@@ -631,7 +670,8 @@ void main() {
 
       // Nor does signing in again, where the phone can't make another key
       phone.onMakeKey = () async => throw PhoneFailed('Later.');
-      expect((await all.connect(willowbrook))!.staysConnected, isTrue);
+      await expectLater(all.connect(willowbrook), fault('Later.'));
+      expect(all.all.single.staysConnected, isTrue);
       expect(phone.keyIds, phone.made);
     });
 
@@ -761,6 +801,10 @@ void main() {
     'whose records they are': (does) => hospital.instead['Patient/$camilasId'] = (_) => does(),
     'keeping it': (does) => phone.onKeep = does,
     'having kept it': (does) => phone.onceKept = does,
+    'having kept that it works': (does) {
+      var n = 0;
+      phone.onceKept = () async => ++n == 2 ? await does() : null;
+    },
     'dropping the earlier key': (does) => phone.onDropKey = does,
     'dropping what was kept of it': (does) => phone.onDropKept = does,
   };
@@ -789,61 +833,171 @@ void main() {
         await all.begin();
         expect(all.all.single.staysConnected, isTrue);
         expect(all.all.single.lastGood, isNotNull);
-        final isNew = const {
+        // Registered, but not tried yet: the earlier one stays until it has been
+        final isBoth = const {
+          'signing with it',
+          'the first access with it',
+          'whose records they are',
           'having kept it',
+        }.contains(step);
+        final isNew = const {
+          'having kept that it works',
           'dropping the earlier key',
           'dropping what was kept of it',
         }.contains(step);
-        expect(phone.keyIds, {isNew ? phone.made.last : phone.made.first});
-        expect(phone.storage.keys, phone.keyIds);
+        expect(all.all.single.signInNeeded, isFalse);
+        expect(phone.keyIds, {if (!isNew) phone.made.first, if (isNew || isBoth) phone.made.last});
+        expect(phone.storage.keys.toSet(), phone.keyIds);
         await fetched(all, all.all.single);
+        expect(phone.keyIds, {isNew || isBoth ? phone.made.last : phone.made.first});
+        expect(phone.storage.keys, phone.keyIds);
       });
     }
 
     test('the first time, at any step: nothing is left, or all is there', () async {
-      for (final MapEntry(key: step, value: at) in steps.entries.take(9)) {
+      for (final MapEntry(key: step, value: at) in steps.entries.take(10)) {
         phone = FakeHospitalPhone();
         await endAt(at);
         final all = started();
         await all.begin();
-        expect(all.all, hasLength(step == 'having kept it' ? 1 : 0), reason: step);
+        const before = {'the page', 'access for the code', 'the new key', 'registering it', 'keeping it'};
+        expect(all.all, hasLength(before.contains(step) ? 0 : 1), reason: step);
         expect(phone.keyIds, phone.storage.keys.toSet(), reason: step);
+        for (final one in all.all) {
+          await fetched(all, one); // without signing in again
+          expect(all.all.single.name, 'Camila Maria Lopez');
+        }
       }
     });
   });
 
   group('signing in again that fails at', () {
     for (final MapEntry(key: step, value: at) in steps.entries.take(8)) {
-      const isThere = {'signing with it', 'the first access with it', 'whose records they are'};
+      const isBoth = {'signing with it', 'the first access with it'}, isThere = {'whose records they are'};
+      test('$step ${isThere.contains(step) ? 'puts the new one in its place' : 'leaves the earlier one'}', () async {
+        final all = started();
+        await fetched(all, (await all.connect(willowbrook))!);
+        final kept = {...phone.storage};
+        hospital.asked.clear();
+        at(() async => throw PhoneFailed('Later.'));
+        const tellsIt = {'the page', 'access for the code', 'the new key', 'registering it', 'keeping it'};
+        final came = all.connect(willowbrook);
+        tellsIt.contains(step)
+            ? await expectLater(came, throwsA(isA<HospitalFault>()))
+            : expect((await came)!.staysConnected, isTrue);
+        phone.works();
+        hospital.instead.clear();
+        if (isThere.contains(step)) {
+          expect(phone.made, hasLength(2));
+          expect(phone.storage.keys, [phone.made.last]);
+          expect(phone.keyIds, {phone.made.last});
+          expect(all.all.single.name, 'Camila Maria Lopez'); // as it was before
+        } else if (isBoth.contains(step)) {
+          expect(phone.storage.keys, phone.made);
+          expect(phone.storage[phone.made.first], kept.values.single);
+          expect(phone.keyIds, phone.made.toSet());
+        } else {
+          expect(phone.storage, kept);
+          expect(phone.keyIds, {phone.made.first});
+        }
+        expect(all.all.single.staysConnected, isTrue);
+        await fetched(all, all.all.single);
+      });
+    }
+
+    /// What the hospital says to any key but the [first].
+    void saysToOthers(String first, Answering says) => hospital.instead['token'] = (it) async {
+      final form = Uri.splitQueryString(await utf8.decodeStream(it)), jwt = form['assertion'];
+      if (jwt != null && part(jwt, 0)['kid'] != first) return says(it);
+      await it.say({
+        'access_token': jwt == null ? 'access-once' : 'access-of-the-first',
+        'expires_in': 3600,
+        'patient': camilasId,
+        'scope': 'patient/*.read',
+      });
+    };
+
+    test('a no to its key, whatever the hospital calls that, leaves the earlier one', () async {
+      hospital.instead['register'] = (it) => it.say({'client_id': 'G'}, status: 201);
+      for (final error in ['invalid_grant', 'invalid_client', 'temporarily_unavailable', null]) {
+        hospital.instead.remove('token');
+        phone = FakeHospitalPhone();
+        final all = started();
+        await all.connect(willowbrook);
+        final first = phone.made.single;
+        saysToOthers(first, (it) => it.say({'error': ?error}, status: 400));
+        final again = (await all.connect(willowbrook))!;
+        expect((again.staysConnected, again.signInNeeded), (true, false), reason: error);
+        expect(phone.made, hasLength(2));
+        expect(phone.keyIds, {first});
+        expect(phone.storage.keys, [first]);
+        final later = started();
+        await later.begin();
+        await fetched(later, later.all.single);
+        expect(later.all.single.signInNeeded, isFalse);
+      }
+    });
+
+    for (final isLater in [false, true]) {
       test(
-        '$step ${isThere.contains(step) ? 'puts the new one in its place' : 'leaves the earlier one as it was'}',
+        'no answer to its key: the earlier one goes on until it works${isLater ? ', after a restart too' : ''}',
         () async {
-          final all = started();
+          var all = started();
           await fetched(all, (await all.connect(willowbrook))!);
-          final kept = {...phone.storage};
-          hospital.asked.clear();
-          at(() async => throw PhoneFailed('Later.'));
-          const tellsIt = {'the page', 'access for the code', 'registering it', 'keeping it'};
-          final came = all.connect(willowbrook);
-          tellsIt.contains(step)
-              ? await expectLater(came, throwsA(isA<HospitalFault>()))
-              : expect((await came)!.staysConnected, isTrue);
-          phone.works();
-          hospital.instead.clear();
-          if (isThere.contains(step)) {
-            expect(phone.made, hasLength(2));
-            expect(phone.storage.keys, [phone.made.last]);
-            expect(phone.keyIds, {phone.made.last});
-            expect(all.all.single.name, 'Camila Maria Lopez'); // as it was before
-          } else {
-            expect(phone.storage, kept);
-            expect(phone.keyIds, {phone.made.first});
+          final first = phone.made.single;
+          hospital.instead['register'] = (it) => it.say({'client_id': 'G'}, status: 201);
+          for (final says in <Answering>[(it) => it.say('', status: 429), (it) => it.say('', status: 503), hangUp]) {
+            saysToOthers(first, says);
+            expect((await all.connect(willowbrook))!.signInNeeded, isFalse);
+            // Of two that haven't worked yet the later one counts
+            expect(phone.keyIds, {first, phone.made.last});
+            expect(phone.storage.keys.toSet(), {first, phone.made.last});
+            if (isLater) {
+              all = started();
+              await all.begin();
+            }
+            expect(all.all.single.lastGood, isNotNull);
+            await fetched(all, all.all.single); // by the earlier one
+            expect(phone.keyIds, {first, phone.made.last});
           }
-          expect(all.all.single.staysConnected, isTrue);
+          hospital.instead.clear();
+          hospital.heads.clear();
           await fetched(all, all.all.single);
+          expect(phone.keyIds, {phone.made.last});
+          expect(phone.storage.keys, [phone.made.last]);
+          expect(hospital.heads.where((it) => it['query']!.contains('date=')), isEmpty); // all there is
+          final later = started();
+          await later.begin();
+          expect((later.all.single.name, later.all.single.lastGood), ('Camila Maria Lopez', all.all.single.lastGood));
+          await fetched(later, later.all.single);
         },
       );
     }
+
+    test('no answer, and a no later: the earlier one goes on. And disconnecting ends both', () async {
+      for (final disconnects in [false, true]) {
+        phone = FakeHospitalPhone();
+        final all = started();
+        await all.connect(willowbrook);
+        final first = phone.made.single;
+        hospital.instead['register'] = (it) => it.say({'client_id': 'G'}, status: 201);
+        saysToOthers(first, hangUp);
+        await all.connect(willowbrook);
+        expect(phone.keyIds, hasLength(2));
+        if (disconnects) {
+          await all.disconnect(all.all.single);
+          expect(phone.keyIds, isEmpty);
+          expect(phone.storage, isEmpty);
+          expect(all.all, isEmpty);
+        } else {
+          saysToOthers(first, (it) => it.say({'error': 'invalid_grant'}, status: 400));
+          await fetched(all, all.all.single);
+          expect(phone.keyIds, {first});
+          expect(phone.storage.keys, [first]);
+        }
+        hospital.instead.clear();
+      }
+    });
 
     test('whose records they are, as they are somebody else\'s, leaves the earlier one too', () async {
       final all = started();
@@ -1019,7 +1173,6 @@ void main() {
 
   test("the list that's in the app doesn't know Epic's practice server", () async {
     TestWidgetsFlutterBinding.ensureInitialized();
-    expect(await Hospitals().isOnList(Uri.parse('https://fhir.epic.com/x')), isFalse);
     expect(await Hospitals().isKnown(Uri.parse('https://fhir.epic.com/interconnect-fhir-oauth/api/FHIR/R4')), isFalse);
   });
 

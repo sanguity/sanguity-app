@@ -57,7 +57,7 @@ const _kinds = <_Kind>[
   (name: 'procedures', type: 'Procedure', category: null, byDate: true),
   (name: 'notes', type: 'DocumentReference', category: null, byDate: true),
 ];
-const _papers = 'papers';
+const _papers = 'papers', _withPapers = {'reports', 'notes'};
 
 /// Every kind a person's asked to share, in words.
 final kindsAsked = List<String>.unmodifiable([for (final kind in _kinds) kind.name, _papers]);
@@ -104,8 +104,11 @@ const _mostAnswer = 8 * _mb, _mostPaper = 20 * _mb, _mostPapers = 200 * _mb;
 const _mostRecords = 40 * _mb;
 const _mostPages = 1000, _mostFiles = 4000;
 
-/// So many of the small ones in a row that fail, and the others aren't asked for any more.
+/// So many of the small ones in a row without an answer, and the others aren't asked for any more.
 const _mostInARow = 6;
+
+/// An hour's access ends once in a fetch. What's refused with a new one too is refused for itself.
+const _mostRenewals = 3;
 const _longestWait = Duration(minutes: 2), _longest = Duration(minutes: 30);
 
 /// What Epic gives as a record's number.
@@ -178,8 +181,8 @@ class _WentWrong implements Exception {
 }
 
 class Fetching {
-  /// [access] gives what there is, or another, where the server took the [not] one no more. [since]: as far back as the long
-  /// kinds go, or null for all there is. [folder] is there, empty, and this fetch's alone.
+  /// [access] gives what there is, or another, where the server took the [not] one no more. [since]: as far back as a long
+  /// kind goes, or null for all there is. [folder] is there, empty, and this fetch's alone.
   Fetching(
     this._sender, {
     required this.server,
@@ -195,13 +198,14 @@ class Fetching {
   final String patient;
   final Future<Access> Function({String? not}) access;
   final Directory folder;
-  final DateTime? since;
+  final DateTime? Function(String kind) since;
   final void Function(String kind, int n)? told;
 
   late final RandomAccessFile _records;
   late Access _access;
   int _written = 0, _entries = 0, _skipped = 0, _namesLeft = 0;
-  bool _isShort = false; // something's missing that may be there the next time
+  bool _wentWrong = false;
+  final _short = <String>{}; // the kinds that something's missing of, for a reason that may be over the next time
   final _refused = <String>{};
   final _have = <String>{}; // "Observation/abc", of what's written or read
   final _toRead = <String>{}; // the same, of what's only named so far
@@ -215,7 +219,8 @@ class Fetching {
   final _stopped = Completer<HospitalFault>();
   final _late = Completer<void>(); // the time is up, but the records are there
   bool _hasRecords = false;
-  int _failed = 0; // in a row, of what may fail one by one
+  int _unanswered = 0; // in a row, of what may fail one by one
+  int _renewals = 0;
   int _free = 3; // requests that may still go beside the others
   final _waiting = <Completer<void>>[];
   Future<void> _reading = Future.value();
@@ -237,9 +242,9 @@ class Fetching {
     _sender.close();
   }
 
-  /// The files and whose records they are, or a [HospitalFault]. The folder is the caller's to delete then. [isWhole]: nothing is
-  /// missing that may be there the next time.
-  Future<({Fetched came, Patient who, bool isWhole})> all() async {
+  /// The files and whose records they are, or a [HospitalFault]. The folder is the caller's to delete then. [full]: the kinds that came
+  /// in full, as far back as they were asked for.
+  Future<({Fetched came, Patient who, Set<String> full})> all() async {
     final limit = RunningTimer(_longest, _timeIsUp);
     try {
       _access = await access();
@@ -252,7 +257,7 @@ class Fetching {
         _keep(who.record);
         await _together([for (final kind in _kinds) () => _read(kind)]);
         if (_have.length == 1 && _kinds.every((kind) => _refused.contains(kind.name))) {
-          throw _isShort ? const HospitalFault(strangeSaid) : const HospitalFault(nothingSharedSaid, Trouble.signIn);
+          throw _wentWrong ? const HospitalFault(strangeSaid) : const HospitalFault(nothingSharedSaid, Trouble.signIn);
         }
         _hasRecords = true;
         while (_toRead.isNotEmpty) {
@@ -273,7 +278,11 @@ class Fetching {
         papersLeft: _papersLeft.length,
         namesLeft: _namesLeft,
       );
-      return (came: came, who: who, isWhole: !_isShort);
+      final full = {
+        for (final kind in _kinds)
+          if (!_refused.contains(kind.name) && !_short.contains(kind.name)) kind.name,
+      };
+      return (came: came, who: who, full: full);
     } catch (error, stack) {
       _broke(error, stack);
       throw await _stopped.future; // what broke first
@@ -336,14 +345,21 @@ class Fetching {
   Future<Answer> _ask(Uri at, {required int most, String? accept}) async {
     for (var waits = 0, renewed = false; ;) {
       if (_stopped.isCompleted) throw await _stopped.future;
-      if (_late.isCompleted) throw const Passing(tooSlowToSaid);
+      if (_late.isCompleted) throw const NoAnswer(tooSlowToSaid);
       final token = _access.token;
       final answer = accept == null
           ? await _sender.get(at, access: token, most: most)
           : await _sender.get(at, access: token, most: most, accept: accept);
-      if (answer.status == 401 && !renewed) {
+      if (answer.status == 401 && !renewed && (token != _access.token || _renewals < _mostRenewals)) {
         renewed = true;
-        _access = await access(not: token);
+        if (token != _access.token) continue; // another one's done it
+        try {
+          _access = await access(not: token);
+          _renewals++;
+        } catch (_) {
+          _renewals = _mostRenewals;
+          rethrow;
+        }
       } else if ((answer.status == 429 || answer.status == 503) && waits < 2) {
         waits++;
         final wait = answer.wait ?? const Duration(seconds: 5);
@@ -357,28 +373,26 @@ class Fetching {
     }
   }
 
-  /// For what may fail by itself: null where no answer is to be had. After a few of those in a row, or once the time is up, the
-  /// hospital isn't asked any more.
-  Future<Answer?> _try(Uri at, {required int most, String? accept}) => _turn(() async {
-    if (_failed >= _mostInARow || _late.isCompleted) {
-      _isShort = true;
-      return null;
+  /// For what may fail by itself: null where no answer is to be had. What the hospital says to one is that one's own, however many
+  /// it says it to. After a few in a row that it says nothing to, or once the time is up, it isn't asked any more: then [of]
+  /// are the kinds that came short.
+  Future<Answer?> _try(Uri at, {required int most, required Iterable<String> of, String? accept}) => _turn(() async {
+    if (_unanswered < _mostInARow && !_late.isCompleted) {
+      try {
+        final answer = await _ask(at, most: most, accept: accept);
+        _unanswered = 0;
+        return answer;
+      } on NoAnswer {
+        if (_stopped.isCompleted) rethrow;
+        _unanswered++;
+      } on HospitalFault {
+        if (_stopped.isCompleted) rethrow;
+        _unanswered = 0;
+        return null;
+      }
     }
-    try {
-      final answer = await _ask(at, most: most, accept: accept);
-      if (answer.status == 401) throw const HospitalFault(signInAgainSaid, Trouble.signIn);
-      if (answer.status == 429 || answer.status >= 500) throw const Passing(busySaid);
-      _failed = 0;
-      return answer;
-    } on TooLarge {
-      _failed = 0;
-      return null;
-    } on HospitalFault {
-      if (_stopped.isCompleted) rethrow;
-      _failed++;
-      _isShort = true;
-      return null;
-    }
+    _short.addAll(of);
+    return null;
   });
 
   Future<void> _read(_Kind kind) async {
@@ -390,19 +404,20 @@ class Fetching {
       await _readPages(kind);
     } on _WentWrong {
       _refused.add(kind.name);
-      _isShort = true;
+      _wentWrong = true;
     }
   }
 
   Future<void> _readPages(_Kind kind) async {
+    final from = kind.byDate ? since(kind.name) : null;
     Uri? at = _at(server, kind.type, {
       'patient': patient,
       'category': ?kind.category,
-      if (kind.byDate && since != null) 'date': 'ge${since!.toIso8601String().substring(0, 10)}',
+      if (from != null) 'date': 'ge${from.toIso8601String().substring(0, 10)}',
       '_count': '100',
     });
     final pages = <Uri>{};
-    var n = 0, isNothing = true;
+    var n = 0, isShort = false;
     while (at != null) {
       final here = at;
       if (!isUnder(here, server) || !pages.add(here) || pages.length > _mostPages) throw const _WentWrong();
@@ -426,7 +441,7 @@ class Fetching {
         if (page == null || page['resourceType'] != 'Bundle') throw const _WentWrong();
         final entries = page['entry'] ?? const <Object?>[];
         if (entries is! List) throw const _WentWrong();
-        if (entries.isNotEmpty) isNothing = false;
+        var had = 0;
         for (final (i, entry) in entries.indexed) {
           if (i % 20 == 19) await Future<void>.delayed(Duration.zero); // the screen's turn
           if (entry is! Map) throw const _WentWrong();
@@ -434,18 +449,21 @@ class Fetching {
           if (record is! Map<String, Object?>) continue;
           if (record['resourceType'] == 'OperationOutcome') {
             if (_holdsBack(record)) _refused.add(kind.name);
-          } else if (!_isTheirs(record, kind.type)) {
+            continue;
+          }
+          had++;
+          if (!_isTheirs(record, kind.type)) {
             _skipped++;
           } else if (_keep(record)) {
             n++;
           }
         }
         told?.call(kind.name, n);
-        final next = _next(page, here);
-        if (next == null && isNothing && (wholeOf(page['total']) ?? 0) > 0) throw const _WentWrong();
-        return next;
+        if (had < (wholeOf(page['total']) ?? 0)) isShort = true; // Epic's is of this page, not of all
+        return _next(page, here);
       });
     }
+    if (isShort) throw const _WentWrong();
   }
 
   /// Whether the server says with the records that it didn't give them all: Epic does so in a warning, with a number of its own.
@@ -538,7 +556,7 @@ class Fetching {
     final type = one.split('/').first, name = _named[type]!;
     if (!_access.isFor(type)) _refused.add(name);
     if (_refused.contains(name)) return;
-    final answer = await _try(_at(server, one), most: _mostAnswer);
+    final answer = await _try(_at(server, one), most: _mostAnswer, of: _kinds.map((kind) => kind.name));
     if (answer?.status == 403) _refused.add(name);
     // One that's gone is no fault: the record has its name beside the number
     if (const {403, 404, 410}.contains(answer?.status)) return;
@@ -605,9 +623,10 @@ class Fetching {
     if (all.isEmpty) return;
     if (!_access.isFor('Binary')) {
       _refused.add(_papers);
+      _short.addAll(_withPapers);
       return;
     }
-    _failed = 0;
+    _unanswered = 0;
     all.sort((a, b) => b.day.compareTo(a.day));
     await _together([
       for (final paper in all)
@@ -627,7 +646,7 @@ class Fetching {
   Future<String?> _readPaper(_File one) async {
     bool isFull(int more) => _files.length >= _mostFiles || _paperBytes + more > _mostPapers;
     if ((one.size ?? 0) > _mostPaper || isFull(1)) return null;
-    final answer = await _try(one.from, most: _mostPaper, accept: '*/*');
+    final answer = await _try(one.from, most: _mostPaper, of: _withPapers, accept: '*/*');
     if (answer?.status == 403) _refused.add(_papers);
     if (answer == null || answer.status != 200) return null;
     final bytes = answer.bytes;
