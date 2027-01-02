@@ -53,6 +53,34 @@ void main() {
     expect(one().whose, 3);
   });
 
+  test(
+    'what was sent is listed for each time, by kind alone, over a start and another sign-in, and goes with it',
+    () async {
+      await starts();
+      expect(one().sent.values.single, containsAll(['connect', 'code', 'register', 'access', 'Patient']));
+      await gives(5);
+      final said = sentSaid((one().sent.entries.toList()..sort((a, b) => a.key.compareTo(b.key))).last.value).join(' ');
+      expect(said, startsWith('Asked for name, birth date and contact details, lab results, vitals, '));
+      expect(said, isNot(contains('You signed in')));
+      hospital.instead['Patient/$camilasId'] = (it) => it.say('', status: 500);
+      await expectLater(all.fetch(one()), throwsA(isA<HospitalFault>()));
+      await all.connect(willowbrook);
+      await starts();
+      expect(one().sent, hasLength(4), reason: 'one that failed was sent too');
+      expect(jsonEncode(kept()['sent']), isNot(anyOf(contains(camilasId), contains('http'))));
+      await all.disconnect(one());
+      expect(phone.storage, isEmpty);
+    },
+  );
+
+  test('of very many times the last ones are listed', () async {
+    for (var i = 0; i < sentKept + 1; i++) {
+      await all.done(await all.fetch(one()), added: false);
+    }
+    expect(one().sent, hasLength(sentKept));
+    expect(one().sent.values.any((it) => it.contains('code')), isFalse);
+  });
+
   test("what the engine was given is kept at once, and what the hospital didn't let it read", () async {
     hospital.instead['Encounter'] = (it) => it.say('', status: 403);
     await gives(5);

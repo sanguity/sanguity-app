@@ -11,6 +11,7 @@ import '../../when.dart';
 import '../frame.dart' show RecordPage;
 import '../page.dart';
 import '../question.dart';
+import 'sent_page.dart';
 import 'words.dart';
 
 /// One of a person's hospitals: when its records last came, what it gives, and the way to let go of it.
@@ -107,6 +108,20 @@ class HospitalPage extends StatelessWidget {
                 const Heading('What Sanguity asks it for', small: true),
                 Text('${capital(kindsAsked.join(', '))}.'),
                 if (refused.isNotEmpty) Text(refusedSaid('It', refused)),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                    onPressed: () => unawaited(
+                      RecordPage.push(
+                        context,
+                        profile: profile,
+                        page: (profile) => SentPage(connection, profile: profile, now: now),
+                      ),
+                    ),
+                    child: const Text(whatWasSentSaid),
+                  ),
+                ),
               ],
             ),
           ),

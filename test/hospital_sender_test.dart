@@ -33,6 +33,36 @@ void main() {
 
   setUp(() => asked = []);
 
+  test('notes what each request was for, and nothing of a strange address', () async {
+    await answers((it) => it.say('{}'));
+    final it = sender(), access = Uri.parse('https://${server.host}/oauth/token');
+    expect(it.sent, isEmpty);
+    for (final path in [
+      'metadata',
+      'Patient/abc',
+      'Observation?patient=abc&category=laboratory',
+      'Observation?category=Robin%20Example',
+      'robin-example/1',
+    ]) {
+      await it.get(Uri.parse('$server/$path'), most: 10);
+    }
+    it.allowPost(access);
+    const form = 'application/x-www-form-urlencoded';
+    await it.post(access, body: 'grant_type=authorization_code&code=abc', type: form);
+    await it.post(access, body: 'grant_type=else', type: form);
+    await it.post(access, body: '{}', type: 'application/json');
+    expect(it.sent, {
+      ...{'connect', 'Patient', 'Observation laboratory', 'Observation', 'other', 'code', 'access', 'register'},
+    });
+  });
+
+  test('what it refuses to send is not noted', () async {
+    final it = sender();
+    await expectLater(it.get(Uri.parse('https://other.example/Patient/abc'), most: 10), fault(elsewhereSaid));
+    await expectLater(it.post(record, body: '', type: 'application/json'), fault(elsewhereSaid));
+    expect(it.sent, isEmpty);
+  });
+
   test('asks with the access, and has the whole answer', () async {
     await answers((it) {
       expect(it.headers.value('authorization'), 'Bearer abc');
