@@ -4,6 +4,7 @@ import 'package:sanguity_app/opening.dart' show Profile;
 import 'package:sanguity_app/hospital/their_hospitals.dart' show AtHospital;
 import 'package:sanguity_app/screens/hospital/hospital_page.dart';
 import 'package:sanguity_app/screens/hospital/hospitals_page.dart';
+import 'package:sanguity_app/screens/hospital/sent_page.dart';
 
 import 'hospital_app.dart';
 import 'small_phone.dart';
@@ -91,6 +92,35 @@ void main() {
     expect(did, ['update', 'sign in']);
   });
 
+  final sent = {
+    tuesday: {'connect', 'code', 'register', 'access', 'Patient'},
+    thisMorning: {'Patient', 'Observation', 'Observation laboratory', 'Binary'},
+  };
+
+  testWidgets('what was sent opens from there, the latest first', (tester) async {
+    await show(tester, at(willowbrook, lastGood: tuesday, sent: sent));
+    await tester.ensureVisible(find.text('What was sent'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('What was sent'));
+    await tester.pumpAndSettle();
+    for (final said in [
+      'All of it went to ${willowbrook.server.host}.',
+      'Asked for name, birth date and contact details, lab results, papers.',
+      'You signed in.',
+      'Sanguity registered this phone there, to stay connected.',
+    ]) {
+      expect(there(said), isTrue, reason: said);
+    }
+    double top(String said) => tester.getTopLeft(find.textContaining(said)).dy;
+    expect(top('9:12'), lessThan(top('Dec 29')));
+  });
+
+  testWidgets('before anything was sent the list says so', (tester) async {
+    await tester.pumpWidget(alone(SentPage(at(willowbrook), profile: maya, now: now)));
+    await tester.pumpAndSettle();
+    expect(there('Nothing on the list yet.'), isTrue);
+  });
+
   testWidgets('disconnecting says that the records stay, and a no changes nothing', (tester) async {
     await show(tester, at(willowbrook, lastGood: tuesday));
     Future<void> asks() async {
@@ -174,6 +204,22 @@ void main() {
       failed: true,
       refused: ['allergies', 'medicines', 'names of medicines'],
     ),
+  );
+  everyoneCanUse(
+    'what was sent',
+    last: 'The last 20 times are listed, until you disconnect.',
+    show: (tester) async {
+      await tester.pumpWidget(
+        alone(
+          SentPage(
+            at(longest, sent: sent),
+            profile: maya,
+            now: now,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    },
   );
   everyoneCanUse(
     "a person's hospitals",

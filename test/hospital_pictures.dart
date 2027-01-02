@@ -17,6 +17,7 @@ import 'package:sanguity_app/hospital/their_hospitals.dart' show AtHospital;
 import 'package:sanguity_app/screens/hospital/hospital_line.dart';
 import 'package:sanguity_app/screens/hospital/hospital_page.dart';
 import 'package:sanguity_app/screens/hospital/hospitals_page.dart';
+import 'package:sanguity_app/screens/hospital/sent_page.dart';
 import 'package:sanguity_app/screens/hospital/sign_in_page.dart';
 import 'package:sanguity_app/screens/hospital/whose_page.dart';
 import 'package:sanguity_app/screens/over.dart' show openSheet;
@@ -247,6 +248,27 @@ final hospitalPictures = <String, Future<void> Function(WidgetTester)>{
   'hospital-8-page': (tester) => _hospital(tester, at(willowbrook, lastGood: thisMorning)),
   'hospital-8-page-once': (tester) => _hospital(tester, at(willowbrook, lastGood: thisMorning), updates: false),
   'hospital-8-page-ended': (tester) => _hospital(tester, at(willowbrook, lastGood: tuesday, signInNeeded: true)),
+  'hospital-8-sent': (tester) => _page(
+    tester,
+    SentPage(
+      at(
+        willowbrook,
+        sent: {
+          tuesday: {'connect', 'code', 'register', 'access', 'Patient'},
+          thisMorning: {
+            'Patient',
+            'Observation laboratory',
+            'Observation vital-signs',
+            'MedicationRequest',
+            'Practitioner',
+            'Binary',
+          },
+        },
+      ),
+      profile: _maya,
+      now: now,
+    ),
+  ),
   'hospital-8-disconnect': (tester) async {
     await _hospital(tester, at(willowbrook, lastGood: thisMorning));
     await tester.ensureVisible(find.text('Disconnect'));

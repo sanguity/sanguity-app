@@ -984,6 +984,9 @@ void main() {
     });
   });
 
+  /// What's kept, but for the list of what was sent, which has the sign-in that failed too.
+  Object? butSent(String kept) => (jsonDecode(kept) as Map)..remove('sent');
+
   group('signing in again that fails at', () {
     for (final MapEntry(key: step, value: at) in steps.entries.take(8)) {
       const isBoth = {'signing with it', 'the first access with it'}, isThere = {'whose records they are'};
@@ -1007,10 +1010,10 @@ void main() {
           expect(all.all.single.name, 'Camila Maria Lopez'); // as it was before
         } else if (isBoth.contains(step)) {
           expect(phone.storage.keys, phone.made);
-          expect(phone.storage[phone.made.first], kept.values.single);
+          expect(butSent(phone.storage[phone.made.first]!), butSent(kept.values.single));
           expect(phone.keyIds, phone.made.toSet());
         } else {
-          expect(phone.storage, kept);
+          expect(phone.storage.map((id, it) => MapEntry(id, butSent(it))), kept.map((id, it) => MapEntry(id, butSent(it))));
           expect(phone.keyIds, {phone.made.first});
         }
         expect(all.all.single.staysConnected, isTrue);

@@ -7,6 +7,7 @@ import '../../when.dart';
 
 const noTownSaid = 'No town given';
 const findHospitalSaid = 'Find my hospital', hospitalsSaid = 'Hospitals';
+const whatWasSentSaid = 'What was sent';
 const signInAgainToSaid = 'Sign in again to update', signInAgainButtonSaid = 'Sign in again';
 
 /// Of a hospital whose records came and aren't fetched again in this version.
